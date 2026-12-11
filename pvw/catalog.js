@@ -13,9 +13,11 @@ export function markOrigins(settings = {}, bundled = {}, rev = CATALOG_VERSION) 
   let changed = false;
   settings.profileSystems = settings.profileSystems || {};
   for (const [id, ps] of Object.entries(settings.profileSystems)) {
-    if (!ps.origin) {
-      ps.origin = bundled[id] ? 'bundled' : 'own';
-      if (bundled[id]) ps.bundledRev = rev;
+    // قطاع موجود في كتالوج البرنامج ومحدش عدّله = من الكتالوج، حتى لو كان متعلّم غلط قبل كده
+    const fromBundle = !!bundled[id] && !ps.editedAt;
+    if (!ps.origin || (ps.origin === 'own' && fromBundle)) {
+      ps.origin = fromBundle ? 'bundled' : 'own';
+      if (fromBundle) ps.bundledRev = ps.bundledRev || rev;
       changed = true;
     }
   }
