@@ -14,6 +14,7 @@ import { materialList, settingsForMaterial } from './materials.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, supplierTotals, supplierStatement } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
+import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
@@ -1267,8 +1268,9 @@ function viewSupplier(id) {
     </div>
     <div class="card">
       <h2>كشف الحساب</h2>
-      ${st.rows.length ? st.rows.map((m) => `<div class="sum">
-        <span>${esc(m.date)} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'}${m.kind !== 'purchase' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}</span>
+      ${st.rows.length ? st.rows.map((m) => `<div class="sum" style="align-items:flex-start">
+        <span>${esc(m.date)} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'}${m.kind !== 'purchase' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}
+        ${(m.items || []).length ? `<div class="sub">${m.items.map((it) => `${esc(it.name || 'بند')} ${it.qty || ''}${it.qty ? '×' : ''}${it.unitPrice ? egp(it.unitPrice) : ''}`).join(' · ')}</div>` : ''}</span>
         <b>${egp(m.amount)} · ${egp(m.balance)}</b></div>`).join('') : '<div class="muted">مفيش حركات</div>'}
     </div>
     <div class="row" style="margin-bottom:10px">
@@ -1280,16 +1282,25 @@ function viewSupplier(id) {
   $('#addPurchase', root).onclick = () => openMoveSheet(s, 'purchase');
   $('#addPay', root).onclick = () => openMoveSheet(s, 'payment');
   const stRows = [
-    ['التاريخ', 'الحركة', 'طريقة الدفع', 'المبلغ', 'الرصيد', 'ملاحظة'],
-    ...st.rows.map((m) => [m.date, m.kind === 'purchase' ? 'مشتريات' : 'دفع',
-      m.kind === 'purchase' ? '' : methodName(state.settings, m.method), m.amount, m.balance, m.note || '']),
+    ['التاريخ', 'الحركة', 'طريقة الدفع', 'المبلغ', 'الرصيد', 'ملاحظة', 'البند', 'الكمية', 'سعر الوحدة'],
+    ...st.rows.flatMap((m) => {
+      const head = [m.date, m.kind === 'purchase' ? 'مشتريات' : 'دفع',
+        m.kind === 'purchase' ? '' : methodName(state.settings, m.method), m.amount, m.balance, m.note || ''];
+      const its = (m.items || []).filter((it) => (it.name || '').trim());
+      if (!its.length) return [[...head, '', '', '']];
+      return its.map((it, i) => (i === 0 ? [...head, it.name, it.qty || '', it.unitPrice || '']
+        : ['', '', '', '', '', '', it.name, it.qty || '', it.unitPrice || '']));
+    }),
     [],
     ['الرصيد', '', '', '', st.balance]
   ];
   const stText = [
     `كشف حساب — ${s.name}`,
     `عليه ${egp(st.balance)} · مشتريات ${egp(st.purchases)} · مدفوع ${egp(st.paid)}`,
-    ...st.rows.map((m) => `${m.date} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'} ${egp(m.amount)} · الرصيد ${egp(m.balance)}`)
+    ...st.rows.flatMap((m) => [
+      `${m.date} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'} ${egp(m.amount)} · الرصيد ${egp(m.balance)}`,
+      ...(m.items || []).filter((it) => (it.name || '').trim()).map((it) => `   - ${it.name}${it.qty ? ` × ${it.qty}` : ''}${it.unitPrice ? ` · ${egp(it.unitPrice)}` : ''}`)
+    ])
   ].join('\n');
   $('#stXlsx', root).onclick = () => exportXlsx(`كشف-${s.name}`, [{ name: 'كشف الحساب', rows: stRows }]);
   $('#stPrint', root).onclick = () => printPaper(`كشف حساب — ${s.name}`, stText);
@@ -1301,24 +1312,71 @@ function openMoveSheet(supplier, kind) {
   sheet.className = 'sheet';
   sheet.innerHTML = `<div class="sheetbox">
     <h2 style="margin:0 0 10px">${kind === 'purchase' ? 'مشتريات من ' : 'سند دفع لـ'}${esc(supplier.name)}</h2>
-    <div class="field"><label>المبلغ</label><input id="mvAmount" type="number" inputmode="decimal" placeholder="0"></div>
-    ${kind === 'payment' ? `<div class="field"><label>طريقة الدفع</label>${methodChips(defaultMethod(state.settings), 'mvPm')}</div>` : ''}
+    ${kind === 'purchase' ? `
+      <div class="field"><label>بنود المشتريات (الكمية × سعر الوحدة)</label></div>
+      <div id="mvItems"></div>
+      <button class="btn block" id="mvAddItem" style="margin:2px 0 10px">+ بند</button>
+      <div class="sum" style="margin-bottom:10px"><span>إجمالي البنود</span><span id="mvTotal">٠ ج</span></div>
+      <div class="field"><label>أو اكتب المبلغ على طول (من غير بنود)</label><input id="mvAmount" type="number" inputmode="decimal" placeholder="0"></div>
+    ` : `
+      <div class="field"><label>المبلغ</label><input id="mvAmount" type="number" inputmode="decimal" placeholder="0"></div>
+      <div class="field"><label>طريقة الدفع</label>${methodChips(defaultMethod(state.settings), 'mvPm')}</div>
+    `}
     <div class="field"><label>ملاحظة</label><input id="mvNote"></div>
     <button class="btn primary block" id="mvSave">حفظ</button>
     <button class="btn block" id="mvCancel" style="margin-top:8px">إلغاء</button>
   </div>`;
   document.body.appendChild(sheet);
-  const getMethod = wireChips(sheet, 'mvPm');
+  const getMethod = kind === 'payment' ? wireChips(sheet, 'mvPm') : () => null;
+  // بنود المشتريات: كل بند اسم وكمية وسعر وحدة، والإجمالي بيتحسب لوحده
+  const items = [];
+  const itemsBox = sheet.querySelector('#mvItems');
+  const redraw = () => {
+    if (!itemsBox) return;
+    itemsBox.innerHTML = items.map((it, i) => `<div class="row" data-item="${i}" style="gap:6px;margin-bottom:6px;align-items:flex-end">
+      <div style="flex:2"><input data-f="name" placeholder="اسم البند" value="${esc(it.name || '')}"></div>
+      <div style="flex:1"><input data-f="qty" type="number" inputmode="decimal" placeholder="عدد" value="${it.qty || ''}"></div>
+      <div style="flex:1"><input data-f="unitPrice" type="number" inputmode="decimal" placeholder="سعر" value="${it.unitPrice || ''}"></div>
+      <button class="btn" data-del="${i}" style="padding:6px 10px">×</button>
+    </div>`).join('');
+    const t = purchaseTotal(items);
+    sheet.querySelector('#mvTotal').textContent = t > 0 ? `${egp(t)}` : '٠ ج';
+  };
+  const readItems = () => {
+    if (!itemsBox) return;
+    for (const row of itemsBox.querySelectorAll('[data-item]')) {
+      const it = items[Number(row.dataset.item)];
+      it.name = row.querySelector('[data-f="name"]').value;
+      it.qty = Number(row.querySelector('[data-f="qty"]').value) || 0;
+      it.unitPrice = Number(row.querySelector('[data-f="unitPrice"]').value) || 0;
+    }
+  };
+  if (itemsBox) {
+    itemsBox.oninput = () => { readItems(); redraw(); };
+    itemsBox.onclick = (ev) => {
+      const del = ev.target.closest('[data-del]');
+      if (!del) return;
+      items.splice(Number(del.dataset.del), 1);
+      redraw();
+    };
+    sheet.querySelector('#mvAddItem').onclick = () => { readItems(); items.push({ name: '', qty: 1, unitPrice: 0 }); redraw(); };
+  }
   sheet.querySelector('#mvCancel').onclick = () => sheet.remove();
   sheet.querySelector('#mvSave').onclick = async () => {
-    const amount = Number(sheet.querySelector('#mvAmount').value);
+    readItems();
+    const clean = items.filter((it) => (it.name || '').trim() || it.qty > 0 || it.unitPrice > 0);
+    const fromItems = purchaseTotal(clean);
+    const typed = Number(sheet.querySelector('#mvAmount')?.value || 0);
+    const amount = fromItems > 0 ? fromItems : typed;
     if (!(amount > 0)) { toast('المبلغ لازم أكبر من صفر'); return; }
+    const note = sheet.querySelector('#mvNote').value || '';
     const rec = {
       id: `sm-${Date.now().toString(36)}`,
       supplierId: supplier.id, kind, amount,
+      items: kind === 'purchase' ? clean : undefined,
       date: todayISO(),
       method: kind === 'payment' ? getMethod() : null,
-      note: sheet.querySelector('#mvNote').value || '',
+      note: note || (clean.length ? purchaseSummary(clean) : ''),
       workshopId: wid()
     };
     await db.put('supplierMoves', rec);
@@ -1492,6 +1550,13 @@ function viewConsumables() {
       </div>
       <button class="btn block" id="addAcc" style="margin-top:10px">+ إضافة</button>
     </div>
+    <div class="card">
+      <h2>لزق قايمة أسعار</h2>
+      <p class="note" style="margin:0 0 8px">كل سطر: اسم البند وجنبه السعر. بيطابق بالاسم ويحدّث السعر، والجديد بيتضاف.</p>
+      <textarea id="accImport" rows="6" placeholder="كاوتش متر 12.5&#10;شريط لاصق 45&#10;مسامير كيلو 38"></textarea>
+      <button class="btn block" id="accImportBtn" style="margin-top:8px">استورد الأسعار</button>
+      <div class="muted" id="accImportOut" style="margin-top:8px"></div>
+    </div>
     <button class="btn primary block" id="saveAcc">حفظ</button>
     <div style="height:12px"></div>`;
   const root = view();
@@ -1507,6 +1572,23 @@ function viewConsumables() {
     }
     await saveWorkshop();
     await db.saveSettings(state.settings);
+  };
+  $('#accImportBtn', root).onclick = async () => {
+    await save(); // الأسعار المكتوبة فوق متضيعش قبل الاستيراد
+    const res = parseConsumablePrices($('#accImport', root).value);
+    if (!res.rows.length) {
+      $('#accImportOut', root).textContent = res.errors.length ? res.errors.join(' · ') : 'مفيش سطور فيها سعر';
+      return;
+    }
+    const out = applyConsumablePrices(state.settings.accessories || {}, res.rows);
+    state.settings.accessories = out.accessories;
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    const msg = `اتحدّث ${out.updated} سعر، واتضاف ${out.added} بند${res.errors.length ? ' · ' + res.errors.join(' · ') : ''}`;
+    toast('المستهلكات اتحدّثت');
+    viewConsumables();
+    const box = $('#accImportOut');
+    if (box) box.textContent = msg;
   };
   $('#addAcc', root).onclick = async () => {
     const name = ($('#newName', root).value || '').trim();
@@ -2753,6 +2835,7 @@ function viewDesign(orderId) {
   const root = view();
   const api = mountDesign(root, {
     order,
+    settings: state.settings,
     labelOf: (u) => ((state.settings.systems || {})[u.system] || {}).name || u.system,
     onChange: async (design) => {
       order.design = design;
@@ -2809,7 +2892,7 @@ function viewDesign(orderId) {
     } catch (e) { toast(e.message); }
   };
   $('#shareDesign', root).onclick = async () => {
-    const cv = api.image(900);
+    const cv = api.image(1400);
     cv.toBlob(async (blob) => {
       if (!blob) { toast('الصورة مش جاهزة'); return; }
       const file = new File([blob], 'تصميم-الغرفة.png', { type: 'image/png' });

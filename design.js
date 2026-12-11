@@ -3,6 +3,7 @@
 // فالتخصيم وقايمة القص والفاتورة بيقروا منها على طول، مفيش نسخة تانية للشغل.
 
 import { newRoom, addOpening, placeUnit, removeUnit, measure, WALLS, OPENING_KINDS } from './room.js';
+import { render3d } from './view3d.js';
 
 const num = (v) => {
   const n = typeof v === 'string' ? Number(v.trim()) : v;
@@ -107,55 +108,10 @@ function draw2d(ctx, vp, room, units, sel, measureLine, labelOf) {
   ctx.restore();
 }
 
-/** ٣D مبسّط (isometric): الغرفة بحيطانها والوحدات كصناديق بمقاساتها الحقيقية. */
-function draw3d(ctx, vp, room, units, sel) {
-  const { w, h } = vp;
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, w, h);
-  const H = room.heightCm;
-  const cos = Math.cos(Math.PI / 6), sin = 0.5;
-  const s = Math.min(vp.s * 0.82, 3);
-  const cx = w / 2, cy = h * 0.66;
-  const P = (x, y, z) => [cx + (x - room.widthCm / 2) * s * cos - (y - room.depthCm / 2) * s * cos,
-    cy + (x - room.widthCm / 2) * s * sin + (y - room.depthCm / 2) * s * sin - z * s];
-
-  // أرضية
-  const f = [P(0, 0, 0), P(room.widthCm, 0, 0), P(room.widthCm, room.depthCm, 0), P(0, room.depthCm, 0)];
-  ctx.beginPath(); f.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
-  ctx.fillStyle = COLORS.floor; ctx.fill(); ctx.strokeStyle = COLORS.wall; ctx.lineWidth = 2; ctx.stroke();
-
-  // الحيطة الخلفية والجانبية
-  for (const wallPts of [
-    [P(0, room.depthCm, 0), P(room.widthCm, room.depthCm, 0), P(room.widthCm, room.depthCm, H), P(0, room.depthCm, H)],
-    [P(0, 0, 0), P(0, room.depthCm, 0), P(0, room.depthCm, H), P(0, 0, H)]
-  ]) {
-    ctx.beginPath(); wallPts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
-    ctx.fillStyle = COLORS.wallFill; ctx.fill(); ctx.strokeStyle = '#c9c3b8'; ctx.lineWidth = 1.5; ctx.stroke();
-  }
-
-  // الوحدات كصناديق
-  const sorted = [...units].sort((a, b) => (b.placement.yCm + b.placement.xCm) - (a.placement.yCm + a.placement.xCm));
-  for (const item of sorted) {
-    const p = item.placement;
-    const span = unitSpan(item, p.rotationDeg);
-    const hgt = Math.min(num(item.heightCm) || 100, H);
-    const x = p.xCm, y = p.yCm;
-    const isSel = sel && sel.unitId === item.id;
-    const faces = [
-      [P(x, y, 0), P(x + span.w, y, 0), P(x + span.w, y, hgt), P(x, y, hgt)],
-      [P(x, y, 0), P(x, y + span.d, 0), P(x, y + span.d, hgt), P(x, y, hgt)],
-      [P(x, y, hgt), P(x + span.w, y, hgt), P(x + span.w, y + span.d, hgt), P(x, y + span.d, hgt)]
-    ];
-    faces.forEach((face, i) => {
-      ctx.beginPath(); face.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath();
-      ctx.fillStyle = isSel ? (i === 2 ? '#e8b98a' : '#c98a4b') : (i === 2 ? '#9fc4b8' : i === 0 ? '#7fae9f' : '#6b9c8d');
-      ctx.fill();
-      ctx.strokeStyle = isSel ? COLORS.selected : '#4b7a6c';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    });
-  }
+/** ٣D: كاميرا بمنظور، إضاءة ناعمة، خامات حقيقية وظل — من app/view3d.js */
+function draw3d(ctx, vp, room, units, sel, settings) {
+  render3d(ctx, { room, units, settings: settings || {}, selectedId: sel && sel.unitId },
+    { w: vp.w, h: vp.h, shadow: true });
 }
 
 /**
@@ -195,7 +151,7 @@ export function mountDesign(root, opts) {
     canvas.height = vp.h * dpr;
     canvas.style.height = vp.h + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (mode === '3d') draw3d(ctx, vp, room, units(), sel);
+    if (mode === '3d') draw3d(ctx, vp, room, units(), sel, opts.settings);
     else draw2d(ctx, vp, room, units(), sel, measureLine, labelOf);
     canvas._vp = vp;
   }
@@ -310,15 +266,23 @@ export function mountDesign(root, opts) {
       render(); persist();
     },
     /** صورة التصميم للمشاركة مع العميل. */
-    image(px = 900) {
+    image(px = 1400) {
       const out = document.createElement('canvas');
-      const ratio = canvas.height / canvas.width;
+      const ratio = 0.72;
       out.width = px;
       out.height = Math.round(px * ratio);
       const c2 = out.getContext('2d');
-      c2.fillStyle = '#fff';
-      c2.fillRect(0, 0, out.width, out.height);
-      c2.drawImage(canvas, 0, 0, out.width, out.height);
+      if (mode === '2d') {
+        c2.fillStyle = '#fff';
+        c2.fillRect(0, 0, out.width, out.height);
+        c2.drawImage(canvas, 0, 0, out.width, out.height);
+        return out;
+      }
+      const dims = [`${Math.round(room.widthCm)}×${Math.round(room.depthCm)}×${Math.round(room.heightCm)} سم`];
+      const biggest = units().slice().sort((a, b) => (num(b.widthCm) * num(b.heightCm)) - (num(a.widthCm) * num(a.heightCm)))[0];
+      if (biggest) dims.push(`${labelOf ? labelOf(biggest) : ''} ${Math.round(num(biggest.widthCm))}×${Math.round(num(biggest.heightCm))}`.trim());
+      render3d(c2, { room, units: units(), settings: opts.settings || {}, selectedId: null },
+        { w: out.width, h: out.height, shadow: true, caption: dims.join(' · '), el: 17, yaw: 32, fov: 38 });
       return out;
     },
     destroy() { window.removeEventListener('resize', render); }
