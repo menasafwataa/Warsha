@@ -98,7 +98,8 @@ export function render3d(ctx, scene, opts = {}) {
   const xs = corners.map((c) => c.x), ys = corners.map((c) => c.y);
   const bw = Math.max(...xs) - Math.min(...xs);
   const bh = Math.max(...ys) - Math.min(...ys);
-  const scale = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh);
+  // هامش أمان ١٢٪ عشان الحواف والظل ميتقطعوش
+  const scale = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh) * 0.88;
   const cx = w / 2 - ((Math.max(...xs) + Math.min(...xs)) / 2) * scale;
   const cy = h / 2 - ((Math.max(...ys) + Math.min(...ys)) / 2) * scale + h * 0.02;
   const P = (p) => { const c = cam(p); return [cx + c.x * scale, cy + c.y * scale, c.z]; };
@@ -171,10 +172,10 @@ export function render3d(ctx, scene, opts = {}) {
     push([[x, y, 0], [x, y + span.d, 0], [x, y + span.d, hgt], [x, y, hgt]], shade(tint, 0.86), 1, [-1, 0, 0]);
     // القمة
     push([[x, y, hgt], [x + span.w, y, hgt], [x + span.w, y + span.d, hgt], [x, y + span.d, hgt]], shade(tint, 1.06), 1, [0, 0, 1]);
-    // زجاج مقسوم على عدد الدرف
+    // زجاج مقسوم على عدد الدرف + عمدان الإطار بنفس لون القطاع
     const leaves = Math.max(1, Math.min(6, Math.round(num(item.leaves) || 1)));
     const gl = glassColor(settings, item.glassType || (settings.glass && settings.glass.default) || 'clear');
-    const fr = Math.min(9, Math.max(4, Math.min(span.w, hgt) * 0.09));
+    const fr = Math.min(9, Math.max(4, Math.min(span.w, hgt) * 0.085));
     const gw = (span.w - fr * (leaves + 1)) / leaves;
     const gh = hgt - fr * 2;
     if (gw > 4 && gh > 4) {
@@ -182,6 +183,14 @@ export function render3d(ctx, scene, opts = {}) {
         const gx = x + fr + i * (gw + fr);
         push([[gx, y - 0.4, fr], [gx + gw, y - 0.4, fr], [gx + gw, y - 0.4, fr + gh], [gx, y - 0.4, fr + gh]],
           [gl[0], gl[1], gl[2]], gl[3], [0, -1, 0]);
+      }
+      // عمدان رأسية بين الدرف
+      for (let i = 0; i <= leaves; i++) {
+        const mx = x + i * (gw + fr) - (i === 0 || i === leaves ? 0 : 0);
+        const w0 = Math.max(1.6, fr * 0.5);
+        const mx0 = Math.min(Math.max(x, mx - (i === 0 ? 0 : w0 / 2)), x + span.w - w0);
+        push([[mx0, y - 0.8, 0], [mx0 + w0, y - 0.8, 0], [mx0 + w0, y - 0.8, hgt], [mx0, y - 0.8, hgt]],
+          shade(tint, 1.02), 1, [0, -1, 0]);
       }
     }
   }
