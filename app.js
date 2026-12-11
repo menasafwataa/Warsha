@@ -658,6 +658,7 @@ function viewOrder(id) {
       <div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
       ${o.deposit ? `<div class="muted">عربون ${egp(o.deposit)} · الباقي ${egp(o.total - o.deposit)}</div>` : ''}
     </div>
+    ${profitCard(o)}
     <div class="row" style="margin-bottom:8px">
       <a class="btn" href="#/sheet/${esc(o.id)}">ورقة العميل</a>
       <a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>
@@ -892,6 +893,18 @@ function viewSettings() {
         <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="number" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
       </div>
       <div class="card">
+        <h2>الهامش وسعر العميل</h2>
+        <div class="row">
+          <div style="flex:1"><label>الهامش ٪ من التكلفة</label><input name="marginPct" type="number" inputmode="decimal" value="${esc(s.pricing.marginPct != null ? s.pricing.marginPct : s.pricing.suggestedMarginPct)}"></div>
+          <div style="flex:1"><label>أو مبلغ ثابت للأمر</label><input name="marginAmount" type="number" inputmode="decimal" value="${esc(s.pricing.marginAmount || 0)}"></div>
+        </div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:10px">
+          <input type="checkbox" name="autoPrice" ${s.pricing.autoPrice ? 'checked' : ''} style="width:auto">
+          <span>احسب سعر العميل من التكلفة + الهامش لما مفيش سعر متر متسجل</span>
+        </label>
+        <p class="muted">التكلفة بتيجي من أسعارك إنت (قطاعات وزجاج وإكسسوار ومصنعية)، والهامش رقمك إنت. الفاتورة للعميل مابتعرضش غير سعره.</p>
+      </div>
+      <div class="card">
         <h2>بنود المصاريف الإضافية</h2>
         ${(s.extras || []).map((e, i) => `<div class="row" style="margin-bottom:8px">
           <div style="flex:2"><label>${esc(e.name)}</label></div>
@@ -914,6 +927,9 @@ function viewSettings() {
     s.workshop.phone = f.get('wphone') || '';
     s.pricing.salePerM2 = Number(f.get('salePerM2')) || 0;
     s.pricing.suggestedMarginPct = Number(f.get('margin')) || 0;
+    s.pricing.marginPct = Number(f.get('marginPct')) || 0;
+    s.pricing.marginAmount = Number(f.get('marginAmount')) || 0;
+    s.pricing.autoPrice = !!f.get('autoPrice');
     for (const k of Object.keys(s.systems)) {
       const v = f.get('type_' + k);
       if (v != null) s.systems[k].pricePerM2 = Number(v) || 0;
@@ -2490,4 +2506,22 @@ function mergeNewDefaults(settings) {
   mergeMap('accessories', D.accessories);
   mergeMap('glass', D.glass);
   return changed;
+}
+
+
+// ===== الربح: للورشة بس، مابيظهرش في ورقة العميل ولا الفاتورة =====
+function profitCard(o) {
+  const cost = Number(o.costTotal) || 0;
+  const sale = o.total;
+  if (!(cost > 0)) return '';
+  const profit = sale == null ? null : Math.round((sale - cost) * 100) / 100;
+  const pct = sale ? Math.round((profit / sale) * 1000) / 10 : null;
+  return `<div class="card">
+    <h2>الربح (للورشة بس)</h2>
+    <div class="sum"><span>التكلفة الحقيقية</span><b>${egp(cost)}</b></div>
+    <div class="sum"><span>سعر العميل</span><b>${sale == null ? 'مش متسجل' : egp(sale)}</b></div>
+    <div class="sum"><span>الربح</span><b>${profit == null ? '—' : egp(profit) + (pct != null ? ' · ' + pct + '٪' : '')}</b></div>
+    ${profit != null && profit < 0 ? '<p class="muted">السعر أقل من التكلفة — راجع سعر المتر أو الهامش.</p>' : ''}
+    <p class="muted">الشاشة دي للورشة. ورقة العميل والفاتورة مافيهمش تكلفة ولا ربح.</p>
+  </div>`;
 }

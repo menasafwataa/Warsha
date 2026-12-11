@@ -265,10 +265,26 @@ export function quote(items, settings, ctx = {}) {
   const suggestedPerM2 = billableM2
     ? (coreCost * (1 + (S.pricing.suggestedMarginPct || 0) / 100)) / billableM2
     : 0;
+  // سعر من التكلفة + الهامش: الورشة تختار (نسبة أو مبلغ ثابت للأمر) والبرنامج يحسب سعر العميل.
+  // ده مش سعر متخترع: التكلفة كلها من أسعاره، والهامش رقمه هو.
+  const marginCfg = S.pricing || {};
+  const marginPct = Number(marginCfg.marginPct != null ? marginCfg.marginPct : marginCfg.suggestedMarginPct) || 0;
+  const marginAmount = Number(marginCfg.marginAmount) || 0;
+  const autoPrice = !!marginCfg.autoPrice && (marginPct > 0 || marginAmount > 0) && billableM2 > 0;
+  const autoPerM2 = autoPrice ? ((coreCost * (1 + marginPct / 100)) + marginAmount) / billableM2 : null;
+
   let sale = 0;
   let anySuggested = false;
   const priceLines = built.map((b, i) => {
     const p = priceFor(b.system, S, { item: items[i] || {}, order: ctx.order, customer: ctx.customer });
+    if (p.pricePerM2 == null && autoPerM2 != null) {
+      const autoTotal = r2(b.billableM2 * autoPerM2);
+      sale += autoTotal;
+      return {
+        name: b.name, system: b.system, areaM2: b.billableM2,
+        pricePerM2: r2(autoPerM2), source: 'التكلفة + الهامش', total: autoTotal
+      };
+    }
     // مفيش سعر متسجل = مفيش سعر. البرنامج ما بيخترعش رقم مكان اللي مش مسجل.
     if (p.pricePerM2 == null) {
       anySuggested = true;

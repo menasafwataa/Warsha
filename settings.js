@@ -455,7 +455,9 @@ export const DEFAULT_SETTINGS = {
   // سعر المتر بيتحدد على مستويات، والأقرب للبند بيغلب:
   //   البند ← أمر الشغل للنوع ← أمر الشغل ← العميل للنوع ← العميل ← نوع الشغل ← الورشة
   // salePerM2 هنا هو سعر الورشة العام (آخر حل)، وpricePerM2 جوه كل نوع هو سعره الافتراضي.
-  pricing: { mode: 'per_m2', salePerM2: 0, suggestedMarginPct: 30 },
+  // marginMode: 'pct' نسبة من التكلفة، 'amount' مبلغ ثابت على الأمر
+  // autoPrice: لو مفيش سعر متر متسجل، البرنامج يحسب سعر العميل = التكلفة + الهامش
+  pricing: { mode: 'per_m2', salePerM2: 0, suggestedMarginPct: 30, marginMode: 'pct', marginPct: 30, marginAmount: 0, autoPrice: false },
 
   // ===== مصاريف الورشة =====
   // مش تكلفة أمر شغل: إيجار، كهربا، مياه، أجور عمال، صيانة، عدد وأدوات، مواصلات.
