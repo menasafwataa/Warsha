@@ -26,7 +26,8 @@ export function unitScene(unit, settings = {}) {
   const roomD = Math.round(dep + 90);
   const roomH = Math.round(h + 60);
   const room = { widthCm: roomW, depthCm: roomD, heightCm: roomH, openings: [] };
-  const placed = { ...unit, placement: { xCm: Math.round((roomW - w) / 2), yCm: Math.round((roomD - dep) / 2), rotationDeg: 0 } };
+  // الوحدة ملزوقة في الحيطة الخلفية زي ما بتتركب فعلاً، مش واقفة في نص الأوضة
+  const placed = { ...unit, placement: { xCm: Math.round((roomW - w) / 2), yCm: roomD - dep - 6, rotationDeg: 0 } };
   return { room, units: [placed], settings, selectedId: null };
 }
 
@@ -50,8 +51,9 @@ export async function recordUnitVideo(unit, settings, opts = {}) {
   rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
 
   const draw = (t) => {
-    // لفة كاملة ٣٦٠° بنفس سرعة الفيديو القديم (حوالي ١١٠° في الثانية)
-    const yaw = -20 + (Math.min(t, seconds) / seconds) * 360;
+    // رايحة جاية ±٧٥° — لفة كاملة على شباك مسطح بتدي نص الفيديو حرف جانبي فاضي
+    const phase = Math.min(t, seconds) / seconds;
+    const yaw = 75 * Math.sin(phase * Math.PI * 2);
     render3d(ctx, scene, { w: W, h: H, yaw, el: 22, fov: 34, dist: 3.1, shadow: true });
     ctx.direction = 'rtl';
     ctx.textAlign = 'right';
