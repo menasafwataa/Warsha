@@ -1,5 +1,5 @@
 // service worker: التطبيق كله بيتحفظ على الجهاز، فبيفتح ويشتغل من غير نت.
-const CACHE = 'sanaie-v28';
+const CACHE = 'sanaie-v29';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './db.js', './model.js', './invoice.js',
@@ -12,7 +12,14 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // بنجيب الملفات من الشبكة نفسها مش من كاش المتصفح: من غير كده نسخة جديدة ممكن تتحفظ
+  // بملفات قديمة من كاش الـHTTP وتفضل على الموبايل أسبوع.
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => Promise.all(ASSETS.map((u) => fetch(new Request(u, { cache: 'reload' }))
+        .then((res) => { if (!res.ok) throw new Error(u); return c.put(new Request(u), res); }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (e) => {
