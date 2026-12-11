@@ -1,6 +1,6 @@
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
-import { emptyDraft, defaultUnit, computeOrder, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
+import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL } from './invoice.js';
 import { shareInvoiceImage } from './share.js';
@@ -24,6 +24,10 @@ import { mountDesign } from './design.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
+// رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
+const APP_VERSION = 'v28 · 2026-12-11';
+// دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
+let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 
@@ -87,6 +91,11 @@ async function boot() {
   if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
   netDot();
   registerSW();
+  // الموبايل بيقفل التاب في الخلفية ويرجّعه بقيمه من غير أحداث — بنعيد الحساب أول ما الشاشة ترجع
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && refreshEditor) refreshEditor();
+  });
+  window.addEventListener('pageshow', () => { if (refreshEditor) refreshEditor(); });
 }
 
 const wid = () => state.current;
@@ -281,6 +290,7 @@ const routes = [
 function route() {
   // أي شيت مفتوح بيتشال مع تغيير الشاشة — عشان ما يفضلش شايل الشاشة
   document.querySelectorAll('.sheet').forEach((el) => el.remove());
+  refreshEditor = null;
   const path = location.hash.replace(/^#/, '') || '/orders';
   for (const [re, fn] of routes) {
     const m = path.match(re);
@@ -543,17 +553,44 @@ function viewEditor(orderId) {
   const renderUnits = () => { unitsBox.innerHTML = draft.units.map(unitCard).join(''); };
   const renderExtras = () => { extrasBox.innerHTML = draft.extras.map(extraRow).join(''); };
 
+  // اللي مكتوب على الشاشة هو الحقيقة: الموبايل بيرجّع الصفحة بقيمها من غير ما يبعت input
+  // (تاب اتقفل في الخلفية، استرجاع صفحة، autofill، أو كيبورد بيعمل composition)، فبنقرأ الخانات
+  // من الشاشة الأول وبعدين بنحسب — بدل ما الحساب يفضل على نسخة قديمة والدرف والارتفاع مش شايفينهم.
+  const syncFromDom = () => {
+    let bad = 0;
+    root.querySelectorAll('input[data-unit]').forEach((el) => {
+      const u = draft.units.find((x) => x.id === el.dataset.unit);
+      if (!u) return;
+      if (el.validity && el.validity.badInput) { bad += 1; return; }
+      if (el.dataset.acc) u.accessoryQty = { ...(u.accessoryQty || {}), [el.dataset.acc]: el.value };
+      else u[el.dataset.field] = el.value;
+    });
+    root.querySelectorAll('input[data-extra]').forEach((el) => {
+      const i = Number(el.dataset.extra);
+      if (draft.extras[i]) draft.extras[i][el.dataset.field] = el.value;
+    });
+    root.querySelectorAll('[data-draft]').forEach((el) => {
+      if (el.dataset.draft === 'customerId') return; // الاختيار ده ليه منطقته (بيجيب بيانات العميل كمان)
+      draft[el.dataset.draft] = el.value;
+    });
+    return bad;
+  };
+
   const refresh = () => {
+    const bad = syncFromDom();
     const c = computeOrder(draft, state.settings);
     for (const u of draft.units) {
       const el = root.querySelector(`[data-out="${u.id}"]`);
       if (!el) continue;
       const line = c.lines.find((l) => l.unitId === u.id);
+      const reason = (c.problems.find((p) => p.unitId === u.id) || {}).reason;
       el.innerHTML = line
         ? (line.missingPrice
           ? `${line.areaM2} م² · <b>السعر مش متسجل — سجّله في الإعدادات</b>`
           : `${line.areaM2} م² × ${egp(line.pricePerM2)} = <b>${egp(line.total)}</b>`)
-        : `<span class="muted">${(c.problems.find((p) => p.unitId === u.id) || {}).reason || '—'}</span>`;
+        : (unitSizeState(u) === 'empty'
+          ? '<span class="muted">اكتب العرض والارتفاع بالسنتيمتر</span>'
+          : `<span class="muted">${esc(reason || '—')}</span>`);
     }
     $('#total', root).textContent = c.error ? 'خطأ'
       : (c.priceLocked ? 'السعر مش متسجل' : egp(c.total));
@@ -562,12 +599,15 @@ function viewEditor(orderId) {
     if (c.error) msgs.unshift(c.error);
     if (c.priceLocked && (c.missingPrices || []).length) msgs.push('ناقص تسجيل: ' + c.missingPrices.join(' · '));
     else if (c.priceLocked) msgs.push('فيه بند سعره مش متسجل — سجّله في الإعدادات قبل ما تصدر سعر.');
+    if (bad) msgs.unshift('فيه خانة فيها رقم مش مقروء — اكتبه بأرقام إنجليزي (0-9)');
     if (msgs.length) { w.hidden = false; w.textContent = msgs.join(' · '); } else { w.hidden = true; }
     return c;
   };
-
   root.addEventListener('change', (e) => {
-    if (e.target.id !== 'materialSel') return;
+    const t = e.target;
+    // أي خانة: بعض الكيبوردات بتبعت change بس من غير input — بنحسب من نفس المكان
+    if (t.dataset && (t.dataset.unit || t.dataset.extra != null || t.dataset.draft)) refresh();
+    if (t.id !== 'materialSel') return;
     draft.material = e.target.value;
     draft.units = [defaultUnit(MS())];
     draft.priceByType = {};
@@ -622,13 +662,15 @@ function viewEditor(orderId) {
   });
 
   renderUnits(); renderExtras(); refresh();
+  // الشاشة مفتوحة: أي رجوع للتطبيق بعد ما الموبايل قفل التاب بيعيد الحساب من اللي على الشاشة
+  refreshEditor = refresh;
 }
 
 async function saveDraft(existing) {
   const draft = state.draft;
   if (!db.isPersistent() && !confirm('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) return;
   if (!draft.customerId) { toast('اختار العميل الأول'); return; }
-  const c = computeOrder(draft, state.settings);
+  const c = refreshEditor ? refreshEditor() : computeOrder(draft, state.settings);
   if (!c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
   const rec = orderRecord({ ...draft, id: existing ? existing.id : null, status: existing ? existing.status : 'new' }, c);
   rec.workshopId = wid();
@@ -950,7 +992,8 @@ function viewSettings() {
       </div>
       <button class="btn primary block" type="submit">حفظ الإعدادات</button>
     </form>
-    <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>`;
+    <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>
+    <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">الإصدار ${esc(APP_VERSION)}</p>`;
   $('#backupBtn', root0).onclick = async () => {
     try {
       const data = { settings: state.settings, counters: state.counters };

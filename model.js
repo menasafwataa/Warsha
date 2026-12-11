@@ -93,6 +93,18 @@ export function unitInput(u) {
   return out;
 }
 
+/**
+ * حالة مقاس الوحدة من ناحية الشاشة: لسه محدش كتب حاجة، ولا كتب ناحية ونسي التانية، ولا تمام.
+ * الشاشة بتفرّق بينهم: الوحدة الجديدة الفاضية مش «غلط»، هي بس مستنية المقاس.
+ */
+export function unitSizeState(u) {
+  const w = String(u && u.widthCm != null ? u.widthCm : '').trim();
+  const h = String(u && u.heightCm != null ? u.heightCm : '').trim();
+  if (!w && !h) return 'empty';
+  if (!(Number(u.widthCm) > 0) || !(Number(u.heightCm) > 0)) return 'partial';
+  return 'ok';
+}
+
 /** هل الوحدة مكمّلة؟ بيرجع سبب لو ناقصة. */
 export function unitProblem(u) {
   if (!(Number(u.widthCm) > 0) || !(Number(u.heightCm) > 0)) return 'المقاس ناقص';
