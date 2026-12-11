@@ -58,7 +58,7 @@ async function boot() {
     // بيانات المثال ما تعطّلش التطبيق لو حصل فيها خطأ — التطبيق يفتح عادي
     try { await seedDemo(); } catch (err) { console.warn('demo seed', err); }
   }
-  if (location.hash.replace(/^#/, '') === '') location.hash = '#/orders';
+  if (location.hash.replace(/^#/, '') === '') location.hash = '#/';
   route();
   window.addEventListener('hashchange', route);
   if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
@@ -194,11 +194,19 @@ function setHeader(title, back) {
   b.onclick = back ? () => { location.hash = back; } : null;
   document.querySelectorAll('#tabs a').forEach((a) => {
     const tab = a.dataset.tab;
-    a.classList.toggle('on', (tab === 'orders' && /#\/(order|sheet|invoice)/.test(location.hash)) || location.hash === `#/${tab}`);
+    const h = location.hash || '#/';
+    a.classList.toggle('on',
+      (tab === 'home' && (h === '#/' || h === '#')) ||
+      (tab === 'orders' && /#\/(order|sheet|invoice)/.test(h)) ||
+      (tab === 'settings' && /#\/settings/.test(h)) ||
+      h === `#/${tab}`);
   });
 }
 
 const routes = [
+  [/^\/$/, () => viewHome()],
+  [/^\/invoices$/, () => viewInvoices()],
+  [/^\/settings\/consumables$/, () => viewConsumables()],
   [/^\/orders$/, () => viewOrders()],
   [/^\/order\/new$/, () => viewEditor()],
   [/^\/order\/([^/]+)\/edit$/, (m) => viewEditor(m[1])],
@@ -987,6 +995,167 @@ function viewWarranty(orderId) {
     win.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:14px">${esc(lines)}</pre>`);
     win.document.close(); win.focus(); win.print();
   };
+}
+
+// ===== الرئيسية: شبكة أيقونات لكل حاجة التطبيق بيعملها =====
+// كل كارت بيودّي لشاشته. الكارت اللي محتاج حاجة مش موجودة بيظهر مقفول وبسبب مكتوب.
+
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-6h5v6"/>',
+  plus: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1.2"/><circle cx="4" cy="12" r="1.2"/><circle cx="4" cy="18" r="1.2"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 11a3 3 0 1 0 0-6"/><path d="M17 20c0-2.6 1.3-4.4 4-4.6"/>',
+  layers: '<path d="M12 3.5 3.5 8 12 12.5 20.5 8 12 3.5Z"/><path d="M3.5 12 12 16.5 20.5 12"/><path d="M3.5 16 12 20.5 20.5 16"/>',
+  cube: '<path d="M12 3.2 20 7.6v8.8L12 20.8 4 16.4V7.6l8-4.4Z"/><path d="M4 7.6 12 12l8-4.4M12 12v8.8"/>',
+  bolt: '<path d="M13 3 5 13h5l-1 8 8-10h-5l1-8Z"/>',
+  scissors: '<circle cx="6.5" cy="7" r="2.5"/><circle cx="6.5" cy="17" r="2.5"/><path d="M8.7 8.6 20 19M8.7 15.4 20 5"/>',
+  factory: '<path d="M3 20V9l5 3V9l5 3V9l5 3v8H3Z"/><path d="M6.5 20v-3.5h3V20"/>',
+  doc: '<path d="M6 3.5h7l5 5V20H6V3.5Z"/><path d="M13 3.5V9h5"/><path d="M9 13h6M9 16.5h4"/>',
+  shield: '<path d="M12 3 5 6v6c0 4.2 3 7.3 7 9 4-1.7 7-4.8 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.9 7.8l1.9 1.1M17.2 15.1l1.9 1.1M4.9 16.2l1.9-1.1M17.2 8.9l1.9-1.1"/>',
+  receipt: '<path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2v-17Z"/><path d="M9 8h6M9 12h6"/>',
+  hammer: '<path d="m14 4 6 6-3 3-6-6 3-3Z"/><path d="m11 7-7.5 7.5a2 2 0 0 0 0 3l2 2a2 2 0 0 0 3 0L16 12"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/>',
+  wallet: '<rect x="3" y="6.5" width="18" height="12" rx="3"/><path d="M3 10.5h18"/><circle cx="16.5" cy="14.5" r="1.2"/>',
+  building: '<path d="M4 20V6l8-3 8 3v14"/><path d="M9 20v-5h6v5"/><path d="M8 9h2M14 9h2M8 12.5h2M14 12.5h2"/>',
+  wrench: '<path d="M15 3a5 5 0 0 0-4.6 7L4 16.4V20h3.6l6.4-6.4A5 5 0 1 0 15 3Z"/><circle cx="16.5" cy="7.5" r="1.2"/>'
+};
+
+const icon = (name, size = 30) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.cube}</svg>`;
+
+const openOrders = () => state.orders.filter((o) => !o.invoiceId);
+const firstOrder = (fn) => (state.orders.find(fn) || {}).id;
+
+function homeItems() {
+  const noOrders = state.orders.length ? null : 'مفيش أمر شغل لسه';
+  const noCustomers = state.customers.length ? null : 'مفيش عميل لسه — ابدأ بعميل';
+  return [
+    { key: 'new', name: 'أمر شغل جديد', icon: 'plus', href: '#/order/new', hint: 'مقاس وسعر في دقيقة' },
+    { key: 'orders', name: 'أوامر الشغل', icon: 'list', href: '#/orders', hint: `${state.orders.length} أمر` },
+    { key: 'customers', name: 'العملاء', icon: 'users', href: '#/customers', hint: `${state.customers.length} عميل` },
+    { key: 'invoices', name: 'الفواتير', icon: 'receipt', href: '#/invoices', hint: `${state.invoices.length} فاتورة`, blocked: state.invoices.length ? null : 'مفيش فواتير لسه' },
+    { key: 'types', name: 'أنواع الشغل', icon: 'layers', href: '#/settings/types', hint: 'قياس وسعر وهالك' },
+    { key: 'materials', name: 'الخامات والقطاعات', icon: 'cube', href: '#/settings/materials', hint: 'ألوميتال وPVC وأكريليك' },
+    { key: 'consumables', name: 'المستهلكات', icon: 'bolt', href: '#/settings/consumables', hint: 'مسامير وحشو وكاوتش' },
+    {
+      key: 'cut', name: 'قايمة القص', icon: 'scissors',
+      href: noOrders ? null : `#/order/${openOrders()[0] ? openOrders()[0].id : state.orders[0].id}/cut`,
+      hint: 'أطوال وزوايا القص', blocked: noOrders
+    },
+    {
+      key: 'agreement', name: 'ورقة الاتفاق', icon: 'doc',
+      href: noOrders ? null : `#/order/${state.orders[0].id}/agreement`,
+      hint: 'اتفاق قبل التصنيع', blocked: noOrders
+    },
+    {
+      key: 'warranty', name: 'الضمان', icon: 'shield',
+      href: null, hint: 'مدة وكارت ضمان',
+      blocked: state.orders.some((o) => o.deliveredAt) ? null : 'مفيش شغل مسلَّم لسه',
+      onOpen: () => {
+        const o = state.orders.find((x) => x.deliveredAt);
+        if (o) location.hash = `#/order/${o.id}/warranty`;
+      }
+    },
+    { key: 'workshop', name: 'الورشة', icon: 'factory', href: '#/shop', hint: 'حساب وربح الورشة' },
+    { key: 'workers', name: 'الصنايعية', icon: 'hammer', href: '#/workers', hint: `${state.workers.length} صنايعي` },
+    { key: 'attendance', name: 'الحضور والغياب', icon: 'calendar', href: '#/attendance', hint: 'يومية الشهر' },
+    { key: 'expenses', name: 'المصاريف', icon: 'wallet', href: '#/expenses', hint: 'كهربا وإيجار ونقل' },
+    { key: 'maintenance', name: 'الصيانة', icon: 'wrench', href: '#/maintenance', hint: 'طلبات وزيارات' },
+    { key: 'workshops', name: 'الورش المتعددة', icon: 'building', href: '#/workshops', hint: `${state.workshops.length} ورشة` },
+    { key: 'settings', name: 'الإعدادات', icon: 'gear', href: '#/settings', hint: 'بيانات الورشة' }
+  ];
+}
+
+function viewHome() {
+  setHeader('الرئيسية', null);
+  const items = homeItems();
+  const missingPrices = items.length && state.settings && !((state.settings.pricing || {}).salePerM2 > 0);
+  view().innerHTML = `
+    <div class="card" style="padding:14px 14px 6px">
+      <div style="font-size:17px;font-weight:700">${esc((state.settings.workshop || {}).name || 'الورشة')}</div>
+      <div class="muted" style="font-size:13px;margin-top:2px">${esc(todayISO())}${missingPrices ? ' · سجّل أسعارك من الإعدادات عشان الأسعار تطلع' : ''}</div>
+    </div>
+    <div class="homegrid">
+      ${items.map((it) => {
+        const disabled = !!it.blocked;
+        return `<${disabled ? 'div' : 'a'} class="homecard${disabled ? ' off' : ''}" ${disabled ? '' : `href="${esc(it.href || '#')}"`} ${it.onOpen && !disabled ? `data-open="${esc(it.key)}"` : ''}>
+          <span class="hicon">${icon(it.icon)}</span>
+          <span class="hname">${esc(it.name)}</span>
+          <span class="hhint">${esc(disabled ? it.blocked : it.hint || '')}</span>
+        </${disabled ? 'div' : 'a'}>`;
+      }).join('')}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  for (const el of root.querySelectorAll('[data-open]')) {
+    el.onclick = (e) => {
+      e.preventDefault();
+      const it = items.find((x) => x.key === el.dataset.open);
+      if (it && it.onOpen) it.onOpen();
+    };
+  }
+}
+
+// ===== المستهلكات: قايمة بنود بأسمائها ووحداتها وأسعارها =====
+function viewConsumables() {
+  const acc = state.settings.accessories || (state.settings.accessories = {});
+  setHeader('المستهلكات', '#/');
+  const rows = Object.entries(acc).map(([k, a], i) => `<div class="card" data-acc="${esc(k)}" style="margin-bottom:8px">
+    <div class="field"><label>الاسم</label><input data-f="name" value="${esc(a.name || k)}"></div>
+    <div class="row">
+      <div style="flex:1"><label>الوحدة</label><input data-f="unit" value="${esc(a.unit || 'قطعة')}"></div>
+      <div style="flex:1"><label>السعر (فاضي = مش متسجل)</label><input data-f="price" type="number" inputmode="decimal" value="${a.price > 0 ? esc(a.price) : ''}" placeholder="مش متسجل"></div>
+    </div>
+  </div>`).join('');
+  view().innerHTML = `
+    <p class="note" style="margin:0 4px 10px">بنود بتتستهلك مع الشغل. نوع الشغل بيقول كل وحدة بتاخد منها قد إيه.</p>
+    <div id="accList">${rows || '<div class="muted">مفيش بنود</div>'}</div>
+    <div class="card">
+      <h2>بند جديد</h2>
+      <div class="field"><label>الاسم</label><input id="newName" placeholder="مثال: شريط لاصق"></div>
+      <div class="row">
+        <div style="flex:1"><label>الوحدة</label><input id="newUnit" value="قطعة"></div>
+        <div style="flex:1"><label>السعر</label><input id="newPrice" type="number" inputmode="decimal" placeholder="مش متسجل"></div>
+      </div>
+      <button class="btn block" id="addAcc" style="margin-top:10px">+ إضافة</button>
+    </div>
+    <button class="btn primary block" id="saveAcc">حفظ</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const save = async () => {
+    for (const card of root.querySelectorAll('[data-acc]')) {
+      const key = card.dataset.acc;
+      const a = acc[key];
+      if (!a) continue;
+      a.name = card.querySelector('[data-f="name"]').value || a.name;
+      a.unit = card.querySelector('[data-f="unit"]').value || a.unit;
+      const p = card.querySelector('[data-f="price"]').value;
+      a.price = p === '' ? null : Number(p);
+    }
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+  };
+  $('#addAcc', root).onclick = async () => {
+    const name = ($('#newName', root).value || '').trim();
+    if (!name) { toast('اسم البند مطلوب'); return; }
+    const price = $('#newPrice', root).value;
+    acc[`a_${Date.now().toString(36)}`] = { name, unit: ($('#newUnit', root).value || 'قطعة').trim(), price: price === '' ? null : Number(price) };
+    await save();
+    toast('اتضاف');
+    viewConsumables();
+  };
+  $('#saveAcc', root).onclick = async () => { await save(); toast('تم الحفظ'); location.hash = '#/'; };
+}
+
+// ===== الفواتير =====
+function viewInvoices() {
+  setHeader('الفواتير', '#/');
+  const list = [...state.invoices].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  view().innerHTML = list.length ? `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
+      <div class="grow"><div class="name">فاتورة ${esc(String(i.number))}</div>
+      <div class="sub">${esc(i.date)} · ${esc((i.customer || {}).name || '')} · ${esc(STATUS_LABEL[i.status] || '')}</div></div>
+      <div class="amt">${i.total == null ? '—' : egp(i.total)}</div></a>`).join('')}</div>`
+    : '<div class="card"><p class="muted">مفيش فواتير لسه. حوّل أمر شغل لفاتورة من صفحة الأمر.</p></div>';
 }
 
 // ===== قايمة القص: كل قطعة، طولها الصافي، زاويتها، والطول المطلوب قصه =====
