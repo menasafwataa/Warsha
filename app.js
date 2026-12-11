@@ -35,6 +35,10 @@ const ORDER_STATUS = [
 ];
 const statusName = (k) => (ORDER_STATUS.find((s) => s.key === k) || ORDER_STATUS[0]).name;
 
+// نسخة من كتالوج البرنامج وقت التحميل — عشان لو الإعدادات اتغيّرت في الذاكرة
+// يفضل تعليم «ده من الكتالوج» شغال
+const BUNDLED_PROFILES = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.profileSystems || {}));
+
 function esc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -62,7 +66,7 @@ async function boot() {
     ? cur.value.workshopId : state.workshops[0].id;
   state.settings = state.workshops.find((w) => w.id === state.current).settings;
   // الورشة اللي استخدمت البرنامج قبل ما نضيف قطاعات/أنواع جديدة لازم تشوفها من غير ما تعدّل حاجة عندها
-  const originsChanged = markOrigins(state.settings, DEFAULT_SETTINGS, 1);
+  const originsChanged = markOrigins(state.settings, BUNDLED_PROFILES, 1);
   if (mergeNewDefaults(state.settings) || originsChanged) {
     const w = state.workshops.find((x) => x.id === state.current);
     w.settings = state.settings;
@@ -115,7 +119,7 @@ async function switchWorkshop(id) {
 
 async function saveWorkshop() {
   // كل حفظ بيعيد تعليم أصل القطاعات: كتالوج البرنامج ولا إضافة الورشة
-  markOrigins(state.settings, DEFAULT_SETTINGS, 1);
+  markOrigins(state.settings, BUNDLED_PROFILES, 1);
   const w = state.workshops.find((x) => x.id === wid());
   w.settings = state.settings;
   await db.put('workshops', w);
