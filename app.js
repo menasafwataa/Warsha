@@ -1,6 +1,6 @@
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
-import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
+import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL } from './invoice.js';
 import { shareInvoiceImage } from './share.js';
@@ -25,7 +25,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v29 · 2026-12-11';
+const APP_VERSION = 'v30 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -482,6 +482,7 @@ function viewEditor(orderId) {
     <a class="btn block" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
     <div class="totalbar"><span>الإجمالي</span><b id="total">—</b></div>
     <p class="note" id="warn" hidden></p>
+    <div class="need" id="need" hidden></div>
     <button class="btn primary block" id="save">حفظ الأمر</button>
     <div style="height:12px"></div>`;
 
@@ -601,8 +602,41 @@ function viewEditor(orderId) {
     else if (c.priceLocked) msgs.push('فيه بند سعره مش متسجل — سجّله في الإعدادات قبل ما تصدر سعر.');
     if (bad) msgs.unshift('فيه خانة فيها رقم مش مقروء — اكتبه بأرقام إنجليزي (0-9)');
     if (msgs.length) { w.hidden = false; w.textContent = msgs.join(' · '); } else { w.hidden = true; }
+    drawNeed(c);
     return c;
   };
+
+  // شريط الناقص: نفس قايمة orderChecklist اللي بتمنع الطباعة والمشاركة، عشان الشاشتين ما يتناقضوش
+  const drawNeed = (c) => {
+    const box = $('#need', root);
+    if (!box) return;
+    const items = orderChecklist(draft, c);
+    if (!items.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = `<div class="need-head">${items.length === 1 ? 'ناقص حاجة واحدة' : 'ناقص ' + items.length + ' حاجات'} — اضغط عليها تروح لمكانها</div>
+      <div class="chips">${items.map((it) => `<button type="button" class="chip" data-fix="${esc(it.fix)}">${esc(it.label)}</button>`).join('')}</div>`;
+  };
+
+  // كل بند في الشريط بيفتح مكانه: العميل، الوحدة اللي مقاسها ناقص، أو أسعار الإعدادات
+  $('#need', root).addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fix]');
+    if (!b) return;
+    const fix = b.dataset.fix;
+    if (fix === 'customer') {
+      const sel = root.querySelector('select[data-draft=customerId]');
+      if (sel) { sel.scrollIntoView({ block: 'center' }); sel.focus(); }
+    } else if (fix === 'addUnit') {
+      draft.units.push(defaultUnit(MS()));
+      renderUnits(); refresh();
+    } else if (fix.startsWith('unit:')) {
+      const id = fix.slice(5);
+      const card = root.querySelector(`[data-card="${id}"]`);
+      const input = card && card.querySelector('input[data-field=widthCm]');
+      if (input) { input.scrollIntoView({ block: 'center' }); input.focus(); }
+    } else if (fix === 'settings') {
+      location.hash = '#/settings';
+    }
+  });
   root.addEventListener('change', (e) => {
     const t = e.target;
     // أي خانة: بعض الكيبوردات بتبعت change بس من غير input — بنحسب من نفس المكان
@@ -805,13 +839,41 @@ function viewSheet(id) {
       ${o.note ? `<p class="muted">${esc(o.note)}</p>` : ''}
       <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
     </div>
+    <div class="need no-print" id="need" hidden></div>
     <div class="row no-print" style="margin-top:12px">
       <button class="btn primary" id="printBtn">طباعة / PDF</button>
       <button class="btn" id="shareBtn">مشاركة صورة</button>
     </div>`;
   $('#printBtn').onclick = () => window.print();
   $('#shareBtn').onclick = () => shareOrder(o);
+  // نفس قايمة الناقص: ورقة العميل ما تطلعش وفيها سعر ناقص أو مقاس ناقص
+  blockIfIncomplete(o, { editHash: `#/order/${o.id}/edit` });
   drawScenes($('#sheetScenes'), o.units || [], state.settings, {});
+}
+
+/**
+ * ورقة العميل والفاتورة ما يطلعوش وفيهم حاجة ناقصة — نفس orderChecklist اللي في شاشة الأمر.
+ * بيرجع البنود الناقصة (فاضية يعني تمام).
+ */
+function blockIfIncomplete(o, { editHash } = {}) {
+  const box = $('#need');
+  if (!box) return [];
+  const items = orderChecklist(o, { priceLocked: !!o.priceLocked, missingPrices: o.missingPrices || [] });
+  if (!items.length) { box.hidden = true; return []; }
+  box.hidden = false;
+  box.innerHTML = `<div class="need-head">مش هينفع تطبع أو تشارك قبل ما تخلّص الناقص ده</div>
+    <div class="chips">${items.map((it) => `<button type="button" class="chip" data-fix="${esc(it.fix)}">${esc(it.label)}</button>`).join('')}</div>`;
+  for (const id of ['printBtn', 'shareBtn']) {
+    const b = $('#' + id);
+    if (b) { b.disabled = true; b.title = 'فيه حاجة ناقصة'; }
+  }
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-fix]');
+    if (!b) return;
+    if (b.dataset.fix === 'settings') location.hash = '#/settings';
+    else if (editHash) location.hash = editHash;
+  };
+  return items;
 }
 
 async function shareOrder(o) {
@@ -854,6 +916,7 @@ function viewInvoice(id) {
       <div style="margin-top:8px"><span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${STATUS_LABEL[inv.status]}</span></div>
       <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
     </div>
+    <div class="need no-print" id="need" hidden></div>
     <div class="row no-print" style="margin-top:12px">
       <button class="btn primary" id="printBtn">طباعة / PDF</button>
       <button class="btn" id="shareBtn">مشاركة</button>
@@ -863,6 +926,7 @@ function viewInvoice(id) {
       <button class="btn" id="thermalBtn">طابعة حرارية</button>
     </div>`;
   $('#printBtn').onclick = () => window.print();
+  blockIfIncomplete(order || inv, { editHash: order ? `#/order/${order.id}/edit` : '#/orders' });
   $('#shareBtn').onclick = () => shareInvoiceImage({
     title: `فاتورة ${inv.number}`, workshop: state.settings.workshop, date: inv.date,
     customer: inv.customer, lines: inv.lines, extras: inv.extras,

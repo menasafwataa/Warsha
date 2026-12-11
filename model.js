@@ -105,6 +105,31 @@ export function unitSizeState(u) {
   return 'ok';
 }
 
+/**
+ * اللي ناقص في الأمر: نفس القايمة بتشتغل في مكانين — شريط فوق زرار الحفظ في شاشة الأمر،
+ * ومنع الطباعة والمشاركة في ورقة العميل والفاتورة. مفتاح واحد، عشان ما يبقاش في منطقتين بيتناقضوا.
+ * كل بند: key (للتتبع)، label (اللي بيتقال للورشة)، fix (الشاشة اللي بتصلحه).
+ */
+export function orderChecklist(draft, computed) {
+  const d = draft || {};
+  const out = [];
+  if (!d.customerId && !(d.customer && d.customer.name)) {
+    out.push({ key: 'customer', label: 'العميل', fix: 'customer' });
+  }
+  const units = d.units || [];
+  if (!units.length) out.push({ key: 'units', label: 'مفيش وحدة', fix: 'addUnit' });
+  units.forEach((u, i) => {
+    const st = unitSizeState(u);
+    if (st === 'ok') return;
+    const n = units.length > 1 ? ' ' + (i + 1) : '';
+    out.push({ key: 'size:' + u.id, label: st === 'empty' ? 'مقاس الوحدة' + n : 'مقاس الوحدة' + n + ' ناقص', fix: 'unit:' + u.id });
+  });
+  if (computed && computed.priceLocked) {
+    out.push({ key: 'price', label: 'سعر المتر مش متسجل', fix: 'settings' });
+  }
+  return out;
+}
+
 /** هل الوحدة مكمّلة؟ بيرجع سبب لو ناقصة. */
 export function unitProblem(u) {
   if (!(Number(u.widthCm) > 0) || !(Number(u.heightCm) > 0)) return 'المقاس ناقص';

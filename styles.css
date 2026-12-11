@@ -224,3 +224,12 @@ main { overflow-x: hidden; }
 .prow .pname { font-weight: 700; font-size: 15px; }
 .prow .pamt { flex: 0 0 auto; white-space: nowrap; font-weight: 700; font-size: 14px; }
 .prow svg { flex: 0 0 auto; }
+
+/* ===== شريط الناقص: فوق زرار الحفظ، وفي ورقة العميل والفاتورة ===== */
+.need {
+  border: 1px solid #f0d9b8; background: #fdf6ec; border-radius: 14px;
+  padding: 10px 12px; margin-top: 10px;
+}
+.need-head { font-size: 13px; color: #8a5a12; margin-bottom: 8px; }
+.need .chip { background: #fff; font-size: 13px; padding: 7px 12px; }
+.btn[disabled] { opacity: .45; }
