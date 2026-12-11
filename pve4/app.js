@@ -1,6 +1,6 @@
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
-import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
+import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL } from './invoice.js';
 import { shareInvoiceImage } from './share.js';
@@ -756,7 +756,7 @@ function viewOrder(id) {
       ${(o.extraLines || []).map((e) => `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(e.name)}</span><b>${egp(e.amount)}</b></div>`).join('')}
       <div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
       ${o.deposit ? `<div class="muted">عربون ${egp(o.deposit)} · الباقي ${egp(o.total - o.deposit)}</div>` : ''}
-      ${(() => { const ds = deliveryState(o); return ds.key === 'none' ? '' : `<div style="margin-top:8px"><span class="badge ${ds.key === 'late' ? 'warn' : ''}">${esc(ds.label)}</span>${o.deliveryTime ? `<span class="muted"> · ${esc(o.deliveryTime)}</span>` : ''}</div>`; })()}
+      ${(() => { const ds = deliveryState(o); return ds.key === 'none' ? '' : `<div style="margin-top:8px"><span class="badge ${ds.key === 'late' ? 'warn' : ''}">${esc(ds.label)}</span>${o.deliveryTime ? `<span class="muted"> · ${esc(arTime(o.deliveryTime))}</span>` : ''}</div>`; })()}
     </div>
     ${profitCard(o)}
     <div class="row" style="margin-bottom:8px">
@@ -844,7 +844,7 @@ function viewSheet(id) {
       <div class="sum big"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
       ${o.deposit ? `<div class="sum"><span>العربون</span><span>${egp(o.deposit)}</span></div>
       <div class="sum"><span>الباقي</span><span>${egp(o.total - o.deposit)}</span></div>` : ''}
-      ${o.deliveryDate ? `<div class="sum"><span>ميعاد التسليم</span><span>${esc(arDate(o.deliveryDate))}${o.deliveryTime ? ' · ' + esc(o.deliveryTime) : ''}</span></div>` : ''}
+      ${o.deliveryDate ? `<div class="sum"><span>ميعاد التسليم</span><span>${esc(arDate(o.deliveryDate))}${o.deliveryTime ? ' · ' + esc(arTime(o.deliveryTime)) : ''}</span></div>` : ''}
       ${o.note ? `<p class="muted">${esc(o.note)}</p>` : ''}
       <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
     </div>

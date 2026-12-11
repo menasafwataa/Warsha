@@ -22,6 +22,16 @@ export function arDate(iso) {
   return `${arDigits(String(Number(m[3])))} ${name} ${arDigits(m[1])}`;
 }
 
+/** وقت مقروء للعميل: 14:30 → ٢:٣٠ م */
+export function arTime(hhmm) {
+  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return String(hhmm || '');
+  const h = Number(m[1]);
+  const suffix = h < 12 ? 'ص' : 'م';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${arDigits(h12)}:${arDigits(m[2])} ${suffix}`;
+}
+
 /** عدد الأيام بالعربي الصح: يوم واحد، يومين، ٣ أيام، ١١ يوم */
 export function arDays(n) {
   const v = Math.abs(Number(n) || 0);
