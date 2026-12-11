@@ -26,7 +26,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v34 · 2026-12-11';
+const APP_VERSION = 'v35 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1751,7 +1751,7 @@ function viewInvoices() {
 }
 
 // ===== قايمة القص: كل قطعة، طولها الصافي، زاويتها، والطول المطلوب قصه =====
-const ROLE_AR = { frame: 'قايم/حلق', sash: 'درفة', sashW: 'درفة عرض', sashV: 'درفة ارتفاع', bead: 'كعب', interlock: 'قائم تشابك', kick: 'كعب سفلي', threshold: 'عتبة', mullion: 'قايم وسط', glass: 'زجاج' };
+const ROLE_AR = { frame: 'قايم/حلق', sash: 'درفة', sashW: 'درفة عرض', sashV: 'درفة ارتفاع', bead: 'كعب', interlock: 'قائم تشابك', kick: 'كعب سفلي', threshold: 'عتبة', mullion: 'قايم وسط', glass: 'زجاج', screen: 'شبك/سلك' };
 const roleAr = (r) => ROLE_AR[r] || r || '';
 
 function cutListOf(order) {
