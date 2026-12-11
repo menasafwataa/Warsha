@@ -11,7 +11,7 @@ import { attendancePay, monthAttendance, daySheet, markDay, statusOf } from './a
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit } from './scene3d.js';
 import { materialList, settingsForMaterial } from './materials.js';
-import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice } from './finishes.js';
+import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, supplierTotals, supplierStatement } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
@@ -26,7 +26,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v35 · 2026-12-11';
+const APP_VERSION = 'v40 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -75,7 +75,8 @@ async function boot() {
   // كل قطاع لازم يبقى له قايمة ألوان محفوظة (ألوان بس، من غير أسعار)
   const finishesChanged = ensureFinishes(state.settings);
   const supplierChanged = applySupplierWeights(state.settings);
-  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged) {
+  const supplierAcc = applySupplierAccessories(state.settings);
+  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc) {
     const w = state.workshops.find((x) => x.id === state.current);
     w.settings = state.settings;
     await db.put('workshops', w);
@@ -530,7 +531,7 @@ function viewEditor(orderId) {
           </select></div>` : ''}
         <div class="field"><label>الزجاج</label>
           <select data-unit="${esc(u.id)}" data-field="glass">
-            ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
+            ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}${Number(g.pricePerM2) > 0 ? ' · ' + egp(g.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
           </select>
         </div>
         <div class="field"><label>اللون / الإنهاء</label>
@@ -1040,6 +1041,10 @@ function viewSettings() {
         ${Object.entries(s.systems).map(([k, d]) => `<div class="field"><label>${esc(d.name)}</label>
           <input name="type_${esc(k)}" type="number" inputmode="decimal" value="${esc(d.pricePerM2 || 0)}"></div>`).join('')}
         <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="number" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
+        <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="number" inputmode="decimal" value="${esc(s.pricing.wastePct != null ? s.pricing.wastePct : 10)}"></div>
+        <div class="field"><label>سماحية القص لكل طرف (سم)</label><input name="trimCm" type="number" inputmode="decimal" value="${esc((s.cut || {}).trimPerSideCm != null ? s.cut.trimPerSideCm : 5)}"></div>
+        <p class="muted" style="margin:0 4px">كل قطعة بتتقص أطول من الصافي بـ ٥ سم من كل طرف (المجموع ١٠ سم) — بتظهر في قايمة القص كـ«طول القص».</p>
+        <p class="muted" style="margin:0 4px">الهالك بيتحسب على كمية القطاعات في التكلفة (الكمية + النسبة). مش بيتحسب على الزجاج ولا الإكسسوار.</p>
       </div>
       <div class="card">
         <h2>الهامش وسعر العميل</h2>
@@ -1061,6 +1066,36 @@ function viewSettings() {
         </div>`).join('')}
         <p class="muted">المبلغ ٠ معناه البند مش بيتحسب.</p>
       </div>
+      <div class="card" id="accCard">
+        <h2>الإكسسوارات</h2>
+        <p class="muted">سعر الوحدة لكل صنف. صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر ولا كمية: الكمية بتتحدد في أمر الشغل، والصنف اللي من غير كمية ميدخلش في التكلفة.</p>
+        ${Object.entries(s.accessories || {}).map(([k, a], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-accrow="${esc(k)}">
+          <div style="flex:2"><label${i ? ' class="sr"' : ''}>الصنف</label><input data-acc="${esc(k)}" data-af="name" value="${esc(a.name)}"></div>
+          <div style="width:86px"><label${i ? ' class="sr"' : ''}>الوحدة</label><input data-acc="${esc(k)}" data-af="unit" value="${esc(a.unit || '')}"></div>
+          <div style="width:96px"><label${i ? ' class="sr"' : ''}>السعر</label><input data-acc="${esc(k)}" data-af="price" type="number" inputmode="decimal" value="${Number(a.price) > 0 ? esc(a.price) : ''}" placeholder="مش متسجل"></div>
+          <button type="button" class="x" data-accDel="${esc(k)}" aria-label="مسح">✕</button>
+        </div>`).join('')}
+        <div class="row" style="margin-top:10px;align-items:flex-end">
+          <div style="flex:2"><label>صنف جديد</label><input id="accNew" placeholder="مثال: كليبس"></div>
+          <div style="width:86px"><label>الوحدة</label><input id="accNewUnit" placeholder="قطعة"></div>
+          <div style="width:96px"><label>السعر</label><input id="accNewPrice" type="number" inputmode="decimal" placeholder="مش متسجل"></div>
+          <button type="button" class="btn" id="accAdd">إضافة</button>
+        </div>
+      </div>
+      <div class="card" id="glassCard">
+        <h2>الزجاج</h2>
+        <p class="muted">سعر المتر المربع لكل نوع زجاج. صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.</p>
+        ${Object.entries(s.glass || {}).map(([k, g], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-glassrow="${esc(k)}">
+          <div style="flex:2"><label${i ? ' class="sr"' : ''}>النوع</label><input data-glass="${esc(k)}" data-gf="name" value="${esc(g.name)}"></div>
+          <div style="width:110px"><label${i ? ' class="sr"' : ''}>سعر المتر م²</label><input data-glass="${esc(k)}" data-gf="pricePerM2" type="number" inputmode="decimal" value="${Number(g.pricePerM2) > 0 ? esc(g.pricePerM2) : ''}" placeholder="مش متسجل"></div>
+          <button type="button" class="x" data-glassDel="${esc(k)}" aria-label="مسح">✕</button>
+        </div>`).join('')}
+        <div class="row" style="margin-top:10px;align-items:flex-end">
+          <div style="flex:2"><label>نوع جديد</label><input id="glassNew" placeholder="مثال: زجاج حليبي ٦ مم"></div>
+          <div style="width:110px"><label>سعر المتر م²</label><input id="glassNewPrice" type="number" inputmode="decimal" placeholder="مش متسجل"></div>
+          <button type="button" class="btn" id="glassAdd">إضافة</button>
+        </div>
+      </div>
       <div class="card">
         <h2>نسخة احتياطية</h2>
         <p class="muted">كل بيانات الورشة في ملف واحد على الموبايل. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين، وافتحه على الجهاز الجديد.</p>
@@ -1079,6 +1114,62 @@ function viewSettings() {
     </form>
     <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>
     <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">الإصدار ${esc(APP_VERSION)}</p>`;
+  // الزجاج: سعر المتر لكل نوع، بيتحفظ أول ما تخرج من الخانة
+  const saveGlass = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
+  root0.querySelectorAll('[data-glass]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      const k = el.dataset.glass;
+      if (!state.settings.glass[k]) return;
+      if (el.dataset.gf === 'pricePerM2') state.settings.glass[k].pricePerM2 = Number(el.value) || 0;
+      else state.settings.glass[k].name = el.value.trim() || state.settings.glass[k].name;
+      await saveGlass();
+      toast('اتحفظ');
+    });
+  });
+  root0.querySelectorAll('[data-glassDel]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      if (!confirm('تشيل نوع الزجاج ده؟')) return;
+      delete state.settings.glass[b.dataset.glassDel];
+      await saveGlass();
+      viewSettings();
+    });
+  });
+  root0.querySelectorAll('[data-acc]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      const k = el.dataset.acc;
+      if (!state.settings.accessories[k]) return;
+      if (el.dataset.af === 'price') state.settings.accessories[k].price = Number(el.value) > 0 ? Number(el.value) : null;
+      else if (el.dataset.af === 'unit') state.settings.accessories[k].unit = el.value.trim();
+      else state.settings.accessories[k].name = el.value.trim() || state.settings.accessories[k].name;
+      await saveGlass();
+      toast('اتحفظ');
+    });
+  });
+  root0.querySelectorAll('[data-accDel]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      if (!confirm('تشيل الصنف ده؟')) return;
+      delete state.settings.accessories[b.dataset.accDel];
+      await saveGlass();
+      viewSettings();
+    });
+  });
+  const aAdd = $('#accAdd', root0);
+  if (aAdd) aAdd.addEventListener('click', async () => {
+    const name = ($('#accNew', root0).value || '').trim();
+    if (!name) { toast('اسم الصنف مطلوب'); return; }
+    state.settings.accessories[name] = { name, unit: ($('#accNewUnit', root0).value || 'قطعة').trim(), price: Number($('#accNewPrice', root0).value) > 0 ? Number($('#accNewPrice', root0).value) : null };
+    await saveGlass();
+    viewSettings();
+  });
+  const gAdd = $('#glassAdd', root0);
+  if (gAdd) gAdd.addEventListener('click', async () => {
+    const name = ($('#glassNew', root0).value || '').trim();
+    if (!name) { toast('اسم الزجاج مطلوب'); return; }
+    state.settings.glass[name] = { name, pricePerM2: Number($('#glassNewPrice', root0).value) || 0, thicknessMm: null };
+    await saveGlass();
+    viewSettings();
+  });
+
   $('#backupBtn', root0).onclick = async () => {
     try {
       const data = { settings: state.settings, counters: state.counters };
@@ -1130,6 +1221,8 @@ function viewSettings() {
     s.workshop.phone = f.get('wphone') || '';
     s.pricing.salePerM2 = Number(f.get('salePerM2')) || 0;
     s.pricing.suggestedMarginPct = Number(f.get('margin')) || 0;
+    s.pricing.wastePct = f.get('wastePct') === '' || f.get('wastePct') == null ? 10 : Math.max(0, Number(f.get('wastePct')) || 0);
+    s.cut = { ...(s.cut || {}), trimPerSideCm: f.get('trimCm') === '' || f.get('trimCm') == null ? 5 : Math.max(0, Number(f.get('trimCm')) || 0) };
     s.pricing.marginPct = Number(f.get('marginPct')) || 0;
     s.pricing.marginAmount = Number(f.get('marginAmount')) || 0;
     s.pricing.autoPrice = !!f.get('autoPrice');
@@ -1770,7 +1863,7 @@ function viewCut(orderId) {
   }
   const text = [
     `قايمة القص — ${(order.customer || {}).name || ''} — ${order.date}`,
-    ...cut.rows.map((r) => `${r.label} ${roleAr(r.role)} | صافي ${r.netMm} مم | زاوية ${r.angleDeg}° | قص ${r.cutMm} مم | عدد ${r.count}`),
+    ...cut.rows.map((r) => `${r.label} ${roleAr(r.role)} | صافي ${r.netMm} مم | زاوية ${r.angleDeg}° | طول القص ${r.cutMm} مم | عدد ${r.count}`),
     `إجمالي القص ${cut.totalCutM} م (صافي ${cut.totalNetM} م، بدلات ${cut.allowanceM} م) — ${cut.bars} عود ${cut.barLengthMm} مم`
   ].join('\n');
   view().innerHTML = `
@@ -1783,7 +1876,7 @@ function viewCut(orderId) {
     <div class="card">
       ${cut.rows.map((r) => `<div class="item" style="margin-bottom:6px">
         <div class="grow"><div class="name">${esc(r.label)} — ${esc(roleAr(r.role))}</div>
-        <div class="sub">صافي ${r.netMm} مم · زاوية ${r.angleDeg}° · بدل ${r.allowanceMm} مم · عدد ${r.count}</div></div>
+        <div class="sub">صافي ${r.netMm} مم · طول القص ${r.cutMm} مم (زاوية ${r.angleDeg}° + سماحية ${r.trimMm || 0} مم لكل طرف) · عدد ${r.count}</div></div>
         <div class="amt">${r.cutMm} مم</div></div>`).join('')}
     </div>
     <button class="btn block" id="printCut">طبع</button>
@@ -2843,10 +2936,16 @@ function viewProfileEdit(id) {
       <div class="card" id="finCard">
         <h2>الألوان والإنهاءات</h2>
         <p class="muted">كل لون في القطاع ده صنف لوحده: له سعره للمتر ومخزونه. السعر صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.</p>
+        <div class="field" style="max-width:260px"><label>سعر الألوان السادة (للمتر)</label>
+          <input id="plainPrice" type="number" inputmode="decimal" value="${plainPrice(state.settings, id) != null ? esc(plainPrice(state.settings, id)) : ''}" placeholder="مش متسجل">
+        </div>
+        <p class="muted" style="margin:0 4px 10px">الأبيض والأسود والرصاصي بياخدوا السعر ده. الخشبي والذهبي وأي لون خاص ليه سعره تحت.</p>
         <div id="finRows">
           ${finishesOf(state.settings, id).map((f, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-finrow="${esc(f.key)}">
             <div style="flex:2"><label${i ? ' class="sr"' : ''}>اللون</label><input data-fin="${esc(f.key)}" data-f="name" value="${esc(f.name)}"></div>
-            <div style="width:96px"><label${i ? ' class="sr"' : ''}>سعر المتر</label><input data-fin="${esc(f.key)}" data-f="pricePerM2" type="number" inputmode="decimal" value="${Number(f.pricePerM2) > 0 ? esc(f.pricePerM2) : ''}" placeholder="مش متسجل"></div>
+            <div style="width:96px"><label${i ? ' class="sr"' : ''}>سعر المتر</label>${finishKind(f) === 'plain'
+              ? `<div class="muted" style="padding:9px 2px;font-size:12px">سعر السادة</div>`
+              : `<input data-fin="${esc(f.key)}" data-f="pricePerM2" type="number" inputmode="decimal" value="${Number(f.pricePerM2) > 0 ? esc(f.pricePerM2) : ''}" placeholder="مش متسجل">`}</div>
             <div style="width:82px"><label${i ? ' class="sr"' : ''}>مخزون (م)</label><input data-fin="${esc(f.key)}" data-f="stockM" type="number" inputmode="decimal" value="${Number(f.stockM) > 0 ? esc(f.stockM) : ''}" placeholder="0"></div>
             <button type="button" class="x" data-finDel="${esc(f.key)}" aria-label="مسح">✕</button>
           </div>`).join('')}
@@ -2972,6 +3071,11 @@ function viewProfileEdit(id) {
       viewProfileEdit(id);
     });
   });
+  const plain = $('#plainPrice', root);
+  if (plain) plain.addEventListener('change', async () => {
+    try { setPlainPrice(state.settings, id, plain.value); await saveFin(); toast('اتحفظ'); }
+    catch (err) { toast(err.message); }
+  });
   const finAdd = $('#finAdd', root);
   if (finAdd) finAdd.addEventListener('click', async () => {
     try {
@@ -3031,6 +3135,38 @@ function applySupplierWeights(settings) {
   ps.weightsSource = 'supplier';
   ps.weightsNote = def.weightsNote;
   if (!ps.note) ps.note = def.note;
+  return true;
+}
+
+/**
+ * أسعار إكسسوار المورد (١١ ديسمبر): بتتطبق مرة واحدة.
+ * بتحدّث السعر لو الورشة ما غيّرتوش، وبتضيف الأصناف الجديدة، ومش بتلمس أي صنف عدّلته الورشة.
+ */
+function applySupplierAccessories(settings) {
+  if (!settings) return false;
+  settings.migrations = settings.migrations || {};
+  if (settings.migrations.supplierAccessories) return false;
+  settings.migrations.supplierAccessories = 1;
+  const acc = settings.accessories || (settings.accessories = {});
+  const supplier = [
+    ['عجل', 'عجل', 'قطعة', 95, 70],
+    ['سبالونة_جرار', 'سبالونة جرار', 'قطعة', 145, null],
+    ['سكاك', 'سكاك', 'قطعة', 75, null],
+    ['سبالونة_مفصلي', 'سبالونة مفصلي', 'قطعة', 55, null],
+    ['عصفورة', 'عصفورة', 'قطعة', 60, null],
+    ['كالون_اشارة', 'كالون إشارة', 'قطعة', 450, null]
+  ];
+  for (const [key, name, unit, price, oldPrice] of supplier) {
+    const cur = acc[key];
+    if (!cur) { acc[key] = { name, unit, price }; continue; }
+    if (cur.price === oldPrice || cur.price == null) cur.price = price;
+  }
+  // الكاوتش بقى بالكيلو
+  const rubber = acc.كاوتش;
+  if (rubber && (rubber.price === 25 || rubber.price == null) && (rubber.unit === 'متر' || !rubber.unit)) {
+    rubber.unit = 'كجم';
+    rubber.price = 130;
+  }
   return true;
 }
 

@@ -4,12 +4,16 @@
 
 /** الألوان اللي بتتولد مع كل قطاع جديد — ألوان بس، من غير أي سعر. */
 export const BUNDLED_FINISHES = [
-  { key: 'white', name: 'أبيض', hex: '#f2f2f2' },
-  { key: 'grey', name: 'رصاصي', hex: '#9aa3a8' },
-  { key: 'black', name: 'أسود', hex: '#2b2b2b' },
-  { key: 'wood', name: 'خشبي', hex: '#8b5a2b' },
-  { key: 'gold', name: 'ذهبي', hex: '#c9a227' }
+  { key: 'white', name: 'أبيض', hex: '#f2f2f2', kind: 'plain' },
+  { key: 'grey', name: 'رصاصي', hex: '#9aa3a8', kind: 'plain' },
+  { key: 'black', name: 'أسود', hex: '#2b2b2b', kind: 'plain' },
+  { key: 'wood', name: 'خشبي', hex: '#8b5a2b', kind: 'special' },
+  { key: 'gold', name: 'ذهبي', hex: '#c9a227', kind: 'special' }
 ];
+
+/** الألوان السادة بتاخد سعر واحد للقطاع، والخاصة (خشبي/ذهبي...) ليها سعرها. */
+export const PLAIN_NAMES = ['أبيض', 'أسود', 'رصاصي', 'فضي', 'أوف وايت'];
+export const finishKind = (f) => (f && f.kind) || (PLAIN_NAMES.includes(String((f && f.name) || '').trim()) ? 'plain' : 'special');
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -19,6 +23,16 @@ export function finishesOf(settings, profileKey) {
   if (!p) return [];
   if (Array.isArray(p.finishes) && p.finishes.length) return p.finishes;
   return BUNDLED_FINISHES.map((f) => ({ ...f, pricePerM2: 0, stockM: 0 }));
+}
+
+/** القايمة محفوظة فعليًا في القطاع (لو لسه مفيش، بنكتب الألوان الأساسية مرة واحدة). */
+function persistList(settings, profileKey) {
+  const p = ((settings || {}).profileSystems || {})[profileKey];
+  if (!p) throw new Error('القطاع مش موجود');
+  if (!Array.isArray(p.finishes) || !p.finishes.length) {
+    p.finishes = BUNDLED_FINISHES.map((f) => ({ ...f, pricePerM2: 0, stockM: 0 }));
+  }
+  return p.finishes;
 }
 
 /** بيتأكد إن كل قطاع عنده قايمة إنهاءات محفوظة (بيتندّه من الإعدادات وقت الفتح). */
@@ -39,17 +53,18 @@ export function addFinish(settings, profileKey, { name, hex = '#cccccc', pricePe
   if (!p) throw new Error('القطاع مش موجود');
   const clean = String(name || '').trim();
   if (!clean) throw new Error('اسم اللون مطلوب');
-  if (!Array.isArray(p.finishes)) p.finishes = [];
-  if (p.finishes.some((f) => f.name === clean)) throw new Error('اللون ده موجود في القطاع');
+  const list = persistList(settings, profileKey);
+  if (list.some((f) => f.name === clean)) throw new Error('اللون ده موجود في القطاع');
   const key = 'f-' + clean.replace(/\s+/g, '-') + '-' + Math.random().toString(36).slice(2, 6);
-  p.finishes.push({ key, name: clean, hex, pricePerM2: Number(pricePerM2) || 0, stockM: Number(stockM) || 0 });
+  list.push({ key, name: clean, hex, pricePerM2: Number(pricePerM2) || 0, stockM: Number(stockM) || 0, kind: 'special' });
   return key;
 }
 
 /** تعديل إنهاء: سعر أو مخزون أو اسم أو لون. */
 export function setFinish(settings, profileKey, finishKey, patch = {}) {
   const p = ((settings || {}).profileSystems || {})[profileKey];
-  const f = p && (p.finishes || []).find((x) => x.key === finishKey);
+  if (!p) throw new Error('القطاع مش موجود');
+  const f = persistList(settings, profileKey).find((x) => x.key === finishKey);
   if (!f) throw new Error('اللون مش موجود');
   if (patch.name != null) {
     const clean = String(patch.name).trim();
@@ -81,14 +96,34 @@ export function findFinish(settings, profileKey, nameOrKey) {
 /** سعر متر الإنهاء ده في القطاع ده — صفر/مفيش معناه مش متسجل، مش سعر. */
 export function finishPrice(settings, profileKey, nameOrKey) {
   const f = findFinish(settings, profileKey, nameOrKey);
-  const n = f ? Number(f.pricePerM2) : 0;
+  if (!f) return null;
+  const own = Number(f.pricePerM2);
+  if (own > 0) return own;
+  // اللون السادة بيورث سعر الألوان السادة بتاع القطاع
+  if (finishKind(f) === 'plain') {
+    const plain = Number((((settings || {}).profileSystems || {})[profileKey] || {}).plainPricePerM2);
+    return plain > 0 ? plain : null;
+  }
+  return null;
+}
+
+/** سعر الألوان السادة للقطاع (للمتر) — صفر معناه مش متسجل. */
+export function plainPrice(settings, profileKey) {
+  const n = Number((((settings || {}).profileSystems || {})[profileKey] || {}).plainPricePerM2);
   return n > 0 ? n : null;
+}
+
+export function setPlainPrice(settings, profileKey, price) {
+  const p = ((settings || {}).profileSystems || {})[profileKey];
+  if (!p) throw new Error('القطاع مش موجود');
+  p.plainPricePerM2 = Number(price) > 0 ? Number(price) : 0;
+  return p.plainPricePerM2;
 }
 
 /** كارت اللون اللي بيتعرض في الشاشات: اسم + كود اللون + السعر لو متسجل. */
 export function finishCards(settings, profileKey) {
   return finishesOf(settings, profileKey).map((f) => ({
-    ...f, priceRegistered: Number(f.pricePerM2) > 0
+    ...f, kind: finishKind(f), priceRegistered: finishPrice(settings, profileKey, f.key) != null
   }));
 }
 

@@ -22,11 +22,17 @@ export function miterAllowanceMm(settings, profileWidthMm, angleDeg) {
   return r2((w / 2) * factor);
 }
 
-/** الطول المطلوب قصه لقطعة: صافي + بدل الطرفين. */
+/** سماحية القص لكل طرف بالمليمتر (من الإعدادات، الافتراضي ٥ سم). */
+export function trimAllowanceMm(settings) {
+  const cm = (settings && settings.cut && settings.cut.trimPerSideCm != null) ? Number(settings.cut.trimPerSideCm) : 5;
+  return r2((cm > 0 ? cm : 0) * 10);
+}
+
+/** الطول المطلوب قصه لقطعة: صافي + بدل الزاويه على الطرفين + سماحية القص لكل طرف. */
 export function cutLengthMm(settings, netMm, profileWidthMm, angleDeg) {
   const net = Number(netMm);
   if (!(net > 0)) throw new Error('الطول الصافي لازم أكبر من صفر');
-  return r2(net + 2 * miterAllowanceMm(settings, profileWidthMm, angleDeg));
+  return r2(net + 2 * miterAllowanceMm(settings, profileWidthMm, angleDeg) + 2 * trimAllowanceMm(settings));
 }
 
 /**
@@ -45,7 +51,7 @@ export function cutList(rows, settings) {
     out.push({
       label: row.label || '', role: row.role || '', profileSystem: row.profileSystem || '',
       netMm: r2(net), angleDeg: Number(angle), profileWidthMm: r2(width),
-      allowanceMm: r2(cut - net), cutMm: cut,
+      allowanceMm: r2(cut - net), trimMm: trimAllowanceMm(settings), cutMm: cut,
       count: Number(row.count) || 1
     });
   }

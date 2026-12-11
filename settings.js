@@ -456,11 +456,17 @@ export const DEFAULT_SETTINGS = {
     'دبل 6+12+6': { name: 'زجاج دبل ٦+١٢+٦', pricePerM2: 1300, thicknessMm: 12 },
     'سيكوريت 10': { name: 'زجاج سيكوريت ١٠ مم', pricePerM2: 1310, thicknessMm: 10 },
     'عاكس 6': { name: 'زجاج عاكس ٦ مم', pricePerM2: 750, thicknessMm: 6 },
-    'مصنفر 6': { name: 'زجاج مصنفر ٦ مم', pricePerM2: 700, thicknessMm: 6 }
+    'مصنفر 6': { name: 'زجاج مصنفر ٦ مم', pricePerM2: 700, thicknessMm: 6 },
+    'حليبي 6': { name: 'زجاج حليبي ٦ مم', pricePerM2: 550, thicknessMm: 6 }
   },
 
   accessories: {
-    عجل: { name: 'عجل', unit: 'قطعة', price: 70 },
+    عجل: { name: 'عجل', unit: 'قطعة', price: 95 },
+    سبالونة_جرار: { name: 'سبالونة جرار', unit: 'قطعة', price: 145 },
+    سكاك: { name: 'سكاك', unit: 'قطعة', price: 75 },
+    سبالونة_مفصلي: { name: 'سبالونة مفصلي', unit: 'قطعة', price: 55 },
+    عصفورة: { name: 'عصفورة', unit: 'قطعة', price: 60 },
+    كالون_اشارة: { name: 'كالون إشارة', unit: 'قطعة', price: 450 },
     قفل_شباك: { name: 'قفل شباك', unit: 'قطعة', price: 180 },
     مفصلات: { name: 'مفصلة', unit: 'قطعة', price: 90 },
     مقبض: { name: 'مقبض', unit: 'قطعة', price: 60 },
@@ -468,7 +474,7 @@ export const DEFAULT_SETTINGS = {
     عتبة: { name: 'عتبة', unit: 'قطعة', price: 200 },
     شبك: { name: 'درفة شبك', unit: 'قطعة', price: 150 },
     سيلكون: { name: 'سيلكون/حشو', unit: 'تيوب', price: 60 },
-    كاوتش: { name: 'كاوتش زجاج', unit: 'متر', price: 25 },
+    كاوتش: { name: 'كاوتش زجاج', unit: 'كجم', price: 130 },
     كليبس: { name: 'كليبس', unit: 'قطعة', price: 9 },
     مجري: { name: 'مجري/زاوية', unit: 'متر', price: 45 },
     شبك_سقف: { name: 'شبك معدني للسقف', unit: 'متر', price: null },
@@ -520,7 +526,9 @@ export const DEFAULT_SETTINGS = {
   // salePerM2 هنا هو سعر الورشة العام (آخر حل)، وpricePerM2 جوه كل نوع هو سعره الافتراضي.
   // marginMode: 'pct' نسبة من التكلفة، 'amount' مبلغ ثابت على الأمر
   // autoPrice: لو مفيش سعر متر متسجل، البرنامج يحسب سعر العميل = التكلفة + الهامش
-  pricing: { mode: 'per_m2', salePerM2: 0, suggestedMarginPct: 30, marginMode: 'pct', marginPct: 30, marginAmount: 0, autoPrice: false },
+  pricing: { mode: 'per_m2', salePerM2: 0, suggestedMarginPct: 30, marginMode: 'pct', marginPct: 30, marginAmount: 0, autoPrice: false, wastePct: 10 },
+  // سماحية القص: كل قطعة بتتقص أطول من الصافي بـ ٥ سم من كل طرف (تتظبط من الإعدادات)
+  cut: { trimPerSideCm: 5 },
 
   // ===== مصاريف الورشة =====
   // مش تكلفة أمر شغل: إيجار، كهربا، مياه، أجور عمال، صيانة، عدد وأدوات، مواصلات.

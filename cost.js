@@ -214,8 +214,12 @@ export function quote(items, settings, ctx = {}) {
     accLines.push({ key, name: def.name, unit: def.unit, qty, cost: r2(cost) });
   }
   const rubberTotalM = piecesItems.reduce((a, it) => a + rubberMeters(it), 0);
-  if (rubberTotalM > 0 && !(S.accessories.كاوتش.price > 0)) miss('كاوتش زجاج: السعر مش متسجل');
-  const rubberCost = rubberTotalM * (S.accessories.كاوتش.price || 0);
+  // الكاوتش بيتسجل بالكيلو، والمحرك بيقيسه بالمتر — من غير وزن الكيلو للمتر مفيش سعر بيتحسب
+  const rubberDef = S.accessories.كاوتش || {};
+  const rubberByMetre = rubberDef.unit === 'متر';
+  if (rubberTotalM > 0 && rubberByMetre && !(rubberDef.price > 0)) miss('كاوتش زجاج: السعر مش متسجل');
+  if (rubberTotalM > 0 && !rubberByMetre) miss('كاوتش: محتاج وزن الكيلو للمتر عشان يتحسب');
+  const rubberCost = rubberTotalM > 0 && rubberByMetre ? rubberTotalM * (rubberDef.price || 0) : 0;
   accessories += rubberCost;
   if (rubberTotalM > 0) {
     accLines.push({ key: 'كاوتش', name: 'كاوتش زجاج', unit: 'متر', qty: r2(rubberTotalM), cost: r2(rubberCost) });
@@ -243,6 +247,11 @@ export function quote(items, settings, ctx = {}) {
   // أجور صنايعية مربوطة بالأمر: بتدخل التكلفة المباشرة مرة واحدة (مش مع مصاريف الورشة)
   const wages = (ctx.order && ctx.order.wages) || [];
   const wagesTotal = r2(wages.reduce((a, w) => a + (Number(w.amount) || 0), 0));
+
+  // ===== الهالك: نسبة من الورشة على القطاعات بس (مش على الزجاج ولا الإكسسوار) =====
+  const wastePct = Number((S.pricing || {}).wastePct != null ? S.pricing.wastePct : 10);
+  const waste = wastePct > 0 ? r2(aluminium * wastePct / 100) : 0;
+  aluminium = r2(aluminium + waste);
 
   const coreCost = r2(aluminium + sheetsCost + glass + accessories + labourTotal + wagesTotal);
 
@@ -323,6 +332,7 @@ export function quote(items, settings, ctx = {}) {
     billableM2: r2(billableM2),
     cost: {
       aluminium: r2(aluminium),
+      waste: { pct: wastePct, amount: waste },
       sheets: r2(sheetsCost),
       glass: r2(glass),
       accessories: r2(accessories),
@@ -348,6 +358,7 @@ export function quote(items, settings, ctx = {}) {
     perM2: billableM2 ? { cost: r2(coreCost / billableM2), sale: r2(pricePerM2) } : null,
     detail: {
       profiles: profilesCost, sheets: sheetLines, glass: glassLines, accessories: accLines,
+      waste: { pct: wastePct, amount: waste },
       labour: { fabrication: r2(labour.fabrication), install: r2(labour.install), paint: r2(labour.paint) },
       wages: wages.map((w) => ({ name: w.workerName || w.name || 'صنايعي', amount: r2(Number(w.amount) || 0), note: w.note || '' }))
     },
