@@ -2694,6 +2694,7 @@ function viewDesign(orderId) {
   const root = view();
   const api = mountDesign(root, {
     order,
+    labelOf: (u) => ((state.settings.systems || {})[u.system] || {}).name || u.system,
     onChange: async (design) => {
       order.design = design;
       try { await db.put('orders', order); } catch (e) { void e; }

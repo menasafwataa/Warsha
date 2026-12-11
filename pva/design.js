@@ -32,7 +32,7 @@ function unitSpan(u, rotationDeg) {
   return rot ? { w: h, d: w } : { w, d: h };
 }
 
-function draw2d(ctx, vp, room, units, sel, measureLine) {
+function draw2d(ctx, vp, room, units, sel, measureLine, labelOf) {
   const { w, h } = vp;
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = '#fff';
@@ -77,7 +77,7 @@ function draw2d(ctx, vp, room, units, sel, measureLine) {
     ctx.fillStyle = COLORS.text;
     ctx.font = '11px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(item.name || item.system, (ax + bx) / 2, (ay + by) / 2 + 4);
+    ctx.fillText(labelOf ? labelOf(item) : (item.name || item.system), (ax + bx) / 2, (ay + by) / 2 + 4);
   }
 
   // القياس
@@ -163,7 +163,7 @@ function draw3d(ctx, vp, room, units, sel) {
  * opts: { order, onChange(design), onSelect(unitId) }
  */
 export function mountDesign(root, opts) {
-  const { order, onChange } = opts;
+  const { order, onChange, labelOf } = opts;
   const design = order.design && order.design.room ? order.design : null;
   const room = design ? design.room : newRoom({ name: 'الغرفة', widthCm: 400, depthCm: 350, heightCm: 300 });
   if (!room.placements) room.placements = [];
@@ -196,7 +196,7 @@ export function mountDesign(root, opts) {
     canvas.style.height = vp.h + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (mode === '3d') draw3d(ctx, vp, room, units(), sel);
-    else draw2d(ctx, vp, room, units(), sel, measureLine);
+    else draw2d(ctx, vp, room, units(), sel, measureLine, labelOf);
     canvas._vp = vp;
   }
 
@@ -232,7 +232,8 @@ export function mountDesign(root, opts) {
     }
     sel = u ? { unitId: u.id } : null;
     if (u) {
-      canvas.setPointerCapture(ev.pointerId);
+      // مش كل المتصفحات بتسمح بـ capture (وبيرمي لو المؤشر مش نشط) — الحركة بتشتغل من غيره
+      try { canvas.setPointerCapture(ev.pointerId); } catch (e) { void e; }
       const vp = canvas._vp;
       drag = { unitId: u.id, dx: px / vp.s - u.placement.xCm, dy: py / vp.s - u.placement.yCm };
     }
@@ -253,9 +254,12 @@ export function mountDesign(root, opts) {
     render();
   };
 
-  canvas.onpointerup = () => {
+  const endDrag = () => {
     if (drag) { drag = null; persist(); }
   };
+  canvas.onpointerup = endDrag;
+  canvas.onpointercancel = endDrag;
+  canvas.onpointerleave = (ev) => { if (ev.buttons === 0) endDrag(); };
 
   function persist() {
     onChange({ room, savedAt: new Date().toISOString() });
