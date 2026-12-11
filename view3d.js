@@ -154,10 +154,20 @@ export function render3d(ctx, scene, opts = {}) {
   for (const op of room.openings || []) {
     const ow = num(op.widthCm), oh = num(op.heightCm), off = num(op.offsetCm);
     const z0 = num(op.sillCm) || 0;
+    // الفتحة بتترسم كفتحة غاطسة: خلفية أغمق + إطار رفيع، مش لوح فاتح معلّق على الحيطة
     if (op.wall === 'back' || op.wall === 'front') {
-      push([[off, backY, z0], [off + ow, backY, z0], [off + ow, backY, z0 + oh], [off, backY, z0 + oh]], hexToRgb('#cfd8db'), 1, wallN, { layer: 'base' });
+      const inset = backY === D ? -0.6 : 0.6;
+      push([[off, backY + inset, z0], [off + ow, backY + inset, z0], [off + ow, backY + inset, z0 + oh], [off, backY + inset, z0 + oh]], hexToRgb('#b9c3c7'), 1, wallN, { layer: 'base' });
+      const f = 4;
+      for (const e of [
+        [[off, backY + inset, z0], [off + ow, backY + inset, z0], [off + ow, backY + inset, z0 + f], [off, backY + inset, z0 + f]],
+        [[off, backY + inset, z0 + oh - f], [off + ow, backY + inset, z0 + oh - f], [off + ow, backY + inset, z0 + oh], [off, backY + inset, z0 + oh]],
+        [[off, backY + inset, z0], [off + f, backY + inset, z0], [off + f, backY + inset, z0 + oh], [off, backY + inset, z0 + oh]],
+        [[off + ow - f, backY + inset, z0], [off + ow, backY + inset, z0], [off + ow, backY + inset, z0 + oh], [off + ow - f, backY + inset, z0 + oh]]
+      ]) push(e, hexToRgb('#9aa5aa'), 1, wallN, { layer: 'base' });
     } else {
-      push([[sideX, off, z0], [sideX, off + ow, z0], [sideX, off + ow, z0 + oh], [sideX, off, z0 + oh]], hexToRgb('#c9d2d6'), 1, sideN, { layer: 'base' });
+      const inset = sideX === W ? -0.6 : 0.6;
+      push([[sideX + inset, off, z0], [sideX + inset, off + ow, z0], [sideX + inset, off + ow, z0 + oh], [sideX + inset, off, z0 + oh]], hexToRgb('#b9c3c7'), 1, sideN, { layer: 'base' });
     }
   }
 
