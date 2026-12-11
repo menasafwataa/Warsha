@@ -189,6 +189,13 @@ function netDot() {
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('./sw.js').catch(() => {});
+  // لما نسخة جديدة تمسك الصفحة، بنعمل تحديث واحد عشان مينا مايفضلش على كاش قديم
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloaded) return;
+    reloaded = true;
+    location.reload();
+  });
 }
 
 function setHeader(title, back) {
@@ -244,6 +251,8 @@ const routes = [
 ];
 
 function route() {
+  // أي شيت مفتوح بيتشال مع تغيير الشاشة — عشان ما يفضلش شايل الشاشة
+  document.querySelectorAll('.sheet').forEach((el) => el.remove());
   const path = location.hash.replace(/^#/, '') || '/orders';
   for (const [re, fn] of routes) {
     const m = path.match(re);
