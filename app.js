@@ -1239,7 +1239,15 @@ const ICONS = {
   wrench: '<path d="M15 3a5 5 0 0 0-4.6 7L4 16.4V20h3.6l6.4-6.4A5 5 0 1 0 15 3Z"/><circle cx="16.5" cy="7.5" r="1.2"/>'
 };
 
-const icon = (name, size = 30) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.cube}</svg>`;
+const icon = (name, size = 46, muted = false) => {
+  const glyph = ICONS[name] || ICONS.cube;
+  return `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true" focusable="false">
+    <g filter="url(#tileShadow)"><rect x="4.5" y="4.5" width="39" height="39" rx="12.5" fill="url(#${muted ? 'tileMuted' : 'tileG'})"/></g>
+    <rect x="4.5" y="4.5" width="39" height="39" rx="12.5" fill="url(#glossG)"/>
+    <rect x="5.1" y="5.1" width="37.8" height="37.8" rx="12" fill="none" stroke="#ffffff" stroke-opacity=".3" stroke-width="1"/>
+    <g transform="translate(12,12)" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" filter="url(#glyphShadow)">${glyph}</g>
+  </svg>`;
+};
 
 const openOrders = () => state.orders.filter((o) => !o.invoiceId);
 const firstOrder = (fn) => (state.orders.find(fn) || {}).id;
@@ -1299,7 +1307,7 @@ function viewHome() {
       ${items.map((it) => {
         const disabled = !!it.blocked;
         return `<${disabled ? 'div' : 'a'} class="homecard${disabled ? ' off' : ''}" ${disabled ? '' : `href="${esc(it.href || '#')}"`} ${it.onOpen && !disabled ? `data-open="${esc(it.key)}"` : ''}>
-          <span class="hicon">${icon(it.icon)}</span>
+          <span class="hicon">${icon(it.icon, 46, disabled)}</span>
           <span class="hname">${esc(it.name)}</span>
           <span class="hhint">${esc(disabled ? it.blocked : it.hint || '')}</span>
         </${disabled ? 'div' : 'a'}>`;

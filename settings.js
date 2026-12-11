@@ -218,6 +218,61 @@ export const DEFAULT_SETTINGS = {
     facade: {
       name: 'واجهة', calc: 'sheets', material: 'كلادينج 4', wastePct: 12, billing: 'gross', pricePerM2: 0,
       accessories: [{ key: 'كليبس', perM2: 6 }, { key: 'مجري', perPerimeterM: 1 }]
+    },
+
+    // ===== سقف معلق: مساحة → بلاطات + شبك رئيسي وفرعي + علاقات + زاوية =====
+    false_ceiling: {
+      module: { wCm: 60, hCm: 60 }, name: 'سقف معلق', calc: 'sheets', material: 'بلاطة ٦٠',
+      wastePct: 8, billing: 'net', pricePerM2: 0,
+      accessories: [
+        { key: 'شبك_رئيسي', perM2: 1.6 }, { key: 'شبك_فرعي', perM2: 2.2 },
+        { key: 'علاقة_سقف', perM2: 2.2 }, { key: 'زاوية_سقف', perPerimeterM: 1 }
+      ]
+    },
+    // ===== جبسون بورد: مساحة → ألواح + مجد + مسامير + معجون وشرايط =====
+    gypsum: {
+      module: { wCm: 120, hCm: 240 }, name: 'جبسون بورد', calc: 'sheets', material: 'جبسون',
+      wastePct: 12, billing: 'net', pricePerM2: 0,
+      accessories: [
+        { key: 'مجد', perM2: 2.5 }, { key: 'مسامير_سقف', perM2: 20 },
+        { key: 'معجون', perM2: 0.6 }, { key: 'شريط_جبس', perM2: 0.06 }
+      ]
+    },
+    // ===== تاندة: مساحة (أفقي أو على الميل) → قماش + مواسير + حديد ودهان + تركيب =====
+    awning: {
+      module: { wCm: 300, hCm: 200 }, name: 'تاندة', calc: 'sheets', material: 'قماش تندة',
+      wastePct: 10, billing: 'net', pricePerM2: 0, areaMode: 'flat', slopeDeg: 20,
+      accessories: [
+        { key: 'مواسير_تندة', perM2: 1.2 }, { key: 'حديد_تندة', perM2: 0.8 },
+        { key: 'دهان_تندة', perM2: 1 }, { key: 'كليبس_تندة', perM2: 4 }, { key: 'أجرة_تركيب_تندة', perM2: 1 }
+      ]
+    },
+
+    // ===== شغل تاني بيتعمله الورشة =====
+    railing: {
+      module: { wCm: 122, hCm: 244 },
+      name: 'درابزين', calc: 'sheets', material: 'اكريليك', wastePct: 10, billing: 'net', pricePerM2: 0,
+      accessories: [{ key: 'كليبس', perM2: 4 }, { key: 'سيلكون', perPerimeterM: 0.25 }]
+    },
+    fence: {
+      module: { wCm: 122, hCm: 244 },
+      name: 'ساتر', calc: 'sheets', material: 'كلادينج 3', wastePct: 10, billing: 'net', pricePerM2: 0,
+      accessories: [{ key: 'كليبس', perM2: 6 }, { key: 'مجري', perPerimeterM: 1 }]
+    },
+    shower: {
+      module: { wCm: 122, hCm: 244 },
+      name: 'كابينة شاور', calc: 'sheets', material: 'اكريليك', wastePct: 10, billing: 'net', pricePerM2: 0,
+      accessories: [{ key: 'كاوتش', perPerimeterM: 1 }, { key: 'سيلكون', perPerimeterM: 0.5 }]
+    },
+    mirror: {
+      module: { wCm: 122, hCm: 244 },
+      name: 'مرايا', calc: 'sheets', material: 'اكريليك', wastePct: 8, billing: 'net', pricePerM2: 0,
+      accessories: [{ key: 'كليبس', perM2: 4 }, { key: 'سيلكون', perPerimeterM: 0.25 }]
+    },
+    wardrobe: {
+      module: { wCm: 122, hCm: 244 },
+      name: 'دولاب', calc: 'sheets', material: 'اكريليك', wastePct: 12, billing: 'net', pricePerM2: 0,
+      accessories: [{ key: 'مفصلات', qty: 'hinges' }, { key: 'مقبض', qty: 2 }]
     }
   },
 
@@ -261,7 +316,13 @@ export const DEFAULT_SETTINGS = {
     حديد_تندة: { name: 'حديد ودهان', unit: 'متر', price: null },
     دهان_تندة: { name: 'دهان حماية', unit: 'م²', price: null },
     أجرة_تركيب_تندة: { name: 'أجرة تركيب التندة', unit: 'م²', price: null },
-    موتور_تندة: { name: 'موتور تندة', unit: 'قطعة', price: null }
+    موتور_تندة: { name: 'موتور تندة', unit: 'قطعة', price: null },
+    شبك_رئيسي: { name: 'شبك رئيسي (T)', unit: 'متر', price: null },
+    شبك_فرعي: { name: 'شبك فرعي (T)', unit: 'متر', price: null },
+    مجد: { name: 'مجد/ستَود معدني', unit: 'متر', price: null },
+    معجون: { name: 'معجون وشرايط', unit: 'كجم', price: null },
+    شريط_جبس: { name: 'شريط أشرطة الجبس', unit: 'لفة', price: null },
+    كليبس_تندة: { name: 'كليبس ومسامير تندة', unit: 'قطعة', price: null }
   },
 
   labour: { fabricationPerM2: 350, installPerM2: 200, paintPerM2: 150 },

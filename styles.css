@@ -214,3 +214,6 @@ summary { font-size: 13px; color: var(--teal-2); cursor: pointer; padding: 6px 0
 main { overflow-x: hidden; }
 .tabs.scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
 .tabs.scroll .btn { flex: 0 0 auto; white-space: nowrap; }
+.homecard .hicon { background: none; width: auto; height: auto; margin-bottom: 6px; }
+.homecard .hicon svg { display: block; }
+.homecard.off .hicon { background: none; color: inherit; }
