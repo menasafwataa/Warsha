@@ -30,7 +30,8 @@ export const DEFAULT_SETTINGS = {
       vendor: '',
       source: 'published',
       pricePerKg: 210,
-      weights: { frame: 1.25, sash: 0.95, interlock: 1.05, kick: 1.35, screen: 0.60 },
+      weights: { frame: 1.25, sash: 0.95, interlock: 1.05, kick: 1.35, screen: 0.60 },      code: '', material: 'aluminium', widthMm: 45, pricePerM: null, weightPerM: null,
+      barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
       suits: ['sliding', 'casement', 'door', 'kitchen', 'screen', 'fixed', 'leaf_part', 'frame_part'],
       rules: {
@@ -50,7 +51,8 @@ export const DEFAULT_SETTINGS = {
       vendor: 'PS',
       source: 'published',
       pricePerKg: 210,
-      weights: { frame: 1.10, sash: 0.85, interlock: 0.95, kick: 1.20, screen: 0.55 },
+      weights: { frame: 1.10, sash: 0.85, interlock: 0.95, kick: 1.20, screen: 0.55 },      code: '', material: 'aluminium', widthMm: 40, pricePerM: null, weightPerM: null,
+      barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
       suits: ['sliding', 'casement', 'kitchen', 'screen', 'fixed', 'leaf_part', 'frame_part'],
       rules: {
@@ -74,10 +76,19 @@ export const DEFAULT_SETTINGS = {
       vendor: 'PS',
       source: 'published',
       pricePerKg: 210,
-      weights: { frame: 1.30, sash: 1.00, interlock: 1.10, kick: 1.40, screen: 0.60 },
+      weights: { frame: 1.30, sash: 1.00, interlock: 1.10, kick: 1.40, screen: 0.60 },      code: '', material: 'aluminium', widthMm: 48, pricePerM: null, weightPerM: null,
+      barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
       suits: ['sliding', 'casement', 'door', 'kitchen', 'screen', 'fixed', 'leaf_part', 'frame_part'],
       rules: {
+        // مفصلي على القطاع الكبير: البدل أكبر من الصغير لأن الحلق أعرض.
+        // أرقام تقديرية لحد ما تتظبط على وحدة عيّنة من الورشة.
+        casement: {
+          1: { sashW: { base: 'W', offset: -12, estimated: true }, sashH: { base: 'H', offset: -12, estimated: true },
+               glassW: { base: 'sashW', offset: -11, estimated: true }, glassH: { base: 'sashH', offset: -11, estimated: true } },
+          2: { sashW: { base: 'W', offset: -11, div: 2, estimated: true }, sashH: { base: 'H', offset: -11, estimated: true },
+               glassW: { base: 'sashW', offset: -11, estimated: true }, glassH: { base: 'sashH', offset: -11, estimated: true } }
+        },
         sliding: {
           2: { sashW: { base: 'W', offset: -2, div: 2 }, sashH: { base: 'H', offset: -9.5 },
                glassW: { base: 'sashW', offset: -11, estimated: true }, glassH: { base: 'sashH', offset: -11, estimated: true } },
@@ -87,12 +98,62 @@ export const DEFAULT_SETTINGS = {
       }
     },
 
+    // مطبخ بقطاع ١٫٨ مم: أخف من PS الصغير، ونفس هندسة المفصلي.
+    // الأوزان والتخصيم تقدير لحد ما تتظبط على وحدة عيّنة.
+    ps_kitchen18: {
+      name: 'PS مطبخ ١٫٨ مم',
+      vendor: 'PS', code: '', material: 'aluminium', widthMm: 40,
+      source: 'estimate', pricePerKg: 210, pricePerM: null, weightPerM: null,
+      barLengthMm: null, bundleBars: null,
+      weights: { frame: 0.95, sash: 0.72, interlock: 0.82, kick: 1.05, screen: 0.50 },
+      weightsSource: 'estimate',
+      visual: { frameMm: 40, sashMm: 32, depthMm: 42 },
+      suits: ['kitchen', 'casement', 'leaf_part', 'frame_part'],
+      rules: {
+        kitchen: {
+          1: { sashW: { base: 'W', offset: -1, estimated: true }, sashH: { base: 'H', offset: -1, estimated: true },
+               glassW: { base: 'sashW', offset: -9, estimated: true }, glassH: { base: 'sashH', offset: -9, estimated: true } },
+          2: { sashW: { base: 'W', offset: -1, div: 2, estimated: true }, sashH: { base: 'H', offset: -1, estimated: true },
+               glassW: { base: 'sashW', offset: -9, estimated: true }, glassH: { base: 'sashH', offset: -9, estimated: true } }
+        },
+        casement: {
+          1: { sashW: { base: 'W', offset: -8, estimated: true }, sashH: { base: 'H', offset: -8, estimated: true },
+               glassW: { base: 'sashW', offset: -9, estimated: true }, glassH: { base: 'sashH', offset: -9, estimated: true } }
+        }
+      }
+    },
+
+    // مكسم: قطاع جامع بيتقفل عليه الضلفة (كابينة، دولاب، شاور).
+    maksam: {
+      name: 'مكسم',
+      vendor: '', code: '', material: 'aluminium', widthMm: 45,
+      source: 'unset', pricePerKg: null, pricePerM: null, weightPerM: null,
+      barLengthMm: null, bundleBars: null,
+      weights: {}, weightsSource: 'unset',
+      visual: { frameMm: 45, sashMm: 35, depthMm: 45 },
+      suits: ['door', 'kitchen', 'sliding', 'shower', 'wardrobe', 'fixed'],
+      rules: {}
+    },
+
+    // PVC برايمر: قطاع PVC للشبابيك والأبواب، وبيتسخدم كمان في المطابخ الاقتصادية.
+    pvc_primer: {
+      name: 'PVC برايمر',
+      vendor: '', code: '', material: 'pvc', widthMm: 60,
+      source: 'unset', pricePerKg: null, pricePerM: null, weightPerM: null,
+      barLengthMm: 6000, bundleBars: null,
+      weights: {}, weightsSource: 'unset',
+      visual: { frameMm: 60, sashMm: 48, depthMm: 60 },
+      suits: ['sliding', 'casement', 'door', 'fixed'],
+      rules: {}
+    },
+
     tango: {
       name: 'تانجو',
       vendor: '',
       source: 'published',
       pricePerKg: 210,
-      weights: { frame: 1.40, sash: 1.10, interlock: 1.20, kick: 1.50, screen: 0.65 },
+      weights: { frame: 1.40, sash: 1.10, interlock: 1.20, kick: 1.50, screen: 0.65 },      code: '', material: 'aluminium', widthMm: 50, pricePerM: null, weightPerM: null,
+      barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
       suits: ['sliding', 'casement', 'fixed'],
       rules: {
@@ -110,7 +171,8 @@ export const DEFAULT_SETTINGS = {
       vendor: '',
       source: 'published',
       pricePerKg: 210,
-      weights: { frame: 1.60, sash: 1.25, interlock: 1.35, kick: 1.70, screen: 0.70 },
+      weights: { frame: 1.60, sash: 1.25, interlock: 1.35, kick: 1.70, screen: 0.70 },      code: '', material: 'aluminium', widthMm: 55, pricePerM: null, weightPerM: null,
+      barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
       suits: ['sliding', 'casement', 'door', 'fixed'],
       rules: {

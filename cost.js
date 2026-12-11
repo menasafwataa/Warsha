@@ -3,7 +3,8 @@
 
 import { cutList } from './miter.js';
 import { buildItem, rubberMeters } from './geometry.js';
-import { nestItems } from './nesting.js';
+import { nestItemsBy } from './nesting.js';
+import { profileBar, profileCost } from './profiles.js';
 import { buildSheetItem } from './sheets.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -138,9 +139,9 @@ export function quote(items, settings, ctx = {}) {
   });
   const bar = S.bar;
 
-  // ===== ألمنيوم: الأعواد كاملة =====
+  // ===== ألمنيوم: الأعواد كاملة، وطول العود بيجي من القطاع نفسه لو متسجل =====
   const piecesItems = built.filter((b) => b.kind === 'pieces');
-  const nesting = nestItems(piecesItems, bar);
+  const nesting = nestItemsBy(piecesItems, (psId) => profileBar(S, S.profileSystems[psId] || {}));
   let aluminium = 0;
   const profilesCost = [];
   const missing = [];
@@ -148,17 +149,17 @@ export function quote(items, settings, ctx = {}) {
   const miss = (label) => { if (!seen.has(label)) { seen.add(label); missing.push(label); } };
   for (const n of nesting) {
     const ps = S.profileSystems[n.profileSystemId];
-    const kgPerM = ps.weights[n.role] != null ? ps.weights[n.role] : ps.weights.sash;
-    if (!(kgPerM > 0)) miss(`${ps.name}: وزن القطاع مش متسجل`);
-    const meters = (n.barCount * bar.lengthMm) / 1000;
-    const kg = meters * (kgPerM || 0);
-    if (!(ps.pricePerKg > 0)) miss(`${ps.name}: سعر الكيلو مش متسجل`);
-    const cost = kg * (ps.pricePerKg || 0);
-    aluminium += cost;
+    const barLen = n.barLengthMm || bar.lengthMm;
+    const meters = (n.barCount * barLen) / 1000;
+    // سعر المتر لو المورد بيبيع بالمتر، وإلا الوزن × سعر الكيلو — واللي مش متسجل بيتقال
+    const pc = profileCost(ps, n.role, meters);
+    for (const m of pc.missing) miss(`${ps.name}: ${m}`);
+    aluminium += pc.cost || 0;
     profilesCost.push({
       profileSystemId: n.profileSystemId, role: n.role,
       name: `${roleNames[n.role] || n.role} — ${ps.name}`, color: n.color,
-      bars: n.barCount, meters: r2(meters), kg: r2(kg), cost: r2(cost), wastePct: n.wastePct
+      bars: n.barCount, barLengthMm: barLen, meters: r2(meters), kg: pc.kg,
+      cost: pc.cost == null ? null : r2(pc.cost), basis: pc.basis, wastePct: n.wastePct
     });
   }
 

@@ -12,6 +12,9 @@ import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyPr
 import { drawUnit } from './scene3d.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, supplierTotals, supplierStatement } from './payments.js';
+import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
+import { buildXlsx, xlsxFileName } from './xlsx.js';
+import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 const $ = (s, r = document) => r.querySelector(s);
@@ -226,6 +229,9 @@ const routes = [
   [/^\/order\/new$/, () => viewEditor()],
   [/^\/order\/([^/]+)\/edit$/, (m) => viewEditor(m[1])],
   [/^\/order\/([^/]+)\/cut$/, (m) => viewCut(m[1])],
+  [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
+  [/^\/settings\/profiles$/, () => viewProfiles()],
+  [/^\/settings\/profile\/([^/]+)$/, (m) => viewProfileEdit(m[1])],
   [/^\/order\/([^/]+)\/agreement$/, (m) => viewAgreement(m[1])],
   [/^\/order\/([^/]+)\/warranty$/, (m) => viewWarranty(m[1])],
   [/^\/order\/([^/]+)$/, (m) => viewOrder(m[1])],
@@ -634,6 +640,7 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/warranty" style="flex:1">كارت الضمان</a>
       <a class="btn" href="#/order/${esc(o.id)}/cut" style="flex:1">قايمة القص</a>
     </div>
+    <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">تقرير المواد الخام (نماذج ومشروع)</a>
     <div id="sceneBox"></div>
     <div class="card">
       <h2>الوحدات</h2>
@@ -1265,6 +1272,12 @@ function homeItems() {
     { key: 'types', name: 'أنواع الشغل', icon: 'layers', href: '#/settings/types', hint: 'قياس وسعر وهالك' },
     { key: 'materials', name: 'الخامات والقطاعات', icon: 'cube', href: '#/settings/materials', hint: 'ألوميتال وPVC وأكريليك' },
     { key: 'consumables', name: 'المستهلكات', icon: 'bolt', href: '#/settings/consumables', hint: 'مسامير وحشو وكاوتش' },
+    { key: 'profiles', name: 'القطاعات والتخصيم', icon: 'cube', href: '#/settings/profiles', hint: 'أكواد وأوزان وأسعار' },
+    {
+      key: 'matreport', name: 'تقرير المواد', icon: 'doc',
+      href: noOrders ? null : `#/order/${(openOrders()[0] || state.orders[0]).id}/materials`,
+      hint: 'المواد اللي هتشتريها', blocked: noOrders
+    },
     {
       key: 'cut', name: 'قايمة القص', icon: 'scissors',
       href: noOrders ? null : `#/order/${openOrders()[0] ? openOrders()[0].id : state.orders[0].id}/cut`,
@@ -1423,6 +1436,7 @@ function viewCut(orderId) {
         <div class="amt">${r.cutMm} مم</div></div>`).join('')}
     </div>
     <button class="btn block" id="printCut">طبع</button>
+    <button class="btn primary block" id="xlsxCut" style="margin-top:8px">تصدير Excel</button>
     <button class="btn block" id="shareCut" style="margin-top:8px">تشير على واتساب</button>`;
   const root = view();
   $('#printCut', root).onclick = () => {
@@ -1431,6 +1445,13 @@ function viewCut(orderId) {
     w.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:14px">${esc(text)}</pre>`);
     w.document.close(); w.focus(); w.print();
   };
+  $('#xlsxCut', root).onclick = () => exportXlsx(`قص-${(order.customer || {}).name || order.date}`, [{
+    name: 'قايمة القص',
+    rows: [['البند', 'الجزء', 'صافي مم', 'زاوية', 'بدل مم', 'القص مم', 'العدد'],
+      ...cut.rows.map((r) => [r.label, roleAr(r.role), r.netMm, r.angleDeg, r.allowanceMm, r.cutMm, r.count]),
+      [],
+      ['الإجمالي', '', cut.totalNetM, '', cut.allowanceM, cut.totalCutM, cut.bars + ' عود']]
+  }]);
   $('#shareCut', root).onclick = async () => {
     try {
       if (navigator.share) { await navigator.share({ text }); }
@@ -2142,5 +2163,290 @@ function viewMaintenanceItem(id) {
       toast('تم إنشاء الفاتورة ' + number);
       location.hash = `#/invoice/${inv.id}`;
     }
+  });
+}
+
+// ===== تصدير Excel: كل تقرير بيطلع ورقة xlsx تفتح على الموبايل =====
+function exportXlsx(base, sheets) {
+  try {
+    const bytes = buildXlsx(sheets);
+    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = xlsxFileName(base);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('ملف Excel اتنزّل');
+  } catch (e) { toast('التصدير مش متاح: ' + e.message); }
+}
+
+// ===== رسم القطاع: مربع الحلق وجواه الدرفة =====
+function profileSvg(ps, size = 46) {
+  const v = ps.visual || {};
+  const f = pnum(v.frameMm) || pnum(ps.widthMm) || 40;
+  const sa = pnum(v.sashMm) || Math.round(f * 0.7);
+  const d = pnum(v.depthMm) || f;
+  const max = Math.max(f, sa, d, 1);
+  const scale = 34 / max;
+  const W = Math.max(8, Math.round(f * scale));
+  const H = Math.max(8, Math.round(d * scale));
+  const I = Math.max(5, Math.round(sa * scale));
+  const x = (44 - W) / 2, y = (44 - H) / 2;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 44 44" aria-hidden="true" style="color:var(--ink)">
+    <rect x="${x}" y="${y}" width="${W}" height="${H}" rx="2.5" fill="none" stroke="currentColor" stroke-width="3"/>
+    <rect x="${(44 - I) / 2}" y="${(44 - I) / 2}" width="${I}" height="${I}" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8" opacity=".5"/>
+  </svg>`;
+}
+
+// ===== تقرير المواد الخام: نماذج ومشروع =====
+function materialsOf(order) {
+  const settings = settingsForMaterial(state.settings, order.material || 'aluminium');
+  return { report: materialsReport(draftFromOrder(order), settings), settings };
+}
+
+function viewMaterialsReport(orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) { location.hash = '#/orders'; return; }
+  const { report } = materialsOf(order);
+  const mode = viewMaterialsReport.mode || 'models';
+  setHeader('المواد الخام', `#/order/${orderId}`);
+
+  const tabs = `<div class="tabs" style="margin-bottom:10px">
+    <button class="btn" data-mode="models" aria-pressed="${mode === 'models'}">النماذج</button>
+    <button class="btn" data-mode="project" aria-pressed="${mode === 'project'}">المشروع</button>
+  </div>`;
+
+  const totalCard = `<div class="card">
+    <div class="sum"><span>الوحدات</span><b>${report.totals.units}</b></div>
+    <div class="sum"><span>القطع</span><span>${report.totals.pieces}</span></div>
+    <div class="sum"><span>الأعواد</span><span>${report.totals.bars}</span></div>
+    <div class="sum"><span>الأمتار</span><span>${report.totals.meters} م</span></div>
+    <div class="sum"><span>الكيلو</span><span>${report.totals.kg}</span></div>
+    <div class="sum"><span>تكلفة المواد</span><b>${report.totals.materialsCost != null ? egp(report.totals.materialsCost) : 'مش متسجل'}</b></div>
+  </div>`;
+
+  const pieceRows = (pieces) => pieces.map((p) => `<div class="item" style="margin-bottom:6px">
+      <div class="grow"><div class="name">${p.count} × ${p.netMm} مم</div>
+      <div class="sub">${esc(p.method)} · قص ${p.cutMm} مم${p.allowanceMm ? ` · بدل ${p.allowanceMm}` : ''}</div></div>
+      <div class="amt">${p.cutMm} مم</div></div>`).join('');
+
+  let body = '';
+  if (!report.units.length) {
+    body = `<div class="card"><p>مفيش وحدات بمقاس في الأمر ده — ضيف وحدة الأول.</p></div>`;
+  } else if (mode === 'models') {
+    body = report.units.map((u) => `<div class="card">
+      <div class="row" style="justify-content:space-between;align-items:flex-start">
+        <div><div class="name" style="font-weight:700">${esc(u.name)}</div>
+        <div class="muted">${esc(u.size)} سم × ${u.count} · ${u.areaM2} م²</div></div>
+        <div class="amt">${u.kind === 'sheets' ? u.sheets.sheets + ' لوح' : u.bars + ' عود'}</div>
+      </div>
+      ${u.kind === 'sheets'
+        ? `<div class="muted" style="margin-top:8px">${esc(u.sheets.material)} — ${u.sheets.sheets} لوح · هالك ${u.sheets.wastePct}٪</div>`
+        : u.groups.map((g) => `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+            <div class="row" style="justify-content:space-between"><b>${esc(g.psName)}${g.code ? ' — ' + esc(g.code) : ' — كود مش متسجل'}</b>
+            <span class="muted">${esc(g.roleName)} · ${g.count} قطعة · ${g.bars} عود ${g.barLengthMm}</span></div>
+            <div class="muted" style="margin:4px 0">${esc(g.method)}</div>
+            ${pieceRows(g.pieces)}
+          </div>`).join('')}
+    </div>`).join('');
+  } else {
+    body = report.groups.map((g) => `<div class="card">
+      <div class="row" style="justify-content:space-between;align-items:flex-start">
+        <div class="row" style="gap:8px;align-items:center">${profileSvg(g)}
+          <div><div class="name" style="font-weight:700">${esc(g.psName)}</div>
+          <div class="muted">${g.code ? 'كود ' + esc(g.code) : 'كود مش متسجل'} · ${esc(g.materialName)}</div></div></div>
+        <div class="amt">${g.bars} عود</div>
+      </div>
+      <div class="sum"><span>${esc(g.roleName)}</span><span>${g.count} قطعة · ${esc(g.method)}</span></div>
+      <div class="sum"><span>الأمتار</span><span>${g.meters} م × ${g.barLengthMm} مم</span></div>
+      <div class="sum"><span>الحزمة</span><span>${g.packs != null ? g.packs + ' حزمة (' + g.bundleBars + ' عود)' : 'مش متسجلة'}</span></div>
+      <div class="sum"><span>الكيلو</span><span>${g.kg != null ? g.kg : 'مش متسجل'}</span></div>
+      <div class="sum"><span>التكلفة</span><b>${g.cost != null ? egp(g.cost) : 'السعر مش متسجل'}</b></div>
+      <div style="margin-top:8px">${pieceRows(g.pieces)}</div>
+    </div>`).join('');
+
+    if (report.glass.length) {
+      body += `<div class="card"><h2>الزجاج</h2>${report.glass.map((g) => `<div class="sum"><span>${esc(g.name)} ${g.wCm}×${g.hCm} × ${g.qty}</span><b>${g.cost != null ? egp(g.cost) : 'السعر مش متسجل'}</b></div>`).join('')}</div>`;
+    }
+    if (report.accessories.length) {
+      body += `<div class="card"><h2>الإكسسوار</h2>${report.accessories.map((a) => `<div class="sum"><span>${esc(a.name)} — ${a.qty} ${esc(a.unit)}</span><b>${a.cost != null ? egp(a.cost) : 'السعر مش متسجل'}</b></div>`).join('')}</div>`;
+    }
+    if (report.missing.length) {
+      body += `<div class="card"><h2>ناقص أسعار</h2>${report.missing.map((m) => `<div class="muted">• ${esc(m)}</div>`).join('')}
+        <a class="btn block" href="#/settings/profiles" style="margin-top:8px">افتح القطاعات وسجّل الأسعار</a></div>`;
+    }
+    if (report.warnings.length) {
+      body += `<div class="card"><h2>ملاحظات</h2>${report.warnings.map((w) => `<div class="muted">• ${esc(w)}</div>`).join('')}</div>`;
+    }
+  }
+
+  view().innerHTML = `${tabs}${totalCard}${body}
+    <button class="btn primary block" id="xlsxMat">تصدير Excel</button>
+    <button class="btn block" id="printMat" style="margin-top:8px">طبع / PDF</button>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  root.querySelectorAll('[data-mode]').forEach((b) => {
+    b.onclick = () => { viewMaterialsReport.mode = b.dataset.mode; viewMaterialsReport(orderId); };
+  });
+  $('#xlsxMat', root).onclick = () => exportXlsx(`مواد-${(order.customer || {}).name || order.date}`, reportSheets(report));
+  $('#printMat', root).onclick = () => {
+    const rows = (mode === 'models' ? modelsRows(report) : projectRows(report))
+      .map((r) => (r || []).join(' | ')).join('\n');
+    const w = window.open('', '_blank');
+    if (!w) { toast('المتصفح منع فتح نافذة الطبع'); return; }
+    w.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:12px;white-space:pre-wrap">${esc(rows)}</pre>`);
+    w.document.close(); w.focus(); w.print();
+  };
+}
+
+// ===== القطاعات والتخصيم: كتالوج مفتوح =====
+function viewProfiles() {
+  const list = profileList(state.settings);
+  setHeader('القطاعات والتخصيم', '#/settings');
+  view().innerHTML = `
+    <p class="note" style="margin:0 4px 10px">أي قطاع بيتضاف من هنا أو بلزق قايمة أسعار، وبيدخل التخصيم وتقرير المواد على طول.</p>
+    ${list.map((ps) => `<a class="card" href="#/settings/profile/${esc(ps.id)}" style="display:block;margin-bottom:8px;text-decoration:none;color:inherit">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div class="row" style="gap:10px;align-items:center">${profileSvg(ps, 38)}
+          <div><div class="name" style="font-weight:700">${esc(ps.name)}</div>
+          <div class="muted">${esc(materialName(ps.material || 'aluminium'))}${ps.code ? ' · كود ' + esc(ps.code) : ' · كود مش متسجل'}${ps.widthMm ? ' · ' + ps.widthMm + ' مم' : ''}</div></div></div>
+        <div class="amt">${pnum(ps.pricePerM) > 0 ? egp(ps.pricePerM) + '/م' : (pnum(ps.pricePerKg) > 0 ? egp(ps.pricePerKg) + '/كجم' : 'مش متسجل')}</div>
+      </div></a>`).join('')}
+    <div class="card">
+      <h2>قطاع جديد</h2>
+      <div class="field"><label>الاسم</label><input id="pName" placeholder="مثال: مكسم"></div>
+      <div class="row">
+        <div style="flex:1"><label>الكود</label><input id="pCode" placeholder="9642"></div>
+        <div style="flex:1"><label>الخامة</label><select id="pMat">${MATERIAL_KINDS.map((m) => `<option value="${m.key}">${esc(m.name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>عرض القطاع مم</label><input id="pWidth" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>سعر المتر</label><input id="pPerM" type="number" inputmode="decimal" placeholder="فاضي = مش متسجل"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>وزن المتر كجم</label><input id="pWeight" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>طول العود مم</label><input id="pBar" type="number" inputmode="decimal" placeholder="6000"></div>
+      </div>
+      <button class="btn block" id="addProfile" style="margin-top:10px">+ إضافة قطاع</button>
+    </div>
+    <div class="card">
+      <h2>لزق قايمة أسعار</h2>
+      <p class="muted">كل سطر قطاع. لو فيه عناوين (كود، اسم، عرض، سعر المتر، وزن المتر، طول العود) البرنامج بيفهم ترتيبها، ومن غير عناوين الترتيب: كود، اسم، عرض، سعر المتر، وزن المتر، طول العود.</p>
+      <textarea id="importText" rows="6" style="width:100%" placeholder="9642	PS صغير	40	145	1.1	6000"></textarea>
+      <button class="btn block" id="doImport" style="margin-top:10px">استورد القايمة</button>
+      <div id="importOut" class="muted" style="margin-top:8px"></div>
+    </div>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const save = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
+  $('#addProfile', root).onclick = async () => {
+    const name = ($('#pName', root).value || '').trim();
+    if (!name) { toast('اسم القطاع مطلوب'); return; }
+    const ps = newProfile({
+      name, code: $('#pCode', root).value, material: $('#pMat', root).value,
+      widthMm: $('#pWidth', root).value, pricePerM: $('#pPerM', root).value,
+      weightPerM: $('#pWeight', root).value, barLengthMm: $('#pBar', root).value
+    });
+    state.settings.profileSystems[ps.id] = ps;
+    await save();
+    toast('اتضاف: ' + ps.name);
+    viewProfiles();
+  };
+  $('#doImport', root).onclick = async () => {
+    const res = parsePriceList($('#importText', root).value);
+    if (!res.profiles.length) {
+      $('#importOut', root).textContent = res.errors.length ? res.errors.join(' · ') : 'مفيش سطور تتحوّل لقطاعات';
+      return;
+    }
+    let added = 0;
+    for (const ps of res.profiles) {
+      const exists = profileList(state.settings).find((p) => (ps.code && p.code === ps.code) || p.name === ps.name);
+      if (exists) { Object.assign(state.settings.profileSystems[exists.id], ps, { id: exists.id }); }
+      else { state.settings.profileSystems[ps.id] = ps; added++; }
+    }
+    await save();
+    $('#importOut', root).textContent = `اتضاف ${added} قطاع، واتحدّث ${res.profiles.length - added}${res.errors.length ? ' · ' + res.errors.join(' · ') : ''}`;
+    toast('الكتالوج اتحدّث');
+  };
+}
+
+function viewProfileEdit(id) {
+  const ps = (state.settings.profileSystems || {})[id];
+  if (!ps) { location.hash = '#/settings/profiles'; return; }
+  setHeader(ps.name, '#/settings/profiles');
+  const w = ps.weights || {};
+  const ruleTypes = Object.keys(ps.rules || {});
+  view().innerHTML = `
+    <form id="pf">
+      <div class="card">
+        <div class="row" style="gap:10px;align-items:center;margin-bottom:10px">${profileSvg(ps, 54)}
+          <div class="muted">${esc(materialName(ps.material || 'aluminium'))}</div></div>
+        <div class="field"><label>الاسم</label><input name="name" value="${esc(ps.name)}"></div>
+        <div class="row">
+          <div style="flex:1"><label>الكود</label><input name="code" value="${esc(ps.code || '')}" placeholder="9642"></div>
+          <div style="flex:1"><label>المورد</label><input name="vendor" value="${esc(ps.vendor || '')}"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>الخامة</label><select name="material">${MATERIAL_KINDS.map((m) => `<option value="${m.key}" ${(ps.material || 'aluminium') === m.key ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>
+          <div style="flex:1"><label>عرض القطاع مم</label><input name="widthMm" type="number" inputmode="decimal" value="${ps.widthMm != null ? esc(ps.widthMm) : ''}"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>سعر المتر</label><input name="pricePerM" type="number" inputmode="decimal" value="${pnum(ps.pricePerM) != null ? esc(ps.pricePerM) : ''}" placeholder="مش متسجل"></div>
+          <div style="flex:1"><label>سعر الكيلو</label><input name="pricePerKg" type="number" inputmode="decimal" value="${pnum(ps.pricePerKg) != null ? esc(ps.pricePerKg) : ''}" placeholder="مش متسجل"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" value="${pnum(ps.barLengthMm) != null ? esc(ps.barLengthMm) : ''}" placeholder="${esc((state.settings.bar || {}).lengthMm || 6000)}"></div>
+          <div style="flex:1"><label>عدد الأعواد في الحزمة</label><input name="bundleBars" type="number" inputmode="decimal" value="${pnum(ps.bundleBars) != null ? esc(ps.bundleBars) : ''}" placeholder="مش متسجل"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>وزن المتر لكل جزء (كجم)</h2>
+        ${['frame', 'sash', 'interlock', 'kick', 'screen'].map((r) => `<div class="row" style="margin-bottom:8px">
+          <div style="flex:1"><label>${esc(roleAr(r))}</label></div>
+          <div style="width:110px"><input name="w_${r}" type="number" inputmode="decimal" value="${pnum(w[r]) != null ? esc(w[r]) : ''}" placeholder="مش متسجل"></div>
+        </div>`).join('')}
+        <p class="muted">لو سعر المتر متسجل، الوزن مش مستخدم في التكلفة.</p>
+      </div>
+      <div class="card">
+        <h2>التخصيم</h2>
+        ${ruleTypes.length ? ruleTypes.map((t) => `<div style="margin-bottom:10px">
+          <b>${esc(((state.settings.systems || {})[t] || {}).name || t)}</b>
+          ${Object.entries(ps.rules[t] || {}).map(([lk, r]) => `<div class="muted" style="margin-top:6px">${lk === 'n' ? 'كل عدد درف' : lk + ' درفة'}:
+            عرض ${r.sashW ? r.sashW.offset || 0 : '—'} · ارتفاع ${r.sashH ? r.sashH.offset || 0 : '—'}${r.sashW && r.sashW.estimated ? ' (تقدير)' : ''}</div>`).join('')}
+        </div>`).join('') : '<p class="muted">مفيش تخصيم خاص بالقطاع ده — بياخد تخصيم النوع العام، وبيتنبّه على الشاشة.</p>'}
+        <p class="muted">التخصيم بيتعدّل من ملف الإعدادات لكل نوع وعدد درف، ومكتوب على الشاشة لما يكون تقدير.</p>
+      </div>
+      <button class="btn primary block" type="submit">حفظ</button>
+    </form>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  $('#pf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    ps.name = (f.get('name') || ps.name).trim();
+    ps.code = (f.get('code') || '').trim();
+    ps.vendor = (f.get('vendor') || '').trim();
+    ps.material = f.get('material') || 'aluminium';
+    for (const k of ['widthMm', 'pricePerM', 'pricePerKg', 'barLengthMm', 'bundleBars']) {
+      const v = f.get(k);
+      ps[k] = v === '' || v == null ? null : pnum(v);
+    }
+    ps.weights = ps.weights || {};
+    for (const r of ['frame', 'sash', 'interlock', 'kick', 'screen']) {
+      const v = f.get('w_' + r);
+      if (v === '' || v == null) delete ps.weights[r];
+      else ps.weights[r] = pnum(v);
+    }
+    if (ps.widthMm) ps.visual = { ...(ps.visual || {}), frameMm: ps.widthMm };
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('تم الحفظ');
+    location.hash = '#/settings/profiles';
   });
 }

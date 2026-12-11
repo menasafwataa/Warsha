@@ -79,3 +79,23 @@ export function nestItems(items, bar) {
   }
   return out;
 }
+
+// نفس التوزيع بس بطول عود مختلف لكل قطاع: كل قطاع بيشتري بطول عنده هو.
+// barFor(profileSystemId) بترجع {lengthMm, kerfMm, endTrimMm, minOffcutMm}.
+export function nestItemsBy(items, barFor) {
+  const groups = new Map();
+  for (const it of items) {
+    const psId = it.profileSystem.id;
+    for (const p of it.pieces) {
+      const key = `${psId}|${p.role}|${it.color || ''}`;
+      if (!groups.has(key)) groups.set(key, { profileSystemId: psId, role: p.role, color: it.color || '', pieces: [] });
+      groups.get(key).pieces.push({ lengthMm: p.lengthMm, count: p.count });
+    }
+  }
+  const out = [];
+  for (const g of groups.values()) {
+    const res = nest(g.pieces, barFor(g.profileSystemId));
+    out.push({ profileSystemId: g.profileSystemId, role: g.role, color: g.color, barLengthMm: barFor(g.profileSystemId).lengthMm, ...res });
+  }
+  return out;
+}
