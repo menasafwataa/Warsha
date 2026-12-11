@@ -1,0 +1,284 @@
+// عرض ٣D حقيقي بالكانفس: كاميرا بمنظور، إضاءة ناعمة، خامات بلون القطاع والزجاج،
+// أرضية وحيطة محايدة وظل تحت كل وحدة. كله محلي — مفيش مكتبات برة.
+
+const num = (v) => {
+  const n = typeof v === 'string' ? Number(v.trim()) : v;
+  return Number.isFinite(n) ? n : 0;
+};
+
+// ألوان الخامات: نفس إحساس السوق — ألوميتال فضي، PVC أبيض، خشب، أكريليك، حديد
+const MATERIAL_COLORS = {
+  aluminium: '#c9ced4', pvc: '#f3f1ea', acrylic: '#ece4d6', steel: '#98a0a8', wood: '#b3855a'
+};
+
+const GLASS_COLORS = [
+  [/عاكس|reflective|mirror/i, [150, 172, 186, 0.78]],
+  [/مفرزن|frost|sand/i, [226, 233, 234, 0.88]],
+  [/دبل|double|dbl/i, [196, 219, 228, 0.6]],
+  [/ملون|tint|bronze|برونزي/i, [178, 168, 140, 0.62]],
+  [/شفاف|clear|سيكوريت|sec/i, [200, 226, 238, 0.55]]
+];
+
+function hexToRgb(hex) {
+  const h = String(hex || '').replace('#', '');
+  const v = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+  const n = parseInt(v, 16);
+  return Number.isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [200, 200, 200];
+}
+const css = (rgb, a = 1) => `rgba(${Math.round(rgb[0])},${Math.round(rgb[1])},${Math.round(rgb[2])},${a})`;
+const shade = (rgb, k) => rgb.map((c) => Math.max(0, Math.min(255, c * k)));
+
+/** لون القطاع من الإعدادات: خامة القطاع، وإلا فضي ألوميتال. */
+export function profileColor(settings = {}, code) {
+  const ps = (settings.profileSystems || {})[code];
+  const mat = (ps && ps.material) || 'aluminium';
+  return hexToRgb(MATERIAL_COLORS[mat] || MATERIAL_COLORS.aluminium);
+}
+
+/** لون الزجاج من نوع الزجاج في الإعدادات. */
+export function glassColor(settings = {}, key) {
+  const g = (settings.glass || {})[key] || {};
+  const name = `${g.name || ''} ${key || ''}`;
+  for (const [re, rgba] of GLASS_COLORS) if (re.test(name)) return rgba;
+  return [204, 227, 238, 0.6];
+}
+
+/**
+ * عمق الوحدة في المشهد: الشبابيك والأبواب رقيقة (٨–١٢ سم) والمطابخ والدواليب ٦٠ سم.
+ * العمق مش هو الارتفاع — الوحدة اللي بتترسم بعمق ١٤٠ سم بتبان صندوق مش شباك.
+ */
+export function depthOf(item = {}, settings = {}) {
+  const own = num(item.depthCm);
+  if (own > 0) return own;
+  const types = settings.workTypes || {};
+  const t = types[item.type] || types[item.system] || {};
+  if (num(t.depthCm) > 0) return num(t.depthCm);
+  const name = `${item.type || ''} ${item.name || ''} ${t.name || ''}`;
+  if (/مطبخ|دولاب|درابزين|مكتب|كاونتر|وحدة/.test(name)) return 60;
+  if (/سقف|تندة|ساتر|كلادينج|واجهة/.test(name)) return 20;
+  return 10;
+}
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/**
+ * كاميرا ثلاثية الأرباع: من قدام شمال، فوق شوية.
+ * بترجع دالة بتحوّل نقطة (سم) لإحداثيات الشاشة + عمق.
+ */
+function makeCamera(room, w, h, opts) {
+  const W = num(room.widthCm) || 400, D = num(room.depthCm) || 350, H = num(room.heightCm) || 300;
+  const yaw = (opts.yaw || 30) * Math.PI / 180;
+  const el = (opts.el || 27) * Math.PI / 180;
+  const target = [W / 2, D / 2, H * 0.38];
+  const dist = (opts.dist || 2.9) * Math.max(W, D, H * 0.9);
+  const eye = [target[0] - Math.sin(yaw) * Math.cos(el) * dist,
+    target[1] - Math.cos(yaw) * Math.cos(el) * dist,
+    target[2] + Math.sin(el) * dist];
+  const f = norm(sub(target, eye));
+  const right = norm(cross(f, [0, 0, 1]));
+  const up = cross(right, f);
+  const focal = (h * 0.5) / Math.tan((opts.fov || 34) * Math.PI / 360);
+  const project = (p) => {
+    const v = sub(p, eye);
+    const z = dot(v, f);
+    return { x: dot(v, right) / z * focal, y: -dot(v, up) / z * focal, z };
+  };
+  project.eye = eye;
+  return project;
+}
+
+/**
+ * رسم المشهد. scene: {room, units, settings, selectedId}
+ * opts: {w, h, yaw, el, fov, shadow, caption}
+ */
+export function render3d(ctx, scene, opts = {}) {
+  const { room, units = [], settings = {}, selectedId } = scene;
+  const w = opts.w || ctx.canvas.width;
+  const h = opts.h || ctx.canvas.height;
+  const W = num(room.widthCm) || 400, D = num(room.depthCm) || 350, H = num(room.heightCm) || 300;
+
+  ctx.save();
+  ctx.clearRect(0, 0, w, h);
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#fdfdfc');
+  bg.addColorStop(1, '#f0eee9');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const cam = makeCamera(room, w, h, opts);
+  const pad = Math.min(w, h) * 0.06;
+  // ملاءمة المشهد للكانفس: نقيس أركان الغرفة وبعدين نكبّر/نصغّر
+  const corners = [];
+  for (const x of [0, W]) for (const y of [0, D]) for (const z of [0, H]) corners.push(cam([x, y, z]));
+  const xs = corners.map((c) => c.x), ys = corners.map((c) => c.y);
+  const bw = Math.max(...xs) - Math.min(...xs);
+  const bh = Math.max(...ys) - Math.min(...ys);
+  // هامش أمان ١٢٪ عشان الحواف والظل ميتقطعوش
+  const scale = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh) * 0.88;
+  const cx = w / 2 - ((Math.max(...xs) + Math.min(...xs)) / 2) * scale;
+  const cy = h / 2 - ((Math.max(...ys) + Math.min(...ys)) / 2) * scale + h * 0.02;
+  const P = (p) => { const c = cam(p); return [cx + c.x * scale, cy + c.y * scale, c.z]; };
+
+  const light = norm([-0.45, -0.7, 0.85]);
+  const faces = [];
+  const push = (pts3, rgb, alpha, normal, extra) => {
+    const pts = pts3.map(P);
+    if (pts.some((p) => p[2] <= 0.5)) return;
+    const n = normal || norm(cross(sub(pts3[1], pts3[0]), sub(pts3[2], pts3[0])));
+    const lam = Math.max(0, dot(n, light));
+    const k = 0.66 + 0.44 * lam;
+    faces.push({ pts, rgb, alpha, k, z: pts.reduce((s, p) => s + p[2], 0) / pts.length, ...(extra || {}) });
+  };
+
+  // أرضية الغرفة — أغمق من الحيط عشان الوحدات تبان قدامها
+  push([[0, 0, 0], [W, 0, 0], [W, D, 0], [0, D, 0]], hexToRgb('#dcd7cd'), 1, [0, 0, 1]);
+  // حيطان بعيدة بس — بنختار الحيطين اللي على الناحية التانية من الكاميرا
+  // (نفس المنطق بيشتغل في الصورة الثابتة وفي الفيديو اللي بيلف حوالين الغرفة)
+  const eye = cam.eye;
+  const backY = eye[1] < D / 2 ? D : 0;          // حيطة الخلف/القدام
+  const sideX = eye[0] < W / 2 ? W : 0;          // حيطة اليمين/الشمال
+  const wallN = backY === D ? [0, -1, 0] : [0, 1, 0];
+  const sideN = sideX === W ? [-1, 0, 0] : [1, 0, 0];
+  push([[0, backY, 0], [W, backY, 0], [W, backY, H], [0, backY, H]], hexToRgb('#f7f5f1'), 1, wallN);
+  push([[sideX, 0, 0], [sideX, D, 0], [sideX, D, H], [sideX, 0, H]], hexToRgb('#f1eee8'), 1, sideN);
+  // بلاك تحت الحيطة
+  push([[0, backY, 0], [W, backY, 0], [W, backY, 8], [0, backY, 8]], hexToRgb('#e4dfd5'), 1, wallN);
+  push([[sideX, 0, 0], [sideX, D, 0], [sideX, D, 8], [sideX, 0, 8]], hexToRgb('#ded9cf'), 1, sideN);
+
+  // فتحات في الحيطة (شبابيك وأبواب): مستطيل غامق شوية
+  for (const op of room.openings || []) {
+    const ow = num(op.widthCm), oh = num(op.heightCm), off = num(op.offsetCm);
+    const z0 = num(op.sillCm) || 0;
+    if (op.wall === 'back' || op.wall === 'front') {
+      push([[off, backY, z0], [off + ow, backY, z0], [off + ow, backY, z0 + oh], [off, backY, z0 + oh]], hexToRgb('#cfd8db'), 1, wallN);
+    } else {
+      push([[sideX, off, z0], [sideX, off + ow, z0], [sideX, off + ow, z0 + oh], [sideX, off, z0 + oh]], hexToRgb('#c9d2d6'), 1, sideN);
+    }
+  }
+
+  // ظل ناعم تحت كل وحدة (قبل الوحدات)
+  const shadows = [];
+  for (const item of units) {
+    const p = item.placement || {};
+    const span = unitSpanOf(item, p.rotationDeg);
+    const dep = depthOf(item, settings);
+    const c = P([p.xCm + span.w / 2, p.yCm + dep / 2, 0]);
+    const e1 = P([p.xCm, p.yCm, 0]), e2 = P([p.xCm + span.w, p.yCm + dep, 0]);
+    const rx = Math.abs(e2[0] - e1[0]) * 0.62 + 6, ry = Math.abs(e2[1] - e1[1]) * 0.5 + 8;
+    shadows.push({ c, rx, ry });
+  }
+  for (const sh of shadows) {
+    const g = ctx.createRadialGradient(sh.c[0], sh.c[1], 1, sh.c[0], sh.c[1], Math.max(sh.rx, sh.ry));
+    g.addColorStop(0, 'rgba(38,44,50,0.30)');
+    g.addColorStop(0.5, 'rgba(38,44,50,0.14)');
+    g.addColorStop(1, 'rgba(38,44,50,0)');
+    ctx.save();
+    ctx.translate(sh.c[0], sh.c[1]);
+    ctx.scale(1, Math.max(0.28, sh.ry / Math.max(sh.rx, 1)));
+    ctx.translate(-sh.c[0], -sh.c[1]);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(sh.c[0], sh.c[1], Math.max(sh.rx, sh.ry), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // الوحدات: صندوق بلون القطاع + إطار وزجاج على الوش
+  for (const item of units) {
+    const p = item.placement || {};
+    const span = unitSpanOf(item, p.rotationDeg);
+    const dep = depthOf(item, settings);
+    const hgt = Math.min(num(item.heightCm) || 100, H);
+    const x = num(p.xCm), y = num(p.yCm);
+    const base = profileColor(settings, item.profileSystem);
+    const sel = selectedId && selectedId === item.id;
+    const tint = sel ? [Math.min(255, base[0] * 0.92 + 30), base[1] * 0.8, base[2] * 0.7] : base;
+    const frame = shade(tint, 0.78);
+    // الوش القدام (ناحية الكاميرا: y الأصغر)
+    push([[x, y, 0], [x + span.w, y, 0], [x + span.w, y, hgt], [x, y, hgt]], tint, 1, [0, -1, 0]);
+    // الجناب
+    push([[x + span.w, y, 0], [x + span.w, y + dep, 0], [x + span.w, y + dep, hgt], [x + span.w, y, hgt]], shade(tint, 0.9), 1, [1, 0, 0]);
+    push([[x, y, 0], [x, y + dep, 0], [x, y + dep, hgt], [x, y, hgt]], shade(tint, 0.86), 1, [-1, 0, 0]);
+    // القمة
+    push([[x, y, hgt], [x + span.w, y, hgt], [x + span.w, y + dep, hgt], [x, y + dep, hgt]], shade(tint, 1.06), 1, [0, 0, 1]);
+    // زجاج مقسوم على عدد الدرف + عمدان الإطار بنفس لون القطاع
+    const leaves = Math.max(1, Math.min(6, Math.round(num(item.leaves) || 1)));
+    const gl = glassColor(settings, item.glassType || (settings.glass && settings.glass.default) || 'clear');
+    const fr = Math.min(9, Math.max(4, Math.min(span.w, hgt) * 0.085));
+    const gw = (span.w - fr * (leaves + 1)) / leaves;
+    const gh = hgt - fr * 2;
+    if (gw > 4 && gh > 4) {
+      for (let i = 0; i < leaves; i++) {
+        const gx = x + fr + i * (gw + fr);
+        push([[gx, y - 0.4, fr], [gx + gw, y - 0.4, fr], [gx + gw, y - 0.4, fr + gh], [gx, y - 0.4, fr + gh]],
+          [gl[0], gl[1], gl[2]], gl[3], [0, -1, 0]);
+      }
+      // إطار الوش: شريط غامق حوالين الزجاج
+      const edges = [
+        [[x, y - 0.6, 0], [x + span.w, y - 0.6, 0], [x + span.w, y - 0.6, fr], [x, y - 0.6, fr]],
+        [[x, y - 0.6, hgt - fr], [x + span.w, y - 0.6, hgt - fr], [x + span.w, y - 0.6, hgt], [x, y - 0.6, hgt]],
+        [[x, y - 0.6, fr], [x + fr, y - 0.6, fr], [x + fr, y - 0.6, hgt - fr], [x, y - 0.6, hgt - fr]],
+        [[x + span.w - fr, y - 0.6, fr], [x + span.w, y - 0.6, fr], [x + span.w, y - 0.6, hgt - fr], [x + span.w - fr, y - 0.6, hgt - fr]]
+      ];
+      for (const e of edges) push(e, frame, 1, [0, -1, 0]);
+      // عمدان رأسية بين الدرف
+      for (let i = 0; i <= leaves; i++) {
+        const mx = x + i * (gw + fr) - (i === 0 || i === leaves ? 0 : 0);
+        const w0 = Math.max(1.6, fr * 0.5);
+        const mx0 = Math.min(Math.max(x, mx - (i === 0 ? 0 : w0 / 2)), x + span.w - w0);
+        push([[mx0, y - 0.8, 0], [mx0 + w0, y - 0.8, 0], [mx0 + w0, y - 0.8, hgt], [mx0, y - 0.8, hgt]],
+          frame, 1, [0, -1, 0]);
+      }
+    }
+  }
+
+  faces.sort((a, b) => b.z - a.z);
+  for (const f of faces) {
+    ctx.beginPath();
+    f.pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    ctx.closePath();
+    ctx.fillStyle = css(shade(f.rgb, f.k), f.alpha);
+    ctx.fill();
+    if (f.alpha >= 1) { ctx.strokeStyle = css(shade(f.rgb, f.k * 0.82), 0.9); ctx.lineWidth = 1; ctx.stroke(); }
+  }
+
+  // ظل هوائي خفيف تحت الأرضية عشان المشهد يبان مصوّر مش مرسوم
+  if (opts.shadow !== false) {
+    const g = ctx.createLinearGradient(0, h * 0.55, 0, h);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(1, 'rgba(120,112,100,0.10)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, h * 0.55, w, h * 0.45);
+  }
+
+  let caption = opts.caption;
+  if (caption) {
+    // العربي على الكانفس بيقلب ترتيب الأرقام لو اتكتب سطر واحد.
+    // بنرسمه كلمة كلمة من اليمين للشمال بإحداثيات محسوبة — كل كلمة بتتشكّل لوحدها صح،
+    // وكل رقم بيفضل في مكانه.
+    const fs = Math.max(12, Math.round(w * 0.022));
+    ctx.font = `600 ${fs}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(38,48,52,0.72)';
+    const words = String(caption).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).split(/\s+/).filter(Boolean);
+    const space = ctx.measureText(' ').width;
+    const widths = words.map((t) => ctx.measureText(t).width);
+    const total = widths.reduce((a, b) => a + b, 0) + space * Math.max(0, words.length - 1);
+    let x = (w + total) / 2;
+    const y = h - fs * 0.9;
+    words.forEach((t, i) => {
+      ctx.fillText(t, x, y);
+      x -= widths[i] + space;
+    });
+  }
+  ctx.restore();
+}
+
+/** مقاس الوحدة على الأرض بعد الدوران. */
+export function unitSpanOf(u, rotationDeg) {
+  const w = num(u.widthCm), h = num(u.heightCm);
+  const rot = Math.abs(Math.round(num(rotationDeg) / 90)) % 2 === 1;
+  return rot ? { w: h, d: w } : { w, d: h };
+}

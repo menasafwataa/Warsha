@@ -6,7 +6,7 @@ const ASSETS = [
   './scene3d.js', './share.js', './thermal.js', './video.js', './design.js', './view3d.js',
   './cost.js', './geometry.js', './nesting.js', './sheets.js', './settings.js',
   './workers.js', './attendance.js', './overheads.js', './materials.js', './miter.js', './payments.js',
-  './profiles.js', './matreport.js', './xlsx.js', './room.js', './calibrate.js', './backup.js', './consumables.js',
+  './profiles.js', './matreport.js', './xlsx.js', './room.js', './calibrate.js', './backup.js', './consumables.js', './deductions.js',
   './icon-192.png', './icon-512.png',
   './icon-192-maskable.png', './icon-512-maskable.png'
 ];

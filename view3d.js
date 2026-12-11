@@ -254,15 +254,24 @@ export function render3d(ctx, scene, opts = {}) {
 
   let caption = opts.caption;
   if (caption) {
+    // العربي على الكانفس بيقلب ترتيب الأرقام لو اتكتب سطر واحد.
+    // بنرسمه كلمة كلمة من اليمين للشمال بإحداثيات محسوبة — كل كلمة بتتشكّل لوحدها صح،
+    // وكل رقم بيفضل في مكانه.
     const fs = Math.max(12, Math.round(w * 0.022));
     ctx.font = `600 ${fs}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-    ctx.direction = 'rtl';
-    // الأرقام العربية-الهندية بتطلع مقلوبة على الكانفس، فبنكتب المقاسات بأرقام لاتينية
-    // ونسيب اتجاه السطر RTL — الكلام العربي بيفضل عربي والترتيب بيطلع صح
-    caption = String(caption).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-    ctx.textAlign = 'center';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = 'rgba(38,48,52,0.72)';
-    ctx.fillText(caption, w / 2, h - fs * 0.9);
+    const words = String(caption).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).split(/\s+/).filter(Boolean);
+    const space = ctx.measureText(' ').width;
+    const widths = words.map((t) => ctx.measureText(t).width);
+    const total = widths.reduce((a, b) => a + b, 0) + space * Math.max(0, words.length - 1);
+    let x = (w + total) / 2;
+    const y = h - fs * 0.9;
+    words.forEach((t, i) => {
+      ctx.fillText(t, x, y);
+      x -= widths[i] + space;
+    });
   }
   ctx.restore();
 }
