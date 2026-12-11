@@ -2524,7 +2524,7 @@ function profitCard(o) {
     <h2>الربح (للورشة بس)</h2>
     <div class="sum"><span>التكلفة الحقيقية</span><b>${egp(cost)}</b></div>
     <div class="sum"><span>سعر العميل</span><b>${sale == null ? 'مش متسجل' : egp(sale)}</b></div>
-    <div class="sum"><span>${profit != null && profit < 0 ? 'خسارة' : 'الربح'}</span><b>${profitText}</b></div>
+    <div class="sum"><span>الربح</span><b>${profitText}</b></div>
     ${profit != null && profit < 0 ? '<p class="muted">السعر أقل من التكلفة — راجع سعر المتر أو الهامش.</p>' : ''}
     <p class="muted">الشاشة دي للورشة. ورقة العميل والفاتورة مافيهمش تكلفة ولا ربح.</p>
   </div>`;
