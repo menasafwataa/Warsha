@@ -573,7 +573,7 @@ function viewEditor(orderId) {
   // من الشاشة الأول وبعدين بنحسب — بدل ما الحساب يفضل على نسخة قديمة والدرف والارتفاع مش شايفينهم.
   const syncFromDom = () => {
     let bad = 0;
-    root.querySelectorAll('input[data-unit]').forEach((el) => {
+    root.querySelectorAll('[data-unit]').forEach((el) => {
       const u = draft.units.find((x) => x.id === el.dataset.unit);
       if (!u) return;
       if (el.validity && el.validity.badInput) { bad += 1; return; }
