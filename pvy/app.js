@@ -114,6 +114,8 @@ async function switchWorkshop(id) {
 }
 
 async function saveWorkshop() {
+  // كل حفظ بيعيد تعليم أصل القطاعات: كتالوج البرنامج ولا إضافة الورشة
+  markOrigins(state.settings, DEFAULT_SETTINGS, 1);
   const w = state.workshops.find((x) => x.id === wid());
   w.settings = state.settings;
   await db.put('workshops', w);
