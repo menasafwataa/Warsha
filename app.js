@@ -17,6 +17,8 @@ import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
+import { mountDesign } from './design.js';
+import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 const $ = (s, r = document) => r.querySelector(s);
@@ -239,6 +241,7 @@ const routes = [
   [/^\/order\/([^/]+)\/edit$/, (m) => viewEditor(m[1])],
   [/^\/order\/([^/]+)\/cut$/, (m) => viewCut(m[1])],
   [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
+  [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
   [/^\/settings\/profile\/([^/]+)$/, (m) => viewProfileEdit(m[1])],
   [/^\/order\/([^/]+)\/agreement$/, (m) => viewAgreement(m[1])],
@@ -650,6 +653,7 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/cut" style="flex:1">قايمة القص</a>
     </div>
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">تقرير المواد الخام (نماذج ومشروع)</a>
+    <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">تصميم الغرفة (٢D / ٣D)</a>
     <div id="sceneBox"></div>
     <div class="card">
       <h2>الوحدات</h2>
@@ -2631,4 +2635,135 @@ function profitCard(o) {
     ${profit != null && profit < 0 ? '<p class="muted">السعر أقل من التكلفة — راجع سعر المتر أو الهامش.</p>' : ''}
     <p class="muted">الشاشة دي للورشة. ورقة العميل والفاتورة مافيهمش تكلفة ولا ربح.</p>
   </div>`;
+}
+
+
+// ===== تصميم الغرفة: ٢D و٣D، والوحدة هي نفس وحدة أمر الشغل =====
+function viewDesign(orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) { location.hash = '#/orders'; return; }
+  setHeader('تصميم الغرفة', `#/order/${orderId}`);
+  const room = (order.design && order.design.room) || {};
+  view().innerHTML = `
+    <div class="tabs" style="margin-bottom:10px">
+      <button class="btn" data-mode="2d" aria-pressed="true">٢D</button>
+      <button class="btn" data-mode="3d" aria-pressed="false">٣D</button>
+      <button class="btn" id="measureBtn">قياس</button>
+    </div>
+    <div class="card" style="padding:10px">
+      <canvas id="designCanvas" style="width:100%;display:block;border-radius:12px;touch-action:none"></canvas>
+      <p class="muted" style="margin:8px 0 0">اسحب الوحدة بإصبعك عشان تحركها. دوس عليها تختارها.</p>
+    </div>
+    <div class="card" id="selCard" hidden>
+      <h2>الوحدة المختارة</h2>
+      <div id="selName" class="muted"></div>
+      <div class="row" style="margin-top:8px">
+        <div style="flex:1"><label>العرض سم</label><input id="selW" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>الارتفاع سم</label><input id="selH" type="number" inputmode="decimal"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="rotBtn" style="flex:1">لف ٩٠°</button>
+        <button class="btn danger" id="delUnit" style="flex:1">شيل من الغرفة</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>الغرفة</h2>
+      <div class="row">
+        <div style="flex:1"><label>العرض سم</label><input id="roomW" type="number" inputmode="decimal" value="${esc(room.widthCm || 400)}"></div>
+        <div style="flex:1"><label>العمق سم</label><input id="roomD" type="number" inputmode="decimal" value="${esc(room.depthCm || 350)}"></div>
+        <div style="flex:1"><label>الارتفاع سم</label><input id="roomH" type="number" inputmode="decimal" value="${esc(room.heightCm || 300)}"></div>
+      </div>
+      <button class="btn block" id="roomSave" style="margin-top:8px">تطبيق مقاس الغرفة</button>
+    </div>
+    <div class="card">
+      <h2>فتحة في الحيطة</h2>
+      <div class="row">
+        <div style="flex:1"><label>الحيطة</label><select id="opWall">${WALLS.map((w) => `<option value="${w.key}">${esc(w.name)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>النوع</label><select id="opKind">${OPENING_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div style="flex:1"><label>بعدها عن أول الحيطة سم</label><input id="opOff" type="number" inputmode="decimal" value="50"></div>
+        <div style="flex:1"><label>عرضها سم</label><input id="opW" type="number" inputmode="decimal" value="120"></div>
+        <div style="flex:1"><label>ارتفاعها سم</label><input id="opH" type="number" inputmode="decimal" value="140"></div>
+      </div>
+      <button class="btn block" id="opAdd" style="margin-top:8px">+ إضافة فتحة</button>
+    </div>
+    <button class="btn primary block" id="shareDesign">صورة التصميم للعميل</button>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const api = mountDesign(root, {
+    order,
+    onChange: async (design) => {
+      order.design = design;
+      try { await db.put('orders', order); } catch (e) { void e; }
+      syncSel();
+    },
+    onSelect: () => syncSel()
+  });
+
+  function syncSel() {
+    const sel = api.selection;
+    const card = $('#selCard', root);
+    if (!sel) { card.hidden = true; return; }
+    const u = (order.units || []).find((x) => x.id === sel.unitId);
+    if (!u) { card.hidden = true; return; }
+    card.hidden = false;
+    $('#selName', root).textContent = `${u.name || u.system} · ${u.widthCm} × ${u.heightCm} سم`;
+    $('#selW', root).value = u.widthCm;
+    $('#selH', root).value = u.heightCm;
+  }
+
+  root.querySelectorAll('[data-mode]').forEach((b) => {
+    b.onclick = () => {
+      root.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      api.setMode(b.dataset.mode);
+    };
+  });
+  $('#measureBtn', root).onclick = () => { api.measureStart(); toast('دوس على وحدة، وبعدها على وحدة تانية'); };
+  $('#rotBtn', root).onclick = () => { api.rotate(); syncSel(); };
+  $('#delUnit', root).onclick = async () => {
+    api.remove();
+    await db.put('orders', order);
+    toast('اتشالت من الغرفة ومن الأمر');
+    syncSel();
+  };
+  $('#selW', root).onchange = () => { api.resize(Number($('#selW', root).value), 0); syncSel(); };
+  $('#selH', root).onchange = () => { api.resize(0, Number($('#selH', root).value)); syncSel(); };
+  $('#roomSave', root).onclick = () => {
+    api.setRoom({
+      widthCm: Number($('#roomW', root).value), depthCm: Number($('#roomD', root).value),
+      heightCm: Number($('#roomH', root).value)
+    });
+    toast('مقاس الغرفة اتظبط');
+  };
+  $('#opAdd', root).onclick = () => {
+    try {
+      api.addOpening({
+        wall: $('#opWall', root).value, kind: $('#opKind', root).value,
+        offsetCm: Number($('#opOff', root).value), widthCm: Number($('#opW', root).value),
+        heightCm: Number($('#opH', root).value)
+      });
+      toast('الفتحة اتضافت');
+    } catch (e) { toast(e.message); }
+  };
+  $('#shareDesign', root).onclick = async () => {
+    const cv = api.image(900);
+    cv.toBlob(async (blob) => {
+      if (!blob) { toast('الصورة مش جاهزة'); return; }
+      const file = new File([blob], 'تصميم-الغرفة.png', { type: 'image/png' });
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: 'تصميم الغرفة' });
+        } else {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'تصميم-الغرفة.png';
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          toast('الصورة اتنزّلت');
+        }
+      } catch (e) { void e; }
+    }, 'image/png');
+  };
 }
