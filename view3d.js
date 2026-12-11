@@ -123,18 +123,20 @@ export function render3d(ctx, scene, opts = {}) {
   const P = (p) => { const c = cam(p); return [cx + c.x * scale, cy + c.y * scale, c.z]; };
 
   const light = norm([-0.45, -0.7, 0.85]);
-  const faces = [];
+  const faces = [];   // أوجه الوحدات — بتترتب بالعمق
+  const base = [];    // الأرضية والحيطان — بتترسم الأول وبالترتيب، مش بالعمق
   const push = (pts3, rgb, alpha, normal, extra) => {
     const pts = pts3.map(P);
     if (pts.some((p) => p[2] <= 0.5)) return;
     const n = normal || norm(cross(sub(pts3[1], pts3[0]), sub(pts3[2], pts3[0])));
     const lam = Math.max(0, dot(n, light));
     const k = 0.66 + 0.44 * lam;
-    faces.push({ pts, rgb, alpha, k, z: pts.reduce((s, p) => s + p[2], 0) / pts.length, ...(extra || {}) });
+    const rec = { pts, rgb, alpha, k, z: pts.reduce((s, p) => s + p[2], 0) / pts.length, ...(extra || {}) };
+    ((extra && extra.layer === 'base') ? base : faces).push(rec);
   };
 
   // أرضية الغرفة — أغمق من الحيط عشان الوحدات تبان قدامها
-  push([[0, 0, 0], [W, 0, 0], [W, D, 0], [0, D, 0]], hexToRgb('#dcd7cd'), 1, [0, 0, 1]);
+  push([[0, 0, 0], [W, 0, 0], [W, D, 0], [0, D, 0]], hexToRgb('#dcd7cd'), 1, [0, 0, 1], { layer: 'base' });
   // حيطان بعيدة بس — بنختار الحيطين اللي على الناحية التانية من الكاميرا
   // (نفس المنطق بيشتغل في الصورة الثابتة وفي الفيديو اللي بيلف حوالين الغرفة)
   const eye = cam.eye;
@@ -142,21 +144,32 @@ export function render3d(ctx, scene, opts = {}) {
   const sideX = eye[0] < W / 2 ? W : 0;          // حيطة اليمين/الشمال
   const wallN = backY === D ? [0, -1, 0] : [0, 1, 0];
   const sideN = sideX === W ? [-1, 0, 0] : [1, 0, 0];
-  push([[0, backY, 0], [W, backY, 0], [W, backY, H], [0, backY, H]], hexToRgb('#f7f5f1'), 1, wallN);
-  push([[sideX, 0, 0], [sideX, D, 0], [sideX, D, H], [sideX, 0, H]], hexToRgb('#f1eee8'), 1, sideN);
+  push([[0, backY, 0], [W, backY, 0], [W, backY, H], [0, backY, H]], hexToRgb('#f7f5f1'), 1, wallN, { layer: 'base' });
+  push([[sideX, 0, 0], [sideX, D, 0], [sideX, D, H], [sideX, 0, H]], hexToRgb('#f1eee8'), 1, sideN, { layer: 'base' });
   // بلاك تحت الحيطة
-  push([[0, backY, 0], [W, backY, 0], [W, backY, 8], [0, backY, 8]], hexToRgb('#e4dfd5'), 1, wallN);
-  push([[sideX, 0, 0], [sideX, D, 0], [sideX, D, 8], [sideX, 0, 8]], hexToRgb('#ded9cf'), 1, sideN);
+  push([[0, backY, 0], [W, backY, 0], [W, backY, 8], [0, backY, 8]], hexToRgb('#e4dfd5'), 1, wallN, { layer: 'base' });
+  push([[sideX, 0, 0], [sideX, D, 0], [sideX, D, 8], [sideX, 0, 8]], hexToRgb('#ded9cf'), 1, sideN, { layer: 'base' });
 
   // فتحات في الحيطة (شبابيك وأبواب): مستطيل غامق شوية
   for (const op of room.openings || []) {
     const ow = num(op.widthCm), oh = num(op.heightCm), off = num(op.offsetCm);
     const z0 = num(op.sillCm) || 0;
     if (op.wall === 'back' || op.wall === 'front') {
-      push([[off, backY, z0], [off + ow, backY, z0], [off + ow, backY, z0 + oh], [off, backY, z0 + oh]], hexToRgb('#cfd8db'), 1, wallN);
+      push([[off, backY, z0], [off + ow, backY, z0], [off + ow, backY, z0 + oh], [off, backY, z0 + oh]], hexToRgb('#cfd8db'), 1, wallN, { layer: 'base' });
     } else {
-      push([[sideX, off, z0], [sideX, off + ow, z0], [sideX, off + ow, z0 + oh], [sideX, off, z0 + oh]], hexToRgb('#c9d2d6'), 1, sideN);
+      push([[sideX, off, z0], [sideX, off + ow, z0], [sideX, off + ow, z0 + oh], [sideX, off, z0 + oh]], hexToRgb('#c9d2d6'), 1, sideN, { layer: 'base' });
     }
+  }
+
+  // الأرضية والحيطان الأول وبالترتيب — ترتيب العمق على مساحة كبيرة زي الأرضية
+  // بيحطها فوق الوحدات ويخليها تختفي
+  for (const f of base) {
+    ctx.beginPath();
+    f.pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    ctx.closePath();
+    ctx.fillStyle = css(shade(f.rgb, f.k), f.alpha);
+    ctx.fill();
+    if (f.alpha >= 1) { ctx.strokeStyle = css(shade(f.rgb, f.k * 0.82), 0.9); ctx.lineWidth = 1; ctx.stroke(); }
   }
 
   // ظل ناعم تحت كل وحدة (قبل الوحدات)
