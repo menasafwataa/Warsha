@@ -16,6 +16,7 @@ import { materialsReport, reportSheets, modelsRows, projectRows } from './matrep
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
 import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, CONFLICTS, byId as deductionById } from './deductions.js';
+import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, applyImport, touchProfile } from './catalog.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
@@ -61,7 +62,8 @@ async function boot() {
     ? cur.value.workshopId : state.workshops[0].id;
   state.settings = state.workshops.find((w) => w.id === state.current).settings;
   // الورشة اللي استخدمت البرنامج قبل ما نضيف قطاعات/أنواع جديدة لازم تشوفها من غير ما تعدّل حاجة عندها
-  if (mergeNewDefaults(state.settings)) {
+  const originsChanged = markOrigins(state.settings, DEFAULT_SETTINGS, 1);
+  if (mergeNewDefaults(state.settings) || originsChanged) {
     const w = state.workshops.find((x) => x.id === state.current);
     w.settings = state.settings;
     await db.put('workshops', w);
@@ -1552,6 +1554,16 @@ function viewConsumables() {
       <button class="btn block" id="addAcc" style="margin-top:10px">+ إضافة</button>
     </div>
     <div class="card">
+      <h2>كتالوجي على تليفون تاني</h2>
+      <p class="muted" style="margin:0 4px 8px">كتالوج البرنامج بييجي مع كل تحديث لوحده. اللي بتضيفه أو تعدّله انت بيتصدّر هنا وينزل على أي تليفون.</p>
+      <div class="row" style="gap:8px">
+        <button class="btn" id="catExport" style="flex:1">صدّر كتالوجي</button>
+        <button class="btn" id="catExportAll" style="flex:1">صدّر الكل</button>
+      </div>
+      <div class="field" style="margin-top:10px"><label>استيراد ملف كتالوج</label><input type="file" id="catFile" accept=".json,application/json"></div>
+      <div id="catOut" class="muted" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
       <h2>لزق قايمة أسعار</h2>
       <p class="note" style="margin:0 0 8px">كل سطر: اسم البند وجنبه السعر. بيطابق بالاسم ويحدّث السعر، والجديد بيتضاف.</p>
       <textarea id="accImport" rows="6" placeholder="كاوتش متر 12.5&#10;شريط لاصق 45&#10;مسامير كيلو 38"></textarea>
@@ -2585,6 +2597,45 @@ function viewProfiles() {
     toast('اتضاف: ' + ps.name);
     viewProfiles();
   };
+  const downloadCatalog = (all) => {
+    const data = exportCatalog(state.settings, { all });
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `كتالوج-${(state.settings.workshopName || 'ورشة').replace(/\s+/g, '-')}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast(`اتصدّر ${data.profiles.length} قطاع`);
+  };
+  $('#catExport', root).onclick = () => downloadCatalog(false);
+  $('#catExportAll', root).onclick = () => downloadCatalog(true);
+  $('#catFile', root).onchange = async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const text = await file.text();
+    const res = parseCatalog(text);
+    if (!res.ok) { $('#catOut', root).textContent = res.errors.join(' · ') || 'الملف مش مقروء'; return; }
+    const plan = planImport(state.settings, res.catalog);
+    const lines = [
+      `${plan.added.length} قطاع جديد، ${plan.updated.length} هيتحدّث، ${plan.same.length} زي ما هو`,
+      ...plan.priceChanges.slice(0, 8).map((c) => `سعر ${c.name}: ${egp(c.from)} → ${egp(c.to)}`)
+    ];
+    if (plan.priceChanges.length > 8) lines.push(`و${plan.priceChanges.length - 8} تغيير سعر كمان`);
+    const box = $('#catOut', root);
+    box.innerHTML = `${lines.map((l) => `<div>${esc(l)}</div>`).join('')}
+      <button class="btn primary block" id="catApply" style="margin-top:8px">استورد ${plan.added.length + plan.updated.length} قطاع</button>
+      <button class="btn block" id="catSkip" style="margin-top:6px">استورد الجديد بس (من غير تغيير أسعار)</button>`;
+    const run = async (skip) => {
+      const done = applyImport(state.settings, res.catalog, { skipUpdates: skip });
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast(`اتاستورد: ${done.added.length} جديد${skip ? '' : ' و' + done.updated.length + ' تحديث'}`);
+      viewProfiles();
+    };
+    $('#catApply', root).onclick = () => run(false);
+    $('#catSkip', root).onclick = () => run(true);
+  };
   $('#doImport', root).onclick = async () => {
     const res = parsePriceList($('#importText', root).value);
     if (!res.profiles.length) {
@@ -2767,6 +2818,7 @@ function viewProfileEdit(id) {
       else ps.weights[r] = pnum(v);
     }
     if (ps.widthMm) ps.visual = { ...(ps.visual || {}), frameMm: ps.widthMm };
+    touchProfile(ps);
     await saveWorkshop();
     await db.saveSettings(state.settings);
     toast('تم الحفظ');
