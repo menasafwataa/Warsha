@@ -67,16 +67,18 @@ export const DEFAULT_SETTINGS = {
           2: { source: 'workshop', sourceLabel: 'من مينا — عرض الضرفة − ٦ مم، الارتفاع من الجدول المجتمعي',
                sashW: { base: 'W', offset: -0.6, div: 2 }, sashH: { base: 'H', offset: -6.6 },
                glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } },
-          // الجدول المجتمعي: (العرض + ٥٨ مم) ÷ ٤، والارتفاع − ٦٥ مم
-          4: { source: 'community', sourceLabel: 'alumital.org — (العرض + ٥٨ مم) ÷ ٤، الارتفاع − ٦٥ مم',
-               sashW: { base: 'W', offset: 5.8, div: 4 }, sashH: { base: 'H', offset: -6.5 },
+          // من مينا: «ضرفتين داخل ضرفتين: + ٥ مم على العرض قبل القسمة». الارتفاع من الجدول المجتمعي (− ٦٥ مم).
+          4: { source: 'workshop', sourceLabel: 'من مينا — + ٥ مم على العرض قبل القسمة، الارتفاع من الجدول المجتمعي',
+               sashW: { base: 'W', preAdd: 0.5, div: 4 }, sashH: { base: 'H', offset: -6.5 },
                glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } }
         },
+        // المفصلي: جدول مجتمعي (alumital.org) — المصدر نفسه فيه روايتان متعارضتان لضلفة واحدة
+        // (+ ١٢ مم أو − ٤٣ مم)؛ سجلنا التعارض ومش بنجمّع الرقمين. مينا قال «بزود ٢ مم» من غير تحديد، فمش مطبقة.
         casement: {
-          1: { source: 'community', sourceLabel: 'alumital.org — مفصلي ضلفة واحدة',
+          1: { source: 'community', sourceLabel: 'alumital.org — مفصلي ضلفة واحدة (تعارض مسجّل: + ١٢ مم أو − ٤٣ مم)',
                sashW: { base: 'W', offset: 1.2 }, sashH: { base: 'H', offset: 1.2 },
                glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } },
-          2: { source: 'community', sourceLabel: 'alumital.org — مفصلي ٢ ضلفة',
+          2: { source: 'community', sourceLabel: 'alumital.org — مفصلي ٢ ضلفة ((العرض + ٥ مم) ÷ ٢، الارتفاع − ٤٣ مم)',
                sashW: { base: 'W', offset: 0.5, div: 2 }, sashH: { base: 'H', offset: -4.3 },
                glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } }
         }

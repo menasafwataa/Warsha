@@ -11,16 +11,18 @@ export function equationFor(key, rule) {
   if (!rule) return null;
   const target = TARGET_AR[key] || key;
   const base = BASE_AR[rule.base] || rule.base || '—';
+  // الأرقام في القواعد بالسنتيمتر، والعرض في الشاشة بالمليمتر زي الكتالوجات
+  const mm = (cm) => num((Number(cm) || 0) * 10);
   const parts = [];
   let head = base;
-  if (rule.preAdd) head = `(${base} + ${num(rule.preAdd)} مم)`;
+  if (rule.preAdd) head = `(${base} + ${mm(rule.preAdd)} مم)`;
   if (rule.div) head = `(${head} ÷ ${rule.div === 'leaves' ? 'عدد الدرف' : num(rule.div)})`;
   parts.push(head);
-  if (rule.perJoint) parts.push(`+ (${num(rule.perJoint)} مم × نقاط التشابك)`);
-  if (rule.addPerLeaf) parts.push(`+ (${num(rule.addPerLeaf)} مم × عدد الدرف)`);
+  if (rule.perJoint) parts.push(`+ (${mm(rule.perJoint)} مم × نقاط التشابك)`);
+  if (rule.addPerLeaf) parts.push(`+ (${mm(rule.addPerLeaf)} مم × عدد الدرف)`);
   const off = Number(rule.offset) || 0;
-  if (off) parts.push(`${off > 0 ? '+' : '−'} ${num(off)} مم`);
-  return { key, target, text: `${target} = ${parts.join(' ')}`, offsetMm: off };
+  if (off) parts.push(`${off > 0 ? '+' : '−'} ${mm(off)} مم`);
+  return { key, target, text: `${target} = ${parts.join(' ')}`, offsetMm: off * 10 };
 }
 
 /** كل معادلات قطاع لنوع شغل وعدد درف. بيرجع قايمة جاهزة للعرض. */

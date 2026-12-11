@@ -13,14 +13,15 @@ function num(v, label) {
   return n;
 }
 
-// القيمة = (الأساس + الإزاحة + نقاط التشابك × التداخل) ÷ القاسم + زيادة لكل درفة
+// القيمة = (الأساس + الزيادة قبل القسمة + الإزاحة + نقاط التشابك × التداخل) ÷ القاسم + زيادة لكل درفة
+// preAdd: زيادة بتتضاف على العرض قبل ما يتقسم (زي «ضرفتين داخل ضرفتين: + ٥ مم على العرض قبل القسمة»)
 export function evalLen(spec, vars, leaves) {
   if (typeof spec === 'number') return spec;
   const base = vars[spec.base];
   if (!Number.isFinite(base)) throw new Error(`أساس غير معروف: ${spec.base}`);
   const joints = Math.max(0, leaves - 1);
   const div = spec.div === 'leaves' ? leaves : (spec.div || 1);
-  return (base + (spec.offset || 0) + joints * (spec.perJoint || 0)) / div
+  return (base + (spec.preAdd || 0) + (spec.offset || 0) + joints * (spec.perJoint || 0)) / div
     + (leaves > 1 ? (spec.addPerLeaf || 0) : 0);
 }
 

@@ -27,7 +27,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v46 · 2026-12-12';
+const APP_VERSION = 'v48 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -617,6 +617,9 @@ function viewEditor(orderId) {
     const bad = syncFromDom();
     const c = computeOrder(draft, state.settings);
     for (const u of draft.units) {
+      // معادلة التخصيم بتتحدّث مع عدد الدرف والقطاع زي باقي الكارت
+      const eqEl = root.querySelector(`#eq-${u.id}`);
+      if (eqEl) eqEl.innerHTML = equationHtml(u);
       const el = root.querySelector(`[data-out="${u.id}"]`);
       if (!el) continue;
       const line = c.lines.find((l) => l.unitId === u.id);
@@ -3273,8 +3276,10 @@ function applyMenaSashRule(settings) {
       if (!cur) { ps.rules[type][leaves] = JSON.parse(JSON.stringify(set)); continue; }
       // مينا أكد عرض ضرفة الجرار درفتين بس؛ الباقي بنسجّل مصدره من غير ما نلمس أرقامه
       if (type === 'sliding' && leaves === '2' && cur.sashW) cur.sashW.offset = -0.6;
-      cur.source = cur.source || set.source;
-      cur.sourceLabel = cur.sourceLabel || set.sourceLabel;
+      // «ضرفتين داخل ضرفتين»: + ٥ مم على العرض قبل القسمة (من مينا)
+      if (type === 'sliding' && leaves === '4' && cur.sashW) { cur.sashW.preAdd = 0.5; cur.sashW.offset = 0; }
+      cur.source = set.source || cur.source;
+      cur.sourceLabel = set.sourceLabel || cur.sourceLabel;
     }
   }
   return true;
