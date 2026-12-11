@@ -223,13 +223,16 @@ export function render3d(ctx, scene, opts = {}) {
     ctx.fillRect(0, h * 0.55, w, h * 0.45);
   }
 
-  if (opts.caption) {
+  let caption = opts.caption;
+  if (caption) {
     const fs = Math.max(12, Math.round(w * 0.022));
     ctx.font = `600 ${fs}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     ctx.direction = 'rtl';
+    // الأرقام العربية جوه نص عربي بتتقلب من غير عزل اتجاه
+    caption = String(caption).replace(/([\d٠-٩][\d٠-٩.,٫×]*)/g, '\u2066$1\u2069');
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(38,48,52,0.72)';
-    ctx.fillText(opts.caption, w / 2, h - fs * 0.9);
+    ctx.fillText(caption, w / 2, h - fs * 0.9);
   }
   ctx.restore();
 }
