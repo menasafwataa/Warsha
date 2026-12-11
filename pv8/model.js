@@ -1,0 +1,266 @@
+// طبقة المنطق: بتحوّل اللي الورشة بتدخله على الشاشة إلى حساب من غير أي DOM.
+// كل الحساب في src/، وهنا بس التجميع والتحقق — عشان الشاشات تبقى رقيقة وتتختبر لوحدها.
+
+import { quote } from './cost.js';
+import { settingsForMaterial } from './materials.js';
+
+export const todayISO = (d = new Date()) => {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+export const uid = (prefix = 'id') =>
+  `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+export const egp = (n) => {
+  const v = Number(n) || 0;
+  // فاصل الآلاف العربي (٬) بيتلخبط مع النقط في بعض الخطوط — بنستخدم فاصلة عادية
+  const s = new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 }).format(Math.round(v)).replace(/\u066C/g, ',');
+  return `${s} ج`;
+};
+
+/** عميل جديد — الاسم مطلوب، والتليفون بيتحقق منه لو اتكتب. */
+export function validateCustomer(c = {}) {
+  const errors = [];
+  const str = (v) => String(v == null ? '' : v).trim();
+  const name = str(c.name);
+  if (!name) errors.push('اسم العميل مطلوب');
+  const phoneOk = (p) => !p || /^[0-9+\s-]{8,}$/.test(p);
+  const phone = str(c.phone), phone2 = str(c.phone2), whatsapp = str(c.whatsapp);
+  if (!phoneOk(phone)) errors.push('رقم الموبايل مش مظبوط');
+  if (!phoneOk(phone2)) errors.push('رقم الأرضي مش مظبوط');
+  if (!phoneOk(whatsapp)) errors.push('رقم الواتساب مش مظبوط');
+  const terms = c.terms === 'credit' ? 'credit' : 'cash';
+  const creditLimit = Number(c.creditLimit);
+  if (terms === 'credit' && c.creditLimit !== '' && c.creditLimit != null && !(creditLimit >= 0)) errors.push('حد الائتمان لازم رقم');
+  // العناوين: واحد أساسي على الأقل لو فيه عناوين
+  let addresses = Array.isArray(c.addresses) ? c.addresses.map((a) => str(a)).filter(Boolean) : [];
+  if (!addresses.length && str(c.address)) addresses = [str(c.address)];
+  const primary = Math.max(0, Math.min(Number(c.primaryAddress) || 0, addresses.length - 1));
+  return {
+    ok: errors.length === 0, errors,
+    value: {
+      name, phone, phone2, whatsapp,
+      addresses, address: addresses[primary] || '',
+      primaryAddress: addresses.length ? primary : 0,
+      taxId: str(c.taxId), crn: str(c.crn), notes: str(c.notes),
+      terms, creditLimit: terms === 'credit' && Number.isFinite(creditLimit) ? creditLimit : null,
+      openingBalance: Number(c.openingBalance) || 0
+    }
+  };
+}
+
+export function emptyDraft(customer = null, material = 'aluminium') {
+  return {
+    id: null, date: todayISO(), material,
+    customerId: customer ? customer.id : null,
+    customer: customer ? { name: customer.name, phone: customer.phone, address: customer.address } : { name: '', phone: '', address: '' },
+    units: [], extras: [],
+    pricePerM2: '', priceByType: {}, deposit: '', note: ''
+  };
+}
+
+/** وحدة جديدة بالمقاسات الافتراضية للنوع. */
+export function defaultUnit(settings, system = 'sliding') {
+  const def = (settings.systems || {})[system] || {};
+  const unit = {
+    id: uid('u'), system,
+    widthCm: '', heightCm: '', count: 1,
+    profileSystem: (settings.defaultProfileSystemByType || {})[system] || settings.defaultProfileSystem,
+    color: 'أبيض', glass: 'سنجل 6'
+  };
+  if (def.leavesCount != null) unit.leaves = def.leavesCount;
+  else if (def.leaves) unit.leaves = system === 'door' ? 1 : 2;
+  if (def.calc === 'sheets') unit.material = def.material;
+  return unit;
+}
+
+/** الوحدة زي ما المحرك بيقراها: أرقام مش نصوص. */
+export function unitInput(u) {
+  const out = {
+    system: u.system,
+    widthCm: Number(u.widthCm), heightCm: Number(u.heightCm),
+    count: Number(u.count) || 1,
+    color: u.color || 'أبيض', glass: u.glass || 'سنجل 6',
+    profileSystem: u.profileSystem
+  };
+  if (u.leaves != null) out.leaves = Number(u.leaves);
+  if (u.material) out.material = u.material;
+  if (u.accessoryQty && Object.keys(u.accessoryQty).length) out.accessoryQty = { ...u.accessoryQty };
+  if (Array.isArray(u.accessoryExtra) && u.accessoryExtra.length) out.accessoryExtra = u.accessoryExtra.map((e) => ({ ...e }));
+  if (u.cutAngle != null && u.cutAngle !== '') out.cutAngle = Number(u.cutAngle);
+  if (u.areaMode) out.areaMode = u.areaMode;
+  if (u.slopeDeg != null && u.slopeDeg !== '') out.slopeDeg = Number(u.slopeDeg);
+  return out;
+}
+
+/** هل الوحدة مكمّلة؟ بيرجع سبب لو ناقصة. */
+export function unitProblem(u) {
+  if (!(Number(u.widthCm) > 0) || !(Number(u.heightCm) > 0)) return 'المقاس ناقص';
+  if (Number(u.widthCm) < 20 || Number(u.heightCm) < 20) return 'مقاس أقل من ٢٠ سم';
+  if (Number(u.count) > 0 && !Number.isInteger(Number(u.count))) return 'العدد لازم صحيح';
+  return null;
+}
+
+/**
+ * حساب الأمر: بنود كل وحدة بسعر المتر، والمصاريف الإضافية، والإجمالي.
+ * الوحدات الناقصة بتتخطى وبتتعدّ، مش بتوقف الحساب.
+ */
+export function computeOrder(draft, settings) {
+  const units = draft.units || [];
+  const usable = [];
+  const problems = [];
+  for (const u of units) {
+    const p = unitProblem(u);
+    if (p) problems.push({ unitId: u.id, reason: p });
+    else usable.push(u);
+  }
+
+  const material = draft.material || 'aluminium';
+  const empty = {
+    material, lines: [], itemsTotal: 0, extras: [], extrasTotal: 0, total: 0,
+    areaM2: 0, cost: null, warnings: [], problems, error: null, suggested: false,
+    priceLocked: false, missingPrices: []
+  };
+  if (!usable.length) return empty;
+
+  // كل أمر شغل بيتحسب بخامة واحدة: قطاعاتها وأسعارها، مفيش خلط
+  const S = settingsForMaterial(settings, material);
+  let q;
+  try {
+    q = quote(usable.map(unitInput), S, {
+      customer: draft.customer || {},
+      order: {
+        pricePerM2: draft.pricePerM2 === '' ? null : draft.pricePerM2,
+        priceByType: draft.priceByType || {},
+        extras: (draft.extras || []).map((e) => ({
+          // لو الاسم مطابق لبند في الإعدادات، البند بياخد حالته (بالمبلغ أو بتكلفة + هامش) من هناك
+          key: ((settings.extras || []).find((d) => d.name === e.name) || {}).key || e.key,
+          name: e.name, amount: e.amount, qty: e.qty,
+          chargedTo: e.chargedTo, note: e.note
+        }))
+      }
+    });
+  } catch (e) {
+    return { ...empty, error: e.message };
+  }
+
+  const lines = q.price.lines.map((l, i) => {
+    const u = usable[i];
+    return {
+      unitId: u.id, system: u.system, name: l.name, source: l.source,
+      size: `${u.widthCm} × ${u.heightCm}`,
+      count: Number(u.count) || 1,
+      areaM2: l.areaM2, pricePerM2: l.pricePerM2, total: l.total,
+      missingPrice: !!l.missingPrice
+    };
+  });
+  const extras = (q.extras.lines || [])
+    .filter((e) => e.chargedTo === 'customer' && e.sale > 0)
+    .map((e) => ({ name: e.name, qty: e.qty, unit: e.unit, amount: e.sale, note: e.note }));
+  const extrasTotal = extras.reduce((a, e) => a + e.amount, 0);
+  const itemsTotal = lines.reduce((a, l) => a + (l.total || 0), 0);
+  const priceLocked = !!q.price.locked;
+  const missingPrices = q.price.missing || [];
+
+  return {
+    material, settings: S, items: q.items,
+    lines, itemsTotal: Math.round(itemsTotal * 100) / 100,
+    extras, extrasTotal: Math.round(extrasTotal * 100) / 100,
+    // مفيش سعر نهائي طالما فيه بند سعره مش متسجل
+    total: priceLocked ? null : Math.round((itemsTotal + extrasTotal) * 100) / 100,
+    areaM2: q.billableM2, cost: q.cost, warnings: q.warnings || [],
+    problems, error: null, suggested: q.price.suggested,
+    priceLocked, missingPrices, cut: q.cut || null,
+    flatM2: (q.items.find((it) => it.flatM2 != null) || {}).flatM2,
+    slopeM2: (q.items.find((it) => it.slopeM2 != null) || {}).slopeM2
+  };
+}
+
+/** الشكل اللي بيتحفظ على الجهاز: الحساب محفوظ مع الأمر، فلو الأسعار اتغيرت الأمر القديم ما بيتحركش. */
+export function orderRecord(draft, computed) {
+  return {
+    id: draft.id || uid('o'),
+    date: draft.date || todayISO(),
+    customerId: draft.customerId,
+    customer: { ...draft.customer },
+    material: draft.material || 'aluminium',
+    units: draft.units.map((u) => ({ ...u })),
+    extras: (draft.extras || []).map((e) => ({ ...e })),
+    pricePerM2: draft.pricePerM2 === '' ? null : draft.pricePerM2,
+    priceByType: { ...(draft.priceByType || {}) },
+    deposit: draft.deposit === '' ? null : Number(draft.deposit),
+    note: draft.note || '',
+    status: draft.status || 'new',
+    areaM2: computed.areaM2, itemsTotal: computed.itemsTotal,
+    extrasTotal: computed.extrasTotal, total: computed.total,
+    priceLocked: !!computed.priceLocked, missingPrices: computed.missingPrices || [],
+    lines: computed.lines, extraLines: computed.extras,
+    costTotal: computed.cost ? computed.cost.total : 0,
+    savedAt: new Date().toISOString()
+  };
+}
+
+/**
+ * الضمان: المدة لكل نوع شغل من الإعدادات (فاضية = مش متسجل، مش صفر).
+ * بيبدأ من تاريخ التسليم (تاريخ «خلص») ويتحفظ على الأمر.
+ */
+export function orderWarranty(order = {}, settings = {}) {
+  const systems = (order.material && settings.materials && settings.materials[order.material] && settings.materials[order.material].systems) || settings.systems || {};
+  const types = [...new Set((order.lines || []).map((l) => l.system).filter(Boolean))];
+  const perType = types.map((t) => {
+    const d = systems[t] || {};
+    return {
+      system: t, name: d.name || t,
+      months: d.warrantyMonths != null && d.warrantyMonths !== '' ? Number(d.warrantyMonths) : null,
+      covered: d.warrantyCovered || '',
+      excluded: d.warrantyExcluded || ''
+    };
+  });
+  const months = perType.reduce((a, p) => (p.months != null ? Math.max(a, p.months) : a), 0);
+  const deliveredAt = order.deliveredAt || null;
+  let endsAt = null;
+  if (deliveredAt && months > 0) {
+    // حساب بالـUTC عشان التاريخ ما يتزحلقش ساعتين بسبب التوقيت المحلي
+    const [y, m, dd] = deliveredAt.split('-').map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + months, dd));
+    endsAt = d.toISOString().slice(0, 10);
+  }
+  return { perType, months: months || null, deliveredAt, endsAt, registered: months > 0 };
+}
+
+/** الضمان خلص ولا لسه، وكام يوم باقي. */
+export function warrantyState(order = {}, settings = {}, today = todayISO()) {
+  const w = orderWarranty(order, settings);
+  if (!w.endsAt) return { ...w, state: w.registered ? 'not-delivered' : 'unregistered', daysLeft: null };
+  const days = Math.round((new Date(`${w.endsAt}T00:00:00`) - new Date(`${today}T00:00:00`)) / 86400000);
+  return { ...w, daysLeft: days, state: days < 0 ? 'expired' : (days <= 30 ? 'soon' : 'active') };
+}
+
+/** طلب صيانة: أجرة يد + بنود قطع بالكمية والسعر. مش حساب قطاعات ومتر. */
+export const MAINT_STATUS = [
+  { key: 'open', name: 'مفتوح' }, { key: 'doing', name: 'جاري' }, { key: 'done', name: 'خلص' }
+];
+
+export function maintenanceTotals(m = {}) {
+  const parts = (m.parts || []).map((p) => ({
+    name: String(p.name || '').trim(),
+    qty: Number(p.qty) || 0,
+    price: Number(p.price) || 0,
+    amount: Math.round((Number(p.qty) || 0) * (Number(p.price) || 0) * 100) / 100
+  })).filter((p) => p.name && p.amount >= 0);
+  const partsTotal = Math.round(parts.reduce((a, p) => a + p.amount, 0) * 100) / 100;
+  const labor = Math.round((Number(m.labor) || 0) * 100) / 100;
+  return { parts, partsTotal, labor, total: Math.round((partsTotal + labor) * 100) / 100 };
+}
+
+export const maintenanceStatusName = (k) => (MAINT_STATUS.find((s) => s.key === k) || MAINT_STATUS[0]).name;
+
+/** قايمة الأوامر: الأحدث الأول، وملخص لكل واحد. */
+export function ordersSummary(orders = []) {
+  return [...orders]
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.savedAt || '').localeCompare(String(a.savedAt || '')))
+    .map((o) => ({
+      id: o.id, date: o.date, customerName: (o.customer || {}).name || '—',
+      units: (o.units || []).length, areaM2: o.areaM2, total: o.total
+    }));
+}

@@ -16,6 +16,7 @@ import { materialsReport, reportSheets, modelsRows, projectRows } from './matrep
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
+import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 const $ = (s, r = document) => r.querySelector(s);
@@ -878,6 +879,7 @@ function viewCustomer(id) {
 // ===== الإعدادات =====
 function viewSettings() {
   const s = state.settings;
+  const root0 = view();
   setHeader('الإعدادات', null);
   view().innerHTML = `
     <form id="sf">
@@ -914,6 +916,15 @@ function viewSettings() {
         <p class="muted">المبلغ ٠ معناه البند مش بيتحسب.</p>
       </div>
       <div class="card">
+        <h2>نسخة احتياطية</h2>
+        <p class="muted">كل بيانات الورشة في ملف واحد على الموبايل. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين، وافتحه على الجهاز الجديد.</p>
+        <button class="btn block" type="button" id="backupBtn">تنزيل نسخة احتياطية</button>
+        <label class="btn block" style="margin-top:8px;text-align:center">استرجاع من ملف
+          <input type="file" id="restoreFile" accept="application/json,.json" style="display:none">
+        </label>
+        <div id="restoreOut" class="muted" style="margin-top:8px"></div>
+      </div>
+      <div class="card">
         <h2>أنواع الشغل والخامات</h2>
         <a class="btn block" href="#/settings/types">أنواع الشغل</a>
         <a class="btn block" href="#/settings/materials" style="margin-top:8px">الخامات وقطاعاتها</a>
@@ -921,6 +932,50 @@ function viewSettings() {
       <button class="btn primary block" type="submit">حفظ الإعدادات</button>
     </form>
     <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>`;
+  $('#backupBtn', root0).onclick = async () => {
+    try {
+      const data = { settings: state.settings, counters: state.counters };
+      for (const name of BACKUP_STORES) data[name] = await db.getAll(name);
+      const payload = makeBackup(data, { workshop: (state.settings.workshop || {}).name || '' });
+      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = backupFileName((state.settings.workshop || {}).name);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast('النسخة اتنزّلت');
+    } catch (err) { toast('النسخة مش اتنزّلت: ' + err.message); }
+  };
+  $('#restoreFile', root0).onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const out = $('#restoreOut', root0);
+    try {
+      const obj = JSON.parse(await file.text());
+      const c = checkBackup(obj);
+      if (!c.ok) { out.textContent = c.error; return; }
+      if (!confirm('استرجاع: ' + backupSummary(obj) + '\nهيتضافوا/يتحدّثوا في البرنامج. نكمل؟')) return;
+      for (const name of BACKUP_STORES) {
+        for (const rec of obj.stores[name] || []) {
+          try { await db.put(name, rec); } catch (err) { void err; }
+        }
+      }
+      if (obj.settings) {
+        state.settings = { ...state.settings, ...obj.settings };
+        const w = state.workshops.find((x) => x.id === state.current);
+        w.settings = state.settings;
+        await db.put('workshops', w);
+        await db.saveSettings(state.settings);
+      }
+      if (obj.counters) { state.counters = obj.counters; await db.put('settings', { key: 'counters', value: state.counters }); }
+      out.textContent = 'تم الاسترجاع · ' + backupSummary(obj);
+      toast('رجعت البيانات');
+      await loadAll();
+    } catch (err) { out.textContent = 'الملف مش مقروء: ' + err.message; }
+  };
   $('#sf').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
