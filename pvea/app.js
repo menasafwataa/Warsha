@@ -1515,26 +1515,6 @@ function viewSupplier(id) {
       <button class="btn" id="addPay" style="flex:1">سند دفع</button>
     </div>
     <div class="card">
-      <h2>الأجر والساعات</h2>
-      <div class="row">
-        <div style="flex:1"><label>سعر اليومية (ج)</label><input id="wRate" type="number" inputmode="decimal" value="${Number(w.rate) > 0 ? esc(w.rate) : ''}" placeholder="مش متسجل"></div>
-        <div style="flex:1"><label>ساعات العمل القياسية</label><input id="wStd" type="number" inputmode="decimal" value="${esc(stdHoursOf(w, state.settings))}"></div>
-      </div>
-      <button class="btn block" id="wSave" style="margin-top:8px">حفظ</button>
-      ${!(Number(w.rate) > 0) ? '<p class="note">اليومية مش متسجلة — الأجر مش هيتحسب لحد ما تسجلها.</p>' : ''}
-    </div>
-    ${(() => {
-      const pay = attendancePay(w, state.attendance, state.settings, state.day.slice(0, 7));
-      if (!pay.applies || !(pay.dayLines || []).length) return '';
-      return `<div class="card">
-        <h2>أيام الشهر (${esc(state.day.slice(0, 7))})</h2>
-        ${pay.dayLines.map((d) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
-          <span>${esc(arDate(d.date))}<br><span class="muted">${esc(d.reason)}</span></span>
-          <b>${egp(d.pay)}</b></div>`).join('')}
-        <div class="sum" style="margin-top:8px"><span>إجمالي الشهر</span><b>${egp(pay.amount)}</b></div>
-      </div>`;
-    })()}
-    <div class="card">
       <h2>كشف الحساب</h2>
       ${st.rows.length ? st.rows.map((m) => `<div class="sum" style="align-items:flex-start">
         <span>${esc(m.date)} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'}${m.kind !== 'purchase' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}
@@ -2296,6 +2276,26 @@ function viewWorker(id) {
       <div class="sum"><span>سلف</span><span>${egp(st.advances)}</span></div>
       <div class="sum" style="font-size:18px;font-weight:700"><span>الرصيد</span><span style="color:${st.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(st.balance)}</span></div>
     </div>
+    <div class="card">
+      <h2>الأجر والساعات</h2>
+      <div class="row">
+        <div style="flex:1"><label>سعر اليومية (ج)</label><input id="wRate" type="number" inputmode="decimal" value="${Number(w.rate) > 0 ? esc(w.rate) : ''}" placeholder="مش متسجل"></div>
+        <div style="flex:1"><label>ساعات العمل القياسية</label><input id="wStd" type="number" inputmode="decimal" value="${esc(stdHoursOf(w, state.settings))}"></div>
+      </div>
+      <button class="btn block" id="wSave" style="margin-top:8px">حفظ</button>
+      ${!(Number(w.rate) > 0) ? '<p class="note">اليومية مش متسجلة — الأجر مش هيتحسب لحد ما تسجلها.</p>' : ''}
+    </div>
+    ${(() => {
+      const pay = attendancePay(w, state.attendance, state.settings, state.day.slice(0, 7));
+      if (!pay.applies || !(pay.dayLines || []).length) return '';
+      return `<div class="card">
+        <h2>أيام الشهر (${esc(state.day.slice(0, 7))})</h2>
+        ${pay.dayLines.map((d) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+          <span>${esc(arDate(d.date))}<br><span class="muted">${esc(d.reason)}</span></span>
+          <b>${egp(d.pay)}</b></div>`).join('')}
+        <div class="sum" style="margin-top:8px"><span>إجمالي الشهر</span><b>${egp(pay.amount)}</b></div>
+      </div>`;
+    })()}
     <div class="row" style="margin-bottom:10px">
       <button class="btn" data-add="payment">دفعة</button>
       <button class="btn" data-add="advance">سلفة</button>
