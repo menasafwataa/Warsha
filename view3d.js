@@ -55,16 +55,16 @@ const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 function makeCamera(room, w, h, opts) {
   const W = num(room.widthCm) || 400, D = num(room.depthCm) || 350, H = num(room.heightCm) || 300;
   const yaw = (opts.yaw || 30) * Math.PI / 180;
-  const el = (opts.el || 24) * Math.PI / 180;
-  const target = [W / 2, D / 2, H * 0.34];
-  const dist = (opts.dist || 2.4) * Math.max(W, D, H * 0.9);
+  const el = (opts.el || 27) * Math.PI / 180;
+  const target = [W / 2, D / 2, H * 0.38];
+  const dist = (opts.dist || 2.9) * Math.max(W, D, H * 0.9);
   const eye = [target[0] - Math.sin(yaw) * Math.cos(el) * dist,
     target[1] - Math.cos(yaw) * Math.cos(el) * dist,
     target[2] + Math.sin(el) * dist];
   const f = norm(sub(target, eye));
   const right = norm(cross(f, [0, 0, 1]));
   const up = cross(right, f);
-  const focal = (h * 0.5) / Math.tan((opts.fov || 40) * Math.PI / 360);
+  const focal = (h * 0.5) / Math.tan((opts.fov || 34) * Math.PI / 360);
   return (p) => {
     const v = sub(p, eye);
     const z = dot(v, f);
@@ -115,21 +115,21 @@ export function render3d(ctx, scene, opts = {}) {
     faces.push({ pts, rgb, alpha, k, z: pts.reduce((s, p) => s + p[2], 0) / pts.length, ...(extra || {}) });
   };
 
-  // أرضية الغرفة — محايدة، بلمعة خفيفة
-  push([[0, 0, 0], [W, 0, 0], [W, D, 0], [0, D, 0]], hexToRgb('#e9e5dd'), 1, [0, 0, 1]);
-  // حوائط: الخلفية والشمال
-  push([[0, D, 0], [W, D, 0], [W, D, H], [0, D, H]], hexToRgb('#f6f4ef'), 1, [0, -1, 0]);
-  push([[0, 0, 0], [0, D, 0], [0, D, H], [0, 0, H]], hexToRgb('#efede7'), 1, [1, 0, 0]);
+  // أرضية الغرفة — أغمق من الحيط عشان الوحدات تبان قدامها
+  push([[0, 0, 0], [W, 0, 0], [W, D, 0], [0, D, 0]], hexToRgb('#dcd7cd'), 1, [0, 0, 1]);
+  // حيطان بعيدة بس (الخلفية واليمين) — فاتحة ورقيقة، ومش بتحجب أي وحدة
+  push([[0, D, 0], [W, D, 0], [W, D, H], [0, D, H]], hexToRgb('#f7f5f1'), 1, [0, -1, 0]);
+  push([[W, 0, 0], [W, D, 0], [W, D, H], [W, 0, H]], hexToRgb('#f1eee8'), 1, [-1, 0, 0]);
   // بلاك تحت الحيطة
-  push([[0, D, 0], [W, D, 0], [W, D, 9], [0, D, 9]], hexToRgb('#ddd8ce'), 1, [0, -1, 0]);
-  push([[0, 0, 0], [0, D, 0], [0, D, 9], [0, 0, 9]], hexToRgb('#d7d2c8'), 1, [1, 0, 0]);
+  push([[0, D, 0], [W, D, 0], [W, D, 8], [0, D, 8]], hexToRgb('#e4dfd5'), 1, [0, -1, 0]);
+  push([[W, 0, 0], [W, D, 0], [W, D, 8], [W, 0, 8]], hexToRgb('#ded9cf'), 1, [-1, 0, 0]);
 
   // فتحات في الحيطة (شبابيك وأبواب): مستطيل غامق شوية
   for (const op of room.openings || []) {
     const ow = num(op.widthCm), oh = num(op.heightCm), off = num(op.offsetCm);
     const z0 = num(op.sillCm) || 0;
-    if (op.wall === 'back') push([[off, D, z0], [off + ow, D, z0], [off + ow, D, z0 + oh], [off, D, z0 + oh]], hexToRgb('#cfd6d9'), 1, [0, -1, 0]);
-    else if (op.wall === 'left') push([[0, off, z0], [0, off + ow, z0], [0, off + ow, z0 + oh], [0, off, z0 + oh]], hexToRgb('#c9d0d4'), 1, [1, 0, 0]);
+    if (op.wall === 'back') push([[off, D, z0], [off + ow, D, z0], [off + ow, D, z0 + oh], [off, D, z0 + oh]], hexToRgb('#cfd8db'), 1, [0, -1, 0]);
+    else if (op.wall === 'right' || op.wall === 'left') push([[W, off, z0], [W, off + ow, z0], [W, off + ow, z0 + oh], [W, off, z0 + oh]], hexToRgb('#c9d2d6'), 1, [-1, 0, 0]);
   }
 
   // ظل ناعم تحت كل وحدة (قبل الوحدات)
@@ -144,9 +144,9 @@ export function render3d(ctx, scene, opts = {}) {
   }
   for (const sh of shadows) {
     const g = ctx.createRadialGradient(sh.c[0], sh.c[1], 1, sh.c[0], sh.c[1], Math.max(sh.rx, sh.ry));
-    g.addColorStop(0, 'rgba(44,52,58,0.22)');
-    g.addColorStop(0.65, 'rgba(44,52,58,0.09)');
-    g.addColorStop(1, 'rgba(44,52,58,0)');
+    g.addColorStop(0, 'rgba(38,44,50,0.30)');
+    g.addColorStop(0.5, 'rgba(38,44,50,0.14)');
+    g.addColorStop(1, 'rgba(38,44,50,0)');
     ctx.save();
     ctx.translate(sh.c[0], sh.c[1]);
     ctx.scale(1, Math.max(0.28, sh.ry / Math.max(sh.rx, 1)));
@@ -165,6 +165,7 @@ export function render3d(ctx, scene, opts = {}) {
     const base = profileColor(settings, item.profileSystem);
     const sel = selectedId && selectedId === item.id;
     const tint = sel ? [Math.min(255, base[0] * 0.92 + 30), base[1] * 0.8, base[2] * 0.7] : base;
+    const frame = shade(tint, 0.78);
     // الوش القدام (ناحية الكاميرا: y الأصغر)
     push([[x, y, 0], [x + span.w, y, 0], [x + span.w, y, hgt], [x, y, hgt]], tint, 1, [0, -1, 0]);
     // الجناب
@@ -184,13 +185,21 @@ export function render3d(ctx, scene, opts = {}) {
         push([[gx, y - 0.4, fr], [gx + gw, y - 0.4, fr], [gx + gw, y - 0.4, fr + gh], [gx, y - 0.4, fr + gh]],
           [gl[0], gl[1], gl[2]], gl[3], [0, -1, 0]);
       }
+      // إطار الوش: شريط غامق حوالين الزجاج
+      const edges = [
+        [[x, y - 0.6, 0], [x + span.w, y - 0.6, 0], [x + span.w, y - 0.6, fr], [x, y - 0.6, fr]],
+        [[x, y - 0.6, hgt - fr], [x + span.w, y - 0.6, hgt - fr], [x + span.w, y - 0.6, hgt], [x, y - 0.6, hgt]],
+        [[x, y - 0.6, fr], [x + fr, y - 0.6, fr], [x + fr, y - 0.6, hgt - fr], [x, y - 0.6, hgt - fr]],
+        [[x + span.w - fr, y - 0.6, fr], [x + span.w, y - 0.6, fr], [x + span.w, y - 0.6, hgt - fr], [x + span.w - fr, y - 0.6, hgt - fr]]
+      ];
+      for (const e of edges) push(e, frame, 1, [0, -1, 0]);
       // عمدان رأسية بين الدرف
       for (let i = 0; i <= leaves; i++) {
         const mx = x + i * (gw + fr) - (i === 0 || i === leaves ? 0 : 0);
         const w0 = Math.max(1.6, fr * 0.5);
         const mx0 = Math.min(Math.max(x, mx - (i === 0 ? 0 : w0 / 2)), x + span.w - w0);
         push([[mx0, y - 0.8, 0], [mx0 + w0, y - 0.8, 0], [mx0 + w0, y - 0.8, hgt], [mx0, y - 0.8, hgt]],
-          shade(tint, 1.02), 1, [0, -1, 0]);
+          frame, 1, [0, -1, 0]);
       }
     }
   }
