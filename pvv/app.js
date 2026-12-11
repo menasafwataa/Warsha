@@ -1554,16 +1554,6 @@ function viewConsumables() {
       <button class="btn block" id="addAcc" style="margin-top:10px">+ إضافة</button>
     </div>
     <div class="card">
-      <h2>كتالوجي على تليفون تاني</h2>
-      <p class="muted" style="margin:0 4px 8px">كتالوج البرنامج بييجي مع كل تحديث لوحده. اللي بتضيفه أو تعدّله انت بيتصدّر هنا وينزل على أي تليفون.</p>
-      <div class="row" style="gap:8px">
-        <button class="btn" id="catExport" style="flex:1">صدّر كتالوجي</button>
-        <button class="btn" id="catExportAll" style="flex:1">صدّر الكل</button>
-      </div>
-      <div class="field" style="margin-top:10px"><label>استيراد ملف كتالوج</label><input type="file" id="catFile" accept=".json,application/json"></div>
-      <div id="catOut" class="muted" style="margin-top:8px"></div>
-    </div>
-    <div class="card">
       <h2>لزق قايمة أسعار</h2>
       <p class="note" style="margin:0 0 8px">كل سطر: اسم البند وجنبه السعر. بيطابق بالاسم ويحدّث السعر، والجديد بيتضاف.</p>
       <textarea id="accImport" rows="6" placeholder="كاوتش متر 12.5&#10;شريط لاصق 45&#10;مسامير كيلو 38"></textarea>
@@ -2572,6 +2562,16 @@ function viewProfiles() {
         <div style="flex:1"><label>طول العود مم</label><input id="pBar" type="number" inputmode="decimal" placeholder="6000"></div>
       </div>
       <button class="btn block" id="addProfile" style="margin-top:10px">+ إضافة قطاع</button>
+    </div>
+    <div class="card">
+      <h2>كتالوجي على تليفون تاني</h2>
+      <p class="muted" style="margin:0 4px 8px">كتالوج البرنامج بييجي مع كل تحديث لوحده. اللي بتضيفه أو تعدّله انت بيتصدّر هنا وينزل على أي تليفون.</p>
+      <div class="row" style="gap:8px">
+        <button class="btn" id="catExport" style="flex:1">صدّر كتالوجي</button>
+        <button class="btn" id="catExportAll" style="flex:1">صدّر الكل</button>
+      </div>
+      <div class="field" style="margin-top:10px"><label>استيراد ملف كتالوج</label><input type="file" id="catFile" accept=".json,application/json"></div>
+      <div id="catOut" class="muted" style="margin-top:8px"></div>
     </div>
     <div class="card">
       <h2>لزق قايمة أسعار</h2>
