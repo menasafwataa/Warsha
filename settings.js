@@ -51,9 +51,13 @@ export const DEFAULT_SETTINGS = {
       vendor: 'PS',
       source: 'published',
       pricePerKg: 210,
-      weights: { frame: 1.10, sash: 0.85, interlock: 0.95, kick: 1.20, screen: 0.55 },      code: '', material: 'aluminium', widthMm: 40, pricePerM: null, weightPerM: null,
-      barLengthMm: null, bundleBars: null,
-      weightsSource: 'estimate',
+      // أوزان المتر من المورد (11 ديسمبر): الحلق الجرار ٨٫٥، الضرفة الجرار ٤٫٥، ضرفة السلك ٢٫٥ كجم/م.
+      // التشابك والكعب لسه تقدير — المورد ما بعتش عنهم.
+      weights: { frame: 8.5, sash: 4.5, interlock: 0.95, kick: 1.20, screen: 2.5 },      code: '', material: 'aluminium', widthMm: 40, pricePerM: null, weightPerM: null,
+      barLengthMm: 6000, bundleBars: null,
+      weightsSource: 'supplier',
+      weightsNote: 'أوزان الحلق والضرفة والسلك من المورد · التشابك والكعب تقدير',
+      note: 'المفصلي: بيتحمل لحد ٥ كجم للضرفة (من المورد) — معلومة للتركيب، مش داخلة في التكلفة.',
       suits: ['sliding', 'casement', 'kitchen', 'screen', 'fixed', 'leaf_part', 'frame_part'],
       rules: {
         sliding: {

@@ -4,7 +4,7 @@
 // وكمان ملف تصدير/استيراد: ورشة تاخد كتالوجها على تليفون تاني من غير سيرفر.
 
 export const CATALOG_FORMAT = 'warsha-catalog';
-export const CATALOG_VERSION = 1;
+export const CATALOG_VERSION = 2;
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 

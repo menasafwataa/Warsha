@@ -26,7 +26,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v33 · 2026-12-11';
+const APP_VERSION = 'v35 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -74,7 +74,8 @@ async function boot() {
   const originsChanged = markOrigins(state.settings, BUNDLED_PROFILES, 1);
   // كل قطاع لازم يبقى له قايمة ألوان محفوظة (ألوان بس، من غير أسعار)
   const finishesChanged = ensureFinishes(state.settings);
-  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged) {
+  const supplierChanged = applySupplierWeights(state.settings);
+  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged) {
     const w = state.workshops.find((x) => x.id === state.current);
     w.settings = state.settings;
     await db.put('workshops', w);
@@ -1750,7 +1751,7 @@ function viewInvoices() {
 }
 
 // ===== قايمة القص: كل قطعة، طولها الصافي، زاويتها، والطول المطلوب قصه =====
-const ROLE_AR = { frame: 'قايم/حلق', sash: 'درفة', sashW: 'درفة عرض', sashV: 'درفة ارتفاع', bead: 'كعب', interlock: 'قائم تشابك', kick: 'كعب سفلي', threshold: 'عتبة', mullion: 'قايم وسط', glass: 'زجاج' };
+const ROLE_AR = { frame: 'قايم/حلق', sash: 'درفة', sashW: 'درفة عرض', sashV: 'درفة ارتفاع', bead: 'كعب', interlock: 'قائم تشابك', kick: 'كعب سفلي', threshold: 'عتبة', mullion: 'قايم وسط', glass: 'زجاج', screen: 'شبك/سلك' };
 const roleAr = (r) => ROLE_AR[r] || r || '';
 
 function cutListOf(order) {
@@ -2837,6 +2838,7 @@ function viewProfileEdit(id) {
           <div style="flex:1"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" value="${pnum(ps.barLengthMm) != null ? esc(ps.barLengthMm) : ''}" placeholder="${esc((state.settings.bar || {}).lengthMm || 6000)}"></div>
           <div style="flex:1"><label>عدد الأعواد في الحزمة</label><input name="bundleBars" type="number" inputmode="decimal" value="${pnum(ps.bundleBars) != null ? esc(ps.bundleBars) : ''}" placeholder="مش متسجل"></div>
         </div>
+        <div class="field"><label>ملاحظة على القطاع</label><textarea name="note" rows="2">${esc(ps.note || '')}</textarea></div>
       </div>
       <div class="card" id="finCard">
         <h2>الألوان والإنهاءات</h2>
@@ -2862,7 +2864,7 @@ function viewProfileEdit(id) {
           <div style="flex:1"><label>${esc(roleAr(r))}</label></div>
           <div style="width:110px"><input name="w_${r}" type="number" inputmode="decimal" value="${pnum(w[r]) != null ? esc(w[r]) : ''}" placeholder="مش متسجل"></div>
         </div>`).join('')}
-        <p class="muted">لو سعر المتر متسجل، الوزن مش مستخدم في التكلفة.</p>
+        <p class="muted">${ps.weightsSource === 'supplier' ? 'الأوزان دي من المورد' + (ps.weightsNote ? ' — ' + esc(ps.weightsNote) : '') : 'الأوزان دي تقدير — بتتظبط من كتالوج المورد أو بوزن عود فعلي.'}${pnum(ps.pricePerM) != null ? ' · سعر المتر متسجل، فالتكلفة بتحسب بالمتر مش بالوزن.' : ''}</p>
       </div>
       <div class="card">
         <h2>التخصيم</h2>
@@ -2999,6 +3001,7 @@ function viewProfileEdit(id) {
       if (v === '' || v == null) delete ps.weights[r];
       else ps.weights[r] = pnum(v);
     }
+    ps.note = String(f.get('note') || '').trim();
     if (ps.widthMm) ps.visual = { ...(ps.visual || {}), frameMm: ps.widthMm };
     touchProfile(ps);
     await saveWorkshop();
@@ -3010,6 +3013,27 @@ function viewProfileEdit(id) {
 
 
 // ===== ترقية الإعدادات: الجديد في النسخة بيتضاف من غير ما يمس اللي الورشة عدّلته =====
+/**
+ * أوزان المورد: بتتطبق مرة واحدة على PS صغير. لو الورشة سجلت أوزان مورد بنفسها، مش بنلمسها.
+ * غير كده بنحط أرقام المورد ونسيب التشابك والكعب زي ما هما (تقدير).
+ */
+function applySupplierWeights(settings) {
+  if (!settings) return false;
+  settings.migrations = settings.migrations || {};
+  if (settings.migrations.supplierWeightsPsSmall) return false;
+  settings.migrations.supplierWeightsPsSmall = 1;
+  const ps = (settings.profileSystems || {}).ps_small;
+  const def = ((DEFAULT_SETTINGS.profileSystems || {}).ps_small) || {};
+  if (!ps || !def.weights) return true;
+  if (ps.weightsSource === 'supplier') return true;
+  ps.weights = { ...(ps.weights || {}), frame: def.weights.frame, sash: def.weights.sash, screen: def.weights.screen };
+  if (!ps.barLengthMm) ps.barLengthMm = def.barLengthMm;
+  ps.weightsSource = 'supplier';
+  ps.weightsNote = def.weightsNote;
+  if (!ps.note) ps.note = def.note;
+  return true;
+}
+
 function mergeNewDefaults(settings) {
   if (!settings) return false;
   const D = DEFAULT_SETTINGS;
