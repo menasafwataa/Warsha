@@ -36,7 +36,10 @@ export function buildSheetItem(input, settings) {
     wCm: num(c.wCm, 'عرض القطع'), hCm: num(c.hCm, 'ارتفاع القطع'), count: c.count == null ? 1 : num(c.count, 'عدد القطع')
   }));
   const grossM2 = (W * H) / 10000;
-  const cutM2 = cutouts.reduce((a, c) => a + (c.wCm * c.hCm / 10000) * c.count, 0);
+  // فتحة الجهاز (ثلاجة، غسالة، بوتاجاز، ديسبنسر): مساحتها مش لوح، والخلوص حوالين الجهاز
+  const app = def.appliance || null;
+  const appCutM2 = app ? (Number(app.openingWCm) * Number(app.openingHCm)) / 10000 : 0;
+  const cutM2 = cutouts.reduce((a, c) => a + (c.wCm * c.hCm / 10000) * c.count, 0) + appCutM2;
   const netM2 = grossM2 - cutM2;
   if (!(netM2 > 0)) throw new Error('القطع أكبر من مساحة اللوح — راجع المقاسات');
 
@@ -76,6 +79,10 @@ export function buildSheetItem(input, settings) {
     if (a.perM2) qty += a.perM2 * netM2;
     if (a.perPanel) qty += a.perPanel * count;
     if (a.perPerimeterM) qty += a.perPerimeterM * perimeterM;
+    if (a.qty != null) {
+      const perUnit = a.qty === 'hinges' ? (H <= 120 ? 2 : H <= 180 ? 3 : 4) : Number(a.qty) || 0;
+      qty += perUnit * count;
+    }
     if (qty > 0) accessories.push({ key: a.key, qty: Math.round(qty * 100) / 100 });
   }
 
@@ -115,6 +122,10 @@ export function buildSheetItem(input, settings) {
     billableM2: r2(billableM2),
     billing,
     cutouts,
+    appliance: app ? {
+      name: app.name, openingWCm: Number(app.openingWCm), openingHCm: Number(app.openingHCm),
+      clearanceCm: Number(app.clearanceCm) || 0
+    } : null,
     cutM2: r2(cutM2 * count),
     moduleWCm: r2(modW),
     moduleHCm: r2(modH),

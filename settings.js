@@ -335,6 +335,44 @@ export const DEFAULT_SETTINGS = {
       module: { wCm: 122, hCm: 244 },
       name: 'دولاب', calc: 'sheets', material: 'اكريليك', wastePct: 12, billing: 'net', pricePerM2: 0,
       accessories: [{ key: 'مفصلات', qty: 'hinges' }, { key: 'مقبض', qty: 2 }]
+    },
+
+    // دولاب دريسنج / غرفة ملابس: أجسام وأرف وظهر + ضلف + مرايا + درج + مجرى + إكسسوار.
+    // الحساب بالألواح، والإكسسوار بيتحسب لكل وحدة على حدة من الكميات اللي تحت.
+    dressing: {
+      module: { wCm: 122, hCm: 244 },
+      name: 'دولاب دريسنج', calc: 'sheets', material: 'كونتر 18', wastePct: 12, billing: 'net', pricePerM2: 0,
+      accessories: [
+        { key: 'مرايا', qty: 1 }, { key: 'درج', qty: 4 }, { key: 'مجرى', qty: 6 },
+        { key: 'مفصلات', qty: 'hinges' }, { key: 'مقبض', qty: 4 }, { key: 'بلينث', qty: 4 }
+      ]
+    },
+
+    // ===== قواعد المطبخ: كل قاعدة بفتحة جهازها وخلوصها =====
+    // clearanceCm = الخلوص اللي لازم يتساب حوالين الجهاز (تهوية/فتح الباب)
+    fridge_base: {
+      module: { wCm: 70, hCm: 220 },
+      name: 'قاعدة ثلاجة', calc: 'sheets', material: 'كونتر 18', wastePct: 12, billing: 'net', pricePerM2: 0,
+      appliance: { name: 'ثلاجة', openingWCm: 70, openingHCm: 180, clearanceCm: 5 },
+      accessories: [{ key: 'بلينث', qty: 2 }, { key: 'مفصلات', qty: 2 }, { key: 'مقبض', qty: 1 }]
+    },
+    washer_base: {
+      module: { wCm: 65, hCm: 90 },
+      name: 'قاعدة غسالة', calc: 'sheets', material: 'كونتر 18', wastePct: 12, billing: 'net', pricePerM2: 0,
+      appliance: { name: 'غسالة', openingWCm: 60, openingHCm: 85, clearanceCm: 3 },
+      accessories: [{ key: 'بلينث', qty: 2 }, { key: 'مفصلات', qty: 2 }, { key: 'مقبض', qty: 1 }]
+    },
+    stove_base: {
+      module: { wCm: 60, hCm: 90 },
+      name: 'قاعدة بوتاجاز', calc: 'sheets', material: 'كونتر 18', wastePct: 12, billing: 'net', pricePerM2: 0,
+      appliance: { name: 'بوتاجاز', openingWCm: 60, openingHCm: 85, clearanceCm: 5 },
+      accessories: [{ key: 'بلينث', qty: 2 }, { key: 'مفصلات', qty: 2 }, { key: 'مقبض', qty: 1 }]
+    },
+    dispenser_base: {
+      module: { wCm: 45, hCm: 90 },
+      name: 'قاعدة ديسبنسر', calc: 'sheets', material: 'كونتر 18', wastePct: 12, billing: 'net', pricePerM2: 0,
+      appliance: { name: 'ديسبنسر', openingWCm: 40, openingHCm: 60, clearanceCm: 2 },
+      accessories: [{ key: 'بلينث', qty: 2 }, { key: 'مفصلات', qty: 2 }, { key: 'مقبض', qty: 1 }]
     }
   },
 
@@ -344,6 +382,7 @@ export const DEFAULT_SETTINGS = {
     'كلادينج 4': { name: 'كلادينج ٤ مم', sheetWCm: 122, sheetHCm: 244, pricePerSheet: 1900, thicknessMm: 4 },
     'كلادينج 3': { name: 'كلادينج ٣ مم', sheetWCm: 122, sheetHCm: 244, pricePerSheet: 1600, thicknessMm: 3 },
     'اكريليك': { name: 'أكريليك', sheetWCm: 122, sheetHCm: 244, pricePerM2: null },
+    'كونتر 18': { name: 'كونتر ١٨ مم', sheetWCm: 122, sheetHCm: 244, pricePerSheet: null, thicknessMm: 18 },
     'بلاطة ٦٠': { name: 'بلاطة سقف ٦٠×٦٠', sheetWCm: 60, sheetHCm: 60, pricePerSheet: null, thicknessMm: 6 },
     'جبسون': { name: 'لوح جبسون ١٢٠×٢٤٠', sheetWCm: 120, sheetHCm: 240, pricePerSheet: null, thicknessMm: 12 },
     'قماش تندة': { name: 'قماش تندة PVC ٦١٠ جم', sheetWCm: 200, sheetHCm: 300, pricePerM2: null, thicknessMm: 1 }
@@ -384,7 +423,10 @@ export const DEFAULT_SETTINGS = {
     مجد: { name: 'مجد/ستَود معدني', unit: 'متر', price: null },
     معجون: { name: 'معجون وشرايط', unit: 'كجم', price: null },
     شريط_جبس: { name: 'شريط أشرطة الجبس', unit: 'لفة', price: null },
-    كليبس_تندة: { name: 'كليبس ومسامير تندة', unit: 'قطعة', price: null }
+    كليبس_تندة: { name: 'كليبس ومسامير تندة', unit: 'قطعة', price: null },
+    مرايا: { name: 'مرآة (ضلفة)', unit: 'قطعة', price: null },
+    درج: { name: 'درج بمجراه', unit: 'قطعة', price: null },
+    بلينث: { name: 'بلينث/رجل', unit: 'متر', price: null }
   },
 
   labour: { fabricationPerM2: 350, installPerM2: 200, paintPerM2: 150 },
