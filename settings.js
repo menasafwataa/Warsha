@@ -439,6 +439,16 @@ export const DEFAULT_SETTINGS = {
   // كل نوع سقف (مستوي/محبس/مخفي/جبسون/مع إضاءة) نوع شغل لوحده بسعره.
   // مواد السقف في sheetMaterials تحت.
 
+  // طرق الدفع: نفس أسامي المندوب، وبتتزاد من الشاشة. الافتراضي نقدي.
+  paymentMethods: [
+    { key: 'cash', name: 'نقدي' },
+    { key: 'instapay', name: 'انستا باي' },
+    { key: 'wallet', name: 'محفظة إلكترونية' },
+    { key: 'bank', name: 'تحويل بنكي' },
+    { key: 'cheque', name: 'شيك' }
+  ],
+  defaultPaymentMethod: 'cash',
+
   // القص بزاوية: الزاويه وبدلها بيانات. الزاويه ٩٠ مستقيم، ٤٥ نص عرض القطاع، ٢٢٫٥ نص × tan.
   miter: {
     defaultAngle: 90,

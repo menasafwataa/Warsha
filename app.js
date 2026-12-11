@@ -11,6 +11,7 @@ import { attendancePay, monthAttendance, daySheet, markDay, statusOf } from './a
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit } from './scene3d.js';
 import { materialList, settingsForMaterial } from './materials.js';
+import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, supplierTotals, supplierStatement } from './payments.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 const $ = (s, r = document) => r.querySelector(s);
@@ -79,6 +80,9 @@ async function loadAll() {
   state.attendance = await pick('attendance');
   state.expenses = await pick('expenses');
   state.maintenance = await pick('maintenance');
+  state.payments = await pick('payments');
+  state.suppliers = await pick('suppliers');
+  state.supplierMoves = await pick('supplierMoves');
 }
 
 async function switchWorkshop(id) {
@@ -205,6 +209,10 @@ function setHeader(title, back) {
 
 const routes = [
   [/^\/$/, () => viewHome()],
+  [/^\/collections$/, () => viewCollections()],
+  [/^\/suppliers$/, () => viewSuppliers()],
+  [/^\/supplier\/new$/, () => viewSupplierNew()],
+  [/^\/supplier\/([^/]+)$/, (m) => viewSupplier(m[1])],
   [/^\/invoices$/, () => viewInvoices()],
   [/^\/settings\/consumables$/, () => viewConsumables()],
   [/^\/orders$/, () => viewOrders()],
@@ -773,14 +781,27 @@ function viewInvoice(id) {
     customer: inv.customer, lines: inv.lines, extras: inv.extras,
     total: inv.total, paid: inv.paid, remaining: inv.remaining, units: order ? order.units : []
   }, state.settings).catch((e) => toast(e.message || 'المشاركة مش متاحة'));
-  $('#payBtn').onclick = async () => {
-    const v = prompt('المبلغ المدفوع', String(inv.remaining || ''));
-    if (v == null) return;
-    const next = addPayment(inv, Number(v));
-    await db.put('invoices', next);
-    state.invoices[state.invoices.findIndex((i) => i.id === inv.id)] = next;
-    toast(next.status === 'paid' ? 'الفاتورة مدفوعة' : 'تم تسجيل الدفعة');
-    viewInvoice(next.id);
+  $('#payBtn').onclick = () => {
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    sheet.innerHTML = `<div class="sheetbox">
+      <h2 style="margin:0 0 10px">تحصيل من ${esc((inv.customer || {}).name || 'العميل')}</h2>
+      <div class="field"><label>المبلغ</label><input id="payAmount" type="number" inputmode="decimal" value="${esc(inv.remaining || '')}"></div>
+      <div class="field"><label>طريقة الدفع</label>${methodChips(defaultMethod(state.settings), 'payPm')}</div>
+      <button class="btn primary block" id="paySave">تسجيل</button>
+      <button class="btn block" id="payCancel" style="margin-top:8px">إلغاء</button>
+    </div>`;
+    document.body.appendChild(sheet);
+    const getMethod = wireChips(sheet, 'payPm');
+    sheet.querySelector('#payCancel').onclick = () => sheet.remove();
+    sheet.querySelector('#paySave').onclick = async () => {
+      const amount = Number(sheet.querySelector('#payAmount').value);
+      if (!(amount > 0)) { toast('المبلغ لازم أكبر من صفر'); return; }
+      const next = await saveCollection({ amount, method: getMethod(), invoice: inv });
+      sheet.remove();
+      toast(next.status === 'paid' ? 'الفاتورة مدفوعة' : 'تم تسجيل الدفعة');
+      viewInvoice(next.id);
+    };
   };
   $('#thermalBtn').onclick = () => printThermal(inv, state.settings).catch((e) => toast(e.message || 'الطابعة مش متاحة'));
   drawScenes($('#invScenes'), order ? order.units : [], state.settings, {});
@@ -997,6 +1018,193 @@ function viewWarranty(orderId) {
   };
 }
 
+// ===== التحصيل والفلوس: طرق الدفع والتحصيل =====
+function methodChips(selected, idPrefix = 'pm') {
+  const list = methods(state.settings);
+  return `<div class="chips" id="${idPrefix}">
+    ${list.map((m) => `<button type="button" class="chip${m.key === selected ? ' on' : ''}" data-method="${esc(m.key)}">${esc(m.name)}</button>`).join('')}
+  </div>`;
+}
+
+function wireChips(root, idPrefix = 'pm') {
+  const box = root.querySelector(`#${idPrefix}`);
+  if (!box) return () => defaultMethod(state.settings);
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-method]');
+    if (!b) return;
+    box.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === b));
+  });
+  return () => {
+    const on = box.querySelector('.chip.on');
+    return on ? on.dataset.method : defaultMethod(state.settings);
+  };
+}
+
+async function saveCollection({ amount, method, invoice, note }) {
+  const rec = collectionRecord({
+    amount, method, invoiceId: invoice ? invoice.id : null,
+    customerId: invoice ? invoice.customerId : null,
+    orderId: invoice ? invoice.orderId : null,
+    note, workshopId: wid()
+  });
+  await db.put('payments', rec);
+  state.payments = [...(state.payments || []), rec];
+  if (invoice) {
+    const next = addPayment(invoice, amount);
+    next.paymentMethod = method;
+    await db.put('invoices', next);
+    const i = state.invoices.findIndex((x) => x.id === invoice.id);
+    if (i >= 0) state.invoices[i] = next;
+    return next;
+  }
+  return rec;
+}
+
+function viewCollections() {
+  setHeader('التحصيل والفلوس', '#/');
+  const filter = state.payFilter || 'all';
+  const all = (state.payments || []).filter((p) => filter === 'all' || (p.method || 'cash') === filter);
+  const agg = collectionsByMethod(state.payments || [], state.settings, 'all');
+  const shown = collectionsByMethod(all, state.settings, 'all');
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>إجمالي التحصيل</span><b>${egp(agg.total)}</b></div>
+      ${agg.used.length ? agg.used.map((r) => `<div class="sum"><span>${esc(r.name)}</span><span>${egp(r.total)} · ${r.count}</span></div>`).join('') : '<div class="muted">مفيش تحصيل لسه</div>'}
+    </div>
+    <div class="tabs scroll" style="margin:0 4px 10px">
+      <button class="btn" data-pfilter="all" aria-pressed="${filter === 'all'}">الكل</button>
+      ${methods(state.settings).map((m) => `<button class="btn" data-pfilter="${esc(m.key)}" aria-pressed="${filter === m.key}">${esc(m.name)}</button>`).join('')}
+    </div>
+    <div class="list">
+      ${all.length ? [...all].sort((a, b) => String(b.date).localeCompare(String(a.date))).map((p) => {
+        const inv = state.invoices.find((i) => i.id === p.invoiceId);
+        return `<div class="item">
+          <div class="grow"><div class="name">${esc(methodName(state.settings, p.method))}${inv ? ` · فاتورة ${esc(String(inv.number))}` : ''}</div>
+          <div class="sub">${esc(p.date)}${inv ? ' · ' + esc((inv.customer || {}).name || '') : ''}</div></div>
+          <div class="amt">${egp(p.amount)}</div></div>`;
+      }).join('') : '<div class="muted">مفيش حركات</div>'}
+    </div>
+    <div class="muted" style="text-align:center;margin:10px 0">المجموع المعروض: ${egp(shown.total)}</div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelectorAll('[data-pfilter]').forEach((b) => {
+    b.onclick = () => { state.payFilter = b.dataset.pfilter; viewCollections(); };
+  });
+}
+
+// ===== الموردين: حساب لكل مورد وكشف حركة =====
+function viewSuppliers() {
+  setHeader('الموردين', '#/');
+  const list = state.suppliers || [];
+  view().innerHTML = `
+    <div class="card"><div class="row">
+      <a class="btn primary" href="#/supplier/new">+ مورد جديد</a>
+    </div></div>
+    <div class="list">
+      ${list.length ? list.map((s) => {
+        const t = supplierTotals(s, (state.supplierMoves || []).filter((m) => m.supplierId === s.id));
+        return `<a class="item" href="#/supplier/${esc(s.id)}">
+          <div class="grow"><div class="name">${esc(s.name)}</div>
+          <div class="sub">${esc(s.phone || '')} · عليه ${egp(t.balance)}</div></div>
+          <div class="amt">›</div></a>`;
+      }).join('') : '<div class="muted" style="padding:10px">مفيش موردين لسه</div>'}
+    </div>`;
+}
+
+function viewSupplierNew() {
+  setHeader('مورد جديد', '#/suppliers');
+  view().innerHTML = `
+    <form id="supf">
+      <div class="card">
+        <div class="field"><label>الاسم</label><input name="name" required></div>
+        <div class="field"><label>التليفون</label><input name="phone" inputmode="tel"></div>
+        <div class="field"><label>العنوان</label><input name="address"></div>
+        <div class="field"><label>رصيد افتتاحي (عليه لنا)</label><input name="openingBalance" type="number" inputmode="decimal" value="0"></div>
+        <div class="field"><label>ملاحظات</label><input name="notes"></div>
+      </div>
+      <button class="btn primary block" type="submit">حفظ</button>
+    </form>`;
+  $('#supf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const name = String(f.get('name') || '').trim();
+    if (!name) { toast('اسم المورد مطلوب'); return; }
+    const rec = {
+      id: `sup-${Date.now().toString(36)}`, name,
+      phone: String(f.get('phone') || '').trim(), address: String(f.get('address') || '').trim(),
+      notes: String(f.get('notes') || '').trim(),
+      openingBalance: Number(f.get('openingBalance')) || 0,
+      workshopId: wid(), createdAt: new Date().toISOString()
+    };
+    await db.put('suppliers', rec);
+    state.suppliers = [...(state.suppliers || []), rec];
+    toast('اتضاف');
+    location.hash = `#/supplier/${rec.id}`;
+  });
+}
+
+function viewSupplier(id) {
+  const s = (state.suppliers || []).find((x) => x.id === id);
+  if (!s) { toast('المورد مش موجود'); location.hash = '#/suppliers'; return; }
+  const moves = (state.supplierMoves || []).filter((m) => m.supplierId === id);
+  const st = supplierStatement(s, moves);
+  setHeader(s.name, '#/suppliers');
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>عليه</span><b>${egp(st.balance)}</b></div>
+      <div class="sum"><span>مشتريات</span><span>${egp(st.purchases)}</span></div>
+      <div class="sum"><span>مدفوع</span><span>${egp(st.paid)}</span></div>
+      ${st.opening ? `<div class="sum"><span>رصيد افتتاحي</span><span>${egp(st.opening)}</span></div>` : ''}
+      ${s.phone ? `<a class="btn block" href="tel:${esc(s.phone)}" style="margin-top:8px">اتصال</a>` : ''}
+    </div>
+    <div class="row" style="margin:0 4px 10px">
+      <button class="btn primary" id="addPurchase" style="flex:1">+ مشتريات</button>
+      <button class="btn" id="addPay" style="flex:1">سند دفع</button>
+    </div>
+    <div class="card">
+      <h2>كشف الحساب</h2>
+      ${st.rows.length ? st.rows.map((m) => `<div class="sum">
+        <span>${esc(m.date)} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'}${m.kind !== 'purchase' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}</span>
+        <b>${egp(m.amount)} · ${egp(m.balance)}</b></div>`).join('') : '<div class="muted">مفيش حركات</div>'}
+    </div>`;
+  const root = view();
+  $('#addPurchase', root).onclick = () => openMoveSheet(s, 'purchase');
+  $('#addPay', root).onclick = () => openMoveSheet(s, 'payment');
+}
+
+function openMoveSheet(supplier, kind) {
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.innerHTML = `<div class="sheetbox">
+    <h2 style="margin:0 0 10px">${kind === 'purchase' ? 'مشتريات من ' : 'سند دفع لـ'}${esc(supplier.name)}</h2>
+    <div class="field"><label>المبلغ</label><input id="mvAmount" type="number" inputmode="decimal" placeholder="0"></div>
+    ${kind === 'payment' ? `<div class="field"><label>طريقة الدفع</label>${methodChips(defaultMethod(state.settings), 'mvPm')}</div>` : ''}
+    <div class="field"><label>ملاحظة</label><input id="mvNote"></div>
+    <button class="btn primary block" id="mvSave">حفظ</button>
+    <button class="btn block" id="mvCancel" style="margin-top:8px">إلغاء</button>
+  </div>`;
+  document.body.appendChild(sheet);
+  const getMethod = wireChips(sheet, 'mvPm');
+  sheet.querySelector('#mvCancel').onclick = () => sheet.remove();
+  sheet.querySelector('#mvSave').onclick = async () => {
+    const amount = Number(sheet.querySelector('#mvAmount').value);
+    if (!(amount > 0)) { toast('المبلغ لازم أكبر من صفر'); return; }
+    const rec = {
+      id: `sm-${Date.now().toString(36)}`,
+      supplierId: supplier.id, kind, amount,
+      date: todayISO(),
+      method: kind === 'payment' ? getMethod() : null,
+      note: sheet.querySelector('#mvNote').value || '',
+      workshopId: wid()
+    };
+    await db.put('supplierMoves', rec);
+    state.supplierMoves = [...(state.supplierMoves || []), rec];
+    sheet.remove();
+    toast(kind === 'purchase' ? 'اتسجلت المشتريات' : 'اتسجل سند الدفع');
+    viewSupplier(supplier.id);
+  };
+}
+
 // ===== الرئيسية: شبكة أيقونات لكل حاجة التطبيق بيعملها =====
 // كل كارت بيودّي لشاشته. الكارت اللي محتاج حاجة مش موجودة بيظهر مقفول وبسبب مكتوب.
 
@@ -1018,6 +1226,7 @@ const ICONS = {
   calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/>',
   wallet: '<rect x="3" y="6.5" width="18" height="12" rx="3"/><path d="M3 10.5h18"/><circle cx="16.5" cy="14.5" r="1.2"/>',
   building: '<path d="M4 20V6l8-3 8 3v14"/><path d="M9 20v-5h6v5"/><path d="M8 9h2M14 9h2M8 12.5h2M14 12.5h2"/>',
+  truck: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/>',
   wrench: '<path d="M15 3a5 5 0 0 0-4.6 7L4 16.4V20h3.6l6.4-6.4A5 5 0 1 0 15 3Z"/><circle cx="16.5" cy="7.5" r="1.2"/>'
 };
 
@@ -1034,6 +1243,8 @@ function homeItems() {
     { key: 'orders', name: 'أوامر الشغل', icon: 'list', href: '#/orders', hint: `${state.orders.length} أمر` },
     { key: 'customers', name: 'العملاء', icon: 'users', href: '#/customers', hint: `${state.customers.length} عميل` },
     { key: 'invoices', name: 'الفواتير', icon: 'receipt', href: '#/invoices', hint: `${state.invoices.length} فاتورة`, blocked: state.invoices.length ? null : 'مفيش فواتير لسه' },
+    { key: 'collections', name: 'التحصيل والفلوس', icon: 'receipt', href: '#/collections', hint: 'نقدي وانستا باي ومحفظة' },
+    { key: 'suppliers', name: 'الموردين', icon: 'truck', href: '#/suppliers', hint: `${(state.suppliers || []).length} مورد` },
     { key: 'types', name: 'أنواع الشغل', icon: 'layers', href: '#/settings/types', hint: 'قياس وسعر وهالك' },
     { key: 'materials', name: 'الخامات والقطاعات', icon: 'cube', href: '#/settings/materials', hint: 'ألوميتال وPVC وأكريليك' },
     { key: 'consumables', name: 'المستهلكات', icon: 'bolt', href: '#/settings/consumables', hint: 'مسامير وحشو وكاوتش' },
