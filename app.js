@@ -7,7 +7,7 @@ import { shareInvoiceImage } from './share.js';
 import { printThermal } from './thermal.js';
 import { shareUnitVideo, videoSupported } from './video.js';
 import { wageAmount, workerStatement, workersSummary, wageSplit } from './workers.js';
-import { attendancePay, monthAttendance, daySheet, markDay, statusOf } from './attendance.js';
+import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit } from './scene3d.js';
 import { materialList, settingsForMaterial } from './materials.js';
@@ -27,7 +27,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v43 · 2026-12-11';
+const APP_VERSION = 'v44 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -2276,6 +2276,26 @@ function viewWorker(id) {
       <div class="sum"><span>سلف</span><span>${egp(st.advances)}</span></div>
       <div class="sum" style="font-size:18px;font-weight:700"><span>الرصيد</span><span style="color:${st.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(st.balance)}</span></div>
     </div>
+    <div class="card">
+      <h2>الأجر والساعات</h2>
+      <div class="row">
+        <div style="flex:1"><label>سعر اليومية (ج)</label><input id="wRate" type="number" inputmode="decimal" value="${Number(w.rate) > 0 ? esc(w.rate) : ''}" placeholder="مش متسجل"></div>
+        <div style="flex:1"><label>ساعات العمل القياسية</label><input id="wStd" type="number" inputmode="decimal" value="${esc(stdHoursOf(w, state.settings))}"></div>
+      </div>
+      <button class="btn block" id="wSave" style="margin-top:8px">حفظ</button>
+      ${!(Number(w.rate) > 0) ? '<p class="note">اليومية مش متسجلة — الأجر مش هيتحسب لحد ما تسجلها.</p>' : ''}
+    </div>
+    ${(() => {
+      const pay = attendancePay(w, state.attendance, state.settings, state.day.slice(0, 7));
+      if (!pay.applies || !(pay.dayLines || []).length) return '';
+      return `<div class="card">
+        <h2>أيام الشهر (${esc(state.day.slice(0, 7))})</h2>
+        ${pay.dayLines.map((d) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+          <span>${esc(arDate(d.date))}<br><span class="muted">${esc(d.reason)}</span></span>
+          <b>${egp(d.pay)}</b></div>`).join('')}
+        <div class="sum" style="margin-top:8px"><span>إجمالي الشهر</span><b>${egp(pay.amount)}</b></div>
+      </div>`;
+    })()}
     <div class="row" style="margin-bottom:10px">
       <button class="btn" data-add="payment">دفعة</button>
       <button class="btn" data-add="advance">سلفة</button>
@@ -2300,6 +2320,15 @@ function viewWorker(id) {
       toast('تم'); viewWorker(w.id);
     };
   });
+  $('#wSave').onclick = async () => {
+    const rate = Number($('#wRate').value);
+    const std = Number($('#wStd').value);
+    w.rate = rate > 0 ? rate : 0;
+    w.stdHours = std > 0 ? std : null;
+    await db.put('workers', w);
+    toast('اتحفظ');
+    viewWorker(w.id);
+  };
   $('#printSt').onclick = () => window.print();
 }
 
@@ -2324,7 +2353,7 @@ function viewAttendance() {
           <option value="">—</option>
           ${state.settings.attendanceStatuses.map((s) => `<option value="${esc(s.key)}" ${r.status === s.key ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
         </select></div>
-        <div style="flex:0 0 74px"><input data-hours="${esc(r.workerId)}" type="number" inputmode="decimal" placeholder="س" value="${r.hours == null ? '' : r.hours}"></div>
+        <div style="flex:0 0 86px"><label class="sr">ساعات</label><input data-hours="${esc(r.workerId)}" type="number" inputmode="decimal" placeholder="${esc(String(stdHoursOf(state.workers.find((x) => x.id === r.workerId), state.settings)))}" value="${r.hours == null ? '' : r.hours}"></div>
       </div>`).join('') : '<div class="muted">مفيش صنايعية — زوّدهم من «الصنايعية» الأول.</div>'}
       ${sheet.rows.length ? '<button class="btn primary block" id="saveAtt" style="margin-top:8px">حفظ اليوم</button>' : ''}
     </div>
@@ -2334,6 +2363,8 @@ function viewAttendance() {
         <span>${esc(r.name)}<br><span class="muted">حاضر ${r.days.present} · نص ${r.days.half} · غايب ${r.days.absent} · أجازة ${r.days.leave}${r.overtimeHours ? ` · إضافي ${r.overtimeHours} س` : ''}</span></span>
         <b>${egp(r.amount)}</b></div>`).join('') || '<div class="muted">مفيش تسجيل في الشهر ده</div>'}
       ${rep.warnings.length ? `<p class="note">${rep.warnings.map(esc).join(' · ')}</p>` : ''}
+      ${state.workers.filter((w) => !(Number(w.rate) > 0)).length
+        ? `<p class="note">ناقص: ${state.workers.filter((w) => !(Number(w.rate) > 0)).map((w) => esc(w.name)).join(' · ')} — اليومية مش متسجلة</p>` : ''}
       ${rep.rows.some((r) => r.applies) ? `<button class="btn block" id="genWages" style="margin-top:10px">توليد المستحقات في حساب الصنايعية</button>` : ''}
     </div>`;
 

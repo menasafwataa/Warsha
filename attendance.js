@@ -57,6 +57,44 @@ export function daySheet(records = [], workers = [], date) {
  * مستحق صنايعي واحد في شهر من تسجيل الحضور.
  * بيرجع amount = المستحق من الحضور (يومية + إضافي − خصم).
  */
+/** ساعات العمل القياسية للصنايعي: من بياناته، وإلا من إعدادات الورشة، وإلا ٨. */
+export function stdHoursOf(worker, settings = {}) {
+  const w = Number(worker && worker.stdHours);
+  if (w > 0) return w;
+  const a = Number((settings.attendance || {}).hoursPerDay);
+  return a > 0 ? a : 8;
+}
+
+/**
+ * أجر يوم واحد: اليومية كاملة لو اشتغل الساعات القياسية أو أكتر،
+ * ولو أقل بيتحاسب بالساعات (اليومية × الفعلي ÷ القياسي)، بالتقريب لأقرب جنيه.
+ */
+export function dayPay(worker, record, settings = {}) {
+  const rate = num(worker && worker.rate);
+  const std = stdHoursOf(worker, settings);
+  const st = statusOf(settings, record && record.status);
+  let factor = st ? num(st.factor, 1) : 1;
+  // أجازة مش مدفوعة = صفر حتى لو الحالة نفسها factor بتاعها ١
+  if (st && st.leave && (settings.attendance || {}).leavePaid === false) factor = 0;
+  const hours = record && record.hours != null && record.hours !== '' ? num(record.hours) : null;
+  if (!(rate > 0)) return { pay: 0, hours, std, reason: 'اليومية مش متسجلة', missingRate: true };
+  // أجازة مش مدفوعة أو غياب: صفر
+  if (factor === 0) return { pay: 0, hours, std, reason: st && st.leave ? 'أجازة مش مدفوعة' : 'غايب', missingRate: false };
+  // مفيش ساعات متسجلة: بنمشي على الحالة (حاضر = يوم كامل، نص يوم = نص اليومية)
+  if (hours == null) {
+    const pay = Math.round(rate * factor);
+    return { pay, hours: null, std, reason: factor >= 1 ? 'يوم كامل' : 'نص يوم', missingRate: false };
+  }
+  if (hours >= std) {
+    return { pay: Math.round(rate), hours, std, reason: 'يوم كامل', missingRate: false };
+  }
+  const pay = Math.round(rate * (hours / std));
+  return { pay, hours, std, reason: `${arHours(hours)} من ${arHours(std)} ساعات`, missingRate: false };
+}
+
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const arHours = (n) => String(Math.round(Number(n) * 10) / 10).replace('.', '٫').replace(/[0-9]/g, (d) => AR_DIGITS[d]);
+
 export function attendancePay(worker, records = [], settings = {}, month, opts = {}) {
   const A = settings.attendance || {};
   const mine = records.filter((r) => r.workerId === worker.id && (!month || monthOf(r.date) === month));
@@ -66,6 +104,8 @@ export function attendancePay(worker, records = [], settings = {}, month, opts =
 
   const days = { present: 0, half: 0, absent: 0, leave: 0, overtime: 0, recorded: mine.length };
   let credited = 0;
+  let hourPay = 0;
+  const dayLines = [];
   let overtimeHours = 0;
   const warnings = [];
   for (const r of mine) {
@@ -77,6 +117,14 @@ export function attendancePay(worker, records = [], settings = {}, month, opts =
     else if (factor >= 1) days.present += 1;
     else days.half += 1;
     credited += factor;
+    // أجر اليوم بالساعات: لو سجّل ساعات أقل من القياسي بيتحاسب على اللي اشتغله
+    // يوم الإضافي: الساعات المسجلة فيه إضافي فوق اليوم الكامل، مش ساعات النهار
+    const d = st.overtime
+      ? { pay: Math.round(num(worker.rate)), hours: null, std: stdHoursOf(worker, settings), reason: 'يوم كامل + إضافي', missingRate: !(num(worker.rate) > 0) }
+      : dayPay(worker, r, settings);
+    hourPay += d.pay;
+    dayLines.push({ date: r.date, hours: d.hours, std: d.std, pay: d.pay, reason: d.reason, orderId: r.orderId || null });
+    if (d.missingRate) warnings.push('اليومية مش متسجلة — الأجر مش بيتحسب');
     if (st.overtime && num(r.hours) > 0) { overtimeHours += num(r.hours); days.overtime += 1; }
   }
 
@@ -101,13 +149,15 @@ export function attendancePay(worker, records = [], settings = {}, month, opts =
       warnings.push(`مسجل ${mine.length} يوم من ${workDays} — الباقي بيتحسب حاضر بالكامل في قاعدة الخصم، راجع التسجيل.`);
     }
   } else {
-    base = r2(credited * dailyRate);
+    // الأساس = مجموع أجر الأيام بالساعات (مش الأيام × اليومية، عشان اللي مشي بدري يتحاسب على اللي عمله)
+    base = r2(hourPay);
   }
   const amount = r2(base - deduction + overtimeAmount);
   return {
     workerId: worker.id, applies: true, rule, days,
     creditedDays: r2(credited), overtimeHours: r2(overtimeHours),
-    dailyRate, base, deduction, overtimeAmount, amount, warnings
+    dailyRate, base, deduction, overtimeAmount, amount, warnings,
+    dayLines: dayLines.sort((a, b) => String(a.date).localeCompare(String(b.date)))
   };
 }
 
