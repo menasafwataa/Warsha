@@ -1,0 +1,1749 @@
+// واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
+import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
+import { emptyDraft, defaultUnit, computeOrder, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
+import * as db from './db.js';
+import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL } from './invoice.js';
+import { shareInvoiceImage } from './share.js';
+import { printThermal } from './thermal.js';
+import { shareUnitVideo, videoSupported } from './video.js';
+import { wageAmount, workerStatement, workersSummary, wageSplit } from './workers.js';
+import { attendancePay, monthAttendance, daySheet, markDay, statusOf } from './attendance.js';
+import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
+import { drawUnit } from './scene3d.js';
+import { materialList, settingsForMaterial } from './materials.js';
+
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
+const $ = (s, r = document) => r.querySelector(s);
+const view = () => $('#view');
+
+const ORDER_STATUS = [
+  { key: 'new', name: 'جديد' },
+  { key: 'making', name: 'تصنيع' },
+  { key: 'installing', name: 'تركيب' },
+  { key: 'done', name: 'تم' }
+];
+const statusName = (k) => (ORDER_STATUS.find((s) => s.key === k) || ORDER_STATUS[0]).name;
+
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.hidden = true; }, 2200);
+}
+const customerOf = (id) => state.customers.find((c) => c.id === id) || null;
+
+async function boot() {
+  const saved = await db.loadSettings();
+  state.workshops = await db.getAll('workshops');
+  if (!state.workshops.length) {
+    const w = { id: 'ws-main', name: (saved && saved.workshop && saved.workshop.name) || 'ورشتي',
+      phone: (saved && saved.workshop && saved.workshop.phone) || '', address: '', manager: '', taxId: '', crn: '',
+      createdAt: new Date().toISOString(),
+      settings: saved || cloneSettings(DEFAULT_SETTINGS) };
+    await db.put('workshops', w);
+    state.workshops.push(w);
+  }
+  const cur = await db.get('settings', 'current');
+  state.current = (cur && cur.value && state.workshops.some((w) => w.id === cur.value.workshopId))
+    ? cur.value.workshopId : state.workshops[0].id;
+  state.settings = state.workshops.find((w) => w.id === state.current).settings;
+  await loadAll();
+  const c = await db.get('settings', 'counters');
+  state.counters = (c && c.value) || { invoice: 0 };
+  // وضع تجربة: ?demo=1 بيحط بيانات مثال لو الجهاز فاضي — للتجربة والمراجعة بس
+  if (new URLSearchParams(location.search).has('demo') && !state.customers.length && !state.orders.length) {
+    // بيانات المثال ما تعطّلش التطبيق لو حصل فيها خطأ — التطبيق يفتح عادي
+    try { await seedDemo(); } catch (err) { console.warn('demo seed', err); }
+  }
+  if (location.hash.replace(/^#/, '') === '') location.hash = '#/orders';
+  route();
+  window.addEventListener('hashchange', route);
+  if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
+  netDot();
+  registerSW();
+}
+
+const wid = () => state.current;
+const inWs = (r) => (r.workshopId || (state.workshops[0] && state.workshops[0].id)) === wid();
+
+async function loadAll() {
+  const pick = async (store) => (await db.getAll(store)).filter(inWs);
+  state.customers = await pick('customers');
+  state.orders = await pick('orders');
+  state.invoices = await pick('invoices');
+  state.workers = await pick('workers');
+  state.wages = await pick('wages');
+  state.attendance = await pick('attendance');
+  state.expenses = await pick('expenses');
+  state.maintenance = await pick('maintenance');
+}
+
+async function switchWorkshop(id) {
+  state.current = id;
+  state.settings = state.workshops.find((w) => w.id === id).settings;
+  await db.put('settings', { key: 'current', value: { workshopId: id } });
+  await loadAll();
+  state.draft = null;
+  toast('الورشة: ' + state.settings.workshop.name);
+  location.hash = '#/shop';
+}
+
+async function saveWorkshop() {
+  const w = state.workshops.find((x) => x.id === wid());
+  w.settings = state.settings;
+  await db.put('workshops', w);
+}
+
+async function seedDemo() {
+  const c1 = { id: 'demo-c1', name: 'وليد عادل', phone: '01001234567', address: 'المعادي', workshopId: wid(), createdAt: new Date().toISOString() };
+  const c2 = { id: 'demo-c2', name: 'محمود عليان', phone: '01112345678', address: 'الشيخ زايد', workshopId: wid(), createdAt: new Date().toISOString() };
+  for (const c of [c1, c2]) { await db.put('customers', c); state.customers.push(c); }
+  // بيانات المثال بسعر متر وضمان متسجلين، عشان الفاتورة والاتفاق يطلعوا كاملين
+  if (!(state.settings.pricing.salePerM2 > 0)) state.settings.pricing.salePerM2 = 3000;
+  state.settings.systems.sliding.warrantyMonths = 12;
+  state.settings.systems.sliding.warrantyCovered = 'المفصلات والكالون والعجل';
+  state.settings.systems.sliding.warrantyExcluded = 'كسر الزجاج وسوء الاستخدام';
+  await saveWorkshop();
+  await db.saveSettings(state.settings);
+  const draft = emptyDraft(c1);
+  draft.units = [
+    { ...defaultUnit(state.settings, 'sliding'), id: 'demo-u1', widthCm: 200, heightCm: 120, leaves: 2 },
+    { ...defaultUnit(state.settings, 'door'), id: 'demo-u2', widthCm: 100, heightCm: 220, leaves: 1 }
+  ];
+  draft.extras = [{ name: 'نقل', amount: 500, qty: 1 }];
+  draft.deposit = 3000;
+  const computed = computeOrder(draft, state.settings);
+  const rec = orderRecord({ ...draft, id: 'demo-o1', status: 'making' }, computed);
+  rec.agreement = { status: 'agreed', date: todayISO(), deliveryDate: todayISO(), receivedBy: 'وليد عادل' };
+  rec.deliveredAt = todayISO();
+  rec.workshopId = wid();
+  await db.put('orders', rec);
+  state.orders.push(rec);
+  const inv = { ...invoiceFromOrder(rec, 1), id: 'demo-inv1', workshopId: wid() };
+  await db.put('invoices', inv);
+  state.invoices.push(inv);
+  rec.invoiceId = inv.id;
+  await db.put('orders', rec);
+  state.counters.invoice = 1;
+  const w1 = { id: 'demo-w1', name: 'أسطى محمد', phone: '01001112223', wageType: 'daily', rate: 300, active: true, workshopId: wid() };
+  const w2 = { id: 'demo-w2', name: 'أسطى سيد', phone: '01115556667', wageType: 'piece', rate: 50, active: true, workshopId: wid() };
+  for (const w of [w1, w2]) { await db.put('workers', w); state.workers.push(w); }
+  const today = todayISO();
+  const m = today.slice(0, 7);
+  const att = [];
+  for (let d = 1; d <= 12; d++) {
+    const date = `${m}-${String(d).padStart(2, '0')}`;
+    att.push({ id: `${wid()}-${date}-demo-w1`, workshopId: wid(), date, workerId: 'demo-w1', status: d % 7 === 0 ? 'absent' : d === 5 ? 'half' : 'present', hours: null, orderId: d <= 6 ? 'demo-o1' : null });
+  }
+  for (const r of att) { await db.put('attendance', r); state.attendance.push(r); }
+  const ex = { id: 'demo-e1', workshopId: wid(), date: `${m}-01`, typeKey: 'rent', typeName: 'إيجار', amount: 5000, note: 'إيجار الورشة', recurring: true };
+  await db.put('expenses', ex); state.expenses.push(ex);
+}
+
+// بوابة التخزين: لو التطبيق مش قادر يحفظ، بنقوله قبل ما يدخل أي بيانات — مش تحذير صغير فوق.
+function storageGate() {
+  const info = db.persistenceInfo();
+  const isFile = location.protocol === 'file:';
+  const why = isFile
+    ? 'التطبيق مفتوح كملف من الجهاز، والوضع ده مايسمحش بالحفظ. لازم يتفتح من لينك https.'
+    : info.reason === 'no indexeddb'
+      ? 'المتصفح ده قديم ومابيدعمش التخزين اللي التطبيق بيحتاجه.'
+      : 'المتصفح رافض يحفظ البيانات — غالبًا وضع تصفح خفي، أو التخزين مقفول من إعدادات الموقع.';
+  const gate = document.createElement('div');
+  gate.id = 'gate';
+  gate.innerHTML = `
+    <div class="gate-card">
+      <div class="gate-icon">!</div>
+      <h2>الشغل مش هيتحفظ</h2>
+      <p>${esc(why)}</p>
+      <p class="gate-strong">أي عميل أو أمر شغل هتدخله دلوقتي هيضيع لما تقفل التطبيق.</p>
+      <p class="gate-hint">الحل: افتح التطبيق من اللينك اللي بدأ بـ https، وفي متصفح عادي (مش وضع خفي)، وبعدين ثبّته على الشاشة الرئيسية.</p>
+      <button class="btn" id="gateOk">أكمل من غير حفظ</button>
+    </div>`;
+  document.body.appendChild(gate);
+  document.getElementById('gateOk').onclick = () => {
+    gate.remove();
+    const bar = document.createElement('div');
+    bar.id = 'warnbar';
+    bar.textContent = 'مش بيحفظ — الشغل هيضيع لما تقفل التطبيق';
+    document.body.appendChild(bar);
+  };
+}
+
+function netDot() {
+  const d = $('#net');
+  const on = navigator.onLine;
+  d.classList.toggle('off', !on);
+  d.title = on ? 'متصل' : 'من غير نت — كل حاجة شغالة';
+  window.addEventListener('online', netDot);
+  window.addEventListener('offline', netDot);
+}
+
+function registerSW() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+function setHeader(title, back) {
+  $('#title').textContent = title;
+  const b = $('#back');
+  b.hidden = !back;
+  b.onclick = back ? () => { location.hash = back; } : null;
+  document.querySelectorAll('#tabs a').forEach((a) => {
+    const tab = a.dataset.tab;
+    a.classList.toggle('on', (tab === 'orders' && /#\/(order|sheet|invoice)/.test(location.hash)) || location.hash === `#/${tab}`);
+  });
+}
+
+const routes = [
+  [/^\/orders$/, () => viewOrders()],
+  [/^\/order\/new$/, () => viewEditor()],
+  [/^\/order\/([^/]+)\/edit$/, (m) => viewEditor(m[1])],
+  [/^\/order\/([^/]+)\/cut$/, (m) => viewCut(m[1])],
+  [/^\/order\/([^/]+)\/agreement$/, (m) => viewAgreement(m[1])],
+  [/^\/order\/([^/]+)\/warranty$/, (m) => viewWarranty(m[1])],
+  [/^\/order\/([^/]+)$/, (m) => viewOrder(m[1])],
+  [/^\/sheet\/([^/]+)$/, (m) => viewSheet(m[1])],
+  [/^\/invoice\/([^/]+)$/, (m) => viewInvoice(m[1])],
+  [/^\/customers$/, () => viewCustomers()],
+  [/^\/customer\/new$/, () => viewCustomerNew()],
+  [/^\/customer\/([^/]+)$/, (m) => viewCustomer(m[1])],
+  [/^\/settings$/, () => viewSettings()],
+  [/^\/settings\/types$/, () => viewTypes()],
+  [/^\/settings\/type\/([^/]+)\/([^/]+)$/, (m) => viewTypeEdit(m[1], m[2])],
+  [/^\/settings\/materials$/, () => viewMaterials()],
+  [/^\/settings\/material\/([^/]+)$/, (m) => viewMaterialEdit(m[1])],
+  [/^\/shop$/, () => viewShop()],
+  [/^\/workshops$/, () => viewWorkshops()],
+  [/^\/maintenance$/, () => viewMaintenance()],
+  [/^\/maintenance\/([^/]+)$/, (m) => viewMaintenanceItem(m[1])],
+  [/^\/workers$/, () => viewWorkers()],
+  [/^\/worker\/new$/, () => viewWorkerNew()],
+  [/^\/worker\/([^/]+)$/, (m) => viewWorker(m[1])],
+  [/^\/attendance$/, () => viewAttendance()],
+  [/^\/expenses$/, () => viewExpenses()]
+];
+
+function route() {
+  const path = location.hash.replace(/^#/, '') || '/orders';
+  for (const [re, fn] of routes) {
+    const m = path.match(re);
+    if (m) { window.scrollTo(0, 0); return fn(m); }
+  }
+  location.hash = '#/orders';
+}
+
+// ===== قايمة الأوامر =====
+function viewOrders() {
+  setHeader('أوامر الشغل', null);
+  const filter = state.orderFilter || 'all';
+  const rows = ordersSummary(state.orders).filter((r) => {
+    if (filter === 'all') return true;
+    const o = state.orders.find((x) => x.id === r.id);
+    return (o && (o.status || 'new')) === filter;
+  });
+  const total = rows.reduce((a, r) => a + (Number(r.total) || 0), 0);
+  view().innerHTML = `
+    <div class="card">
+      <div class="row">
+        <a class="btn primary" href="#/order/new">+ أمر شغل جديد</a>
+        <a class="btn" href="#/customers">العملاء</a>
+      </div>
+      <div class="tabs" style="margin:10px 0 0">
+        <button class="btn" data-filter="all" aria-pressed="${filter === 'all'}">الكل</button>
+        ${ORDER_STATUS.map((s) => `<button class="btn" data-filter="${s.key}" aria-pressed="${filter === s.key}">${s.name}</button>`).join('')}
+      </div>
+    </div>
+    <div class="list">
+      ${rows.length ? rows.map((r) => {
+        const o = state.orders.find((x) => x.id === r.id);
+        const inv = state.invoices.find((i) => i.orderId === r.id);
+        return `<a class="item" href="#/order/${esc(r.id)}">
+          <div class="grow">
+            <div class="name">${esc(r.customerName)}</div>
+            <div class="sub">${esc(r.date)} · ${r.units} وحدة · ${r.areaM2} م² ${inv ? `· فاتورة ${inv.number}` : ''} · ${statusName(o && o.status)}${(() => { const w = warrantyState(o || {}, state.settings); return w.state === 'soon' ? ' · ⚠ الضمان قرب يخلص' : (w.state === 'expired' ? ' · الضمان خلص' : ''); })()}</div>
+          </div>
+          <div class="amt">${egp(r.total)}</div>
+        </a>`;
+      }).join('') : `<div class="empty">مفيش أوامر شغل في الفلتر ده.</div>`}
+    </div>`;
+  view().querySelectorAll('[data-filter]').forEach((b) => {
+    b.onclick = () => { state.orderFilter = b.dataset.filter; viewOrders(); };
+  });
+}
+
+// ===== العملاء =====
+function viewCustomers() {
+  setHeader('العملاء', null);
+  const q = (state.custQuery || '').trim();
+  const digits = (v) => String(v || '').replace(/\D/g, '');
+  const list = [...state.customers]
+    .filter((c) => !q || String(c.name || '').includes(q)
+      || [c.phone, c.phone2, c.whatsapp].some((p) => p && (String(p).includes(q) || digits(p).includes(digits(q)))))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+  view().innerHTML = `
+    <div class="card">
+      <input id="custSearch" placeholder="ابحث بالاسم أو التليفون" value="${esc(q)}" style="margin-bottom:8px">
+      <a class="btn primary block" href="#/customer/new">+ عميل جديد</a>
+    </div>
+    <div class="list">
+      ${list.length ? list.map((c) => {
+        const acc = customerAccount(c.id, state.orders, state.invoices, c.openingBalance);
+        return `<a class="item" href="#/customer/${esc(c.id)}">
+          <div class="grow">
+            <div class="name">${esc(c.name)}</div>
+            <div class="sub">${esc(c.phone || 'من غير تليفون')} · ${acc.orders.length} أمر${acc.outstanding ? ` · عليه ${egp(acc.outstanding)}` : ''}</div>
+          </div>
+        </a>`;
+      }).join('') : `<div class="empty">${q ? 'مفيش عميل بالاسم أو الرقم ده' : 'مفيش عملاء لسه.'}</div>`}
+    </div>`;
+  const si = $('#custSearch');
+  if (si) {
+    si.addEventListener('input', () => { state.custQuery = si.value; const p = si.selectionStart; viewCustomers(); const n = $('#custSearch'); if (n) { n.focus(); n.setSelectionRange(p, p); } });
+  }
+}
+
+function viewCustomerNew() {
+  setHeader('عميل جديد', '#/customers');
+  view().innerHTML = `
+    <form id="f">
+      <div class="card">
+        <h2>البيانات</h2>
+        <div class="field"><label>الاسم *</label><input name="name" required autocomplete="name"></div>
+        <div class="row">
+          <div><label>موبايل</label><input name="phone" inputmode="tel" autocomplete="tel"></div>
+          <div><label>أرضي</label><input name="phone2" inputmode="tel"></div>
+        </div>
+        <div class="field" style="margin-top:8px"><label>واتساب (لو مختلف)</label><input name="whatsapp" inputmode="tel"></div>
+        <div class="field"><label>العنوان الأساسي</label><input name="address" autocomplete="street-address"></div>
+        <div class="field"><label>عنوان تاني للتركيب (اختياري)</label><input name="address2"></div>
+      </div>
+      <div class="card">
+        <h2>لو عميل شركة (اختياري)</h2>
+        <div class="row">
+          <div><label>الرقم الضريبي</label><input name="taxId"></div>
+          <div><label>السجل التجاري</label><input name="crn"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>الحساب</h2>
+        <div class="field"><label>طريقة الاتفاق</label><select name="terms">
+          <option value="cash">كاش</option><option value="credit">آجل</option></select></div>
+        <div class="field"><label>حد الائتمان (للآجل، اختياري)</label><input name="creditLimit" type="number" inputmode="decimal"></div>
+        <div class="field"><label>رصيد افتتاحي (لو جاي من برنامج قديم)</label><input name="openingBalance" type="number" inputmode="decimal" placeholder="0"></div>
+        <div class="field"><label>ملاحظات</label><input name="notes"></div>
+      </div>
+      <p class="note" id="err" hidden></p>
+      <button class="btn primary block" type="submit">حفظ العميل</button>
+    </form>`;
+  $('#f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const v = validateCustomer({
+      name: f.get('name'), phone: f.get('phone'), phone2: f.get('phone2'), whatsapp: f.get('whatsapp'),
+      address: f.get('address'), addresses: [f.get('address'), f.get('address2')].filter((a) => a && String(a).trim()),
+      taxId: f.get('taxId'), crn: f.get('crn'), terms: f.get('terms'),
+      creditLimit: f.get('creditLimit'), openingBalance: f.get('openingBalance'), notes: f.get('notes')
+    });
+    const err = $('#err');
+    if (!v.ok) { err.hidden = false; err.textContent = v.errors.join(' — '); return; }
+    const c = { id: uid('c'), ...v.value, workshopId: wid(), createdAt: new Date().toISOString() };
+    await db.put('customers', c);
+    state.customers.push(c);
+    if (state.draft) { state.draft.customerId = c.id; state.draft.customer = { name: c.name, phone: c.phone, address: c.address }; }
+    toast('تم حفظ العميل');
+    location.hash = state.draft ? '#/order/new' : `#/customer/${c.id}`;
+  });
+}
+
+// ===== أمر شغل جديد / تعديل =====
+function draftFromOrder(o) {
+  return {
+    id: o.id, date: o.date, customerId: o.customerId, customer: { ...o.customer },
+    units: o.units.map((u) => ({ ...u })), extras: (o.extras || []).map((e) => ({ ...e })),
+    pricePerM2: o.pricePerM2 == null ? '' : o.pricePerM2, priceByType: { ...(o.priceByType || {}) },
+    deposit: o.deposit == null ? '' : o.deposit, note: o.note || ''
+  };
+}
+
+function viewEditor(orderId) {
+  const existing = orderId ? state.orders.find((o) => o.id === orderId) : null;
+  if (existing && existing.invoiceId) { toast('الأمر اتحوّل لفاتورة — مينفعش يتعدّل'); location.hash = `#/order/${orderId}`; return; }
+  const draft = existing ? draftFromOrder(existing) : (state.draft && !state.draft.id ? state.draft : emptyDraft(state.customers[0] || null));
+  // إعدادات الخامة المختارة: قطاعاتها وأنواع شغلها. الألوميتال هو الأساس لو مفيش اختيار.
+  const MS = () => settingsForMaterial(state.settings, draft.material || 'aluminium');
+  if (!existing && !draft.units.length) draft.units.push(defaultUnit(MS()));
+  state.draft = draft;
+
+  setHeader(existing ? 'تعديل أمر شغل' : 'أمر شغل جديد', existing ? `#/order/${existing.id}` : '#/orders');
+  view().innerHTML = `
+    <div class="card">
+      <div class="field">
+        <label>الخامة</label>
+        <select id="materialSel">
+          ${materialList(state.settings).map((m) => `<option value="${esc(m.key)}" ${m.key === (draft.material || 'aluminium') ? 'selected' : ''}>${esc(m.name)}${m.estimated ? ' (تقديري)' : ''}</option>`).join('')}
+        </select>
+        <p class="note">الأمر بيتحسب بخامة واحدة. تغيير الخامة بيصفّر وحدات الأمر.</p>
+      </div>
+      <div class="field">
+        <label>العميل</label>
+        <select data-draft="customerId">
+          <option value="">— اختار عميل —</option>
+          ${state.customers.map((c) => `<option value="${esc(c.id)}" ${c.id === draft.customerId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="row">
+        <a class="btn" href="#/customer/new">+ عميل جديد</a>
+        <input data-draft="date" type="date" value="${esc(draft.date)}" aria-label="التاريخ">
+      </div>
+    </div>
+    <div id="units"></div>
+    <button class="btn block" id="addUnit">+ إضافة وحدة</button>
+    <div class="card" style="margin-top:12px">
+      <h2>مصاريف إضافية</h2>
+      <div id="extras"></div>
+      <button class="btn block" id="addExtra" style="margin-top:8px">+ بند (نقل، تحميل، عمالة...)</button>
+    </div>
+    <details class="card">
+      <summary>سعر المتر للأمر ده</summary>
+      <div class="field" style="margin-top:8px">
+        <label>سعر المتر (فاضي = سعر العميل أو النوع)</label>
+        <input data-draft="pricePerM2" type="number" inputmode="decimal" value="${esc(draft.pricePerM2)}">
+      </div>
+      <div class="field"><label>العربون</label><input data-draft="deposit" type="number" inputmode="decimal" value="${esc(draft.deposit)}"></div>
+      <div class="field"><label>ملاحظة</label><input data-draft="note" value="${esc(draft.note)}"></div>
+    </details>
+    <a class="btn block" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
+    <div class="totalbar"><span>الإجمالي</span><b id="total">—</b></div>
+    <p class="note" id="warn" hidden></p>
+    <button class="btn primary block" id="save">حفظ الأمر</button>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const unitsBox = $('#units', root);
+  const extrasBox = $('#extras', root);
+
+  const unitCard = (u) => {
+    const def = MS().systems[u.system] || {};
+    const sheets = def.calc === 'sheets';
+    const systems = Object.entries(MS().systems);
+    return `<div class="unit" data-card="${esc(u.id)}">
+      <div class="unit-head">
+        <select data-unit="${esc(u.id)}" data-field="system">
+          ${systems.map(([k, d]) => `<option value="${esc(k)}" ${k === u.system ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
+        </select>
+        <button class="x" data-del="${esc(u.id)}" aria-label="مسح">✕</button>
+      </div>
+      <div class="row">
+        <div><label>العرض سم</label><input data-unit="${esc(u.id)}" data-field="widthCm" type="number" inputmode="decimal" value="${esc(u.widthCm)}"></div>
+        <div><label>الارتفاع سم</label><input data-unit="${esc(u.id)}" data-field="heightCm" type="number" inputmode="decimal" value="${esc(u.heightCm)}"></div>
+        <div><label>العدد</label><input data-unit="${esc(u.id)}" data-field="count" type="number" inputmode="numeric" value="${esc(u.count)}"></div>
+      </div>
+      <details>
+        <summary>القطاع والزجاج واللون${u.leaves ? ' والدرف' : ''}</summary>
+        <div class="field"><label>القطاع</label>
+          <select data-unit="${esc(u.id)}" data-field="profileSystem">
+            ${Object.entries(MS().profileSystems).map(([k, p]) => `<option value="${esc(k)}" ${k === u.profileSystem ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+          </select>
+        </div>
+        ${def.leaves ? `<div class="field"><label>عدد الدرف</label>
+          <select data-unit="${esc(u.id)}" data-field="leaves">
+            ${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${Number(u.leaves) === n ? 'selected' : ''}>${n}</option>`).join('')}
+          </select></div>` : ''}
+        <div class="field"><label>الزجاج</label>
+          <select data-unit="${esc(u.id)}" data-field="glass">
+            ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field"><label>اللون</label><input data-unit="${esc(u.id)}" data-field="color" value="${esc(u.color || '')}" list="colors"></div>
+        <div class="field"><label>زاوية القص</label>
+          <select data-unit="${esc(u.id)}" data-field="cutAngle">
+            ${((state.settings.miter || {}).angles || []).map((a) => `<option value="${a.deg}" ${Number(u.cutAngle || ((state.settings.miter || {}).defaultAngle || 90)) === Number(a.deg) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+          </select>
+        </div>
+        ${(def.accessories || []).length ? `<div class="field"><label>بنود المستهلكات (تعديل على الأمر)</label>
+          ${def.accessories.map((a) => {
+            const ad = (state.settings.accessories || {})[a.key] || {};
+            const defQty = a.perPanel != null ? a.perPanel : (a.qty != null ? a.qty : '');
+            const cur = (u.accessoryQty || {})[a.key];
+            return `<div class="row" style="margin-bottom:6px">
+              <div style="flex:2"><span>${esc(ad.name || a.key)}</span><div class="muted" style="font-size:12px">${esc(ad.unit || '')}${ad.price > 0 ? ' · ' + egp(ad.price) : ' · السعر مش متسجل'}</div></div>
+              <div><input data-unit="${esc(u.id)}" data-acc="${esc(a.key)}" type="number" inputmode="decimal" value="${esc(cur != null ? cur : defQty)}" placeholder="${esc(defQty)}" aria-label="${esc(ad.name || a.key)}"></div>
+            </div>`;
+          }).join('')}
+        </div>` : ''}
+      </details>
+      <div class="out"><span data-out="${esc(u.id)}"></span></div>
+    </div>`;
+  };
+
+  const extraRow = (e, i) => `<div class="row" data-erow="${i}" style="margin-bottom:8px">
+      <div style="flex:2"><input data-extra="${i}" data-field="name" value="${esc(e.name || '')}" placeholder="اسم البند" list="extras"></div>
+      <div><input data-extra="${i}" data-field="qty" type="number" inputmode="decimal" value="${esc(e.qty == null ? 1 : e.qty)}" placeholder="عدد"></div>
+      <div><input data-extra="${i}" data-field="amount" type="number" inputmode="decimal" value="${esc(e.amount || '')}" placeholder="مبلغ"></div>
+      <button class="x" data-delx="${i}" aria-label="مسح">✕</button>
+    </div>`;
+
+  const renderUnits = () => { unitsBox.innerHTML = draft.units.map(unitCard).join(''); };
+  const renderExtras = () => { extrasBox.innerHTML = draft.extras.map(extraRow).join(''); };
+
+  const refresh = () => {
+    const c = computeOrder(draft, state.settings);
+    for (const u of draft.units) {
+      const el = root.querySelector(`[data-out="${u.id}"]`);
+      if (!el) continue;
+      const line = c.lines.find((l) => l.unitId === u.id);
+      el.innerHTML = line
+        ? (line.missingPrice
+          ? `${line.areaM2} م² · <b>السعر مش متسجل — سجّله في الإعدادات</b>`
+          : `${line.areaM2} م² × ${egp(line.pricePerM2)} = <b>${egp(line.total)}</b>`)
+        : `<span class="muted">${(c.problems.find((p) => p.unitId === u.id) || {}).reason || '—'}</span>`;
+    }
+    $('#total', root).textContent = c.error ? 'خطأ'
+      : (c.priceLocked ? 'السعر مش متسجل' : egp(c.total));
+    const w = $('#warn', root);
+    const msgs = [...(c.warnings || [])];
+    if (c.error) msgs.unshift(c.error);
+    if (c.priceLocked && (c.missingPrices || []).length) msgs.push('ناقص تسجيل: ' + c.missingPrices.join(' · '));
+    else if (c.priceLocked) msgs.push('فيه بند سعره مش متسجل — سجّله في الإعدادات قبل ما تصدر سعر.');
+    if (msgs.length) { w.hidden = false; w.textContent = msgs.join(' · '); } else { w.hidden = true; }
+    return c;
+  };
+
+  root.addEventListener('change', (e) => {
+    if (e.target.id !== 'materialSel') return;
+    draft.material = e.target.value;
+    draft.units = [defaultUnit(MS())];
+    draft.priceByType = {};
+    renderUnits(); refresh();
+  });
+
+  root.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.dataset.unit) {
+      const u = draft.units.find((x) => x.id === t.dataset.unit);
+      if (u) {
+        if (t.dataset.acc) {
+          u.accessoryQty = { ...(u.accessoryQty || {}), [t.dataset.acc]: t.value };
+        } else {
+          u[t.dataset.field] = t.value;
+        }
+        refresh();
+      }
+    } else if (t.dataset.extra != null) {
+      const i = Number(t.dataset.extra);
+      if (draft.extras[i]) { draft.extras[i][t.dataset.field] = t.value; refresh(); }
+    } else if (t.dataset.draft) {
+      draft[t.dataset.draft] = t.value;
+      if (t.dataset.draft === 'customerId') {
+        const c = customerOf(t.value);
+        draft.customer = c ? { name: c.name, phone: c.phone, address: c.address } : { name: '', phone: '', address: '' };
+      }
+      refresh();
+    }
+  });
+
+  root.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.unit && t.dataset.field === 'system') {
+      const u = draft.units.find((x) => x.id === t.dataset.unit);
+      if (u) {
+        const fresh = defaultUnit(state.settings, t.value);
+        Object.assign(u, fresh, { widthCm: u.widthCm, heightCm: u.heightCm, count: u.count });
+        renderUnits(); refresh();
+      }
+    }
+  });
+
+  root.addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.id === 'addUnit') { draft.units.push(defaultUnit(state.settings)); renderUnits(); refresh(); }
+    if (t.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
+    if (t.dataset.del) { draft.units = draft.units.filter((u) => u.id !== t.dataset.del); renderUnits(); refresh(); }
+    if (t.dataset.delx != null) { draft.extras.splice(Number(t.dataset.delx), 1); renderExtras(); refresh(); }
+    if (t.id === 'save') saveDraft(existing);
+  });
+
+  renderUnits(); renderExtras(); refresh();
+}
+
+async function saveDraft(existing) {
+  const draft = state.draft;
+  if (!db.isPersistent() && !confirm('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) return;
+  if (!draft.customerId) { toast('اختار العميل الأول'); return; }
+  const c = computeOrder(draft, state.settings);
+  if (!c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
+  const rec = orderRecord({ ...draft, id: existing ? existing.id : null, status: existing ? existing.status : 'new' }, c);
+  rec.workshopId = wid();
+  if (existing) rec.status = existing.status;
+  rec.status = rec.status || 'new';
+  await db.put('orders', rec);
+  const i = state.orders.findIndex((o) => o.id === rec.id);
+  if (i >= 0) state.orders[i] = rec; else state.orders.push(rec);
+  state.draft = null;
+  toast('تم حفظ الأمر');
+  location.hash = `#/order/${rec.id}`;
+}
+
+// ===== عرض أمر الشغل =====
+function viewOrder(id) {
+  const o = state.orders.find((x) => x.id === id);
+  if (!o) { location.hash = '#/orders'; return; }
+  const inv = state.invoices.find((i) => i.orderId === o.id);
+  setHeader('أمر شغل', '#/orders');
+  view().innerHTML = `
+    <div class="card">
+      <div class="name" style="font-size:17px;font-weight:700">${esc(o.customer.name || '—')}</div>
+      <div class="muted">${esc(o.customer.phone || '')} ${o.customer.address ? '· ' + esc(o.customer.address) : ''}</div>
+      <div class="muted">${esc(o.date)} · ${o.areaM2} م²</div>
+      <div class="tabs" style="margin:10px 0 0">
+        ${ORDER_STATUS.map((s) => `<button class="btn" data-status="${s.key}" aria-pressed="${(o.status || 'new') === s.key}">${s.name}</button>`).join('')}
+      </div>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <a class="btn" href="#/order/${esc(o.id)}/agreement" style="flex:1">ورقة الاتفاق${o.agreement && o.agreement.status === 'agreed' ? ' ✓' : ''}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/warranty" style="flex:1">كارت الضمان</a>
+      <a class="btn" href="#/order/${esc(o.id)}/cut" style="flex:1">قايمة القص</a>
+    </div>
+    <div id="sceneBox"></div>
+    <div class="card">
+      <h2>الوحدات</h2>
+      ${o.lines.map((l) => `<div class="sum" style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+        <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ' ×' + l.count : ''}<br><span class="muted">${l.areaM2} م² × ${egp(l.pricePerM2)}</span></span>
+        <b>${egp(l.total)}</b></div>`).join('')}
+      ${(o.extraLines || []).map((e) => `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(e.name)}</span><b>${egp(e.amount)}</b></div>`).join('')}
+      <div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
+      ${o.deposit ? `<div class="muted">عربون ${egp(o.deposit)} · الباقي ${egp(o.total - o.deposit)}</div>` : ''}
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <a class="btn" href="#/sheet/${esc(o.id)}">ورقة العميل</a>
+      <a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>
+    </div>
+    ${videoSupported() && (o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>` : ''}
+    ${inv
+      ? `<a class="btn primary block" href="#/invoice/${esc(inv.id)}">فاتورة رقم ${inv.number} — ${STATUS_LABEL[inv.status]}</a>`
+      : `<button class="btn primary block" id="toInvoice">تحويل لفاتورة</button>`}
+    <button class="btn danger block" id="delOrder" style="margin-top:8px">حذف الأمر</button>`;
+
+  view().querySelectorAll('[data-status]').forEach((b) => {
+    b.onclick = async () => {
+      const next = b.dataset.status;
+      const agreed = o.agreement && o.agreement.status === 'agreed';
+      if ((next === 'making' || next === 'done') && !agreed) {
+        toast('مايصحش يتصنّع قبل ما الاتفاق يبقى «متفق عليه»');
+        return;
+      }
+      if (next === 'done' && !o.deliveredAt) o.deliveredAt = todayISO();
+      o.status = next;
+      await db.put('orders', o);
+      viewOrder(o.id);
+      toast('الحالة: ' + statusName(o.status));
+    };
+  });
+  const toInv = $('#toInvoice');
+  if (toInv) toInv.onclick = async () => {
+    try {
+      const number = nextInvoiceNumber(state.invoices, state.counters.invoice);
+      const invoice = { ...invoiceFromOrder(o, number), workshopId: wid() };
+      await db.put('invoices', invoice);
+      state.invoices.push(invoice);
+      state.counters.invoice = number;
+      await db.put('settings', { key: 'counters', value: state.counters });
+      o.invoiceId = invoice.id;
+      await db.put('orders', o);
+      toast('تم إنشاء الفاتورة ' + number);
+      location.hash = `#/invoice/${invoice.id}`;
+    } catch (err) { toast(err.message); }
+  };
+  const vb = $('#videoBtn');
+  if (vb) vb.onclick = async () => {
+    vb.disabled = true; vb.textContent = 'بيسجل…';
+    try { await shareUnitVideo(o.units[0], state.settings, { seconds: 6 }); toast('تم'); }
+    catch (e) { toast(e.message || 'التسجيل مش متاح'); }
+    vb.disabled = false; vb.textContent = 'فيديو للوحدة (٦ ثواني)';
+  };
+  $('#delOrder').onclick = async () => {
+    if (!confirm('تحذف أمر الشغل ده؟')) return;
+    await db.del('orders', o.id);
+    state.orders = state.orders.filter((x) => x.id !== o.id);
+    toast('اتحذف'); location.hash = '#/orders';
+  };
+  drawScenes($('#sceneBox'), o.units || [], state.settings, { big: true });
+}
+
+// ===== ورقة العميل =====
+function viewSheet(id) {
+  const o = state.orders.find((x) => x.id === id);
+  if (!o) { location.hash = '#/orders'; return; }
+  setHeader('ورقة العميل', `#/order/${o.id}`);
+  view().innerHTML = `
+    <div class="sheet">
+      <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
+      <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
+      <div style="margin-top:8px">مقايسة · ${esc(o.date)}</div>
+      <div>العميل: <b>${esc(o.customer.name || '—')}</b>${o.customer.phone ? ' · ' + esc(o.customer.phone) : ''}</div>
+      <div id="sheetScenes" class="row" style="margin-top:10px"></div>
+      <table>
+        <thead><tr><th>البند</th><th>المقاس</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
+        <tbody>
+          ${o.lines.map((l) => `<tr><td>${esc(l.name)}${l.count > 1 ? ' ×' + l.count : ''}</td><td>${esc(l.size)}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
+          ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="sum"><span>إجمالي الشغل</span><span>${egp(o.itemsTotal)}</span></div>
+      ${o.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(o.extrasTotal)}</span></div>` : ''}
+      <div class="sum big"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
+      ${o.deposit ? `<div class="sum"><span>العربون</span><span>${egp(o.deposit)}</span></div>
+      <div class="sum"><span>الباقي</span><span>${egp(o.total - o.deposit)}</span></div>` : ''}
+      ${o.note ? `<p class="muted">${esc(o.note)}</p>` : ''}
+      <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
+    </div>
+    <div class="row no-print" style="margin-top:12px">
+      <button class="btn primary" id="printBtn">طباعة / PDF</button>
+      <button class="btn" id="shareBtn">مشاركة صورة</button>
+    </div>`;
+  $('#printBtn').onclick = () => window.print();
+  $('#shareBtn').onclick = () => shareOrder(o);
+  drawScenes($('#sheetScenes'), o.units || [], state.settings, {});
+}
+
+async function shareOrder(o) {
+  try {
+    await shareInvoiceImage({
+      title: 'مقايسة', workshop: state.settings.workshop, date: o.date,
+      customer: o.customer, lines: o.lines, extras: o.extraLines,
+      total: o.total, deposit: o.deposit, units: o.units
+    }, state.settings);
+  } catch (e) { toast(e.message || 'المشاركة مش متاحة — استخدم الطباعة'); }
+}
+
+// ===== الفاتورة =====
+function viewInvoice(id) {
+  const inv = state.invoices.find((i) => i.id === id);
+  if (!inv) { location.hash = '#/orders'; return; }
+  const order = state.orders.find((o) => o.id === inv.orderId);
+  setHeader(`فاتورة ${inv.number}`, order ? `#/order/${order.id}` : '#/orders');
+  view().innerHTML = `
+    <div class="sheet">
+      <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
+      <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
+      <div style="display:flex;justify-content:space-between;margin-top:8px">
+        <span>فاتورة رقم <b>${inv.number}</b></span><span>${esc(inv.date)}</span>
+      </div>
+      <div>العميل: <b>${esc(inv.customer.name || '—')}</b>${inv.customer.phone ? ' · ' + esc(inv.customer.phone) : ''}</div>
+      <div id="invScenes" class="row" style="margin-top:10px"></div>
+      <table>
+        <thead><tr><th>البند</th><th>المقاس</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
+        <tbody>
+          ${inv.lines.map((l) => `<tr><td>${esc(l.name)}${l.count > 1 ? ' ×' + l.count : ''}</td><td>${esc(l.size)}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
+          ${(inv.extras || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="sum"><span>إجمالي الشغل</span><span>${egp(inv.itemsTotal)}</span></div>
+      ${inv.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(inv.extrasTotal)}</span></div>` : ''}
+      <div class="sum big"><span>الإجمالي</span><span>${egp(inv.total)}</span></div>
+      <div class="sum"><span>المدفوع</span><span>${egp(inv.paid)}</span></div>
+      <div class="sum"><span>الباقي</span><span>${egp(inv.remaining)}</span></div>
+      <div style="margin-top:8px"><span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${STATUS_LABEL[inv.status]}</span></div>
+      <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
+    </div>
+    <div class="row no-print" style="margin-top:12px">
+      <button class="btn primary" id="printBtn">طباعة / PDF</button>
+      <button class="btn" id="shareBtn">مشاركة</button>
+    </div>
+    <div class="row no-print" style="margin-top:8px">
+      <button class="btn" id="payBtn">تسجيل دفعة</button>
+      <button class="btn" id="thermalBtn">طابعة حرارية</button>
+    </div>`;
+  $('#printBtn').onclick = () => window.print();
+  $('#shareBtn').onclick = () => shareInvoiceImage({
+    title: `فاتورة ${inv.number}`, workshop: state.settings.workshop, date: inv.date,
+    customer: inv.customer, lines: inv.lines, extras: inv.extras,
+    total: inv.total, paid: inv.paid, remaining: inv.remaining, units: order ? order.units : []
+  }, state.settings).catch((e) => toast(e.message || 'المشاركة مش متاحة'));
+  $('#payBtn').onclick = async () => {
+    const v = prompt('المبلغ المدفوع', String(inv.remaining || ''));
+    if (v == null) return;
+    const next = addPayment(inv, Number(v));
+    await db.put('invoices', next);
+    state.invoices[state.invoices.findIndex((i) => i.id === inv.id)] = next;
+    toast(next.status === 'paid' ? 'الفاتورة مدفوعة' : 'تم تسجيل الدفعة');
+    viewInvoice(next.id);
+  };
+  $('#thermalBtn').onclick = () => printThermal(inv, state.settings).catch((e) => toast(e.message || 'الطابعة مش متاحة'));
+  drawScenes($('#invScenes'), order ? order.units : [], state.settings, {});
+}
+
+// ===== حساب العميل =====
+function viewCustomer(id) {
+  const c = customerOf(id);
+  if (!c) { location.hash = '#/customers'; return; }
+  const acc = customerAccount(id, state.orders, state.invoices, c.openingBalance);
+  setHeader(c.name, '#/customers');
+  const phones = [c.phone && `موبايل ${c.phone}`, c.phone2 && `أرضي ${c.phone2}`, c.whatsapp && `واتساب ${c.whatsapp}`].filter(Boolean);
+  view().innerHTML = `
+    <div class="card">
+      <div class="muted">${phones.length ? phones.map(esc).join(' · ') : 'من غير تليفون'}</div>
+      ${(c.addresses && c.addresses.length) ? c.addresses.map((a, i) => `<div class="muted">${esc(a)}${i === (c.primaryAddress || 0) ? ' <span class="badge">أساسي</span>' : ''}</div>`).join('') : (c.address ? `<div class="muted">${esc(c.address)}</div>` : '')}
+      ${c.taxId ? `<div class="muted">ضريبي: ${esc(c.taxId)}</div>` : ''}
+      ${c.crn ? `<div class="muted">سجل تجاري: ${esc(c.crn)}</div>` : ''}
+      <div style="margin-top:6px"><span class="badge ${c.terms === 'credit' ? 'warn' : ''}">${c.terms === 'credit' ? `آجل${c.creditLimit ? ' · حد ' + egp(c.creditLimit) : ''}` : 'كاش'}</span></div>
+      ${c.notes ? `<div class="muted" style="margin-top:6px">${esc(c.notes)}</div>` : ''}
+      <div class="row" style="margin-top:10px">
+        <a class="btn primary" href="#/order/new" data-new="${esc(c.id)}">أمر شغل جديد</a>
+        <a class="btn" href="tel:${esc(c.phone || '')}">اتصال</a>
+      </div>
+    </div>
+    <div class="card">
+      <h2>الحساب</h2>
+      <div class="sum"><span>إجمالي الفواتير</span><span>${egp(acc.billed)}</span></div>
+      <div class="sum"><span>المدفوع</span><span>${egp(acc.paid)}</span></div>
+      ${acc.opening ? `<div class="sum"><span>رصيد افتتاحي</span><span>${egp(acc.opening)}</span></div>` : ''}
+      <div class="sum"><span>الباقي عليه</span><b>${egp(acc.outstanding)}</b></div>
+    </div>
+    <div class="card">
+      <h2>الفواتير</h2>
+      ${acc.invoices.length ? acc.invoices.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}" style="margin-bottom:6px">
+        <div class="grow"><div class="name">فاتورة ${i.number}</div><div class="sub">${esc(i.date)} · ${STATUS_LABEL[i.status]}</div></div>
+        <div class="amt">${egp(i.total)}</div></a>`).join('') : '<div class="muted">مفيش فواتير</div>'}
+    </div>
+    <div class="card">
+      <h2>أوامر الشغل</h2>
+      ${acc.orders.length ? acc.orders.map((o) => `<a class="item" href="#/order/${esc(o.id)}" style="margin-bottom:6px">
+        <div class="grow"><div class="name">${esc(o.date)}</div><div class="sub">${(o.units || []).length} وحدة · ${statusName(o.status)}${o.invoiceId ? ' · مفوتَرة' : ''}</div></div>
+        <div class="amt">${egp(o.total)}</div></a>`).join('') : '<div class="muted">مفيش أوامر</div>'}
+    </div>`;
+  const nb = view().querySelector('[data-new]');
+  if (nb) nb.onclick = () => { state.draft = emptyDraft(c); };
+}
+
+// ===== الإعدادات =====
+function viewSettings() {
+  const s = state.settings;
+  setHeader('الإعدادات', null);
+  view().innerHTML = `
+    <form id="sf">
+      <div class="card">
+        <h2>الورشة</h2>
+        <div class="field"><label>اسم الورشة</label><input name="wname" value="${esc(s.workshop.name)}"></div>
+        <div class="field"><label>التليفون</label><input name="wphone" inputmode="tel" value="${esc(s.workshop.phone || '')}"></div>
+      </div>
+      <div class="card">
+        <h2>سعر المتر</h2>
+        <div class="field"><label>سعر الورشة العام للمتر</label><input name="salePerM2" type="number" inputmode="decimal" value="${esc(s.pricing.salePerM2)}"></div>
+        ${Object.entries(s.systems).map(([k, d]) => `<div class="field"><label>${esc(d.name)}</label>
+          <input name="type_${esc(k)}" type="number" inputmode="decimal" value="${esc(d.pricePerM2 || 0)}"></div>`).join('')}
+        <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="number" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
+      </div>
+      <div class="card">
+        <h2>بنود المصاريف الإضافية</h2>
+        ${(s.extras || []).map((e, i) => `<div class="row" style="margin-bottom:8px">
+          <div style="flex:2"><label>${esc(e.name)}</label></div>
+          <div><input name="ex_${i}" type="number" inputmode="decimal" value="${esc(e.amount || 0)}" aria-label="${esc(e.name)}"></div>
+        </div>`).join('')}
+        <p class="muted">المبلغ ٠ معناه البند مش بيتحسب.</p>
+      </div>
+      <div class="card">
+        <h2>أنواع الشغل والخامات</h2>
+        <a class="btn block" href="#/settings/types">أنواع الشغل</a>
+        <a class="btn block" href="#/settings/materials" style="margin-top:8px">الخامات وقطاعاتها</a>
+      </div>
+      <button class="btn primary block" type="submit">حفظ الإعدادات</button>
+    </form>
+    <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>`;
+  $('#sf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    s.workshop.name = f.get('wname') || 'الورشة';
+    s.workshop.phone = f.get('wphone') || '';
+    s.pricing.salePerM2 = Number(f.get('salePerM2')) || 0;
+    s.pricing.suggestedMarginPct = Number(f.get('margin')) || 0;
+    for (const k of Object.keys(s.systems)) {
+      const v = f.get('type_' + k);
+      if (v != null) s.systems[k].pricePerM2 = Number(v) || 0;
+    }
+    (s.extras || []).forEach((ex, i) => { const v = f.get('ex_' + i); if (v != null) ex.amount = Number(v) || 0; });
+    await saveWorkshop();
+    await db.saveSettings(s);
+    toast('تم حفظ الإعدادات');
+    location.hash = '#/orders';
+  });
+}
+
+// ===== ورقة الاتفاق: التصميم والمقاسات والسعر قبل التصنيع =====
+function agreementText(order, computed) {
+  const a = order.agreement || {};
+  const lines = (order.lines || []).map((l) => `${l.name} ${l.size}${l.count > 1 ? ' ×' + l.count : ''} — ${egp(l.total)}`);
+  const w = orderWarranty(order, state.settings);
+  return [
+    `اتفاق شغل — ${state.settings.workshop.name}`,
+    `العميل: ${(order.customer || {}).name || ''} ${(order.customer || {}).phone || ''}`,
+    `التاريخ: ${order.date}`,
+    ...lines,
+    ...(order.extraLines || []).map((e) => `${e.name} — ${egp(e.amount)}`),
+    `الإجمالي: ${egp(order.total)}`,
+    `العربون: ${egp(order.deposit || 0)} · الباقي: ${egp((order.total || 0) - (order.deposit || 0))}`,
+    a.deliveryDate ? `ميعاد التسليم: ${a.deliveryDate}` : '',
+    w.registered ? `الضمان: ${w.months} شهر من التسليم` : 'الضمان: مش متسجل',
+    a.receivedBy ? `استلم: ${a.receivedBy}` : '',
+    `الحالة: ${a.status === 'agreed' ? 'متفق عليه' : 'مسودة'}${a.date ? ' — ' + a.date : ''}`
+  ].filter(Boolean).join('\n');
+}
+
+function viewAgreement(orderId) {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const a = o.agreement || {};
+  setHeader('ورقة الاتفاق', `#/order/${orderId}`);
+  const locked = o.priceLocked || !(Number(o.total) > 0);
+  view().innerHTML = `
+    <div class="card">
+      <div class="field"><label>حالة الاتفاق</label>
+        <select id="agStatus">
+          <option value="draft" ${a.status !== 'agreed' ? 'selected' : ''}>مسودة</option>
+          <option value="agreed" ${a.status === 'agreed' ? 'selected' : ''}>متفق عليه</option>
+        </select>
+      </div>
+      <div class="field"><label>تاريخ الاتفاق</label><input id="agDate" type="date" value="${esc(a.date || todayISO())}"></div>
+      <div class="field"><label>ميعاد التسليم</label><input id="agDelivery" type="date" value="${esc(a.deliveryDate || '')}"></div>
+      <div class="field"><label>اسم اللي استلم</label><input id="agBy" value="${esc(a.receivedBy || '')}"></div>
+    </div>
+    <div class="card">
+      <div class="sum"><span>العميل</span><span>${esc((o.customer || {}).name || '—')}</span></div>
+      <div class="sum"><span>الإجمالي</span><b>${o.total == null ? 'السعر مش متسجل' : egp(o.total)}</b></div>
+      <div class="sum"><span>العربون</span><span>${egp(o.deposit || 0)}</span></div>
+      <div class="sum"><span>الباقي</span><span>${o.total == null ? '—' : egp((o.total || 0) - (o.deposit || 0))}</span></div>
+      ${(o.lines || []).map((l) => `<div class="sum"><span>${esc(l.name)} ${esc(l.size)}</span><span>${l.total == null ? 'السعر مش متسجل' : egp(l.total)}</span></div>`).join('')}
+    </div>
+    <div id="sceneBoxAg"></div>
+    ${locked ? '<p class="note">الاتفاق مايتعملش قبل ما السعر يبقى متسجل.</p>' : ''}
+    <button class="btn primary block" id="agSave" ${locked ? 'disabled' : ''}>حفظ الاتفاق</button>
+    <button class="btn block" id="agPrint" style="margin-top:8px" ${locked ? 'disabled' : ''}>طبع</button>
+    <button class="btn block" id="agShare" style="margin-top:8px" ${locked ? 'disabled' : ''}>تشير على واتساب</button>`;
+  const root = view();
+  const scene = $('#sceneBoxAg', root);
+  if (scene) drawScenes(scene, o.units || [], state.settings, {});
+  $('#agSave', root).onclick = async () => {
+    o.agreement = {
+      status: $('#agStatus', root).value,
+      date: $('#agDate', root).value || todayISO(),
+      deliveryDate: $('#agDelivery', root).value || null,
+      receivedBy: $('#agBy', root).value || ''
+    };
+    await db.put('orders', o);
+    toast(o.agreement.status === 'agreed' ? 'اتفقنا — الأمر يقدر يتصنّع' : 'محفوظ كمسودة');
+    location.hash = `#/order/${o.id}`;
+  };
+  const text = () => agreementText(o, null);
+  $('#agPrint', root).onclick = () => {
+    const w = window.open('', '_blank');
+    if (!w) { toast('المتصفح منع فتح نافذة الطبع'); return; }
+    w.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:14px">${esc(text())}</pre>`);
+    w.document.close(); w.focus(); w.print();
+  };
+  $('#agShare', root).onclick = async () => {
+    try {
+      if (navigator.share) await navigator.share({ text: text() });
+      else { await navigator.clipboard.writeText(text()); toast('اتنسخت — الصقها في واتساب'); }
+    } catch (err) { void err; }
+  };
+}
+
+// ===== كارت الضمان =====
+function viewWarranty(orderId) {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const w = warrantyState(o, state.settings);
+  setHeader('كارت الضمان', `#/order/${orderId}`);
+  const lines = [
+    `كارت ضمان — ${state.settings.workshop.name}`,
+    `العميل: ${(o.customer || {}).name || ''}`,
+    `الشغل: ${(o.lines || []).map((l) => l.name + ' ' + l.size).join(' · ')}`,
+    `تاريخ التسليم: ${w.deliveredAt || 'لسه ما اتسلمش'}`,
+    `انتهاء الضمان: ${w.endsAt || 'مش متسجل'}`,
+    ...w.perType.map((p) => `${p.name}: ${p.months == null ? 'المدة مش متسجلة' : p.months + ' شهر'}${p.covered ? ' — شامل: ' + p.covered : ''}${p.excluded ? ' — مستثنى: ' + p.excluded : ''}`)
+  ].join('\n');
+  view().innerHTML = `
+    <div class="card">
+      ${!w.registered ? '<p class="note">مدة الضمان مش متسجلة لنوع الشغل ده — سجّلها من الإعدادات ← أنواع الشغل.</p>' : ''}
+      <div class="sum"><span>تاريخ التسليم</span><span>${esc(w.deliveredAt || '—')}</span></div>
+      <div class="sum"><span>انتهاء الضمان</span><b>${esc(w.endsAt || 'مش متسجل')}</b></div>
+      ${w.daysLeft != null ? `<div class="sum"><span>الباقي</span><span>${w.daysLeft} يوم</span></div>` : ''}
+    </div>
+    ${w.perType.map((p) => `<div class="card">
+      <h2>${esc(p.name)}</h2>
+      <div class="sum"><span>المدة</span><span>${p.months == null ? 'مش متسجلة' : p.months + ' شهر'}</span></div>
+      <div class="sum"><span>شامل</span><span>${esc(p.covered || '—')}</span></div>
+      <div class="sum"><span>مستثنى</span><span>${esc(p.excluded || '—')}</span></div>
+    </div>`).join('')}
+    <button class="btn block" id="wPrint">طبع الكارت</button>`;
+  $('#wPrint').onclick = () => {
+    const win = window.open('', '_blank');
+    if (!win) { toast('المتصفح منع فتح نافذة الطبع'); return; }
+    win.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:14px">${esc(lines)}</pre>`);
+    win.document.close(); win.focus(); win.print();
+  };
+}
+
+// ===== قايمة القص: كل قطعة، طولها الصافي، زاويتها، والطول المطلوب قصه =====
+const ROLE_AR = { frame: 'قايم/حلق', sash: 'درفة', sashW: 'درفة عرض', sashV: 'درفة ارتفاع', bead: 'كعب', interlock: 'قائم تشابك', kick: 'كعب سفلي', threshold: 'عتبة', mullion: 'قايم وسط', glass: 'زجاج' };
+const roleAr = (r) => ROLE_AR[r] || r || '';
+
+function cutListOf(order) {
+  const computed = computeOrder(draftFromOrder(order), state.settings);
+  return computed.cut || null;
+}
+
+function viewCut(orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const cut = cutListOf(order);
+  setHeader('قايمة القص', `#/order/${orderId}`);
+  if (!cut) {
+    view().innerHTML = `<div class="card"><p>مفيش قطع في الأمر ده — ضيف وحدة بمقاس أول.</p></div>`;
+    return;
+  }
+  const text = [
+    `قايمة القص — ${(order.customer || {}).name || ''} — ${order.date}`,
+    ...cut.rows.map((r) => `${r.label} ${roleAr(r.role)} | صافي ${r.netMm} مم | زاوية ${r.angleDeg}° | قص ${r.cutMm} مم | عدد ${r.count}`),
+    `إجمالي القص ${cut.totalCutM} م (صافي ${cut.totalNetM} م، بدلات ${cut.allowanceM} م) — ${cut.bars} عود ${cut.barLengthMm} مم`
+  ].join('\n');
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>إجمالي القص</span><b>${cut.totalCutM} م</b></div>
+      <div class="sum"><span>صافي</span><span>${cut.totalNetM} م</span></div>
+      <div class="sum"><span>بدلات الزاويه</span><span>${cut.allowanceM} م</span></div>
+      <div class="sum"><span>أعواد</span><span>${cut.bars} × ${cut.barLengthMm} مم</span></div>
+    </div>
+    <div class="card">
+      ${cut.rows.map((r) => `<div class="item" style="margin-bottom:6px">
+        <div class="grow"><div class="name">${esc(r.label)} — ${esc(roleAr(r.role))}</div>
+        <div class="sub">صافي ${r.netMm} مم · زاوية ${r.angleDeg}° · بدل ${r.allowanceMm} مم · عدد ${r.count}</div></div>
+        <div class="amt">${r.cutMm} مم</div></div>`).join('')}
+    </div>
+    <button class="btn block" id="printCut">طبع</button>
+    <button class="btn block" id="shareCut" style="margin-top:8px">تشير على واتساب</button>`;
+  const root = view();
+  $('#printCut', root).onclick = () => {
+    const w = window.open('', '_blank');
+    if (!w) { toast('المتصفح منع فتح نافذة الطبع'); return; }
+    w.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:14px">${esc(text)}</pre>`);
+    w.document.close(); w.focus(); w.print();
+  };
+  $('#shareCut', root).onclick = async () => {
+    try {
+      if (navigator.share) { await navigator.share({ text }); }
+      else { await navigator.clipboard.writeText(text); toast('اتنسخت — الصقها في واتساب'); }
+    } catch (err) { void err; }
+  };
+}
+
+// ===== أنواع الشغل والخامات: كلها بيانات، بتتعدل من هنا من غير كود =====
+function matOf(key) {
+  const list = state.settings.materials || {};
+  return list[key] || null;
+}
+
+// أنواع شغل الخامة. الخامة اللي مالهاش أنواع بتورث أنواع الألوميتال لحد أول تعديل.
+function systemsOf(key) {
+  const m = matOf(key);
+  if (!m) return state.settings.systems;
+  return m.systems || state.settings.systems;
+}
+
+function ensureSystems(key) {
+  const m = matOf(key);
+  if (!m) return state.settings.systems;
+  if (!m.systems) m.systems = JSON.parse(JSON.stringify(state.settings.systems));
+  return m.systems;
+}
+
+const CALC_LABEL = { pieces: 'بالقطعة (خطي/فتحة)', sheets: 'بالمساحة (ألواح/م²)', lines: 'بنود' };
+
+function viewTypes() {
+  setHeader('أنواع الشغل', '#/settings');
+  const mats = materialList(state.settings);
+  const cur = state.typesMaterial || (mats[0] || {}).key || 'aluminium';
+  state.typesMaterial = cur;
+  const systems = systemsOf(cur);
+  view().innerHTML = `
+    <div class="card">
+      <div class="field">
+        <label>الخامة</label>
+        <select id="matSel">
+          ${mats.map((m) => `<option value="${esc(m.key)}" ${m.key === cur ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}
+        </select>
+      </div>
+      <p class="note">كل نوع شغل سجل بيانات: طريقة القياس، الخامة، الهالك، سعر المتر، بنود المستهلكات، المصنعية.</p>
+    </div>
+    ${Object.entries(systems).map(([k, d]) => `<a class="item" href="#/settings/type/${esc(cur)}/${esc(k)}" style="margin-bottom:6px">
+      <div class="grow"><div class="name">${esc(d.name)}</div>
+      <div class="sub">${esc(CALC_LABEL[d.calc || 'pieces'] || d.calc || '')}${d.material ? ' · ' + esc(d.material) : ''}${d.wastePct ? ' · هالك ' + d.wastePct + '٪' : ''} · ${d.pricePerM2 > 0 ? egp(d.pricePerM2) + '/م²' : ((state.settings.pricing || {}).salePerM2 > 0 ? 'سعر الورشة ' + egp(state.settings.pricing.salePerM2) + '/م²' : 'السعر مش متسجل')}</div></div>
+      <div class="amt">›</div></a>`).join('') || '<div class="muted">مفيش أنواع</div>'}
+    <a class="btn block" href="#/settings/type/${esc(cur)}/new" style="margin-top:10px">+ نوع شغل جديد</a>`;
+  $('#matSel').onchange = (e) => { state.typesMaterial = e.target.value; route(); };
+}
+
+function viewTypeEdit(material, key) {
+  const isNew = key === 'new';
+  const systems = isNew ? ensureSystems(material) : systemsOf(material);
+  const d = isNew
+    ? { name: '', calc: 'pieces', pricePerM2: 0, wastePct: 0, billing: 'net', accessories: [], labour: {} }
+    : systems[key];
+  if (!d) { toast('نوع الشغل مش موجود'); location.hash = '#/settings/types'; return; }
+  setHeader(isNew ? 'نوع شغل جديد' : d.name, '#/settings/types');
+  const acc = state.settings.accessories || {};
+  const accRows = (d.accessories || []).map((a, i) => `<div style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #eee" data-accrow="${i}">
+    <div class="row">
+      <div style="flex:1"><select data-acc="${i}" data-f="key">${Object.entries(acc).map(([k, v]) => `<option value="${esc(k)}" ${k === a.key ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
+      <button class="x" data-delacc="${i}" aria-label="مسح">✕</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <div style="flex:1"><input data-acc="${i}" data-f="qty" type="number" inputmode="decimal" value="${esc(a.perM2 || a.perPanel || a.perPerimeterM || a.qty || '')}" aria-label="الكمية" placeholder="الكمية"></div>
+      <div style="flex:1"><select data-acc="${i}" data-f="mode">
+        ${[['perPanel', 'لكل وحدة'], ['perM2', 'لكل م²'], ['perPerimeterM', 'لكل متر'], ['qty', 'كمية ثابتة']].map(([k, n]) => `<option value="${k}" ${(a[k] != null || (k === 'qty' && a.qty != null)) ? 'selected' : ''}>${n}</option>`).join('')}
+      </select></div>
+    </div>
+  </div>`).join('');
+  view().innerHTML = `
+    <form id="tf">
+      <div class="card">
+        <div class="field"><label>اسم نوع الشغل</label><input name="name" value="${esc(d.name)}" required></div>
+        <div class="field"><label>طريقة القياس</label>
+          <select name="calc">${Object.entries(CALC_LABEL).map(([k, n]) => `<option value="${k}" ${(d.calc || 'pieces') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        </div>
+        <div class="field"><label>الخامة (للألواح والمساحة)</label>
+          <select name="material"><option value="">—</option>${Object.entries(state.settings.sheetMaterials || {}).map(([k, v]) => `<option value="${esc(k)}" ${k === d.material ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
+        </div>
+        <div class="field"><label>الهالك ٪</label><input name="wastePct" type="number" inputmode="decimal" value="${esc(d.wastePct || 0)}"></div>
+        <div class="field"><label>سعر المتر المربع (فاضي = مش متسجل)</label><input name="pricePerM2" type="number" inputmode="decimal" value="${d.pricePerM2 > 0 ? esc(d.pricePerM2) : ''}" placeholder="مش متسجل"></div>
+        <div class="field"><label>المقاس الأفقي/الميل (للتندة)</label>
+          <select name="areaMode"><option value="">—</option><option value="flat" ${d.areaMode === 'flat' ? 'selected' : ''}>أفقي (الطول × البروز)</option><option value="slope" ${d.areaMode === 'slope' ? 'selected' : ''}>على الميل</option></select>
+        </div>
+        <div class="field"><label>زاوية الميل (درجة)</label><input name="slopeDeg" type="number" inputmode="decimal" value="${esc(d.slopeDeg || '')}"></div>
+      </div>
+      <div class="card">
+        <h2>الضمان</h2>
+        <div class="field"><label>مدة الضمان (شهر — فاضي = مش متسجل)</label><input name="warrantyMonths" type="number" inputmode="numeric" value="${d.warrantyMonths != null ? esc(d.warrantyMonths) : ''}" placeholder="مش متسجل"></div>
+        <div class="field"><label>اللي شامل (نص حر)</label><input name="warrantyCovered" value="${esc(d.warrantyCovered || '')}"></div>
+        <div class="field"><label>اللي مستثنى (نص حر)</label><input name="warrantyExcluded" value="${esc(d.warrantyExcluded || '')}"></div>
+      </div>
+      <div class="card">
+        <h2>المصنعية للمتر</h2>
+        <div class="field"><label>مصنعية</label><input name="labF" type="number" inputmode="decimal" value="${d.labour && d.labour.fabricationPerM2 != null ? esc(d.labour.fabricationPerM2) : ''}" placeholder="مش متسجل"></div>
+        <div class="field"><label>تركيب</label><input name="labI" type="number" inputmode="decimal" value="${d.labour && d.labour.installPerM2 != null ? esc(d.labour.installPerM2) : ''}" placeholder="مش متسجل"></div>
+        <div class="field"><label>دهان</label><input name="labP" type="number" inputmode="decimal" value="${d.labour && d.labour.paintPerM2 != null ? esc(d.labour.paintPerM2) : ''}" placeholder="مش متسجل"></div>
+      </div>
+      <div class="card">
+        <h2>بنود المستهلكات</h2>
+        <div id="accBox">${accRows}</div>
+        <button class="btn block" type="button" id="addAcc" style="margin-top:8px">+ بند</button>
+        <p class="note">الكمية لكل وحدة أو لكل م² أو لكل متر محيط. أمر الشغل يقدر يعدّلها من غير ما الأصل يتغير.</p>
+      </div>
+      <button class="btn primary block" type="submit">حفظ</button>
+    </form>`;
+  const root = view();
+  const accBox = $('#accBox', root);
+  const readAcc = () => {
+    const out = [];
+    for (const row of accBox.querySelectorAll('[data-accrow]')) {
+      const i = row.dataset.accrow;
+      const key2 = row.querySelector(`[data-acc="${i}"][data-f="key"]`).value;
+      const val = Number(row.querySelector(`[data-acc="${i}"][data-f="qty"]`).value);
+      const mode = row.querySelector(`[data-acc="${i}"][data-f="mode"]`).value;
+      if (!key2 || !(val > 0)) continue;
+      out.push({ key: key2, [mode]: val });
+    }
+    return out;
+  };
+  $('#addAcc', root).onclick = () => {
+    const i = accBox.querySelectorAll('[data-accrow]').length;
+    const first = Object.keys(acc)[0] || '';
+    accBox.insertAdjacentHTML('beforeend', `<div style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #eee" data-accrow="${i}">
+      <div class="row">
+        <div style="flex:1"><select data-acc="${i}" data-f="key">${Object.entries(acc).map(([k, v]) => `<option value="${esc(k)}">${esc(v.name)}</option>`).join('')}</select></div>
+        <button class="x" type="button" data-delacc="${i}" aria-label="مسح">✕</button>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <div style="flex:1"><input data-acc="${i}" data-f="qty" type="number" inputmode="decimal" value="1" aria-label="الكمية" placeholder="الكمية"></div>
+        <div style="flex:1"><select data-acc="${i}" data-f="mode">${[['perPanel', 'لكل وحدة'], ['perM2', 'لكل م²'], ['perPerimeterM', 'لكل متر'], ['qty', 'كمية ثابتة']].map(([k, n]) => `<option value="${k}" ${k === 'perPanel' ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      </div>
+    </div>`);
+    void first;
+  };
+  accBox.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-delacc]');
+    if (b) b.closest('[data-accrow]').remove();
+  });
+  $('#tf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const name = String(f.get('name') || '').trim();
+    if (!name) { toast('اسم نوع الشغل مطلوب'); return; }
+    const target = ensureSystems(material);
+    const id = isNew ? `t_${Date.now().toString(36)}` : key;
+    const num = (v) => (v === '' || v == null ? null : Number(v));
+    const labour = {
+      fabricationPerM2: num(f.get('labF')),
+      installPerM2: num(f.get('labI')),
+      paintPerM2: num(f.get('labP'))
+    };
+    target[id] = {
+      ...d, name,
+      calc: f.get('calc') || 'pieces',
+      material: f.get('material') || undefined,
+      wastePct: Number(f.get('wastePct')) || 0,
+      pricePerM2: Number(f.get('pricePerM2')) || 0,
+      areaMode: f.get('areaMode') || undefined,
+      slopeDeg: num(f.get('slopeDeg')),
+      labour: Object.values(labour).every((v) => v == null) ? undefined : labour,
+      warrantyMonths: f.get('warrantyMonths') === '' ? null : Number(f.get('warrantyMonths')),
+      warrantyCovered: String(f.get('warrantyCovered') || '').trim(),
+      warrantyExcluded: String(f.get('warrantyExcluded') || '').trim(),
+      accessories: readAcc()
+    };
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('تم حفظ نوع الشغل');
+    location.hash = '#/settings/types';
+  });
+}
+
+function viewMaterials() {
+  setHeader('الخامات', '#/settings');
+  const mats = materialList(state.settings);
+  view().innerHTML = `
+    <div class="card">
+      <p class="note">الخامة بُعد في البرنامج: قطاعاتها، أنواع شغلها، وسعر مترها. الأمر بيتحسب بخامة واحدة.</p>
+    </div>
+    ${mats.map((m) => `<a class="item" href="#/settings/material/${esc(m.key)}" style="margin-bottom:6px">
+      <div class="grow"><div class="name">${esc(m.name)}</div>
+      <div class="sub">${m.profiles} قطاع · ${m.salePerM2 > 0 ? egp(m.salePerM2) + '/م²' : 'سعر المتر مش متسجل'}${m.estimated ? ' · تقديري' : ''}</div></div>
+      <div class="amt">›</div></a>`).join('')}`;
+}
+
+function viewMaterialEdit(key) {
+  const m = matOf(key);
+  if (!m) { toast('الخامة مش موجودة'); location.hash = '#/settings/materials'; return; }
+  setHeader(m.name || key, '#/settings/materials');
+  const ps = m.profileSystems || {};
+  const roleNames = { frame: 'قايم/حلق', sash: 'درفة', bead: 'كعب', threshold: 'عتبة' };
+  const psCards = Object.entries(ps).map(([k, p], i) => `<div class="card" data-ps="${esc(k)}">
+    <div class="field"><label>اسم القطاع</label><input data-psf="${esc(k)}" data-f="name" value="${esc(p.name || k)}"></div>
+    <div class="field"><label>سعر الكيلو (فاضي = مش متسجل)</label><input data-psf="${esc(k)}" data-f="pricePerKg" type="number" inputmode="decimal" value="${p.pricePerKg != null ? esc(p.pricePerKg) : ''}" placeholder="مش متسجل"></div>
+    ${Object.entries(p.weights || {}).map(([role, w]) => `<div class="field"><label>وزن ${esc(roleNames[role] || role)} كجم/م</label><input data-psw="${esc(k)}" data-role="${esc(role)}" type="number" inputmode="decimal" value="${esc(w)}"></div>`).join('')}
+  </div>`).join('');
+  view().innerHTML = `
+    <form id="mf">
+      <div class="card">
+        <div class="field"><label>اسم الخامة</label><input name="name" value="${esc(m.name || key)}"></div>
+        <div class="field"><label>سعر المتر للورشة (فاضي = مش متسجل)</label><input name="salePerM2" type="number" inputmode="decimal" value="${m.salePerM2 > 0 ? esc(m.salePerM2) : ''}" placeholder="مش متسجل"></div>
+        <div class="field"><label>سعر الكيلو (فاضي = مش متسجل)</label><input name="pricePerKg" type="number" inputmode="decimal" value="${m.pricePerKg != null ? esc(m.pricePerKg) : ''}" placeholder="مش متسجل"></div>
+        <div class="field"><label>أرقام تقديرية؟</label><select name="estimated"><option value="1" ${m.estimated ? 'selected' : ''}>تقديري</option><option value="0" ${!m.estimated ? 'selected' : ''}>مضبوط</option></select></div>
+      </div>
+      <div class="card">
+        <h2>المصنعية الافتراضية للمتر</h2>
+        <div class="field"><label>مصنعية</label><input name="labF" type="number" inputmode="decimal" value="${m.labour && m.labour.fabricationPerM2 != null ? esc(m.labour.fabricationPerM2) : ''}" placeholder="مش متسجل"></div>
+        <div class="field"><label>تركيب</label><input name="labI" type="number" inputmode="decimal" value="${m.labour && m.labour.installPerM2 != null ? esc(m.labour.installPerM2) : ''}" placeholder="مش متسجل"></div>
+        <div class="field"><label>دهان</label><input name="labP" type="number" inputmode="decimal" value="${m.labour && m.labour.paintPerM2 != null ? esc(m.labour.paintPerM2) : ''}" placeholder="مش متسجل"></div>
+      </div>
+      <h2 style="margin:14px 4px 6px">القطاعات</h2>
+      ${psCards || '<div class="muted">مفيش قطاعات مسجلة للخامة دي</div>'}
+      <a class="btn block" href="#/settings/types" style="margin-top:10px">أنواع شغل الخامة ›</a>
+      <button class="btn primary block" type="submit" style="margin-top:10px">حفظ الخامة</button>
+    </form>`;
+  const root = view();
+  $('#mf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const num = (v) => (v === '' || v == null ? null : Number(v));
+    m.name = String(f.get('name') || key).trim();
+    m.salePerM2 = Number(f.get('salePerM2')) || 0;
+    m.pricePerKg = num(f.get('pricePerKg'));
+    m.estimated = f.get('estimated') === '1';
+    const labour = { fabricationPerM2: num(f.get('labF')), installPerM2: num(f.get('labI')), paintPerM2: num(f.get('labP')) };
+    m.labour = Object.values(labour).every((v) => v == null) ? undefined : labour;
+    for (const card of root.querySelectorAll('[data-ps]')) {
+      const k = card.dataset.ps;
+      const p = m.profileSystems[k];
+      if (!p) continue;
+      const nameIn = card.querySelector(`[data-psf="${k}"][data-f="name"]`);
+      const kgIn = card.querySelector(`[data-psf="${k}"][data-f="pricePerKg"]`);
+      if (nameIn) p.name = nameIn.value || k;
+      if (kgIn) p.pricePerKg = kgIn.value === '' ? null : Number(kgIn.value);
+      for (const w of card.querySelectorAll(`[data-psw="${k}"]`)) {
+        const role = w.dataset.role;
+        if (w.value !== '') p.weights[role] = Number(w.value);
+      }
+    }
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('تم حفظ الخامة');
+    location.hash = '#/settings/materials';
+  });
+}
+
+// ===== المجسم 3D =====
+function drawScenes(box, units, settings, opts = {}) {
+  if (!box || !units || !units.length) return;
+  box.innerHTML = '';
+  for (const u of units.slice(0, 4)) {
+    const wrap = document.createElement('div');
+    wrap.className = 'scene-wrap';
+    const cv = document.createElement('canvas');
+    cv.className = 'scene';
+    wrap.appendChild(cv);
+    box.appendChild(wrap);
+    try { drawUnit(cv, u, settings, opts); } catch (e) { wrap.textContent = 'المجسم مش متاح للمقاس ده'; }
+  }
+}
+
+function showFatal(e) {
+  const err = e && e.reason ? e.reason : e;
+  const msg = (err && (err.message || err)) + '' + (err && err.stack ? '\n' + String(err.stack).split('\n').slice(0, 4).join('\n') : '');
+  console.error('fatal', e);
+  const v = document.getElementById('view');
+  if (v) v.innerHTML = `<div class="card"><b>حصل خطأ في التشغيل</b><div class="muted" style="margin-top:6px;direction:ltr;text-align:left">${esc(msg)}</div>
+    <p class="muted">اقفل التطبيق وافتحه تاني. لو اتكرر، التحديث ممكن يكون ناقص.</p></div>`;
+}
+window.addEventListener('error', (e) => showFatal(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => showFatal(e.reason));
+boot().catch(showFatal);
+
+// ===== الورشة: بوابة الصنايعية والحضور والمصاريف =====
+function viewShop() {
+  const month = todayISO().slice(0, 7);
+  const wsum = workersSummary(state.workers, state.wages);
+  const rep = monthlyReport(state.expenses, month);
+  const todayRec = state.attendance.filter((r) => r.date === todayISO()).length;
+  setHeader('الورشة', null);
+  view().innerHTML = `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><div class="name" style="font-weight:700">${esc(state.settings.workshop.name)}</div>
+        <div class="muted">${state.workshops.length > 1 ? `${state.workshops.length} ورش` : 'الورشة الحالية'}</div></div>
+        <a class="btn" href="#/workshops">الورش</a>
+      </div>
+    </div>
+    <div class="list">
+    <a class="item" href="#/workers"><div class="grow"><div class="name">الصنايعية</div>
+      <div class="sub">${state.workers.length} صنايعي · ليهم ${egp(wsum.totalBalance)}</div></div></a>
+    <a class="item" href="#/attendance"><div class="grow"><div class="name">الحضور والغياب</div>
+      <div class="sub">${todayRec ? `متسجل النهاردة: ${todayRec}` : 'لسه مفيش تسجيل النهاردة'}</div></div></a>
+    <a class="item" href="#/maintenance"><div class="grow"><div class="name">الصيانة</div>
+      <div class="sub">${(state.maintenance || []).filter((m) => m.status !== 'done').length} طلب مفتوح</div></div></a>
+    <a class="item" href="#/expenses"><div class="grow"><div class="name">المصاريف والتقارير</div>
+      <div class="sub">مصاريف ${month}: ${egp(rep.total)}</div></div></a>
+    <a class="item" href="#/settings"><div class="grow"><div class="name">الإعدادات</div>
+      <div class="sub">سعر المتر، الهامش، بيانات الورشة</div></div></a>
+  </div>`;
+}
+
+// ===== الصنايعية =====
+function viewWorkers() {
+  const sum = workersSummary(state.workers, state.wages);
+  setHeader('الصنايعية', '#/shop');
+  view().innerHTML = `
+    <div class="card"><a class="btn primary block" href="#/worker/new">+ صنايعي جديد</a></div>
+    <div class="list">
+      ${state.workers.length ? sum.workers.map((r) => `<a class="item" href="#/worker/${esc(r.worker.id)}">
+        <div class="grow"><div class="name">${esc(r.worker.name)}</div>
+          <div class="sub">${esc((state.settings.wageTypes.find((t) => t.key === r.worker.wageType) || {}).name || '')} · ${esc(r.worker.rate)}${r.worker.wageType === 'percent' ? '٪' : ' ج'}</div></div>
+        <div class="amt" style="color:${r.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(r.balance)}</div></a>`).join('')
+        : '<div class="empty">مفيش صنايعية لسه.</div>'}
+    </div>
+    ${state.workers.length ? `<div class="card" style="margin-top:12px"><div class="sum"><span>إجمالي المستحق</span><b>${egp(sum.totalDue)}</b></div>
+      <div class="sum"><span>إجمالي اللي خدوه</span><span>${egp(sum.totalPaid)}</span></div>
+      <div class="sum"><span>الباقي ليهم</span><b>${egp(sum.totalBalance)}</b></div></div>` : ''}`;
+}
+
+function viewWorkerNew() {
+  setHeader('صنايعي جديد', '#/workers');
+  view().innerHTML = `<form class="card" id="f">
+    <div class="field"><label>الاسم *</label><input name="name" required></div>
+    <div class="field"><label>التليفون</label><input name="phone" inputmode="tel"></div>
+    <div class="field"><label>نوع الأجر</label><select name="wageType">
+      ${state.settings.wageTypes.map((t) => `<option value="${esc(t.key)}">${esc(t.name)}</option>`).join('')}
+    </select></div>
+    <div class="field"><label>القيمة (جنيه في اليوم / للقطعة / للمتر / ٪)</label><input name="rate" type="number" inputmode="decimal" required></div>
+    <button class="btn primary block" type="submit">حفظ</button></form>`;
+  $('#f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const w = { id: uid('w'), name: String(f.get('name')).trim(), phone: String(f.get('phone') || '').trim(),
+      wageType: f.get('wageType'), rate: Number(f.get('rate')) || 0, active: true, workshopId: wid() };
+    if (!w.name) { toast('الاسم مطلوب'); return; }
+    await db.put('workers', w);
+    state.workers.push(w);
+    toast('تم'); location.hash = `#/worker/${w.id}`;
+  });
+}
+
+function viewWorker(id) {
+  const w = state.workers.find((x) => x.id === id);
+  if (!w) { location.hash = '#/workers'; return; }
+  const st = workerStatement(w, state.wages);
+  setHeader(w.name, '#/workers');
+  const typeName = (state.settings.wageTypes.find((t) => t.key === w.wageType) || {}).name || '';
+  view().innerHTML = `
+    <div class="card">
+      <div class="muted">${esc(typeName)} · ${esc(w.rate)}${w.wageType === 'percent' ? '٪' : ' ج'} ${esc(w.phone || '')}</div>
+      <div class="sum" style="margin-top:10px"><span>مستحق</span><span>${egp(st.due)}</span></div>
+      <div class="sum"><span>دفعات</span><span>${egp(st.paid)}</span></div>
+      <div class="sum"><span>سلف</span><span>${egp(st.advances)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>الرصيد</span><span style="color:${st.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(st.balance)}</span></div>
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn" data-add="payment">دفعة</button>
+      <button class="btn" data-add="advance">سلفة</button>
+      <button class="btn" data-add="due">استحقاق</button>
+    </div>
+    <div class="card">
+      <h2>كشف الحساب</h2>
+      ${st.lines.length ? st.lines.map((l) => `<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)">
+        <span>${esc(l.date)} · ${l.label}<br><span class="muted">${esc(l.note || '')}</span></span>
+        <b>${l.delta > 0 ? '+' : '−'}${egp(Math.abs(l.delta))}</b></div>`).join('')
+        : '<div class="muted">مفيش حركة لسه</div>'}
+    </div>
+    <button class="btn block" id="printSt">طباعة كشف الحساب</button>`;
+  view().querySelectorAll('[data-add]').forEach((b) => {
+    b.onclick = async () => {
+      const kind = b.dataset.add;
+      const v = prompt(kind === 'due' ? 'المبلغ المستحق' : kind === 'advance' ? 'مبلغ السلفة' : 'مبلغ الدفعة');
+      if (v == null || !(Number(v) > 0)) return;
+      const entry = { id: uid('wg'), workerId: w.id, workerName: w.name, date: todayISO(), kind, amount: Number(v), note: '', workshopId: wid() };
+      await db.put('wages', entry);
+      state.wages.push(entry);
+      toast('تم'); viewWorker(w.id);
+    };
+  });
+  $('#printSt').onclick = () => window.print();
+}
+
+// ===== الحضور =====
+function viewAttendance() {
+  const month = state.day.slice(0, 7);
+  const sheet = daySheet(state.attendance, state.workers, state.day);
+  const rep = monthAttendance(state.attendance, state.workers, state.settings, month);
+  setHeader('الحضور والغياب', '#/shop');
+  view().innerHTML = `
+    <div class="card">
+      <div class="row">
+        <div><label>اليوم</label><input type="date" id="day" value="${esc(state.day)}"></div>
+        <div style="flex:0 0 auto;display:flex;align-items:flex-end"><button class="btn" id="allPresent">الكل حاضر</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>تسجيل ${esc(state.day)}</h2>
+      ${sheet.rows.length ? sheet.rows.map((r) => `<div class="row" style="align-items:center;margin-bottom:8px">
+        <div style="flex:1.2"><b>${esc(r.name)}</b></div>
+        <div style="flex:1.4"><select data-att="${esc(r.workerId)}">
+          <option value="">—</option>
+          ${state.settings.attendanceStatuses.map((s) => `<option value="${esc(s.key)}" ${r.status === s.key ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+        </select></div>
+        <div style="flex:0 0 74px"><input data-hours="${esc(r.workerId)}" type="number" inputmode="decimal" placeholder="س" value="${r.hours == null ? '' : r.hours}"></div>
+      </div>`).join('') : '<div class="muted">مفيش صنايعية — زوّدهم من «الصنايعية» الأول.</div>'}
+      ${sheet.rows.length ? '<button class="btn primary block" id="saveAtt" style="margin-top:8px">حفظ اليوم</button>' : ''}
+    </div>
+    <div class="card">
+      <h2>مستحقات ${esc(month)}</h2>
+      ${rep.rows.filter((r) => r.applies).map((r) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+        <span>${esc(r.name)}<br><span class="muted">حاضر ${r.days.present} · نص ${r.days.half} · غايب ${r.days.absent} · أجازة ${r.days.leave}${r.overtimeHours ? ` · إضافي ${r.overtimeHours} س` : ''}</span></span>
+        <b>${egp(r.amount)}</b></div>`).join('') || '<div class="muted">مفيش تسجيل في الشهر ده</div>'}
+      ${rep.warnings.length ? `<p class="note">${rep.warnings.map(esc).join(' · ')}</p>` : ''}
+      ${rep.rows.some((r) => r.applies) ? `<button class="btn block" id="genWages" style="margin-top:10px">توليد المستحقات في حساب الصنايعية</button>` : ''}
+    </div>`;
+
+  $('#day').onchange = (e) => { state.day = e.target.value || todayISO(); viewAttendance(); };
+  const all = $('#allPresent');
+  if (all) all.onclick = () => {
+    view().querySelectorAll('[data-att]').forEach((s) => { s.value = 'present'; });
+  };
+  const save = $('#saveAtt');
+  if (save) save.onclick = async () => {
+    const marks = [];
+    view().querySelectorAll('[data-att]').forEach((s) => {
+      if (!s.value) return;
+      const hoursEl = view().querySelector(`[data-hours="${s.dataset.att}"]`);
+      marks.push({ workerId: s.dataset.att, status: s.value, hours: hoursEl && hoursEl.value ? Number(hoursEl.value) : null });
+    });
+    if (!marks.length) { toast('اختار حالة لصنايعي واحد على الأقل'); return; }
+    const next = markDay(state.attendance, state.day, marks);
+    for (const m of marks) {
+      const rec = next.find((r) => r.date === state.day && r.workerId === m.workerId);
+      rec.id = `${wid()}-${state.day}-${m.workerId}`;
+      rec.workshopId = wid();
+      await db.put('attendance', rec);
+    }
+    state.attendance = next;
+    toast('تم تسجيل اليوم'); viewAttendance();
+  };
+  const gen = $('#genWages');
+  if (gen) gen.onclick = async () => {
+    const entries = attendanceToWageEntries(state.attendance, state.workers, state.settings, month);
+    if (!entries.length) { toast('مفيش مستحقات تتحسب'); return; }
+    for (const e of entries) { e.workshopId = wid(); await db.put('wages', e); }
+    state.wages = [...state.wages.filter((w) => !entries.some((e) => e.id === w.id)), ...entries];
+    toast(`اتولد ${entries.length} استحقاق`);
+    viewAttendance();
+  };
+}
+
+// ===== المصاريف والتقارير =====
+function viewExpenses() {
+  const month = (state.expMonth || todayISO().slice(0, 7));
+  state.expMonth = month;
+  const rep = monthlyReport(state.expenses, month);
+  const oh = overheadForMonth({ expenses: state.expenses, wageEntries: state.wages, month });
+  const profit = monthlyProfit({
+    orders: state.orders.map((o) => ({ name: o.customer && o.customer.name, date: o.date, sale: o.total || o.sale || 0, directCost: o.costTotal || 0, m2: o.areaM2 })),
+    expenses: state.expenses, wageEntries: state.wages, month
+  });
+  setHeader('المصاريف والتقارير', '#/shop');
+  view().innerHTML = `
+    <div class="card">
+      <div class="field"><label>الشهر</label><input type="month" id="month" value="${esc(month)}"></div>
+    </div>
+    <div class="card">
+      <h2>تسجيل مصروف</h2>
+      <div class="row">
+        <div><label>التاريخ</label><input type="date" id="exDate" value="${esc(todayISO())}"></div>
+        <div><label>المبلغ</label><input type="number" inputmode="decimal" id="exAmount" placeholder="0"></div>
+      </div>
+      <div class="field" style="margin-top:8px"><label>النوع</label><select id="exType">
+        ${state.settings.expenseTypes.map((t) => `<option value="${esc(t.key)}">${esc(t.name)}</option>`).join('')}
+      </select></div>
+      <div class="field"><label>ملاحظة</label><input id="exNote"></div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)"><input type="checkbox" id="exRec" style="width:auto;min-height:auto"> متكرر كل شهر</label>
+      <button class="btn primary block" id="addEx" style="margin-top:10px">إضافة المصروف</button>
+    </div>
+    <div class="card">
+      <h2>مصاريف ${esc(month)}</h2>
+      ${rep.byType.length ? rep.byType.map((t) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+        <span>${esc(t.name)} <span class="muted">(${t.count})</span></span><b>${egp(t.amount)}</b></div>`).join('') : '<div class="muted">مفيش مصاريف مسجلة</div>'}
+      <div class="sum" style="margin-top:8px;font-weight:700"><span>إجمالي المصاريف</span><span>${egp(oh.expenses)}</span></div>
+      <div class="sum"><span>أجور من غير أمر شغل</span><span>${egp(oh.wages)}</span></div>
+      <div class="sum" style="font-weight:700"><span>مصاريف الورشة</span><span>${egp(oh.total)}</span></div>
+    </div>
+    <div class="card">
+      <h2>ربح ${esc(month)}</h2>
+      <div class="sum"><span>الإيراد</span><span>${egp(profit.revenue)}</span></div>
+      <div class="sum"><span>− تكلفة مباشرة</span><span>${egp(profit.directCost)}</span></div>
+      <div class="sum"><span>= ربح قبل المصاريف</span><b>${egp(profit.grossProfit)}</b></div>
+      <div class="sum"><span>− مصاريف الورشة</span><span>${egp(profit.overhead.total)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>صافي الربح</span><span style="color:${profit.netProfit >= 0 ? 'var(--ok)' : 'var(--accent)'}">${egp(profit.netProfit)}</span></div>
+      <p class="muted">${profit.m2 ? `${profit.m2} م² · على المتر: ${egp(profit.perM2.revenue)} بيع − ${egp(profit.perM2.directCost)} تكلفة − ${egp(profit.perM2.overhead)} مصاريف (استرشادي)` : 'مفيش شغل في الشهر ده'}</p>
+      ${profit.warnings.length ? `<p class="note">${profit.warnings.map(esc).join(' · ')}</p>` : ''}
+    </div>`;
+  $('#month').onchange = (e) => { state.expMonth = e.target.value || month; viewExpenses(); };
+  $('#addEx').onclick = async () => {
+    const amount = Number($('#exAmount').value);
+    if (!(amount > 0)) { toast('اكتب المبلغ'); return; }
+    const type = state.settings.expenseTypes.find((t) => t.key === $('#exType').value) || { key: 'other', name: 'أخرى' };
+    const list = addExpense(state.expenses, {
+      date: $('#exDate').value || todayISO(), typeKey: type.key, typeName: type.name,
+      amount, note: $('#exNote').value, recurring: $('#exRec').checked, id: uid('exp'), workshopId: wid()
+    });
+    const rec = list[list.length - 1];
+    await db.put('expenses', rec);
+    state.expenses.push(rec);
+    toast('تم'); viewExpenses();
+  };
+}
+
+// ===== الورش =====
+function viewWorkshops() {
+  setHeader('الورش', '#/shop');
+  const cur = state.workshops.find((w) => w.id === wid());
+  view().innerHTML = `
+    <div class="list">
+      ${state.workshops.map((w) => `<div class="item" style="flex-wrap:wrap">
+        <div class="grow"><div class="name">${esc(w.settings.workshop.name || w.name)}${w.id === wid() ? ' <span class="badge">الحالية</span>' : ''}</div>
+          <div class="sub">${esc(w.settings.workshop.phone || 'من غير تليفون')}${w.address ? ' · ' + esc(w.address) : ''}</div></div>
+        ${w.id === wid() ? '' : `<button class="btn" data-sw="${esc(w.id)}">تحويل</button>`}
+      </div>`).join('')}
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h2>بيانات الورشة الحالية</h2>
+      <form id="wf">
+        <div class="field"><label>الاسم</label><input name="name" value="${esc(cur.settings.workshop.name || '')}"></div>
+        <div class="field"><label>التليفون</label><input name="phone" inputmode="tel" value="${esc(cur.settings.workshop.phone || '')}"></div>
+        <div class="field"><label>العنوان</label><input name="address" value="${esc(cur.address || '')}"></div>
+        <div class="field"><label>المسؤول</label><input name="manager" value="${esc(cur.manager || '')}"></div>
+        <div class="row">
+          <div><label>الرقم الضريبي</label><input name="taxId" value="${esc(cur.taxId || '')}"></div>
+          <div><label>السجل التجاري</label><input name="crn" value="${esc(cur.crn || '')}"></div>
+        </div>
+        <button class="btn primary block" type="submit" style="margin-top:10px">حفظ بيانات الورشة</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>ورشة جديدة</h2>
+      <form id="nf">
+        <div class="field"><label>الاسم</label><input name="name" required></div>
+        <div class="field"><label>التليفون</label><input name="phone" inputmode="tel"></div>
+        <div class="field"><label>العنوان</label><input name="address"></div>
+        <div class="row">
+          <div><label>المسؤول</label><input name="manager"></div>
+          <div><label>الرقم الضريبي</label><input name="taxId"></div>
+        </div>
+        <p class="muted">الورشة الجديدة بتبدأ بإعداداتها لوحدها (سعر متر وهامش فاضيين) — كل ورشة بياناتها منفصلة.</p>
+        <button class="btn block" type="submit">إضافة الورشة</button>
+      </form>
+    </div>`;
+
+  view().querySelectorAll('[data-sw]').forEach((b) => {
+    b.onclick = () => switchWorkshop(b.dataset.sw);
+  });
+  $('#wf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const w = state.workshops.find((x) => x.id === wid());
+    w.settings.workshop.name = String(f.get('name') || 'الورشة');
+    w.settings.workshop.phone = String(f.get('phone') || '');
+    w.name = w.settings.workshop.name;
+    w.address = String(f.get('address') || '');
+    w.manager = String(f.get('manager') || '');
+    w.taxId = String(f.get('taxId') || '');
+    w.crn = String(f.get('crn') || '');
+    await saveWorkshop();
+    await db.saveSettings(w.settings);
+    toast('تم حفظ بيانات الورشة');
+    viewWorkshops();
+  });
+  $('#nf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const name = String(f.get('name') || '').trim();
+    if (!name) { toast('اسم الورشة مطلوب'); return; }
+    const settings = cloneSettings(DEFAULT_SETTINGS);
+    settings.workshop = { name, phone: String(f.get('phone') || '') };
+    const w = {
+      id: uid('ws'), name, phone: settings.workshop.phone,
+      address: String(f.get('address') || ''), manager: String(f.get('manager') || ''),
+      taxId: String(f.get('taxId') || ''), crn: '', createdAt: new Date().toISOString(), settings
+    };
+    await db.put('workshops', w);
+    state.workshops.push(w);
+    toast('اتضافت — بتحوّل عليها دلوقتي');
+    await switchWorkshop(w.id);
+  });
+}
+
+// ===== الصيانة =====
+function viewMaintenance() {
+  setHeader('الصيانة', '#/shop');
+  const list = [...(state.maintenance || [])].sort((a, b) => String(b.visitDate || '').localeCompare(String(a.visitDate || '')));
+  view().innerHTML = `
+    <div class="card">
+      <a class="btn primary block" href="#/maintenance/new">+ طلب صيانة</a>
+    </div>
+    <div class="list">
+      ${list.length ? list.map((m) => {
+        const t = maintenanceTotals(m);
+        return `<a class="item" href="#/maintenance/${esc(m.id)}">
+          <div class="grow"><div class="name">${esc(m.customer.name || '—')}</div>
+            <div class="sub">${esc(m.visitDate || '')} · ${esc(m.fault || '')} · ${maintenanceStatusName(m.status)}</div></div>
+          <div class="amt">${egp(t.total)}</div></a>`;
+      }).join('') : '<div class="empty">مفيش طلبات صيانة.</div>'}
+    </div>`;
+}
+
+function viewMaintenanceNew() { /* مسار مختصر: بيستخدم نفس شاشة التفاصيل بطلب جديد */
+  if (!state.maintDraft) {
+    state.maintDraft = { id: uid('mt'), customerId: state.customers[0] ? state.customers[0].id : null,
+      customer: state.customers[0] ? { ...state.customers[0] } : { name: '' },
+      address: (state.customers[0] && state.customers[0].address) || '', fault: '',
+      visitDate: todayISO(), workerId: state.workers[0] ? state.workers[0].id : null,
+      status: 'open', labor: '', parts: [], visits: [], notes: '' };
+  }
+  return state.maintDraft;
+}
+
+function viewMaintenanceItem(id) {
+  const isNew = id === 'new';
+  const m = isNew ? viewMaintenanceNew() : (state.maintenance || []).find((x) => x.id === id);
+  if (!m) { location.hash = '#/maintenance'; return; }
+  const t = maintenanceTotals(m);
+  setHeader(isNew ? 'طلب صيانة' : 'صيانة', '#/maintenance');
+  view().innerHTML = `
+    <div class="card">
+      <div class="field"><label>العميل</label>
+        <select data-m="customerId">${state.customers.map((c) => `<option value="${esc(c.id)}" ${c.id === m.customerId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+      <div class="field"><label>العنوان</label><input data-m="address" value="${esc(m.address || '')}"></div>
+      <div class="field"><label>وصف العيب</label><input data-m="fault" value="${esc(m.fault || '')}"></div>
+      <div class="row">
+        <div><label>تاريخ الزيارة</label><input type="date" data-m="visitDate" value="${esc(m.visitDate || '')}"></div>
+        <div><label>الصنايعي</label><select data-m="workerId">
+          <option value="">—</option>
+          ${state.workers.map((w) => `<option value="${esc(w.id)}" ${w.id === m.workerId ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
+        </select></div>
+      </div>
+      ${isNew ? '' : `<div class="tabs" style="margin-top:10px">
+        ${MAINT_STATUS.map((s) => `<button class="btn" data-ms="${s.key}" aria-pressed="${(m.status || 'open') === s.key}">${s.name}</button>`).join('')}
+      </div>`}
+    </div>
+    <div class="card">
+      <h2>التسعير</h2>
+      <div class="field"><label>أجرة اليد</label><input type="number" inputmode="decimal" data-m="labor" value="${esc(m.labor || '')}"></div>
+      <h2 style="margin-top:10px">قطع ومصلحات</h2>
+      <div id="parts">${(m.parts || []).map((p, i) => `<div class="row" style="margin-bottom:8px">
+        <div style="flex:2"><input data-p="${i}" data-f="name" value="${esc(p.name || '')}" placeholder="اسم القطعة"></div>
+        <div><input data-p="${i}" data-f="qty" type="number" inputmode="decimal" value="${esc(p.qty == null ? 1 : p.qty)}" placeholder="عدد"></div>
+        <div><input data-p="${i}" data-f="price" type="number" inputmode="decimal" value="${esc(p.price || '')}" placeholder="سعر"></div>
+        <button class="x" data-delp="${i}">✕</button></div>`).join('')}</div>
+      <button class="btn block" id="addPart">+ قطعة</button>
+      <div class="sum" style="margin-top:10px"><span>القطع</span><span>${egp(t.partsTotal)}</span></div>
+      <div class="sum"><span>أجرة اليد</span><span>${egp(t.labor)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(t.total)}</span></div>
+    </div>
+    <button class="btn primary block" id="saveM">${isNew ? 'حفظ الطلب' : 'حفظ التعديلات'}</button>
+    ${isNew ? '' : `<button class="btn block" id="mToInvoice" style="margin-top:8px">تحويل لفاتورة</button>`}`;
+
+  const root = view();
+  const refresh = () => viewMaintenanceItem(isNew ? 'new' : m.id);
+  root.addEventListener('input', (e) => {
+    const t2 = e.target;
+    if (t2.dataset.m) { m[t2.dataset.m] = t2.value; if (t2.dataset.m === 'customerId') { const c = customerOf(t2.value); m.customer = c ? { ...c } : m.customer; m.address = (c && c.address) || m.address; } }
+    else if (t2.dataset.p != null) { const i = Number(t2.dataset.p); m.parts[i] = { ...(m.parts[i] || {}), [t2.dataset.f]: t2.value }; }
+  });
+  root.addEventListener('change', (e) => { if (e.target.dataset.m === 'customerId') refresh(); });
+  root.addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'addPart') { m.parts = [...(m.parts || []), { name: '', qty: 1, price: '' }]; refresh(); }
+    if (b.dataset.delp != null) { m.parts.splice(Number(b.dataset.delp), 1); refresh(); }
+    if (b.dataset.ms) { m.status = b.dataset.ms; refresh(); }
+    if (b.id === 'saveM') {
+      const t3 = maintenanceTotals(m);
+      if (!m.customerId) { toast('اختار العميل'); return; }
+      if (!(t3.total > 0)) { toast('اكتب أجرة يد أو قطعة'); return; }
+      const rec = { ...m, parts: t3.parts, total: t3.total, workshopId: wid() };
+      if (!rec.customer || !rec.customer.name) { const c = customerOf(rec.customerId); rec.customer = c ? { ...c } : rec.customer; }
+      await db.put('maintenance', rec);
+      state.maintenance = [...(state.maintenance || []).filter((x) => x.id !== rec.id), rec];
+      state.maintDraft = null;
+      toast('تم'); location.hash = `#/maintenance/${rec.id}`;
+    }
+    if (b.id === 'mToInvoice') {
+      if (m.invoiceId) { toast('الطلب ده اتفوتر قبل كده'); return; }
+      const t3 = maintenanceTotals(m);
+      const number = nextInvoiceNumber(state.invoices, state.counters.invoice);
+      const pseudo = {
+        id: m.id, customerId: m.customerId, customer: m.customer, total: t3.total,
+        itemsTotal: t3.labor, extrasTotal: t3.partsTotal, areaM2: 0, deposit: 0,
+        lines: [{ name: 'صيانة', size: '—', areaM2: 0, pricePerM2: 0, total: t3.labor, count: 1 }],
+        extraLines: t3.parts.map((p) => ({ name: p.name, qty: p.qty, unit: 'قطعة', amount: p.amount }))
+      };
+      const inv = { ...invoiceFromOrder(pseudo, number), workshopId: wid(), kind: 'maintenance', sourceId: m.id };
+      await db.put('invoices', inv); state.invoices.push(inv);
+      state.counters.invoice = number;
+      await db.put('settings', { key: 'counters', value: state.counters });
+      m.invoiceId = inv.id; await db.put('maintenance', m);
+      toast('تم إنشاء الفاتورة ' + number);
+      location.hash = `#/invoice/${inv.id}`;
+    }
+  });
+}
