@@ -2621,7 +2621,8 @@ function viewProfileEdit(id) {
         ${libRows.map((r) => `<div class="sum"><span>${r.leaves} درفة</span><span>ضلفة ${esc(r.sashW)} × ${esc(r.sashH)} · زجاج ${esc(r.glassW)} × ${esc(r.glassH)}</span></div>`).join('')}
         <button class="btn block" id="applyDeduction" style="margin-top:10px">استخدم الجدول على ${esc((state.settings.systems[libSys] || {}).name || libSys)}</button>
         ${estimate ? `<div class="muted" style="margin-top:8px">الجدول ده ${esc(libSource.label)} — بيتظبط بالمعايرة على وحدة حقيقية.</div>` : ''}`
-      : `<div class="muted" style="margin:0 4px 8px">مفيش جدول منشور للقطاع ده. الأرقام اللي بتطلع منه <b>تقدير</b> ومحتاجة معايرة على وحدة جاهزة.</div>
+      : `<div class="muted" style="margin:0 4px 8px">الأرقام دي <b>تقدير</b> — مفيش جدول منشور للقطاع ده. بتتظبط لما تقيس وحدة جاهزة عندك.</div>
+         <button class="btn block" id="goCalibrate" style="margin-bottom:10px">معايرة على وحدة جاهزة</button>
          <div class="field"><label>اربطه بجدول موجود</label><select id="pickDeduction">
            ${DEDUCTIONS.map((d) => `<option value="${esc(d.id)}">${esc(d.name)} — ${esc(SOURCES[d.source].label)}</option>`).join('')}
          </select></div>
@@ -2673,7 +2674,7 @@ function viewProfileEdit(id) {
       <button class="btn primary block" type="submit">حفظ</button>
     </form>
 
-    <div class="card">
+    <div class="card" id="calCard">
       <h2>صحّح التخصيم على وحدة عيّنة</h2>
       <p class="muted">قيس وحدة عملتها فعلًا، واكتب المقاسات الحقيقية اللي طلعت. البرنامج يحسب الإزاحة اللي تخلي التخصيم يطلع نفس المقاسات، ويحفظها في القطاع.</p>
       <div class="row">
@@ -2721,6 +2722,11 @@ function viewProfileEdit(id) {
       $('#calOut', root).textContent = 'اتحفظ · ' + res.notes.join(' · ') + (res.warnings.length ? ' · ' + res.warnings.join(' · ') : '');
       toast('التخصيم اتعاير');
     } catch (err) { $('#calOut', root).textContent = err.message; }
+  };
+  const goCal = $('#goCalibrate', root);
+  if (goCal) goCal.onclick = () => {
+    const card = $('#calCard', root);
+    if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); card.style.outline = '2px solid #0f3d3e'; setTimeout(() => { card.style.outline = ''; }, 1800); }
   };
   const applyBtn = $('#applyDeduction', root);
   if (applyBtn) applyBtn.onclick = async () => {
