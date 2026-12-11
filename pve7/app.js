@@ -26,7 +26,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v36 · 2026-12-11';
+const APP_VERSION = 'v37 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1061,6 +1061,22 @@ function viewSettings() {
         </div>`).join('')}
         <p class="muted">المبلغ ٠ معناه البند مش بيتحسب.</p>
       </div>
+      <div class="card" id="accCard">
+        <h2>الإكسسوارات</h2>
+        <p class="muted">سعر الوحدة لكل صنف. صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر ولا كمية: الكمية بتتحدد في أمر الشغل، والصنف اللي من غير كمية ميدخلش في التكلفة.</p>
+        ${Object.entries(s.accessories || {}).map(([k, a], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-accrow="${esc(k)}">
+          <div style="flex:2"><label${i ? ' class="sr"' : ''}>الصنف</label><input data-acc="${esc(k)}" data-af="name" value="${esc(a.name)}"></div>
+          <div style="width:86px"><label${i ? ' class="sr"' : ''}>الوحدة</label><input data-acc="${esc(k)}" data-af="unit" value="${esc(a.unit || '')}"></div>
+          <div style="width:96px"><label${i ? ' class="sr"' : ''}>السعر</label><input data-acc="${esc(k)}" data-af="price" type="number" inputmode="decimal" value="${Number(a.price) > 0 ? esc(a.price) : ''}" placeholder="مش متسجل"></div>
+          <button type="button" class="x" data-accDel="${esc(k)}" aria-label="مسح">✕</button>
+        </div>`).join('')}
+        <div class="row" style="margin-top:10px;align-items:flex-end">
+          <div style="flex:2"><label>صنف جديد</label><input id="accNew" placeholder="مثال: كليبس"></div>
+          <div style="width:86px"><label>الوحدة</label><input id="accNewUnit" placeholder="قطعة"></div>
+          <div style="width:96px"><label>السعر</label><input id="accNewPrice" type="number" inputmode="decimal" placeholder="مش متسجل"></div>
+          <button type="button" class="btn" id="accAdd">إضافة</button>
+        </div>
+      </div>
       <div class="card" id="glassCard">
         <h2>الزجاج</h2>
         <p class="muted">سعر المتر المربع لكل نوع زجاج. صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.</p>
@@ -1112,6 +1128,33 @@ function viewSettings() {
       await saveGlass();
       viewSettings();
     });
+  });
+  root0.querySelectorAll('[data-acc]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      const k = el.dataset.acc;
+      if (!state.settings.accessories[k]) return;
+      if (el.dataset.af === 'price') state.settings.accessories[k].price = Number(el.value) > 0 ? Number(el.value) : null;
+      else if (el.dataset.af === 'unit') state.settings.accessories[k].unit = el.value.trim();
+      else state.settings.accessories[k].name = el.value.trim() || state.settings.accessories[k].name;
+      await saveGlass();
+      toast('اتحفظ');
+    });
+  });
+  root0.querySelectorAll('[data-accDel]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      if (!confirm('تشيل الصنف ده؟')) return;
+      delete state.settings.accessories[b.dataset.accDel];
+      await saveGlass();
+      viewSettings();
+    });
+  });
+  const aAdd = $('#accAdd', root0);
+  if (aAdd) aAdd.addEventListener('click', async () => {
+    const name = ($('#accNew', root0).value || '').trim();
+    if (!name) { toast('اسم الصنف مطلوب'); return; }
+    state.settings.accessories[name] = { name, unit: ($('#accNewUnit', root0).value || 'قطعة').trim(), price: Number($('#accNewPrice', root0).value) > 0 ? Number($('#accNewPrice', root0).value) : null };
+    await saveGlass();
+    viewSettings();
   });
   const gAdd = $('#glassAdd', root0);
   if (gAdd) gAdd.addEventListener('click', async () => {

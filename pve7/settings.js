@@ -461,7 +461,12 @@ export const DEFAULT_SETTINGS = {
   },
 
   accessories: {
-    عجل: { name: 'عجل', unit: 'قطعة', price: 70 },
+    عجل: { name: 'عجل', unit: 'قطعة', price: 95 },
+    سبالونة_جرار: { name: 'سبالونة جرار', unit: 'قطعة', price: 145 },
+    سكاك: { name: 'سكاك', unit: 'قطعة', price: 75 },
+    سبالونة_مفصلي: { name: 'سبالونة مفصلي', unit: 'قطعة', price: 55 },
+    عصفورة: { name: 'عصفورة', unit: 'قطعة', price: 60 },
+    كالون_اشارة: { name: 'كالون إشارة', unit: 'قطعة', price: 450 },
     قفل_شباك: { name: 'قفل شباك', unit: 'قطعة', price: 180 },
     مفصلات: { name: 'مفصلة', unit: 'قطعة', price: 90 },
     مقبض: { name: 'مقبض', unit: 'قطعة', price: 60 },
@@ -469,7 +474,7 @@ export const DEFAULT_SETTINGS = {
     عتبة: { name: 'عتبة', unit: 'قطعة', price: 200 },
     شبك: { name: 'درفة شبك', unit: 'قطعة', price: 150 },
     سيلكون: { name: 'سيلكون/حشو', unit: 'تيوب', price: 60 },
-    كاوتش: { name: 'كاوتش زجاج', unit: 'متر', price: 25 },
+    كاوتش: { name: 'كاوتش زجاج', unit: 'كجم', price: 130 },
     كليبس: { name: 'كليبس', unit: 'قطعة', price: 9 },
     مجري: { name: 'مجري/زاوية', unit: 'متر', price: 45 },
     شبك_سقف: { name: 'شبك معدني للسقف', unit: 'متر', price: null },

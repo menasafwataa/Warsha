@@ -214,8 +214,12 @@ export function quote(items, settings, ctx = {}) {
     accLines.push({ key, name: def.name, unit: def.unit, qty, cost: r2(cost) });
   }
   const rubberTotalM = piecesItems.reduce((a, it) => a + rubberMeters(it), 0);
-  if (rubberTotalM > 0 && !(S.accessories.كاوتش.price > 0)) miss('كاوتش زجاج: السعر مش متسجل');
-  const rubberCost = rubberTotalM * (S.accessories.كاوتش.price || 0);
+  // الكاوتش بيتسجل بالكيلو، والمحرك بيقيسه بالمتر — من غير وزن الكيلو للمتر مفيش سعر بيتحسب
+  const rubberDef = S.accessories.كاوتش || {};
+  const rubberByMetre = rubberDef.unit === 'متر';
+  if (rubberTotalM > 0 && rubberByMetre && !(rubberDef.price > 0)) miss('كاوتش زجاج: السعر مش متسجل');
+  if (rubberTotalM > 0 && !rubberByMetre) miss('كاوتش: محتاج وزن الكيلو للمتر عشان يتحسب');
+  const rubberCost = rubberTotalM > 0 && rubberByMetre ? rubberTotalM * (rubberDef.price || 0) : 0;
   accessories += rubberCost;
   if (rubberTotalM > 0) {
     accLines.push({ key: 'كاوتش', name: 'كاوتش زجاج', unit: 'متر', qty: r2(rubberTotalM), cost: r2(rubberCost) });
