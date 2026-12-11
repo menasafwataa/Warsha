@@ -15,6 +15,7 @@ import { methods, methodName, defaultMethod, collectionsByMethod, collectionReco
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
+import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, CONFLICTS, byId as deductionById } from './deductions.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
@@ -2607,9 +2608,30 @@ function viewProfileEdit(id) {
   if (!ps) { location.hash = '#/settings/profiles'; return; }
   setHeader(ps.name, '#/settings/profiles');
   const w = ps.weights || {};
+  const lib = matchByProfile(ps);
+  const libSource = lib ? SOURCES[lib.source] : null;
+  const libRows = lib ? tableRows(lib.id) : [];
+  const libSys = lib ? systemKeyFor(lib.id) : null;
+  const estimate = !lib || lib.source !== 'official';
+  const deductionCard = `
+    <div class="card" style="${estimate ? 'border-color:#e8c9a0;background:#fff9f0' : ''}">
+      <h2>جدول التخصيم</h2>
+      ${lib ? `<div class="sum"><span>المصدر</span><b>${esc(libSource.label)}</b></div>
+        <div class="muted" style="margin:2px 4px 8px">${esc(lib.sourceLabel)} · ${esc(lib.notes[0] || libSource.note)}</div>
+        ${libRows.map((r) => `<div class="sum"><span>${r.leaves} درفة</span><span>ضلفة ${esc(r.sashW)} × ${esc(r.sashH)} · زجاج ${esc(r.glassW)} × ${esc(r.glassH)}</span></div>`).join('')}
+        <button class="btn block" id="applyDeduction" style="margin-top:10px">استخدم الجدول على ${esc((state.settings.systems[libSys] || {}).name || libSys)}</button>
+        ${estimate ? `<div class="muted" style="margin-top:8px">الجدول ده ${esc(libSource.label)} — بيتظبط بالمعايرة على وحدة حقيقية.</div>` : ''}`
+      : `<div class="muted" style="margin:0 4px 8px">مفيش جدول منشور للقطاع ده. الأرقام اللي بتطلع منه <b>تقدير</b> ومحتاجة معايرة على وحدة جاهزة.</div>
+         <div class="field"><label>اربطه بجدول موجود</label><select id="pickDeduction">
+           ${DEDUCTIONS.map((d) => `<option value="${esc(d.id)}">${esc(d.name)} — ${esc(SOURCES[d.source].label)}</option>`).join('')}
+         </select></div>
+         <button class="btn block" id="applyDeduction">استخدم الجدول المختار</button>`}
+      ${lib && CONFLICTS.some((c) => c.system === lib.id) ? `<div class="muted" style="margin-top:8px">فيه تعارض مسجّل: ${esc(CONFLICTS.filter((c) => c.system === lib.id).map((c) => `${c.item} — رسمي ${c.official} / مجتمعي ${c.community}`).join(' · '))}</div>` : ''}
+    </div>`;
   const ruleTypes = Object.keys(ps.rules || {});
   view().innerHTML = `
     <form id="pf">
+      ${deductionCard}
       <div class="card">
         <div class="row" style="gap:10px;align-items:center;margin-bottom:10px">${profileSvg(ps, 54)}
           <div class="muted">${esc(materialName(ps.material || 'aluminium'))}</div></div>
@@ -2699,6 +2721,27 @@ function viewProfileEdit(id) {
       $('#calOut', root).textContent = 'اتحفظ · ' + res.notes.join(' · ') + (res.warnings.length ? ' · ' + res.warnings.join(' · ') : '');
       toast('التخصيم اتعاير');
     } catch (err) { $('#calOut', root).textContent = err.message; }
+  };
+  const applyBtn = $('#applyDeduction', root);
+  if (applyBtn) applyBtn.onclick = async () => {
+    const id = lib ? lib.id : $('#pickDeduction', root).value;
+    const sys = systemKeyFor(id);
+    if (!sys) { toast('الجدول مش مربوط بنوع شغل'); return; }
+    const rules = toRules(id, 2);
+    if (!rules) { toast('الجدول مش موجود'); return; }
+    const leavesList = Object.keys(deductionById(id).tables);
+    ps.rules = ps.rules || {};
+    ps.rules[sys] = ps.rules[sys] || {};
+    for (const n of leavesList) {
+      const r = toRules(id, Number(n));
+      if (r) ps.rules[sys][n] = r;
+    }
+    ps.deductionId = id;
+    ps.verified = deductionById(id).source === 'official';
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast(`اتطبق ${deductionById(id).name} على ${(state.settings.systems[sys] || {}).name || sys}`);
+    viewProfileEdit(id);
   };
   $('#pf', root).addEventListener('submit', async (e) => {
     e.preventDefault();

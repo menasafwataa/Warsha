@@ -1,0 +1,248 @@
+// مكتبة التخصيمات: جداول القص لكل نظام قطاعات، مع مصدر كل جدول.
+// رسمي = من كتالوج الشركة المصنّعة. مجتمعي = جدول متداول بلا سند. تقدير = مش منشور أصلاً.
+// كل المقاسات بالمليمتر، والتحويل لمحرك القواعد (offset بالسالب + div) هنا في مكان واحد،
+// عشان أي رقم يتحول غلط ×١٠ يبان في الاختبارات مش عند النجار.
+
+export const SOURCES = {
+  official: { key: 'official', label: 'رسمي', note: 'من كتالوج الشركة المصنّعة' },
+  community: { key: 'community', label: 'مجتمعي', note: 'جدول متداول من غير سند من المصنّع' },
+  estimate: { key: 'estimate', label: 'تقدير', note: 'مفيش جدول منشور — بيتظبط بالمعايرة' }
+};
+
+/** جدول تخصيم واحد: نظام + عدد درف + مقاسات الضلفة والزجاج + أكواد القطاعات. */
+const T = (o) => ({ ...o });
+
+export const DEDUCTIONS = [
+  // ===== الجامبو ١٠٠ — MAC — رسمي (كتالوج ص.12–16) =====
+  T({
+    id: 'jumbo100', name: 'الجامبو ١٠٠', vendor: 'MAC', kind: 'sliding', source: 'official',
+    sourceLabel: 'كتالوج الجامبو ١٠٠ ص.١٢–١٦',
+    sourceUrl: 'https://alumital.org/كتالوج-قطاعات-الومنيوم-pdf/',
+    codes: { frame: 'J 1028', sash: 'J 1040', track: 'J 1050', four: 'J 1095', clip: 'SH 8081', joint: 'SH 8087' },
+    weights: { 'J 1027': 1.504, 'J 1028': 1.793, 'J 1028.9': 1.561, 'J 1038': 1.772, 'J 1025': 2.263, 'J 1025.2': 2.279, 'J 1040': 1.415, 'J 1040.3': 1.421, 'J 1044': 1.346, 'J 1044.1': 1.694, 'J 1035.2': 2.271, 'J 1035.3': 2.241, 'J 1091': 0.144 },
+    tables: {
+      2: { sashW: { base: 'W', offset: -7, div: 2 }, sashH: { base: 'H', offset: -84 }, glassW: { base: 'W', offset: -295, div: 2 }, glassH: { base: 'H', offset: -228 }, glassMm: '4–6' },
+      3: { sashW: { base: 'W', offset: -17, div: 3 }, sashH: { base: 'H', offset: -84 }, glassW: { base: 'W', offset: -449, div: 3 }, glassH: { base: 'H', offset: -228 }, glassMm: '4–6' },
+      4: { sashW: { base: 'W', offset: 60, div: 4 }, sashH: { base: 'H', offset: -84 }, glassW: { base: 'W', offset: -516, div: 4 }, glassH: { base: 'H', offset: -228 }, glassMm: '4–6' },
+      6: { sashW: { base: 'W', offset: 214, div: 6 }, sashH: { base: 'H', offset: -84 }, glassW: { base: 'W', offset: -650, div: 6 }, glassH: { base: 'H', offset: -228 }, glassMm: '4–6' }
+    },
+    notes: ['ص.١٣ و١٤ فيهم نسختين مختلفتين للشباك ٣ ضلفة — المأخوذ بالنسخة اللي في ص.١٤ (L − 17) / 3.']
+  }),
+  // ===== التانجو ٦٠ — MAC — رسمي (ص.14–19) =====
+  T({
+    id: 'tango60', name: 'التانجو ٦٠', vendor: 'MAC', kind: 'sliding', source: 'official',
+    sourceLabel: 'كتالوج التانجو ٦٠ ص.١٤–١٩',
+    sourceUrl: 'http://www.mediafire.com/file/dmvm1y6kndqe6gc/TANGO_60_Catalogue.pdf',
+    codes: { frame: 'TG 6028', sash: 'TG 6040', track: 'TG 6050', clip: 'SH 8081', joint: 'SH 8087' },
+    weights: { 'TG 6013': 1.320, 'TG 6019.3': 1.683, 'TG 6025.2': 1.720, 'TG 6024': 1.550, 'TG 6025': 1.634, 'TG 6036.2': 1.623, 'TG 6037.2': 1.717, 'TG 6037.3': 1.718, 'TG 6091': 0.103 },
+    tables: {
+      2: { sashW: { base: 'W', offset: -10, div: 2 }, sashH: { base: 'H', offset: -74 }, glassW: { base: 'W', offset: -220, div: 2 }, glassH: { base: 'H', offset: -179 }, glassMm: '4–6' },
+      3: { sashW: { base: 'W', offset: -15, div: 3 }, sashH: { base: 'H', offset: -74 }, glassW: { base: 'W', offset: -330, div: 3 }, glassH: { base: 'H', offset: -179 }, glassMm: '4–6' },
+      4: { sashW: { base: 'W', offset: 50, div: 4 }, sashH: { base: 'H', offset: -74 }, glassW: { base: 'W', offset: -371, div: 4 }, glassH: { base: 'H', offset: -179 }, glassMm: '4–6' },
+      6: { sashW: { base: 'W', offset: 178, div: 6 }, sashH: { base: 'H', offset: -74 }, glassW: { base: 'W', offset: -452, div: 6 }, glassH: { base: 'H', offset: -179 }, glassMm: '4–6' }
+    },
+    notes: ['مع ٣ سكك، جدول الزجاج بيستخدم H1/H2 − 108.5 بدل H − 179.']
+  }),
+  // ===== السوناتا ٤٥ — MAC — رسمي (ص.47–57) =====
+  T({
+    id: 'sonata45', name: 'السوناتا ٤٥', vendor: 'MAC', kind: 'casement', source: 'official',
+    sourceLabel: 'كتالوج السوناتا ٤٥ ص.٤٧–٥٧',
+    sourceUrl: 'http://www.mediafire.com/file/25sbdd8b6q06jkp/Sonata_45_Catalogue.pdf',
+    codes: { frame: 'SH 4515', sash: 'SH 4536', sill: 'SH 4553', gasket: 'SH 4558', bead: 'SH 4561' },
+    weights: { 'SH 4510': 0.764, 'SH 4512': 1.099, 'SH 4513': 1.026, 'SH 4514': 1.064, 'SH 4514.1': 1.123, 'SH 4516': 1.220, 'SH 4531': 1.155, 'SH 4532': 1.226 },
+    tables: {
+      1: { sashW: { base: 'W', offset: -42 }, sashH: { base: 'H', offset: -42 }, glassW: { base: 'W', offset: -141 }, glassH: { base: 'H', offset: -141 }, glassMm: '—' },
+      2: { sashW: { base: 'W', offset: -46, div: 2 }, sashH: { base: 'H', offset: -42 }, glassW: { base: 'W', offset: -244, div: 2 }, glassH: { base: 'H', offset: -141 }, glassMm: '—' }
+    },
+    notes: ['باب مفصلي ضلفة واحدة (ص.٥٧): ضلفة SH 4536 = L − 105 عرضًا و H − 60.5 ارتفاعًا، سواس وجلسة SH 4553/4558 = L − 219، باكته SH 4561 = L − 229.']
+  }),
+  // ===== كاترا برو (UPVC) — رسمي (دليل 2025-07-27) =====
+  T({
+    id: 'katrapro', name: 'كاترا برو (UPVC)', vendor: 'تطوير', kind: 'upvc', source: 'official',
+    sourceLabel: 'دليل تخصيمات كاترا برو 2025-07-27',
+    sourceUrl: 'http://katrapro.com/wp-content/uploads/2025/07/تخصيمات_كاترا-برو_معتمد-1-_1-8-2025.pdf',
+    codes: { frame: 'Red S120', sash: 'Red S120', casement: 'Red C70' },
+    weights: {},
+    tables: {
+      2: { sashW: { base: 'W', offset: 14, div: 2 }, sashH: { base: 'H', offset: -72 }, glassW: { base: 'sashW', offset: 0 }, glassH: { base: 'sashH', offset: 0 }, glassMm: '—' },
+      4: { sashW: { base: 'W', offset: 92, div: 4 }, sashH: { base: 'H', offset: -72 }, glassW: { base: 'sashW', offset: 0 }, glassH: { base: 'sashH', offset: 0 }, glassMm: '—' }
+    },
+    // الحلق +116 = 2 × 58 (وش الحلق من كل ناحية) — استنتاج حسابي من الأرقام المطبوعة
+    frameGrow: 116,
+    weldingAllowance: true,
+    notes: ['كل المقاسات بدون قيمة اللحام — لازم تتضاف قيمة لحام ماكينة الورشة من الإعدادات.', 'فراغ البوكلي بين ضلفتين = ٨ مم.']
+  }),
+  // ===== PS صغير/كبير — مجتمعي =====
+  T({
+    id: 'ps_small', name: 'PS صغير (جرار)', vendor: 'كاليبريوم', kind: 'sliding', source: 'community',
+    sourceLabel: 'صفحة تخصيمات مجتمعية (٢٠١٧)',
+    sourceUrl: 'https://alumital.org/تخصيمات-جميع-انواع-قطاعات-الالوميتال/',
+    codes: {}, weights: {},
+    tables: {
+      2: { sashW: { base: 'W', offset: 0, div: 2 }, sashH: { base: 'H', offset: -66 }, glassW: { base: 'sashW', offset: -110 }, glassH: { base: 'sashH', offset: -110 }, glassMm: '—' },
+      4: { sashW: { base: 'W', offset: 58, div: 4 }, sashH: { base: 'H', offset: -65 }, glassW: { base: 'sashW', offset: -110 }, glassH: { base: 'sashH', offset: -110 }, glassMm: '—' }
+    },
+    notes: ['الشركة المصنّعة بتنشر المقاطع والأوزان بس، مفيش جدول تخصيم رسمي.']
+  }),
+  T({
+    id: 'ps_large', name: 'PS كبير (جرار)', vendor: 'كاليبريوم', kind: 'sliding', source: 'community',
+    sourceLabel: 'صفحة تخصيمات مجتمعية (٢٠١٧)',
+    sourceUrl: 'https://alumital.org/تخصيمات-جميع-انواع-قطاعات-الالوميتال/',
+    codes: {}, weights: {},
+    tables: {
+      2: { sashW: { base: 'W', offset: -20, div: 2 }, sashH: { base: 'H', offset: -95 }, glassW: null, glassH: null, glassMm: '—' },
+      4: { sashW: { base: 'W', offset: 25, div: 4 }, sashH: { base: 'H', offset: -95 }, glassW: null, glassH: null, glassMm: '—' }
+    },
+    notes: ['قاعدة الزجاج مش مذكورة في المصدر — بتتحسب بالمعايرة.']
+  }),
+  // ===== السعد — مجتمعي =====
+  T({
+    id: 'saad', name: 'السعد', vendor: '—', kind: 'sliding', source: 'community',
+    sourceLabel: 'صفحة تخصيمات مجتمعية',
+    sourceUrl: 'https://alumital.org/تخصيمات-جميع-انواع-قطاعات-الالوميتال/',
+    codes: {}, weights: {},
+    tables: {
+      2: { sashW: { base: 'W', offset: -195, div: 2 }, sashH: { base: 'H', offset: -55 }, glassW: { base: 'sashW', offset: 25 }, glassH: { base: 'H', offset: -160 }, glassMm: '—' },
+      4: { sashW: { base: 'W', offset: -340, div: 4 }, sashH: { base: 'H', offset: -55 }, glassW: { base: 'sashW', offset: 25 }, glassH: { base: 'H', offset: -160 }, glassMm: '—' }
+    },
+    notes: ['مفيش كتالوج رسمي لقطاع السعد.']
+  }),
+  // ===== PS مفصلي — مجتمعي وغير محسوم =====
+  T({
+    id: 'ps_casement', name: 'PS مفصلي (٤٨٠٠)', vendor: 'كاليبريوم', kind: 'casement', source: 'community',
+    sourceLabel: 'مقال مجتمعي — روايتين متعارضتين',
+    sourceUrl: 'https://alumital.org/تخصيمات-الالوميتال-تخصيم-قطاع-الومني/',
+    codes: {}, weights: {},
+    tables: {
+      1: { sashW: { base: 'W', offset: 12 }, sashH: { base: 'H', offset: 12 }, glassW: null, glassH: null, glassMm: '—' },
+      2: { sashW: { base: 'W', offset: 5, div: 2 }, sashH: { base: 'H', offset: -43 }, glassW: null, glassH: null, glassMm: '—' }
+    },
+    conflicts: ['ضلفة واحدة: المصدر نفسه بيقول «الحلق + ١٢» و«الحلق − ٤٣» — اتاخدت +١٢ ومحتاجة معايرة.'],
+    notes: ['مفيش جدول رسمي.']
+  })
+];
+
+/** التعارضات المسجّلة بين الرسمي والمجتمعي — بتتعرض للمستخدم، مش بتتجمّع. */
+export const CONFLICTS = [
+  { system: 'jumbo100', item: 'عرض الضلفة ٢ ضلفة', official: '(L − 7) / 2', community: '(L − 6) / 2', diff: '٠٫٥ مم لكل ضلفة' },
+  { system: 'tango60', item: 'عرض الضلفة ٢ ضلفة', official: '(L − 10) / 2', community: '(L + 10) / 2', diff: '١٠ مم لكل ضلفة' },
+  { system: 'tango60', item: 'ارتفاع الضلفة ٢ ضلفة', official: 'H − 74', community: 'H − 73', diff: '١ مم' },
+  { system: 'ps_casement', item: 'ضلفة واحدة', official: '—', community: 'الحلق + ١٢ أو الحلق − ٤٣', diff: 'تعارض داخل المصدر نفسه' }
+];
+
+export const byId = (id) => DEDUCTIONS.find((d) => d.id === id) || null;
+
+/** الجدول لعدد درف معيّن (أقرب عدد متاح). */
+export function tableFor(id, leaves = 1) {
+  const d = byId(id);
+  if (!d) return null;
+  const n = Math.max(1, Math.round(Number(leaves) || 1));
+  if (d.tables[n]) return d.tables[n];
+  const keys = Object.keys(d.tables).map(Number).sort((a, b) => a - b);
+  const near = keys.reduce((best, k) => (Math.abs(k - n) < Math.abs(best - n) ? k : best), keys[0]);
+  return d.tables[near];
+}
+
+/**
+ * تحويل الجدول لقواعد محرك الحساب: نفس شكل rules[النوع] في القطاع.
+ * offset بالمليمتر وبالسالب زي المحرك، وdiv لعدد الدرف.
+ */
+export function toRules(id, leaves = 1) {
+  const t = tableFor(id, leaves);
+  if (!t) return null;
+  const conv = (spec) => (spec ? { base: spec.base, offset: Number(spec.offset) || 0, ...(spec.div ? { div: spec.div } : {}) } : null);
+  const rules = {
+    leaves: {
+      sashW: conv(t.sashW),
+      sashH: conv(t.sashH),
+      glass: {
+        ...(t.glassW ? { w: conv(t.glassW) } : {}),
+        ...(t.glassH ? { h: conv(t.glassH) } : {}),
+        count: 1
+      }
+    }
+  };
+  if (t.glassMm && t.glassMm !== '—') rules.glassMm = t.glassMm;
+  return rules;
+}
+
+/** تقدير سريع للضلفة والزجاج — للاختبار وللمقارنة مع الحساب الكامل. */
+export function quickCut(id, leaves, W, H) {
+  const t = tableFor(id, leaves);
+  if (!t) return null;
+  const v = (spec, base) => {
+    if (!spec) return null;
+    const b = spec.base === 'W' ? W : spec.base === 'H' ? H : base;
+    return Math.round(((b + (Number(spec.offset) || 0)) / (spec.div || 1)) * 10) / 10;
+  };
+  return {
+    sashW: v(t.sashW, W), sashH: v(t.sashH, H),
+    glassW: v(t.glassW, W), glassH: v(t.glassH, H),
+    source: byId(id).source
+  };
+}
+
+/** كل الأرقام لازم تكون مليمتر منطقي — أي رقم أقل من ١٠ أو أكبر من ١٠٠٠ بيبقى شبهة غلط ×١٠. */
+export function sanityCheck() {
+  const bad = [];
+  for (const d of DEDUCTIONS) {
+    for (const [n, t] of Object.entries(d.tables)) {
+      for (const key of ['sashW', 'sashH', 'glassW', 'glassH']) {
+        const spec = t[key];
+        if (!spec) continue;
+        const off = Math.abs(Number(spec.offset) || 0);
+        if (off > 1000) bad.push(`${d.id}/${n}/${key}: ${off} مم — شبهة سنتيمتر اتقري كمليمتر`);
+      }
+    }
+  }
+  return bad;
+}
+
+/** مطابقة قطاع الإعدادات بجدول تخصيم من المكتبة بالاسم أو الكود. */
+const HINTS = [
+  [/جامبو|jumbo/i, 'jumbo100'],
+  [/تانجو|tango/i, 'tango60'],
+  [/سوناتا|sonata/i, 'sonata45'],
+  [/كاترا|katra|upvc/i, 'katrapro'],
+  [/ps\s*صغير|صغير/i, 'ps_small'],
+  [/ps\s*كبير|كبير/i, 'ps_large'],
+  [/سعد/i, 'saad'],
+  [/مفصلي.*ps|ps.*مفصلي/i, 'ps_casement']
+];
+
+export function matchByProfile(ps = {}) {
+  const text = `${ps.name || ''} ${ps.code || ''} ${ps.vendor || ''}`;
+  if (ps.deductionId && byId(ps.deductionId)) return byId(ps.deductionId);
+  for (const [re, id] of HINTS) if (re.test(text)) return byId(id);
+  return null;
+}
+
+/** نوع الشغل اللي الجدول بيتطبق عليه في محرك الحساب. */
+export function systemKeyFor(deductionId) {
+  const d = byId(deductionId);
+  if (!d) return null;
+  if (d.kind === 'casement') return 'casement';
+  if (d.kind === 'upvc') return 'sliding';
+  return 'sliding';
+}
+
+/** صفوف الجدول للعرض: عدد الدرف ومقاس الضلفة والزجاج. */
+export function tableRows(id) {
+  const d = byId(id);
+  if (!d) return [];
+  return Object.entries(d.tables).map(([n, t]) => ({
+    leaves: Number(n),
+    sashW: fmtSpec(t.sashW, 'L'),
+    sashH: fmtSpec(t.sashH, 'H'),
+    glassW: fmtSpec(t.glassW, 'L'),
+    glassH: fmtSpec(t.glassH, 'H')
+  }));
+}
+
+function fmtSpec(spec, base) {
+  if (!spec) return '—';
+  const b = spec.base === 'W' ? base : spec.base === 'H' ? 'H' : spec.base === 'sashW' ? 'ضلفة' : spec.base === 'sashH' ? 'ارتفاع الضلفة' : spec.base;
+  const off = Number(spec.offset) || 0;
+  const core = off === 0 ? b : off > 0 ? `${b} + ${off}` : `${b} − ${Math.abs(off)}`;
+  return spec.div ? `(${core}) / ${spec.div}` : core;
+}

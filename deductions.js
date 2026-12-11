@@ -197,3 +197,52 @@ export function sanityCheck() {
   }
   return bad;
 }
+
+/** مطابقة قطاع الإعدادات بجدول تخصيم من المكتبة بالاسم أو الكود. */
+const HINTS = [
+  [/جامبو|jumbo/i, 'jumbo100'],
+  [/تانجو|tango/i, 'tango60'],
+  [/سوناتا|sonata/i, 'sonata45'],
+  [/كاترا|katra|upvc/i, 'katrapro'],
+  [/ps\s*صغير|صغير/i, 'ps_small'],
+  [/ps\s*كبير|كبير/i, 'ps_large'],
+  [/سعد/i, 'saad'],
+  [/مفصلي.*ps|ps.*مفصلي/i, 'ps_casement']
+];
+
+export function matchByProfile(ps = {}) {
+  const text = `${ps.name || ''} ${ps.code || ''} ${ps.vendor || ''}`;
+  if (ps.deductionId && byId(ps.deductionId)) return byId(ps.deductionId);
+  for (const [re, id] of HINTS) if (re.test(text)) return byId(id);
+  return null;
+}
+
+/** نوع الشغل اللي الجدول بيتطبق عليه في محرك الحساب. */
+export function systemKeyFor(deductionId) {
+  const d = byId(deductionId);
+  if (!d) return null;
+  if (d.kind === 'casement') return 'casement';
+  if (d.kind === 'upvc') return 'sliding';
+  return 'sliding';
+}
+
+/** صفوف الجدول للعرض: عدد الدرف ومقاس الضلفة والزجاج. */
+export function tableRows(id) {
+  const d = byId(id);
+  if (!d) return [];
+  return Object.entries(d.tables).map(([n, t]) => ({
+    leaves: Number(n),
+    sashW: fmtSpec(t.sashW, 'L'),
+    sashH: fmtSpec(t.sashH, 'H'),
+    glassW: fmtSpec(t.glassW, 'L'),
+    glassH: fmtSpec(t.glassH, 'H')
+  }));
+}
+
+function fmtSpec(spec, base) {
+  if (!spec) return '—';
+  const b = spec.base === 'W' ? base : spec.base === 'H' ? 'H' : spec.base === 'sashW' ? 'ضلفة' : spec.base === 'sashH' ? 'ارتفاع الضلفة' : spec.base;
+  const off = Number(spec.offset) || 0;
+  const core = off === 0 ? b : off > 0 ? `${b} + ${off}` : `${b} − ${Math.abs(off)}`;
+  return spec.div ? `(${core}) / ${spec.div}` : core;
+}
