@@ -1,6 +1,6 @@
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
-import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
+import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL } from './invoice.js';
 import { shareInvoiceImage } from './share.js';
@@ -25,7 +25,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v31 · 2026-12-11';
+const APP_VERSION = 'v32 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -756,7 +756,7 @@ function viewOrder(id) {
       ${(o.extraLines || []).map((e) => `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(e.name)}</span><b>${egp(e.amount)}</b></div>`).join('')}
       <div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
       ${o.deposit ? `<div class="muted">عربون ${egp(o.deposit)} · الباقي ${egp(o.total - o.deposit)}</div>` : ''}
-      ${(() => { const ds = deliveryState(o); return ds.key === 'none' ? '' : `<div style="margin-top:8px"><span class="badge ${ds.key === 'late' ? 'warn' : ''}">${esc(ds.label)}</span>${o.deliveryTime ? `<span class="muted"> · ${esc(o.deliveryTime)}</span>` : ''}</div>`; })()}
+      ${(() => { const ds = deliveryState(o); return ds.key === 'none' ? '' : `<div style="margin-top:8px"><span class="badge ${ds.key === 'late' ? 'warn' : ''}">${esc(ds.label)}</span>${o.deliveryTime ? `<span class="muted"> · ${esc(arTime(o.deliveryTime))}</span>` : ''}</div>`; })()}
     </div>
     ${profitCard(o)}
     <div class="row" style="margin-bottom:8px">
@@ -829,7 +829,7 @@ function viewSheet(id) {
     <div class="paper">
       <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
       <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
-      <div style="margin-top:8px">مقايسة · ${esc(o.date)}</div>
+      <div style="margin-top:8px">مقايسة · ${esc(arDate(o.date))}</div>
       <div>العميل: <b>${esc(o.customer.name || '—')}</b>${o.customer.phone ? ' · ' + esc(o.customer.phone) : ''}</div>
       <div id="sheetScenes" class="row" style="margin-top:10px"></div>
       <table>
@@ -844,7 +844,7 @@ function viewSheet(id) {
       <div class="sum big"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
       ${o.deposit ? `<div class="sum"><span>العربون</span><span>${egp(o.deposit)}</span></div>
       <div class="sum"><span>الباقي</span><span>${egp(o.total - o.deposit)}</span></div>` : ''}
-      ${o.deliveryDate ? `<div class="sum"><span>ميعاد التسليم</span><span>${esc(o.deliveryDate)}${o.deliveryTime ? ' · ' + esc(o.deliveryTime) : ''}</span></div>` : ''}
+      ${o.deliveryDate ? `<div class="sum"><span>ميعاد التسليم</span><span>${esc(arDate(o.deliveryDate))}${o.deliveryTime ? ' · ' + esc(arTime(o.deliveryTime)) : ''}</span></div>` : ''}
       ${o.note ? `<p class="muted">${esc(o.note)}</p>` : ''}
       <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
     </div>
@@ -888,7 +888,7 @@ function blockIfIncomplete(o, { editHash } = {}) {
 async function shareOrder(o) {
   try {
     await shareInvoiceImage({
-      title: 'مقايسة', workshop: state.settings.workshop, date: o.date,
+      title: 'مقايسة', workshop: state.settings.workshop, date: arDate(o.date),
       customer: o.customer, lines: o.lines, extras: o.extraLines,
       total: o.total, deposit: o.deposit, units: o.units
     }, state.settings);
@@ -906,7 +906,7 @@ function viewInvoice(id) {
       <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
       <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
       <div style="display:flex;justify-content:space-between;margin-top:8px">
-        <span>فاتورة رقم <b>${inv.number}</b></span><span>${esc(inv.date)}</span>
+        <span>فاتورة رقم <b>${inv.number}</b></span><span>${esc(arDate(inv.date))}</span>
       </div>
       <div>العميل: <b>${esc(inv.customer.name || '—')}</b>${inv.customer.phone ? ' · ' + esc(inv.customer.phone) : ''}</div>
       <div id="invScenes" class="row" style="margin-top:10px"></div>
@@ -937,7 +937,7 @@ function viewInvoice(id) {
   $('#printBtn').onclick = () => window.print();
   blockIfIncomplete(order || inv, { editHash: order ? `#/order/${order.id}/edit` : '#/orders' });
   $('#shareBtn').onclick = () => shareInvoiceImage({
-    title: `فاتورة ${inv.number}`, workshop: state.settings.workshop, date: inv.date,
+    title: `فاتورة ${inv.number}`, workshop: state.settings.workshop, date: arDate(inv.date),
     customer: inv.customer, lines: inv.lines, extras: inv.extras,
     total: inv.total, paid: inv.paid, remaining: inv.remaining, units: order ? order.units : []
   }, state.settings).catch((e) => toast(e.message || 'المشاركة مش متاحة'));
@@ -1141,12 +1141,12 @@ function agreementText(order, computed) {
   return [
     `اتفاق شغل — ${state.settings.workshop.name}`,
     `العميل: ${(order.customer || {}).name || ''} ${(order.customer || {}).phone || ''}`,
-    `التاريخ: ${order.date}`,
+    `التاريخ: ${arDate(order.date)}`,
     ...lines,
     ...(order.extraLines || []).map((e) => `${e.name} — ${egp(e.amount)}`),
     `الإجمالي: ${egp(order.total)}`,
     `العربون: ${egp(order.deposit || 0)} · الباقي: ${egp((order.total || 0) - (order.deposit || 0))}`,
-    a.deliveryDate ? `ميعاد التسليم: ${a.deliveryDate}` : '',
+    a.deliveryDate ? `ميعاد التسليم: ${arDate(a.deliveryDate)}` : '',
     w.registered ? `الضمان: ${w.months} شهر من التسليم` : 'الضمان: مش متسجل',
     a.receivedBy ? `استلم: ${a.receivedBy}` : '',
     `الحالة: ${a.status === 'agreed' ? 'متفق عليه' : 'مسودة'}${a.date ? ' — ' + a.date : ''}`
@@ -1222,14 +1222,14 @@ function viewWarranty(orderId) {
     `كارت ضمان — ${state.settings.workshop.name}`,
     `العميل: ${(o.customer || {}).name || ''}`,
     `الشغل: ${(o.lines || []).map((l) => l.name + ' ' + l.size).join(' · ')}`,
-    `تاريخ التسليم: ${w.deliveredAt || 'لسه ما اتسلمش'}`,
+    `تاريخ التسليم: ${w.deliveredAt ? arDate(w.deliveredAt) : 'لسه ما اتسلمش'}`,
     `انتهاء الضمان: ${w.endsAt || 'مش متسجل'}`,
     ...w.perType.map((p) => `${p.name}: ${p.months == null ? 'المدة مش متسجلة' : p.months + ' شهر'}${p.covered ? ' — شامل: ' + p.covered : ''}${p.excluded ? ' — مستثنى: ' + p.excluded : ''}`)
   ].join('\n');
   view().innerHTML = `
     <div class="card">
       ${!w.registered ? '<p class="note">مدة الضمان مش متسجلة لنوع الشغل ده — سجّلها من الإعدادات ← أنواع الشغل.</p>' : ''}
-      <div class="sum"><span>تاريخ التسليم</span><span>${esc(w.deliveredAt || '—')}</span></div>
+      <div class="sum"><span>تاريخ التسليم</span><span>${w.deliveredAt ? esc(arDate(w.deliveredAt)) : '—'}</span></div>
       <div class="sum"><span>انتهاء الضمان</span><b>${esc(w.endsAt || 'مش متسجل')}</b></div>
       ${w.daysLeft != null ? `<div class="sum"><span>الباقي</span><span>${w.daysLeft} يوم</span></div>` : ''}
     </div>

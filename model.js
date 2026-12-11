@@ -8,6 +8,39 @@ export const todayISO = (d = new Date()) => {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+/** أرقام عربية زي باقي البرنامج: 2026 → ٢٠٢٦ */
+export const arDigits = (v) => String(v == null ? '' : v).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+
+/** تاريخ الورق اللي بيطلع للعميل: 2026-12-09 → ٩ ديسمبر ٢٠٢٦ */
+export function arDate(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(iso || '');
+  const name = AR_MONTHS[Number(m[2]) - 1];
+  if (!name) return String(iso || '');
+  return `${arDigits(String(Number(m[3])))} ${name} ${arDigits(m[1])}`;
+}
+
+/** وقت مقروء للعميل: 14:30 → ٢:٣٠ م */
+export function arTime(hhmm) {
+  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return String(hhmm || '');
+  const h = Number(m[1]);
+  const suffix = h < 12 ? 'ص' : 'م';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${arDigits(h12)}:${arDigits(m[2])} ${suffix}`;
+}
+
+/** عدد الأيام بالعربي الصح: يوم واحد، يومين، ٣ أيام، ١١ يوم */
+export function arDays(n) {
+  const v = Math.abs(Number(n) || 0);
+  if (v === 1) return 'يوم واحد';
+  if (v === 2) return 'يومين';
+  if (v <= 10) return arDigits(v) + ' أيام';
+  return arDigits(v) + ' يوم';
+}
+
 export const uid = (prefix = 'id') =>
   `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
@@ -319,7 +352,7 @@ export function deliveryState(o, now = new Date()) {
   if (Number.isNaN(due.getTime())) return { key: 'none', label: 'مفيش ميعاد تسليم', days: null };
   const ms = due.getTime() - now.getTime();
   const days = Math.ceil(ms / 86400000);
-  if (ms < 0) return { key: 'late', label: 'متأخر ' + Math.abs(Math.floor(ms / 86400000)) + ' يوم', days };
-  if (days <= 2) return { key: 'soon', label: days <= 0 ? 'التسليم النهاردة' : 'التسليم بعد ' + days + ' يوم', days };
-  return { key: 'ok', label: 'التسليم ' + d, days };
+  if (ms < 0) return { key: 'late', label: 'متأخر ' + arDays(Math.floor(Math.abs(ms) / 86400000)), days };
+  if (days <= 2) return { key: 'soon', label: days <= 0 ? 'التسليم النهاردة' : 'التسليم بعد ' + arDays(days), days };
+  return { key: 'ok', label: 'التسليم ' + arDate(d), days };
 }

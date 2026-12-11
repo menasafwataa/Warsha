@@ -6,6 +6,8 @@
 const WIDTHS = { 58: 384, 80: 576 };
 const egp = (n) => new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0));
 
+import { arDate } from './model.js';
+
 export function receiptCanvas(inv, settings, dots = 576) {
   const pad = Math.round(dots * 0.04);
   const font = (px, bold) => `${bold ? '700 ' : ''}${px}px "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif`;
@@ -21,7 +23,7 @@ export function receiptCanvas(inv, settings, dots = 576) {
   ctx.fillText(settings.workshop.name || 'الورشة', dots - pad, y); y += 26;
   ctx.font = font(15);
   if (settings.workshop.phone) { ctx.fillText(settings.workshop.phone, dots - pad, y); y += 20; }
-  ctx.fillText(`فاتورة ${inv.number} · ${inv.date}`, dots - pad, y); y += 20;
+  ctx.fillText(`فاتورة ${inv.number} · ${arDate(inv.date)}`, dots - pad, y); y += 20;
   ctx.fillText(`العميل: ${(inv.customer || {}).name || ''}`, dots - pad, y); y += 18;
   ctx.fillRect(pad, y, dots - 2 * pad, 1); y += 18;
   ctx.font = font(15);
