@@ -27,7 +27,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v42 · 2026-12-11';
+const APP_VERSION = 'v43 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -77,7 +77,8 @@ async function boot() {
   const finishesChanged = ensureFinishes(state.settings);
   const supplierChanged = applySupplierWeights(state.settings);
   const supplierAcc = applySupplierAccessories(state.settings);
-  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc) {
+  const barWeightsChanged = applyBarWeights(state.settings);
+  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc || barWeightsChanged) {
     const w = state.workshops.find((x) => x.id === state.current);
     w.settings = state.settings;
     await db.put('workshops', w);
@@ -3199,6 +3200,27 @@ function applySupplierAccessories(settings) {
     rubber.unit = 'كجم';
     rubber.price = 130;
   }
+  return true;
+}
+
+/** تصحيح الأوزان: الأرقام اللي جت من المورد أوزان عود (٦ م) مش أوزان متر. بتتحول مرة واحدة. */
+function applyBarWeights(settings) {
+  if (!settings) return false;
+  settings.migrations = settings.migrations || {};
+  if (settings.migrations.barWeights) return false;
+  settings.migrations.barWeights = 1;
+  const ps = (settings.profileSystems || {}).ps_small;
+  const def = ((DEFAULT_SETTINGS.profileSystems || {}).ps_small) || {};
+  if (!ps || !def.barWeights) return true;
+  ps.barWeights = { ...(ps.barWeights || {}), ...def.barWeights };
+  if (!ps.barLengthMm) ps.barLengthMm = def.barLengthMm || 6000;
+  const barM = (Number(ps.barLengthMm) || 6000) / 1000;
+  ps.weights = ps.weights || {};
+  for (const [role, kg] of Object.entries(ps.barWeights)) {
+    if (Number(kg) > 0) ps.weights[role] = Math.round((Number(kg) / barM) * 10000) / 10000;
+  }
+  ps.weightsSource = 'supplier';
+  ps.weightsNote = def.weightsNote;
   return true;
 }
 
