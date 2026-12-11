@@ -29,6 +29,7 @@ export function priceFor(type, settings, ctx = {}) {
     ['أمر الشغل', order.pricePerM2],
     ['العميل للنوع', (customer.priceByType || {})[type]],
     ['العميل', customer.pricePerM2],
+    ['اللون', item.finishPricePerM2],
     ['نوع الشغل', typeDef.pricePerM2],
     ['الورشة', (settings.pricing || {}).salePerM2]
   ];

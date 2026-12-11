@@ -3,6 +3,7 @@
 
 import { quote } from './cost.js';
 import { settingsForMaterial } from './materials.js';
+import { finishPrice, findFinish } from './finishes.js';
 
 export const todayISO = (d = new Date()) => {
   const p = (n) => String(n).padStart(2, '0');
@@ -124,6 +125,8 @@ export function unitInput(u) {
   if (u.cutAngle != null && u.cutAngle !== '') out.cutAngle = Number(u.cutAngle);
   if (u.areaMode) out.areaMode = u.areaMode;
   if (u.slopeDeg != null && u.slopeDeg !== '') out.slopeDeg = Number(u.slopeDeg);
+  // سعر اللون في القطاع ده: القطاع + اللون بيدّوا سعر مع بعض
+  if (u.finishPricePerM2 > 0) out.finishPricePerM2 = Number(u.finishPricePerM2);
   return out;
 }
 
@@ -198,7 +201,13 @@ export function computeOrder(draft, settings) {
   const S = settingsForMaterial(settings, material);
   let q;
   try {
-    q = quote(usable.map(unitInput), S, {
+    const withFinish = usable.map((u) => {
+      const inp = unitInput(u);
+      const fp = finishPrice(S, u.profileSystem, u.color);
+      if (fp) inp.finishPricePerM2 = fp;
+      return inp;
+    });
+    q = quote(withFinish, S, {
       customer: draft.customer || {},
       order: {
         pricePerM2: draft.pricePerM2 === '' ? null : draft.pricePerM2,
@@ -220,6 +229,8 @@ export function computeOrder(draft, settings) {
     return {
       unitId: u.id, system: u.system, name: l.name, source: l.source,
       size: `${u.widthCm} × ${u.heightCm}`,
+      color: u.color || '',
+      profileSystem: u.profileSystem || '',
       count: Number(u.count) || 1,
       areaM2: l.areaM2, pricePerM2: l.pricePerM2, total: l.total,
       missingPrice: !!l.missingPrice

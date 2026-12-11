@@ -11,6 +11,7 @@ import { attendancePay, monthAttendance, daySheet, markDay, statusOf } from './a
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit } from './scene3d.js';
 import { materialList, settingsForMaterial } from './materials.js';
+import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice } from './finishes.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, supplierTotals, supplierStatement } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
@@ -25,7 +26,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v32 · 2026-12-11';
+const APP_VERSION = 'v33 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -71,7 +72,9 @@ async function boot() {
   state.settings = state.workshops.find((w) => w.id === state.current).settings;
   // الورشة اللي استخدمت البرنامج قبل ما نضيف قطاعات/أنواع جديدة لازم تشوفها من غير ما تعدّل حاجة عندها
   const originsChanged = markOrigins(state.settings, BUNDLED_PROFILES, 1);
-  if (mergeNewDefaults(state.settings) || originsChanged) {
+  // كل قطاع لازم يبقى له قايمة ألوان محفوظة (ألوان بس، من غير أسعار)
+  const finishesChanged = ensureFinishes(state.settings);
+  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged) {
     const w = state.workshops.find((x) => x.id === state.current);
     w.settings = state.settings;
     await db.put('workshops', w);
@@ -529,7 +532,11 @@ function viewEditor(orderId) {
             ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
           </select>
         </div>
-        <div class="field"><label>اللون</label><input data-unit="${esc(u.id)}" data-field="color" value="${esc(u.color || '')}" list="colors"></div>
+        <div class="field"><label>اللون / الإنهاء</label>
+          <select data-unit="${esc(u.id)}" data-field="color">
+            ${finishesOf(MS(), u.profileSystem).map((f) => `<option value="${esc(f.name)}" ${f.name === (u.color || 'أبيض') ? 'selected' : ''}>${esc(f.name)}${Number(f.pricePerM2) > 0 ? ' · ' + egp(f.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
+          </select>
+        </div>
         <div class="field"><label>زاوية القص</label>
           <select data-unit="${esc(u.id)}" data-field="cutAngle">
             ${((state.settings.miter || {}).angles || []).map((a) => `<option value="${a.deg}" ${Number(u.cutAngle || ((state.settings.miter || {}).defaultAngle || 90)) === Number(a.deg) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
@@ -566,7 +573,7 @@ function viewEditor(orderId) {
   // من الشاشة الأول وبعدين بنحسب — بدل ما الحساب يفضل على نسخة قديمة والدرف والارتفاع مش شايفينهم.
   const syncFromDom = () => {
     let bad = 0;
-    root.querySelectorAll('input[data-unit]').forEach((el) => {
+    root.querySelectorAll('[data-unit]').forEach((el) => {
       const u = draft.units.find((x) => x.id === el.dataset.unit);
       if (!u) return;
       if (el.validity && el.validity.badInput) { bad += 1; return; }
@@ -646,6 +653,10 @@ function viewEditor(orderId) {
   });
   root.addEventListener('change', (e) => {
     const t = e.target;
+    // القطاع بيتغير → قايمة ألوانه بتتغير معاه
+    if (t.dataset && t.dataset.unit && t.dataset.field === 'profileSystem') {
+      syncFromDom(); renderUnits(); refresh(); return;
+    }
     // أي خانة: بعض الكيبوردات بتبعت change بس من غير input — بنحسب من نفس المكان
     if (t.dataset && (t.dataset.unit || t.dataset.extra != null || t.dataset.draft)) refresh();
     if (t.id !== 'materialSel') return;
@@ -835,7 +846,7 @@ function viewSheet(id) {
       <table>
         <thead><tr><th>البند</th><th>المقاس</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
         <tbody>
-          ${o.lines.map((l) => `<tr><td>${esc(l.name)}${l.count > 1 ? ' ×' + l.count : ''}</td><td>${esc(l.size)}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
+          ${o.lines.map((l) => `<tr><td>${esc(l.name)}${l.count > 1 ? ' ×' + l.count : ''}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}</td><td>${esc(l.size)}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
           ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
@@ -2827,6 +2838,24 @@ function viewProfileEdit(id) {
           <div style="flex:1"><label>عدد الأعواد في الحزمة</label><input name="bundleBars" type="number" inputmode="decimal" value="${pnum(ps.bundleBars) != null ? esc(ps.bundleBars) : ''}" placeholder="مش متسجل"></div>
         </div>
       </div>
+      <div class="card" id="finCard">
+        <h2>الألوان والإنهاءات</h2>
+        <p class="muted">كل لون في القطاع ده صنف لوحده: له سعره للمتر ومخزونه. السعر صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.</p>
+        <div id="finRows">
+          ${finishesOf(state.settings, id).map((f, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-finrow="${esc(f.key)}">
+            <div style="flex:2"><label${i ? ' class="sr"' : ''}>اللون</label><input data-fin="${esc(f.key)}" data-f="name" value="${esc(f.name)}"></div>
+            <div style="width:96px"><label${i ? ' class="sr"' : ''}>سعر المتر</label><input data-fin="${esc(f.key)}" data-f="pricePerM2" type="number" inputmode="decimal" value="${Number(f.pricePerM2) > 0 ? esc(f.pricePerM2) : ''}" placeholder="مش متسجل"></div>
+            <div style="width:82px"><label${i ? ' class="sr"' : ''}>مخزون (م)</label><input data-fin="${esc(f.key)}" data-f="stockM" type="number" inputmode="decimal" value="${Number(f.stockM) > 0 ? esc(f.stockM) : ''}" placeholder="0"></div>
+            <button type="button" class="x" data-finDel="${esc(f.key)}" aria-label="مسح">✕</button>
+          </div>`).join('')}
+        </div>
+        <div class="row" style="margin-top:10px;align-items:flex-end">
+          <div style="flex:2"><label>لون جديد</label><input id="finNew" placeholder="مثال: خشبي فاتح"></div>
+          <div style="width:120px"><label>سعر المتر</label><input id="finNewPrice" type="number" inputmode="decimal" placeholder="مش متسجل"></div>
+          <button type="button" class="btn" id="finAdd">إضافة</button>
+        </div>
+        <p class="muted" style="margin-top:8px">الأسعار والمخزون بيتحفظوا لوحدهم أول ما تخرج من الخانة.</p>
+      </div>
       <div class="card">
         <h2>وزن المتر لكل جزء (كجم)</h2>
         ${['frame', 'sash', 'interlock', 'kick', 'screen'].map((r) => `<div class="row" style="margin-bottom:8px">
@@ -2922,6 +2951,37 @@ function viewProfileEdit(id) {
     toast(`اتطبق ${deductionById(id).name} على ${(state.settings.systems[sys] || {}).name || sys}`);
     viewProfileEdit(id);
   };
+  // الألوان والإنهاءات: بتتحفظ أول ما تخرج من الخانة، من غير ما تحتاج زرار حفظ
+  const saveFin = async () => { touchProfile(ps); await saveWorkshop(); await db.saveSettings(state.settings); };
+  root.querySelectorAll('[data-fin]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      try {
+        setFinish(state.settings, id, el.dataset.fin, { [el.dataset.f]: el.value });
+        await saveFin();
+        toast('اتحفظ');
+      } catch (err) { toast(err.message); }
+    });
+  });
+  root.querySelectorAll('[data-finDel]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      if (!confirm('تشيل اللون ده من القطاع؟ الأوامر القديمة هتفضل باسمه.')) return;
+      removeFinish(state.settings, id, b.dataset.finDel);
+      await saveFin();
+      viewProfileEdit(id);
+    });
+  });
+  const finAdd = $('#finAdd', root);
+  if (finAdd) finAdd.addEventListener('click', async () => {
+    try {
+      addFinish(state.settings, id, {
+        name: $('#finNew', root).value,
+        pricePerM2: $('#finNewPrice', root).value
+      });
+      await saveFin();
+      viewProfileEdit(id);
+    } catch (err) { toast(err.message); }
+  });
+
   $('#pf', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
