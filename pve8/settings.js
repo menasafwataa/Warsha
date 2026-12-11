@@ -527,6 +527,8 @@ export const DEFAULT_SETTINGS = {
   // marginMode: 'pct' نسبة من التكلفة، 'amount' مبلغ ثابت على الأمر
   // autoPrice: لو مفيش سعر متر متسجل، البرنامج يحسب سعر العميل = التكلفة + الهامش
   pricing: { mode: 'per_m2', salePerM2: 0, suggestedMarginPct: 30, marginMode: 'pct', marginPct: 30, marginAmount: 0, autoPrice: false, wastePct: 10 },
+  // سماحية القص: كل قطعة بتتقص أطول من الصافي بـ ٥ سم من كل طرف (تتظبط من الإعدادات)
+  cut: { trimPerSideCm: 5 },
 
   // ===== مصاريف الورشة =====
   // مش تكلفة أمر شغل: إيجار، كهربا، مياه، أجور عمال، صيانة، عدد وأدوات، مواصلات.

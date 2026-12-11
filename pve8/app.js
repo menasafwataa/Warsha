@@ -26,7 +26,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v39 · 2026-12-11';
+const APP_VERSION = 'v40 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1042,6 +1042,8 @@ function viewSettings() {
           <input name="type_${esc(k)}" type="number" inputmode="decimal" value="${esc(d.pricePerM2 || 0)}"></div>`).join('')}
         <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="number" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
         <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="number" inputmode="decimal" value="${esc(s.pricing.wastePct != null ? s.pricing.wastePct : 10)}"></div>
+        <div class="field"><label>سماحية القص لكل طرف (سم)</label><input name="trimCm" type="number" inputmode="decimal" value="${esc((s.cut || {}).trimPerSideCm != null ? s.cut.trimPerSideCm : 5)}"></div>
+        <p class="muted" style="margin:0 4px">كل قطعة بتتقص أطول من الصافي بـ ٥ سم من كل طرف (المجموع ١٠ سم) — بتظهر في قايمة القص كـ«طول القص».</p>
         <p class="muted" style="margin:0 4px">الهالك بيتحسب على كمية القطاعات في التكلفة (الكمية + النسبة). مش بيتحسب على الزجاج ولا الإكسسوار.</p>
       </div>
       <div class="card">
@@ -1220,6 +1222,7 @@ function viewSettings() {
     s.pricing.salePerM2 = Number(f.get('salePerM2')) || 0;
     s.pricing.suggestedMarginPct = Number(f.get('margin')) || 0;
     s.pricing.wastePct = f.get('wastePct') === '' || f.get('wastePct') == null ? 10 : Math.max(0, Number(f.get('wastePct')) || 0);
+    s.cut = { ...(s.cut || {}), trimPerSideCm: f.get('trimCm') === '' || f.get('trimCm') == null ? 5 : Math.max(0, Number(f.get('trimCm')) || 0) };
     s.pricing.marginPct = Number(f.get('marginPct')) || 0;
     s.pricing.marginAmount = Number(f.get('marginAmount')) || 0;
     s.pricing.autoPrice = !!f.get('autoPrice');
@@ -1860,7 +1863,7 @@ function viewCut(orderId) {
   }
   const text = [
     `قايمة القص — ${(order.customer || {}).name || ''} — ${order.date}`,
-    ...cut.rows.map((r) => `${r.label} ${roleAr(r.role)} | صافي ${r.netMm} مم | زاوية ${r.angleDeg}° | قص ${r.cutMm} مم | عدد ${r.count}`),
+    ...cut.rows.map((r) => `${r.label} ${roleAr(r.role)} | صافي ${r.netMm} مم | زاوية ${r.angleDeg}° | طول القص ${r.cutMm} مم | عدد ${r.count}`),
     `إجمالي القص ${cut.totalCutM} م (صافي ${cut.totalNetM} م، بدلات ${cut.allowanceM} م) — ${cut.bars} عود ${cut.barLengthMm} مم`
   ].join('\n');
   view().innerHTML = `
@@ -1873,7 +1876,7 @@ function viewCut(orderId) {
     <div class="card">
       ${cut.rows.map((r) => `<div class="item" style="margin-bottom:6px">
         <div class="grow"><div class="name">${esc(r.label)} — ${esc(roleAr(r.role))}</div>
-        <div class="sub">صافي ${r.netMm} مم · زاوية ${r.angleDeg}° · بدل ${r.allowanceMm} مم · عدد ${r.count}</div></div>
+        <div class="sub">صافي ${r.netMm} مم · طول القص ${r.cutMm} مم (زاوية ${r.angleDeg}° + سماحية ${r.trimMm || 0} مم لكل طرف) · عدد ${r.count}</div></div>
         <div class="amt">${r.cutMm} مم</div></div>`).join('')}
     </div>
     <button class="btn block" id="printCut">طبع</button>
