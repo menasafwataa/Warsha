@@ -12,12 +12,12 @@ import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyPr
 import { drawUnit } from './scene3d.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
-import { equationLines, equationSource, ruleSetSource } from './equations.js';
+import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, supplierTotals, supplierStatement } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
-import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, CONFLICTS, byId as deductionById } from './deductions.js';
+import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, CONFLICTS, byId as deductionById, deductionFor, bySystem } from './deductions.js';
 import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, applyImport, touchProfile } from './catalog.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
@@ -27,7 +27,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v48 · 2026-12-12';
+const APP_VERSION = 'v49 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -79,7 +79,8 @@ async function boot() {
   const supplierAcc = applySupplierAccessories(state.settings);
   const barWeightsChanged = applyBarWeights(state.settings);
   const menaSashChanged = applyMenaSashRule(state.settings);
-  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc || barWeightsChanged || menaSashChanged) {
+  const documentedChanged = applyDocumentedDefaults(state.settings);
+  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc || barWeightsChanged || menaSashChanged || documentedChanged) {
     const w = state.workshops.find((x) => x.id === state.current);
     w.settings = state.settings;
     await db.put('workshops', w);
@@ -505,19 +506,33 @@ function viewEditor(orderId) {
   const unitsBox = $('#units', root);
   const extrasBox = $('#extras', root);
 
+  // الأعداد اللي الجدول المطبوع فيه أرقامها — الباقي تقدير محسوب
+  const documentedLeaves = (psId, type) => {
+    const ps = MS().profileSystems[psId] || {};
+    const set = (ps.rules || {})[type] || {};
+    const keys = Object.keys(set).filter((k) => k !== 'n' && Number(k) > 0).map(Number).sort((a, b) => a - b);
+    return keys.length ? keys.join(' · ') : 'مفيش';
+  };
+
   // معادلة التخصيم للوحدة دي: نفس الأرقام اللي المحرك بيستخدمها، مكتوبة بالمليمتر ومعاها مصدرها
   const equationHtml = (u) => {
     const ps = MS().profileSystems[u.profileSystem] || {};
     const leaves = u.leaves || 1;
     const lines = equationLines(ps, u.system, leaves);
     if (!lines.length) return '';
-    const lib = matchByProfile(ps);
+    const lib = deductionFor(ps, u.system);
     const rs = ruleSetSource(ps, u.system, leaves);
     const src = rs && rs.label ? rs.label : equationSource(ps, lib);
+    const sysName = (lib && (lib.systemName || lib.name)) || ps.name || '';
+    const kind = rs && rs.source ? rs.source : (lib ? lib.source : null);
+    const chip = kind === 'practice' ? 'عرف ورش' : kind === 'workshop' ? 'مخصص للورشة'
+      : kind === 'estimate' ? 'تقدير محسوب' : (kind && SOURCES[kind] ? SOURCES[kind].label : '');
     return `<div class="muted" style="font-size:12px;margin:6px 2px">
-      <b>التخصيم المستخدم (${esc(String(leaves))} درفة):</b>
+      <b>التخصيم المستخدم (${esc(String(leaves))} درفة):</b>${chip ? ` <span style="background:#eef4f3;border-radius:6px;padding:1px 6px">${esc(chip)}</span>` : ''}
+      <div style="margin-top:2px">النظام: ${esc(sysName)}</div>
       ${lines.map((l) => `<div>• ${esc(l.text)}</div>`).join('')}
       <div style="margin-top:2px">المصدر: ${esc(src)}</div>
+      <div>${esc(basisNote({ basis: ps.basis || (lib && lib.basis) || 'frame', frameGrowMm: ps.frameGrowMm || (lib && lib.frameGrowMm) || 0 }))}</div>
     </div>`;
   };
 
@@ -545,10 +560,9 @@ function viewEditor(orderId) {
           </select>
         </div>
         <div class="eq" id="eq-${esc(u.id)}">${equationHtml(u)}</div>
-        ${def.leaves ? `<div class="field"><label>عدد الدرف</label>
-          <select data-unit="${esc(u.id)}" data-field="leaves">
-            ${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${Number(u.leaves) === n ? 'selected' : ''}>${n}</option>`).join('')}
-          </select></div>` : ''}
+        ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
+          <input data-unit="${esc(u.id)}" data-field="leaves" type="number" inputmode="numeric" min="1" max="24" value="${esc(u.leaves == null ? 1 : u.leaves)}">
+          <div class="muted" style="font-size:12px">الجدول الموثق فيه ${esc(documentedLeaves(u.profileSystem, u.system))} — أي عدد تاني بيتحسب «تقدير محسوب» ومكتوب كده على الشاشة.</div></div>` : ''}
         <div class="field"><label>الزجاج</label>
           <select data-unit="${esc(u.id)}" data-field="glass">
             ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}${Number(g.pricePerM2) > 0 ? ' · ' + egp(g.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
@@ -2936,30 +2950,54 @@ function viewProfiles() {
 }
 
 function viewProfileEdit(id) {
+  const id0 = id;
   const ps = (state.settings.profileSystems || {})[id];
   if (!ps) { location.hash = '#/settings/profiles'; return; }
   setHeader(ps.name, '#/settings/profiles');
   const w = ps.weights || {};
-  const lib = matchByProfile(ps);
-  const libSource = lib ? SOURCES[lib.source] : null;
-  const libRows = lib ? tableRows(lib.id) : [];
-  const libSys = lib ? systemKeyFor(lib.id) : null;
-  const estimate = !lib || lib.source !== 'official';
+  const lib = deductionFor(ps, (ps.suits || [])[0]);
+  const sysEntries = ps.deductionId ? bySystem(ps.deductionId) : [];
+  const typeName = (t) => ((state.settings.systems || {})[t] || {}).name || t;
+  const RULE_TARGETS = [['sashW', 'عرض الضرفة'], ['sashH', 'ارتفاع الضرفة'], ['glassW', 'عرض الزجاج'], ['glassH', 'ارتفاع الزجاج']];
+  const BASE_OPTS = [['W', 'العرض'], ['H', 'الارتفاع'], ['sashW', 'عرض الضرفة'], ['sashH', 'ارتفاع الضرفة']];
+  const mmOf = (cm) => (cm == null || cm === '' ? '' : Math.round(Number(cm) * 100) / 10);
+  // كل مجموعة تخصيم (نوع + عدد درف) بتظهر بأرقامها بالمليمتر، وأي تعديل بيسجّل مصدره «مخصص للورشة»
+  const ruleBox = (t, lk, r) => `<div style="border:1px solid #e6eceb;border-radius:10px;padding:8px;margin:6px 0">
+      <div class="sum"><span>${lk === 'n' ? 'كل عدد درف' : esc(String(lk)) + ' درفة'}</span>
+        <span class="muted" style="font-size:12px">${esc(SOURCES[r.source] ? SOURCES[r.source].label : 'مخصص للورشة')}</span></div>
+      ${RULE_TARGETS.map(([k, label]) => {
+        const spec = r[k];
+        if (!spec) return `<div class="muted" style="font-size:12px;padding:2px">${esc(label)}: مش متسجل</div>`;
+        return `<div class="row" style="margin-bottom:6px;align-items:flex-end">
+          <div style="flex:1.3"><label>${esc(label)}</label>
+            <select data-rb="${esc(t)}|${esc(String(lk))}|${k}">${BASE_OPTS.map(([b, n]) => `<option value="${b}" ${spec.base === b ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+          <div style="width:78px"><label>إزاحة مم</label><input data-ro="${esc(t)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${esc(mmOf(spec.offset))}" placeholder="0"></div>
+          <div style="width:58px"><label>÷</label><input data-rd="${esc(t)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.div && spec.div !== 'leaves' ? esc(spec.div) : ''}" placeholder="—"></div>
+          <div style="width:58px"><label>+قبل</label><input data-rp="${esc(t)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.preAdd ? esc(mmOf(spec.preAdd)) : ''}" placeholder="—"></div>
+          <div style="width:58px"><label>−بعد</label><input data-rq="${esc(t)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.postAdd ? esc(mmOf(spec.postAdd)) : ''}" placeholder="—"></div>
+        </div>`;
+      }).join('')}
+      <div class="field" style="margin-top:2px"><label>مصدر المجموعة (بيتكتب على شاشة الوحدة)</label>
+        <input data-rs="${esc(t)}|${esc(String(lk))}" value="${esc(r.sourceLabel || '')}" placeholder="مثال: كتالوج الجامبو ١٠٠ ص.١٢"></div>
+    </div>`;
   const deductionCard = `
-    <div class="card" style="${estimate ? 'border-color:#e8c9a0;background:#fff9f0' : ''}">
+    <div class="card">
       <h2>جدول التخصيم</h2>
-      ${lib ? `<div class="sum"><span>المصدر</span><b>${esc(libSource.label)}</b></div>
-        <div class="muted" style="margin:2px 4px 8px">${esc(lib.sourceLabel)} · ${esc(lib.notes[0] || libSource.note)}</div>
-        ${libRows.map((r) => `<div class="sum"><span>${r.leaves} درفة</span><span>ضلفة ${esc(r.sashW)} × ${esc(r.sashH)} · زجاج ${esc(r.glassW)} × ${esc(r.glassH)}</span></div>`).join('')}
-        <button class="btn block" id="applyDeduction" style="margin-top:10px">استخدم الجدول على ${esc((state.settings.systems[libSys] || {}).name || libSys)}</button>
-        ${estimate ? `<div class="muted" style="margin-top:8px">الجدول ده ${esc(libSource.label)} — بيتظبط بالمعايرة على وحدة حقيقية.</div>` : ''}`
-      : `<div class="muted" style="margin:0 4px 8px">الأرقام دي <b>تقدير</b> — مفيش جدول منشور للقطاع ده. بتتظبط لما تقيس وحدة جاهزة عندك.</div>
-         <button class="btn block" id="goCalibrate" style="margin-bottom:10px">معايرة على وحدة جاهزة</button>
-         <div class="field"><label>اربطه بجدول موجود</label><select id="pickDeduction">
-           ${DEDUCTIONS.map((d) => `<option value="${esc(d.id)}">${esc(d.name)} — ${esc(SOURCES[d.source].label)}</option>`).join('')}
+      ${sysEntries.length ? `
+        <div class="muted" style="margin:0 4px 10px">النظام: <b>${esc(sysEntries[0].systemName || sysEntries[0].name)}</b> — الجدول بيتختار من نوع الشغل في أمر الشغل.</div>
+        ${sysEntries.map((d) => `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
+          <div class="sum"><span>${esc(typeName(systemKeyFor(d.id)))}</span><b>${esc((SOURCES[d.source] || {}).label || '')}</b></div>
+          <div class="muted" style="font-size:12px;margin-bottom:6px">${esc(d.sourceLabel || '')}</div>
+          ${tableRows(d.id).map((r) => `<div class="sum"><span>${r.leaves} درفة</span><span>ضلفة ${esc(r.sashW)} × ${esc(r.sashH)} · زجاج ${esc(r.glassW)} × ${esc(r.glassH)}</span></div>`).join('')}
+          ${(d.notes || []).length ? `<div class="muted" style="font-size:12px;margin-top:4px">${esc(d.notes[0])}</div>` : ''}
+          <button type="button" class="btn block" data-applyded="${esc(d.id)}" style="margin-top:8px">استخدم الجدول ده على ${esc(typeName(systemKeyFor(d.id)))}</button>
+        </div>`).join('')}`
+      : `<div class="muted" style="margin:0 4px 8px">القطاع ده مش مربوط بجدول منشور — أرقامه <b>مخصصة للورشة</b> أو عرف ورش.</div>
+         <button type="button" class="btn block" id="goCalibrate" style="margin-bottom:10px">معايرة على وحدة جاهزة</button>
+         <div class="field"><label>اربطه بجدول منشور</label><select id="pickDeduction">
+           ${DEDUCTIONS.map((d) => `<option value="${esc(d.id)}">${esc(d.systemName || d.name)} — ${esc(typeName(systemKeyFor(d.id)))} · ${esc((SOURCES[d.source] || {}).label || '')}</option>`).join('')}
          </select></div>
-         <button class="btn block" id="applyDeduction">استخدم الجدول المختار</button>`}
-      ${lib && CONFLICTS.some((c) => c.system === lib.id) ? `<div class="muted" style="margin-top:8px">فيه تعارض مسجّل: ${esc(CONFLICTS.filter((c) => c.system === lib.id).map((c) => `${c.item} — رسمي ${c.official} / مجتمعي ${c.community}`).join(' · '))}</div>` : ''}
+         <button type="button" class="btn block" id="applyDeduction">استخدم الجدول المختار</button>`}
     </div>`;
   const ruleTypes = Object.keys(ps.rules || {});
   view().innerHTML = `
@@ -3027,13 +3065,17 @@ function viewProfileEdit(id) {
         <p class="muted">${ps.weightsSource === 'supplier' ? 'الأوزان دي من المورد' + (ps.weightsNote ? ' — ' + esc(ps.weightsNote) : '') : 'الأوزان دي تقدير — بتتظبط من كتالوج المورد أو بوزن عود فعلي.'}${pnum(ps.pricePerM) != null ? ' · سعر المتر متسجل، فالتكلفة بتحسب بالمتر مش بالوزن.' : ''}</p>
       </div>
       <div class="card">
-        <h2>التخصيم</h2>
-        ${ruleTypes.length ? ruleTypes.map((t) => `<div style="margin-bottom:10px">
-          <b>${esc(((state.settings.systems || {})[t] || {}).name || t)}</b>
-          ${Object.entries(ps.rules[t] || {}).map(([lk, r]) => `<div class="muted" style="margin-top:6px">${lk === 'n' ? 'كل عدد درف' : lk + ' درفة'}:
-            عرض ${r.sashW ? r.sashW.offset || 0 : '—'} · ارتفاع ${r.sashH ? r.sashH.offset || 0 : '—'}${r.sashW && r.sashW.estimated ? ' (تقدير)' : ''}</div>`).join('')}
+        <h2>أرقام التخصيم (تعديل الورشة)</h2>
+        <p class="muted">كل رقم هنا بيخص القطاع ده لوحده. أي تعديل بيمشي على أوامر الشغل الجديدة، والمصدر بيتسجّل «مخصص للورشة» لحد ما ترجّعه لجدول منشور.</p>
+        ${ruleTypes.length ? ruleTypes.map((t) => `<div style="margin-bottom:12px">
+          <b>${esc(typeName(t))}</b>
+          ${Object.entries(ps.rules[t] || {}).map(([lk, r]) => ruleBox(t, lk, r)).join('')}
+          <div class="row" style="margin-top:6px;align-items:flex-end">
+            <div style="width:110px"><label>عدد درف</label><input id="newLeaves_${esc(t)}" type="number" inputmode="numeric" placeholder="3"></div>
+            <button type="button" class="btn" data-addleaves="${esc(t)}">أضف مجموعة</button>
+          </div>
         </div>`).join('') : '<p class="muted">مفيش تخصيم خاص بالقطاع ده — بياخد تخصيم النوع العام، وبيتنبّه على الشاشة.</p>'}
-        <p class="muted">التخصيم بيتعدّل من ملف الإعدادات لكل نوع وعدد درف، ومكتوب على الشاشة لما يكون تقدير.</p>
+        <button type="button" class="btn primary block" id="saveRules">حفظ أرقام التخصيم</button>
       </div>
       <button class="btn primary block" type="submit">حفظ</button>
     </form>
@@ -3092,27 +3134,102 @@ function viewProfileEdit(id) {
     const card = $('#calCard', root);
     if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); card.style.outline = '2px solid #0f3d3e'; setTimeout(() => { card.style.outline = ''; }, 1800); }
   };
-  const applyBtn = $('#applyDeduction', root);
-  if (applyBtn) applyBtn.onclick = async () => {
-    const id = lib ? lib.id : $('#pickDeduction', root).value;
+  // تطبيق جدول منشور على القطاع: كل عدد درف عنده بيتكتب بأرقامه ومصدره
+  const applyEntry = async (id) => {
+    const entry = deductionById(id);
     const sys = systemKeyFor(id);
-    if (!sys) { toast('الجدول مش مربوط بنوع شغل'); return; }
-    const rules = toRules(id, 2);
-    if (!rules) { toast('الجدول مش موجود'); return; }
-    const leavesList = Object.keys(deductionById(id).tables);
+    if (!entry || !sys) { toast('الجدول مش مربوط بنوع شغل'); return; }
     ps.rules = ps.rules || {};
     ps.rules[sys] = ps.rules[sys] || {};
-    for (const n of leavesList) {
+    for (const n of Object.keys(entry.tables)) {
       const r = toRules(id, Number(n));
-      if (r) ps.rules[sys][n] = r;
+      if (!r) continue;
+      if (!r.glassW || !r.glassH) {
+        // الجدول مش مطبوع فيه الزجاج: بيتسجل تقدير، ومنسوب لصاحبه على الشاشة
+        r.glassW = r.glassW || { base: 'sashW', offset: -1.5, estimated: true };
+        r.glassH = r.glassH || { base: 'sashH', offset: -1.9, estimated: true };
+        r.glassNote = (entry.notes && entry.notes[0]) || 'الزجاج مش مطبوع في الجدول — تقدير';
+      }
+      r.source = entry.source;
+      r.sourceLabel = entry.sourceLabel;
+      ps.rules[sys][n] = r;
     }
-    ps.deductionId = id;
-    ps.verified = deductionById(id).source === 'official';
+    ps.deductionId = entry.system || id;
+    ps.basis = entry.basis || 'frame';
+    ps.frameGrowMm = entry.frameGrowMm || 0;
+    ps.verified = entry.source === 'official';
     await saveWorkshop();
     await db.saveSettings(state.settings);
-    toast(`اتطبق ${deductionById(id).name} على ${(state.settings.systems[sys] || {}).name || sys}`);
+    toast(`اتطبق ${entry.name}`);
+    viewProfileEdit(id0);
+  };
+  root.querySelectorAll('[data-applyded]').forEach((b) => { b.onclick = () => applyEntry(b.dataset.applyded); });
+  const applyBtn = $('#applyDeduction', root);
+  if (applyBtn) applyBtn.onclick = () => applyEntry($('#pickDeduction', root).value);
+
+  // حفظ أرقام التخصيم من الشاشة: الإزاحة مكتوبة بالمليمتر وبتتحفظ بالسنتيمتر زي المحرك
+  const saveRulesBtn = $('#saveRules', root);
+  if (saveRulesBtn) saveRulesBtn.onclick = async () => {
+    const sets = [];
+    root.querySelectorAll('[data-rs]').forEach((el) => {
+      const [t, lk] = el.dataset.rs.split('|');
+      const oldSet = ((ps.rules || {})[t] || {})[lk] || {};
+      const spec = {};
+      for (const k of ['sashW', 'sashH', 'glassW', 'glassH']) {
+        const b = root.querySelector(`[data-rb="${t}|${lk}|${k}"]`);
+        const o = root.querySelector(`[data-ro="${t}|${lk}|${k}"]`);
+        const d = root.querySelector(`[data-rd="${t}|${lk}|${k}"]`);
+        const pr = root.querySelector(`[data-rp="${t}|${lk}|${k}"]`);
+        const q = root.querySelector(`[data-rq="${t}|${lk}|${k}"]`);
+        if (!b || !o) continue;
+        const off = pnum(o.value);
+        const div = d && d.value !== '' ? (d.value === 'leaves' ? 'leaves' : pnum(d.value)) : null;
+        const pre = pr && pr.value !== '' ? pnum(pr.value) : null;
+        const post = q && q.value !== '' ? pnum(q.value) : null;
+        if (off == null && !div && !pre && !post) continue;
+        spec[k] = {
+          base: b.value, offset: (off || 0) / 10,
+          ...(div ? { div } : {}), ...(pre ? { preAdd: pre / 10 } : {}), ...(post ? { postAdd: post / 10 } : {}),
+          ...(oldSet[k] && oldSet[k].estimated ? { estimated: true } : {})
+        };
+      }
+      sets.push([t, lk, spec, el.value.trim(), oldSet]);
+    });
+    if (!sets.length) { toast('مفيش أرقام تتحفظ'); return; }
+    for (const [t, lk, spec, label, oldSet] of sets) {
+      ps.rules[t] = ps.rules[t] || {};
+      const sameLabel = label && label === (oldSet.sourceLabel || '');
+      ps.rules[t][lk] = {
+        ...spec,
+        source: sameLabel && oldSet.source ? oldSet.source : 'workshop',
+        sourceLabel: label || 'مخصص للورشة',
+        ...(oldSet.glassNote && !sameLabel ? { glassNote: oldSet.glassNote } : {})
+      };
+    }
+    touchProfile(ps);
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('اتحفظت أرقام التخصيم');
     viewProfileEdit(id);
   };
+
+  // مجموعة تخصيم جديدة لعدد درف مش مسجّل: بتتنسخ من أول مجموعة وتتعدّل
+  root.querySelectorAll('[data-addleaves]').forEach((b) => {
+    b.onclick = async () => {
+      const t = b.dataset.addleaves;
+      const box = root.querySelector('#newLeaves_' + t);
+      const n = String(Math.round(Number(box && box.value)));
+      if (!(Number(n) > 0)) { toast('اكتب عدد الدرف'); return; }
+      const byLeaves = (ps.rules || {})[t] || {};
+      const first = byLeaves[Object.keys(byLeaves)[0]];
+      if (!first) { toast('مفيش مجموعة تتنسخ'); return; }
+      ps.rules[t] = byLeaves;
+      ps.rules[t][n] = { ...JSON.parse(JSON.stringify(first)), source: 'workshop', sourceLabel: 'مخصص للورشة' };
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      viewProfileEdit(id);
+    };
+  });
   // الألوان والإنهاءات: بتتحفظ أول ما تخرج من الخانة، من غير ما تحتاج زرار حفظ
   const saveFin = async () => { touchProfile(ps); await saveWorkshop(); await db.saveSettings(state.settings); };
   root.querySelectorAll('[data-fin]').forEach((el) => {
@@ -3281,6 +3398,51 @@ function applyMenaSashRule(settings) {
       cur.source = set.source || cur.source;
       cur.sourceLabel = set.sourceLabel || cur.sourceLabel;
     }
+  }
+  return true;
+}
+
+/**
+ * الجدول الموثق (١٢ ديسمبر): النظام بقى بيانات لكل قطاع، والافتراضي MAC.
+ * - أرقام مينا القديمة بتتنقل لنظام باسمه (mena_custom) وبتبقى اختيار، مش الافتراضي.
+ * - PS صغير بيرجع لجدوله المجتمعي المطبوع.
+ * - الافتراضي لكل نوع شغل بقى نظام MAC (مرة واحدة؛ بعد كده اختيار الورشة هو اللي يمشي).
+ */
+function applyDocumentedDefaults(settings) {
+  if (!settings) return false;
+  settings.migrations = settings.migrations || {};
+  if (settings.migrations.documentedSystems) return false;
+  settings.migrations.documentedSystems = 1;
+  const defPs = ((DEFAULT_SETTINGS.profileSystems || {}).ps_small || {});
+  const ps = (settings.profileSystems || {}).ps_small;
+  const custom = (settings.profileSystems || {}).mena_custom;
+  if (ps && ps.rules) {
+    // اللي الورشة كانت شغالة بيه (تعديلات مينا) يتحفظ في النظام المخصص
+    if (custom) {
+      custom.rules = custom.rules || {};
+      for (const [type, byLeaves] of Object.entries(ps.rules)) {
+        for (const [leaves, cur] of Object.entries(byLeaves || {})) {
+          if (!cur || typeof cur !== 'object') continue;
+          const std = ((defPs.rules || {})[type] || {})[leaves];
+          const differs = !std || JSON.stringify([cur.sashW, cur.sashH]) !== JSON.stringify([std.sashW, std.sashH]);
+          if (!differs) continue;
+          custom.rules[type] = custom.rules[type] || {};
+          custom.rules[type][leaves] = JSON.parse(JSON.stringify(cur));
+        }
+      }
+    }
+    // و PS صغير يرجع للجدول المجتمعي زي ما هو مطبوع
+    for (const [type, byLeaves] of Object.entries(defPs.rules || {})) {
+      ps.rules[type] = ps.rules[type] || {};
+      for (const [leaves, std] of Object.entries(byLeaves)) {
+        ps.rules[type][leaves] = JSON.parse(JSON.stringify(std));
+      }
+    }
+  }
+  // النظام الافتراضي: MAC
+  settings.defaultProfileSystemByType = { ...(settings.defaultProfileSystemByType || {}) };
+  for (const [type, id] of Object.entries(DEFAULT_SETTINGS.defaultProfileSystemByType || {})) {
+    settings.defaultProfileSystemByType[type] = id;
   }
   return true;
 }

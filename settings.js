@@ -16,9 +16,11 @@ export const DEFAULT_SETTINGS = {
 
   defaultProfileSystem: 'ps_small',
   // القطاع الافتراضي لكل نوع شغل (الورشة تقدر تغيّره لكل وحدة)
+  // الافتراضي: نظام MAC لأنه الوحيد اللي له جداول تخصيم رسمية كاملة (جامبو ١٠٠ للسحّاب،
+  // سوناتا ٤٥ للمفصلي والأبواب). أي ورشة تغيّر النظام من القطاع جوه أمر الشغل.
   defaultProfileSystemByType: {
-    sliding: 'ps_small', casement: 'ps_small', kitchen: 'ps_small', screen: 'ps_small',
-    fixed: 'ps_small', leaf_part: 'ps_small', frame_part: 'ps_small', door: 'ps_large',
+    sliding: 'mac_jumbo100', casement: 'mac_sonata45', kitchen: 'ps_kitchen18', screen: 'ps_small',
+    fixed: 'ps_small', leaf_part: 'ps_small', frame_part: 'ps_small', door: 'mac_sonata45',
     cladding: 'ps_small', facade: 'ps_small'
   },
 
@@ -46,10 +48,107 @@ export const DEFAULT_SETTINGS = {
       }
     },
 
+    // ===== نظام MAC — الجداول الرسمية الوحيدة الكاملة (المصدر الافتراضي) =====
+    // الأرقام دي مطبوعة في الكتالوج نفسه، والخصم من الحلق (L و H = مقاس الحلق،
+    // والحلق مقصوص على المقاس الكامل — الكتالوج مش بيطبع فراغ تثبيت).
+    mac_jumbo100: {
+      name: 'جامبو ١٠٠ — MAC',
+      vendor: 'MAC', code: 'J 1028', material: 'aluminium', widthMm: 100,
+      source: 'published', deductionId: 'mac_jumbo100',
+      pricePerKg: 210, pricePerM: null, weightPerM: null,
+      weights: { frame: 1.793, sash: 1.415, interlock: 1.346 },
+      weightsSource: 'catalog',
+      weightsNote: 'من كتالوج الجامبو ١٠٠: J 1028 = ١٫٧٩٣، J 1040 = ١٫٤١٥، J 1044 = ١٫٣٤٦ كجم/م',
+      barLengthMm: 6000, bundleBars: null,
+      visual: { frameMm: 100, sashMm: 40, depthMm: 100 },
+      note: 'عرض القطاع من اسم النظام وكود الضلفة — راجعه على المقطع لو عندك. الوزن من الكتالوج، وسعر الكيلو سعر ورشتك.',
+      suits: ['sliding', 'fixed', 'screen', 'leaf_part', 'frame_part'],
+      rules: {
+        sliding: {
+          2: { source: 'official', sourceLabel: 'كتالوج الجامبو ١٠٠ ص.١٢ — (L − 7) / 2 · H − 84',
+               sashW: { base: 'W', offset: -0.7, div: 2 }, sashH: { base: 'H', offset: -8.4 },
+               glassW: { base: 'W', offset: -29.5, div: 2 }, glassH: { base: 'H', offset: -22.8 } },
+          3: { source: 'official', sourceLabel: 'كتالوج الجامبو ١٠٠ ص.١٤ — (L + 70) / 3 · H − 84',
+               sashW: { base: 'W', offset: 7, div: 3 }, sashH: { base: 'H', offset: -8.4 },
+               glassW: { base: 'W', offset: -36.2, div: 3 }, glassH: { base: 'H', offset: -22.8 } },
+          4: { source: 'official', sourceLabel: 'كتالوج الجامبو ١٠٠ ص.١٥ — (L + 60) / 4 · H − 84',
+               sashW: { base: 'W', offset: 6, div: 4 }, sashH: { base: 'H', offset: -8.4 },
+               glassW: { base: 'W', offset: -51.6, div: 4 }, glassH: { base: 'H', offset: -22.8 } },
+          6: { source: 'official', sourceLabel: 'كتالوج الجامبو ١٠٠ ص.١٦ — (L + 214) / 6 · H − 84',
+               sashW: { base: 'W', offset: 21.4, div: 6 }, sashH: { base: 'H', offset: -8.4 },
+               glassW: { base: 'W', offset: -65, div: 6 }, glassH: { base: 'H', offset: -22.8 } }
+        }
+      }
+    },
+
+    mac_sonata45: {
+      name: 'سوناتا ٤٥ — MAC',
+      vendor: 'MAC', code: 'SH 4515', material: 'aluminium', widthMm: 45,
+      source: 'published', deductionId: 'mac_sonata45',
+      pricePerKg: 210, pricePerM: null, weightPerM: null,
+      weights: {},
+      weightsSource: 'unset',
+      weightsNote: 'الكتالوج طبع أوزان مقاطع تانية من نفس النظام، مش الحلق SH 4515 ولا الضلفة SH 4536 — سجّل وزن العود من المورد.',
+      barLengthMm: 6000, bundleBars: null,
+      visual: { frameMm: 45, sashMm: 45, depthMm: 45 },
+      note: 'الوزن مش مطبوع للحلق والضلفة في الكتالوج — سجّله من المورد. التخصيم رسمي من ص.٤٧ و٥١ و٥٧.',
+      suits: ['casement', 'door', 'fixed', 'leaf_part', 'frame_part'],
+      rules: {
+        casement: {
+          1: { source: 'official', sourceLabel: 'كتالوج السوناتا ٤٥ ص.٤٧ — L − 42 · H − 42 · زجاج L − 141',
+               sashW: { base: 'W', offset: -4.2 }, sashH: { base: 'H', offset: -4.2 },
+               glassW: { base: 'W', offset: -14.1 }, glassH: { base: 'H', offset: -14.1 } },
+          2: { source: 'official', sourceLabel: 'كتالوج السوناتا ٤٥ ص.٥١ — (L − 46) / 2 · H − 42 · زجاج (L − 244) / 2',
+               sashW: { base: 'W', offset: -4.6, div: 2 }, sashH: { base: 'H', offset: -4.2 },
+               glassW: { base: 'W', offset: -24.4, div: 2 }, glassH: { base: 'H', offset: -14.1 } }
+        },
+        // باب مفصلي (ص.٥٧): الضلفة L − 105 و H − 60.5. الزجاج مش مطبوع في جدول الباب.
+        door: {
+          1: { source: 'official', sourceLabel: 'كتالوج السوناتا ٤٥ ص.٥٧ (جدول الباب) — L − 105 · H − 60.5',
+               sashW: { base: 'W', offset: -10.5 }, sashH: { base: 'H', offset: -6.05 },
+               glassW: { base: 'sashW', offset: -1.5, estimated: true }, glassH: { base: 'sashH', offset: -1.9, estimated: true } }
+        }
+      }
+    },
+
+    // أرقام مينا القديمة — نظام مخصص باسمه، مش الافتراضي اللي بيمشي على الكل.
+    mena_custom: {
+      name: 'نظام مينا — مخصص للورشة',
+      vendor: '', code: '', material: 'aluminium', widthMm: 40,
+      source: 'workshop',
+      pricePerKg: 210, pricePerM: null, weightPerM: null,
+      barWeights: { frame: 8.5, sash: 4.5, screen: 2.5 },
+      weights: { frame: 1.4167, sash: 0.75, interlock: 0.95, kick: 1.2, screen: 0.4167 },
+      weightsSource: 'supplier',
+      weightsNote: 'أوزان العود من المورد على عود ٦ م',
+      barLengthMm: 6000, bundleBars: null,
+      visual: { frameMm: 40, sashMm: 32, depthMm: 40 },
+      note: 'أرقام مينا اللي كان بيشتغل بيها قبل الجدول الموثق — موجودة كنظام لوحده ومش بتتحط على أي ورشة غير باختيارها.',
+      suits: ['sliding', 'casement', 'kitchen', 'fixed', 'leaf_part', 'frame_part'],
+      rules: {
+        sliding: {
+          2: { source: 'workshop', sourceLabel: 'من مينا — عرض الضرفة = (العرض ÷ ٢) − ٦ مم',
+               sashW: { base: 'W', div: 2, postAdd: -0.6 }, sashH: { base: 'H', offset: -6.6 },
+               glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } },
+          4: { source: 'workshop', sourceLabel: 'من مينا — + ٥ مم على العرض قبل القسمة (ضرفتين داخل ضرفتين)',
+               sashW: { base: 'W', preAdd: 0.5, div: 4 }, sashH: { base: 'H', offset: -6.5 },
+               glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } }
+        },
+        casement: {
+          1: { source: 'workshop', sourceLabel: 'من مينا — مفصلي ضلفة واحدة',
+               sashW: { base: 'W', offset: 1.2 }, sashH: { base: 'H', offset: 1.2 },
+               glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } },
+          2: { source: 'workshop', sourceLabel: 'من مينا — (العرض + ٥ مم) ÷ ٢',
+               sashW: { base: 'W', offset: 0.5, div: 2 }, sashH: { base: 'H', offset: -4.3 },
+               glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } }
+        }
+      }
+    },
+
     ps_small: {
       name: 'PS صغير (5600)',
       vendor: 'PS',
-      source: 'published',
+      source: 'published', deductionId: 'ps_small',
       pricePerKg: 210,
       // أوزان العود من المورد (11 ديسمبر): الحلق ٨٫٥ كجم، الضرفة ٤٫٥، السلك ٢٫٥ — على عود ٦ متر.
       // الوزن بيتغير من عود للتاني، فالمصدر هو وزن العود وطوله، والكجم/م بيتحسب منهم.
@@ -63,13 +162,13 @@ export const DEFAULT_SETTINGS = {
       // مصدر كل مجموعة قواعد: 'workshop' = من مينا، 'community' = جدول مجتمعي، 'official' = كتالوج منشور
       rules: {
         sliding: {
-          // من مينا (١١ ديسمبر): عرض الضرفة = (عرض الوحدة ÷ ٢) − ٦ مم. الارتفاع − ٦٦ مم من الجدول المجتمعي.
-          2: { source: 'workshop', sourceLabel: 'من مينا — عرض الضرفة − ٦ مم، الارتفاع من الجدول المجتمعي',
-               sashW: { base: 'W', offset: -0.6, div: 2 }, sashH: { base: 'H', offset: -6.6 },
+          // الجدول المجتمعي زي ما هو مطبوع: L / 2 و (L + 58) / 4. تعديلات مينا القديمة
+          // (− ٦ مم و + ٥ مم) بقت في نظام «نظام مينا — مخصص للورشة» ومش بتتحط على الكل.
+          2: { source: 'community', sourceLabel: 'صفحة تخصيمات مجتمعية (٢٠١٧) — L / 2 · H − 66 · زجاج − 110',
+               sashW: { base: 'W', offset: 0, div: 2 }, sashH: { base: 'H', offset: -6.6 },
                glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } },
-          // من مينا: «ضرفتين داخل ضرفتين: + ٥ مم على العرض قبل القسمة». الارتفاع من الجدول المجتمعي (− ٦٥ مم).
-          4: { source: 'workshop', sourceLabel: 'من مينا — + ٥ مم على العرض قبل القسمة، الارتفاع من الجدول المجتمعي',
-               sashW: { base: 'W', preAdd: 0.5, div: 4 }, sashH: { base: 'H', offset: -6.5 },
+          4: { source: 'community', sourceLabel: 'صفحة تخصيمات مجتمعية (٢٠١٧) — (L + 58) / 4 · H − 65 · زجاج − 110',
+               sashW: { base: 'W', offset: 5.8, div: 4 }, sashH: { base: 'H', offset: -6.5 },
                glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } }
         },
         // المفصلي: جدول مجتمعي (alumital.org) — المصدر نفسه فيه روايتان متعارضتان لضلفة واحدة
@@ -88,7 +187,7 @@ export const DEFAULT_SETTINGS = {
     ps_large: {
       name: 'PS كبير (9600)',
       vendor: 'PS',
-      source: 'published',
+      source: 'published', deductionId: 'ps_large',
       pricePerKg: 210,
       weights: { frame: 1.30, sash: 1.00, interlock: 1.10, kick: 1.40, screen: 0.60 },      code: '', material: 'aluminium', widthMm: 48, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
@@ -125,13 +224,16 @@ export const DEFAULT_SETTINGS = {
       suits: ['kitchen', 'casement', 'leaf_part', 'frame_part'],
       rules: {
         kitchen: {
-          1: { sashW: { base: 'W', offset: -1, estimated: true }, sashH: { base: 'H', offset: -1, estimated: true },
+          1: { source: 'practice', sourceLabel: 'عرف ورش — مفيش جدول تخصيم منشور للمطبخ عند أي مصنّع',
+               sashW: { base: 'W', offset: -1, estimated: true }, sashH: { base: 'H', offset: -1, estimated: true },
                glassW: { base: 'sashW', offset: -9, estimated: true }, glassH: { base: 'sashH', offset: -9, estimated: true } },
-          2: { sashW: { base: 'W', offset: -1, div: 2, estimated: true }, sashH: { base: 'H', offset: -1, estimated: true },
+          2: { source: 'practice', sourceLabel: 'عرف ورش — مفيش جدول تخصيم منشور للمطبخ عند أي مصنّع',
+               sashW: { base: 'W', offset: -1, div: 2, estimated: true }, sashH: { base: 'H', offset: -1, estimated: true },
                glassW: { base: 'sashW', offset: -9, estimated: true }, glassH: { base: 'sashH', offset: -9, estimated: true } }
         },
         casement: {
-          1: { sashW: { base: 'W', offset: -8, estimated: true }, sashH: { base: 'H', offset: -8, estimated: true },
+          1: { source: 'practice', sourceLabel: 'عرف ورش — مفصلي على قطاع المطبخ، مفيش جدول منشور',
+               sashW: { base: 'W', offset: -8, estimated: true }, sashH: { base: 'H', offset: -8, estimated: true },
                glassW: { base: 'sashW', offset: -9, estimated: true }, glassH: { base: 'sashH', offset: -9, estimated: true } }
         }
       }

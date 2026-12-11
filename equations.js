@@ -22,7 +22,9 @@ export function equationFor(key, rule) {
   if (rule.addPerLeaf) parts.push(`+ (${mm(rule.addPerLeaf)} مم × عدد الدرف)`);
   const off = Number(rule.offset) || 0;
   if (off) parts.push(`${off > 0 ? '+' : '−'} ${mm(off)} مم`);
-  return { key, target, text: `${target} = ${parts.join(' ')}`, offsetMm: off * 10 };
+  const post = Number(rule.postAdd) || 0;
+  if (post) parts.push(`${post > 0 ? '+' : '−'} ${mm(post)} مم`);
+  return { key, target, text: `${target} = ${parts.join(' ')}`, offsetMm: (off + post) * 10 };
 }
 
 /** كل معادلات قطاع لنوع شغل وعدد درف. بيرجع قايمة جاهزة للعرض. */
@@ -49,8 +51,19 @@ export function ruleSetSource(profile, type, leaves) {
 /** مصدر الأرقام اللي بتتكتب جنب المعادلة. */
 export function equationSource(profile, lib) {
   if (!profile) return '';
-  if (profile.rulesSource === 'workshop') return 'من الورشة';
-  if (lib && lib.source === 'official') return 'قياسي — ' + (lib.sourceLabel || lib.name || 'كتالوج');
+  if (profile.rulesSource === 'workshop' || profile.source === 'workshop') return 'مخصص للورشة — أرقامها هي';
+  if (lib && lib.source === 'official') return 'رسمي — ' + (lib.sourceLabel || lib.name || 'كتالوج');
   if (lib && lib.source === 'community') return 'مجتمعي — ' + (lib.sourceLabel || lib.name || '');
+  if (lib && lib.source === 'practice') return 'عرف ورش — مفيش جدول منشور';
   return 'تقدير — محتاج معايرة على وحدة جاهزة';
+}
+
+/** سطر الأساس: الخصم من الحلق ولا من الفتحة — بيتكتب تحت المعادلة. */
+export function basisNote(profile) {
+  if (!profile) return '';
+  if (profile.basis === 'opening') {
+    const grow = Number(profile.frameGrowMm) || 0;
+    return `الخصم من الفتحة — الحلق = الفتحة + ${arDigits(String(grow))} مم، والضلفة بتتحسب من الحلق`;
+  }
+  return 'الخصم من الحلق — الحلق مقصوص على المقاس الكامل (مفيش فراغ تثبيت مطبوع)';
 }

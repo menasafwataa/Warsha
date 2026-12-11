@@ -4,6 +4,7 @@
 
 export const MM_PER_CM = 10;
 const r1 = (n) => Math.round(n * 10) / 10;
+const toArabic = (n) => String(n).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
 const r2 = (n) => Math.round(n * 100) / 100;
 const toMm = (v) => Math.round(v * MM_PER_CM);
 
@@ -15,6 +16,7 @@ function num(v, label) {
 
 // القيمة = (الأساس + الزيادة قبل القسمة + الإزاحة + نقاط التشابك × التداخل) ÷ القاسم + زيادة لكل درفة
 // preAdd: زيادة بتتضاف على العرض قبل ما يتقسم (زي «ضرفتين داخل ضرفتين: + ٥ مم على العرض قبل القسمة»)
+// postAdd: زيادة بتتضاف بعد القسمة (زي «عرض الضرفة = العرض ÷ ٢ − ٦ مم» — القسمة الأول وبعدين الطرح)
 export function evalLen(spec, vars, leaves) {
   if (typeof spec === 'number') return spec;
   const base = vars[spec.base];
@@ -22,7 +24,7 @@ export function evalLen(spec, vars, leaves) {
   const joints = Math.max(0, leaves - 1);
   const div = spec.div === 'leaves' ? leaves : (spec.div || 1);
   return (base + (spec.preAdd || 0) + (spec.offset || 0) + joints * (spec.perJoint || 0)) / div
-    + (leaves > 1 ? (spec.addPerLeaf || 0) : 0);
+    + (leaves > 1 ? (spec.addPerLeaf || 0) : 0) + (spec.postAdd || 0);
 }
 
 export function pickProfileSystem(input, settings) {
@@ -33,13 +35,57 @@ export function pickProfileSystem(input, settings) {
   return { id, ...ps };
 }
 
-// تخصيمات القطاع للنوع ده: بتتدمج على وصف النوع. لو مفيش، النوع نفسه هو المرجع.
+/**
+ * عدد درف مش مطبوع في الجدول: بنحسبه من أقرب عدد مطبوع، وبنعلّمه «تقدير محسوب» في الشاشة.
+ * الطريقة: كل ضلفة بتاخد نفس النصيب من الإزاحة (إزاحة العدد المطبوع ÷ عدده × العدد المطلوب)،
+ * والقسمة على العدد المطلوب. الزجاج بيتحسب من فرق الضلفة نفسها (الفرق بين إزاحة الضلفة وإزاحة
+ * الزجاج ÷ عدد الدرف المطبوع)، لأن الفرق ده هو الحلق + الباكته لكل ضلفة ومش بيتغير مع العدد.
+ */
+export function deriveSet(src, fromLeaves, toLeaves) {
+  if (!src || !(fromLeaves > 0) || !(toLeaves > 0) || fromLeaves === toLeaves) return null;
+  const scale = toLeaves / fromLeaves;
+  const off = (spec) => (spec ? (Number(spec.offset) || 0) * scale : 0);
+  const out = {};
+  if (src.sashW) out.sashW = { base: src.sashW.base, offset: Math.round(off(src.sashW) * 100) / 100, div: toLeaves };
+  if (src.sashH) out.sashH = { ...src.sashH, offset: Number(src.sashH.offset) || 0 };
+  if (src.glassW && src.sashW) {
+    const perLeaf = ((Number(src.sashW.offset) || 0) - (Number(src.glassW.offset) || 0)) / fromLeaves;
+    out.glassW = { base: 'sashW', offset: -Math.round(perLeaf * 100) / 100 };
+  }
+  if (src.glassH) out.glassH = { ...src.glassH, offset: Number(src.glassH.offset) || 0 };
+  return out;
+}
+
+/** تخصيمات القطاع للنوع ده: بتتدمج على وصف النوع. لو مفيش، النوع نفسه هو المرجع. */
 export function rulesFor(typeDef, ps, type, leaves) {
   const set = (ps.rules || {})[type];
   const key = String(leaves);
   const own = set && (set[key] || set.n);
   const base = typeDef.leaves || {};
-  if (!own) return { rules: base, fallback: ps.id !== 'ref' };
+  if (!own && set) {
+    // العدد ده مش مطبوع: بنحسبه من أقرب عدد مطبوع وبنعلّمه تقدير محسوب
+    const keys = Object.keys(set).filter((k) => k !== 'n' && Number(k) > 0).map(Number).sort((a, b) => a - b);
+    if (keys.length) {
+      const near = keys.reduce((best, k) => (Math.abs(k - leaves) < Math.abs(best - leaves) ? k : best), keys[0]);
+      const derived = deriveSet(set[String(near)], near, leaves);
+      if (derived) {
+        const mergedD = { ...base };
+        for (const k of ['sashW', 'sashH']) if (derived[k]) mergedD[k] = derived[k];
+        if (derived.glassW || derived.glassH) {
+          mergedD.glass = { ...(base.glass || {}) };
+          if (derived.glassW) mergedD.glass.w = derived.glassW;
+          if (derived.glassH) mergedD.glass.h = derived.glassH;
+        }
+        return {
+          rules: mergedD, fallback: false, derived: true, estimated: true,
+          source: 'estimate',
+          sourceLabel: `تقدير محسوب — مفيش جدول ${toArabic(leaves)} درفة، محسوب من جدول ${toArabic(near)} درفة`,
+          glassNote: ''
+        };
+      }
+    }
+  }
+  if (!own) return { rules: base, fallback: ps.id !== 'ref', source: null, sourceLabel: '', glassNote: '' };
   const merged = { ...base };
   for (const k of ['sashW', 'sashH']) if (own[k]) merged[k] = own[k];
   if (own.glassW || own.glassH) {
@@ -47,7 +93,13 @@ export function rulesFor(typeDef, ps, type, leaves) {
     if (own.glassW) merged.glass.w = own.glassW;
     if (own.glassH) merged.glass.h = own.glassH;
   }
-  return { rules: merged, fallback: false, estimated: !!(own.glassW && own.glassW.estimated) };
+  return {
+    rules: merged, fallback: false,
+    estimated: !!(own.glassW && own.glassW.estimated),
+    source: own.source || null,
+    sourceLabel: own.sourceLabel || '',
+    glassNote: own.glassNote || ''
+  };
 }
 
 export function hingesFor(sashHeightCm) {
@@ -77,7 +129,7 @@ export function buildItem(input, settings) {
   const count = input.count == null ? 1 : num(input.count, 'العدد');
   if (!Number.isInteger(count) || count < 1) throw new Error('العدد لازم رقم صحيح ١ أو أكثر');
   if (!Number.isInteger(leaves) || leaves < 1) throw new Error('عدد الدرف لازم رقم صحيح ١ أو أكثر');
-  if (leaves > 6) throw new Error('عدد درف أكبر من ٦ — راجع التقسيم');
+  if (leaves > 24) throw new Error('عدد درف أكبر من ٢٤ — راجع التقسيم');
 
   const color = input.color || 'أبيض';
   const glassKey = input.glass || 'سنجل 6';
@@ -88,14 +140,21 @@ export function buildItem(input, settings) {
   const acc = [];
   const leavesOut = [];
   const warnings = [];
-  const vars = { W, H, joints: leaves - 1 };
+  // أساس الخصم: «من الحلق» الحلق على المقاس الكامل، و«من الفتحة» الحلق = الفتحة + زيادة مطبوعة
+  const growCm = ps.basis === 'opening' ? (Number(ps.frameGrowMm) || 0) / MM_PER_CM : 0;
+  const vars = { W: W + growCm, H: H + growCm, joints: leaves - 1 };
 
   if (offType) warnings.push(`القطاع ${ps.name} مش متعارف عليه في ${def.name} — راجع الاستخدام قبل التنفيذ`);
 
+  const noWeight = new Set();
   const addPiece = (role, lengthCm, count = 1, angle = 45) => {
     if (count <= 0) return;
     const w = (ps.weights || {});
-    if (w[role] == null && w.sash == null) throw new Error(`القطاع ${ps.name} مالوش وزن للجزء: ${role}`);
+    // الوزن مش شرط للقص: القص والزجاج بيتحسبوا، والتكلفة بس اللي بتفضل «مش متسجل»
+    if (w[role] == null && w.sash == null && !noWeight.has(role)) {
+      noWeight.add(role);
+      warnings.push(`القطاع ${ps.name} مالوش وزن مسجل للجزء: ${role} — التكلفة هتفضل مش متسجلة لحد ما تسجله`);
+    }
     if (!(lengthCm > 0)) throw new Error(`طول قطعة غير صحيح (${role})`);
     pieces.push({ role, lengthMm: toMm(lengthCm), count, angle });
   };
@@ -117,11 +176,11 @@ export function buildItem(input, settings) {
     const role = frame.role || 'frame';
     const angle = frame.angle == null ? 45 : frame.angle;
     if (frame.sides === 'all') {
-      addPiece(role, W, 2, angle);
-      addPiece(role, H, 2, angle);
+      addPiece(role, vars.W, 2, angle);
+      addPiece(role, vars.H, 2, angle);
     } else if (frame.sides === 'top') {
-      addPiece(role, H, 2, angle);
-      addPiece(role, W, 1, angle);
+      addPiece(role, vars.H, 2, angle);
+      addPiece(role, vars.W, 1, angle);
     } else {
       throw new Error(`نوع الحلق غير معروف: ${frame.sides}`);
     }
@@ -152,15 +211,18 @@ export function buildItem(input, settings) {
 
   // ٣) الدرف
   if (def.leaves) {
-    const { rules, estimated, fallback } = rulesFor(def, ps, type, leaves);
+    const { rules, estimated, fallback, glassNote, derived } = rulesFor(def, ps, type, leaves);
     const sashW = evalLen(rules.sashW, vars, leaves);
     const sashH = evalLen(rules.sashH, vars, leaves);
     if (sashW <= 0 || sashH <= 0) throw new Error('التخصيم أكبر من المقاس — راجع المقاس أو التخصيم');
     if (sashW < 20) throw new Error('الدرفة أضيق من ٢٠ سم — قلّل عدد الدرف أو راجع المقاس');
     vars.sashW = sashW;
     vars.sashH = sashH;
-    if (estimated) warnings.push(`تخصيم الزجاج للقطاع ${ps.name} تقدير مش منشور — راجعه على وحدة عيّنة`);
+    if (estimated) warnings.push(glassNote
+      ? `الزجاج — ${glassNote}`
+      : `تخصيم الزجاج للقطاع ${ps.name} تقدير مش منشور — راجعه على وحدة عيّنة`);
     if (fallback) warnings.push(`تخصيم ${def.name} لكل قطاع لسه مش متحدد في البرنامج — محسوب بتخصيم النوع العام`);
+    if (derived) warnings.push(`عدد ${toArabic(leaves)} درفة مش مطبوع في الجدول — الأرقام تقدير محسوب من أقرب عدد مطبوع، راجعها على أول وحدة`);
 
     for (let i = 0; i < leaves; i++) {
       for (const pc of rules.pieces || []) {
