@@ -1265,10 +1265,30 @@ function viewSupplier(id) {
       ${st.rows.length ? st.rows.map((m) => `<div class="sum">
         <span>${esc(m.date)} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'}${m.kind !== 'purchase' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}</span>
         <b>${egp(m.amount)} · ${egp(m.balance)}</b></div>`).join('') : '<div class="muted">مفيش حركات</div>'}
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn" id="stXlsx">Excel</button>
+      <button class="btn" id="stPrint">طبع / PDF</button>
+      <button class="btn primary" id="stWa">واتساب</button>
     </div>`;
   const root = view();
   $('#addPurchase', root).onclick = () => openMoveSheet(s, 'purchase');
   $('#addPay', root).onclick = () => openMoveSheet(s, 'payment');
+  const stRows = [
+    ['التاريخ', 'الحركة', 'طريقة الدفع', 'المبلغ', 'الرصيد', 'ملاحظة'],
+    ...st.rows.map((m) => [m.date, m.kind === 'purchase' ? 'مشتريات' : 'دفع',
+      m.kind === 'purchase' ? '' : methodName(state.settings, m.method), m.amount, m.balance, m.note || '']),
+    [],
+    ['الرصيد', '', '', '', st.balance]
+  ];
+  const stText = [
+    `كشف حساب — ${s.name}`,
+    `عليه ${egp(st.balance)} · مشتريات ${egp(st.purchases)} · مدفوع ${egp(st.paid)}`,
+    ...st.rows.map((m) => `${m.date} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'} ${egp(m.amount)} · الرصيد ${egp(m.balance)}`)
+  ].join('\n');
+  $('#stXlsx', root).onclick = () => exportXlsx(`كشف-${s.name}`, [{ name: 'كشف الحساب', rows: stRows }]);
+  $('#stPrint', root).onclick = () => printPaper(`كشف حساب — ${s.name}`, stText);
+  $('#stWa', root).onclick = () => shareText(`كشف حساب — ${s.name}`, stText);
 }
 
 function openMoveSheet(supplier, kind) {
@@ -2370,6 +2390,7 @@ function viewMaterialsReport(orderId) {
   view().innerHTML = `${tabs}${totalCard}${body}
     <button class="btn primary block" id="xlsxMat">تصدير Excel</button>
     <button class="btn block" id="printMat" style="margin-top:8px">طبع / PDF</button>
+    <button class="btn block" id="waMat" style="margin-top:8px">واتساب</button>
     <div style="height:12px"></div>`;
 
   const root = view();
@@ -2377,6 +2398,15 @@ function viewMaterialsReport(orderId) {
     b.onclick = () => { viewMaterialsReport.mode = b.dataset.mode; viewMaterialsReport(orderId); };
   });
   $('#xlsxMat', root).onclick = () => exportXlsx(`مواد-${(order.customer || {}).name || order.date}`, reportSheets(report));
+  $('#waMat', root).onclick = () => {
+    const rows = (mode === 'models' ? modelsRows(report) : projectRows(report));
+    const text = [
+      `المواد الخام — ${(order.customer || {}).name || order.date}`,
+      `الأعواد ${report.totals.bars} · الأمتار ${report.totals.meters} م · الكيلو ${report.totals.kg}`,
+      ...rows.slice(2).filter((r) => r && r.length && r[0]).map((r) => r.filter((x) => x !== '' && x != null).join(' · '))
+    ].join('\n');
+    shareText('تقرير المواد الخام', text);
+  };
   $('#printMat', root).onclick = () => {
     const rows = (mode === 'models' ? modelsRows(report) : projectRows(report))
       .map((r) => (r || []).join(' | ')).join('\n');
@@ -2768,4 +2798,21 @@ function viewDesign(orderId) {
       } catch (e) { void e; }
     }, 'image/png');
   };
+}
+
+
+// ===== مشاركة نصية (واتساب) وطبع ورقة — نفس الشكل لكل الأوراق =====
+async function shareText(title, text) {
+  try {
+    if (navigator.share) { await navigator.share({ title, text }); return; }
+    await navigator.clipboard.writeText(text);
+    toast('اتنسخ — الصقه في واتساب');
+  } catch (e) { void e; }
+}
+
+function printPaper(title, text) {
+  const w = window.open('', '_blank');
+  if (!w) { toast('المتصفح منع فتح نافذة الطبع'); return; }
+  w.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:13px;white-space:pre-wrap">${esc(title)}\n\n${esc(text)}</pre>`);
+  w.document.close(); w.focus(); w.print();
 }
