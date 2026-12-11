@@ -55,9 +55,9 @@ const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] 
 function makeCamera(room, w, h, opts) {
   const W = num(room.widthCm) || 400, D = num(room.depthCm) || 350, H = num(room.heightCm) || 300;
   const yaw = (opts.yaw || 30) * Math.PI / 180;
-  const el = (opts.el || 15) * Math.PI / 180;
-  const target = [W / 2, D / 2, H * 0.42];
-  const dist = (opts.dist || 2.15) * Math.max(W, D, H * 0.9);
+  const el = (opts.el || 24) * Math.PI / 180;
+  const target = [W / 2, D / 2, H * 0.34];
+  const dist = (opts.dist || 2.4) * Math.max(W, D, H * 0.9);
   const eye = [target[0] - Math.sin(yaw) * Math.cos(el) * dist,
     target[1] - Math.cos(yaw) * Math.cos(el) * dist,
     target[2] + Math.sin(el) * dist];
