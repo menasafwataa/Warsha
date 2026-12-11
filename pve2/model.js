@@ -125,8 +125,7 @@ export function orderChecklist(draft, computed) {
     out.push({ key: 'size:' + u.id, label: st === 'empty' ? 'مقاس الوحدة' + n : 'مقاس الوحدة' + n + ' ناقص', fix: 'unit:' + u.id });
   });
   if (computed && computed.priceLocked) {
-    const names = (computed.missingPrices || []).slice(0, 2).join(' · ');
-    out.push({ key: 'price', label: names ? 'سعر مش متسجل: ' + names : 'سعر المتر مش متسجل', fix: 'settings' });
+    out.push({ key: 'price', label: 'سعر المتر مش متسجل', fix: 'settings' });
   }
   return out;
 }
