@@ -226,6 +226,7 @@ export function render3d(ctx, scene, opts = {}) {
   if (opts.caption) {
     const fs = Math.max(12, Math.round(w * 0.022));
     ctx.font = `600 ${fs}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    ctx.direction = 'rtl';
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(38,48,52,0.72)';
     ctx.fillText(opts.caption, w / 2, h - fs * 0.9);
