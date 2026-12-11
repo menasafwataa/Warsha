@@ -26,7 +26,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v38 · 2026-12-11';
+const APP_VERSION = 'v39 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -75,7 +75,8 @@ async function boot() {
   // كل قطاع لازم يبقى له قايمة ألوان محفوظة (ألوان بس، من غير أسعار)
   const finishesChanged = ensureFinishes(state.settings);
   const supplierChanged = applySupplierWeights(state.settings);
-  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged) {
+  const supplierAcc = applySupplierAccessories(state.settings);
+  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc) {
     const w = state.workshops.find((x) => x.id === state.current);
     w.settings = state.settings;
     await db.put('workshops', w);
@@ -3131,6 +3132,38 @@ function applySupplierWeights(settings) {
   ps.weightsSource = 'supplier';
   ps.weightsNote = def.weightsNote;
   if (!ps.note) ps.note = def.note;
+  return true;
+}
+
+/**
+ * أسعار إكسسوار المورد (١١ ديسمبر): بتتطبق مرة واحدة.
+ * بتحدّث السعر لو الورشة ما غيّرتوش، وبتضيف الأصناف الجديدة، ومش بتلمس أي صنف عدّلته الورشة.
+ */
+function applySupplierAccessories(settings) {
+  if (!settings) return false;
+  settings.migrations = settings.migrations || {};
+  if (settings.migrations.supplierAccessories) return false;
+  settings.migrations.supplierAccessories = 1;
+  const acc = settings.accessories || (settings.accessories = {});
+  const supplier = [
+    ['عجل', 'عجل', 'قطعة', 95, 70],
+    ['سبالونة_جرار', 'سبالونة جرار', 'قطعة', 145, null],
+    ['سكاك', 'سكاك', 'قطعة', 75, null],
+    ['سبالونة_مفصلي', 'سبالونة مفصلي', 'قطعة', 55, null],
+    ['عصفورة', 'عصفورة', 'قطعة', 60, null],
+    ['كالون_اشارة', 'كالون إشارة', 'قطعة', 450, null]
+  ];
+  for (const [key, name, unit, price, oldPrice] of supplier) {
+    const cur = acc[key];
+    if (!cur) { acc[key] = { name, unit, price }; continue; }
+    if (cur.price === oldPrice || cur.price == null) cur.price = price;
+  }
+  // الكاوتش بقى بالكيلو
+  const rubber = acc.كاوتش;
+  if (rubber && (rubber.price === 25 || rubber.price == null) && (rubber.unit === 'متر' || !rubber.unit)) {
+    rubber.unit = 'كجم';
+    rubber.price = 130;
+  }
   return true;
 }
 
