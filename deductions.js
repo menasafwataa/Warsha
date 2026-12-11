@@ -150,18 +150,16 @@ export function tableFor(id, leaves = 1) {
 export function toRules(id, leaves = 1) {
   const t = tableFor(id, leaves);
   if (!t) return null;
-  const conv = (spec) => (spec ? { base: spec.base, offset: Number(spec.offset) || 0, ...(spec.div ? { div: spec.div } : {}) } : null);
+  // المحرك بيشتغل بالسنتيمتر والإزاحة بالسالب — الجدول بالمليمتر فبنقسم على ١٠
+  const conv = (spec) => (spec
+    ? { base: spec.base, offset: Math.round((Number(spec.offset) || 0)) / 10, ...(spec.div ? { div: spec.div } : {}) }
+    : null);
   const rules = {
-    leaves: {
-      sashW: conv(t.sashW),
-      sashH: conv(t.sashH),
-      glass: {
-        ...(t.glassW ? { w: conv(t.glassW) } : {}),
-        ...(t.glassH ? { h: conv(t.glassH) } : {}),
-        count: 1
-      }
-    }
+    sashW: conv(t.sashW),
+    sashH: conv(t.sashH)
   };
+  if (t.glassW) rules.glassW = conv(t.glassW);
+  if (t.glassH) rules.glassH = conv(t.glassH);
   if (t.glassMm && t.glassMm !== '—') rules.glassMm = t.glassMm;
   return rules;
 }
