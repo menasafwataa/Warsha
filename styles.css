@@ -236,3 +236,7 @@ main { overflow-x: hidden; }
 
 /* ليبل مخفي بصريًا — للقراءة بس */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* معادلة التخصيم داخل كارت الوحدة */
+.eq { background: #f7f9f9; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; margin: 6px 0; }
+.eq:empty { display: none; }

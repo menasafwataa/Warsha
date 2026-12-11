@@ -51,12 +51,13 @@ export const DEFAULT_SETTINGS = {
       vendor: 'PS',
       source: 'published',
       pricePerKg: 210,
-      // أوزان المتر من المورد (11 ديسمبر): الحلق الجرار ٨٫٥، الضرفة الجرار ٤٫٥، ضرفة السلك ٢٫٥ كجم/م.
-      // التشابك والكعب لسه تقدير — المورد ما بعتش عنهم.
-      weights: { frame: 8.5, sash: 4.5, interlock: 0.95, kick: 1.20, screen: 2.5 },      code: '', material: 'aluminium', widthMm: 40, pricePerM: null, weightPerM: null,
+      // أوزان العود من المورد (11 ديسمبر): الحلق ٨٫٥ كجم، الضرفة ٤٫٥، السلك ٢٫٥ — على عود ٦ متر.
+      // الوزن بيتغير من عود للتاني، فالمصدر هو وزن العود وطوله، والكجم/م بيتحسب منهم.
+      barWeights: { frame: 8.5, sash: 4.5, screen: 2.5 },
+      weights: { frame: 1.4167, sash: 0.75, interlock: 0.95, kick: 1.20, screen: 0.4167 },      code: '', material: 'aluminium', widthMm: 40, pricePerM: null, weightPerM: null,
       barLengthMm: 6000, bundleBars: null,
       weightsSource: 'supplier',
-      weightsNote: 'أوزان الحلق والضرفة والسلك من المورد · التشابك والكعب تقدير',
+      weightsNote: 'أوزان العود من المورد على عود ٦ م · التشابك والكعب تقدير',
       note: 'المفصلي: بيتحمل لحد ٥ كجم للضرفة (من المورد) — معلومة للتركيب، مش داخلة في التكلفة.',
       suits: ['sliding', 'casement', 'kitchen', 'screen', 'fixed', 'leaf_part', 'frame_part'],
       rules: {

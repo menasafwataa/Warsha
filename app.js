@@ -12,6 +12,7 @@ import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyPr
 import { drawUnit } from './scene3d.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
+import { equationLines, equationSource } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, supplierTotals, supplierStatement } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
@@ -26,7 +27,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v40 · 2026-12-11';
+const APP_VERSION = 'v42 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -502,6 +503,21 @@ function viewEditor(orderId) {
   const unitsBox = $('#units', root);
   const extrasBox = $('#extras', root);
 
+  // معادلة التخصيم للوحدة دي: نفس الأرقام اللي المحرك بيستخدمها، مكتوبة بالمليمتر ومعاها مصدرها
+  const equationHtml = (u) => {
+    const ps = MS().profileSystems[u.profileSystem] || {};
+    const leaves = u.leaves || 1;
+    const lines = equationLines(ps, u.system, leaves);
+    if (!lines.length) return '';
+    const lib = matchByProfile(ps);
+    const src = equationSource(ps, lib);
+    return `<div class="muted" style="font-size:12px;margin:6px 2px">
+      <b>التخصيم المستخدم (${esc(String(leaves))} درفة):</b>
+      ${lines.map((l) => `<div>• ${esc(l.text)}</div>`).join('')}
+      <div style="margin-top:2px">المصدر: ${esc(src)}</div>
+    </div>`;
+  };
+
   const unitCard = (u) => {
     const def = MS().systems[u.system] || {};
     const sheets = def.calc === 'sheets';
@@ -525,6 +541,7 @@ function viewEditor(orderId) {
             ${Object.entries(MS().profileSystems).map(([k, p]) => `<option value="${esc(k)}" ${k === u.profileSystem ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
           </select>
         </div>
+        <div class="eq" id="eq-${esc(u.id)}">${equationHtml(u)}</div>
         ${def.leaves ? `<div class="field"><label>عدد الدرف</label>
           <select data-unit="${esc(u.id)}" data-field="leaves">
             ${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${Number(u.leaves) === n ? 'selected' : ''}>${n}</option>`).join('')}
@@ -2958,11 +2975,18 @@ function viewProfileEdit(id) {
         <p class="muted" style="margin-top:8px">الأسعار والمخزون بيتحفظوا لوحدهم أول ما تخرج من الخانة.</p>
       </div>
       <div class="card">
-        <h2>وزن المتر لكل جزء (كجم)</h2>
-        ${['frame', 'sash', 'interlock', 'kick', 'screen'].map((r) => `<div class="row" style="margin-bottom:8px">
-          <div style="flex:1"><label>${esc(roleAr(r))}</label></div>
-          <div style="width:110px"><input name="w_${r}" type="number" inputmode="decimal" value="${pnum(w[r]) != null ? esc(w[r]) : ''}" placeholder="مش متسجل"></div>
-        </div>`).join('')}
+        <h2>وزن العود لكل جزء (كجم)</h2>
+        <p class="muted">الوزن بيتغير من عود للتاني، فاكتب وزن العود اللي عندك. البرنامج بيحسب كجم/متر من وزن العود ÷ طوله.</p>
+        ${['frame', 'sash', 'interlock', 'kick', 'screen'].map((r) => {
+          const barM = (Number(ps.barLengthMm) || 6000) / 1000;
+          const bw = ps.barWeights && pnum(ps.barWeights[r]) != null ? pnum(ps.barWeights[r]) : (pnum(w[r]) != null ? Math.round(pnum(w[r]) * barM * 100) / 100 : null);
+          const perM = pnum(w[r]);
+          return `<div class="row" style="margin-bottom:8px;align-items:flex-end">
+            <div style="flex:1"><label>${esc(roleAr(r))}</label>
+              <div class="muted" style="font-size:12px">${perM != null ? esc(perM) + ' كجم/م' : 'مش متسجل'}</div></div>
+            <div style="width:130px"><input name="bw_${r}" type="number" inputmode="decimal" value="${bw != null ? esc(bw) : ''}" placeholder="وزن العود كجم"></div>
+          </div>`;
+        }).join('')}
         <p class="muted">${ps.weightsSource === 'supplier' ? 'الأوزان دي من المورد' + (ps.weightsNote ? ' — ' + esc(ps.weightsNote) : '') : 'الأوزان دي تقدير — بتتظبط من كتالوج المورد أو بوزن عود فعلي.'}${pnum(ps.pricePerM) != null ? ' · سعر المتر متسجل، فالتكلفة بتحسب بالمتر مش بالوزن.' : ''}</p>
       </div>
       <div class="card">
@@ -3100,10 +3124,14 @@ function viewProfileEdit(id) {
       ps[k] = v === '' || v == null ? null : pnum(v);
     }
     ps.weights = ps.weights || {};
+    ps.barWeights = ps.barWeights || {};
+    const barM2 = (Number(ps.barLengthMm) || 6000) / 1000;
     for (const r of ['frame', 'sash', 'interlock', 'kick', 'screen']) {
-      const v = f.get('w_' + r);
-      if (v === '' || v == null) delete ps.weights[r];
-      else ps.weights[r] = pnum(v);
+      const v = f.get('bw_' + r);
+      if (v === '' || v == null) { delete ps.barWeights[r]; continue; }
+      ps.barWeights[r] = pnum(v);
+      // كجم/متر = وزن العود ÷ طول العود بالمتر
+      ps.weights[r] = Math.round((pnum(v) / barM2) * 10000) / 10000;
     }
     ps.note = String(f.get('note') || '').trim();
     if (ps.widthMm) ps.visual = { ...(ps.visual || {}), frameMm: ps.widthMm };
@@ -3130,8 +3158,12 @@ function applySupplierWeights(settings) {
   const def = ((DEFAULT_SETTINGS.profileSystems || {}).ps_small) || {};
   if (!ps || !def.weights) return true;
   if (ps.weightsSource === 'supplier') return true;
-  ps.weights = { ...(ps.weights || {}), frame: def.weights.frame, sash: def.weights.sash, screen: def.weights.screen };
+  ps.barWeights = { ...(ps.barWeights || {}), ...(def.barWeights || {}) };
   if (!ps.barLengthMm) ps.barLengthMm = def.barLengthMm;
+  const barM = (Number(ps.barLengthMm) || 6000) / 1000;
+  for (const [role, kg] of Object.entries(ps.barWeights)) {
+    if (Number(kg) > 0 && barM > 0) ps.weights = { ...(ps.weights || {}), [role]: Math.round((Number(kg) / barM) * 10000) / 10000 };
+  }
   ps.weightsSource = 'supplier';
   ps.weightsNote = def.weightsNote;
   if (!ps.note) ps.note = def.note;
