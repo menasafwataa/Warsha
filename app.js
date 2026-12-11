@@ -2710,7 +2710,8 @@ function viewDesign(orderId) {
     const u = (order.units || []).find((x) => x.id === sel.unitId);
     if (!u) { card.hidden = true; return; }
     card.hidden = false;
-    $('#selName', root).textContent = `${u.name || u.system} · ${u.widthCm} × ${u.heightCm} سم`;
+    const typeName = ((state.settings.systems || {})[u.system] || {}).name || u.system;
+    $('#selName', root).textContent = `${typeName}${u.leaves > 1 ? ' ' + u.leaves + ' درفة' : ''} · ${u.widthCm} × ${u.heightCm} سم`;
     $('#selW', root).value = u.widthCm;
     $('#selH', root).value = u.heightCm;
   }
