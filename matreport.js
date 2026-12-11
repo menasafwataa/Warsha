@@ -129,7 +129,8 @@ export function materialsReport(draft = {}, settings = {}) {
           psId, psName: ps.name || psId, code: ps.code || '', label: profileLabel(ps),
           material: ps.material || 'aluminium', materialName: materialName(ps.material || 'aluminium'),
           barLengthMm: bar.lengthMm, bundleBars: num(ps.bundleBars), pricePerKg: num(ps.pricePerKg),
-          pricePerM: num(ps.pricePerM), visual: ps.visual || {}, role, roleName: roleName(role),
+          pricePerM: num(ps.pricePerM), weightPerM: num(ps.weightPerM), weights: ps.weights || {},
+          widthMm: num(ps.widthMm), visual: ps.visual || {}, role, roleName: roleName(role),
           pieces: [], angles: []
         });
       }
@@ -183,7 +184,7 @@ export function materialsReport(draft = {}, settings = {}) {
     }
     void bar;
     const meters = r2((res.barCount * g.barLengthMm) / 1000);
-    const cost = profileCost({ ...g, barLengthMm: g.barLengthMm }, g.role, meters);
+    const cost = profileCost(g, g.role, meters);
     if (cost.cost == null) for (const m of cost.missing) missing.add(`${g.label}: ${m}`);
     const packs = g.bundleBars > 0 ? Math.ceil(res.barCount / g.bundleBars) : null;
     groups.push({
@@ -191,7 +192,7 @@ export function materialsReport(draft = {}, settings = {}) {
       material: g.material, materialName: g.materialName,
       role: g.role, roleName: g.roleName,
       barLengthMm: g.barLengthMm, bundleBars: g.bundleBars, packs,
-      visual: g.visual,
+      visual: g.visual, widthMm: g.widthMm,
       pieces: g.pieces.map((p) => ({ ...p, method: cuttingMethod(p.angleDeg) })),
       count: g.pieces.reduce((a, p) => a + p.count, 0),
       bars: res.barCount, meters, kg: cost.kg, cost: cost.cost,

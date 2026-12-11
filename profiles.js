@@ -54,11 +54,14 @@ export function profileWidth(ps = {}, role = 'frame') {
 
 /** وزن المتر للجزء: وزن الجزء لو متسجل، وإلا وزن القطاع العام. */
 export function weightPerM(ps = {}, role = 'frame') {
-  const w = (ps.weights || {})[role];
-  const n = num(w);
-  if (n > 0) return n;
-  const single = num(ps.weightPerM);
-  return single > 0 ? single : null;
+  const w = ps.weights || {};
+  const sashRole = /sash|interlock|kick/.test(String(role));
+  const candidates = [w[role], sashRole ? w.sash : w.frame, w.sash, ps.weightPerM];
+  for (const c of candidates) {
+    const n = num(c);
+    if (n > 0) return n;
+  }
+  return null;
 }
 
 /** طول العود للقطاع: طوله هو، وإلا طول الورشة العام. */

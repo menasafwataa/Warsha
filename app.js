@@ -2257,7 +2257,6 @@ function viewMaterialsReport(orderId) {
         : u.groups.map((g) => `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
             <div class="row" style="justify-content:space-between"><b>${esc(g.psName)}${g.code ? ' — ' + esc(g.code) : ' — كود مش متسجل'}</b>
             <span class="muted">${esc(g.roleName)} · ${g.count} قطعة · ${g.bars} عود ${g.barLengthMm}</span></div>
-            <div class="muted" style="margin:4px 0">${esc(g.method)}</div>
             ${pieceRows(g.pieces)}
           </div>`).join('')}
     </div>`).join('');
@@ -2479,6 +2478,14 @@ function mergeNewDefaults(settings) {
     }
   };
   mergeMap('profileSystems', D.profileSystems);
+  // القطاع الموجود قبل كده بياخد الحقول الجديدة اللي مش موجودة عنده بس
+  for (const [k, def] of Object.entries(D.profileSystems || {})) {
+    const ps = settings.profileSystems[k];
+    if (!ps) continue;
+    for (const [f, v] of Object.entries(def)) {
+      if (ps[f] === undefined) { ps[f] = JSON.parse(JSON.stringify(v)); changed = true; }
+    }
+  }
   mergeMap('systems', D.systems);
   mergeMap('accessories', D.accessories);
   mergeMap('glass', D.glass);
