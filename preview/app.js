@@ -54,6 +54,13 @@ async function boot() {
   state.current = (cur && cur.value && state.workshops.some((w) => w.id === cur.value.workshopId))
     ? cur.value.workshopId : state.workshops[0].id;
   state.settings = state.workshops.find((w) => w.id === state.current).settings;
+  // الورشة اللي استخدمت البرنامج قبل ما نضيف قطاعات/أنواع جديدة لازم تشوفها من غير ما تعدّل حاجة عندها
+  if (mergeNewDefaults(state.settings)) {
+    const w = state.workshops.find((x) => x.id === state.current);
+    w.settings = state.settings;
+    await db.put('workshops', w);
+    await db.saveSettings(state.settings);
+  }
   await loadAll();
   const c = await db.get('settings', 'counters');
   state.counters = (c && c.value) || { invoice: 0 };
@@ -2189,15 +2196,17 @@ function profileSvg(ps, size = 46) {
   const f = pnum(v.frameMm) || pnum(ps.widthMm) || 40;
   const sa = pnum(v.sashMm) || Math.round(f * 0.7);
   const d = pnum(v.depthMm) || f;
-  const max = Math.max(f, sa, d, 1);
-  const scale = 34 / max;
-  const W = Math.max(8, Math.round(f * scale));
-  const H = Math.max(8, Math.round(d * scale));
-  const I = Math.max(5, Math.round(sa * scale));
+  const max = Math.max(f, d, 1);
+  const scale = 28 / max;
+  const W = Math.max(11, Math.round(f * scale));
+  const H = Math.max(11, Math.round(d * scale));
+  const I = Math.max(6, Math.round(Math.min(sa * scale, W - 6)));
   const x = (44 - W) / 2, y = (44 - H) / 2;
-  return `<svg width="${size}" height="${size}" viewBox="0 0 44 44" aria-hidden="true" style="color:var(--ink)">
-    <rect x="${x}" y="${y}" width="${W}" height="${H}" rx="2.5" fill="none" stroke="currentColor" stroke-width="3"/>
-    <rect x="${(44 - I) / 2}" y="${(44 - I) / 2}" width="${I}" height="${I}" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8" opacity=".5"/>
+  const ix = x + 3, iy = y + 3, iw = Math.max(4, W - 6), ih = Math.max(4, H - 6);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 44 44" aria-hidden="true" style="color:var(--ink);flex:0 0 auto">
+    <rect x="${x}" y="${y}" width="${W}" height="${H}" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/>
+    <rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" rx="1.5" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"/>
+    <rect x="${(44 - I) / 2}" y="${(44 - I) / 2}" width="${I}" height="${I}" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7" opacity=".75"/>
   </svg>`;
 }
 
@@ -2238,10 +2247,10 @@ function viewMaterialsReport(orderId) {
     body = `<div class="card"><p>مفيش وحدات بمقاس في الأمر ده — ضيف وحدة الأول.</p></div>`;
   } else if (mode === 'models') {
     body = report.units.map((u) => `<div class="card">
-      <div class="row" style="justify-content:space-between;align-items:flex-start">
-        <div><div class="name" style="font-weight:700">${esc(u.name)}</div>
+      <div class="prow">
+        <div class="pinfo"><div class="pname">${esc(u.name)}</div>
         <div class="muted">${esc(u.size)} سم × ${u.count} · ${u.areaM2} م²</div></div>
-        <div class="amt">${u.kind === 'sheets' ? u.sheets.sheets + ' لوح' : u.bars + ' عود'}</div>
+        <div class="pamt">${u.kind === 'sheets' ? u.sheets.sheets + ' لوح' : u.bars + ' عود'}</div>
       </div>
       ${u.kind === 'sheets'
         ? `<div class="muted" style="margin-top:8px">${esc(u.sheets.material)} — ${u.sheets.sheets} لوح · هالك ${u.sheets.wastePct}٪</div>`
@@ -2254,11 +2263,11 @@ function viewMaterialsReport(orderId) {
     </div>`).join('');
   } else {
     body = report.groups.map((g) => `<div class="card">
-      <div class="row" style="justify-content:space-between;align-items:flex-start">
-        <div class="row" style="gap:8px;align-items:center">${profileSvg(g)}
-          <div><div class="name" style="font-weight:700">${esc(g.psName)}</div>
-          <div class="muted">${g.code ? 'كود ' + esc(g.code) : 'كود مش متسجل'} · ${esc(g.materialName)}</div></div></div>
-        <div class="amt">${g.bars} عود</div>
+      <div class="prow">
+        ${profileSvg(g, 42)}
+        <div class="pinfo"><div class="pname">${esc(g.psName)}</div>
+          <div class="muted">${g.code ? 'كود ' + esc(g.code) : 'كود مش متسجل'} · ${esc(g.materialName)}</div></div>
+        <div class="pamt">${g.bars} عود</div>
       </div>
       <div class="sum"><span>${esc(g.roleName)}</span><span>${g.count} قطعة · ${esc(g.method)}</span></div>
       <div class="sum"><span>الأمتار</span><span>${g.meters} م × ${g.barLengthMm} مم</span></div>
@@ -2310,11 +2319,13 @@ function viewProfiles() {
   view().innerHTML = `
     <p class="note" style="margin:0 4px 10px">أي قطاع بيتضاف من هنا أو بلزق قايمة أسعار، وبيدخل التخصيم وتقرير المواد على طول.</p>
     ${list.map((ps) => `<a class="card" href="#/settings/profile/${esc(ps.id)}" style="display:block;margin-bottom:8px;text-decoration:none;color:inherit">
-      <div class="row" style="justify-content:space-between;align-items:center">
-        <div class="row" style="gap:10px;align-items:center">${profileSvg(ps, 38)}
-          <div><div class="name" style="font-weight:700">${esc(ps.name)}</div>
-          <div class="muted">${esc(materialName(ps.material || 'aluminium'))}${ps.code ? ' · كود ' + esc(ps.code) : ' · كود مش متسجل'}${ps.widthMm ? ' · ' + ps.widthMm + ' مم' : ''}</div></div></div>
-        <div class="amt">${pnum(ps.pricePerM) > 0 ? egp(ps.pricePerM) + '/م' : (pnum(ps.pricePerKg) > 0 ? egp(ps.pricePerKg) + '/كجم' : 'مش متسجل')}</div>
+      <div class="prow">
+        ${profileSvg(ps, 40)}
+        <div class="pinfo">
+          <div class="pname">${esc(ps.name)}</div>
+          <div class="muted">${esc(materialName(ps.material || 'aluminium'))}${ps.code ? ' · كود ' + esc(ps.code) : ' · كود مش متسجل'}${ps.widthMm ? ' · ' + ps.widthMm + ' مم' : ''}</div>
+        </div>
+        <div class="pamt">${pnum(ps.pricePerM) > 0 ? egp(ps.pricePerM) + '/م' : (pnum(ps.pricePerKg) > 0 ? egp(ps.pricePerKg) + '/كجم' : 'مش متسجل')}</div>
       </div></a>`).join('')}
     <div class="card">
       <h2>قطاع جديد</h2>
@@ -2449,4 +2460,27 @@ function viewProfileEdit(id) {
     toast('تم الحفظ');
     location.hash = '#/settings/profiles';
   });
+}
+
+
+// ===== ترقية الإعدادات: الجديد في النسخة بيتضاف من غير ما يمس اللي الورشة عدّلته =====
+function mergeNewDefaults(settings) {
+  if (!settings) return false;
+  const D = DEFAULT_SETTINGS;
+  let changed = false;
+  const mergeMap = (key, defaults) => {
+    if (!defaults) return;
+    settings[key] = settings[key] || {};
+    for (const [k, v] of Object.entries(defaults)) {
+      if (!(k in settings[key])) {
+        settings[key][k] = JSON.parse(JSON.stringify(v));
+        changed = true;
+      }
+    }
+  };
+  mergeMap('profileSystems', D.profileSystems);
+  mergeMap('systems', D.systems);
+  mergeMap('accessories', D.accessories);
+  mergeMap('glass', D.glass);
+  return changed;
 }

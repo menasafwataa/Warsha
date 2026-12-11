@@ -217,3 +217,10 @@ main { overflow-x: hidden; }
 .homecard .hicon { background: none; width: auto; height: auto; margin-bottom: 6px; }
 .homecard .hicon svg { display: block; }
 .homecard.off .hicon { background: none; color: inherit; }
+
+/* ===== كارت قطاع / رأس مجموعة في تقرير المواد ===== */
+.prow { display: flex; gap: 10px; align-items: center; }
+.prow .pinfo { flex: 1; min-width: 0; }
+.prow .pname { font-weight: 700; font-size: 15px; }
+.prow .pamt { flex: 0 0 auto; white-space: nowrap; font-weight: 700; font-size: 14px; }
+.prow svg { flex: 0 0 auto; }
