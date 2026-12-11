@@ -43,6 +43,22 @@ export function glassColor(settings = {}, key) {
   return [204, 227, 238, 0.6];
 }
 
+/**
+ * عمق الوحدة في المشهد: الشبابيك والأبواب رقيقة (٨–١٢ سم) والمطابخ والدواليب ٦٠ سم.
+ * العمق مش هو الارتفاع — الوحدة اللي بتترسم بعمق ١٤٠ سم بتبان صندوق مش شباك.
+ */
+export function depthOf(item = {}, settings = {}) {
+  const own = num(item.depthCm);
+  if (own > 0) return own;
+  const types = settings.workTypes || {};
+  const t = types[item.type] || types[item.system] || {};
+  if (num(t.depthCm) > 0) return num(t.depthCm);
+  const name = `${item.type || ''} ${item.name || ''} ${t.name || ''}`;
+  if (/مطبخ|دولاب|درابزين|مكتب|كاونتر|وحدة/.test(name)) return 60;
+  if (/سقف|تندة|ساتر|كلادينج|واجهة/.test(name)) return 20;
+  return 10;
+}
+
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -65,11 +81,13 @@ function makeCamera(room, w, h, opts) {
   const right = norm(cross(f, [0, 0, 1]));
   const up = cross(right, f);
   const focal = (h * 0.5) / Math.tan((opts.fov || 34) * Math.PI / 360);
-  return (p) => {
+  const project = (p) => {
     const v = sub(p, eye);
     const z = dot(v, f);
     return { x: dot(v, right) / z * focal, y: -dot(v, up) / z * focal, z };
   };
+  project.eye = eye;
+  return project;
 }
 
 /**
@@ -117,19 +135,28 @@ export function render3d(ctx, scene, opts = {}) {
 
   // أرضية الغرفة — أغمق من الحيط عشان الوحدات تبان قدامها
   push([[0, 0, 0], [W, 0, 0], [W, D, 0], [0, D, 0]], hexToRgb('#dcd7cd'), 1, [0, 0, 1]);
-  // حيطان بعيدة بس (الخلفية واليمين) — فاتحة ورقيقة، ومش بتحجب أي وحدة
-  push([[0, D, 0], [W, D, 0], [W, D, H], [0, D, H]], hexToRgb('#f7f5f1'), 1, [0, -1, 0]);
-  push([[W, 0, 0], [W, D, 0], [W, D, H], [W, 0, H]], hexToRgb('#f1eee8'), 1, [-1, 0, 0]);
+  // حيطان بعيدة بس — بنختار الحيطين اللي على الناحية التانية من الكاميرا
+  // (نفس المنطق بيشتغل في الصورة الثابتة وفي الفيديو اللي بيلف حوالين الغرفة)
+  const eye = cam.eye;
+  const backY = eye[1] < D / 2 ? D : 0;          // حيطة الخلف/القدام
+  const sideX = eye[0] < W / 2 ? W : 0;          // حيطة اليمين/الشمال
+  const wallN = backY === D ? [0, -1, 0] : [0, 1, 0];
+  const sideN = sideX === W ? [-1, 0, 0] : [1, 0, 0];
+  push([[0, backY, 0], [W, backY, 0], [W, backY, H], [0, backY, H]], hexToRgb('#f7f5f1'), 1, wallN);
+  push([[sideX, 0, 0], [sideX, D, 0], [sideX, D, H], [sideX, 0, H]], hexToRgb('#f1eee8'), 1, sideN);
   // بلاك تحت الحيطة
-  push([[0, D, 0], [W, D, 0], [W, D, 8], [0, D, 8]], hexToRgb('#e4dfd5'), 1, [0, -1, 0]);
-  push([[W, 0, 0], [W, D, 0], [W, D, 8], [W, 0, 8]], hexToRgb('#ded9cf'), 1, [-1, 0, 0]);
+  push([[0, backY, 0], [W, backY, 0], [W, backY, 8], [0, backY, 8]], hexToRgb('#e4dfd5'), 1, wallN);
+  push([[sideX, 0, 0], [sideX, D, 0], [sideX, D, 8], [sideX, 0, 8]], hexToRgb('#ded9cf'), 1, sideN);
 
   // فتحات في الحيطة (شبابيك وأبواب): مستطيل غامق شوية
   for (const op of room.openings || []) {
     const ow = num(op.widthCm), oh = num(op.heightCm), off = num(op.offsetCm);
     const z0 = num(op.sillCm) || 0;
-    if (op.wall === 'back') push([[off, D, z0], [off + ow, D, z0], [off + ow, D, z0 + oh], [off, D, z0 + oh]], hexToRgb('#cfd8db'), 1, [0, -1, 0]);
-    else if (op.wall === 'right' || op.wall === 'left') push([[W, off, z0], [W, off + ow, z0], [W, off + ow, z0 + oh], [W, off, z0 + oh]], hexToRgb('#c9d2d6'), 1, [-1, 0, 0]);
+    if (op.wall === 'back' || op.wall === 'front') {
+      push([[off, backY, z0], [off + ow, backY, z0], [off + ow, backY, z0 + oh], [off, backY, z0 + oh]], hexToRgb('#cfd8db'), 1, wallN);
+    } else {
+      push([[sideX, off, z0], [sideX, off + ow, z0], [sideX, off + ow, z0 + oh], [sideX, off, z0 + oh]], hexToRgb('#c9d2d6'), 1, sideN);
+    }
   }
 
   // ظل ناعم تحت كل وحدة (قبل الوحدات)
@@ -137,8 +164,9 @@ export function render3d(ctx, scene, opts = {}) {
   for (const item of units) {
     const p = item.placement || {};
     const span = unitSpanOf(item, p.rotationDeg);
-    const c = P([p.xCm + span.w / 2, p.yCm + span.d / 2, 0]);
-    const e1 = P([p.xCm, p.yCm, 0]), e2 = P([p.xCm + span.w, p.yCm + span.d, 0]);
+    const dep = depthOf(item, settings);
+    const c = P([p.xCm + span.w / 2, p.yCm + dep / 2, 0]);
+    const e1 = P([p.xCm, p.yCm, 0]), e2 = P([p.xCm + span.w, p.yCm + dep, 0]);
     const rx = Math.abs(e2[0] - e1[0]) * 0.62 + 6, ry = Math.abs(e2[1] - e1[1]) * 0.5 + 8;
     shadows.push({ c, rx, ry });
   }
@@ -160,6 +188,7 @@ export function render3d(ctx, scene, opts = {}) {
   for (const item of units) {
     const p = item.placement || {};
     const span = unitSpanOf(item, p.rotationDeg);
+    const dep = depthOf(item, settings);
     const hgt = Math.min(num(item.heightCm) || 100, H);
     const x = num(p.xCm), y = num(p.yCm);
     const base = profileColor(settings, item.profileSystem);
@@ -169,10 +198,10 @@ export function render3d(ctx, scene, opts = {}) {
     // الوش القدام (ناحية الكاميرا: y الأصغر)
     push([[x, y, 0], [x + span.w, y, 0], [x + span.w, y, hgt], [x, y, hgt]], tint, 1, [0, -1, 0]);
     // الجناب
-    push([[x + span.w, y, 0], [x + span.w, y + span.d, 0], [x + span.w, y + span.d, hgt], [x + span.w, y, hgt]], shade(tint, 0.9), 1, [1, 0, 0]);
-    push([[x, y, 0], [x, y + span.d, 0], [x, y + span.d, hgt], [x, y, hgt]], shade(tint, 0.86), 1, [-1, 0, 0]);
+    push([[x + span.w, y, 0], [x + span.w, y + dep, 0], [x + span.w, y + dep, hgt], [x + span.w, y, hgt]], shade(tint, 0.9), 1, [1, 0, 0]);
+    push([[x, y, 0], [x, y + dep, 0], [x, y + dep, hgt], [x, y, hgt]], shade(tint, 0.86), 1, [-1, 0, 0]);
     // القمة
-    push([[x, y, hgt], [x + span.w, y, hgt], [x + span.w, y + span.d, hgt], [x, y + span.d, hgt]], shade(tint, 1.06), 1, [0, 0, 1]);
+    push([[x, y, hgt], [x + span.w, y, hgt], [x + span.w, y + dep, hgt], [x, y + dep, hgt]], shade(tint, 1.06), 1, [0, 0, 1]);
     // زجاج مقسوم على عدد الدرف + عمدان الإطار بنفس لون القطاع
     const leaves = Math.max(1, Math.min(6, Math.round(num(item.leaves) || 1)));
     const gl = glassColor(settings, item.glassType || (settings.glass && settings.glass.default) || 'clear');

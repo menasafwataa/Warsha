@@ -1,6 +1,6 @@
 // فيديو قصير للوحدة: بيلف المجسم وبيرسم بياناته، وبيتسجل من نفس الـcanvas على الجهاز.
 // مفيش سيرفر ومفيش رفع: MediaRecorder بيسجل الـcanvas stream، والملف بيتشارك على واتساب.
-import { buildBoxes, renderBoxes } from './scene3d.js';
+import { render3d, depthOf } from './view3d.js';
 
 const egp = (n) => new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0)) + ' ج';
 
@@ -14,6 +14,22 @@ function pickMime() {
 
 export const videoSupported = () => !!(window.MediaRecorder && pickMime());
 
+/**
+ * مشهد الفيديو: نفس رندر الصورة الثابتة (نفس الكاميرا والإضاءة والظل والأرضية)،
+ * بس الكاميرا بتلف حوالين الوحدة. الوحدة واقفة في حنية محايدة بنفس ألوان الشاشة.
+ */
+export function unitScene(unit, settings = {}) {
+  const w = Math.max(40, Number(unit.widthCm) || 120);
+  const h = Math.max(40, Number(unit.heightCm) || 120);
+  const dep = depthOf(unit, settings);
+  const roomW = Math.round(w + 120);
+  const roomD = Math.round(dep + 90);
+  const roomH = Math.round(h + 60);
+  const room = { widthCm: roomW, depthCm: roomD, heightCm: roomH, openings: [] };
+  const placed = { ...unit, placement: { xCm: Math.round((roomW - w) / 2), yCm: Math.round((roomD - dep) / 2), rotationDeg: 0 } };
+  return { room, units: [placed], settings, selectedId: null };
+}
+
 /** بيسجل فيديو للوحدة وبيرجّع ملف جاهز للمشاركة. */
 export async function recordUnitVideo(unit, settings, opts = {}) {
   if (!videoSupported()) throw new Error('المتصفح ده مابيسجلش فيديو — استخدم صورة أو طباعة.');
@@ -24,8 +40,8 @@ export async function recordUnitVideo(unit, settings, opts = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
-  const boxes = buildBoxes(unit, settings);
-  if (!boxes.length) throw new Error('الوحدة من غير مقاسات');
+  if (!(Number(unit.widthCm) > 0) || !(Number(unit.heightCm) > 0)) throw new Error('الوحدة من غير مقاسات');
+  const scene = unitScene(unit, settings);
 
   const mime = pickMime();
   const stream = canvas.captureStream(fps);
@@ -34,8 +50,9 @@ export async function recordUnitVideo(unit, settings, opts = {}) {
   rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
 
   const draw = (t) => {
-    const yaw = -0.95 + (Math.min(t, seconds) / seconds) * 1.9;
-    renderBoxes(canvas, boxes, { width: W, height: H, yaw, pitch: 0.16, pixelRatio: 1, background: '#f4f1ea' });
+    // لفة كاملة ٣٦٠° بنفس سرعة الفيديو القديم (حوالي ١١٠° في الثانية)
+    const yaw = -20 + (Math.min(t, seconds) / seconds) * 360;
+    render3d(ctx, scene, { w: W, h: H, yaw, el: 22, fov: 34, dist: 3.1, shadow: true });
     ctx.direction = 'rtl';
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(15,61,62,.92)';
@@ -44,7 +61,9 @@ export async function recordUnitVideo(unit, settings, opts = {}) {
     ctx.font = '700 30px "Segoe UI", Tahoma, sans-serif';
     ctx.fillText(unit.name || 'الوحدة', W - 24, H - 44);
     ctx.font = '22px "Segoe UI", Tahoma, sans-serif';
-    ctx.fillText(`${unit.widthCm} × ${unit.heightCm} سم${unit.leaves ? ' · ' + unit.leaves + ' درفة' : ''} · ${unit.color || ''}`, W - 24, H - 16);
+    const dims = `${unit.widthCm} × ${unit.heightCm} سم`.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    const extra = [unit.leaves ? `${unit.leaves} درفة` : '', unit.color || ''].filter(Boolean).join(' · ');
+    ctx.fillText(extra ? `${dims} · ${extra}` : dims, W - 24, H - 16);
   };
 
   rec.start();
