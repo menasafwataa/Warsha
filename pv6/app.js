@@ -2515,12 +2515,16 @@ function profitCard(o) {
   const sale = o.total;
   if (!(cost > 0)) return '';
   const profit = sale == null ? null : Math.round((sale - cost) * 100) / 100;
-  const pct = sale ? Math.round((profit / sale) * 1000) / 10 : null;
+  const pct = sale ? Math.round((Math.abs(profit) / sale) * 1000) / 10 : null;
+  // العربي بيلبس السالب في آخر الرقم، فبنكتبها كلمة: ربح أو خسارة
+  const profitText = profit == null ? '—'
+    : profit < 0 ? `خسارة ${egp(Math.abs(profit))}${pct != null ? ' · ' + pct + '٪' : ''}`
+      : `${egp(profit)}${pct != null ? ' · ' + pct + '٪' : ''}`;
   return `<div class="card">
     <h2>الربح (للورشة بس)</h2>
     <div class="sum"><span>التكلفة الحقيقية</span><b>${egp(cost)}</b></div>
     <div class="sum"><span>سعر العميل</span><b>${sale == null ? 'مش متسجل' : egp(sale)}</b></div>
-    <div class="sum"><span>الربح</span><b>${profit == null ? '—' : egp(profit) + (pct != null ? ' · ' + pct + '٪' : '')}</b></div>
+    <div class="sum"><span>${profit != null && profit < 0 ? 'خسارة' : 'الربح'}</span><b>${profitText}</b></div>
     ${profit != null && profit < 0 ? '<p class="muted">السعر أقل من التكلفة — راجع سعر المتر أو الهامش.</p>' : ''}
     <p class="muted">الشاشة دي للورشة. ورقة العميل والفاتورة مافيهمش تكلفة ولا ربح.</p>
   </div>`;
