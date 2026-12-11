@@ -27,7 +27,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v45 · 2026-12-12';
+const APP_VERSION = 'v46 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -78,7 +78,8 @@ async function boot() {
   const supplierChanged = applySupplierWeights(state.settings);
   const supplierAcc = applySupplierAccessories(state.settings);
   const barWeightsChanged = applyBarWeights(state.settings);
-  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc || barWeightsChanged) {
+  const menaSashChanged = applyMenaSashRule(state.settings);
+  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc || barWeightsChanged || menaSashChanged) {
     const w = state.workshops.find((x) => x.id === state.current);
     w.settings = state.settings;
     await db.put('workshops', w);
@@ -3253,6 +3254,29 @@ function applyBarWeights(settings) {
   }
   ps.weightsSource = 'supplier';
   ps.weightsNote = def.weightsNote;
+  return true;
+}
+
+/** قاعدة مينا للجرار: عرض الضرفة = (العرض ÷ ٢) − ٦ مم — بتتطبق مرة واحدة على PS صغير. */
+function applyMenaSashRule(settings) {
+  if (!settings) return false;
+  settings.migrations = settings.migrations || {};
+  if (settings.migrations.menaSash) return false;
+  settings.migrations.menaSash = 1;
+  const ps = (settings.profileSystems || {}).ps_small;
+  if (!ps || !ps.rules) return true;
+  const def = ((DEFAULT_SETTINGS.profileSystems || {}).ps_small || {}).rules || {};
+  for (const [type, byLeaves] of Object.entries(def)) {
+    ps.rules[type] = ps.rules[type] || {};
+    for (const [leaves, set] of Object.entries(byLeaves)) {
+      const cur = ps.rules[type][leaves];
+      if (!cur) { ps.rules[type][leaves] = JSON.parse(JSON.stringify(set)); continue; }
+      // مينا أكد عرض ضرفة الجرار درفتين بس؛ الباقي بنسجّل مصدره من غير ما نلمس أرقامه
+      if (type === 'sliding' && leaves === '2' && cur.sashW) cur.sashW.offset = -0.6;
+      cur.source = cur.source || set.source;
+      cur.sourceLabel = cur.sourceLabel || set.sourceLabel;
+    }
+  }
   return true;
 }
 
