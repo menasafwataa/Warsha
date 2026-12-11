@@ -12,7 +12,7 @@ import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyPr
 import { drawUnit } from './scene3d.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
-import { equationLines, equationSource } from './equations.js';
+import { equationLines, equationSource, ruleSetSource } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, supplierTotals, supplierStatement } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
@@ -27,7 +27,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v44 · 2026-12-11';
+const APP_VERSION = 'v45 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -511,7 +511,8 @@ function viewEditor(orderId) {
     const lines = equationLines(ps, u.system, leaves);
     if (!lines.length) return '';
     const lib = matchByProfile(ps);
-    const src = equationSource(ps, lib);
+    const rs = ruleSetSource(ps, u.system, leaves);
+    const src = rs && rs.label ? rs.label : equationSource(ps, lib);
     return `<div class="muted" style="font-size:12px;margin:6px 2px">
       <b>التخصيم المستخدم (${esc(String(leaves))} درفة):</b>
       ${lines.map((l) => `<div>• ${esc(l.text)}</div>`).join('')}

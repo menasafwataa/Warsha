@@ -31,8 +31,17 @@ export function equationLines(profile, type, leaves) {
   const pick = byType[leaves] || byType.n || byType[String(leaves)];
   if (!pick) return [];
   return Object.entries(pick)
+    .filter(([k]) => k !== 'source' && k !== 'sourceLabel')
     .map(([k, r]) => equationFor(k, r))
     .filter(Boolean);
+}
+
+/** مصدر مجموعة القواعد نفسها (من مينا / جدول مجتمعي / كتالوج) لو متسجل. */
+export function ruleSetSource(profile, type, leaves) {
+  const byType = (profile && profile.rules && profile.rules[type]) || {};
+  const pick = byType[leaves] || byType.n || byType[String(leaves)];
+  if (!pick) return null;
+  return { source: pick.source || null, label: pick.sourceLabel || '' };
 }
 
 /** مصدر الأرقام اللي بتتكتب جنب المعادلة. */

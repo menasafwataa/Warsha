@@ -60,17 +60,24 @@ export const DEFAULT_SETTINGS = {
       weightsNote: 'أوزان العود من المورد على عود ٦ م · التشابك والكعب تقدير',
       note: 'المفصلي: بيتحمل لحد ٥ كجم للضرفة (من المورد) — معلومة للتركيب، مش داخلة في التكلفة.',
       suits: ['sliding', 'casement', 'kitchen', 'screen', 'fixed', 'leaf_part', 'frame_part'],
+      // مصدر كل مجموعة قواعد: 'workshop' = من مينا، 'community' = جدول مجتمعي، 'official' = كتالوج منشور
       rules: {
         sliding: {
-          2: { sashW: { base: 'W', offset: 0, div: 2 }, sashH: { base: 'H', offset: -6.6 },
+          // من مينا (١١ ديسمبر): عرض الضرفة = (عرض الوحدة ÷ ٢) − ٦ مم. الارتفاع − ٦٦ مم من الجدول المجتمعي.
+          2: { source: 'workshop', sourceLabel: 'من مينا — عرض الضرفة − ٦ مم، الارتفاع من الجدول المجتمعي',
+               sashW: { base: 'W', offset: -0.6, div: 2 }, sashH: { base: 'H', offset: -6.6 },
                glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } },
-          4: { sashW: { base: 'W', offset: 5.8, div: 4 }, sashH: { base: 'H', offset: -6.5 },
+          // الجدول المجتمعي: (العرض + ٥٨ مم) ÷ ٤، والارتفاع − ٦٥ مم
+          4: { source: 'community', sourceLabel: 'alumital.org — (العرض + ٥٨ مم) ÷ ٤، الارتفاع − ٦٥ مم',
+               sashW: { base: 'W', offset: 5.8, div: 4 }, sashH: { base: 'H', offset: -6.5 },
                glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } }
         },
         casement: {
-          1: { sashW: { base: 'W', offset: 1.2 }, sashH: { base: 'H', offset: 1.2 },
+          1: { source: 'community', sourceLabel: 'alumital.org — مفصلي ضلفة واحدة',
+               sashW: { base: 'W', offset: 1.2 }, sashH: { base: 'H', offset: 1.2 },
                glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } },
-          2: { sashW: { base: 'W', offset: 0.5, div: 2 }, sashH: { base: 'H', offset: -4.3 },
+          2: { source: 'community', sourceLabel: 'alumital.org — مفصلي ٢ ضلفة',
+               sashW: { base: 'W', offset: 0.5, div: 2 }, sashH: { base: 'H', offset: -4.3 },
                glassW: { base: 'sashW', offset: -11 }, glassH: { base: 'sashH', offset: -11 } }
         }
       }
