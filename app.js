@@ -1,6 +1,6 @@
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
-import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
+import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL } from './invoice.js';
 import { shareInvoiceImage } from './share.js';
@@ -25,7 +25,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v30 · 2026-12-11';
+const APP_VERSION = 'v31 · 2026-12-11';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -305,6 +305,7 @@ function viewOrders() {
   const filter = state.orderFilter || 'all';
   const rows = ordersSummary(state.orders).filter((r) => {
     if (filter === 'all') return true;
+    if (filter === 'late') return deliveryState(r).key === 'late';
     const o = state.orders.find((x) => x.id === r.id);
     return (o && (o.status || 'new')) === filter;
   });
@@ -317,6 +318,7 @@ function viewOrders() {
       </div>
       <div class="tabs" style="margin:10px 0 0">
         <button class="btn" data-filter="all" aria-pressed="${filter === 'all'}">الكل</button>
+        <button class="btn" data-filter="late" aria-pressed="${filter === 'late'}">متأخر</button>
         ${ORDER_STATUS.map((s) => `<button class="btn" data-filter="${s.key}" aria-pressed="${filter === s.key}">${s.name}</button>`).join('')}
       </div>
     </div>
@@ -329,7 +331,7 @@ function viewOrders() {
             <div class="name">${esc(r.customerName)}</div>
             <div class="sub">${esc(r.date)} · ${r.units} وحدة · ${r.areaM2} م² ${inv ? `· فاتورة ${inv.number}` : ''} · ${statusName(o && o.status)}${(() => { const w = warrantyState(o || {}, state.settings); return w.state === 'soon' ? ' · ⚠ الضمان قرب يخلص' : (w.state === 'expired' ? ' · الضمان خلص' : ''); })()}</div>
           </div>
-          <div class="amt">${egp(r.total)}</div>
+          <div class="amt">${egp(r.total)}${(() => { const ds = deliveryState(r); return ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''; })()}</div>
         </a>`;
       }).join('') : `<div class="empty">مفيش أوامر شغل في الفلتر ده.</div>`}
     </div>`;
@@ -428,7 +430,8 @@ function draftFromOrder(o) {
     id: o.id, date: o.date, customerId: o.customerId, customer: { ...o.customer },
     units: o.units.map((u) => ({ ...u })), extras: (o.extras || []).map((e) => ({ ...e })),
     pricePerM2: o.pricePerM2 == null ? '' : o.pricePerM2, priceByType: { ...(o.priceByType || {}) },
-    deposit: o.deposit == null ? '' : o.deposit, note: o.note || ''
+    deposit: o.deposit == null ? '' : o.deposit, note: o.note || '',
+    deliveryDate: o.deliveryDate || '', deliveryTime: o.deliveryTime || ''
   };
 }
 
@@ -478,6 +481,10 @@ function viewEditor(orderId) {
       </div>
       <div class="field"><label>العربون</label><input data-draft="deposit" type="number" inputmode="decimal" value="${esc(draft.deposit)}"></div>
       <div class="field"><label>ملاحظة</label><input data-draft="note" value="${esc(draft.note)}"></div>
+      <div class="row">
+        <div style="flex:2"><label>ميعاد التسليم</label><input data-draft="deliveryDate" type="date" value="${esc(draft.deliveryDate || '')}"></div>
+        <div style="flex:1"><label>الوقت (اختياري)</label><input data-draft="deliveryTime" type="time" value="${esc(draft.deliveryTime || '')}"></div>
+      </div>
     </details>
     <a class="btn block" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
     <div class="totalbar"><span>الإجمالي</span><b id="total">—</b></div>
@@ -749,6 +756,7 @@ function viewOrder(id) {
       ${(o.extraLines || []).map((e) => `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(e.name)}</span><b>${egp(e.amount)}</b></div>`).join('')}
       <div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
       ${o.deposit ? `<div class="muted">عربون ${egp(o.deposit)} · الباقي ${egp(o.total - o.deposit)}</div>` : ''}
+      ${(() => { const ds = deliveryState(o); return ds.key === 'none' ? '' : `<div style="margin-top:8px"><span class="badge ${ds.key === 'late' ? 'warn' : ''}">${esc(ds.label)}</span>${o.deliveryTime ? `<span class="muted"> · ${esc(o.deliveryTime)}</span>` : ''}</div>`; })()}
     </div>
     ${profitCard(o)}
     <div class="row" style="margin-bottom:8px">
@@ -836,6 +844,7 @@ function viewSheet(id) {
       <div class="sum big"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
       ${o.deposit ? `<div class="sum"><span>العربون</span><span>${egp(o.deposit)}</span></div>
       <div class="sum"><span>الباقي</span><span>${egp(o.total - o.deposit)}</span></div>` : ''}
+      ${o.deliveryDate ? `<div class="sum"><span>ميعاد التسليم</span><span>${esc(o.deliveryDate)}${o.deliveryTime ? ' · ' + esc(o.deliveryTime) : ''}</span></div>` : ''}
       ${o.note ? `<p class="muted">${esc(o.note)}</p>` : ''}
       <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
     </div>

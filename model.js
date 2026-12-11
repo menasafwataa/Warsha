@@ -55,7 +55,8 @@ export function emptyDraft(customer = null, material = 'aluminium') {
     customerId: customer ? customer.id : null,
     customer: customer ? { name: customer.name, phone: customer.phone, address: customer.address } : { name: '', phone: '', address: '' },
     units: [], extras: [],
-    pricePerM2: '', priceByType: {}, deposit: '', note: ''
+    pricePerM2: '', priceByType: {}, deposit: '', note: '',
+    deliveryDate: '', deliveryTime: ''
   };
 }
 
@@ -227,6 +228,8 @@ export function orderRecord(draft, computed) {
     priceByType: { ...(draft.priceByType || {}) },
     deposit: draft.deposit === '' ? null : Number(draft.deposit),
     note: draft.note || '',
+    deliveryDate: draft.deliveryDate || '',
+    deliveryTime: draft.deliveryTime || '',
     status: draft.status || 'new',
     areaM2: computed.areaM2, itemsTotal: computed.itemsTotal,
     extrasTotal: computed.extrasTotal, total: computed.total,
@@ -298,6 +301,25 @@ export function ordersSummary(orders = []) {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.savedAt || '').localeCompare(String(a.savedAt || '')))
     .map((o) => ({
       id: o.id, date: o.date, customerName: (o.customer || {}).name || '—',
-      units: (o.units || []).length, areaM2: o.areaM2, total: o.total
+      units: (o.units || []).length, areaM2: o.areaM2, total: o.total,
+      deliveryDate: o.deliveryDate || '', deliveryTime: o.deliveryTime || '',
+      status: o.status || 'new'
     }));
+}
+
+/**
+ * ميعاد التسليم: متأخر / قرب (أقل من يومين) / تمام / مفيش ميعاد.
+ * بيستخدمه كارت الأمر وقايمة الأوامر وفلتر «متأخر» — حساب واحد في مكان واحد.
+ */
+export function deliveryState(o, now = new Date()) {
+  const d = (o && o.deliveryDate) || '';
+  if (!d) return { key: 'none', label: 'مفيش ميعاد تسليم', days: null };
+  const t = (o && o.deliveryTime) || '23:59';
+  const due = new Date(`${d}T${String(t).length === 5 ? t : '23:59'}:00`);
+  if (Number.isNaN(due.getTime())) return { key: 'none', label: 'مفيش ميعاد تسليم', days: null };
+  const ms = due.getTime() - now.getTime();
+  const days = Math.ceil(ms / 86400000);
+  if (ms < 0) return { key: 'late', label: 'متأخر ' + Math.abs(Math.floor(ms / 86400000)) + ' يوم', days };
+  if (days <= 2) return { key: 'soon', label: days <= 0 ? 'التسليم النهاردة' : 'التسليم بعد ' + days + ' يوم', days };
+  return { key: 'ok', label: 'التسليم ' + d, days };
 }
