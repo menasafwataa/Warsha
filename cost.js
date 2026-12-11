@@ -250,8 +250,11 @@ export function quote(items, settings, ctx = {}) {
   // قايمة القص: كل قطعة بطولها الصافي وزاويتها والطول المطلوب قصه
   const cutRows = [];
   built.forEach((b, i) => {
-    const angle = items[i] && items[i].cutAngle != null ? items[i].cutAngle : ((S.miter && S.miter.defaultAngle) || 90);
+    // الزاويه بتاعة القطعة نفسها (الحلق ٤٥، القص المستقيم ٩٠)، وإلا الزاويه اللي الوحدة حددتها
+    const unitAngle = items[i] && items[i].cutAngle != null ? Number(items[i].cutAngle) : null;
     for (const p of b.pieces || []) {
+      const angle = unitAngle != null ? unitAngle
+        : (p.angle != null ? Number(p.angle) : ((S.miter && S.miter.defaultAngle) || 90));
       cutRows.push({ label: b.name, role: p.role, netMm: p.lengthMm, count: p.count, angleDeg: angle });
     }
   });

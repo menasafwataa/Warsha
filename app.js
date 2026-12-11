@@ -692,6 +692,11 @@ function viewOrder(id) {
   });
   const toInv = $('#toInvoice');
   if (toInv) toInv.onclick = async () => {
+    if (toInv.disabled) return;
+    toInv.disabled = true;
+    // الأمر ممكن يكون اتحوّل في ضغطة سابقة — بنتأكد قبل ما نعمل فاتورة تانية
+    const already = state.invoices.find((i) => i.orderId === o.id);
+    if (already) { toast('الأمر ليه فاتورة بالفعل'); location.hash = `#/invoice/${already.id}`; return; }
     try {
       const number = nextInvoiceNumber(state.invoices, state.counters.invoice);
       const invoice = { ...invoiceFromOrder(o, number), workshopId: wid() };
@@ -703,7 +708,7 @@ function viewOrder(id) {
       await db.put('orders', o);
       toast('تم إنشاء الفاتورة ' + number);
       location.hash = `#/invoice/${invoice.id}`;
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(err.message); toInv.disabled = false; }
   };
   const vb = $('#videoBtn');
   if (vb) vb.onclick = async () => {
@@ -727,7 +732,7 @@ function viewSheet(id) {
   if (!o) { location.hash = '#/orders'; return; }
   setHeader('ورقة العميل', `#/order/${o.id}`);
   view().innerHTML = `
-    <div class="sheet">
+    <div class="paper">
       <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
       <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
       <div style="margin-top:8px">مقايسة · ${esc(o.date)}</div>
@@ -774,7 +779,7 @@ function viewInvoice(id) {
   const order = state.orders.find((o) => o.id === inv.orderId);
   setHeader(`فاتورة ${inv.number}`, order ? `#/order/${order.id}` : '#/orders');
   view().innerHTML = `
-    <div class="sheet">
+    <div class="paper">
       <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
       <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
       <div style="display:flex;justify-content:space-between;margin-top:8px">

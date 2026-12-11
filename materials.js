@@ -37,8 +37,14 @@ export function settingsForMaterial(settings, key) {
     // سعر متر الخامة لو متسجل، وإلا سعر الورشة العام (صفر معناه مش متسجل مش سعر)
     pricing: { ...settings.pricing, salePerM2: m.salePerM2 > 0 ? m.salePerM2 : settings.pricing.salePerM2 }
   };
-  out.defaultProfileSystem = m.defaultProfileSystem || Object.keys(out.profileSystems)[0];
+  // الخامة اللي ليها قطاعاتها: الافتراضي لازم يكون من قطاعاتها هي.
+  // الخامة اللي مالهاش: بتورث افتراضي الألوميتال (PS صغير للسحّاب... مش أول قطاع في القايمة).
+  const ownProfiles = !!m.profileSystems;
+  out.defaultProfileSystem = m.defaultProfileSystem
+    || (ownProfiles ? Object.keys(m.profileSystems)[0] : settings.defaultProfileSystem)
+    || Object.keys(out.profileSystems)[0];
   out.defaultProfileSystemByType = m.defaultProfileSystemByType
+    || (ownProfiles ? null : settings.defaultProfileSystemByType)
     || Object.fromEntries(Object.keys(out.systems).map((t) => [t, out.defaultProfileSystem]));
   return out;
 }
