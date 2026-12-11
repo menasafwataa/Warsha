@@ -1415,15 +1415,39 @@ function homeItems() {
   ];
 }
 
+// أسعار ناقصة: الورشة الجديدة تشوف إيه اللي لازم تدخله الأول، مش «مش متسجل» في كل شاشة
+function setupGaps() {
+  const s = state.settings || {};
+  const gaps = [];
+  if (!((s.pricing || {}).salePerM2 > 0)) gaps.push({ name: 'سعر الورشة للمتر', href: '#/settings', why: 'من غيره مفيش سعر عميل' });
+  const profiles = Object.values(s.profileSystems || {});
+  const noPrice = profiles.filter((ps) => !(pnum(ps.pricePerM) > 0) && !(pnum(ps.pricePerKg) > 0));
+  if (noPrice.length) gaps.push({ name: `${noPrice.length} قطاع من غير سعر`, href: '#/settings/profiles', why: 'سعر المتر أو الكيلو' });
+  const acc = Object.values(s.accessories || {});
+  const accNo = acc.filter((a) => !(pnum(a.price) > 0));
+  if (accNo.length) gaps.push({ name: `${accNo.length} مستهلك من غير سعر`, href: '#/settings/consumables', why: 'مسامير وكاوتش وحشو' });
+  const glassNo = Object.values(s.glass || {}).filter((g) => !(pnum(g.pricePerM2) > 0));
+  if (glassNo.length) gaps.push({ name: `${glassNo.length} نوع زجاج من غير سعر`, href: '#/settings/materials', why: 'سعر المتر' });
+  return gaps;
+}
+
 function viewHome() {
   setHeader('الرئيسية', null);
   const items = homeItems();
+  const gaps = setupGaps();
   const missingPrices = items.length && state.settings && !((state.settings.pricing || {}).salePerM2 > 0);
   view().innerHTML = `
     <div class="card" style="padding:14px 14px 6px">
       <div style="font-size:17px;font-weight:700">${esc((state.settings.workshop || {}).name || 'الورشة')}</div>
       <div class="muted" style="font-size:13px;margin-top:2px">${esc(todayISO())}${missingPrices ? ' · سجّل أسعارك من الإعدادات عشان الأسعار تطلع' : ''}</div>
     </div>
+    ${gaps.length ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
+      <h2>ابدأ من هنا — أسعار ناقصة</h2>
+      <p class="muted" style="margin:0 0 8px">من غير الأرقام دي التكلفة وسعر العميل هيطلعوا «مش متسجل».</p>
+      ${gaps.map((g) => `<a class="item" href="${g.href}" style="margin-bottom:6px;text-decoration:none;color:inherit">
+        <div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(g.why)}</div></div>
+        <div class="amt">›</div></a>`).join('')}
+    </div>` : ''}
     <div class="homegrid">
       ${items.map((it) => {
         const disabled = !!it.blocked;
