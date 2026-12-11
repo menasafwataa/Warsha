@@ -123,6 +123,65 @@ export const DEFAULT_SETTINGS = {
       }
     },
 
+    // ===== مكتبة القطاعات المصرية =====
+    // كل قطاع هنا أرقامه تقدير لحد ما الورشة تعايره على وحدة عيّنة من شغلها،
+    // عشان كده verified: false و estimated: true — والبرنامج بيقول كده على الشاشة.
+    tekno: {
+      name: 'تكنو', vendor: '', code: '', material: 'aluminium', widthMm: 46,
+      source: 'estimate', verified: false, pricePerKg: 210, pricePerM: null, weightPerM: null,
+      barLengthMm: null, bundleBars: null,
+      weights: { frame: 1.20, sash: 0.92, interlock: 1.02, kick: 1.28, screen: 0.58 },
+      weightsSource: 'estimate', visual: { frameMm: 46, sashMm: 36, depthMm: 46 },
+      suits: ['sliding', 'casement', 'door', 'kitchen', 'fixed', 'leaf_part', 'frame_part'],
+      rules: {
+        sliding: { 2: { sashW: { base: 'W', offset: -1, div: 2, estimated: true }, sashH: { base: 'H', offset: -7, estimated: true } } }
+      }
+    },
+    calypso: {
+      name: 'كاليبسو', vendor: '', code: '', material: 'aluminium', widthMm: 44,
+      source: 'estimate', verified: false, pricePerKg: 210, pricePerM: null, weightPerM: null,
+      barLengthMm: null, bundleBars: null,
+      weights: { frame: 1.15, sash: 0.88, interlock: 0.98, kick: 1.22, screen: 0.56 },
+      weightsSource: 'estimate', visual: { frameMm: 44, sashMm: 34, depthMm: 44 },
+      suits: ['sliding', 'casement', 'kitchen', 'fixed', 'leaf_part', 'frame_part'],
+      rules: {
+        sliding: { 2: { sashW: { base: 'W', offset: -1, div: 2, estimated: true }, sashH: { base: 'H', offset: -6.8, estimated: true } } }
+      }
+    },
+    saad: {
+      name: 'السعد', vendor: '', code: '', material: 'aluminium', widthMm: 42,
+      source: 'estimate', verified: false, pricePerKg: 210, pricePerM: null, weightPerM: null,
+      barLengthMm: null, bundleBars: null,
+      weights: { frame: 1.12, sash: 0.86, interlock: 0.96, kick: 1.20, screen: 0.55 },
+      weightsSource: 'estimate', visual: { frameMm: 42, sashMm: 33, depthMm: 42 },
+      suits: ['sliding', 'casement', 'kitchen', 'fixed', 'leaf_part', 'frame_part'],
+      rules: {
+        sliding: { 2: { sashW: { base: 'W', offset: 0, div: 2, estimated: true }, sashH: { base: 'H', offset: -6.6, estimated: true } } }
+      }
+    },
+    maxim: {
+      name: 'Maxim مطابخ', vendor: 'Maxim', code: '', material: 'aluminium', widthMm: 40,
+      source: 'estimate', verified: false, pricePerKg: 210, pricePerM: null, weightPerM: null,
+      barLengthMm: null, bundleBars: null,
+      weights: { frame: 0.98, sash: 0.74, interlock: 0.84, kick: 1.06, screen: 0.50 },
+      weightsSource: 'estimate', visual: { frameMm: 40, sashMm: 30, depthMm: 40 },
+      suits: ['kitchen', 'casement', 'door', 'leaf_part', 'frame_part'],
+      rules: {
+        kitchen: { 1: { sashW: { base: 'W', offset: -1, estimated: true }, sashH: { base: 'H', offset: -1, estimated: true } } }
+      }
+    },
+    upvc: {
+      name: 'UPVC', vendor: '', code: '', material: 'pvc', widthMm: 60,
+      source: 'estimate', verified: false, pricePerKg: null, pricePerM: null, weightPerM: null,
+      barLengthMm: 6000, bundleBars: null,
+      weights: { frame: 1.45, sash: 1.10, interlock: 1.20, kick: 1.45, screen: 0.60 },
+      weightsSource: 'estimate', visual: { frameMm: 60, sashMm: 48, depthMm: 60 },
+      suits: ['sliding', 'casement', 'door', 'fixed'],
+      rules: {
+        sliding: { 2: { sashW: { base: 'W', offset: 0, div: 2, estimated: true }, sashH: { base: 'H', offset: -8, estimated: true } } }
+      }
+    },
+
     // مكسم: قطاع جامع بيتقفل عليه الضلفة (كابينة، دولاب، شاور).
     maksam: {
       name: 'مكسم',

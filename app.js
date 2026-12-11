@@ -15,6 +15,7 @@ import { methods, methodName, defaultMethod, collectionsByMethod, collectionReco
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
+import { calibrate } from './calibrate.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 const $ = (s, r = document) => r.querySelector(s);
@@ -2338,7 +2339,7 @@ function viewProfiles() {
         ${profileSvg(ps, 40)}
         <div class="pinfo">
           <div class="pname">${esc(ps.name)}</div>
-          <div class="muted">${esc(materialName(ps.material || 'aluminium'))}${ps.code ? ' · كود ' + esc(ps.code) : ' · كود مش متسجل'}${ps.widthMm ? ' · ' + ps.widthMm + ' مم' : ''}</div>
+          <div class="muted">${esc(materialName(ps.material || 'aluminium'))}${ps.code ? ' · كود ' + esc(ps.code) : ' · كود مش متسجل'}${ps.widthMm ? ' · ' + ps.widthMm + ' مم' : ''}${ps.verified === false ? ' · <b style="color:#b45309">تقدير</b>' : ''}</div>
         </div>
         <div class="pamt">${pnum(ps.pricePerM) > 0 ? egp(ps.pricePerM) + '/م' : (pnum(ps.pricePerKg) > 0 ? egp(ps.pricePerKg) + '/كجم' : 'مش متسجل')}</div>
       </div></a>`).join('')}
@@ -2449,9 +2450,56 @@ function viewProfileEdit(id) {
       </div>
       <button class="btn primary block" type="submit">حفظ</button>
     </form>
+
+    <div class="card">
+      <h2>صحّح التخصيم على وحدة عيّنة</h2>
+      <p class="muted">قيس وحدة عملتها فعلًا، واكتب المقاسات الحقيقية اللي طلعت. البرنامج يحسب الإزاحة اللي تخلي التخصيم يطلع نفس المقاسات، ويحفظها في القطاع.</p>
+      <div class="row">
+        <div style="flex:1"><label>نوع الشغل</label><select id="calType">${Object.keys(state.settings.systems).map((k) => `<option value="${esc(k)}">${esc(state.settings.systems[k].name)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>عدد الدرف</label><input id="calLeaves" type="number" inputmode="numeric" value="2"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>عرض الفتحة سم</label><input id="calW" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>ارتفاع الفتحة سم</label><input id="calH" type="number" inputmode="decimal"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>عرض الدرفة اللي قستها</label><input id="calSashW" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>ارتفاع الدرفة</label><input id="calSashH" type="number" inputmode="decimal"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>عرض الزجاج</label><input id="calGlassW" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>ارتفاع الزجاج</label><input id="calGlassH" type="number" inputmode="decimal"></div>
+      </div>
+      <button class="btn block" id="calSave" style="margin-top:10px">احسب واحفظ التخصيم</button>
+      <div id="calOut" class="muted" style="margin-top:8px"></div>
+    </div>
     <div style="height:12px"></div>`;
 
   const root = view();
+  $('#calSave', root).onclick = async () => {
+    const type = $('#calType', root).value;
+    const def = state.settings.systems[type] || {};
+    const leaves = Number($('#calLeaves', root).value) || 1;
+    try {
+      const spec = ((ps.rules || {})[type] || {})[String(leaves)] || def.leaves || {};
+      const res = calibrate({
+        def, spec, leaves,
+        widthCm: $('#calW', root).value, heightCm: $('#calH', root).value,
+        measurements: {
+          sashWCm: $('#calSashW', root).value, sashHCm: $('#calSashH', root).value,
+          glassWCm: $('#calGlassW', root).value, glassHCm: $('#calGlassH', root).value
+        }
+      });
+      ps.rules = ps.rules || {};
+      ps.rules[type] = ps.rules[type] || {};
+      ps.rules[type][String(leaves)] = res.rules;
+      ps.verified = true;
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      $('#calOut', root).textContent = 'اتحفظ · ' + res.notes.join(' · ') + (res.warnings.length ? ' · ' + res.warnings.join(' · ') : '');
+      toast('التخصيم اتعاير');
+    } catch (err) { $('#calOut', root).textContent = err.message; }
+  };
   $('#pf', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
