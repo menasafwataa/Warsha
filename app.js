@@ -2,6 +2,7 @@ import designCatalogue from './design-catalogue.js';
 import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceGap, GAP_NAMES } from './designparts.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
+import { quickRun, quickDoors, quickText } from './quickkitchen.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -832,6 +833,7 @@ const routes = [
   [/^\/gallery$/, () => viewGallery()],
   [/^\/prices$/, () => viewPrices()],
   [/^\/accessories$/, () => viewAccessories()],
+  [/^\/kitchen-quick$/, () => viewQuickKitchen()],
   [/^\/settings\/consumables$/, () => viewConsumables()],
   [/^\/orders$/, () => viewOrders()],
   [/^\/order\/new$/, () => viewEditor()],
@@ -1875,6 +1877,143 @@ async function shareOrder(o) {
   } catch (e) { toast(e.message || 'المشاركة مش متاحة — استخدم الطباعة'); }
 }
 
+
+
+// ===== مطبخ سريع: قايمة درف (عرض × ارتفاع لكل درفة)، أو الطول ÷ عرض الدرفة =====
+function viewQuickKitchen() {
+  setHeader('مطبخ سريع', '#/');
+  const S = state.settings || {};
+  const saved = state.quickKitchen || {};
+  const mode = saved.mode || 'doors';
+  const price = Number((S.pricing || {}).kitchenPerM2) > 0 ? Number(S.pricing.kitchenPerM2) : 5500;
+  const result = state.quickResult || null;
+  const doorsText = saved.doorsText != null ? saved.doorsText : '';
+  view().innerHTML = `
+    <form id="qkf">
+      <div class="card">
+        <h2>طريقة الإدخال</h2>
+        <div class="field"><select name="mode" id="qkMode">
+          <option value="doors" ${mode === 'doors' ? 'selected' : ''}>قايمة درف (عرض × ارتفاع لكل درفة)</option>
+          <option value="run" ${mode === 'run' ? 'selected' : ''}>الطول ÷ عرض الدرفة</option>
+        </select></div>
+      </div>
+      <div class="card" id="qkDoorsCard" ${mode === 'doors' ? '' : 'hidden'}>
+        <h2>الدرف</h2>
+        <div class="field"><label>سطر لكل درفة: العرض والارتفاع (سم)</label>
+          <textarea name="doorsText" rows="6" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" style="text-align:right" placeholder="48 68&#10;48 68&#10;45 88">${esc(doorsText)}</textarea></div>
+        <p class="muted" style="margin:0 4px" id="qkDoorCount">عدد الدرف = عدد السطور.</p>
+      </div>
+      <div class="card" id="qkRunCard" ${mode === 'run' ? '' : 'hidden'}>
+        <h2>الطول والارتفاع</h2>
+        <div class="field"><label>الطول (سم)</label>
+          <input name="lengthCm" type="number" inputmode="decimal" placeholder="385" value="${esc(saved.lengthCm != null ? saved.lengthCm : '')}"></div>
+        <div class="field"><label>عرض الدرفة المطلوب (سم)</label>
+          <input name="doorWidthCm" type="number" inputmode="decimal" placeholder="50" value="${esc(saved.doorWidthCm != null ? saved.doorWidthCm : '')}"></div>
+        <div class="field"><label>الارتفاع (سم)</label>
+          <input name="heightCm" type="number" inputmode="decimal" placeholder="70 للعلوي · 90 للسفلي" value="${esc(saved.heightCm != null ? saved.heightCm : '')}"></div>
+        <div class="field"><label>وحدات زيادة في وسط الطول (عرض كل واحدة، اختياري)</label>
+          <input name="extrasText" inputmode="numeric" dir="ltr" placeholder="مثال: 70 45" value="${esc(saved.extrasText != null ? saved.extrasText : '')}"></div>
+      </div>
+      <div class="card">
+        <h2>سعر المتر المربع</h2>
+        <div class="field"><label>سعر المتر (شامل كل حاجة)</label><input name="pricePerM2" type="number" inputmode="decimal" min="0" step="50" value="${esc(price)}"></div>
+        <p class="muted" style="margin:0 4px">بيتحفظ في الإعدادات ويستخدم بعد كده في كل مطبخ سريع.</p>
+      </div>
+      <button class="btn primary block" type="submit">احسب واعرض</button>
+    </form>
+    ${result ? quickKitchenResultCard(result) : ''}
+    <div style="height:12px"></div>`;
+
+  const form = $('#qkf');
+  const modeSel = $('#qkMode');
+  const countDoors = () => {
+    const lines = String(form.querySelector('[name=doorsText]').value || '').split(/\n+/).filter((l) => l.trim()).length;
+    const box = $('#qkDoorCount');
+    if (box) box.textContent = lines ? `عدد الدرف: ${lines}` : 'عدد الدرف = عدد السطور.';
+  };
+  modeSel.onchange = () => {
+    const m = modeSel.value;
+    $('#qkDoorsCard').hidden = m !== 'doors';
+    $('#qkRunCard').hidden = m !== 'run';
+  };
+  const doorsField = form.querySelector('[name=doorsText]');
+  if (doorsField) { doorsField.oninput = countDoors; countDoors(); }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    const input = {
+      mode: String(f.get('mode') || 'doors'),
+      doorsText: String(f.get('doorsText') || ''),
+      lengthCm: String(f.get('lengthCm') || ''),
+      doorWidthCm: String(f.get('doorWidthCm') || ''),
+      heightCm: String(f.get('heightCm') || ''),
+      extrasText: String(f.get('extrasText') || ''),
+      pricePerM2: String(f.get('pricePerM2') || '')
+    };
+    try {
+      state.quickResult = input.mode === 'doors' ? quickDoors(input) : quickRun(input);
+      state.quickKitchen = { ...input };
+      const priceNum = state.quickResult.pricePerM2 || 0;
+      if (priceNum > 0 && priceNum !== Number((S.pricing || {}).kitchenPerM2)) {
+        state.settings.pricing = { ...(S.pricing || {}), kitchenPerM2: priceNum };
+        await saveWorkshop();
+      }
+      viewQuickKitchen();
+    } catch (err) { toast(err.message || 'راجع الأرقام'); }
+  });
+  const copy = $('#qkCopy');
+  if (copy) copy.onclick = async () => {
+    const text = quickText(state.quickResult, { title: 'مطبخ سريع' });
+    try { await navigator.clipboard.writeText(text); toast('النص اتنسخ'); }
+    catch (e) { void e; toast('النسخ مش متاح — استخدم المشاركة'); }
+  };
+  const share = $('#qkShare');
+  if (share) share.onclick = async () => {
+    const text = quickText(state.quickResult, { title: 'مطبخ سريع' });
+    if (navigator.share) { try { await navigator.share({ text }); } catch (e) { void e; } }
+    else { try { await navigator.clipboard.writeText(text); toast('النص اتنسخ'); } catch (e) { void e; toast('المشاركة مش متاحة'); } }
+  };
+}
+
+/** كارت النتيجة: الأرقام اللي البرنامج حسبها الأول، وبعدها القطع والتكلفة. */
+function quickKitchenResultCard(r) {
+  const rowsHtml = r.mode === 'doors'
+    ? r.pieces.map((p, i) => `<div style="border-bottom:1px solid var(--line);padding:6px 0">
+        <div style="display:flex;justify-content:space-between"><b>درفة ${i + 1}: <span dir="ltr">${p.w} × ${p.h}</span></b><span><span dir="ltr">${p.glassWMm} × ${p.glassHMm}</span> زجاج</span></div>
+        <div class="muted" style="font-size:12px">قايم <span dir="ltr">${p.jambMm}</span> مم × ${p.jambCount} · عارضة <span dir="ltr">${p.railMm}</span> مم × ${p.railCount} · زجاج × ${p.glassCount}</div>
+      </div>`).join('')
+    : `<div class="sum"><span>الطول × الارتفاع</span><span><bdi dir="ltr">${r.lengthCm} × ${r.heightCm}</bdi> سم${r.extrasTotal ? ` · زيادة <bdi dir="ltr">${r.extrasTotal}</bdi> سم` : ''}</span></div>
+       <div class="sum"><span>القايم (<bdi dir="ltr">${r.doorH}</bdi> سم)</span><span><bdi dir="ltr">${r.pieces.jambMm}</bdi> مم × <bdi dir="ltr">${r.pieces.jambCount}</bdi></span></div>
+       <div class="sum"><span>العارضة (<bdi dir="ltr">${r.doorW}</bdi> سم)</span><span><bdi dir="ltr">${r.pieces.railMm}</bdi> مم × <bdi dir="ltr">${r.pieces.railCount}</bdi></span></div>
+       <div class="sum"><span>الزجاج</span><span><bdi dir="ltr">${r.pieces.glassWMm} × ${r.pieces.glassHMm}</bdi> مم × <bdi dir="ltr">${r.pieces.glassCount}</bdi></span></div>`;
+  return `
+    <div class="card" id="qkResult">
+      <h2>الأرقام المحسوبة — راجعها قبل الحفظ</h2>
+      <div class="sum"><span>عدد الدرف</span><b id="qkDoors">${r.doors}</b></div>
+      ${r.mode === 'run' ? `<div class="sum"><span>عرض الدرفة الفعلي</span><b id="qkDoorW"><bdi dir="ltr">${r.doorW}</bdi> سم</b></div>` : ''}
+      <p class="muted" style="font-size:12px;margin:6px 4px 0">مش عاجبك التقسيم؟ عدّل المدخلات واضغط احسب تاني.</p>
+    </div>
+    <div class="card">
+      <h2>القطع</h2>
+      ${rowsHtml}
+      <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${r.totals.jambM}</bdi> م</span></div>
+      <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${r.totals.railM}</bdi> م</span></div>
+      <div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${r.totals.glassM2}</bdi> م²</span></div>
+    </div>
+    <div class="card">
+      <h2>التكلفة</h2>
+      <div class="sum"><span>المساحة</span><b><bdi dir="ltr">${r.totals.areaM2}</bdi> م²</b></div>
+      <div class="sum"><span>سعر المتر</span><span>${egp(r.pricePerM2)}</span></div>
+      ${r.cost != null ? `<div class="sum"><span>التكلفة التقديرية</span><b>${egp(r.cost)}</b></div>` : ''}
+      ${(r.warnings || []).map((w) => `<p class="muted" style="color:#b45309;font-size:12px;margin:4px">${esc(w)}</p>`).join('')}
+      <div class="row" style="margin-top:10px">
+        <button class="btn" type="button" id="qkCopy" style="flex:1">انسخ القايمة</button>
+        <button class="btn primary" type="button" id="qkShare" style="flex:1">شارك</button>
+      </div>
+    </div>`;
+}
+
 // ===== الفاتورة =====
 let assistantInvoiceDraft = null;
 function viewInvoiceDraft(id) {
@@ -2899,6 +3038,7 @@ function homeItems() {
   const noCustomers = state.customers.length ? null : 'مفيش عميل لسه — ابدأ بعميل';
   return [
     { key: 'new', name: 'أمر شغل جديد', icon: 'plus', href: '#/order/new', hint: 'مقاس وسعر في دقيقة' },
+    { key: 'quickkitchen', name: 'مطبخ سريع', icon: 'plus', href: '#/kitchen-quick', hint: 'قايمة درف — القطع والتكلفة' },
     { key: 'orders', name: 'أوامر الشغل', icon: 'list', href: '#/orders', hint: `${state.orders.length} أمر` },
     { key: 'pipeline', name: 'فرص البيع', icon: 'list', href: '#/pipeline', hint: `${(state.leads || []).filter((l) => PIPE_OPEN.includes(l.stage)).length} فرصة مفتوحة` },
     { key: 'customers', name: 'العملاء', icon: 'users', href: '#/customers', hint: `${state.customers.length} عميل` },
