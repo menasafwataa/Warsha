@@ -110,6 +110,87 @@ function unitSpan(u, placement) {
   return { w, d };
 }
 
+/** الشكل الافتراضي للبوليجون الحر (نسب من ٠ لـ١٠٠) */
+const DEFAULT_POLY = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 60 }, { x: 50, y: 100 }, { x: 0, y: 60 }];
+
+/**
+ * شكل الوحدة: مستطيل (افتراضي) / قوس / دائري / بوليجون حر.
+ * الشكل بيتحفظ على الوحدة نفسها (unit.shape) عشان الحصر وقايمة القص والتكلفة يقرأوه.
+ *   shape.type   = 'rect' | 'arch' | 'round' | 'poly'
+ *   shape.rise   = ارتفاع القوس بالسنتيمتر (للقوس)
+ *   shape.points = نقاط البوليجون، نسب من ٠ لـ١٠٠ (للحر)
+ */
+export function unitShapeOf(u) {
+  const s = (u && u.shape) || {};
+  const type = (s.type === 'arch' || s.type === 'round' || s.type === 'poly') ? s.type : 'rect';
+  const rawPts = Array.isArray(s.points) ? s.points : [];
+  const points = rawPts.map((p) => (Array.isArray(p) ? { x: num(p[0]), y: num(p[1]) } : { x: num(p && p.x), y: num(p && p.y) }))
+    .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+  return { type, rise: Math.max(0, num(s.rise)), points: points.length >= 3 ? points : DEFAULT_POLY.slice() };
+}
+
+/** مساحة القوس التقريبية بالسنتيمتر المربع — للحصر والتكلفة */
+export function unitShapeAreaCm2(u) {
+  const shp = unitShapeOf(u);
+  const w = num(u && u.widthCm) || 60;
+  const h = num(u && u.heightCm) || 85;
+  if (shp.type === 'arch') {
+    const r = Math.max(2, Math.min(shp.rise || w / 2, w / 2, h * 0.9));
+    return (w * (h - r)) + (Math.PI * (w / 2) * r) / 2;
+  }
+  if (shp.type === 'round') return Math.PI * (w / 2) * (h / 2);
+  if (shp.type === 'poly') {
+    let a = 0;
+    const pts = shp.points;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length];
+      a += (p.x / 100) * (q.y / 100) - (q.x / 100) * (p.y / 100);
+    }
+    return Math.abs(a / 2) * w * h;
+  }
+  return w * h;
+}
+
+/** اتجاه رسم شكل الوحدة في المسقط: «فوق» الشكل بيبص ناحية الحيطة */
+const SHAPE_ROT = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+
+/** رسم شكل الوحدة جوه مسقطها الأفقي (قوس / دائري / بوليجون) */
+function drawShapeGlyph(ctx, { ax, ay, bx, by, item, shape }) {
+  const wallIdx = (item && item.placement && num(item.placement.wallIndex)) || 0;
+  const horizontal = wallIdx === 0 || wallIdx === 2;
+  const spanW = Math.max(4, horizontal ? bx - ax : by - ay);   // على الحيطة
+  const spanD = Math.max(4, horizontal ? by - ay : bx - ax);   // العمق
+  const gw = spanW * 0.78, gh = Math.min(spanD * 0.62, spanW * 0.42);
+  ctx.save();
+  ctx.translate((ax + bx) / 2, (ay + by) / 2);
+  ctx.rotate(SHAPE_ROT[wallIdx] || 0);
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = 'rgba(20,60,60,.75)';
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  if (shape.type === 'arch') {
+    const r = Math.min(gw / 2, gh * 0.55);
+    ctx.moveTo(-gw / 2, gh / 2);
+    ctx.lineTo(-gw / 2, -gh / 2 + r);
+    ctx.quadraticCurveTo(-gw / 2, -gh / 2, -gw / 2 + r, -gh / 2);
+    ctx.lineTo(gw / 2 - r, -gh / 2);
+    ctx.quadraticCurveTo(gw / 2, -gh / 2, gw / 2, -gh / 2 + r);
+    ctx.lineTo(gw / 2, gh / 2);
+    ctx.closePath();
+  } else if (shape.type === 'round') {
+    ctx.ellipse(0, 0, gw / 2, gh / 2, 0, 0, Math.PI * 2);
+  } else {
+    shape.points.forEach((pt, i) => {
+      const x = (pt.x / 100 - 0.5) * gw;
+      const y = (0.5 - pt.y / 100) * gh;
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    });
+    ctx.closePath();
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** رمز الوحدة في المسقط الأفقي — كل نوع برسمه، مش مستطيل فاضي. */
 function frameWidthCm(item, settings) {
   const S = settings || {};
@@ -126,6 +207,10 @@ function drawUnitPlan(ctx, { ax, ay, bx, by, item, scale = 1, settings = null })
   ctx.strokeStyle = 'rgba(20,60,60,.55)';
   ctx.lineWidth = 1.2;
   ctx.setLineDash([]);
+
+  // وحدة مش مستطيلة: بتترسم بشكلها (قوس / دائري / بوليجون) بدل رموز المستطيل
+  const shp = unitShapeOf(item);
+  if (shp.type !== 'rect') { drawShapeGlyph(ctx, { ax, ay, bx, by, item, shape: shp }); ctx.restore(); return; }
 
   // الحلق بعرضه الحقيقي من إعدادات القطاع (٥٥ مم افتراضي) + خط الزجاج جواه
   const fpx = frameWidthCm(item, settings) * (scale || 1);
@@ -492,6 +577,11 @@ export function mountDesign(root, opts) {
       <button class="btn" id="wPlus" style="min-width:44px">+</button>
       <button class="btn danger" id="delSel" style="margin-inline-start:auto">شيل</button>
     </div>
+    <div id="shapeBox" style="margin-top:8px;display:none;gap:6px;align-items:center;flex-wrap:wrap">
+      <span class="muted" style="font-size:12px">الشكل:</span>
+      <span id="shapeRow" style="display:flex;gap:6px"></span>
+      <span id="shapeOpts" style="display:flex;gap:6px;align-items:center"></span>
+    </div>
     <div id="typeCfgBox" hidden style="margin-top:8px"></div>`;
   const canvasCard = canvas.closest('.card') || canvas;
   canvasCard.insertAdjacentElement('afterend', typesCard);
@@ -500,6 +590,37 @@ export function mountDesign(root, opts) {
   const wallRow = typesCard.querySelector('#wallRow');
   const selTools = typesCard.querySelector('#selTools');
   const cfgBox = typesCard.querySelector('#typeCfgBox');
+  const shapeBox = typesCard.querySelector('#shapeBox');
+  const shapeRow = typesCard.querySelector('#shapeRow');
+  const shapeOpts = typesCard.querySelector('#shapeOpts');
+  const SHAPE_NAMES = [['rect', 'مستطيل'], ['arch', 'قوس'], ['round', 'دائري'], ['poly', 'حر']];
+
+  function paintShape(u) {
+    if (!shapeBox) return;
+    if (!u) { shapeBox.style.display = 'none'; return; }
+    shapeBox.style.display = 'flex';
+    const shp = unitShapeOf(u);
+    shapeRow.innerHTML = SHAPE_NAMES.map(([k, n]) => `<button class="btn" data-shape-type="${k}" aria-pressed="${shp.type === k}" style="min-width:auto;padding:6px 10px;font-size:12px">${n}</button>`).join('');
+    shapeOpts.innerHTML = shp.type === 'arch'
+      ? `<span class="muted" style="font-size:12px">ارتفاع القوس</span><input data-shape-opt="rise" type="number" inputmode="decimal" value="${Math.round(shp.rise || (num(u.widthCm) || 60) / 2)}" style="width:72px;min-height:36px">`
+      : shp.type === 'poly'
+        ? `<input data-shape-opt="points" value="${shp.points.map((pt) => `${Math.round(pt.x)},${Math.round(pt.y)}`).join(' ')}" style="min-width:190px;min-height:36px;font-size:12px" placeholder="0,0 100,0 100,60 50,100 0,60">`
+        : '';
+  }
+
+  /** تغيير شكل الوحدة — بيتحفظ على الوحدة عشان الحصر والقص */
+  function setShape(unitId, type) {
+    const u = (order.units || []).find((x) => x.id === unitId);
+    if (!u) return;
+    const cur = unitShapeOf(u);
+    if (type === 'rect') delete u.shape;
+    else u.shape = { type, rise: cur.rise || Math.round((num(u.widthCm) || 60) / 2), points: cur.points };
+    reset3d();
+    paintSelTools();
+    render();
+    persistUnits();
+    if (opts.onSelect) opts.onSelect(u.id);
+  }
 
   function paintTypes() {
     typeRow.innerHTML = unitTypes().map((t) => `<button class="btn" data-type="${t.key}" draggable="true" style="flex:0 0 auto;white-space:nowrap">${t.name}<span class="muted" style="font-size:11px"> ${t.widthCm}×${t.heightCm}</span></button>`).join('');
@@ -614,12 +735,13 @@ export function mountDesign(root, opts) {
   function paintSelTools() {
     if (!selToolsEl) return;
     const u = sel && (order.units || []).find((x) => x.id === sel.unitId);
-    if (!u) { selToolsEl.style.display = 'none'; return; }
+    if (!u) { selToolsEl.style.display = 'none'; paintShape(null); return; }
     selToolsEl.style.display = 'flex';
     const name = u.kind === 'fridge' ? 'ثلاجة' : u.kind === 'washer' ? 'غسالة' : u.kind === 'hob' ? 'بوتاجاز'
       : u.kind === 'sink' ? 'حوض' : u.kind === 'rack' ? 'مطبقية' : u.tier === 'wall_low' || u.tier === 'wall_high' ? 'معلقة' : 'وحدة';
     selToolsEl.querySelector('#selToolsName').textContent = `${name} · ${u.tier === 'tall' ? 'دولاب' : u.tier === 'base' ? 'أرضية' : 'معلقة'}`;
     selToolsEl.querySelector('#wVal').textContent = `${Math.round(num(u.widthCm))} سم`;
+    paintShape(u);
   }
   selToolsEl = selTools;
 
@@ -644,6 +766,8 @@ export function mountDesign(root, opts) {
   typesCard.addEventListener('click', (ev) => {
     const tBtn = ev.target.closest('[data-type]');
     if (tBtn) { addUnit(tBtn.dataset.type); return; }
+    const sBtn = ev.target.closest('[data-shape-type]');
+    if (sBtn && sel) { setShape(sel.unitId, sBtn.dataset.shapeType); return; }
     const wBtn = ev.target.closest('[data-wall]');
     if (wBtn) { curWall = Number(wBtn.dataset.wall) || 0; paintTypes(); return; }
     if (ev.target.closest('#wizBtn')) { openPlanWizard(); return; }
@@ -673,6 +797,26 @@ export function mountDesign(root, opts) {
     paintTypes();
   });
 
+  typesCard.addEventListener('change', (ev) => {
+    const inp = ev.target.closest('[data-shape-opt]');
+    if (!inp || !sel) return;
+    const u = (order.units || []).find((x) => x.id === sel.unitId);
+    if (!u) return;
+    const cur = unitShapeOf(u);
+    if (inp.dataset.shapeOpt === 'rise') {
+      u.shape = { ...cur, rise: Math.max(5, Math.min(400, num(inp.value) || Math.round((num(u.widthCm) || 60) / 2))) };
+    } else {
+      const pts = String(inp.value || '').trim().split(/\s+/).map((t) => t.split(',').map((v) => Number(v)))
+        .filter((a) => a.length === 2 && a.every(Number.isFinite))
+        .map((a) => ({ x: Math.max(0, Math.min(100, a[0])), y: Math.max(0, Math.min(100, a[1])) }));
+      if (pts.length < 3) { paintShape(u); return; }
+      u.shape = { ...cur, points: pts };
+    }
+    reset3d();
+    render();
+    persistUnits();
+  });
+
   function apiDelete() {
     if (!sel) return;
     const idx = (order.units || []).findIndex((x) => x.id === sel.unitId);
@@ -690,6 +834,11 @@ export function mountDesign(root, opts) {
   glCanvas.style.cssText = 'width:100%;display:none;border-radius:12px;touch-action:none';
   canvas.insertAdjacentElement('afterend', glCanvas);
   let kitchen = null;
+  /** بناء المشهد من الأول بعد تغيير في الوحدات (الشكل مثلًا) */
+  function reset3d() {
+    try { if (kitchen && kitchen.dispose) kitchen.dispose(); } catch (e) { void e; }
+    kitchen = null;
+  }
   let yawDeg = -48;
   const kitchenOf = () => {
     if (kitchen) return kitchen;

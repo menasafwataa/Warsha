@@ -6,6 +6,7 @@ import { buildItem, rubberMeters } from './geometry.js';
 import { nestItemsBy, totalWaste } from './nesting.js';
 import { profileBar, profileCost, profileWidth } from './profiles.js';
 import { buildSheetItem } from './sheets.js';
+import { isShaped, shapeAreaCm2, glassScaleOf } from './shapeadjust.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const roleNames = {
@@ -112,6 +113,14 @@ export function buildAny(input, settings) {
   const calc = input.calc || def.calc || 'pieces';
   if (calc === 'sheets') return buildSheetItem(input, settings);
   const it = buildItem(input, settings);
+  // الوحدة المقوّسة/الدائرية بتتحاسب بمساحة الشكل الحقيقية، مش العرض × الارتفاع
+  if (isShaped(input)) {
+    const count = Number(input.count) || 1;
+    it.areaM2 = Math.round((shapeAreaCm2(input) / 10000) * count * 100) / 100;
+    it.shapeArea = true;
+    const sc = glassScaleOf(input);
+    if (Array.isArray(it.glassPanels)) it.glassPanels = it.glassPanels.map((g) => ({ ...g, areaScale: sc }));
+  }
   return { kind: 'pieces', ...it, billableM2: it.areaM2, labourAreaM2: it.areaM2 };
 }
 
@@ -202,13 +211,13 @@ export function quote(items, settings, ctx = {}) {
   const glassMap = new Map();
   for (const it of piecesItems) {
     for (const g of it.glassPanels) {
-      const key = `${g.glassKey}|${g.wCm}x${g.hCm}`;
+      const key = `${g.glassKey}|${g.wCm}x${g.hCm}|${g.areaScale || 1}`;
       if (!glassMap.has(key)) glassMap.set(key, { ...g, qty: 0 });
       glassMap.get(key).qty += g.count;
     }
   }
   for (const g of glassMap.values()) {
-    const area = (g.wCm * g.hCm / 10000) * g.qty;
+    const area = (g.wCm * g.hCm / 10000) * g.qty * (g.areaScale || 1);
     if (!(S.glass[g.glassKey].pricePerM2 > 0)) miss(`${S.glass[g.glassKey].name}: سعر المتر مش متسجل`);
     const cost = area * (S.glass[g.glassKey].pricePerM2 || 0);
     glass += cost;

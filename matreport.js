@@ -10,6 +10,7 @@ import { buildAny } from './cost.js';
 import { nest, totalWaste } from './nesting.js';
 import { cutLengthMm } from './miter.js';
 import { profileWidth, profileBar, profileCost, profileLabel, materialName, num } from './profiles.js';
+import { isShaped, adjustPiecesForShape, shapeAreaCm2, glassScaleOf } from './shapeadjust.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -76,6 +77,17 @@ export function materialsReport(draft = {}, settings = {}) {
     } catch (e) {
       warnings.push(`${u.name || u.system}: ${e.message}`);
       continue;
+    }
+    // الشكل غير المستطيل: مساحة الحصر بمساحة الشكل، وقطع القوس بأطواله المفرودة
+    let shapeNotes = [];
+    let glassScale = 1;
+    if (built.kind === 'pieces' && isShaped(u)) {
+      const count = Number(u.count) || 1;
+      built.areaM2 = r2((shapeAreaCm2(u) / 10000) * count);
+      glassScale = glassScaleOf(u);
+      const adj = adjustPiecesForShape(built.pieces || [], u);
+      built.pieces = adj.pieces;
+      shapeNotes = adj.notes;
     }
     if (built.kind !== 'pieces') {
       // شغل ألواح (سقف معلق، جبسون، تندة...): ليه تقرير ألواح مش تقرير قطاعات
@@ -157,14 +169,16 @@ export function materialsReport(draft = {}, settings = {}) {
         pieces: g.pieces, oversize: g.oversize
       })),
       glass: (built.glassPanels || []).map((g) => ({ wCm: g.wCm, hCm: g.hCm, count: g.count, glassKey: g.glassKey })),
+      shapeNotes: shapeNotes.length ? shapeNotes : undefined,
       accessories: (built.accessories || []).map((a) => ({ key: a.key, qty: a.qty })),
       warnings: built.warnings || []
     });
     for (const w of built.warnings || []) warnings.push(`${built.name}: ${w}`);
 
     for (const g of built.glassPanels || []) {
-      const k = `${g.glassKey}|${g.wCm}x${g.hCm}`;
-      if (!glassMap.has(k)) glassMap.set(k, { ...g, qty: 0 });
+      const sc = glassScale || 1;
+      const k = `${g.glassKey}|${g.wCm}x${g.hCm}|${sc}`;
+      if (!glassMap.has(k)) glassMap.set(k, { ...g, qty: 0, areaScale: sc });
       glassMap.get(k).qty += g.count;
     }
     for (const a of built.accessories || []) {
@@ -218,7 +232,7 @@ export function materialsReport(draft = {}, settings = {}) {
   // الزجاج والإكسسوار
   const glass = [...glassMap.values()].map((g) => {
     const def = (settings.glass || {})[g.glassKey] || {};
-    const areaM2 = r2((g.wCm * g.hCm / 10000) * g.qty);
+    const areaM2 = r2((g.wCm * g.hCm / 10000) * g.qty * (g.areaScale || 1));
     const price = num(def.pricePerM2);
     if (!(price > 0)) missing.add(`${def.name || g.glassKey}: سعر المتر مش متسجل`);
     return {

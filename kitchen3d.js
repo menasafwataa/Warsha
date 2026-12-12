@@ -27,6 +27,42 @@ export function webglAvailable() {
   } catch (e) { return false; }
 }
 
+/** شكل الوحدة (مستطيل / قوس / دائري / حر) — نفس التعريف اللي في design.js */
+const DEFAULT_POLY = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 60 }, { x: 50, y: 100 }, { x: 0, y: 60 }];
+export function unitShapeOf(u) {
+  const s = (u && u.shape) || {};
+  const type = (s.type === 'arch' || s.type === 'round' || s.type === 'poly') ? s.type : 'rect';
+  const raw = Array.isArray(s.points) ? s.points : [];
+  const points = raw.map((p) => (Array.isArray(p) ? { x: num(p[0]), y: num(p[1]) } : { x: num(p && p.x), y: num(p && p.y) }))
+    .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+  return { type, rise: Math.max(0, num(s.rise)), points: points.length >= 3 ? points : DEFAULT_POLY.slice() };
+}
+
+/** هندسة الوحدة بشكلها: مستطيل بقوس من فوق، بيضاوي، أو بوليجون — بالسنتيمتر */
+const shapeGeometry = (s, wCm, hCm, depthCm) => {
+  // الشكل بيتبني بالمتر عشان يطابق باقي المشهد
+  const w = wCm * M, h = hCm * M;
+  const shp = new THREE.Shape();
+  if (s.type === 'arch') {
+    const rise = Math.max(0.02, Math.min((s.rise || wCm / 2) * M, w / 2, h * 0.85));
+    shp.moveTo(0, 0); shp.lineTo(w, 0); shp.lineTo(w, h - rise);
+    shp.absellipse(w / 2, h - rise, w / 2, rise, 0, Math.PI, false);
+    shp.lineTo(0, 0);
+  } else if (s.type === 'round') {
+    shp.absellipse(w / 2, h / 2, w / 2, h / 2, 0, Math.PI * 2, false);
+  } else if (s.type === 'poly' && s.points.length >= 3) {
+    s.points.forEach((pt, i) => {
+      const x = (pt.x / 100) * w, y = (pt.y / 100) * h;
+      if (i) shp.lineTo(x, y); else shp.moveTo(x, y);
+    });
+    shp.lineTo((s.points[0].x / 100) * w, (s.points[0].y / 100) * h);
+  } else return null;
+  return new THREE.ExtrudeGeometry(shp, { depth: Math.max(2, depthCm) * M, bevelEnabled: false, curveSegments: 26 });
+};
+
+/** لفّة الشكل حسب الحيطة (نفس لفّة الحيطة: الشكل بيبص ناحية الغرفة) */
+const UNIT_ROT = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
+
 const mat = (hex, o = {}) => new THREE.MeshStandardMaterial({
   color: new THREE.Color(hex), metalness: o.metalness ?? 0.15, roughness: o.roughness ?? 0.55, ...o.extra
 });
@@ -176,6 +212,33 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
       const color = hexOf(u.color, panelHex);
       const bodyMat = isAppliance ? appMat : surfMat(u.color, color, { metalness: 0.35, roughness: 0.5 });
       const y0 = T.y0;
+
+      // وحدة مش مستطيلة: الجسم نفسه بيتعمل بشكلها (قوس / دائري / بوليجون)
+      const shp = unitShapeOf(u);
+      if (shp.type !== 'rect') {
+        const geo = shapeGeometry(shp, w, h, depth);
+        if (geo) {
+          const mesh = new THREE.Mesh(geo, shp.type === 'round' && u.glass ? glassMat : bodyMat);
+          mesh.rotation.y = UNIT_ROT[it.wallIndex] || 0;
+          mesh.position.set((origin.x + dx * along) * M, y0 * M, (origin.z + dz * along) * M);
+          mesh.castShadow = true; mesh.receiveShadow = true;
+          root.add(mesh);
+          const faceBox = (aOff, yOff, zOff, wA, hh, dd, m) => {
+            const px = (origin.x + dx * (along + aOff) + nx * (depth + zOff)) * M;
+            const pz = (origin.z + dz * (along + aOff) + nz * (depth + zOff)) * M;
+            return dz !== 0 ? box(dd * M, hh * M, wA * M, m, px, yOff * M, pz) : box(wA * M, hh * M, dd * M, m, px, yOff * M, pz);
+          };
+          if (shp.type === 'round') {
+            // مليونات صليبية جوه الشباك المدوّر
+            faceBox(w / 2, y0 + h / 2, 0.8, w * 0.9, 1.6, 1.2, handleMat);
+            faceBox(w / 2, y0 + h / 2, 0.8, 1.6, h * 0.9, 1.2, handleMat);
+          } else {
+            const barH = Math.min(22, Math.max(8, (h - Math.min(shp.rise, w / 2)) * 0.35));
+            faceBox(w - 7, y0 + (h - barH) / 2 - 2, 0.9, 1.8, barH, 2.2, handleMat);
+          }
+        }
+        continue;
+      }
 
       // الجسم
       const lift = isTrolley ? 7 : 0;
@@ -400,18 +463,49 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
 
   // سطح واحد فوق صف الوحدات الأرضية في كل حيطة
   for (let wi = 0; wi < 4; wi++) {
-    const bases = plan.filter((x) => !x.opening && x.wallIndex === wi && x.tier === 'base');
+    // الرخا بيتقطع على الوحدات المستطيلة بس — الوحدة المقوّسة أو الحره مش بيسند عليها رخام
+    const bases = plan.filter((x) => !x.opening && x.wallIndex === wi && x.tier === 'base' && unitShapeOf(x.unit).type === 'rect')
+      .sort((a, b) => num(a.along) - num(b.along));
     if (!bases.length) continue;
     const wd = WALL_DIRS[wi];
-    const start = Math.min(...bases.map((x) => num(x.along)));
-    const end = Math.max(...bases.map((x) => num(x.along) + num(x.width)));
     const T = tiers.base;
-    const mid = (start + end) / 2;
-    const cx = wd.o.x + wd.d.x * mid + wd.n.x * (T.d + 4) / 2;
-    const cz = wd.o.z + wd.d.z * mid + wd.n.z * (T.d + 4) / 2;
-    const wAlong = end - start + 2;
-    if (wd.d.x !== 0) box(wAlong * M, 4 * M, (T.d + 4) * M, topMat, cx * M, (T.y0 + T.h + 2) * M, cz * M);
-    else box((T.d + 4) * M, 4 * M, wAlong * M, topMat, cx * M, (T.y0 + T.h + 2) * M, cz * M);
+    const runs = [];
+    for (const b of bases) {
+      const a0 = num(b.along), a1 = a0 + num(b.width);
+      const last = runs[runs.length - 1];
+      if (last && a0 - last.end < 3) last.end = Math.max(last.end, a1);
+      else runs.push({ start: a0, end: a1 });
+    }
+    for (const r of runs) {
+      const mid = (r.start + r.end) / 2;
+      const cx = wd.o.x + wd.d.x * mid + wd.n.x * (T.d + 4) / 2;
+      const cz = wd.o.z + wd.d.z * mid + wd.n.z * (T.d + 4) / 2;
+      const wAlong = Math.max(4, r.end - r.start + 2);
+      if (wd.d.x !== 0) box(wAlong * M, 4 * M, (T.d + 4) * M, topMat, cx * M, (T.y0 + T.h + 2) * M, cz * M);
+      else box((T.d + 4) * M, 4 * M, wAlong * M, topMat, cx * M, (T.y0 + T.h + 2) * M, cz * M);
+    }
+  }
+
+  // وضع ليلي: شرايط LED دافية تحت الوحدات المعلقة
+  if (lightMode === 'night') {
+    const ledMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#ffd9a0'), emissive: new THREE.Color('#ffca85'), emissiveIntensity: 2.4, roughness: 0.5 });
+    for (const it of plan) {
+      if (it.opening) continue;
+      if (it.tier !== 'wall_low' && it.tier !== 'wall_high') continue;
+      const wd = WALL_DIRS[it.wallIndex]; if (!wd) continue;
+      const T = tiers[it.tier] || tiers.wall_low;
+      const along = num(it.along), w = num(it.width), dep = num(it.depth) || T.d;
+      const cx = (wd.o.x + wd.d.x * (along + w / 2) + wd.n.x * (dep * 0.55)) * M;
+      const cz = (wd.o.z + wd.d.z * (along + w / 2) + wd.n.z * (dep * 0.55)) * M;
+      const y = (num(T.y0) - 1.2) * M;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(
+        (wd.d.x !== 0 ? (w - 4) : 2) * M, 0.008, (wd.d.x !== 0 ? 2 : (w - 4)) * M), ledMat);
+      bar.position.set(cx, y, cz);
+      root.add(bar);
+      const lamp = new THREE.PointLight(0xffd2a1, 6, 2.2, 2);
+      lamp.position.set(cx, (num(T.y0) - 6) * M, cz);
+      root.add(lamp);
+    }
   }
 
   // وضع ليلي: شرايط LED دافية تحت الوحدات المعلقة
