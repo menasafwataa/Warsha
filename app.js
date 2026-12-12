@@ -43,6 +43,7 @@ import { paintingBatch, paintingReturn, batchProgress, paintingSummary } from '.
 import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf } from './quotes.js';
 import { glassOrderFor } from './glassorders.js';
 import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupName, RESET_WORD, CUSTOMER_DELETE_WORD, RESET_STORES } from './dataadmin.js';
+import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -59,9 +60,9 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v83 · 2026-12-12';
+const APP_VERSION = 'v84 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -185,6 +186,7 @@ async function loadAll() {
   state.paintings = await pick('paintings');
   state.paintingReturns = await pick('paintingReturns');
   state.quotes = await pick('quotes');
+  state.measurements = await pick('measurements');
   state.gallery = await pick('gallery');
 }
 
@@ -927,6 +929,14 @@ async function saveDraft(existing) {
   await db.put('orders', rec);
   const i = state.orders.findIndex((o) => o.id === rec.id);
   if (i >= 0) state.orders[i] = rec; else state.orders.push(rec);
+  // مقاسات العميل بتتحفظ مع الأمر، عشان تلاقيها جاهزة في أمره الجاي
+  try {
+    const msr = measurementsFromOrder(rec);
+    if (msr.openings.length) {
+      await db.put('measurements', msr);
+      state.measurements = [...(state.measurements || []).filter((m) => m.id !== msr.id), msr];
+    }
+  } catch (e) { void e; }
   state.draft = null;
   toast('تم حفظ الأمر');
   location.hash = `#/order/${rec.id}`;
@@ -1234,6 +1244,8 @@ function viewCustomer(id) {
     </div>`;
   const nb = view().querySelector('[data-new]');
   if (nb) nb.onclick = () => { state.draft = emptyDraft(c); };
+  // كارت المقاسات المحفوظة
+  if (!view().querySelector('#msrCard')) view().insertAdjacentHTML('beforeend', customerMeasurementsCard(c));
   // كارت حذف العميل في آخر الشاشة (بنسخة احتياطية إجبارية وتأكيد)
   if (!view().querySelector('#delCustBtn')) {
     view().insertAdjacentHTML('beforeend', customerDeleteCard(c));
@@ -6294,4 +6306,17 @@ function viewDanger() {
     toast('الدفتر اتفضّى');
     location.hash = '#/';
   };
+}
+// ===== كارت مقاسات العميل =====
+function customerMeasurementsCard(customer) {
+  const last = lastMeasurements(customer.id, state.measurements || []);
+  const sug = suggestOpenings(customer.id, state.measurements || []);
+  if (!last) return '';
+  return `<div class="card" id="msrCard">
+    <h2>آخر المقاسات</h2>
+    <p class="muted">${esc(sug.note)} · ${esc(measurementsSummary(last))}</p>
+    ${(sug.openings || []).map((o) => `<div class="sum"><span>${esc(o.name)}${o.colour ? ' · ' + esc(o.colour) : ''}${o.timesUsed > 1 ? ` <span class="muted">(اتقالت ${esc(o.timesUsed)} مرات)</span>` : ''}</span>
+      <span>${o.wCm ? esc(o.wCm) + '×' + esc(o.hCm) + ' سم' : ''} · ${esc(o.qty)}</span></div>`).join('')}
+    <p class="muted" style="font-size:12px">بتتحفظ لوحدها مع كل أمر. لما تعمل أمر جديد للعميل ده، المقاسات دي موجودة في سجل مقاساته.</p>
+  </div>`;
 }
