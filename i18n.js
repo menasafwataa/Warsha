@@ -94,7 +94,7 @@ const DICT = {
     // المعاينة الميدانية
     'field.title': 'المعاينة الميدانية',
     'field.sub': 'قياس الفتحة على الطبيعة. القياس بيتسجل جانب الأمر، والأمر مش بيتغيّر غير لما تدوس «طبّق».',
-    'field.progress': 'اتقاس {n} من {total} فتحة',
+    'field.progress': 'الفتحات اللي اتقاست {n} من {total}',
     'field.design': 'التصميم',
     'field.width': 'العرض (سم)',
     'field.height': 'الارتفاع (سم)',
@@ -201,7 +201,7 @@ const DICT = {
     'backup.noneYet': 'No backup saved yet — take one now.',
     'field.title': 'Field check',
     'field.sub': 'Measure the opening on site. Measurements sit beside the order; the order changes only when you press Apply.',
-    'field.progress': '{n} of {total} openings measured',
+    'field.progress': 'Openings measured {n} of {total}',
     'field.design': 'Design',
     'field.width': 'Width (cm)',
     'field.height': 'Height (cm)',
