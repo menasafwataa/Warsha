@@ -10,21 +10,23 @@
 export const WORKSHOP_PRICE_SOURCE = 'workshop';
 export const WORKSHOP_PRICE_LABEL = 'أرقام الورشة';
 
-// أسعار مؤقتة (تقديرية) اتحطت بمصدرها وتاريخها — مينا يقدر يعدّلها أو يستبدلها بأرقامه.
-// التلاتة الأخيرة كانت «السعر مش متسجل» فبتوقّف عرض السعر، فبقى ليها سعر تقديري بوحدته.
-export const PROVISIONAL_SOURCE = 'estimate';
-export const PROVISIONAL_LABEL = 'تقديري — ديسمبر ٢٠٢٦';
+// أسعار منشورة (من بحث أسعار معلنة) — بتتسجل بمصدرها وتاريخها، ومينا يعدّلها.
+// مفيش سعر منشور لماركة بعينها، فمفيش فرق بين الماركات إلا لو المصدر نفسه فرّق.
+export const PROVISIONAL_SOURCE = 'listed';
+export const PROVISIONAL_LABEL = 'سعر معلن — ديسمبر ٢٠٢٦';
+export const PUBLISHED_SOURCES = {
+  kitchenPs: 'الدستور — ١٣ مايو ٢٠٢٦ (ألومنيوم مطابخ بي إس)',
+  colours: 'سعر منشور — قطاعات ألوان'
+};
 export const PROVISIONAL_PRICES = {
   asOf: '2026-12-12',
   items: [
-    { name: 'PS مطبخ ١٫٨ مم', unit: 'kg', price: 210 },
-    { name: 'تكنو', unit: 'kg', price: 210 },
-    { name: 'كاليبسو', unit: 'kg', price: 210 },
-    { name: 'السعد', unit: 'kg', price: 210 },
-    { name: 'Maxim مطابخ', unit: 'kg', price: 210 },
-    { name: 'مكسم', unit: 'kg', price: 210 },
-    { name: 'UPVC', unit: 'm', price: 300 },
-    { name: 'PVC برايمر', unit: 'm', price: 300 }
+    { name: 'PS مطبخ ١٫٨ مم', unit: 'kg', price: 185, sourceName: PUBLISHED_SOURCES.kitchenPs },
+    { name: 'تكنو', unit: 'kg', price: 210, sourceName: PUBLISHED_SOURCES.colours },
+    { name: 'كاليبسو', unit: 'kg', price: 210, sourceName: PUBLISHED_SOURCES.colours },
+    { name: 'السعد', unit: 'kg', price: 210, sourceName: PUBLISHED_SOURCES.colours },
+    { name: 'Maxim مطابخ', unit: 'kg', price: 210, sourceName: PUBLISHED_SOURCES.colours },
+    { name: 'مكسم', unit: 'kg', price: 210, sourceName: PUBLISHED_SOURCES.colours }
   ]
 };
 
@@ -99,6 +101,7 @@ export function applyWorkshopPrices(settings, opts = {}) {
     // المصدر والتاريخ بيتسجّلوا حتى لو السعر نفسه (عشان يبان إنه من أرقام الورشة)
     p.priceSource = source;
     p.priceSourceLabel = label;
+    if (item.sourceName) p.priceSourceName = item.sourceName;
     p.priceUnit = unit;
     p.priceAsOf = asOf;
   }

@@ -62,6 +62,7 @@ import { guidesWithVideos, setVideo } from './help.js';
 import { ask, SUGGESTIONS, dataAnswer } from './assistant.js';
 import { applyWorkshopPrices, priceSourceLabel, WORKSHOP_PRICES, WORKSHOP_PRICE_LABEL, PROVISIONAL_PRICES, PROVISIONAL_LABEL } from './workshop-prices.js';
 import { applyCatalogItem, searchCatalog, catalogFacets, isWarned, isSaleOnly, hasPrice, listedLabel, notFoundList, LISTED_SOURCE } from './catalogpick.js';
+import { LASER_PROFILES, LASER_STATUS, bluetoothSupported, parseReading, readingForField, readingNote } from './laser.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
 import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
@@ -92,7 +93,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v162 · 2026-12-12';
+const APP_VERSION = 'v163 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -165,6 +166,90 @@ function localizeDateInputs(root) {
 }
 
 /** يشتغل على أي حاجة بتتحط في الصفحة بعد كده (شيت، رسالة، إعادة رسم) */
+// ===== الليزر البلوتوث: القراءة بتدخل الخانة النشطة بس =====
+// مفيش دعم بلوتوث = مفيش زرار خالص، والإدخال اليدوي زي ما هو.
+let laserTarget = null;
+let laserDevice = null;
+
+function laserButton() {
+  let b = document.getElementById('laserBtn');
+  if (!b) {
+    b = document.createElement('button');
+    b.id = 'laserBtn';
+    b.type = 'button';
+    b.setAttribute('aria-label', 'قراءة من الليزر');
+    b.textContent = '📏';
+    b.style.cssText = 'position:fixed;inset-inline-end:14px;bottom:78px;z-index:60;width:46px;height:46px;border-radius:50%;border:none;background:#0f4c46;color:#fff;font-size:20px;box-shadow:0 3px 10px rgba(0,0,0,.25);display:none';
+    b.onclick = laserRead;
+    document.body.appendChild(b);
+  }
+  return b;
+}
+
+function showLaserButton() {
+  const b = laserButton();
+  const show = !!laserTarget && bluetoothSupported() && document.body.contains(laserTarget);
+  b.style.display = show ? 'block' : 'none';
+}
+
+async function laserRead() {
+  if (!laserTarget) return;
+  if (!bluetoothSupported()) { toast(t('laser.unsupported')); return; }
+  const btn = laserButton();
+  btn.textContent = '…';
+  try {
+    if (!laserDevice || !laserDevice.gatt.connected) {
+      laserDevice = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [] });
+    }
+    const server = await laserDevice.gatt.connect();
+    const services = await server.getPrimaryServices();
+    let reading = null;
+    for (const svc of services) {
+      let chars = [];
+      try { chars = await svc.getCharacteristics(); } catch (e) { chars = []; }
+      for (const ch of chars) {
+        if (!ch.properties || !ch.properties.read) continue;
+        try {
+          const v = await ch.readValue();
+          const res = parseReading(v.buffer ? v.buffer.slice(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength) : v);
+          if (!res.error) { reading = res; break; }
+        } catch (e) { /* خاصية مش مقروءة */ }
+      }
+      if (reading) break;
+    }
+    if (!reading) { toast(t('laser.noReading')); return; }
+    const fieldUnit = /mm/i.test(laserTarget.dataset.unit || '') ? 'mm' : 'cm';
+    const out = readingForField(reading.raw, fieldUnit);
+    if (out.error) { toast(t('laser.rejected', { v: String(reading.raw) })); return; }
+    laserTarget.value = String(out.value);
+    laserTarget.dispatchEvent(new Event('input', { bubbles: true }));
+    laserTarget.dispatchEvent(new Event('change', { bubbles: true }));
+    const holder = laserTarget.parentElement;
+    if (holder) {
+      let note = holder.querySelector('[data-lasernote]');
+      if (!note) { note = document.createElement('div'); note.setAttribute('data-lasernote', '1'); note.className = 'muted'; note.style.fontSize = '11px'; laserTarget.insertAdjacentElement('afterend', note); }
+      note.textContent = t('laser.note', { v: arDigits(out.value) });
+    }
+    toast(t('laser.done'));
+  } catch (err) {
+    toast(t('laser.failed'));
+  } finally {
+    btn.textContent = '📏';
+    showLaserButton();
+  }
+}
+
+function installLaser() {
+  if (!bluetoothSupported()) return;   // مفيش زرار، الإدخال اليدوي زي ما هو
+  document.addEventListener('focusin', (e) => {
+    const el = e.target;
+    const ok = el && el.tagName === 'INPUT' && /^(number|text|tel)$/.test(el.type) && !el.dataset.noLaser;
+    laserTarget = ok ? el : null;
+    showLaserButton();
+  });
+  document.addEventListener('focusout', () => { setTimeout(showLaserButton, 150); });
+}
+
 function watchDigits() {
   const obs = new MutationObserver((muts) => {
     for (const m of muts) {
@@ -272,11 +357,12 @@ async function boot() {
     }
     // UPVC: سعر المتر المنشور من كتالوج Premier بدل التقديري (معلَّم بتاريخه ومصدره)
     try {
-      const upvcKey = Object.keys(state.settings.profileSystems || {}).find((k) => /upvc/i.test(k));
       const upvcItems = searchCatalog().filter((i) => /upvc/i.test(String(i.material)) && /إطار/.test(String(i.name_ar)) && Number(i.price_per_meter) > 0);
       // القطاع عندنا نظام سحاب، فبناخد إطار السحاب المنشور؛ ولو مفيش، أول إطار
       const upvcItem = upvcItems.find((i) => /سحاب/.test(String(i.name_ar))) || upvcItems[0];
-      if (upvcKey && upvcItem && state.settings.profileSystems[upvcKey].priceSource !== 'workshop') {
+      // UPVC و PVC برايمر: سعر المتر المنشور من كتالوج Premier (١٠٨–٢٣٣ ج/م)
+      for (const key of Object.keys(state.settings.profileSystems || {})) {
+        if (!/upvc|pvc/i.test(key) || state.settings.profileSystems[key].priceSource === 'workshop' || !upvcItem) continue;
         const catRes = applyCatalogItem(upvcItem, state.settings, { date: upvcItem.read_date });
         if (catRes.result === 'profile') {
           state.settings = catRes.settings;
@@ -317,6 +403,7 @@ async function boot() {
   installViewLocalizer(view());
   localizeDigits(document.body);
   watchDigits();
+  installLaser();
   // أول شاشة بتترسم قبل تركيب المفتاح والمراقب، فبنعدّي عليها مرة بعد التركيب
   localizeDigits(view());
   localizeDateInputs(document.body);
@@ -3925,6 +4012,13 @@ function viewProfiles() {
           <div class="muted" style="font-size:11px;font-weight:400">${esc(priceSourceLabel(ps))}${ps.priceAsOf ? ' · ' + esc(arDate(ps.priceAsOf)) : ''}</div>
         </div>
       </div></a>`).join('')}
+    <div class="card">
+      <h2>${t('laser.title')}</h2>
+      <p class="muted" style="margin:0 4px 8px">${bluetoothSupported() ? t('laser.supported') : t('laser.unsupported')}</p>
+      <p class="muted" style="margin:0 4px 8px;font-size:12px">${t('laser.androidOnly')}</p>
+      ${LASER_PROFILES.map((p) => `<div class="sum"><span>${esc(p.brand)}${p.models && p.models[0] !== '—' ? ' · ' + esc(p.models.join(' / ')) : ''}</span><span class="muted" style="font-size:11px">${p.status === LASER_STATUS.needsDevice ? t('laser.needsDevice') : t('laser.ready')}</span></div>`).join('')}
+      <p class="muted" style="margin:8px 4px 0;font-size:11px">${t('laser.manual')}</p>
+    </div>
     <div class="card">
       <h2>${t('cat.openTitle')}</h2>
       <p class="muted" style="margin:0 4px 8px">${t('cat.openNote')}</p>
