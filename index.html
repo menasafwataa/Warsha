@@ -58,6 +58,24 @@
 
 <div id="toast" hidden></div>
 
-<script type="module" src="app.js?v=174"></script>
+<script type="module">
+// بنحمّل التطبيق من هنا (مش بـ src) عشان نقدر نجرّب تاني لو التحميل وقع.
+// السبب: ملفات الموديولات مالهاش رقم نسخة في اسمها، فالمتصفح ممكن يلقط نسخة قديمة
+// من كاشه في أول دقايق بعد أي رفعة، وساعتها الموديول بيفشل والتطبيق يطلع شاشة بيضا.
+// هنا بنجيب ملفات الكود من الشبكة بالإجبار ونجرب تاني مرة واحدة قبل ما نستسلم.
+const V = '175';
+const start = (q) => import('./app.js?v=' + V + q);
+start('').catch(async () => {
+  try {
+    const sw = await (await fetch('./sw.js', { cache: 'reload' })).text();
+    const urls = (sw.match(/'\.\/[^']+\.js'/g) || []).map((u) => u.slice(1, -1));
+    await Promise.all(urls.map((u) => fetch(u, { cache: 'reload' }).catch(() => null)));
+  } catch (e) { void e; }
+  start('&r=1').catch(() => {
+    const v = document.getElementById('view');
+    if (v) v.innerHTML = '<div class="card"><p>التطبيق مالوش نفس يفتح. اقفل الصفحة وافتحها تاني.</p></div>';
+  });
+});
+</script>
 </body>
 </html>

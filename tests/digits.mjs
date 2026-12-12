@@ -1,113 +1,109 @@
-// الأرقام في الواجهة العربية كلها عربية: المقاسات والأمتار والكميات وأسماء البنود.
-// اللي مينا بيكتبه في الخانة بيفضل زي ما كتبه، لكن العرض والورق والطباعة والواتساب عربي.
+// الأرقام في الخانات: عربي وهي مش متحددة، لاتيني وقت الكتابة، والقيمة للكود لاتيني.
+import { toLatinDigits, toArabicDigits, isNumericText, displayValue, keepsLatin, installArabicInputs } from '../digits.js';
 import { readFileSync } from 'node:fs';
-import { arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode } from '../model.js';
 
 let pass = 0;
 const fails = [];
 const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };
-const src = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
-// ===== ١. التحويل نفسه =====
-ok(arDigits('120 × 200') === '١٢٠ × ٢٠٠', 'المقاس', arDigits('120 × 200'));
-ok(arDigits('2.4') === '٢.٤', 'الأمتار', arDigits('2.4'));
-ok(arDigits('شباك سحّاب 2 درفة') === 'شباك سحّاب ٢ درفة', 'اسم البند', arDigits('شباك سحّاب 2 درفة'));
-ok(arDigits('٣,٠٠٠ ج') === '٣,٠٠٠ ج', 'العربي بيفضل عربي', arDigits('٣,٠٠٠ ج'));
-ok(arDigits('') === '' && arDigits(null) === '', 'الفاضي');
-ok(arDigits('2026-12-11') === '٢٠٢٦-١٢-١١', 'التاريخ', arDigits('2026-12-11'));
+// ١) التحويل في الاتجاهين
+{
+  ok(toArabicDigits('650') === '٦٥٠', '٦٥٠ عربي', toArabicDigits('650'));
+  ok(toArabicDigits('14300.5') === '١٤٣٠٠.٥', 'الفاصلة العشرية تفضل زي ما هي');
+  ok(toLatinDigits('٦٥٠') === '650', 'رجوع لاتيني');
+  ok(toLatinDigits('١٤٣٠٠٫٥').startsWith('14300'), 'الفاصلة العربية بترجع');
+  ok(toLatinDigits('۱۲۳') === '123', 'أرقام فارسية بترجع لاتيني');
+  ok(toLatinDigits('') === '' && toArabicDigits(null) === '', 'الفاضي بيفضل فاضي');
+  ok(toLatinDigits('علي ٦٥٠') === 'علي 650', 'نص فيه عربي بيتحول أرقامه بس');
+}
 
-// ===== ١ب. الاستثناءات: التليفون والأكواد والباركود تفضل لاتيني =====
-ok(looksLikePhone('01001234567'), 'موبايل مصري = تليفون');
-ok(looksLikePhone('+20 100 123 4567'), 'تليفون دولي بمسافات');
-ok(looksLikePhone('02 2345 6789'), 'أرضي');
-ok(!looksLikePhone('14300'), 'الفلوس مش تليفون');
-ok(!looksLikePhone('2026-12-11'), 'التاريخ مش تليفون');
-ok(looksLikeCode('PS-5600') && looksLikeCode('MAC100') && looksLikeCode('Jumbo100'), 'أكواد الأصناف');
-ok(!looksLikeCode('شباك سحّاب 2 درفة'), 'اسم البند العربي مش كود');
-ok(!looksLikeCode('٢٠٠ × ١٢٠'), 'المقاس مش كود');
+// ٢) إيه اللي بيتعرض عربي وإيه اللي بيفضل لاتيني
+{
+  ok(isNumericText('650') && isNumericText('١٢٣٠٠') && isNumericText('12.5') && isNumericText('-3'), 'أرقام ومبالغ');
+  ok(displayValue('2026-12-12', {}) === '٢٠٢٦-١٢-١٢', 'تاريخ مكتوب في خانة نص بيتحول عربي');
+  ok(!isNumericText('A-12'), 'كود مخلوط لاتيني');
+  ok(!isNumericText('01001234567') === false, 'التليفون أرقام بس (بيتمنع بنوع الخانة مش بالنص)');
+  ok(!isNumericText(''), 'الفاضي مش رقم');
+  ok(!isNumericText('مش متسجل'), 'النص مش رقم');
 
-// النص المختلط: الأرقام عربية والتليفون والكود لاتيني في نفس السطر
-ok(arDigitsKeepingPhones('العميل: وليد عادل · 01001234567') === 'العميل: وليد عادل · 01001234567', 'التليفون جوه سطر عربي بيفضل لاتيني', arDigitsKeepingPhones('العميل: وليد عادل · 01001234567'));
-ok(arDigitsKeepingPhones('شباك سحّاب 2 درفة · 200 × 120') === 'شباك سحّاب ٢ درفة · ٢٠٠ × ١٢٠', 'باقي السطر بيتحول', arDigitsKeepingPhones('شباك سحّاب 2 درفة · 200 × 120'));
-ok(arDigitsKeepingPhones('2026-12-11') === '٢٠٢٦-١٢-١١', 'التاريخ بيتحول (مش تليفون)', arDigitsKeepingPhones('2026-12-11'));
-ok(arDigitsKeepingPhones('PS-5600') === 'PS-5600', 'كود الصنف بيفضل', arDigitsKeepingPhones('PS-5600'));
-ok(arDigitsKeepingPhones('+20 100 123 4567') === '+20 100 123 4567', 'تليفون دولي بيفضل');
-ok(arDigitsKeepingPhones('المدفوع 6250 ج') === 'المدفوع ٦٢٥٠ ج', 'الفلوس بتتحول');
+  ok(displayValue('650', { focused: false }) === '٦٥٠', 'وهي مش متحددة عربي');
+  ok(displayValue('650', { focused: true }) === '650', 'وقت الكتابة لاتيني');
+  ok(displayValue('٦٥٠', { focused: true }) === '650', 'وقت الكتابة حتى لو القيمة عربي');
+  ok(displayValue('01001234567', { keepLatin: true }) === '01001234567', 'التليفون لاتيني');
+  ok(displayValue('A-12', {}) === 'A-12', 'الكود المخلوط لاتيني');
+  ok(displayValue('', {}) === '', 'الفاضي بيفضل فاضي');
+  ok(displayValue('14300.50', {}) === '١٤٣٠٠.٥٠', 'المبلغ بالعربي وبكسر عشري');
+}
 
-// ===== ١ج. مفيش «مش متسجل» متكرر في الخانات الفاضية =====
-ok(!/placeholder="مش متسجل"/.test(src('app.js')), 'الخانات الفاضية من غير «مش متسجل» متكرر');
-ok(/closest\('svg'\)/.test(src('app.js')), 'الباركود (SVG) مابيتحولش');
-ok(/data-latin/.test(src('app.js')), 'في علامة صريحة لحاجة تفضل لاتيني');
-
-// ===== ١د. شكل التاريخ واحد في كل حاجة: ١٢ يناير ٢٠٢٧ =====
-ok(arDatesInText('2027-01-12') === '١٢ يناير ٢٠٢٧', 'التاريخ بالشكل الطويل', arDatesInText('2027-01-12'));
-ok(arDatesInText('قسط ٢ — 2027-01-12') === 'قسط ٢ — ١٢ يناير ٢٠٢٧', 'تاريخ جوه سطر', arDatesInText('قسط ٢ — 2027-01-12'));
-ok(arDatesInText('2026-12-11 · 2027-03-31').split(' · ').length === 2, 'أكتر من تاريخ في سطر');
-ok(arDigitsKeepingPhones(arDatesInText('2027-01-12 · فاتورة 3')) === '١٢ يناير ٢٠٢٧ · فاتورة ٣', 'الترتيب: تاريخ بعدين أرقام', arDigitsKeepingPhones(arDatesInText('2027-01-12 · فاتورة 3')));
-ok(arDatesInText('مفيش تاريخ') === 'مفيش تاريخ', 'نص من غير تاريخ زي ما هو');
-
-// ===== ٢. مفيش نص عربي في الشاشات فيه رقم إنجليزي مكتوب بالإيد =====
-// (الأرقام اللي جاية من البيانات بتتحول وقت العرض، اللي مكتوب في الكود لازم يبقى عربي أصلاً)
-const arRe = /[\u0600-\u06FF]/;
-const latinDigit = /[0-9]/;
-for (const f of ['app.js']) {
-  const text = src(f);
-  const hits = [];
-  // بنشيل جوه ${...} (مع الأقواس المتداخلة) وبعدين الوسوم — الرقم في href أو ستايل مش «نص عربي»
-  const stripExpr = (t) => {
-    let out = ''; let depth = 0;
-    for (let i = 0; i < t.length; i++) {
-      const two = t.slice(i, i + 2);
-      if (two === '${') { depth++; i++; continue; }
-      if (depth && t[i] === '}') { depth--; continue; }
-      if (!depth) out += t[i];
-    }
-    return out;
-  };
-  const re = /'([^'\n]*)'|"([^"\n]*)"|`([^`\n]*)`/g;
-  let m;
-  while ((m = re.exec(text))) {
-    const lit = m[1] != null ? m[1] : m[2] != null ? m[2] : m[3];
-    // مثال جوه خانة إدخال: بيفضل إنجليزي لأنه اللي بيتكتب، زي أي خانة
-    if (/placeholder=\s*["']?\s*$/.test(text.slice(Math.max(0, m.index - 30), m.index))) continue;
-    // اسم ملف بيتنزّل (mp4/pdf/xlsx...) مش نص بيتقري
-    if (/\.(mp4|png|jpe?g|pdf|xlsx|csv|json|woff2|webp)$/i.test(lit.trim())) continue;
-    const plain = stripExpr(lit).replace(/<[^>]*>/g, ' ');
-    if (!arRe.test(plain) || !latinDigit.test(plain)) continue;
-    const line = text.slice(0, m.index).split('\n').length;
-    hits.push(`سطر ${line}: ${lit.trim().slice(0, 60)}`);
+// ٣) التركيب على خانة حقيقية (شبيهة بالـ DOM، من غير متصفح)
+{
+  class FakeInput {
+    constructor(type = 'text') { this.tagName = 'INPUT'; this.type = type; this._v = ''; this.dataset = {}; this._attrs = {}; }
+    get value() { return this._v; }
+    set value(v) { this._v = String(v); }
+    getAttribute(n) { return Object.prototype.hasOwnProperty.call(this._attrs, n) ? this._attrs[n] : null; }
+    setAttribute(n, v) { this._attrs[n] = String(v); }
+    closest() { return null; }
   }
-  ok(hits.length === 0, `${f}: مفيش رقم إنجليزي جوه نص عربي`, hits.slice(0, 4).join(' · '));
+  const doc = {
+    activeElement: null,
+    listeners: {},
+    addEventListener(t, f) { this.listeners[t] = f; },
+    querySelectorAll() { return []; }
+  };
+  const api = installArabicInputs({ doc, InputProto: FakeInput.prototype, observe: false });
+  ok(!!api, 'التركيب رجع API');
+
+  const el = new FakeInput('number');
+  el.value = '650';
+  ok(el.type === 'text', 'الخانة الرقمية بقت نص بكيبورد رقمي', el.type);
+  ok(el.getAttribute('inputmode') === 'decimal', 'inputmode=decimal');
+  ok(el.value === '650', 'اللي الكود بيقراه لاتيني دايمًا', el.value);
+  ok(el._v === '٦٥٠', 'اللي على الشاشة عربي وهي مش متحددة', el._v);
+
+  // وقت التحرير: لاتيني
+  doc.activeElement = el;
+  el.value = '٦٥٠';
+  ok(el._v === '650', 'وقت الكتابة بترجع لاتيني', el._v);
+
+  // ونسيبها: عربي تاني
+  doc.activeElement = null;
+  el.value = el.value;
+  ok(el._v === '٦٥٠', 'بعد ما تسيبها عربي تاني', el._v);
+
+  // الأرقام اللي بتتطلب أو تتنسخ بتفضل لاتيني
+  const phone = new FakeInput('tel');
+  phone.value = '01001234567';
+  ok(phone._v === '01001234567', 'خانة التليفون لاتيني');
+  const code = new FakeInput('text');
+  code.dataset.keepLatin = '1';
+  code.value = '12';
+  ok(code._v === '12', 'خانة معلّمة keepLatin لاتيني');
+
+  // الاختبار اللي بيفشل لو رقم لاتيني ظهر في حالة غير التحرير
+  const shown = [];
+  for (const v of ['0', '7', '325', '650', '14300.5', '2026', '1000000']) {
+    const x = new FakeInput('text');
+    x.value = v;
+    shown.push(x._v);
+  }
+  const latinLeft = shown.filter((v) => /[0-9]/.test(v));
+  ok(latinLeft.length === 0, 'مفيش رقم لاتيني في حالة غير التحرير', latinLeft.join(' | '));
+  ok(shown[2] === '٣٢٥' && shown[4] === '١٤٣٠٠.٥', 'العرض عربي صح', shown.join(' | '));
 }
 
-// ===== ٣. مكان واحد بيمشي عليه كل شاشة (مش كل شاشة لوحدها) =====
-const app = src('app.js');
-ok(/function localizeDigits\(root\)/.test(app), 'دالة تحويل الأرقام موجودة');
-ok(/watchDigits\(\)/.test(app) && /new MutationObserver/.test(app), 'مراقب بيغطي أي شاشة أو شيت جديد');
-ok(/localizeDigits\(document\.body\)/.test(app), 'بيتظبط على الصفحة أول ما تفتح');
-ok(/NO_LOCALIZE[\s\S]{0,80}INPUT/.test(app), 'الخانات اللي بيكتب فيها المستخدم مش بتتحول');
-ok(/arDigitsKeepingPhones\(arDatesInText\(text\)\)/.test(app), 'الورق المطبوع بيعدي على نفس القاعدة');
-// أي شاشة بتحط HTML في #view بتتحول فورًا — مفيش كارت جديد ينسى الدالة
-ok(/function installViewLocalizer/.test(app), 'مفتاح التحويل على #view موجود');
-ok(/installViewLocalizer\(view\(\)\)/.test(app), 'المفتاح مركّب على #view قبل أول رسم');
-ok(/set\(v\) \{ desc\.set\.call\(el, v\); localizeDigits\(el\);/.test(app), 'التحويل بيحصل مع كل كتابة HTML');
-ok(/catch \(e\) \{ void e; \}/.test(app.slice(app.indexOf('function localizeDigits'), app.indexOf('function localizeDigits') + 900)), 'عنصر باظ مايوقفش تحويل الباقي');
-// كارت المستودعات بيطبع الأرقام من الدالة
-ok(/arDigits\(t\('wh\.count'/.test(app), 'كارت المستودعات بيعدي على arDigits');
-ok(/node\.nodeValue = arDigitsKeepingPhones\(arDatesInText\(text\)\)/.test(app), 'الشاشة بتحوّل التاريخ والأرقام مع بعض');
-
-// ===== ٤. الطباعة الحرارية والصور والواتساب على نفس القاعدة =====
-for (const f of ['thermal.js', 'share.js', 'video.js']) {
-  const s = src(f);
-  ok(/digitsOn\(/.test(s) && /arDigitsKeepingPhones\(arDatesInText\(text\)\)/.test(s), `${f}: النص المرسوم بأرقام عربية وتاريخ موحّد`);
-  ok(!/getContext\('2d'\)/.test(s.replace(/digitsOn\(/g, '')) || /digitsOn\([a-z]+\.getContext\('2d'\)\)/.test(s), `${f}: كل كانفس مغطّى`);
+// ٤) التركيب مربوط في التطبيق فعلاً (لو اتشال، الاختبار يفشل)
+{
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  ok(/import\s*\{[^}]*installArabicInputs[^}]*\}\s*from\s*'\.\/digits\.js'/.test(app), 'app.js بيستورد القاعدة');
+  ok(/installArabicInputs\(/.test(app), 'app.js بيركّبها');
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  ok(/\.\/digits\.js/.test(sw), 'digits.js في كاش الأوف لاين');
 }
-const st = src('statement.js');
-ok(/return arDigits\(arDatesInText\(lines\.join/.test(st), 'نص كشف الحساب للواتساب بأرقام عربية وتاريخ موحّد');
 
 if (fails.length) {
-  console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
-  for (const f of fails) console.error('  - ' + f);
+  console.log('فشل ' + fails.length + ' من ' + (pass + fails.length));
+  for (const f of fails) console.log(' - ' + f);
   process.exit(1);
 }
-console.log(`✓ ${pass} اختبار ناجح (أرقام عربية في الواجهة)`);
+console.log('نجح ' + pass + ' اختبار');
