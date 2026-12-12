@@ -89,7 +89,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v146 · 2026-12-12';
+const APP_VERSION = 'v147 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -2635,13 +2635,13 @@ function viewConsumables() {
 
 // ===== الفواتير =====
 function viewInvoices() {
-  setHeader('الفواتير', '#/');
+  setHeader(t('inv.title'), '#/');
   const list = [...state.invoices].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   view().innerHTML = list.length ? `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
-      <div class="grow"><div class="name">فاتورة ${esc(String(i.number))}</div>
+      <div class="grow"><div class="name">${t('inv.no', { n: esc(String(i.number)) })}</div>
       <div class="sub">${esc(i.date)} · ${esc((i.customer || {}).name || '')} · ${esc(STATUS_LABEL[i.status] || '')}</div></div>
       <div class="amt">${i.total == null ? '—' : egp(i.total)}</div></a>`).join('')}</div>`
-    : '<div class="card"><p class="muted">مفيش فواتير لسه. حوّل أمر شغل لفاتورة من صفحة الأمر.</p></div>';
+    : `<div class="card"><p class="muted">${t('inv.empty')}</p></div>`;
 }
 
 // ===== قايمة القص: كل قطعة، طولها الصافي، زاويتها، والطول المطلوب قصه =====
@@ -5643,25 +5643,25 @@ function viewPurchaseReturn(supplierId) {
 }
 // ===== فواتير الشراء: مستند المورد اللي بيدخل المخزون =====
 function viewPurchases() {
-  setHeader('فواتير الشراء', '#/shop');
+  setHeader(t('pur.title'), '#/shop');
   const S = state.settings;
   const list = purchasesSummary(state.purchases || []);
   view().innerHTML = `
     <div class="card">
-      <div class="sum"><span>عدد الفواتير</span><b>${list.count}</b></div>
-      <div class="sum"><span>إجمالي المشتريات</span><b>${list.total == null ? 'فيه فواتير بسعر مش متسجل' : egp(list.total)}</b></div>
-      <div class="sum"><span>عدد الأعواد</span><span>${list.bars}</span></div>
-      <a class="btn primary block" href="#/purchase/new" style="margin-top:8px">+ فاتورة شراء جديدة</a>
+      <div class="sum"><span>${t('pur.count')}</span><b>${list.count}</b></div>
+      <div class="sum"><span>${t('pur.total')}</span><b>${list.total == null ? t('pur.someNoPrice') : egp(list.total)}</b></div>
+      <div class="sum"><span>${t('pur.bars')}</span><span>${list.bars}</span></div>
+      <a class="btn primary block" href="#/purchase/new" style="margin-top:8px">${t('pur.new')}</a>
     </div>
     <div class="list">
       ${list.invoices.length ? list.invoices.map((i) => {
         const sup = (state.suppliers || []).find((s) => s.id === i.supplierId) || {};
         return `<a class="item" href="#/purchase/${esc(i.id)}">
-          <div class="grow"><div class="name">فاتورة ${esc(i.number || '—')} · ${esc(sup.name || 'من غير مورد')}</div>
-          <div class="sub">${esc(i.date)} · ${i.bars} عود · ${i.terms === 'cash' ? 'نقدي' : 'آجل'}</div></div>
-          <b>${i.amount == null ? 'مش متسجل' : egp(i.amount)}</b>
+          <div class="grow"><div class="name">${t('inv.no', { n: esc(i.number || '—') })} · ${esc(sup.name || t('pur.noSupplier'))}</div>
+          <div class="sub">${esc(i.date)} · ${t('pur.barsCount', { n: i.bars })} · ${i.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</div></div>
+          <b>${i.amount == null ? t('common.notRecorded') : egp(i.amount)}</b>
         </a>`;
-      }).join('') : '<div class="empty">مفيش فواتير شراء لسه.</div>'}
+      }).join('') : `<div class="empty">${t('pur.empty')}</div>`}
     </div>
     <div style="height:12px"></div>`;
 }
@@ -5774,18 +5774,18 @@ function viewPurchase(id) {
   if (!inv) { location.hash = '#/purchases'; return; }
   const sup = (state.suppliers || []).find((s) => s.id === inv.supplierId) || {};
   const S = state.settings;
-  setHeader(`فاتورة شراء ${inv.number || ''}`, '#/purchases');
+  setHeader(t('pur.doc', { n: inv.number || '' }), '#/purchases');
   view().innerHTML = `
     <div class="card">
-      <div class="sum"><span>المورد</span><b>${esc(sup.name || 'من غير مورد')}</b></div>
-      <div class="sum"><span>التاريخ</span><span>${esc(inv.date)}</span></div>
-      <div class="sum"><span>فاتورة المورد</span><span>${esc(inv.supplierInvoiceNo || '—')}</span></div>
-      <div class="sum"><span>الدفع</span><span>${inv.terms === 'cash' ? 'نقدي' : 'آجل'}</span></div>
-      ${inv.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${l.bars} عود${l.totalKg ? ' · ' + l.totalKg + ' كجم' : ''}${l.amount != null ? ' · ' + egp(l.amount) : ' · السعر مش متسجل'}</span></div>`).join('')}
+      <div class="sum"><span>${t('pur.supplier')}</span><b>${esc(sup.name || t('pur.noSupplier'))}</b></div>
+      <div class="sum"><span>${t('common.date')}</span><span>${esc(inv.date)}</span></div>
+      <div class="sum"><span>${t('pur.supplierInvoice')}</span><span>${esc(inv.supplierInvoiceNo || '—')}</span></div>
+      <div class="sum"><span>${t('pur.payment')}</span><span>${inv.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</span></div>
+      ${inv.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${t('pur.barsCount', { n: l.bars })}${l.totalKg ? t('pur.kg', { n: l.totalKg }) : ''}${l.amount != null ? ' · ' + egp(l.amount) : t('pur.noPrice')}</span></div>`).join('')}
       ${inv.lines.some((l) => l.fx) ? `<div class="sum"><span>${t('cur.doc')}</span><span>${inv.lines.filter((l) => l.fx).map((l) => `${esc(l.fx.code)} × ${egp(l.fx.rate)}`).join(' · ')}</span></div>` : ''}
-      <div class="sum"><span>الإجمالي</span><b>${inv.amount == null ? 'السعر مش متسجل' : egp(inv.amount)}</b></div>
+      <div class="sum"><span>${t('common.total')}</span><b>${inv.amount == null ? t('pur.priceNotRecorded') : egp(inv.amount)}</b></div>
       ${inv.note ? `<p class="muted">${esc(inv.note)}</p>` : ''}
-      <button class="btn block" id="pPrint" style="margin-top:8px">طباعة / PDF</button>
+      <button class="btn block" id="pPrint" style="margin-top:8px">${t('pur.print')}</button>
     </div>
     <div style="height:12px"></div>`;
   $('#pPrint', view()).onclick = () => window.print();
