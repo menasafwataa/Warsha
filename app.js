@@ -92,7 +92,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v161 · 2026-12-12';
+const APP_VERSION = 'v162 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -273,7 +273,9 @@ async function boot() {
     // UPVC: سعر المتر المنشور من كتالوج Premier بدل التقديري (معلَّم بتاريخه ومصدره)
     try {
       const upvcKey = Object.keys(state.settings.profileSystems || {}).find((k) => /upvc/i.test(k));
-      const upvcItem = searchCatalog().find((i) => /upvc/i.test(String(i.material)) && /إطار/.test(String(i.name_ar)) && Number(i.price_per_meter) > 0);
+      const upvcItems = searchCatalog().filter((i) => /upvc/i.test(String(i.material)) && /إطار/.test(String(i.name_ar)) && Number(i.price_per_meter) > 0);
+      // القطاع عندنا نظام سحاب، فبناخد إطار السحاب المنشور؛ ولو مفيش، أول إطار
+      const upvcItem = upvcItems.find((i) => /سحاب/.test(String(i.name_ar))) || upvcItems[0];
       if (upvcKey && upvcItem && state.settings.profileSystems[upvcKey].priceSource !== 'workshop') {
         const catRes = applyCatalogItem(upvcItem, state.settings, { date: upvcItem.read_date });
         if (catRes.result === 'profile') {

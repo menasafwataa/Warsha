@@ -112,6 +112,8 @@ export function applyWorkshopPrices(settings, opts = {}) {
 export function priceSourceLabel(profile = {}) {
   if (profile.priceSource === WORKSHOP_PRICE_SOURCE) return WORKSHOP_PRICE_LABEL;
   if (profile.priceSource === PROVISIONAL_SOURCE) return PROVISIONAL_LABEL;
+  // سعر معلن من كتالوج السوق: العلامة نفسها فيها التاريخ
+  if (profile.priceSource === 'listed') return profile.priceSourceLabel || 'سعر معلن';
   if (profile.source === 'published') return 'كتالوج منشور';
   if (profile.source === 'estimate') return 'تقدير محسوب';
   return 'مش متسجل';
