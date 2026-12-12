@@ -1,7 +1,7 @@
 // فيديو قصير للوحدة: بيلف المجسم وبيرسم بياناته، وبيتسجل من نفس الـcanvas على الجهاز.
 // مفيش سيرفر ومفيش رفع: MediaRecorder بيسجل الـcanvas stream، والملف بيتشارك على واتساب.
 import { render3d, depthOf } from './view3d.js';
-import { egp, arDigitsKeepingPhones } from './model.js';
+import { egp, arDigitsKeepingPhones, arDatesInText } from './model.js';
 
 function pickMime() {
   const list = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
@@ -14,7 +14,7 @@ function pickMime() {
 /** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
 const digitsOn = (ctx) => {
   const raw = ctx.fillText.bind(ctx);
-  ctx.fillText = (text, x, y, maxWidth) => raw(arDigitsKeepingPhones(text), x, y, maxWidth);
+  ctx.fillText = (text, x, y, maxWidth) => raw(arDigitsKeepingPhones(arDatesInText(text)), x, y, maxWidth);
   return ctx;
 };
 

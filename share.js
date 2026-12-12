@@ -1,11 +1,11 @@
 // صورة الفاتورة للمشاركة على واتساب: بترسم على canvas على الجهاز، مفيش سيرفر ومفيش نت.
 import { sceneImage } from './scene3d.js';
-import { egp, arDigitsKeepingPhones } from './model.js';
+import { egp, arDigitsKeepingPhones, arDatesInText } from './model.js';
 
 /** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
 const digitsOn = (ctx) => {
   const raw = ctx.fillText.bind(ctx);
-  ctx.fillText = (text, x, y, maxWidth) => raw(arDigitsKeepingPhones(text), x, y, maxWidth);
+  ctx.fillText = (text, x, y, maxWidth) => raw(arDigitsKeepingPhones(arDatesInText(text)), x, y, maxWidth);
   return ctx;
 };
 

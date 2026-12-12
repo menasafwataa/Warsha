@@ -1,7 +1,7 @@
 // الأرقام في الواجهة العربية كلها عربية: المقاسات والأمتار والكميات وأسماء البنود.
 // اللي مينا بيكتبه في الخانة بيفضل زي ما كتبه، لكن العرض والورق والطباعة والواتساب عربي.
 import { readFileSync } from 'node:fs';
-import { arDigits, arDigitsKeepingPhones, looksLikePhone, looksLikeCode } from '../model.js';
+import { arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode } from '../model.js';
 
 let pass = 0;
 const fails = [];
@@ -38,6 +38,13 @@ ok(arDigitsKeepingPhones('المدفوع 6250 ج') === 'المدفوع ٦٢٥٠ 
 ok(!/placeholder="مش متسجل"/.test(src('app.js')), 'الخانات الفاضية من غير «مش متسجل» متكرر');
 ok(/closest\('svg'\)/.test(src('app.js')), 'الباركود (SVG) مابيتحولش');
 ok(/data-latin/.test(src('app.js')), 'في علامة صريحة لحاجة تفضل لاتيني');
+
+// ===== ١د. شكل التاريخ واحد في كل حاجة: ١٢ يناير ٢٠٢٧ =====
+ok(arDatesInText('2027-01-12') === '١٢ يناير ٢٠٢٧', 'التاريخ بالشكل الطويل', arDatesInText('2027-01-12'));
+ok(arDatesInText('قسط ٢ — 2027-01-12') === 'قسط ٢ — ١٢ يناير ٢٠٢٧', 'تاريخ جوه سطر', arDatesInText('قسط ٢ — 2027-01-12'));
+ok(arDatesInText('2026-12-11 · 2027-03-31').split(' · ').length === 2, 'أكتر من تاريخ في سطر');
+ok(arDigitsKeepingPhones(arDatesInText('2027-01-12 · فاتورة 3')) === '١٢ يناير ٢٠٢٧ · فاتورة ٣', 'الترتيب: تاريخ بعدين أرقام', arDigitsKeepingPhones(arDatesInText('2027-01-12 · فاتورة 3')));
+ok(arDatesInText('مفيش تاريخ') === 'مفيش تاريخ', 'نص من غير تاريخ زي ما هو');
 
 // ===== ٢. مفيش نص عربي في الشاشات فيه رقم إنجليزي مكتوب بالإيد =====
 // (الأرقام اللي جاية من البيانات بتتحول وقت العرض، اللي مكتوب في الكود لازم يبقى عربي أصلاً)
@@ -79,16 +86,17 @@ ok(/function localizeDigits\(root\)/.test(app), 'دالة تحويل الأرق�
 ok(/watchDigits\(\)/.test(app) && /new MutationObserver/.test(app), 'مراقب بيغطي أي شاشة أو شيت جديد');
 ok(/localizeDigits\(document\.body\)/.test(app), 'بيتظبط على الصفحة أول ما تفتح');
 ok(/NO_LOCALIZE[\s\S]{0,80}INPUT/.test(app), 'الخانات اللي بيكتب فيها المستخدم مش بتتحول');
-ok(/esc\(arDigits\(text\)\)/.test(app), 'الورق المطبوع بيعدي على نفس القاعدة');
+ok(/arDigitsKeepingPhones\(arDatesInText\(text\)\)/.test(app), 'الورق المطبوع بيعدي على نفس القاعدة');
+ok(/node\.nodeValue = arDigitsKeepingPhones\(arDatesInText\(text\)\)/.test(app), 'الشاشة بتحوّل التاريخ والأرقام مع بعض');
 
 // ===== ٤. الطباعة الحرارية والصور والواتساب على نفس القاعدة =====
 for (const f of ['thermal.js', 'share.js', 'video.js']) {
   const s = src(f);
-  ok(/digitsOn\(/.test(s) && /arDigitsKeepingPhones\(text\)/.test(s), `${f}: النص المرسوم بأرقام عربية`);
+  ok(/digitsOn\(/.test(s) && /arDigitsKeepingPhones\(arDatesInText\(text\)\)/.test(s), `${f}: النص المرسوم بأرقام عربية وتاريخ موحّد`);
   ok(!/getContext\('2d'\)/.test(s.replace(/digitsOn\(/g, '')) || /digitsOn\([a-z]+\.getContext\('2d'\)\)/.test(s), `${f}: كل كانفس مغطّى`);
 }
 const st = src('statement.js');
-ok(/return arDigits\(lines\.join/.test(st), 'نص كشف الحساب للواتساب بأرقام عربية');
+ok(/return arDigits\(arDatesInText\(lines\.join/.test(st), 'نص كشف الحساب للواتساب بأرقام عربية وتاريخ موحّد');
 
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);

@@ -61,6 +61,13 @@ export const egpDigits = (n) => {
   return v < 0 ? `(${s})` : s;
 };
 
+/**
+ * أي تاريخ مكتوب 2026-12-11 في نص معروض بيتحول لـ«١١ ديسمبر ٢٠٢٦» — شكل واحد في البرنامج كله.
+ * (الحقول اللي بيكتب فيها المستخدم مش بتعدي من هنا.)
+ */
+export const arDatesInText = (text) => String(text == null ? '' : text)
+  .replace(/(\d{4})-(\d{2})-(\d{2})/g, (m) => arDate(m));
+
 /** تليفون: بيفضل لاتيني عشان يتطلب أو يتبعت واتساب من الورق والشاشة. */
 export const looksLikePhone = (v) => {
   const t = String(v == null ? '' : v).replace(/[\s()\-]/g, '');

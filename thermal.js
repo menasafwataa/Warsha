@@ -4,12 +4,12 @@
 // لو الجهاز أو المتصفح مابيدعمش Web Bluetooth، بنقول للمستخدم يطبع من الطباعة العادية.
 
 const WIDTHS = { 58: 384, 80: 576 };
-import { arDate, arDigitsKeepingPhones, egpDigits as egp } from './model.js';
+import { arDate, arDigitsKeepingPhones, arDatesInText, egpDigits as egp } from './model.js';
 
 /** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
 const digitsOn = (ctx) => {
   const raw = ctx.fillText.bind(ctx);
-  ctx.fillText = (text, x, y, maxWidth) => raw(arDigitsKeepingPhones(text), x, y, maxWidth);
+  ctx.fillText = (text, x, y, maxWidth) => raw(arDigitsKeepingPhones(arDatesInText(text)), x, y, maxWidth);
   return ctx;
 };
 
