@@ -22,6 +22,7 @@ import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, appl
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
+import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapshot, daysSince, needsAutoSnapshot, backupWarning } from './snapshots.js';
 import { mountDesign } from './design.js';
 import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, photoUrl, putPhoto, photoFile, mediaId } from './media.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
@@ -76,7 +77,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v104 · 2026-12-12';
+const APP_VERSION = 'v105 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -159,6 +160,7 @@ async function boot() {
   }
   if (location.hash.replace(/^#/, '') === '') location.hash = '#/';
   route();
+  autoSnapshot();
   window.addEventListener('hashchange', route);
   if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
   netDot();
@@ -171,6 +173,76 @@ async function boot() {
 }
 
 const wid = () => state.current;
+
+// ===== نسخ محلية تلقائية =====
+/** بيانات النسخة كاملة من الذاكرة/قاعدة البيانات. */
+async function buildBackupPayload() {
+  const data = { settings: state.settings, counters: state.counters };
+  for (const name of BACKUP_STORES) data[name] = await db.getAll(name);
+  return makeBackup(data, { workshop: (state.settings.workshop || {}).name || '' });
+}
+
+/** نسخة جديدة (تلقائية أو يدوية) + تحديث «آخر نسخة». */
+async function takeSnapshot(kind = 'auto') {
+  const payload = await buildBackupPayload();
+  const rec = await saveSnapshot(payload, { kind });
+  state.lastSnapshot = { at: rec.at, bytes: rec.bytes, id: rec.id };
+  return rec;
+}
+
+/** عند فتح البرنامج: نسخة واحدة كل يوم، لو التخزين سامح. */
+async function autoSnapshot() {
+  try {
+    const latest = await latestSnapshot();
+    state.lastSnapshot = latest || null;
+    if (needsAutoSnapshot(latest)) await takeSnapshot('auto');
+  } catch (err) { console.warn('snapshot', err); }
+}
+
+/** استرجاع نسخة بعد فحصها (نفس المسار للملف وللنسخة المحلية). */
+async function restorePayload(obj) {
+  const c = checkBackup(obj);
+  if (!c.ok) return { ok: false, error: c.error };
+  if (!confirm('استرجاع: ' + backupSummary(obj) + '\nهيتضافوا/يتحدّثوا في البرنامج. نكمل؟')) return { ok: false, canceled: true };
+  for (const name of BACKUP_STORES) {
+    for (const rec of obj.stores[name] || []) {
+      try { await db.put(name, rec); } catch (err) { void err; }
+    }
+  }
+  if (obj.settings) {
+    state.settings = { ...state.settings, ...obj.settings };
+    const w = state.workshops.find((x) => x.id === state.current);
+    if (w) { w.settings = state.settings; await db.put('workshops', w); }
+    await db.saveSettings(state.settings);
+  }
+  if (obj.counters) { state.counters = obj.counters; await db.put('settings', { key: 'counters', value: state.counters }); }
+  await loadAll();
+  return { ok: true, summary: backupSummary(obj) };
+}
+
+/** تنزيل نسخة كملف (وتشارك من الموبايل لو المتصفح بيدعم). */
+async function downloadBackupFile(payload, { share = false } = {}) {
+  const name = backupFileName((state.settings.workshop || {}).name);
+  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+  if (share && navigator.canShare && navigator.share) {
+    try {
+      const file = new File([blob], name, { type: 'application/json' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: name });
+        return { shared: true };
+      }
+    } catch (err) { if (err && err.name === 'AbortError') return { shared: false }; }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return { shared: false, name };
+}
 const inWs = (r) => (r.workshopId || (state.workshops[0] && state.workshops[0].id)) === wid();
 
 async function loadAll() {
@@ -1376,8 +1448,14 @@ function viewSettings() {
       </div>
       <div class="card">
         <h2>نسخة احتياطية</h2>
-        <p class="muted">كل بيانات الورشة في ملف واحد على الموبايل. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين، وافتحه على الجهاز الجديد.</p>
-        <button class="btn block" type="button" id="backupBtn">تنزيل نسخة احتياطية</button>
+        <p class="muted">البرنامج بيحفظ نسخة كل يوم لوحده جوه الجهاز (آخر ٧ نسخ)، وبتنزّل ملف لما تحب. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين.</p>
+        <div class="sum"><span>آخر نسخة</span><span id="snapLast">—</span></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn" type="button" id="snapNow" style="flex:1">نسخة دلوقتي</button>
+          <button class="btn" type="button" id="snapShare" style="flex:1">مشاركة الملف</button>
+        </div>
+        <button class="btn block" type="button" id="backupBtn" style="margin-top:8px">تنزيل نسخة احتياطية</button>
+        <div id="snapList" class="list" style="margin-top:10px"></div>
         <a class="btn block" href="#/settings/import" style="margin-top:8px">استيراد من Excel (عملاء/أصناف)</a>
         <a class="btn block" href="#/settings/danger" style="margin-top:8px">تصفير الدفتر والبدء من جديد</a>
         <label class="btn block" style="margin-top:8px;text-align:center">استرجاع من ملف
@@ -1450,21 +1528,56 @@ function viewSettings() {
     viewSettings();
   });
 
+  const snapInfo = async () => {
+    const el = $('#snapLast', root0);
+    const box = $('#snapList', root0);
+    try {
+      const all = await listSnapshots();
+      const latest = all[0] || null;
+      state.lastSnapshot = latest;
+      if (el) el.textContent = latest ? `${latest.at.slice(0, 16).replace('T', ' ')} · ${latest.records} سجل` : 'مفيش نسخة لسه';
+      if (box) {
+        box.innerHTML = all.length
+          ? all.map((s) => `<div class="item">
+              <div class="grow"><div class="name">${esc(s.at.slice(0, 16).replace('T', ' '))}</div>
+                <div class="sub">${esc(s.records)} سجل · ${s.kind === 'auto' ? 'تلقائية' : 'يدوية'}</div></div>
+              <button class="btn" type="button" data-snaprestore="${esc(s.id)}">استرجاع</button>
+            </div>`).join('')
+          : '<p class="muted">مفيش نسخ محفوظة لسه.</p>';
+        for (const b of box.querySelectorAll('[data-snaprestore]')) {
+          b.onclick = async () => {
+            const obj = await getSnapshot(b.dataset.snaprestore);
+            if (!obj) { toast('النسخة مش موجودة'); return; }
+            const r = await restorePayload(obj);
+            if (r.ok) { toast('رجعت النسخة'); viewSettings(); }
+            else if (!r.canceled) toast(r.error);
+          };
+        }
+      }
+    } catch (err) { if (el) el.textContent = 'مش قادر أقرا النسخ: ' + err.message; }
+  };
+  snapInfo();
+
+  $('#snapNow', root0).onclick = async () => {
+    try {
+      const rec = await takeSnapshot('manual');
+      toast(`اتعملت نسخة (${rec.bytes} حرف)`);
+      await snapInfo();
+    } catch (err) { toast('النسخة مش اتعملت: ' + err.message); }
+  };
+  $('#snapShare', root0).onclick = async () => {
+    try {
+      const payload = await buildBackupPayload();
+      const r = await downloadBackupFile(payload, { share: true });
+      toast(r.shared ? 'اتفتحت قايمة المشاركة — اختار واتساب' : 'الملف اتنزّل — ابعته من واتساب');
+    } catch (err) { toast('المشاركة مش اتعملت: ' + err.message); }
+  };
   $('#backupBtn', root0).onclick = async () => {
     try {
-      const data = { settings: state.settings, counters: state.counters };
-      for (const name of BACKUP_STORES) data[name] = await db.getAll(name);
-      const payload = makeBackup(data, { workshop: (state.settings.workshop || {}).name || '' });
-      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = backupFileName((state.settings.workshop || {}).name);
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      await takeSnapshot('manual');
+      await downloadBackupFile(await buildBackupPayload());
       toast('النسخة اتنزّلت');
+      await snapInfo();
     } catch (err) { toast('النسخة مش اتنزّلت: ' + err.message); }
   };
   $('#restoreFile', root0).onchange = async (e) => {
@@ -1473,25 +1586,9 @@ function viewSettings() {
     const out = $('#restoreOut', root0);
     try {
       const obj = JSON.parse(await file.text());
-      const c = checkBackup(obj);
-      if (!c.ok) { out.textContent = c.error; return; }
-      if (!confirm('استرجاع: ' + backupSummary(obj) + '\nهيتضافوا/يتحدّثوا في البرنامج. نكمل؟')) return;
-      for (const name of BACKUP_STORES) {
-        for (const rec of obj.stores[name] || []) {
-          try { await db.put(name, rec); } catch (err) { void err; }
-        }
-      }
-      if (obj.settings) {
-        state.settings = { ...state.settings, ...obj.settings };
-        const w = state.workshops.find((x) => x.id === state.current);
-        w.settings = state.settings;
-        await db.put('workshops', w);
-        await db.saveSettings(state.settings);
-      }
-      if (obj.counters) { state.counters = obj.counters; await db.put('settings', { key: 'counters', value: state.counters }); }
-      out.textContent = 'تم الاسترجاع · ' + backupSummary(obj);
-      toast('رجعت البيانات');
-      await loadAll();
+      const r = await restorePayload(obj);
+      if (r.ok) { out.textContent = 'تم الاسترجاع · ' + r.summary; toast('رجعت البيانات'); }
+      else if (!r.canceled) out.textContent = r.error;
     } catch (err) { out.textContent = 'الملف مش مقروء: ' + err.message; }
   };
   $('#sf').addEventListener('submit', async (e) => {
@@ -2130,6 +2227,15 @@ function viewHome() {
       <div style="font-size:17px;font-weight:700">${esc((state.settings.workshop || {}).name || 'الورشة')}</div>
       <div class="muted" style="font-size:13px;margin-top:2px">${esc(todayISO())}${missingPrices ? ' · سجّل أسعارك من الإعدادات عشان الأسعار تطلع' : ''}</div>
     </div>
+    ${(() => {
+      const w = backupWarning(state.lastSnapshot || null, { days: 7 });
+      if (!w.show) return '';
+      return `<div class="card" style="border-color:#e0b4b4;background:#fff6f6">
+        <h2>نسخة احتياطية</h2>
+        <p class="muted" style="margin:0 0 8px">${esc(w.text)}</p>
+        <a class="btn block" href="#/settings">اعمل نسخة من الإعدادات</a>
+      </div>`;
+    })()}
     ${gaps.length ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
       <h2>ابدأ من هنا — أسعار ناقصة</h2>
       <p class="muted" style="margin:0 0 8px">من غير الأرقام دي التكلفة وسعر العميل هيطلعوا «مش متسجل».</p>

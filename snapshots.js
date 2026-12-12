@@ -1,0 +1,146 @@
+// نسخ محلية تلقائية: البرنامج بيحفظ نسخة كاملة من بيانات الورشة جوه الجهاز نفسه،
+// ويحتفظ بآخر ٧ نسخ. دي حماية من غلطة في الشغل أو تراجع، مش بديل عن ملف على واتساب.
+//
+// ليه قاعدة IndexedDB مستقلة (sanaie-snapshots)؟ عشان ما نلمسش قاعدة البرنامج الأساسية
+// ولا نرفّع نسختها — النسخ مالهاش علاقة بجداول الشغل، ولو حصلت مشكلة في التخزين
+// بتاعها البرنامج بيكمل عادي (بترجع لنسخ في الذاكرة وبتقول للمستخدم).
+
+export const SNAP_DB = 'sanaie-snapshots';
+export const SNAP_STORE = 'snaps';
+export const SNAP_KEEP = 7;
+
+let dbPromise = null;
+let memory = null;
+let failed = false;
+
+function openDb() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve) => {
+    let req;
+    try { req = indexedDB.open(SNAP_DB, 1); } catch { failed = true; return resolve(null); }
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(SNAP_STORE)) {
+        const st = db.createObjectStore(SNAP_STORE, { keyPath: 'id' });
+        st.createIndex('at', 'at');
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => { failed = true; resolve(null); };
+    req.onblocked = () => { failed = true; resolve(null); };
+  });
+  return dbPromise;
+}
+
+function mem() {
+  if (!memory) memory = new Map();
+  return memory;
+}
+
+/** نسخة جديدة. بترجّع {id, at, bytes} */
+export async function saveSnapshot(payload, { at = new Date().toISOString(), kind = 'auto' } = {}) {
+  const text = JSON.stringify(payload);
+  const rec = { id: `snap-${Date.parse(at) || Date.now()}-${kind}`, at, kind, bytes: text.length, data: text };
+  const db = await openDb();
+  if (!db) { mem().set(rec.id, rec); await prune(); return { id: rec.id, at: rec.at, bytes: rec.bytes }; }
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(SNAP_STORE, 'readwrite');
+    tx.objectStore(SNAP_STORE).put(rec);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  await prune();
+  return { id: rec.id, at: rec.at, bytes: rec.bytes };
+}
+
+/** كل النسخ، الأحدث الأول. */
+export async function listSnapshots() {
+  const db = await openDb();
+  let all = [];
+  if (!db) all = [...mem().values()];
+  else {
+    all = await new Promise((resolve, reject) => {
+      const tx = db.transaction(SNAP_STORE, 'readonly');
+      const r = tx.objectStore(SNAP_STORE).getAll();
+      r.onsuccess = () => resolve(r.result || []);
+      r.onerror = () => reject(r.error);
+    });
+  }
+  return all
+    .map(({ data, ...rest }) => ({ ...rest, records: countRecords(data) }))
+    .sort((a, b) => (a.at < b.at ? 1 : -1));
+}
+
+export async function latestSnapshot() {
+  const all = await listSnapshots();
+  return all[0] || null;
+}
+
+export async function getSnapshot(id) {
+  const db = await openDb();
+  const rec = db
+    ? await new Promise((resolve, reject) => {
+      const tx = db.transaction(SNAP_STORE, 'readonly');
+      const r = tx.objectStore(SNAP_STORE).get(id);
+      r.onsuccess = () => resolve(r.result || null);
+      r.onerror = () => reject(r.error);
+    })
+    : mem().get(id) || null;
+  if (!rec) return null;
+  try { return JSON.parse(rec.data); } catch { return null; }
+}
+
+export async function deleteSnapshot(id) {
+  const db = await openDb();
+  if (!db) { mem().delete(id); return true; }
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(SNAP_STORE, 'readwrite');
+    tx.objectStore(SNAP_STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  return true;
+}
+
+/** بيسيب آخر SNAP_KEEP بس. */
+export async function prune(keep = SNAP_KEEP) {
+  const all = await listSnapshots();
+  const extra = all.slice(keep);
+  for (const s of extra) await deleteSnapshot(s.id);
+  return extra.length;
+}
+
+function countRecords(text) {
+  try {
+    const o = JSON.parse(text);
+    let n = 0;
+    for (const list of Object.values(o.stores || {})) if (Array.isArray(list)) n += list.length;
+    return n;
+  } catch { return 0; }
+}
+
+/** كام يوم من آخر نسخة؟ (بالأيام الكاملة، والتاريخ المحلي) */
+export function daysSince(iso, today = new Date()) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const a = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const b = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.round((b - a) / 86400000);
+}
+
+/** هل محتاجين نسخة تلقائية النهاردة؟ */
+export function needsAutoSnapshot(latest, today = new Date()) {
+  const n = daysSince(latest && latest.at, today);
+  return n == null || n >= 1;
+}
+
+/** تحذير للمستخدم لو عدّت أيام كتير. */
+export function backupWarning(latest, { days = 7, today = new Date() } = {}) {
+  const n = daysSince(latest && latest.at, today);
+  if (n == null) return { show: true, days: null, text: 'مفيش نسخة محفوظة لسه — اعمل نسخة دلوقتي.' };
+  if (n >= days) return { show: true, days: n, text: `آخر نسخة كانت من ${n} يوم — اعمل نسخة النهاردة.` };
+  return { show: false, days: n, text: '' };
+}
+
+export function storageFailed() { return failed; }
