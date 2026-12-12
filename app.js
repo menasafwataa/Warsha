@@ -11,6 +11,7 @@ import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit } from './scene3d.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
+import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
@@ -84,7 +85,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v126 · 2026-12-12';
+const APP_VERSION = 'v127 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -578,6 +579,7 @@ const routes = [
   [/^\/order\/([^/]+)\/quote$/, (m) => viewQuote(m[1])],
   [/^\/order\/([^/]+)\/alternatives$/, (m) => viewAlternatives(m[1])],
   [/^\/order\/([^/]+)\/field$/, (m) => viewOrderField(m[1])],
+  [/^\/order\/([^/]+)\/divisions$/, (m) => viewOrderDivisions(m[1])],
   [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
@@ -1302,6 +1304,7 @@ function viewOrder(id) {
     <div class="row" style="margin-bottom:8px">
       <a class="btn" href="#/sheet/${esc(o.id)}">ورقة العميل</a>
       <a class="btn" href="#/order/${esc(o.id)}/field">${t('field.title')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/divisions">${t('div.title')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>
     </div>
     ${videoSupported() && (o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>` : ''}
@@ -8061,4 +8064,94 @@ function viewOrderField(id) {
     toast(t('field.applied', { n: applied.changes.length }));
     viewOrderField(id);
   };
+}
+
+
+// ===== التقسيمات الحرة: أي تقسيم للفتحة — صفوف فوق بعض، كل صف درف أو ثابت =====
+let divDraft = null;
+function viewOrderDivisions(id) {
+  const order = state.orders.find((o) => o.id === id);
+  if (!order) { location.hash = '#/orders'; return; }
+  if (!divDraft || divDraft.orderId !== id) {
+    divDraft = { orderId: id, units: (order.units || []).map((u) => ({ id: u.id, rows: divisionRows(u) })) };
+  }
+  setHeader(t('div.title'), `#/order/${id}`);
+  const units = order.units || [];
+  const draw = () => {
+    view().innerHTML = `
+      <div class="card">
+        <p class="muted" style="margin:0;font-size:12px">${t('div.sub')}</p>
+      </div>
+      ${units.map((u, i) => {
+        const d = divDraft.units[i];
+        const leaves = d.rows.filter((r) => !r.fixed).reduce((a, r) => a + (Number(r.leaves) || 0), 0);
+        return `<div class="card">
+          <h2>${esc(u.name || t('field.unit', { n: i + 1 }))}</h2>
+          <div class="muted" style="font-size:12px">${t('field.design')}: ${esc(sizeLabel(u.widthCm, u.heightCm) || t('common.notRecorded'))} · ${t('div.leavesTotal', { n: leaves })}</div>
+          ${d.rows.map((r, j) => `<div class="row" style="margin-top:8px;align-items:flex-end">
+            <div style="width:90px"><label>${t('div.share')}</label><input data-div-share="${i}-${j}" type="number" inputmode="decimal" value="${esc(r.share)}"></div>
+            <div style="width:90px"><label>${t('div.leaves')}</label><input data-div-leaves="${i}-${j}" type="number" inputmode="numeric" value="${r.fixed ? 0 : esc(r.leaves)}" ${r.fixed ? 'disabled' : ''}></div>
+            <label style="flex:1;display:flex;gap:6px;align-items:center;font-size:13px"><input data-div-fixed="${i}-${j}" type="checkbox" ${r.fixed ? 'checked' : ''} style="width:auto">${t('div.fixed')}</label>
+            ${d.rows.length > 1 ? `<button class="btn" data-div-del="${i}-${j}">${t('common.delete')}</button>` : ''}
+          </div>`).join('')}
+          <div class="row" style="margin-top:8px">
+            <button class="btn" data-div-add="${i}">${t('div.addRow')}</button>
+          </div>
+          <div class="muted" style="margin-top:6px;font-size:12px">${divisionHeights({ ...u, div: d.rows }).map((h, j) => `${t('div.row', { n: j + 1 })}: ${h == null ? t('common.notRecorded') : h + ' ' + t('div.cm')}`).join(' · ')}</div>
+        </div>`;
+      }).join('')}
+      ${units.length ? `<button class="btn primary block" id="divSave">${t('div.apply')}</button>` : `<div class="card"><p class="muted">${t('field.empty')}</p></div>`}
+      <div style="height:12px"></div>`;
+    wire();
+  };
+  const wire = () => {
+    const root = view();
+    root.querySelectorAll('[data-div-share],[data-div-leaves],[data-div-fixed]').forEach((el) => {
+      el.addEventListener('change', () => {
+        const [i, j] = (el.dataset.divShare || el.dataset.divLeaves || el.dataset.divFixed).split('-').map(Number);
+        const row = divDraft.units[i].rows[j];
+        if (el.dataset.divShare) row.share = el.value;
+        else if (el.dataset.divLeaves) row.leaves = el.value;
+        else row.fixed = el.checked;
+        draw();
+      });
+    });
+    root.querySelectorAll('[data-div-add]').forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.divAdd);
+        divDraft.units[i].rows.push({ share: 0, leaves: 1, fixed: false });
+        draw();
+      };
+    });
+    root.querySelectorAll('[data-div-del]').forEach((b) => {
+      b.onclick = () => {
+        const [i, j] = b.dataset.divDel.split('-').map(Number);
+        divDraft.units[i].rows.splice(j, 1);
+        draw();
+      };
+    });
+    const save = root.querySelector('#divSave');
+    if (save) save.onclick = async () => {
+      const nextUnits = [];
+      const problems = [];
+      units.forEach((u, i) => {
+        const res = setDivisionRows(u, divDraft.units[i].rows);
+        res.problems.forEach((p) => problems.push(`${u.name || t('field.unit', { n: i + 1 })}: ${t('div.p.' + p)}`));
+        nextUnits.push(res.unit);
+      });
+      if (problems.length) { toast(problems[0]); return; }
+      const draftOrder = { ...order, units: nextUnits };
+      const comp = computeOrder(draftOrder, state.settings);
+      if (comp.error || (comp.problems || []).length) { toast(comp.error || t('field.notMeasured')); return; }
+      const merged = { ...draftOrder, ...orderRecord(draftOrder, comp) };
+      if (!confirm(`${t('div.applyAsk')}\n${egp(order.total)} ← ${egp(merged.total)}`)) return;
+      await db.put('orders', merged);
+      const idx = state.orders.findIndex((o) => o.id === id);
+      if (idx >= 0) state.orders[idx] = merged;
+      divDraft = null;
+      toast(t('div.applied'));
+      viewOrderDivisions(id);
+    };
+  };
+  draw();
 }
