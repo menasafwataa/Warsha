@@ -1,0 +1,99 @@
+// المتاح والمحجوز والناقص لكل أمر شغل.
+//
+// المشكلة اللي بيحلها: خمس أوامر مفتوحة كلها محتاجة نفس القطاع، والمخزون يكفي واحد ونص.
+// لو كل أمر بصّ على المخزون لوحده هيقول «متاح» وهو مش متاح فعلًا.
+//
+// الحل: توزيع بالتسلسل — الأوامر بالترتيب الزمني (الأقدم الأول، ولو اتساوى التاريخ بالرقم)،
+// وكل أمر بيحجز من الباقي بعد اللي قبله:
+//   المتاح للأمر = اللي فضل في المخزون قبل ما ياخد هو
+//   المحجوز      = أقل من (احتياجه بعد البواكي، المتاح)
+//   الناقص       = احتياجه − المحجوز
+// والبواكي بتتوزع بنفس الطريقة: الباقة اللي أمر خدها ما تتعرضش للي بعده.
+//
+// الأوامر اللي اتصرف لها مخزون خلاص (فيه مستند صرف) بتتقفل من التوزيع، لأن الصرف نفسه
+// قلّل المخزون في stockBalances — ولو حسبناها تاني هتتحسب مرتين.
+
+import { planOrder, stockBalances } from './stock.js';
+
+const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+const r2 = (n) => Math.round(n * 100) / 100;
+
+/**
+ * @param {Array} orders أوامر الشغل المفتوحة
+ * @param {Object} opts { reportOf(order), deliveries, issues, offcuts, adjustments, returns, kerfMm, endTrimMm, issuedIds }
+ */
+export function allocateReservations(orders = [], opts = {}) {
+  const {
+    reportOf = () => null,
+    deliveries = [], issues = [], offcuts = [], adjustments = [], returns = [],
+    kerfMm = 4, endTrimMm = 10
+  } = opts;
+  const issued = new Set(opts.issuedIds || issues.map((i) => i.orderId).filter(Boolean));
+  const stock = stockBalances({ deliveries, issues, offcuts, adjustments, returns });
+  const left = new Map(stock.map((r) => [`${r.profileSystem}|${r.role}|${r.color || ''}`, num(r.barsLeft)]));
+  const pool = offcuts.map((o) => ({ ...o }));
+
+  const queue = [...orders].filter((o) => !issued.has(o.id))
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.id).localeCompare(String(b.id)));
+
+  const rows = [];
+  for (const order of queue) {
+    const report = reportOf(order);
+    if (!report) continue;
+    const plan = planOrder(report, {
+      deliveries, issues, offcuts: pool, adjustments, returns, kerfMm, endTrimMm
+    });
+    let need = 0;
+    let reserved = 0;
+    const groups = [];
+    for (const g of plan.rows || []) {
+      const key = `${g.profileSystem}|${g.role}|${g.color || ''}`;
+      const avail = Math.max(0, num(left.get(key)));
+      const take = Math.min(num(g.barsNeeded), avail);
+      left.set(key, avail - take);
+      const short = num(g.barsNeeded) - take;
+      need += num(g.barsNeeded);
+      reserved += take;
+      if (num(g.barsNeeded) || num(g.offcutsUsed)) {
+        groups.push({
+          profileSystem: g.profileSystem, profileName: g.profileName, role: g.role, roleName: g.roleName,
+          color: g.color || '', barsNeeded: num(g.barsNeeded), available: avail, reserved: take, short,
+          offcutsUsed: num(g.offcutsUsed), offcutsMm: num(g.offcutMm)
+        });
+      }
+    }
+    // البواكي اللي الأمر ده خدها بتتشال من البول عشان ما تتعرضش لأمر تاني
+    for (const g of plan.rows || []) {
+      for (const id of g.offcutIds || []) {
+        const idx = pool.findIndex((o) => o.id === id);
+        if (idx >= 0) pool[idx].usedBy = order.id;
+      }
+    }
+    rows.push({
+      orderId: order.id,
+      label: order.label || order.id,
+      date: order.date || '',
+      customer: order.customer || '',
+      need,
+      reserved,
+      short: r2(need - reserved),
+      ready: need > 0 && reserved >= need,
+      offcutsUsed: (plan.rows || []).reduce((a, g) => a + num(g.offcutsUsed), 0),
+      groups
+    });
+  }
+
+  return {
+    rows,
+    closed: orders.length - queue.length,
+    totals: {
+      orders: rows.length,
+      need: rows.reduce((a, r) => a + r.need, 0),
+      reserved: rows.reduce((a, r) => a + r.reserved, 0),
+      short: r2(rows.reduce((a, r) => a + r.short, 0)),
+      ready: rows.filter((r) => r.ready).length,
+      partial: rows.filter((r) => r.reserved > 0 && r.short > 0).length,
+      blocked: rows.filter((r) => r.reserved === 0 && r.short > 0).length
+    }
+  };
+}

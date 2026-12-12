@@ -33,6 +33,7 @@ import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js
 import { monthPayroll, monthsWithWork } from './payroll.js';
 import { filterSuppliers, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
+import { allocateReservations } from './reservations.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -51,7 +52,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v72 · 2026-12-12';
+const APP_VERSION = 'v73 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -340,6 +341,7 @@ const routes = [
   [/^\/settings\/materials$/, () => viewMaterials()],
   [/^\/settings\/material\/([^/]+)$/, (m) => viewMaterialEdit(m[1])],
   [/^\/stock$/, () => viewStock()],
+  [/^\/reservations$/, () => viewReservations()],
   [/^\/reports$/, () => viewReports()],
   [/^\/treasury$/, () => viewTreasury()],
   [/^\/purchases$/, () => viewPurchases()],
@@ -2583,6 +2585,8 @@ function viewShop() {
       <div class="sub">أرصدة وحركة · تحويل وتسوية</div></div></a>
     <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
+    <a class="item" href="#/reservations"><div class="grow"><div class="name">المتاح والمحجوز</div>
+      <div class="sub">توزيع المخزون على الأوامر · مين جاهز ومين ناقص</div></div></a>
     <a class="item" href="#/stock"><div class="grow"><div class="name">المخزون والمشتريات</div>
       <div class="sub">${(state.deliveries || []).length} توريد · ${(state.offcuts || []).filter((o) => !o.usedBy).length} باقة قص · أمر شراء</div></div></a>
     <a class="item" href="#/gallery"><div class="grow"><div class="name">معرض الأعمال</div>
@@ -5495,4 +5499,43 @@ function viewPayroll() {
     };
   });
   $('#pmPrint', root).onclick = () => window.print();
+}
+// ===== المتاح والمحجوز والناقص لكل أمر =====
+function viewReservations() {
+  setHeader('المتاح والمحجوز', '#/stock');
+  const S = state.settings;
+  const open = (state.orders || []).filter((o) => o.status !== 'done');
+  const res = allocateReservations(open, {
+    reportOf: (o) => {
+      try { return materialsOf(o).report; } catch (e) { return null; }
+    },
+    deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+    adjustments: state.adjustments || [], returns: state.returns || [],
+    kerfMm: (S.bar || {}).kerfMm || 4, endTrimMm: (S.bar || {}).endTrimMm || 10
+  });
+  const t = res.totals;
+  view().innerHTML = `
+    <div class="card">
+      <h2>توزيع المخزون على الأوامر</h2>
+      <p class="muted">الأوامر بالترتيب: الأقدم بيحجز الأول من المخزون والبواكي، واللي بعده ياخد اللي فضل. عشان كده رقم «المتاح» هنا هو اللي فعلًا متاح للأمر ده، مش رصيد المخزن كله.</p>
+      <div class="sum"><span>أوامر مفتوحة</span><b>${esc(t.orders)}</b></div>
+      <div class="sum"><span>أوامر جاهزة بالكامل</span><span>${esc(t.ready)}</span></div>
+      <div class="sum"><span>أوامر جزئية</span><span>${esc(t.partial)}</span></div>
+      <div class="sum"><span>أوامر واقفة (مفيش حاجة متاحة)</span><span>${esc(t.blocked)}</span></div>
+      <div class="sum"><span>مطلوب</span><span>${esc(t.need)} عود</span></div>
+      <div class="sum"><span>محجوز</span><span>${esc(t.reserved)} عود</span></div>
+      <div class="sum" style="font-weight:700"><span>ناقص</span><span style="color:${t.short > 0 ? 'var(--accent)' : 'var(--ok)'}">${esc(t.short)} عود</span></div>
+      ${res.closed ? `<p class="muted" style="font-size:12px">${esc(res.closed)} أمر اتصرف له مخزون خلاص واتقفل من التوزيع.</p>` : ''}
+    </div>
+    <div class="list">
+      ${res.rows.length ? res.rows.map((r) => `<div class="item">
+        <div class="grow">
+          <div class="name">${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
+          <div class="sub">${esc(r.date || '')} · مطلوب ${esc(r.need)} · محجوز ${esc(r.reserved)} · ${r.short > 0 ? `ناقص ${esc(r.short)}` : 'جاهز'}${r.offcutsUsed ? ` · ${esc(r.offcutsUsed)} باقة` : ''}</div>
+          ${r.groups.map((g) => `<div class="sub" style="font-size:12px">${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem)} · ${esc(g.roleName || g.role)}${g.color ? ' · ' + esc(g.color) : ''} — متاح ${esc(g.available)} · محجوز ${esc(g.reserved)}${g.short ? ` · ناقص ${esc(g.short)}` : ''}</div>`).join('')}
+        </div>
+        <a class="btn" href="#/order/${esc(r.orderId)}/buy">الشراء</a>
+      </div>`).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
 }
