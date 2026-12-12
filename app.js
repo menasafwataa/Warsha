@@ -24,6 +24,7 @@ import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
 import { mountDesign } from './design.js';
 import { WALLS, OPENING_KINDS } from './room.js';
+import { orderTakeoff } from './takeoff.js';
 import {
   deliveryRecord, issueRecord, offcutRecord, stockBalances, planOrder, purchaseOrder,
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
@@ -31,7 +32,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v54 · 2026-12-12';
+const APP_VERSION = 'v55 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -822,6 +823,19 @@ function viewOrder(id) {
     </div>
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">تقرير المواد الخام (نماذج ومشروع)</a>
     <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">تصميم الغرفة (٢D / ٣D)</a>
+    ${(() => {
+      const t = orderTakeoff(o, state.settings);
+      return `<div class="card">
+        <h2>حصر الأمر</h2>
+        <div class="sum"><span>الضلف</span><b>${t.leaves}</b></div>
+        <div class="sum"><span>الأدراج</span><b>${t.drawers}</b></div>
+        <div class="sum"><span>الرخامة / السطح</span><b>${t.marbleM} م</b></div>
+        <div class="sum"><span>الأجهزة</span><b>${t.appliances}</b></div>
+        <div class="sum"><span>الأعواد</span><b>${t.totals.bars} عود${t.totals.kg ? ' · ' + t.totals.kg + ' كجم' : ''}</b></div>
+        ${t.barsByProfile.map((b) => `<div class="sum"><span>${esc(b.profileName || '')}${b.code ? ' (' + esc(b.code) + ')' : ''}${b.color ? ' · ' + esc(b.color) : ''}</span><span>${b.bars} عود</span></div>`).join('')}
+        ${t.notes.length ? `<div class="muted" style="font-size:12px;margin-top:6px">${t.notes.map((n) => esc(n)).join(' · ')}</div>` : ''}
+      </div>`;
+    })()}
     <div id="sceneBox"></div>
     <div class="card">
       <h2>الوحدات</h2>
@@ -3955,7 +3969,7 @@ function viewBuy(orderId) {
         const sup = suppliers.find((s) => s.id === o.supplierId) || {};
         return `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
           <div class="sum"><span>${esc(sup.name || 'من غير مورد')}</span><b>${o.bars} عود${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
-          ${o.lines.map((l) => `<div class="sum"><span>${esc(l.profileName || '')} · ${esc(l.roleName)}${l.color ? ' · ' + esc(l.color) : ''}</span>
+          ${o.lines.map((l) => `<div class="sum"><span>${esc(l.profileName || '')}${l.code ? ' (' + esc(l.code) + ')' : ''} · ${esc(l.roleName)}${l.color ? ' · ' + esc(l.color) : ''}</span>
             <span>${l.barsToBuy} عود × ${esc(l.barLengthMm / 10)} سم${l.pricePerBar ? ' · ' + egp(l.pricePerBar) : ' · السعر مش متسجل'}</span></div>`).join('')}
         </div>`;
       }).join('') : '<p class="muted">مفيش نواقص — المخزون والبواقي كافيين.</p>'}

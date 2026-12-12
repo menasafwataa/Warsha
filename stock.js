@@ -202,7 +202,7 @@ export function planOrder(report, { deliveries = [], issues = [], offcuts = [], 
     const s = stock.get(key) || { barsLeft: 0 };
     const fromStock = Math.max(0, Math.min(bars, s.barsLeft));
     rows.push({
-      profileSystem: g.profileSystem, profileName: g.label, role: g.role, roleName: g.roleName,
+      profileSystem: g.profileSystem, profileName: g.label, code: g.code || '', role: g.role, roleName: g.roleName,
       color: g.color || '', barLengthMm: barLen, pricePerKg: g.pricePerKg,
       pieces: pieces.length, offcutsUsed: used.length, offcutIds: used.map((o) => o.id),
       offcutMm: used.reduce((a, o) => a + o.lengthMm, 0),
