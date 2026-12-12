@@ -6,10 +6,11 @@
 // cache-first، لأنها نادرًا ما تتغير وأول تحميل لها هو اللي بيهم.
 //
 // ولما الشبكة تفشل (ورشة من غير نت)، بنرجع للكاش — فالتطبيق يفضل شغال أوف لاين زي الأول.
-const CACHE = 'sanaie-v186';
+const CACHE = 'sanaie-v187';
 const CODE_RE = /\.(?:js|mjs|css|html|webmanifest|json)$/i;
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
+  './catalogpick.js', './costsettings.js', './equations.js', './laser.js', './market-catalog.js', './profilemerge.js',
   './db.js', './model.js', './invoice.js', './media.js', './gallery.js', './prices.js', './accessories.js',
   './scene3d.js', './share.js', './thermal.js', './video.js', './design.js', './view3d.js',
   './cost.js', './designparts.js', './design-catalogue.js', './finishes.js', './geometry.js', './nesting.js', './sheets.js', './settings.js',
