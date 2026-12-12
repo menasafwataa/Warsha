@@ -59,7 +59,7 @@ import { planDepositMigration, applyDepositMigration, migrationLogEntry, addActi
 import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
-import { ask, SUGGESTIONS } from './assistant.js';
+import { ask, SUGGESTIONS, dataAnswer } from './assistant.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
 import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
@@ -90,7 +90,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v149 · 2026-12-12';
+const APP_VERSION = 'v150 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -7199,6 +7199,33 @@ function viewExport() {
   });
 }
 // ===== المساعدة =====
+// أرقام المساعد: بتتحسب بنفس دوال الشاشات، وكل رقم جنبه الشاشة اللي جاي منها
+function workshopFacts() {
+  const S = state.settings;
+  const bal = stockBalances({
+    deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+    returns: state.returns || [], adjustments: state.adjustments || []
+  });
+  const barsLeft = bal.reduce((a, r) => a + (Number(r.barsLeft) || 0), 0);
+  const led = treasuryLedger(S, {
+    payments: state.payments || [], supplierMoves: state.supplierMoves || [], expenses: state.expenses || [],
+    returns: state.returns || [], transfers: state.transfers || [], reconciliations: state.reconciliations || []
+  });
+  const openOrders = (state.orders || []).filter((o) => o.status !== 'done').length;
+  let receivables = 0;
+  for (const c of state.customers || []) {
+    const acc = customerAccount(c.id, state.orders, state.invoices, c.openingBalance, state.payments || []);
+    const net = netCustomerOutstanding(acc, state.returns || [], c.id);
+    receivables += Number(net.outstanding) || 0;
+  }
+  return {
+    stockBars: { value: barsLeft, source: 'شاشة المخزون والمشتريات — من التوريد والصرف والتسويات' },
+    cash: { value: led.cash, source: 'شاشة الخزنة والبنك — من المستندات' },
+    openOrders: { value: openOrders, source: 'شاشة أوامر الشغل' },
+    receivables: { value: Math.round(receivables * 100) / 100, source: 'شاشة العملاء وأعمار الديون — من الفواتير والمدفوعات' }
+  };
+}
+
 function viewHelp() {
   setHeader(t('help.title'), '#/');
   const guides = guidesWithVideos(state.settings);
@@ -7232,9 +7259,15 @@ function viewHelp() {
       box.querySelectorAll('[data-ask]').forEach((b) => { b.onclick = () => { state.asstQuery = b.dataset.ask; if (qIn) qIn.value = state.asstQuery; paint(); }; });
       return;
     }
+    const data = dataAnswer(q, workshopFacts(), { format: (n) => egp(n) });
+    const dataHtml = data ? `<div style="border:1px solid #cfe0dc;background:#f4faf8;border-radius:10px;padding:8px;margin-bottom:8px">
+      <div style="font-weight:700">${esc(data.label)}</div>
+      <div style="font-size:20px;font-weight:800;margin:2px 0">${data.value == null ? esc(t('asst.noNumber')) : esc(egp(data.value))}</div>
+      <div class="muted" style="font-size:11px">${esc(data.value == null ? data.text : t('asst.source', { s: data.source }))}</div>
+    </div>` : '';
     const hits = ask(q, guides);
-    if (!hits.length) { box.innerHTML = `<div class="empty">${t('asst.noMatch')}</div>`; return; }
-    box.innerHTML = hits.map((h) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+    if (!hits.length) { box.innerHTML = dataHtml + `<div class="empty">${t('asst.noMatch')}</div>`; return; }
+    box.innerHTML = dataHtml + hits.map((h) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
       <div class="name" style="font-weight:700">${esc(h.name)}</div>
       ${h.steps.map((st) => `<div class="sub" style="font-size:12px;margin-top:2px">• ${esc(st)}</div>`).join('')}
       <a class="btn" href="#" data-goto="${esc(h.key)}" style="margin-top:6px">${t('asst.open')}</a>

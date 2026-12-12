@@ -289,9 +289,13 @@ const DICT = {
     'asst.open': 'افتح الشرح',
     'help.title': 'شرح كل شاشة',
     'help.sub': 'الشرح مكتوب وبيشتغل من غير نت. الفيديو بيشتغل لما يكون فيه نت.',
+    'asst.noNumber': 'مش لاقي الرقم ده في المستندات',
+    'asst.source': 'المصدر: {s}',
   },
   en: {
     'app.name': 'Sanaie',
+    'asst.noNumber': 'I cannot find that figure in the documents',
+    'asst.source': 'Source: {s}',
     'asst.title': 'Ask the assistant',
     'asst.sub': 'Type your question; it searches the help text stored on this device. No internet, and it never invents an answer.',
     'asst.placeholder': 'e.g. how do I create a work order?',
