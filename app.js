@@ -42,6 +42,7 @@ import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, p
 import { paintingBatch, paintingReturn, batchProgress, paintingSummary } from './painting.js';
 import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf } from './quotes.js';
 import { glassOrderFor } from './glassorders.js';
+import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupName, RESET_WORD, CUSTOMER_DELETE_WORD, RESET_STORES } from './dataadmin.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -60,7 +61,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v82 · 2026-12-12';
+const APP_VERSION = 'v83 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -354,6 +355,7 @@ const routes = [
   [/^\/customer\/([^/]+)$/, (m) => viewCustomer(m[1])],
   [/^\/settings$/, () => viewSettings()],
   [/^\/settings\/users$/, () => viewUsers()],
+  [/^\/settings\/danger$/, () => viewDanger()],
   [/^\/settings\/types$/, () => viewTypes()],
   [/^\/settings\/type\/([^/]+)\/([^/]+)$/, (m) => viewTypeEdit(m[1], m[2])],
   [/^\/settings\/materials$/, () => viewMaterials()],
@@ -1232,6 +1234,11 @@ function viewCustomer(id) {
     </div>`;
   const nb = view().querySelector('[data-new]');
   if (nb) nb.onclick = () => { state.draft = emptyDraft(c); };
+  // كارت حذف العميل في آخر الشاشة (بنسخة احتياطية إجبارية وتأكيد)
+  if (!view().querySelector('#delCustBtn')) {
+    view().insertAdjacentHTML('beforeend', customerDeleteCard(c));
+    bindCustomerDelete(c, () => viewCustomers());
+  }
 }
 
 // ===== الإعدادات =====
@@ -1312,6 +1319,7 @@ function viewSettings() {
         <h2>نسخة احتياطية</h2>
         <p class="muted">كل بيانات الورشة في ملف واحد على الموبايل. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين، وافتحه على الجهاز الجديد.</p>
         <button class="btn block" type="button" id="backupBtn">تنزيل نسخة احتياطية</button>
+        <a class="btn block" href="#/settings/danger" style="margin-top:8px">تصفير الدفتر والبدء من جديد</a>
         <label class="btn block" style="margin-top:8px;text-align:center">استرجاع من ملف
           <input type="file" id="restoreFile" accept="application/json,.json" style="display:none">
         </label>
@@ -6176,4 +6184,114 @@ function viewGlassOrder() {
     <button class="btn block" id="glPrint">طباعة طلب الزجاج</button>
     <div style="height:12px"></div>`;
   view().querySelector('#glPrint').onclick = () => window.print();
+}
+// ===== نسخة احتياطية إجبارية + عمليات خطيرة =====
+async function downloadBackupNow(fileName) {
+  const data = { settings: state.settings, counters: state.counters };
+  for (const name of BACKUP_STORES) data[name] = await db.getAll(name);
+  const payload = makeBackup(data, { workshop: (state.settings.workshop || {}).name || '' });
+  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName || backupFileName((state.settings.workshop || {}).name);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return true;
+}
+
+// ===== حذف عميل (من شاشة العميل) =====
+function customerDeleteCard(customer) {
+  const cascade = customerCascade(customer.id, {
+    customers: state.customers, orders: state.orders, invoices: state.invoices, payments: state.payments,
+    returns: state.returns, quotes: state.quotes, issues: state.issues, offcuts: state.offcuts
+  });
+  return `<div class="card" style="border:1px solid #e0b4b4">
+    <h2>حذف العميل</h2>
+    <p class="muted">هيتشال: ${esc(cascadeSummary(cascade))}. الأول بتتنزّل نسخة احتياطية، وبعدها تكتب «${esc(CUSTOMER_DELETE_WORD)}».</p>
+    <button class="btn block" id="delCustBtn">احذف العميل ومستنداته</button>
+    <div class="muted" id="delCustOut" style="margin-top:6px"></div>
+  </div>`;
+}
+
+function bindCustomerDelete(customer, rerender) {
+  const root = view();
+  const btn = root.querySelector('#delCustBtn');
+  if (!btn) return;
+  btn.onclick = async () => {
+    const cascade = customerCascade(customer.id, {
+      customers: state.customers, orders: state.orders, invoices: state.invoices, payments: state.payments,
+      returns: state.returns, quotes: state.quotes, issues: state.issues, offcuts: state.offcuts
+    });
+    if (!confirm(`هيتشال: ${cascadeSummary(cascade)}\n\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
+    await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
+    const typed = prompt(`اكتب «${CUSTOMER_DELETE_WORD}» للتأكيد النهائي`);
+    if (!confirmWord(typed, CUSTOMER_DELETE_WORD)) { toast('الحذف اتلغى'); return; }
+    const out = root.querySelector('#delCustOut');
+    if (out) out.textContent = 'بيتشال...';
+    for (const id of cascade.ids.payments) await db.del('payments', id);
+    for (const id of cascade.ids.returns) await db.del('returns', id);
+    for (const id of cascade.ids.quotes) await db.del('quotes', id);
+    for (const id of cascade.ids.issues) await db.del('issues', id);
+    for (const id of cascade.ids.offcuts) await db.del('offcuts', id);
+    for (const id of cascade.ids.invoices) await db.del('invoices', id);
+    for (const id of cascade.ids.orders) await db.del('orders', id);
+    await db.del('customers', customer.id);
+    state.payments = (state.payments || []).filter((x) => !cascade.ids.payments.includes(x.id));
+    state.returns = (state.returns || []).filter((x) => !cascade.ids.returns.includes(x.id));
+    state.quotes = (state.quotes || []).filter((x) => !cascade.ids.quotes.includes(x.id));
+    state.issues = (state.issues || []).filter((x) => !cascade.ids.issues.includes(x.id));
+    state.offcuts = (state.offcuts || []).filter((x) => !cascade.ids.offcuts.includes(x.id));
+    state.invoices = (state.invoices || []).filter((x) => !cascade.ids.invoices.includes(x.id));
+    state.orders = (state.orders || []).filter((x) => !cascade.ids.orders.includes(x.id));
+    state.customers = (state.customers || []).filter((x) => x.id !== customer.id);
+    toast('العميل ومستنداته اتشالوا');
+    location.hash = '#/customers';
+    rerender && rerender();
+  };
+}
+
+// ===== تصفير الدفتر (من الإعدادات) =====
+function viewDanger() {
+  setHeader('تصفير الدفتر', '#/settings');
+  const plan = resetPlan({
+    customers: state.customers, orders: state.orders, invoices: state.invoices, payments: state.payments,
+    returns: state.returns, quotes: state.quotes, issues: state.issues, offcuts: state.offcuts,
+    deliveries: state.deliveries, supplierMoves: state.supplierMoves, purchaseRequests: state.purchaseRequests,
+    paintings: state.paintings, paintingReturns: state.paintingReturns, counts: state.counts,
+    adjustments: state.adjustments, expenses: state.expenses, attendance: state.attendance,
+    wages: state.wages, maintenance: state.maintenance, transfers: state.transfers,
+    reconciliations: state.reconciliations, gallery: state.gallery
+  });
+  view().innerHTML = `
+    <div class="card" style="border:1px solid #e0b4b4">
+      <h2>تصفير الدفتر</h2>
+      <p class="muted">بيشيل كل المستندات ويسيب الإعدادات (الأسعار والقطاعات والألوان والصنايعية والموردين والمستخدمين). قبل التنفيذ بتنزّل نسخة احتياطية إجبارية.</p>
+      ${plan.rows.map((r) => `<div class="sum"><span>${esc(r.store)}</span><span>${esc(r.count)}</span></div>`).join('') || '<p class="muted">مفيش مستندات أصلاً.</p>'}
+      <div class="sum" style="font-weight:700"><span>الإجمالي</span><span>${esc(plan.total)} سجل</span></div>
+      <p class="muted" style="font-size:12px">بيتبقى: ${esc(plan.kept.join(' · '))}</p>
+      <button class="btn block" id="resetBtn" ${plan.total ? '' : 'disabled'}>نزّل نسخة احتياطية وابدأ من جديد</button>
+      <div class="muted" id="resetOut" style="margin-top:6px"></div>
+    </div>`;
+  const root = view();
+  root.querySelector('#resetBtn').onclick = async () => {
+    if (!confirm(`هيتشال ${plan.total} سجل من ${plan.rows.length} نوع.\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
+    await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
+    const typed = prompt(`اكتب «${RESET_WORD}» للتأكيد النهائي`);
+    if (!confirmWord(typed, RESET_WORD)) { toast('التصفير اتلغى'); return; }
+    const out = root.querySelector('#resetOut');
+    if (out) out.textContent = 'بيتمسح...';
+    for (const store of RESET_STORES) {
+      try { await db.clearStore(store); } catch (e) { void e; }
+    }
+    for (const store of RESET_STORES) {
+      const key = store;
+      if (Array.isArray(state[key])) state[key] = [];
+    }
+    state.counters = { invoice: 0 };
+    toast('الدفتر اتفضّى');
+    location.hash = '#/';
+  };
 }

@@ -80,6 +80,7 @@ export const put = (store, value) => run(store, 'readwrite', (s) => reqOf(s.put(
 export const get = (store, key) => run(store, 'readonly', (s) => reqOf(s.get(key)));
 export const getAll = (store) => run(store, 'readonly', (s) => reqOf(s.getAll()));
 export const del = (store, key) => run(store, 'readwrite', (s) => reqOf(s.delete(key)));
+export const clearStore = (store) => run(store, 'readwrite', (s) => reqOf(s.clear()));
 
 export async function loadSettings() {
   const row = await get('settings', 'main');
