@@ -50,6 +50,7 @@ import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js
 import { PROD_STAGES, stageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
 import { remakeRecord, remakeCost, remakesOf, orderRemakeSummary, remakeReport, remakeReasons } from './remake.js';
+import { repsOf, commissionReport, assignRep, repRecord } from './reps.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -68,7 +69,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v90 · 2026-12-12';
+const APP_VERSION = 'v91 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -336,6 +337,7 @@ const routes = [
   [/^\/production$/, () => viewProduction()],
   [/^\/bench$/, () => viewBench()],
   [/^\/remakes$/, () => viewRemakes()],
+  [/^\/reps$/, () => viewReps()],
   [/^\/installs$/, () => viewInstalls()],
   [/^\/painting$/, () => viewPainting()],
   [/^\/glass$/, () => viewGlassOrder()],
@@ -2645,6 +2647,8 @@ function viewShop() {
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
     <a class="item" href="#/glass"><div class="grow"><div class="name">طلب الزجاج</div>
       <div class="sub">تجميع زجاج كل الأوامر المفتوحة في طلب واحد</div></div></a>
+    <a class="item" href="#/reps"><div class="grow"><div class="name">المندوبين والعمولات</div>
+      <div class="sub">${(repsOf(state.settings) || []).length} مندوب · عمولة على المحصّل</div></div></a>
     <a class="item" href="#/remakes"><div class="grow"><div class="name">الريميك</div>
       <div class="sub">${(state.remakes || []).length} مستند · قطعة تالفة بتتعاد وتتحسب على أمرها</div></div></a>
     <a class="item" href="#/bench"><div class="grow"><div class="name">البنش</div>
@@ -6727,4 +6731,80 @@ function viewRemakes() {
     toast('الريميك اتسجل');
     viewRemakes();
   };
+}
+// ===== المندوبين والعمولات =====
+function viewReps() {
+  setHeader('المندوبين والعمولات', '#/shop');
+  const S = state.settings;
+  const reps = repsOf(S);
+  const from = state.repFrom || '';
+  const to = state.repTo || '';
+  const rep = commissionReport(state.payments || [], S, { from: from || undefined, to: to || undefined });
+  view().innerHTML = `
+    <div class="card">
+      <h2>العمولات</h2>
+      <p class="muted">العمولة على المحصّل مش على الفاتورة: الفلوس اللي دخلت هي اللي بتستحق عمولة.</p>
+      <div class="row">
+        <div style="flex:1"><label>من</label><input id="rpFrom" type="date" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label><input id="rpTo" type="date" value="${esc(to)}"></div>
+      </div>
+      <div class="sum"><span>محصّل</span><b>${egp(rep.totals.collected)}</b></div>
+      <div class="sum"><span>عمولات</span><b>${egp(rep.totals.commission)}</b></div>
+      <div class="sum"><span>دفعات مش منسوبة</span><span>${esc(rep.totals.unassignedPayments)} · ${egp(rep.totals.unassignedAmount)}</span></div>
+    </div>
+    <div class="list">
+      ${rep.rows.length ? rep.rows.map((r) => `<div class="item">
+        <div class="grow"><div class="name">${esc(r.repName)}</div>
+          <div class="sub">${esc(r.ratePct)}٪${r.flat ? ' + ' + egp(r.flat) : ''} · ${esc(r.payments)} دفعة · محصّل ${egp(r.collected)}</div></div>
+        <div class="amt">${egp(r.commission)}</div>
+      </div>`).join('') : '<div class="empty">مفيش مندوبين مسجلين.</div>'}
+    </div>
+    <div class="card">
+      <h2>مندوب جديد</h2>
+      <div class="row">
+        <div style="flex:2"><label>الاسم</label><input id="rpName" placeholder="مثال: منى"></div>
+        <div style="width:90px"><label>النسبة ٪</label><input id="rpPct" type="number" inputmode="decimal" value="0"></div>
+        <div style="width:100px"><label>ثابت</label><input id="rpFlat" type="number" inputmode="decimal" value="0"></div>
+      </div>
+      <button class="btn primary block" id="rpAdd" style="margin-top:8px">+ أضف</button>
+    </div>
+    ${rep.unassigned.length ? `<div class="card">
+      <h2>دفعات مش منسوبة (${rep.unassigned.length})</h2>
+      ${rep.unassigned.slice(0, 20).map((p) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
+        <div class="sum"><span>${esc(String(p.date).slice(0, 10))} · ${esc(p.method || '')}</span><b>${egp(p.amount)}</b></div>
+        <div class="row" style="margin-top:4px"><div style="flex:1"><select data-pr="${esc(p.id)}">
+          <option value="">اختار مندوب</option>
+          ${reps.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}
+        </select></div><button class="btn" data-pl="${esc(p.id)}">انسب</button></div>
+      </div>`).join('')}
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#rpFrom').onchange = (e) => { state.repFrom = e.target.value; viewReps(); };
+  root.querySelector('#rpTo').onchange = (e) => { state.repTo = e.target.value; viewReps(); };
+  root.querySelector('#rpAdd').onclick = async () => {
+    const name = root.querySelector('#rpName').value.trim();
+    if (!name) { toast('اكتب اسم المندوب'); return; }
+    const rec = repRecord({ name, ratePct: root.querySelector('#rpPct').value, flat: root.querySelector('#rpFlat').value });
+    state.settings.reps = [...repsOf(state.settings), rec];
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('المندوب اتضاف');
+    viewReps();
+  };
+  root.querySelectorAll('[data-pl]').forEach((b) => {
+    b.onclick = async () => {
+      const id = b.dataset.pl;
+      const sel = root.querySelector(`[data-pr="${id}"]`);
+      const repId = sel && sel.value;
+      if (!repId) { toast('اختار مندوب'); return; }
+      const pay = (state.payments || []).find((p) => p.id === id);
+      if (!pay) return;
+      const next = assignRep(pay, repId);
+      await db.put('payments', next);
+      state.payments = state.payments.map((p) => (p.id === next.id ? next : p));
+      toast('الدفعة اتنسبت');
+      viewReps();
+    };
+  });
 }
