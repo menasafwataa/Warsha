@@ -41,6 +41,7 @@ import { agingReport, BUCKETS } from './aging.js';
 import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
 import { paintingBatch, paintingReturn, batchProgress, paintingSummary } from './painting.js';
 import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf } from './quotes.js';
+import { glassOrderFor } from './glassorders.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -59,7 +60,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v80 · 2026-12-12';
+const APP_VERSION = 'v81 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -323,6 +324,7 @@ const routes = [
   [/^\/aging$/, () => viewAging()],
   [/^\/installs$/, () => viewInstalls()],
   [/^\/painting$/, () => viewPainting()],
+  [/^\/glass$/, () => viewGlassOrder()],
   [/^\/suppliers$/, () => viewSuppliers()],
   [/^\/supplier\/new$/, () => viewSupplierNew()],
   [/^\/supplier\/([^/]+)$/, (m) => viewSupplier(m[1])],
@@ -2607,6 +2609,8 @@ function viewShop() {
       <div class="sub">أرصدة وحركة · تحويل وتسوية</div></div></a>
     <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
+    <a class="item" href="#/glass"><div class="grow"><div class="name">طلب الزجاج</div>
+      <div class="sub">تجميع زجاج كل الأوامر المفتوحة في طلب واحد</div></div></a>
     <a class="item" href="#/painting"><div class="grow"><div class="name">الدهان</div>
       <div class="sub">${(state.paintings || []).filter((b) => !(b.done)).length} دفعة · مرسل ورجوع وتكلفة</div></div></a>
     <a class="item" href="#/installs"><div class="grow"><div class="name">التسليم والتركيب</div>
@@ -6139,4 +6143,37 @@ function viewQuote(orderId) {
       viewQuote(orderId);
     };
   });
+}
+// ===== تجميع طلب الزجاج =====
+function viewGlassOrder() {
+  setHeader('طلب الزجاج', '#/shop');
+  const open = (state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed');
+  const g = glassOrderFor(open, (o) => {
+    try { return materialsOf(o).report; } catch (e) { return null; }
+  }, state.settings);
+  const buy = g.purchase;
+  view().innerHTML = `
+    <div class="card">
+      <h2>زجاج كل الأوامر المفتوحة</h2>
+      <p class="muted">نفس النوع والمقاس بيتجمعوا في سطر واحد بعدد إجمالي، عشان تتشرى مرة واحدة. الهالك ${esc(buy.wastePct)}٪ (رقم في الإعدادات).</p>
+      <div class="sum"><span>أوامر</span><span>${esc(g.orders)}</span></div>
+      <div class="sum"><span>قطع زجاج</span><span>${esc(g.totals.pieces)}</span></div>
+      <div class="sum"><span>مساحة</span><b>${esc(g.totals.areaM2)} م²</b></div>
+      <div class="sum"><span>المطلوب شراؤه (+هالك)</span><b>${esc(buy.totalBuy)} م²</b></div>
+      ${buy.totalAmount != null ? `<div class="sum"><span>تقدير المبلغ</span><b>${egp(buy.totalAmount)}</b></div>` : '<p class="muted">فيه نوع زجاج من غير سعر مسجل.</p>'}
+    </div>
+    <div class="card">
+      <h2>قايمة الشراء</h2>
+      ${buy.rows.length ? buy.rows.map((r) => `<div class="sum"><span>${esc(r.glassName)}</span>
+        <span>${esc(r.pieces)} قطعة · ${esc(r.areaM2)} م² · يتشرى ${esc(r.buyM2)} م²${r.pricePerM2 ? ' · ' + egp(r.pricePerM2) + '/م²' : ' · السعر مش متسجل'}</span></div>`).join('')
+        : '<p class="muted">مفيش زجاج في الأوامر المفتوحة.</p>'}
+    </div>
+    <div class="card">
+      <h2>التفصيل بالمقاس</h2>
+      ${g.lines.length ? g.lines.map((l) => `<div class="sum"><span>${esc(l.glassName)} · ${esc(l.wCm)}×${esc(l.hCm)} سم<br><span class="muted" style="font-size:12px">${l.orders.map((o) => esc(o.orderLabel) + ' (' + esc(o.qty) + ')').join(' · ')}</span></span><span>${esc(l.qty)} قطعة · ${esc(l.areaM2)} م²</span></div>`).join('')
+        : '<p class="muted">مفيش بنود.</p>'}
+    </div>
+    <button class="btn block" id="glPrint">طباعة طلب الزجاج</button>
+    <div style="height:12px"></div>`;
+  view().querySelector('#glPrint').onclick = () => window.print();
 }
