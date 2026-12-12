@@ -76,7 +76,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v102 · 2026-12-12';
+const APP_VERSION = 'v103 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -7270,7 +7270,7 @@ function viewPrintDoc(orderId, kind) {
     });
   } else {
     const src = approved || st.latest;
-    const items = (src && src.items) || units.map((u) => ({ name: u.name || u.system, wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null }));
+    const items = (src && src.items) || units.map((u) => ({ name: u.name || ((S.systems || {})[u.system] || {}).name || u.system, wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null }));
     doc = printDocument({
       kind: 'quote',
       settings: S,

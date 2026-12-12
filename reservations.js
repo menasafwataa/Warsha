@@ -73,7 +73,7 @@ export function allocateReservations(orders = [], opts = {}) {
       orderId: order.id,
       label: order.label || order.id,
       date: order.date || '',
-      customer: order.customer || '',
+      customer: (order.customer && order.customer.name) || order.customerName || '',
       need,
       reserved,
       short: r2(need - reserved),
