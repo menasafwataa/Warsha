@@ -90,7 +90,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v154 · 2026-12-12';
+const APP_VERSION = 'v155 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -126,9 +126,40 @@ function installViewLocalizer(el) {
   Object.defineProperty(el, 'innerHTML', {
     configurable: true,
     get() { return desc.get.call(el); },
-    set(v) { desc.set.call(el, v); localizeDigits(el); }
+    set(v) { desc.set.call(el, v); localizeDigits(el); localizeDateInputs(el); }
   });
   el.dataset.localizerOn = '1';
+}
+
+/**
+ * حقول التاريخ: المتصفح بيرسم `input type=date` بصيغة إنجليزية (12/12/2026).
+ * القاعدة إن التاريخ يظهر عربي، فكل حقل تاريخ بياخد سطر تحته بالتاريخ العربي
+ * بيتحدّث مع أي تغيير. الحقل نفسه بيفضل للاختيار، والسطر العربي هو اللي بيتقري.
+ */
+function localizeDateInputs(root) {
+  if (!root || getLang() !== 'ar') return;
+  const inputs = root.querySelectorAll ? root.querySelectorAll('input[type="date"]') : [];
+  for (const inp of inputs) {
+    try {
+      if (!inp.getAttribute('lang')) inp.setAttribute('lang', 'ar-EG');
+      let label = inp.parentElement && inp.parentElement.querySelector(':scope > [data-datelabel]');
+      if (!label) {
+        label = document.createElement('div');
+        label.className = 'muted';
+        label.setAttribute('data-datelabel', '1');
+        label.style.fontSize = '12px';
+        label.style.marginTop = '2px';
+        inp.insertAdjacentElement('afterend', label);
+      }
+      const paint = () => { label.textContent = inp.value ? arDate(inp.value) : ''; };
+      if (!inp.dataset.dateBound) {
+        inp.dataset.dateBound = '1';
+        inp.addEventListener('change', paint);
+        inp.addEventListener('input', paint);
+      }
+      paint();
+    } catch (e) { void e; }
+  }
 }
 
 /** يشتغل على أي حاجة بتتحط في الصفحة بعد كده (شيت، رسالة، إعادة رسم) */
@@ -140,7 +171,7 @@ function watchDigits() {
         continue;
       }
       for (const n of m.addedNodes) {
-        if (n.nodeType === 1) localizeDigits(n);
+        if (n.nodeType === 1) { localizeDigits(n); localizeDateInputs(n); }
         else if (n.nodeType === 3 && n.parentElement) localizeDigits(n.parentElement);
       }
     }
@@ -5808,6 +5839,8 @@ function viewTreasury() {
   const S = state.settings;
   const ledger = treasuryLedger(S, treasuryDocs());
   const accounts = accountsOf(S);
+  // «إلى» مابيبدأش على نفس حساب «من»
+  const secondAccountId = accounts.length > 1 ? accounts[1].id : '';
   view().innerHTML = `
     <div class="card">
       <h2>${t('tr.balances')}</h2>
@@ -5822,13 +5855,15 @@ function viewTreasury() {
       <h2>${t('tr.transfer')}</h2>
       <form id="trf">
         <div class="row">
-          <div style="flex:1"><label>${t('tr.from')}</label><select name="fromId">
+          <div style="flex:1"><label>${t('tr.from')}</label><select name="fromId" id="trFrom">
             ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
           </select></div>
-          <div style="flex:1"><label>${t('tr.to')}</label><select name="toId">
-            ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
+          <div style="flex:1"><label>${t('tr.to')}</label><select name="toId" id="trTo">
+            <option value="">${t('tr.pickTo')}</option>
+            ${accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === secondAccountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
           </select></div>
         </div>
+        <div class="muted" id="trWarn" style="font-size:12px;color:var(--danger,#c00);margin-top:4px"></div>
         <div class="row">
           <div style="flex:1"><label>${t('tr.amount')}</label><input name="amount" type="number" inputmode="decimal" required></div>
           <div style="flex:1"><label>${t('common.date')}</label><input name="date" type="date" value="${todayISO()}"></div>
@@ -5871,10 +5906,26 @@ function viewTreasury() {
     <div style="height:12px"></div>`;
 
   const root = view();
-  $('#trf', root).addEventListener('submit', async (e) => {
+  const trf = $('#trf', root);
+  const fromSel = $('#trFrom', root);
+  const toSel = $('#trTo', root);
+  const trWarn = $('#trWarn', root);
+  const trBtn = trf ? trf.querySelector('button[type="submit"]') : null;
+  const checkTransferUi = () => {
+    if (!fromSel || !toSel) return true;
+    const same = !toSel.value || fromSel.value === toSel.value;
+    if (trWarn) trWarn.textContent = !toSel.value ? t('tr.pickToWarn') : (same ? t('tr.sameAccount') : '');
+    if (trBtn) trBtn.disabled = same;
+    return !same;
+  };
+  if (fromSel) fromSel.addEventListener('change', checkTransferUi);
+  if (toSel) toSel.addEventListener('change', checkTransferUi);
+  checkTransferUi();
+  trf.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const amount = Number(fd.get('amount')) || 0;
+    if (!fd.get('toId') || fd.get('fromId') === fd.get('toId')) { toast(t('tr.sameAccount')); return; }
     const check = canTransfer(ledger, fd.get('fromId'), fd.get('toId'), amount);
     if (!check.ok) { toast(check.reason); return; }
     const rec = transferRecord({ fromId: fd.get('fromId'), toId: fd.get('toId'), amount, date: fd.get('date'), note: fd.get('note') });
