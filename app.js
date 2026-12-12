@@ -27,6 +27,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
 import { monthPayroll, monthsWithWork } from './payroll.js';
+import { filterSuppliers, supplierCategories } from './suppliersearch.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -45,7 +46,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v66 · 2026-12-12';
+const APP_VERSION = 'v67 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1594,19 +1595,50 @@ function viewCollections() {
 function viewSuppliers() {
   setHeader('الموردين', '#/');
   const list = state.suppliers || [];
+  const f = state.supplierFilter || (state.supplierFilter = { q: '', category: '', balance: '', sort: '' });
+  const movesOf = (s) => supplierTotals(s, (state.supplierMoves || []).filter((m) => m.supplierId === s.id));
+  const res = filterSuppliers(list, movesOf, f);
+  const cats = supplierCategories(list, state.settings);
+  const sel = (v, cur) => (String(cur) === String(v) ? 'selected' : '');
   view().innerHTML = `
-    <div class="card"><div class="row">
-      <a class="btn primary" href="#/supplier/new">+ مورد جديد</a>
-    </div></div>
+    <div class="card">
+      <div class="field"><label>بحث</label><input id="sq" value="${esc(f.q)}" placeholder="اسم، تليفون، عنوان، نشاط"></div>
+      <div class="row">
+        <div style="flex:1"><label>النشاط</label><select id="scat">
+          <option value="" ${sel('', f.category)}>كل الأنشطة</option>
+          ${cats.map((c) => `<option value="${esc(c)}" ${sel(c, f.category)}>${esc(c)}</option>`).join('')}
+        </select></div>
+        <div style="flex:1"><label>الرصيد</label><select id="sbal">
+          <option value="" ${sel('', f.balance)}>الكل</option>
+          <option value="due" ${sel('due', f.balance)}>عليه لنا</option>
+          <option value="credit" ${sel('credit', f.balance)}>ليه عندنا</option>
+          <option value="zero" ${sel('zero', f.balance)}>مصفّر</option>
+        </select></div>
+      </div>
+      <div class="sum"><span>النتيجة</span><span>${esc(res.total)} من ${esc(res.all)}</span></div>
+      <div class="sum"><span>عليه لنا في النتيجة</span><b>${egp(res.totalDue)}</b></div>
+      <div class="sum"><span>ليه عندنا في النتيجة</span><span>${egp(Math.abs(res.totalCredit))}</span></div>
+      <a class="btn primary block" href="#/supplier/new" style="margin-top:10px">+ مورد جديد</a>
+    </div>
     <div class="list">
-      ${list.length ? list.map((s) => {
-        const t = supplierTotals(s, (state.supplierMoves || []).filter((m) => m.supplierId === s.id));
-        return `<a class="item" href="#/supplier/${esc(s.id)}">
-          <div class="grow"><div class="name">${esc(s.name)}</div>
-          <div class="sub">${esc(s.phone || '')} · عليه ${egp(t.balance)}</div></div>
-          <div class="amt">›</div></a>`;
-      }).join('') : '<div class="muted" style="padding:10px">مفيش موردين لسه</div>'}
+      ${res.rows.length ? res.rows.map(({ supplier: s, balance }) => `<a class="item" href="#/supplier/${esc(s.id)}">
+          <div class="grow"><div class="name">${esc(s.name)}${s.category ? ` <span class="muted" style="font-size:12px">· ${esc(s.category)}</span>` : ''}</div>
+          <div class="sub">${esc(s.phone || '')}${s.address ? ` · ${esc(s.address)}` : ''}</div></div>
+          <div class="amt" style="color:${balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(balance)}</div></a>`).join('')
+        : `<div class="muted" style="padding:10px">${list.length ? 'مفيش مورد مطابق للفلتر' : 'مفيش موردين لسه'}</div>`}
     </div>`;
+  const root = view();
+  const apply = (key, val) => {
+    state.supplierFilter[key] = val;
+    viewSuppliers();
+    if (key === 'q') {
+      const el = view().querySelector('#sq');
+      if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) { /* مش كل المتصفحات */ } }
+    }
+  };
+  root.querySelector('#sq').oninput = (e) => apply('q', e.target.value);
+  root.querySelector('#scat').onchange = (e) => apply('category', e.target.value);
+  root.querySelector('#sbal').onchange = (e) => apply('balance', e.target.value);
 }
 
 function viewSupplierNew() {
@@ -1617,6 +1649,8 @@ function viewSupplierNew() {
         <div class="field"><label>الاسم</label><input name="name" required></div>
         <div class="field"><label>التليفون</label><input name="phone" inputmode="tel"></div>
         <div class="field"><label>العنوان</label><input name="address"></div>
+        <div class="field"><label>النشاط</label><input name="category" list="supCats" placeholder="قطاعات، زجاج، إكسسوار...">
+          <datalist id="supCats">${supplierCategories(state.suppliers || [], state.settings).map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
         <div class="field"><label>رصيد افتتاحي (عليه لنا)</label><input name="openingBalance" type="number" inputmode="decimal" value="0"></div>
         <div class="field"><label>ملاحظات</label><input name="notes"></div>
       </div>
@@ -1631,6 +1665,7 @@ function viewSupplierNew() {
       id: `sup-${Date.now().toString(36)}`, name,
       phone: String(f.get('phone') || '').trim(), address: String(f.get('address') || '').trim(),
       notes: String(f.get('notes') || '').trim(),
+      category: String(f.get('category') || '').trim(),
       openingBalance: Number(f.get('openingBalance')) || 0,
       workshopId: wid(), createdAt: new Date().toISOString()
     };
