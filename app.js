@@ -6106,7 +6106,7 @@ async function viewDesign(orderId, guided = false) {
     const wasText = btn.textContent;
     btn.textContent = 'بيسجل… استنى ١٥ ثانية';
     try {
-      const blob = await api.recordVideo(15);
+      const blob = await api.recordVideo({seconds:15,width:720,height:1280});
       if (!blob) { toast('الفيديو مش متاح على الجهاز ده'); return; }
       const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
       const file = new File([blob], `فيديو-المطبخ.${ext}`, { type: blob.type });
@@ -6120,7 +6120,7 @@ async function viewDesign(orderId, guided = false) {
         setTimeout(() => URL.revokeObjectURL(url), 8000);
         toast('الفيديو اتنزّل');
       }
-    } catch (e) { toast('حصل خطأ في التسجيل'); }
+    } catch (e) { console.warn('design video',e);toast('حصل خطأ في التسجيل'); }
     finally { btn.disabled = false; btn.textContent = wasText; }
   };
   $('#storeVideo', root).onclick = async () => {
@@ -6131,18 +6131,19 @@ async function viewDesign(orderId, guided = false) {
     try {
       const blob = await api.recordVideo({ seconds: 40, width: 1080, height: 720, title: true, titleSeconds: 10 });
       if (!blob) { toast('الفيديو مش متاح على الجهاز ده'); return; }
-      const file = new File([blob], 'فيديو-المتجر.mp4', { type: blob.type || 'video/mp4' });
+      const ext=blob.type.includes('mp4')?'mp4':'webm';
+      const file = new File([blob], `فيديو-المتجر.${ext}`, { type: blob.type });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: 'فيديو المتجر' });
       } else {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.href = url; a.download = 'فيديو-المتجر.mp4';
+        a.href = url; a.download = file.name;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 8000);
         toast('فيديو المتجر اتنزّل');
       }
-    } catch (e) { toast('حصل خطأ في التسجيل'); }
+    } catch (e) { console.warn('design video',e);toast('حصل خطأ في التسجيل'); }
     finally { btn.disabled = false; btn.textContent = wasText; }
   };
   $('#storeCover', root).onclick = async () => {

@@ -1,3 +1,6 @@
+import { arDigitsKeepingPhones, arDatesInText } from './model.js';
+import { roleAr } from './stock.js';
+import { recordFixedTimeline } from './video-timeline.js';
 import { GAP_NAMES, isApplianceGap, isGreaseHood } from './designparts.js';
 // وضع التصميم: رسم الغرفة بالوحدات على كانفس واحد، ٢D و٣D، بالسنتيمتر.
 // الوحدة اللي بتتحط هنا هي نفس سجل الوحدة في أمر الشغل — نفس المقاس ونفس النوع —
@@ -1063,6 +1066,7 @@ export function mountDesign(root, opts) {
   window.addEventListener('resize', render);
 
   /** كارت البداية: أمر الشغل والمقاسات وقايمة القص، بتظهر سطر ورا سطر. */
+  let exportCutList=null;
   function drawTitleCard(c2, W, H, elapsed, total) {
     const fade = Math.min(1, Math.max(0, (total - elapsed) / 0.6));
     c2.save();
@@ -1075,19 +1079,19 @@ export function mountDesign(root, opts) {
     c2.textAlign = 'right';
     c2.direction = 'rtl';
     const pad = Math.round(W * 0.03);
+    const text=(s,x,y)=>c2.fillText(arDigitsKeepingPhones(arDatesInText(s)),x,y,panelW-pad*2);
     let y = Math.round(H * 0.16);
     c2.font = `bold ${Math.round(W * 0.026)}px system-ui, sans-serif`;
-    c2.fillText('أمر شغل — ' + (order.customerName || (order.customer && order.customer.name) || 'عميل'), panelW - pad, y);
+    text('أمر شغل — ' + (order.customerName || (order.customer && order.customer.name) || 'عميل'), panelW - pad, y);
     y += Math.round(H * 0.075);
     c2.font = `${Math.round(W * 0.02)}px system-ui, sans-serif`;
     const units = order.units || [];
-    c2.fillText(`${units.length} وحدة · ${Math.round(room.widthCm)}×${Math.round(room.depthCm)} سم`, panelW - pad, y);
+    text(`${units.length} وحدة · ${Math.round(room.widthCm)}×${Math.round(room.depthCm)} سم`, panelW - pad, y);
     y += Math.round(H * 0.065);
-    let cut = null;
-    try { cut = cutListOf ? cutListOf() : null; } catch (e) { cut = null; }
+    const cut=exportCutList;
     if (cut && cut.pieces && cut.pieces.length) {
       c2.font = `bold ${Math.round(W * 0.019)}px system-ui, sans-serif`;
-      c2.fillText('قايمة القص', panelW - pad, y);
+      text('قايمة القص', panelW - pad, y);
       y += Math.round(H * 0.05);
       c2.font = `${Math.round(W * 0.017)}px system-ui, sans-serif`;
       const rows = cut.pieces.slice(0, 6);
@@ -1095,7 +1099,7 @@ export function mountDesign(root, opts) {
         if (elapsed < 1.2 + i * 0.7) break;
         const pc = rows[i];
         const len = pc.cutMm || pc.netMm || pc.lengthMm || '';
-        c2.fillText(`${pc.role ? pc.role : ''} ${len ? Math.round(len) + ' مم' : ''}`.trim(), panelW - pad, y);
+        text(`${pc.role ? roleAr(pc.role) : ''} ${len ? Math.round(len) + ' مم' : ''}`.trim(), panelW - pad, y);
         y += Math.round(H * 0.042);
       }
     } else {
@@ -1103,7 +1107,7 @@ export function mountDesign(root, opts) {
       for (let i = 0; i < units.length && i < 6; i++) {
         if (elapsed < 1.2 + i * 0.7) break;
         const u = units[i];
-        c2.fillText(`${u.widthCm} × ${u.heightCm} سم`, panelW - pad, y);
+        text(`${u.widthCm} × ${u.heightCm} سم`, panelW - pad, y);
         y += Math.round(H * 0.042);
       }
     }
@@ -1136,47 +1140,63 @@ export function mountDesign(root, opts) {
       const k = kitchenOf();
       if (!k.supported) return null;
       if (mode !== '3d') { mode = '3d'; render(); }
-      const list = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
-      const mime = list.find((t) => { try { return window.MediaRecorder && MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
-      if (!mime) return null;
-      // لو مطلوب عنوان في الأول: بنركّب المشهد على كانفس ٢D ونكتب عليه
-      const titleSeconds = Math.max(0, Math.min(20, Number(cfg.titleSeconds) || (cfg.title ? 10 : 0)));
-      const W2 = outW || glCanvas.width || 1080;
-      const H2 = outH || glCanvas.height || 720;
-      let comp = null;
-      if (titleSeconds > 0) {
-        comp = document.createElement('canvas');
-        comp.width = W2; comp.height = H2;
-      }
-      const stream = (comp || glCanvas).captureStream(30);
-      const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
-      const chunks = [];
-      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-      const done = new Promise((res) => { rec.onstop = () => res(new Blob(chunks, { type: mime })); });
-      rec.start();
-      const t0 = performance.now();
-      const frameOpts = { pitch: 4 };
-      if (outW && outH) { frameOpts.w = outW; frameOpts.h = outH; }
-      await new Promise((resolve) => {
-        const step = () => {
-          const t = Math.min(1, (performance.now() - t0) / (seconds * 1000));
-          const elapsed = (performance.now() - t0) / 1000;
-          yawDeg = -84 + 168 * (t * t * (3 - 2 * t));
-          k.render(yawDeg, frameOpts);
-          if (comp) {
-            const c2 = comp.getContext('2d');
-            c2.drawImage(glCanvas, 0, 0, W2, H2);
-            if (elapsed < titleSeconds) drawTitleCard(c2, W2, H2, elapsed, titleSeconds);
-          }
-          if (t >= 1) return resolve();
-          requestAnimationFrame(step);
-        };
-        step();
+      if (typeof MediaRecorder==='undefined') return null;
+      const mime=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+      if(!mime)return null;
+      const titleSeconds=cfg.title ? Math.max(0,Math.min(seconds,Number(cfg.titleSeconds)||10)) : 0;
+      const W=outW||glCanvas.width||1080,H=outH||glCanvas.height||720;
+      const comp=document.createElement('canvas');comp.width=W;comp.height=H;
+      const c2=comp.getContext('2d',{alpha:false});
+      const oldYaw=yawDeg;
+      const fps=8,stepMs=1000/fps;
+      const internal=Math.min(1,480/Math.max(W,H));
+      if(titleSeconds){try{exportCutList=cutListOf?.()||null;}catch{exportCutList=null;}}
+      const draw=elapsed=>{
+        const t=Math.min(1,elapsed/seconds);
+        k.render(-84 + 168 * (t*t*(3-2*t)),{pitch:4,w:Math.round(W*internal),h:Math.round(H*internal),showRoomPhoto:false});
+        c2.drawImage(glCanvas,0,0,W,H);
+        if(elapsed<titleSeconds)drawTitleCard(c2,W,H,elapsed,titleSeconds);
+      };
+      try {
+        const fixed=await recordFixedTimeline(comp,{width:W,height:H,fps,seconds,draw,active:()=>glCanvas.isConnected});
+        if(fixed){exportCutList=null;yawDeg=oldYaw;if(glCanvas.isConnected)render();return fixed;}
+      } catch(e) { if(!glCanvas.isConnected)throw e; }
+      draw(0);
+      const stream=comp.captureStream(0),track=stream.getVideoTracks()[0];
+      const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:3200000}),chunks=[];
+      let rejected;
+      const done=new Promise((resolve,reject)=>{
+        rejected=reject;
+        rec.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};
+        rec.onstop=()=>resolve(new Blob(chunks,{type:rec.mimeType||mime}));
+        rec.onerror=e=>reject(e.error||new Error('video-recording'));
       });
-      rec.stop();
-      const blob = await done;
-      yawDeg = -38; render();
-      return blob;
+      done.catch(()=>{});
+      let timer;
+      try {
+        rec.start(1000);
+        await new Promise(r=>setTimeout(r,120));
+        draw(0);track.requestFrame?.();
+        const start=performance.now();
+        await new Promise((resolve,reject)=>{
+          const tick=()=>{
+            if(!glCanvas.isConnected || rec.state!=='recording'){reject(new Error('video-screen-left'));return;}
+            const elapsed=(performance.now()-start)/1000;
+            try{draw(Math.min(seconds,elapsed));track.requestFrame?.();}catch(e){reject(e);return;}
+            if(elapsed>=seconds+0.25){timer=setTimeout(resolve,stepMs);return;}
+            timer=setTimeout(tick,stepMs);
+          };
+          timer=setTimeout(tick,stepMs);
+        });
+        rec.stop();
+        return await done;
+      } finally {
+        clearTimeout(timer);
+        if(rec.state!=='inactive'){rejected(new Error('video-interrupted'));try{rec.stop();}catch{}}
+        stream.getTracks().forEach(t=>t.stop());
+        exportCutList=null;yawDeg=oldYaw;
+        if(glCanvas.isConnected)render();
+      }
     },
     /** لقطة من نفس كادر الكاميرا اللي على الشاشة، بمقاس ثابت للورقة/المتجر. */
     async snapshot(w = 1200, h = 800) {
