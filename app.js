@@ -17,7 +17,7 @@ import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, tran
 import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE } from './currencies.js';
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
-import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
+import { BUNDLED_FINISHES, finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
@@ -194,7 +194,7 @@ function laserButton() {
     b.setAttribute('aria-label', 'قراءة من الليزر');
     b.textContent = '📏';
     b.style.cssText = 'position:fixed;inset-inline-end:14px;bottom:78px;z-index:60;width:46px;height:46px;border-radius:50%;border:none;background:#0f4c46;color:#fff;font-size:20px;box-shadow:0 3px 10px rgba(0,0,0,.25);display:none';
-    b.onclick = laserRead;
+    b.onclick = () => laserRead();
     document.body.appendChild(b);
   }
   return b;
@@ -206,8 +206,8 @@ function showLaserButton() {
   b.style.display = show ? 'block' : 'none';
 }
 
-async function laserRead() {
-  if (!laserTarget) return;
+async function laserRead(target = laserTarget) {
+  if (!target || !document.body.contains(target)) return;
   if (!bluetoothSupported()) { toast(t('laser.unsupported')); return; }
   const btn = laserButton();
   btn.textContent = '…';
@@ -232,16 +232,17 @@ async function laserRead() {
       if (reading) break;
     }
     if (!reading) { toast(t('laser.noReading')); return; }
-    const fieldUnit = /mm/i.test(laserTarget.dataset.unit || '') ? 'mm' : 'cm';
+    if (!document.body.contains(target)) return;
+    const fieldUnit = /mm/i.test(target.dataset.unit || '') ? 'mm' : 'cm';
     const out = readingForField(reading.raw, fieldUnit);
     if (out.error) { toast(t('laser.rejected', { v: String(reading.raw) })); return; }
-    laserTarget.value = String(out.value);
-    laserTarget.dispatchEvent(new Event('input', { bubbles: true }));
-    laserTarget.dispatchEvent(new Event('change', { bubbles: true }));
-    const holder = laserTarget.parentElement;
+    target.value = String(out.value);
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+    target.dispatchEvent(new Event('change', { bubbles: true }));
+    const holder = target.parentElement;
     if (holder) {
       let note = holder.querySelector('[data-lasernote]');
-      if (!note) { note = document.createElement('div'); note.setAttribute('data-lasernote', '1'); note.className = 'muted'; note.style.fontSize = '11px'; laserTarget.insertAdjacentElement('afterend', note); }
+      if (!note) { note = document.createElement('div'); note.setAttribute('data-lasernote', '1'); note.className = 'muted'; note.style.fontSize = '11px'; target.insertAdjacentElement('afterend', note); }
       note.textContent = t('laser.note', { v: arDigits(out.value) });
     }
     toast(t('laser.done'));
@@ -5448,6 +5449,7 @@ function viewDesign(orderId) {
   if (!order) { location.hash = '#/orders'; return; }
   setHeader('تصميم الغرفة', `#/order/${orderId}`);
   const room = (order.design && order.design.room) || {};
+  const windowLabel = key => t('touch3.position.' + key);
   view().innerHTML = `
     <div class="tabs" style="margin-bottom:10px">
       <button class="btn" data-mode="2d" aria-pressed="true">٢D</button>
@@ -5459,6 +5461,7 @@ function viewDesign(orderId) {
       <div id="designTapMenu" hidden style="position:absolute;inset-inline:6px;top:6px;z-index:2;background:var(--card);padding:10px;border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 16px #0003"></div></div>
       <p id="designTapHint" class="muted" hidden style="margin:8px 0 0">${t('touch3.hint')}</p>
       <p id="designPlanHint" class="muted" style="margin:8px 0 0">اسحب الوحدة بإصبعك عشان تحركها. دوس عليها تختارها.</p>
+      <div id="designColors" hidden style="margin-top:8px"></div>
     </div>
     <div class="card" id="selCard" hidden>
       <h2>الوحدة المختارة</h2>
@@ -5474,15 +5477,14 @@ function viewDesign(orderId) {
           <button type="button" class="btn" data-design-measure="selW" style="min-height:44px">${t('touch3.measureWidth')}</button>
           <button type="button" class="btn" data-design-measure="selH" style="min-height:44px">${t('touch3.measureHeight')}</button>
         </div>
-        <p class="muted" style="margin:6px 0 0">${t(bluetoothSupported() ? 'touch3.measureLaser' : 'touch3.measureTape')}</p>
+        <p class="muted" style="margin:6px 0 0">${t(bluetoothSupported() ? 'touch3.measureLaser' : 'touch3.measureNoLaser')}</p>
       </div>
       <div class="row" style="margin-top:8px">
-        <div style="flex:1"><label>الدور</label><select id="selTier">${KITCHEN_TIERS.map((t) => `<option value="${t.key}">${esc(t.name)}</option>`).join('')}</select></div>
-        <div style="flex:1"><label>النوع</label><select id="selKind">${KITCHEN_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label for="selTier">${t('touch3.position')}</label><select id="selTier">${KITCHEN_TIERS.map((t) => `<option value="${t.key}">${esc(windowLabel(t.key))}</option>`).join('')}</select></div>
+        <div style="flex:1"><label for="selKind">${t('touch3.whatUnit')}</label><select id="selKind">${KITCHEN_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
       </div>
       <div class="row" style="margin-top:8px">
-        <div style="flex:1"><label>الفتح من</label><select id="selOpen"><option value="right">يمين</option><option value="left">شمال</option></select></div>
-        <div style="flex:1"><label>&nbsp;</label><span class="muted" style="font-size:12px">اتجاه المفصلة</span></div>
+        <div style="flex:1"><label for="selOpen">${t('touch3.doorOpens')}</label><select id="selOpen"><option value="right">↪ ${t('touch3.right')}</option><option value="left">↩ ${t('touch3.left')}</option></select></div>
       </div>
       <div class="row" style="margin-top:8px">
         <button class="btn" id="rotBtn" style="flex:1">لف ٩٠°</button>
@@ -5499,7 +5501,7 @@ function viewDesign(orderId) {
       <button class="btn block" id="roomSave" style="margin-top:8px">تطبيق مقاس الغرفة</button>
     </div>
     <div class="card">
-      <h2>فتحة في الحيطة</h2>
+      <h2>${t('touch3.opening')}</h2>
       <div class="row">
         <div style="flex:1"><label>الحيطة</label><select id="opWall">${WALLS.map((w) => `<option value="${w.key}">${esc(w.name)}</option>`).join('')}</select></div>
         <div style="flex:1"><label>النوع</label><select id="opKind">${OPENING_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
@@ -5582,11 +5584,13 @@ function viewDesign(orderId) {
   function syncSel() {
     const sel = api.selection;
     const card = $('#selCard', root);
-    if (!sel) { card.hidden = true; return; }
+    const colors = $('#designColors', root);
+    if (!sel) { card.hidden = colors.hidden = true; return; }
     const u = (order.units || []).find((x) => x.id === sel.unitId);
-    if (!u) { card.hidden = true; return; }
+    if (!u) { card.hidden = colors.hidden = true; return; }
     const direct = api.mode === '3d' && api.webgl3d;
     card.hidden = direct && !editing3d;
+    colors.hidden = !direct || !editing3d;
     $('#delUnit', root).style.display = direct ? 'none' : '';
     const typeName = ((state.settings.systems || {})[u.system] || {}).name || u.system;
     $('#selName', root).textContent = `${typeName}${u.leaves > 1 ? ' ' + u.leaves + ' درفة' : ''} · ${u.widthCm} × ${u.heightCm} سم`;
@@ -5598,6 +5602,13 @@ function viewDesign(orderId) {
     if (kindSel) kindSel.value = u.kind || 'door';
     const openSel = $('#selOpen', root);
     if (openSel) openSel.value = u.opensFrom || 'right';
+    const options = finishesOf(settingsForMaterial(state.settings, order.material || 'aluminium'), u.profileSystem);
+    const palette = options.length ? options : BUNDLED_FINISHES;
+    colors.innerHTML = `<div class="muted">${t('touch3.colors')}</div><div class="chips colorchips" style="margin-top:4px">${palette.map(f => {
+      const hex = /^#[0-9a-f]{6}$/i.test(f.hex) ? f.hex : '#cccccc';
+      const active = f.name === u.color;
+      return `<button type="button" data-design-color="${esc(f.name)}" aria-pressed="${active}" class="chip colorchip ${active ? 'on' : ''}" style="min-height:44px"><span class="swatch" style="background:${hex}"></span><span>${esc(f.name)}</span></button>`;
+    }).join('')}</div>`;
   }
 
   root.querySelectorAll('[data-mode]').forEach((b) => {
@@ -5619,6 +5630,7 @@ function viewDesign(orderId) {
     b.onclick = () => {
       const field = root.querySelector('#' + b.dataset.designMeasure);
       field.focus();
+      if (bluetoothSupported()) laserRead(field);
       if (typeof field.select === 'function') field.select();
     };
   });
@@ -5658,6 +5670,10 @@ function viewDesign(orderId) {
     try { await db.put('orders', order); } catch (e) { void e; }
     api.render();
     syncSel();
+  };
+  $('#designColors', root).onclick = ev => {
+    const b = ev.target.closest('[data-design-color]');
+    if (b) saveUnitField('color', b.dataset.designColor);
   };
   $('#selTier', root).onchange = () => saveUnitField('tier', $('#selTier', root).value);
   $('#selKind', root).onchange = () => saveUnitField('kind', $('#selKind', root).value);
