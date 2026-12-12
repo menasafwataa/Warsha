@@ -106,6 +106,18 @@ const settingsWithNumber = { tax: { rate: 14, number: '300-123-456' } };
   ok(noNum.total === 1000 && noNum.taxReason === 'no-workshop-number', 'بلا رقم ورشة: مفيش سطر ضريبة والسبب محفوظ');
 }
 
+// ٩) شاشة إعدادات الضريبة موجودة ومربوطة
+{
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  ok(/\[\/\^\\\/settings\\\/tax\$\/, \(\) => viewTaxSettings\(\)\]/.test(app), 'المسار #/settings/tax متسجل');
+  ok(/function viewTaxSettings\(\)/.test(app), 'شاشة الإعدادات موجودة');
+  ok(/#taxRate/.test(app) && /#taxNumber/.test(app), 'خانة النسبة وخانة رقم الورشة');
+  ok(/S\.tax\.number = String\(\$\('#taxNumber'\)\.value \|\| ''\)\.trim\(\)/.test(app), 'الرقم بيتحفظ من غير فراغات');
+  ok(/href="#\/settings\/tax"/.test(app), 'الشاشة موصولة من الإعدادات');
+  const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
+  ok(/'tax\.missingNumber'/.test(i18n) && /'tax\.rules'/.test(i18n), 'نصوص الشاشة في القاموس');
+}
+
 if (fails.length) {
   console.log('فشل ' + fails.length + ' من ' + (pass + fails.length));
   for (const f of fails) console.log(' - ' + f);

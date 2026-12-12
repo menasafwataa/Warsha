@@ -67,6 +67,7 @@ import { countRefs, movedTotal, PROFILE_MERGES, findProfileKey } from './profile
 import * as COSTSET from './costsettings.js';
 import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf } from './costsettings.js';
 import { installArabicInputs } from './digits.js';
+import { DEFAULT_TAX_RATE } from './tax.js';
 // قراءة دفاعية: لو المتصفح لقط نسخة قديمة من costsettings.js من كاشه (بيحصل في
 // أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
 const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
@@ -783,6 +784,7 @@ const routes = [
   [/^\/settings\/profiles$/, () => viewProfiles()],
   [/^\/settings\/catalog$/, () => viewCatalog()],
   [/^\/settings\/costs$/, () => viewCosts()],
+  [/^\/settings\/tax$/, () => viewTaxSettings()],
   [/^\/settings\/profile\/([^/]+)$/, (m) => viewProfileEdit(m[1])],
   [/^\/order\/([^/]+)\/agreement$/, (m) => viewAgreement(m[1])],
   [/^\/order\/([^/]+)\/warranty$/, (m) => viewWarranty(m[1])],
@@ -4069,6 +4071,50 @@ function viewCosts() {
   };
 }
 
+// إعدادات الضريبة: النسبة ورقم الورشة الضريبي. من غير الرقم، فاتورة العميل
+// المسجل بتطلع بلا سطر ضريبة (وده مقصود، مش خطأ).
+function viewTaxSettings() {
+  setHeader(t('tax.settingsTitle'), '#/settings');
+  const S = state.settings;
+  const tax = S.tax || {};
+  const rate = tax.rate == null ? DEFAULT_TAX_RATE : tax.rate;
+  const number = tax.number || '';
+  const rateNum = Number(rate);
+  view().innerHTML = `
+    <div class="card">
+      <p class="note" style="margin:0 4px 8px">${t('tax.settingsIntro')}</p>
+      <div class="field"><label>${t('tax.rate')}</label>
+        <input id="taxRate" type="number" inputmode="decimal" value="${esc(rate)}">
+        <div class="muted" style="font-size:12px">${t('tax.rateNote')}</div>
+      </div>
+      <div class="field"><label>${t('tax.number')}</label>
+        <input id="taxNumber" value="${esc(number)}" data-keep-latin placeholder="${t('tax.numberHint')}">
+        <div class="muted" style="font-size:12px">${t('tax.numberNote')}</div>
+      </div>
+      ${!String(number).trim() ? `<p class="muted" style="font-size:12px;color:#b45309">${t('tax.missingNumber')}</p>` : ''}
+      ${!(rateNum > 0) ? `<p class="muted" style="font-size:12px;color:#b45309">${t('tax.zeroRate')}</p>` : ''}
+      <button class="btn primary block" id="taxSave" style="margin-top:8px">${t('tax.save')}</button>
+    </div>
+    <div class="card">
+      <h2>${t('tax.howItWorks')}</h2>
+      <div class="muted" style="font-size:12px">${t('tax.rules')}</div>
+    </div>`;
+  const save = async () => {
+    S.tax = S.tax || {};
+    await saveWorkshop();
+    await db.saveSettings(S);
+  };
+  $('#taxSave').onclick = async () => {
+    const r = Number($('#taxRate').value);
+    S.tax = S.tax || {};
+    S.tax.rate = Number.isFinite(r) && r >= 0 ? r : DEFAULT_TAX_RATE;
+    S.tax.number = String($('#taxNumber').value || '').trim();
+    await save();
+    toast(t('tax.savedSettings'));
+    viewTaxSettings();
+  };
+}
+
 // كتالوج السوق: قايمة اختيار أوف لاين — كل سعر معلَّم «سعر معلن» بتاريخه ومصدره
 function viewCatalog() {
   setHeader(t('cat.title'), '#/settings/profiles');
@@ -4187,6 +4233,11 @@ function viewProfiles() {
       <p class="muted" style="margin:0 4px 8px;font-size:12px">${t('laser.androidOnly')}</p>
       ${LASER_PROFILES.map((p) => `<div class="sum"><span>${esc(p.brand)}${p.models && p.models[0] !== '—' ? ' · ' + esc(p.models.join(' / ')) : ''}</span><span class="muted" style="font-size:11px">${p.status === LASER_STATUS.needsDevice ? t('laser.needsDevice') : t('laser.ready')}</span></div>`).join('')}
       <p class="muted" style="margin:8px 4px 0;font-size:11px">${t('laser.manual')}</p>
+    </div>
+    <div class="card">
+      <h2>${t('tax.title')}</h2>
+      <p class="muted" style="margin:0 4px 8px">${t('tax.openNote')}</p>
+      <a class="btn block" href="#/settings/tax">${t('tax.open')}</a>
     </div>
     <div class="card">
       <h2>${t('cat.openTitle')}</h2>
