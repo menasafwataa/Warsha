@@ -49,6 +49,7 @@ import { guidesWithVideos, setVideo } from './help.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
 import { PROD_STAGES, stageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
+import { remakeRecord, remakeCost, remakesOf, orderRemakeSummary, remakeReport, remakeReasons } from './remake.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -65,9 +66,9 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v89 · 2026-12-12';
+const APP_VERSION = 'v90 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -193,6 +194,7 @@ async function loadAll() {
   state.quotes = await pick('quotes');
   state.measurements = await pick('measurements');
   state.scans = await pick('scans');
+  state.remakes = await pick('remakes');
   state.gallery = await pick('gallery');
 }
 
@@ -333,6 +335,7 @@ const routes = [
   [/^\/aging$/, () => viewAging()],
   [/^\/production$/, () => viewProduction()],
   [/^\/bench$/, () => viewBench()],
+  [/^\/remakes$/, () => viewRemakes()],
   [/^\/installs$/, () => viewInstalls()],
   [/^\/painting$/, () => viewPainting()],
   [/^\/glass$/, () => viewGlassOrder()],
@@ -2642,6 +2645,8 @@ function viewShop() {
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
     <a class="item" href="#/glass"><div class="grow"><div class="name">طلب الزجاج</div>
       <div class="sub">تجميع زجاج كل الأوامر المفتوحة في طلب واحد</div></div></a>
+    <a class="item" href="#/remakes"><div class="grow"><div class="name">الريميك</div>
+      <div class="sub">${(state.remakes || []).length} مستند · قطعة تالفة بتتعاد وتتحسب على أمرها</div></div></a>
     <a class="item" href="#/bench"><div class="grow"><div class="name">البنش</div>
       <div class="sub">امسح الباركود وسجّل المرحلة</div></div></a>
     <a class="item" href="#/production"><div class="grow"><div class="name">الإنتاج والجدولة</div>
@@ -6634,5 +6639,92 @@ function viewBench() {
     } catch (err) {
       box.textContent = 'الكاميرا مش متاحة: ' + err.message;
     }
+  };
+}
+// ===== الريميك =====
+function viewRemakes() {
+  setHeader('الريميك', '#/shop');
+  const list = state.remakes || [];
+  const from = state.remakeFrom || '';
+  const to = state.remakeTo || '';
+  const rep = remakeReport(list, { from: from || undefined, to: to || undefined });
+  const orders = state.orders || [];
+  const draft = state.remakeDraft || (state.remakeDraft = { orderId: '', lines: [] });
+  const reasons = remakeReasons(state.settings);
+  view().innerHTML = `
+    <div class="card">
+      <h2>الريميك</h2>
+      <p class="muted">قطعة تالفة بتتعاد وبتتحسب على أمرها. التكلفة على البنود، واللي مش متسجل بيقول «مش متسجل» مش صفر.</p>
+      <div class="row">
+        <div style="flex:1"><label>من</label><input id="rmFrom" type="date" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label><input id="rmTo" type="date" value="${esc(to)}"></div>
+      </div>
+      <div class="sum"><span>مستندات</span><b>${esc(rep.documents)}</b></div>
+      <div class="sum"><span>قطع</span><span>${esc(rep.totals.pieces)}</span></div>
+      <div class="sum"><span>التكلفة</span><b>${egp(rep.totals.cost)}</b></div>
+      ${rep.totals.missing ? `<p class="muted">${esc(rep.totals.missing)} بند من غير تكلفة مسجلة.</p>` : ''}
+    </div>
+    ${rep.byReason.length ? `<div class="card">
+      <h2>السبب بياكل كام</h2>
+      ${rep.byReason.map((r) => `<div class="sum"><span>${esc(r.reason)}</span><span>${egp(r.cost)}</span></div>`).join('')}
+    </div>` : ''}
+    <div class="card">
+      <h2>ريميك جديد</h2>
+      <div class="field"><label>أمر الشغل</label><select id="rmOrder">
+        <option value="">— اختار أمر —</option>
+        ${orders.slice(0, 60).map((o) => `<option value="${esc(o.id)}" ${draft.orderId === o.id ? 'selected' : ''}>${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</option>`).join('')}
+      </select></div>
+      <div class="row">
+        <div style="flex:2"><label>القطعة</label><input id="rmName" placeholder="ضلفة شباك"></div>
+        <div style="width:80px"><label>عرض</label><input id="rmW" type="number" inputmode="decimal"></div>
+        <div style="width:80px"><label>ارتفاع</label><input id="rmH" type="number" inputmode="decimal"></div>
+      </div>
+      <div class="row">
+        <div style="width:80px"><label>عدد</label><input id="rmQty" type="number" inputmode="numeric" value="1"></div>
+        <div style="flex:1"><label>السبب</label><select id="rmReason">${reasons.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('')}</select></div>
+        <div style="width:110px"><label>التكلفة</label><input id="rmCost" type="number" inputmode="decimal" placeholder="مش متسجل"></div>
+      </div>
+      <button class="btn block" id="rmAdd" style="margin-top:8px">+ أضف بند</button>
+      ${draft.lines.length ? `<div style="margin-top:8px">${draft.lines.map((l) => `<div class="sum"><span>${esc(l.name)} · ${esc(l.reason)}</span><span>${esc(l.qty)}${l.cost != null ? ' · ' + egp(l.cost) : ' · مش متسجل'}</span></div>`).join('')}</div>` : ''}
+      <button class="btn primary block" id="rmSave" style="margin-top:8px" ${draft.lines.length && draft.orderId ? '' : 'disabled'}>احفظ الريميك</button>
+    </div>
+    <div class="list">
+      ${rep.rows.length ? rep.rows.map((r) => {
+        const c = remakeCost(r);
+        const o = orders.find((x) => x.id === r.orderId);
+        return `<div class="item"><div class="grow">
+          <div class="name">${esc((o && (o.label || o.id)) || r.orderId || '—')}${o && o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
+          <div class="sub">${esc(r.date)} · ${esc(c.pieces)} قطعة · ${c.total != null ? egp(c.total) : 'التكلفة مش متسجلة'}</div>
+          <div class="sub" style="font-size:12px">${(r.lines || []).map((l) => esc(l.name) + ' (' + esc(l.reason) + ')').join(' · ')}</div>
+        </div></div>`;
+      }).join('') : '<div class="empty">مفيش ريميك مسجل.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#rmFrom').onchange = (e) => { state.remakeFrom = e.target.value; viewRemakes(); };
+  root.querySelector('#rmTo').onchange = (e) => { state.remakeTo = e.target.value; viewRemakes(); };
+  root.querySelector('#rmOrder').onchange = (e) => { draft.orderId = e.target.value; };
+  root.querySelector('#rmAdd').onclick = () => {
+    const name = root.querySelector('#rmName').value.trim();
+    if (!name) { toast('اكتب اسم القطعة'); return; }
+    draft.lines = [...draft.lines, {
+      name,
+      wCm: root.querySelector('#rmW').value,
+      hCm: root.querySelector('#rmH').value,
+      qty: Number(root.querySelector('#rmQty').value) || 1,
+      reason: root.querySelector('#rmReason').value,
+      cost: root.querySelector('#rmCost').value
+    }];
+    viewRemakes();
+  };
+  const save = root.querySelector('#rmSave');
+  if (save) save.onclick = async () => {
+    const rec = remakeRecord({ orderId: draft.orderId, date: todayISO(), lines: draft.lines });
+    rec.workshopId = wid();
+    await db.put('remakes', rec);
+    state.remakes = [...(state.remakes || []), rec];
+    state.remakeDraft = null;
+    toast('الريميك اتسجل');
+    viewRemakes();
   };
 }
