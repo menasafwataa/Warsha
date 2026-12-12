@@ -25,6 +25,7 @@ import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES }
 import { mountDesign } from './design.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
+import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { treasuryLedger, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, ACCOUNT_KINDS } from './treasury.js';
 import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber } from './purchases.js';
 import {
@@ -38,9 +39,9 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v61 · 2026-12-12';
+const APP_VERSION = 'v62 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -158,6 +159,8 @@ async function loadAll() {
   state.purchases = await pick('purchases');
   state.transfers = await pick('transfers');
   state.reconciliations = await pick('reconciliations');
+  state.counts = await pick('counts');
+  state.adjustments = await pick('adjustments');
 }
 
 async function switchWorkshop(id) {
@@ -3979,7 +3982,7 @@ function viewStock() {
   const S = state.settings;
   const psList = Object.entries(S.profileSystems || {});
   const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
-  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [] });
+  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
   const freeOffcuts = (state.offcuts || []).filter((o) => !o.usedBy);
   view().innerHTML = `
     <div class="card">
@@ -4030,6 +4033,31 @@ function viewStock() {
     </div>
 
     <div class="card">
+      <h2>تحت الحد الأدنى</h2>
+      ${(() => {
+        const low = lowStock(bal, S);
+        return low.length
+          ? low.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span><span>باقي ${l.barsLeft} · الحد ${l.min} · <b>ناقص ${l.short}</b></span></div>`).join('')
+          : '<p class="muted">مفيش صنف تحت الحد الأدنى (الحد بيتسجل من الجرد تحت).</p>';
+      })()}
+    </div>
+
+    <div class="card">
+      <h2>جرد فعلي وتسوية</h2>
+      <p class="muted">عدّ اللي في المخزن فعلًا. الفرق بيتسجل مستند تسوية، والرصيد بيتظبط بيه — مش بنكتب رقم على طول.</p>
+      ${bal.length ? `<form id="cntf">
+        ${bal.map((b, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
+          <div style="flex:2"><label>${esc((S.profileSystems[b.profileSystem] || {}).name || b.profileSystem)} · ${esc(b.role)}${b.color ? ' · ' + esc(b.color) : ''}</label>
+            <div class="muted" style="font-size:12px">المحسوب ${b.barsLeft}</div></div>
+          <div style="width:80px"><label>المعدود</label><input data-cnt="${i}" type="number" inputmode="decimal" value="${b.barsLeft}"></div>
+          <div style="width:80px"><label>حد أدنى</label><input data-min="${i}" type="number" inputmode="decimal" value="${minOf(S, b) || ''}" placeholder="—"></div>
+        </div>`).join('')}
+        <button class="btn primary block" type="submit">احفظ الجرد والتسوية</button>
+      </form>` : '<p class="muted">مفيش أصناف في المخزون لسه.</p>'}
+      ${(() => { const lc = lastCount(state.counts || []); return lc ? `<div class="muted" style="font-size:12px;margin-top:6px">آخر جرد: ${esc(lc.date)} · ${lc.lines.length} صنف</div>` : ''; })()}
+    </div>
+
+    <div class="card">
       <h2>بواقي القص الصالحة</h2>
       <p class="muted">كل باقة باقية من أمر شغل، بتنفع لأمر تاني بنفس القطاع والجزء واللون.</p>
       ${freeOffcuts.length ? freeOffcuts
@@ -4040,6 +4068,28 @@ function viewStock() {
     <div style="height:12px"></div>`;
 
   const root = view();
+  const cntForm = $('#cntf', root);
+  if (cntForm) cntForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const lines = [];
+    bal.forEach((b, i) => {
+      const el = root.querySelector(`[data-cnt="${i}"]`);
+      const minEl = root.querySelector(`[data-min="${i}"]`);
+      if (minEl) setMin(S, b, minEl.value);
+      if (el) lines.push({ profileSystem: b.profileSystem, role: b.role, color: b.color, counted: el.value });
+    });
+    const count = countRecord({ date: todayISO(), lines });
+    count.workshopId = wid();
+    await db.put('counts', count);
+    state.counts = [...(state.counts || []), count];
+    const adj = adjustmentsFromCount(count, bal).map((a) => ({ ...a, workshopId: wid() }));
+    for (const a of adj) await db.put('adjustments', a);
+    state.adjustments = [...(state.adjustments || []), ...adj];
+    await saveWorkshop();
+    await db.saveSettings(S);
+    toast(adj.length ? `اتسجل ${adj.length} تسوية` : 'الجرد مطابق — مفيش تسوية');
+    viewStock();
+  });
   $('#dlvf', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -4091,7 +4141,7 @@ function viewBuy(orderId) {
   const report = materialsReport(order, S);
   const plan = planOrder(report, {
     deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
-    returns: state.returns || [], kerfMm: (S.bar || {}).kerfMm || 4, endTrimMm: (S.bar || {}).endTrimMm || 10
+    returns: state.returns || [], adjustments: state.adjustments || [], kerfMm: (S.bar || {}).kerfMm || 4, endTrimMm: (S.bar || {}).endTrimMm || 10
   });
   const suppliers = state.suppliers || [];
   const prices = {};

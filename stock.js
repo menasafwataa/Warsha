@@ -108,7 +108,7 @@ export function actualWeight(deliveries = [], profileSystem, role) {
  * رصيد المخزون من المستندات: توريد − صرف، لكل قطاع/جزء/لون.
  * الأعواد بتتحسب بالعدد، والكيلو بالوزن المسجّل على المستند.
  */
-export function stockBalances({ deliveries = [], issues = [], offcuts = [], returns = [] } = {}) {
+export function stockBalances({ deliveries = [], issues = [], offcuts = [], returns = [], adjustments = [] } = {}) {
   const map = new Map();
   const row = (g) => {
     const k = keyOf(g);
@@ -148,6 +148,13 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
         rr.barsIn += Number(l.bars) || 0;
       }
     }
+  }
+  // تسويات الجرد: زيادة أو نقص موقّع من مستند الجرد
+  for (const a of adjustments) {
+    const rr = row(a);
+    const bars = Number(a.bars) || 0;
+    if (bars > 0) rr.barsIn += bars;
+    else if (bars < 0) rr.barsOut += -bars;
   }
   for (const o of offcuts) {
     const r = row(o);
