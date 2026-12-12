@@ -51,6 +51,7 @@ import { PROD_STAGES, stageName, productionOf, markStage, setDueDate, setBench, 
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
 import { remakeRecord, remakeCost, remakesOf, orderRemakeSummary, remakeReport, remakeReasons } from './remake.js';
 import { repsOf, commissionReport, assignRep, repRecord } from './reps.js';
+import { alternativeProfiles, alternativeColours, alternativesTable } from './alternatives.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -69,7 +70,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v91 · 2026-12-12';
+const APP_VERSION = 'v92 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -355,6 +356,7 @@ const routes = [
   [/^\/order\/([^/]+)\/cut$/, (m) => viewCut(m[1])],
   [/^\/order\/([^/]+)\/labels$/, (m) => viewOrderLabels(m[1])],
   [/^\/order\/([^/]+)\/quote$/, (m) => viewQuote(m[1])],
+  [/^\/order\/([^/]+)\/alternatives$/, (m) => viewAlternatives(m[1])],
   [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
@@ -978,6 +980,7 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/cut" style="flex:1">قايمة القص</a>
       <a class="btn" href="#/order/${esc(o.id)}/labels" style="flex:1">ملصقات</a>
       <a class="btn" href="#/order/${esc(o.id)}/quote" style="flex:1">عرض السعر</a>
+      <a class="btn" href="#/order/${esc(o.id)}/alternatives" style="flex:1">بدائل</a>
     </div>
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">تقرير المواد الخام (نماذج ومشروع)</a>
     <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">تصميم الغرفة (٢D / ٣D)</a>
@@ -6807,4 +6810,82 @@ function viewReps() {
       viewReps();
     };
   });
+}
+// ===== مقارنة البدائل =====
+function viewAlternatives(orderId) {
+  const order = (state.orders || []).find((o) => o.id === orderId);
+  if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const S = state.settings;
+  const draft = applyColourPrices(draftFromOrder(order), S);
+  let baseComputed = null;
+  try { baseComputed = computeOrder(draft, S); } catch (e) { baseComputed = {}; }
+  const unitType = (order.units && order.units[0] && order.units[0].type) || null;
+  const profiles = alternativeProfiles(S, unitType);
+  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const colours = alternativeColours(S, bal.map((b) => b.color));
+  const chosen = state.altPick || (state.altPick = { profileSystem: '', colour: '' });
+  const withAlt = (opt) => {
+    const d = JSON.parse(JSON.stringify(draft));
+    d.units = (d.units || []).map((u) => ({
+      ...u,
+      profileSystem: opt.profileSystem || u.profileSystem,
+      color: opt.colour || u.color
+    }));
+    return computeOrder(applyColourPrices(d, S), S);
+  };
+  const options = [];
+  if (chosen.profileSystem || chosen.colour) {
+    options.push({ profileSystem: chosen.profileSystem, colour: chosen.colour });
+  }
+  const table = alternativesTable(baseComputed, options, withAlt);
+  setHeader('مقارنة البدائل', `#/order/${orderId}`);
+  view().innerHTML = `
+    <div class="card">
+      <h2>نفس الأمر بقطاع أو لون تاني</h2>
+      <p class="muted">الحساب بنفس محرك الأمر — مفيش حساب موازي. الأرخص للعميل مش دايمًا أعلى ربح للورشة، والجدول بيوريك الاتنين.</p>
+      <div class="row">
+        <div style="flex:1.4"><label>القطاع</label><select id="altPs">
+          <option value="">زي ما هو</option>
+          ${profiles.map((p) => `<option value="${esc(p.key)}" ${chosen.profileSystem === p.key ? 'selected' : ''}>${esc(p.name)}${p.vendor ? ' · ' + esc(p.vendor) : ''}</option>`).join('')}
+        </select></div>
+        <div style="flex:1"><label>اللون</label><select id="altColor">
+          <option value="">زي ما هو</option>
+          ${colours.map((c) => `<option value="${esc(c)}" ${chosen.colour === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+        </select></div>
+      </div>
+      <button class="btn primary block" id="altGo" style="margin-top:8px">احسب البديل</button>
+    </div>
+    <div class="card">
+      <h2>المقارنة</h2>
+      ${table.rows.map((r, i) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+        <div class="sum"><span><b>${esc(r.label)}</b></span><span>${r.sale != null ? egp(r.sale) : 'السعر مش متسجل'}${r.perM2 != null ? ` · ${egp(r.perM2)}/م²` : ''}</span></div>
+        <div class="sum" style="font-size:13px"><span>التكلفة ${r.cost != null ? egp(r.cost) : 'مش متسجلة'} · الربح ${r.profit != null ? egp(r.profit) : 'مش معروف'}</span>
+          <span>${i === 0 ? '' : `${r.saleDelta != null ? 'فرق السعر ' + egp(r.saleDelta) : ''} ${r.profitDelta != null ? ' · فرق الربح ' + egp(r.profitDelta) : ''}`}</span></div>
+        ${r.failed ? '<div class="muted" style="font-size:12px">الحساب ما كملش (بيانات ناقصة)</div>' : ''}
+      </div>`).join('')}
+      ${table.bestProfit ? `<p class="muted">أعلى ربح: ${esc(table.bestProfit.label)} · ${table.bestProfit.profit != null ? egp(table.bestProfit.profit) : '—'}</p>` : ''}
+      ${table.cheapest ? `<p class="muted">أرخص للعميل: ${esc(table.cheapest.label)} · ${table.cheapest.sale != null ? egp(table.cheapest.sale) : '—'}</p>` : ''}
+    </div>
+    ${options.length && table.rows[1] && !table.rows[1].failed ? `<button class="btn block" id="altUse">استخدم البديل على الأمر</button>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#altPs').onchange = (e) => { chosen.profileSystem = e.target.value; };
+  root.querySelector('#altColor').onchange = (e) => { chosen.colour = e.target.value; };
+  root.querySelector('#altGo').onclick = () => { viewAlternatives(orderId); };
+  const use = root.querySelector('#altUse');
+  if (use) use.onclick = async () => {
+    if (!confirm('هيتغير القطاع/اللون على كل وحدات الأمر. نكمل؟')) return;
+    const next = {
+      ...order,
+      units: (order.units || []).map((u) => ({
+        ...u,
+        profileSystem: chosen.profileSystem || u.profileSystem,
+        color: chosen.colour || u.color
+      }))
+    };
+    await db.put('orders', next);
+    state.orders = state.orders.map((x) => (x.id === next.id ? next : x));
+    toast('الأمر اتحدّث بالبديل');
+    location.hash = `#/order/${orderId}`;
+  };
 }
