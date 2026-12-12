@@ -45,6 +45,7 @@ import { glassOrderFor } from './glassorders.js';
 import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupName, RESET_WORD, CUSTOMER_DELETE_WORD, RESET_STORES } from './dataadmin.js';
 import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
+import { guidesWithVideos, setVideo } from './help.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -63,7 +64,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v85 · 2026-12-12';
+const APP_VERSION = 'v86 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -371,6 +372,7 @@ const routes = [
   [/^\/request\/([^/]+)$/, (m) => viewRequest(m[1])],
   [/^\/reports$/, () => viewReports()],
   [/^\/export$/, () => viewExport()],
+  [/^\/help$/, () => viewHelp()],
   [/^\/treasury$/, () => viewTreasury()],
   [/^\/purchases$/, () => viewPurchases()],
   [/^\/purchase\/new$/, () => viewPurchaseNew()],
@@ -2637,6 +2639,8 @@ function viewShop() {
       <div class="sub">${(state.paintings || []).filter((b) => !(b.done)).length} دفعة · مرسل ورجوع وتكلفة</div></div></a>
     <a class="item" href="#/installs"><div class="grow"><div class="name">التسليم والتركيب</div>
       <div class="sub">مراحل الأوامر · جدول التركيب · حمل كل فريق</div></div></a>
+    <a class="item" href="#/help"><div class="grow"><div class="name">المساعدة</div>
+      <div class="sub">شرح كل شاشة · فيديوهات اختيارية</div></div></a>
     <a class="item" href="#/export"><div class="grow"><div class="name">تصدير Excel</div>
       <div class="sub">كل تقرير في ملف CSV بيفتح في Excel</div></div></a>
     <a class="item" href="#/aging"><div class="grow"><div class="name">أعمار الديون</div>
@@ -6373,6 +6377,36 @@ function viewExport() {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       toast(`${d.name}: ${d.rows.length} صف`);
+    };
+  });
+}
+// ===== المساعدة =====
+function viewHelp() {
+  setHeader('المساعدة', '#/');
+  const guides = guidesWithVideos(state.settings);
+  view().innerHTML = `
+    <div class="card">
+      <h2>شرح كل شاشة</h2>
+      <p class="muted">الشرح مكتوب وبيشتغل من غير نت. الفيديو بيشتغل لما يكون فيه نت.</p>
+    </div>
+    ${guides.map((g) => `<div class="card" data-guide="${esc(g.key)}">
+      <h2>${esc(g.name)}</h2>
+      ${g.steps.map((s, i) => `<div class="sum"><span>${esc(i + 1)}. ${esc(s)}</span></div>`).join('')}
+      ${g.video ? `<a class="btn block" href="${esc(g.video)}" target="_blank" rel="noopener" style="margin-top:8px">شوف الفيديو</a>`
+        : `<div class="row" style="margin-top:8px"><div style="flex:1"><input data-vid="${esc(g.key)}" placeholder="رابط فيديو يوتيوب (اختياري)"></div>
+           <button class="btn" data-savevid="${esc(g.key)}">حفظ</button></div>`}
+    </div>`).join('')}
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelectorAll('[data-savevid]').forEach((b) => {
+    b.onclick = async () => {
+      const key = b.dataset.savevid;
+      const inp = root.querySelector(`[data-vid="${key}"]`);
+      state.settings = setVideo(state.settings, key, inp ? inp.value : '');
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast('اتحفظ');
+      viewHelp();
     };
   });
 }
