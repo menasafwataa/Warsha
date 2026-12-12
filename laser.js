@@ -13,7 +13,7 @@ export const LASER_STATUS = {
 
 // المدى المقبول لأي قراءة (مليمتر): من ٥ سم لـ ٥٠ متر — برة المدى بيترفض.
 export const MIN_MM = 50;
-export const MAX_MM = 50000;
+export const MAX_MM = 20000;  // أكتر من ٢٠ متر بيترفض
 
 /**
  * بروفايلات الماركات الشائعة في مصر.
@@ -110,7 +110,7 @@ export function parseReading(input, opts = {}) {
 
   if (value == null || !Number.isFinite(value)) return { error: 'no-number', raw };
   const mm = unit === 'mm' ? value : unit === 'cm' ? value * 10 : value * 1000;
-  if (!(mm > 0)) return { error: 'zero', raw };
+  if (!(mm > 0)) return { error: 'out-of-range', mm, raw };
   if (mm < MIN_MM || mm > MAX_MM) return { error: 'out-of-range', mm, raw };
   return { mm: Math.round(mm * 10) / 10, unit, raw };
 }
@@ -142,4 +142,90 @@ export function readingForField(input, fieldUnit = 'cm', opts = {}) {
 export function readingNote(res, fmt = (n) => String(n)) {
   if (!res || res.error || res.value == null) return '';
   return `من الليزر — ${fmt(res.value)}`;
+}
+
+
+// ===== وضع التعلّم: فك بايتات جهاز مش معروف =====
+//
+// بنجرّب كل الصيغ الشائعة (ASCII، float32/64 بالترتيبين، uint16/24/32 بالترتيبين) بوحدات
+// مم/سم/م، وبنرجّع كل الاحتمالات اللي جوه المدى مرتبة. لو مفيش ولا احتمال، بنقول
+// «الجهاز مش مفهوم» — مفيش تخمين.
+
+export const DECODE_FORMATS = [
+  'ascii', 'float32-le', 'float32-be', 'float64-le', 'float64-be',
+  'uint16-le', 'uint16-be', 'uint24-le', 'uint24-be', 'uint32-le', 'uint32-be'
+];
+
+const inRange = (mm) => Number.isFinite(mm) && mm >= MIN_MM && mm <= MAX_MM;
+
+function bytesOf(input) {
+  if (input instanceof ArrayBuffer) return new Uint8Array(input);
+  if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  return null;
+}
+
+/** كل الاحتمالات المقروءة من البايتات: [{ format, unit, mm, score }] */
+export function decodeCandidates(input) {
+  const bytes = bytesOf(input);
+  if (!bytes || !bytes.length) return [];
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const out = [];
+  const push = (format, raw, unit) => {
+    const mm = unit === 'mm' ? raw : unit === 'cm' ? raw * 10 : raw * 1000;
+    if (!inRange(mm)) return;
+    out.push({ format, unit, mm: Math.round(mm * 10) / 10, score: unit === 'mm' ? 3 : unit === 'cm' ? 2 : 1 });
+  };
+  // نص: "1.234" أو "1.234 m"
+  try {
+    const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes).replace(/\u0000/g, '').trim();
+    if (/^-?\d+([.,]\d+)?\s*(mm|cm|m)?$/i.test(text)) {
+      const parsed = parseReading(text);
+      if (!parsed.error) out.push({ format: 'ascii', unit: parsed.unit, mm: parsed.mm, score: 4 });
+    }
+  } catch (e) { /* مش نص */ }
+  const tryF = (format, getter, unit = 'm') => { try { const v = getter(); if (Number.isFinite(v) && v > 0) push(format, v, unit); } catch (e) { /* حجم غير كافي */ } };
+  const tryI = (format, getter, unit = 'mm') => { try { const v = getter(); if (Number.isInteger(v) && v > 0) push(format, v, unit); } catch (e) { /* حجم غير كافي */ } };
+  // بنجرّب الصيغة اللي طولها قد البايتات بالظبط: قراءة ٣ بايت كأنها uint16 أو
+  // ٢ بايت كأنها uint24 بتطلّع أرقام ملهاش معنى، فمابنعملهاش.
+  const n = bytes.length;
+  if (n === 4) {
+    tryF('float32-le', () => dv.getFloat32(0, true));
+    tryF('float32-be', () => dv.getFloat32(0, false));
+    tryI('uint32-le', () => dv.getUint32(0, true));
+    tryI('uint32-be', () => dv.getUint32(0, false));
+  }
+  if (n === 8) {
+    tryF('float64-le', () => dv.getFloat64(0, true));
+    tryF('float64-be', () => dv.getFloat64(0, false));
+  }
+  if (n === 2) {
+    tryI('uint16-le', () => dv.getUint16(0, true));
+    tryI('uint16-be', () => dv.getUint16(0, false));
+  }
+  if (n === 3) {
+    tryI('uint24-le', () => bytes[0] | (bytes[1] << 8) | (bytes[2] << 16));
+    tryI('uint24-be', () => (bytes[0] << 16) | (bytes[1] << 8) | bytes[2]);
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+
+/** أحسن قراءة واحدة، أو null لو الجهاز مش مفهوم. */
+export function bestReading(input) {
+  const list = decodeCandidates(input);
+  if (!list.length) return null;
+  return list[0];
+}
+
+/** وصف القراءة بالصيغة اللي اتقرأت بيها — بيتحفظ في بروفايل الجهاز بعد أول نجاح. */
+export function learnedProfile(deviceName, reading) {
+  if (!reading || !reading.format) return null;
+  return {
+    id: 'learned-' + String(deviceName || 'device').toLowerCase().replace(/\s+/g, '-').slice(0, 24),
+    brand: deviceName || 'جهاز غير معروف',
+    models: [],
+    serviceUuid: '', characteristicUuid: '',
+    parser: reading.format, defaultUnit: reading.unit,
+    status: 'learned',
+    note: 'اتعرّف عليه بالتعلّم — الصيغة: ' + reading.format
+  };
 }

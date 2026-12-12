@@ -23,28 +23,31 @@ const settings = () => {
   ok(WORKSHOP_PRICES.items.length === 0, 'مفيش سعر متحط من عندنا');
 }
 
-// ٢) الأسعار التقديرية: التلاتة اللي كانوا «مش متسجل» بقى ليهم سعر ووحدة، ومصدرهم تقديري
+// ٢) الأسعار المنشورة: PS مطبخ ١٨٥، والباقي ٢١٠، وكل واحد بمصدره
 {
   const items = PROVISIONAL_PRICES.items;
   const find = (n) => items.find((x) => normName(x.name) === normName(n));
-  ok(items.length === 8, '٨ قطاعات في القايمة التقديرية', String(items.length));
-  ok(find('مكسم').unit === 'kg' && find('مكسم').price === 210, 'مكسم ٢١٠ ج/كجم');
-  ok(find('UPVC').unit === 'm' && find('UPVC').price === 300, 'UPVC ٣٠٠ ج/متر');
-  ok(find('PVC برايمر').unit === 'm' && find('PVC برايمر').price === 300, 'PVC برايمر ٣٠٠ ج/متر');
-  ok(items.filter((x) => x.unit === 'm').length === 2, 'اتنين بالمتر بس');
-  const S = settings();
-  const res = applyWorkshopPrices(S, { prices: PROVISIONAL_PRICES, source: 'estimate', label: PROVISIONAL_LABEL });
-  const p = res.settings.profileSystems.test_ps;
+  ok(items.length === 6, '٦ قطاعات في القايمة المنشورة', String(items.length));
+  ok(find('PS مطبخ ١٫٨ مم').price === 185, 'PS مطبخ ١٨٥ ج/كجم', String(find('PS مطبخ ١٫٨ مم').price));
+  for (const n of ['تكنو', 'كاليبسو', 'السعد', 'Maxim مطابخ', 'مكسم']) {
+    ok(find(n).price === 210, n + ' ٢١٠ ج/كجم', String(find(n).price));
+  }
+  ok(items.every((x) => x.unit === 'kg'), 'كلها بالكيلو');
+  ok(items.every((x) => x.sourceName && x.sourceName.length > 5), 'كل سعر جنبه اسم مصدره');
+  ok(!items.some((x) => /upvc|pvc/i.test(x.name)), 'UPVC وPVC مش في القايمة — بياخدوا سعر الكتالوج');
+  const res = applyWorkshopPrices(settings(), { prices: PROVISIONAL_PRICES, source: 'listed', label: PROVISIONAL_LABEL });
   const real = res.settings.profileSystems.ps_kitchen18;
-  ok(real && real.priceSource === 'estimate' && real.priceSourceLabel === PROVISIONAL_LABEL, 'المصدر تقديري مش أرقام الورشة', real && real.priceSourceLabel);
-  ok(real && real.priceAsOf === '2026-12-12', 'تاريخ التقدير مسجّل', real && String(real.priceAsOf));
-  ok(real && priceSourceLabel(real) === PROVISIONAL_LABEL, 'الوصف اللي بيتعرض تقديري');
+  ok(real.pricePerKg === 185, 'PS مطبخ اتحدّث لـ١٨٥', String(real.pricePerKg));
+  ok(real.priceSource === 'listed' && real.priceSourceLabel === PROVISIONAL_LABEL, 'المصدر سعر معلن', real.priceSourceLabel);
+  ok(real.priceSourceName && real.priceSourceName.length > 5, 'اسم المصدر على القطاع', real.priceSourceName);
+  ok(real.priceAsOf === '2026-12-12', 'التاريخ مسجّل');
+  ok(priceSourceLabel(real) === PROVISIONAL_LABEL, 'الوصف اللي بيتعرض');
 }
 
 // ٣) أرقام الورشة الحقيقية بتغلب التقديري
 {
   const S = settings();
-  const est = applyWorkshopPrices(S, { prices: { asOf: '2026-12-12', items: [{ name: 'قطاع تجربة متر', unit: 'm', price: 250 }] }, source: 'estimate', label: PROVISIONAL_LABEL });
+  const est = applyWorkshopPrices(S, { prices: { asOf: '2026-12-12', items: [{ name: 'قطاع تجربة متر', unit: 'm', price: 250 }] }, source: 'listed', label: PROVISIONAL_LABEL });
   const real = applyWorkshopPrices(est.settings, { prices: { asOf: '2027-01-05', items: [{ name: 'قطاع تجربة متر', unit: 'm', price: 280 }] } });
   const p = real.settings.profileSystems.test_plain;
   ok(p.pricePerM === 280, 'السعر الحقيقي غلب', String(p.pricePerM));
