@@ -39,6 +39,7 @@ import { colourMatrix, colourExtra, setColourExtra, applyColourPrices } from './
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
 import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
+import { paintingBatch, paintingReturn, batchProgress, paintingSummary } from './painting.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -55,9 +56,9 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v78 · 2026-12-12';
+const APP_VERSION = 'v79 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -178,6 +179,8 @@ async function loadAll() {
   state.counts = await pick('counts');
   state.adjustments = await pick('adjustments');
   state.purchaseRequests = await pick('purchaseRequests');
+  state.paintings = await pick('paintings');
+  state.paintingReturns = await pick('paintingReturns');
   state.gallery = await pick('gallery');
 }
 
@@ -317,6 +320,7 @@ const routes = [
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/installs$/, () => viewInstalls()],
+  [/^\/painting$/, () => viewPainting()],
   [/^\/suppliers$/, () => viewSuppliers()],
   [/^\/supplier\/new$/, () => viewSupplierNew()],
   [/^\/supplier\/([^/]+)$/, (m) => viewSupplier(m[1])],
@@ -2599,6 +2603,8 @@ function viewShop() {
       <div class="sub">أرصدة وحركة · تحويل وتسوية</div></div></a>
     <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
+    <a class="item" href="#/painting"><div class="grow"><div class="name">الدهان</div>
+      <div class="sub">${(state.paintings || []).filter((b) => !(b.done)).length} دفعة · مرسل ورجوع وتكلفة</div></div></a>
     <a class="item" href="#/installs"><div class="grow"><div class="name">التسليم والتركيب</div>
       <div class="sub">مراحل الأوامر · جدول التركيب · حمل كل فريق</div></div></a>
     <a class="item" href="#/aging"><div class="grow"><div class="name">أعمار الديون</div>
@@ -5956,5 +5962,116 @@ function viewInstalls() {
       toast('اتجدول');
       viewInstalls();
     };
+  });
+}
+// ===== الدهان =====
+function viewPainting() {
+  setHeader('الدهان', '#/shop');
+  const batches = state.paintings || [];
+  const rets = state.paintingReturns || [];
+  const sum = paintingSummary(batches, rets);
+  const S = state.settings;
+  const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب']];
+  const draft = state.paintDraft || (state.paintDraft = { supplierId: '', date: todayISO(), dueDate: '', pricePerBar: '', lines: [] });
+  view().innerHTML = `
+    <div class="card">
+      <h2>الدهان</h2>
+      <p class="muted">كل دفعة بتطلع فيها أعواد للدهان، ولما ترجع بتسجّل المقبول والمرفوض. التكلفة على المقبول بس، والعود المرفوض مايرجعش مخزون.</p>
+      <div class="sum"><span>دفعات مفتوحة</span><b>${esc(sum.open)}</b></div>
+      <div class="sum"><span>مرسل</span><span>${esc(sum.totals.sent)} عود</span></div>
+      <div class="sum"><span>رجع مقبول</span><span>${esc(sum.totals.accepted)} عود</span></div>
+      <div class="sum"><span>مرفوض</span><span>${esc(sum.totals.rejected)} عود</span></div>
+      <div class="sum"><span>تكلفة الدهان</span><b>${egp(sum.totals.cost)}</b></div>
+      ${sum.totals.missingCost ? `<p class="muted">${esc(sum.totals.missingCost)} دفعة من غير سعر مسجل.</p>` : ''}
+    </div>
+    <div class="list">
+      ${sum.rows.length ? sum.rows.map((r) => `<div class="item">
+        <div class="grow"><div class="name">${esc((state.suppliers || []).find((s) => s.id === r.batch.supplierId) ? state.suppliers.find((s) => s.id === r.batch.supplierId).name : 'من غير مورد')}</div>
+          <div class="sub">${esc(r.batch.date)}${r.dueDate ? ' · وعد ' + esc(r.dueDate) : ''} · ${esc(r.statusName)}</div>
+          <div class="sub" style="font-size:12px">مرسل ${esc(r.sent)} · رجع ${esc(r.accepted)} · مرفوض ${esc(r.rejected)} · عند الدهان ${esc(r.pending)}${r.cost != null ? ' · ' + egp(r.cost) : ' · السعر مش متسجل'}</div>
+          ${r.pending > 0 ? `<form data-ret="${esc(r.batch.id)}" style="margin-top:6px">
+            ${r.lines.filter((l) => l.pending > 0).map((l, i) => `<div class="row" style="margin-bottom:4px">
+              <div style="flex:2"><span class="muted" style="font-size:12px">${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)} · ${esc(l.color || '')} (${esc(l.pending)})</span></div>
+              <div style="width:70px"><input data-acc="${i}" type="number" inputmode="numeric" placeholder="مقبول"></div>
+              <div style="width:70px"><input data-rej="${i}" type="number" inputmode="numeric" placeholder="مرفوض"></div>
+            </div>`).join('')}
+            <button class="btn block" type="submit">سجّل الرجوع</button>
+          </form>` : ''}
+        </div>
+      </div>`).join('') : '<div class="empty">مفيش دفعات دهان.</div>'}
+    </div>
+    <div class="card">
+      <h2>دفعة جديدة</h2>
+      <div class="row">
+        <div style="flex:1"><label>ورشة/مورد الدهان</label><select id="pnSup">
+          <option value="">— من غير —</option>
+          ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
+        </select></div>
+        <div style="width:130px"><label>التاريخ</label><input id="pnDate" type="date" value="${esc(draft.date)}"></div>
+        <div style="width:130px"><label>وعد الرجوع</label><input id="pnDue" type="date" value="${esc(draft.dueDate || '')}"></div>
+      </div>
+      <div class="field"><label>سعر العود (ج)</label><input id="pnPrice" type="number" inputmode="decimal" placeholder="مش متسجل"></div>
+      <div class="row">
+        <div style="flex:1.3"><label>القطاع</label><select id="pnPs">${Object.entries(S.profileSystems || {}).map(([k, d]) => `<option value="${esc(k)}">${esc(d.name || k)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>الجزء</label><select id="pnRole">${roles.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>اللون</label><input id="pnColor" value="أبيض"></div>
+        <div style="width:90px"><label>عدد الأعواد</label><input id="pnBars" type="number" inputmode="numeric" value="1"></div>
+      </div>
+      <button class="btn block" id="pnAddLine" style="margin-top:8px">+ أضف بند</button>
+      ${draft.lines.length ? `<div style="margin-top:8px">${draft.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)} · ${esc(l.color || '')}</span><span>${esc(l.bars)} عود</span></div>`).join('')}</div>` : ''}
+      <button class="btn primary block" id="pnSave" style="margin-top:8px" ${draft.lines.length ? '' : 'disabled'}>حفظ الدفعة</button>
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#pnAddLine').onclick = () => {
+    const bars = Number(root.querySelector('#pnBars').value);
+    if (!(bars > 0)) { toast('عدد الأعواد لازم أكبر من صفر'); return; }
+    draft.lines = [...draft.lines, {
+      profileSystem: root.querySelector('#pnPs').value, role: root.querySelector('#pnRole').value,
+      color: root.querySelector('#pnColor').value.trim(), bars, barLengthMm: 6000
+    }];
+    draft.date = root.querySelector('#pnDate').value || draft.date;
+    draft.dueDate = root.querySelector('#pnDue').value;
+    draft.pricePerBar = root.querySelector('#pnPrice').value;
+    viewPainting();
+  };
+  const save = root.querySelector('#pnSave');
+  if (save) save.onclick = async () => {
+    const b = paintingBatch({
+      supplierId: root.querySelector('#pnSup').value || null,
+      date: root.querySelector('#pnDate').value || todayISO(),
+      dueDate: root.querySelector('#pnDue').value || null,
+      pricePerBar: root.querySelector('#pnPrice').value,
+      lines: draft.lines
+    });
+    b.workshopId = wid();
+    await db.put('paintings', b);
+    state.paintings = [...(state.paintings || []), b];
+    state.paintDraft = null;
+    toast('الدفعة اتحفظت');
+    viewPainting();
+  };
+  root.querySelectorAll('[data-ret]').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const batchId = form.dataset.ret;
+      const batch = state.paintings.find((x) => x.id === batchId);
+      const prog = batchProgress(batch, state.paintingReturns || []);
+      const open = prog.lines.filter((l) => l.pending > 0);
+      const lines = open.map((l, i) => ({
+        profileSystem: l.profileSystem, role: l.role, color: l.color, barLengthMm: l.barLengthMm,
+        accepted: Number(form.querySelector(`[data-acc="${i}"]`).value) || 0,
+        rejected: Number(form.querySelector(`[data-rej="${i}"]`).value) || 0
+      })).filter((l) => l.accepted > 0 || l.rejected > 0);
+      if (!lines.length) { toast('مفيش كميات اتكتبت'); return; }
+      const r = paintingReturn({ batchId, date: todayISO(), lines });
+      r.workshopId = wid();
+      await db.put('paintingReturns', r);
+      state.paintingReturns = [...(state.paintingReturns || []), r];
+      toast('الرجوع اتسجل');
+      viewPainting();
+    });
   });
 }
