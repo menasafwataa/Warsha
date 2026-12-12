@@ -39,11 +39,11 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.12;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#e9e6df');
+  scene.background = new THREE.Color('#eeeae3');
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
@@ -54,8 +54,8 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   const topHex = K.topColor || '#26282b';
   const glassHex = K.glassColor || '#cfe3ea';
 
-  const panelMat = mat(panelHex, { roughness: 0.6 });
-  const topMat = mat(topHex, { metalness: 0.1, roughness: 0.3, extra: { envMapIntensity: 0.5 } });
+  const panelMat = mat(panelHex, { roughness: 0.42, metalness: 0.05 });
+  const topMat = mat(topHex, { metalness: 0.15, roughness: 0.22, extra: { envMapIntensity: 0.9 } });
   const plinthMat = mat('#1d1e20', { roughness: 0.8 });
   const handleMat = mat('#b9bec4', { metalness: 0.9, roughness: 0.2 });
   const appMat = mat('#b7bcc1', { metalness: 0.85, roughness: 0.32 });
@@ -152,19 +152,55 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
       place(along + w / 2, depth / 2, y0 + h / 2 + lift, w - 0.3, h, depth, bodyMat);
       if (T.plinth) place(along + w / 2, depth / 2 - 3, y0 / 2, w - 0.3, y0, depth - 6, plinthMat);
 
+      // تفاصيل على وش الوحدة: (مسافة على الحيطة، ارتفاع، بروز لبرّه) بالمتر
+      const boxFace = (aOff, yOff, zOff, wA, hh, dd, m) => {
+        const px = (origin.x + dx * (along + aOff) + nx * (depth + zOff)) * M;
+        const pz = (origin.z + dz * (along + aOff) + nz * (depth + zOff)) * M;
+        return dz !== 0 ? box(dd * M, hh * M, wA * M, m, px, yOff * M, pz) : box(wA * M, hh * M, dd * M, m, px, yOff * M, pz);
+      };
+      const cylFace = (aOff, yOff, zOff, r, len, m, axis) => {
+        const px = (origin.x + dx * (along + aOff) + nx * (depth + zOff)) * M;
+        const pz = (origin.z + dz * (along + aOff) + nz * (depth + zOff)) * M;
+        const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 20), m);
+        if (axis === 'z') c.rotation.x = Math.PI / 2;
+        else if (axis === 'x') c.rotation.z = Math.PI / 2;
+        c.position.set(px, yOff * M, pz);
+        c.castShadow = false; c.receiveShadow = true;
+        root.add(c); return c;
+      };
       if (isAppliance) {
-        // جهاز: باب ستانلس بخط فاصل ومقبض طويل، من غير ضلف قطاع
-        const faceZ = depth + 0.8;
-        const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
-        const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
-        if (dz !== 0) {
-          box(0.02, (h - 2) * M, (w - 2) * M, appMat, cx * M, (y0 + h / 2) * M, cz * M);
-          box(0.03, 0.02, (w - 6) * M, handleMat, (cx + 3) * M, (y0 + h * 0.62) * M, cz * M);
-          box(0.03, 0.02, (w - 6) * M, handleMat, (cx + 3) * M, (y0 + h * 0.38) * M, cz * M);
+        // جهاز: بيتقسم حسب نوعه — ثلاجة ببابين، غسالة بباب مدوّر، مايكروويف بشباك
+        const isFridge = /ثلاج|fridge/i.test(kind);
+        const isWasher = /غسال|washer/i.test(kind);
+        const isMicro = /مايكرو|micro/i.test(kind);
+        const steel = mat('#c2c8cc', { metalness: 0.85, roughness: 0.3 });
+        const darkGlass = mat('#15181a', { metalness: 0.4, roughness: 0.15 });
+        const panelGap = 1.2;
+        if (isFridge) {
+          // ثلاجة: بابين فوق بعض بخط فاصل ومقبضين رأسيين
+          const topH = h * 0.62, botH = h - topH - panelGap;
+          boxFace(w / 2, y0 + topH / 2 + panelGap, 1.4, w - 3, topH - 1, 1.6, steel);
+          boxFace(w / 2, y0 + botH / 2, 1.4, w - 3, botH - 1, 1.6, steel);
+          boxFace(w / 2, y0 + topH + panelGap / 2, 1.2, w - 3, panelGap, 1.2, mat('#2b2f31', { roughness: 0.7 }));
+          boxFace(w - 7, y0 + topH * 0.75, 3.4, 1.6, topH * 0.55, 2.2, handleMat);
+          boxFace(w - 7, y0 + botH * 0.62, 3.4, 1.6, botH * 0.5, 2.2, handleMat);
+        } else if (isWasher) {
+          // غسالة: باب مدوّر بزجاج غامق وشريط تحكم فوق
+          boxFace(w / 2, y0 + h / 2, 1.4, w - 3, h - 3, 1.6, steel);
+          const doorY = y0 + h * 0.42, r = Math.min(w, h) * 0.3 * M;
+          cylFace(w / 2, doorY, 2.6, r, 0.012, steel, 'z');
+          cylFace(w / 2, doorY, 3.3, r * 0.72, 0.008, darkGlass, 'z');
+          boxFace(w / 2, y0 + h - 5, 2.2, w - 8, 5, 1.2, mat('#2b2f31', { roughness: 0.6 }));
+        } else if (isMicro) {
+          // مايكروويف: شباك غامق وجانب أزرار
+          boxFace(w / 2, y0 + h / 2, 1.4, w - 3, h - 3, 1.6, steel);
+          boxFace(w * 0.42, y0 + h / 2, 2.4, w * 0.62, h - 10, 1.0, darkGlass);
+          boxFace(w * 0.85, y0 + h / 2, 2.4, w * 0.16, h - 10, 1.0, mat('#2b2f31', { roughness: 0.6 }));
+          boxFace(w * 0.42, y0 + h * 0.5, 3.2, 2, h - 14, 1.4, handleMat);
         } else {
-          box((w - 2) * M, (h - 2) * M, 0.02, appMat, cx * M, (y0 + h / 2) * M, cz * M);
-          box((w - 6) * M, 0.02, 0.03, handleMat, cx * M, (y0 + h * 0.62) * M, (cz + 3) * M);
-          box((w - 6) * M, 0.02, 0.03, handleMat, cx * M, (y0 + h * 0.38) * M, (cz + 3) * M);
+          // أي جهاز تاني: باب ستانلس بمقبض
+          boxFace(w / 2, y0 + h / 2, 1.4, w - 3, h - 3, 1.6, steel);
+          boxFace(w / 2, y0 + h * 0.66, 3.2, w - 12, 2, 2.2, handleMat);
         }
       } else if (isHood) {
         // شفاط فوق المسطح
@@ -294,6 +330,23 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
             ring.position.set((cx + ddx * 100) * M, (topY + 1) * M, (cz + ddz * 100) * M);
             root.add(ring);
           }
+          // شبكة فوق كل عين
+          const grateMat = mat('#1b1d1f', { metalness: 0.5, roughness: 0.5 });
+          for (const [ddx, ddz] of [[-0.12, -0.07], [0.12, -0.07], [-0.12, 0.09], [0.12, 0.09]]) {
+            const bx = (cx + ddx * 100) * M, bz = (cz + ddz * 100) * M;
+            for (const [gw, gd] of [[0.17, 0.014], [0.014, 0.17]]) {
+              const g = new THREE.Mesh(new THREE.BoxGeometry(gw, 0.008, gd), grateMat);
+              g.position.set(bx, (topY + 1.7) * M, bz); root.add(g);
+            }
+          }
+          // مفاتيح البوتاجاز قدام
+          const knobMat = mat('#2b2f31', { metalness: 0.4, roughness: 0.5 });
+          for (const k of [-0.28, -0.14, 0.14, 0.28]) {
+            const kn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.022, 16), knobMat);
+            kn.rotation.x = Math.PI / 2;
+            kn.position.set((cx + k * 100) * M, (topY + 2.4) * M, (cz + nz * depth * 0.3) * M);
+            root.add(kn);
+          }
         }
         if (isSink) {
           // حوض على السطح
@@ -302,8 +355,14 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
           const topY = y0 + h + 4.5;
           box((w * 0.62) * M, 0.02, (depth * 0.5) * M, steelMat, cx * M, topY * M, cz * M);
           box((w * 0.5) * M, 0.012, (depth * 0.38) * M, mat('#2a2d30', { metalness: 0.6, roughness: 0.4 }), cx * M, (topY + 0.3) * M, cz * M);
-          const tapX = cx - dx * 0 + nx * (depth * 0.2);
-          box(0.03, 0.3, 0.03, steelMat, tapX * M, (topY + 15) * M, (cz - nz * 4) * M);
+          // حوض غاطس + صرّاف
+          box((w * 0.52) * M, 14 * M, (depth * 0.4) * M, steelMat, cx * M, (topY - 7.2) * M, cz * M);
+          box((w * 0.44) * M, 0.012, (depth * 0.32) * M, mat('#3b4044', { metalness: 0.6, roughness: 0.35 }), cx * M, (topY - 13.4) * M, cz * M);
+          cylFace(w / 2, topY - 13.6, depth * 0.45 - depth * 0.45, 0.02, 0.006, mat('#8d9499', { metalness: 0.9, roughness: 0.2 }), 'y');
+          // حنفية: قايم + كوع
+          const tapX = cx + nx * (depth * 0.16);
+          box(0.036, 0.26, 0.036, steelMat, tapX * M, (topY + 13) * M, (cz + nz * (depth * 0.16)) * M);
+          box(0.03, 0.03, 0.16, steelMat, tapX * M, (topY + 26) * M, (cz + nz * (depth * 0.16) - nz * 6) * M);
         }
       }
     }
@@ -402,18 +461,18 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
       glass.position.set(0, 0, 0);
       g.add(glass);
       if (sill > 0) bar(wCm * M + 0.06, 0.03, dep + 0.05, 0, -H2 - 0.015, 0.02, mat('#d9d4ca', { roughness: 0.8 }));
-      scene.add(g);
+      root.add(g);                       // جوه الجروب عشان تدخل في إطار الكاميرا
     }
   }
 
-  const hemi = new THREE.HemisphereLight(0xeaf2ff, 0x9c9488, 1.0); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff2df, 3.0);
+  const hemi = new THREE.HemisphereLight(0xeaf2ff, 0xa89f92, 1.15); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff4e2, 3.4);
   sun.position.set(-2.5, 4.3, 1.5); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -2;
-  sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.045;
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xdfe9f5, 0.8); fill.position.set(4.5, 2.2, 3); scene.add(fill);
+  const fill = new THREE.DirectionalLight(0xdfe9f5, 1.0); fill.position.set(4.5, 2.2, 3); scene.add(fill);
   root.traverse((o) => { if (o.isMesh && o.material && 'envMap' in o.material) { o.material.envMap = env; o.material.envMapIntensity = 0.8; } });
 
   const bbox = new THREE.Box3().setFromObject(root);
@@ -423,13 +482,17 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
 
   function render(yawDeg = -60, opts = {}) {
     const rect = canvas.getBoundingClientRect();
-    const w = Math.max(160, Math.round(rect.width) || canvas.clientWidth || 360);
-    const h = Math.max(120, Math.round(rect.height) || canvas.clientHeight || 260);
+    // مقاس الكادر: ممكن يتحدد من برّه (تصدير فيديو/صورة بمقاس معيّن)
+    const w = Math.max(160, Math.round(opts.w || rect.width) || canvas.clientWidth || 360);
+    const h = Math.max(120, Math.round(opts.h || rect.height) || canvas.clientHeight || 260);
     renderer.setSize(w, h, false);
     const vfov = 44, aspect = w / h;
     const camera = new THREE.PerspectiveCamera(vfov, aspect, 0.05, 80);
     const hfov = 2 * Math.atan(Math.tan((vfov * Math.PI / 180) / 2) * aspect);
-    const dist = Math.max((size.x * 1.14) / 2 / Math.tan(hfov / 2), (size.y * 1.14) / 2 / Math.tan((vfov * Math.PI / 180) / 2), size.x * 0.85) + size.z / 2;
+    // إطار الكاميرا: على الأقل ٢.٤ متر عرض و٢.٢ متر ارتفاع، فالمشهد الصغير ميتقصّش
+    const spanX = Math.max(size.x, Math.min(RW * M, 2.4));
+    const spanY = Math.max(size.y, Math.min(RH * M, 2.2));
+    const dist = Math.max((spanX * 1.45) / 2 / Math.tan(hfov / 2), (spanY * 1.45) / 2 / Math.tan((vfov * Math.PI / 180) / 2)) + size.z / 2;
     const a = yawDeg * Math.PI / 180;
     const el = (opts.pitch ?? 10) * Math.PI / 180;
     camera.position.set(center.x + Math.sin(a) * dist * Math.cos(el), center.y + Math.sin(el) * dist,

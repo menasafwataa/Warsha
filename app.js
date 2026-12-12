@@ -31,7 +31,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v53 · 2026-12-12';
+const APP_VERSION = 'v54 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -906,7 +906,8 @@ function viewSheet(id) {
       <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
       <div style="margin-top:8px">مقايسة · ${esc(arDate(o.date))}</div>
       <div>العميل: <b>${esc(o.customer.name || '—')}</b>${o.customer.phone ? ' · ' + esc(o.customer.phone) : ''}</div>
-      <div id="sheetScenes" class="row" style="margin-top:10px"></div>
+      ${o.design && o.design.image ? `<img src="${o.design.image}" alt="تصميم الغرفة" style="width:100%;max-height:360px;object-fit:contain;border-radius:10px;margin:8px 0;background:#f5f2ec;border:1px solid #e3ded4">` : ''}
+      <div id="sheetScenes" class="row" style="margin-top:10px;${o.design && o.design.image ? 'display:none' : ''}"></div>
       <table>
         <thead><tr><th>البند</th><th>المقاس</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
         <tbody>
@@ -3613,7 +3614,9 @@ function viewDesign(orderId) {
       <button class="btn block" id="opAdd" style="margin-top:8px">+ إضافة فتحة</button>
     </div>
     <button class="btn primary block" id="shareDesign">صورة التصميم للعميل</button>
-    <button class="btn block" id="kitchenVideo" style="margin-top:8px">فيديو المطبخ (١٥ ثانية)</button>
+    <button class="btn block" id="kitchenVideo" style="margin-top:8px">فيديو المطبخ (١٥ ثانية · ٩:١٦ للسوشيال)</button>
+    <button class="btn block" id="storeVideo" style="margin-top:8px">فيديو المتجر (٤٠ ثانية · 1080×720)</button>
+    <button class="btn block" id="storeCover" style="margin-top:8px">غلاف المتجر (١٢٨٠×٧٢٠)</button>
     <div style="height:12px"></div>`;
 
   const root = view();
@@ -3634,6 +3637,7 @@ function viewDesign(orderId) {
     onSettings: async () => {
       try { await db.saveSettings(state.settings); } catch (e) { void e; }
     },
+    cutList: () => { try { return cutListOf(order); } catch (e) { void e; return null; } },
     onSelect: () => syncSel()
   });
 
@@ -3724,8 +3728,49 @@ function viewDesign(orderId) {
     } catch (e) { toast('حصل خطأ في التسجيل'); }
     finally { btn.disabled = false; btn.textContent = wasText; }
   };
+  $('#storeVideo', root).onclick = async () => {
+    const btn = $('#storeVideo', root);
+    const wasText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'بيسجل… ٤٠ ثانية · سيب الشاشة مفتوحة';
+    try {
+      const blob = await api.recordVideo({ seconds: 40, width: 1080, height: 720, title: true, titleSeconds: 10 });
+      if (!blob) { toast('الفيديو مش متاح على الجهاز ده'); return; }
+      const file = new File([blob], 'فيديو-المتجر.mp4', { type: blob.type || 'video/mp4' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'فيديو المتجر' });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'فيديو-المتجر.mp4';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 8000);
+        toast('فيديو المتجر اتنزّل');
+      }
+    } catch (e) { toast('حصل خطأ في التسجيل'); }
+    finally { btn.disabled = false; btn.textContent = wasText; }
+  };
+  $('#storeCover', root).onclick = async () => {
+    const cv = api.coverImage(1280);
+    if (!cv) { toast('الغلاف مش جاهز'); return; }
+    const out = document.createElement('canvas');
+    out.width = 1280; out.height = 720;
+    out.getContext('2d').drawImage(cv, 0, 0, 1280, 720);
+    const url = out.toDataURL('image/jpeg', 0.9);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'غلاف-المتجر.jpg';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('الغلاف اتنزّل');
+  };
   $('#shareDesign', root).onclick = async () => {
-    const cv = api.image(1400);
+    // نفس كادر الكاميرا اللي على الشاشة، بمقاس الورقة ١٢٠٠×٨٠٠
+    const cv = (await api.snapshot(1200, 800)) || api.image(1400);
+    try {
+      order.design = order.design || {};
+      order.design.image = cv.toDataURL('image/jpeg', 0.85);
+      order.design.imageAt = new Date().toISOString();
+      await db.put('orders', order);
+    } catch (e) { void e; }
     cv.toBlob(async (blob) => {
       if (!blob) { toast('الصورة مش جاهزة'); return; }
       const file = new File([blob], 'تصميم-الغرفة.png', { type: 'image/png' });
