@@ -6,7 +6,7 @@
 // cache-first، لأنها نادرًا ما تتغير وأول تحميل لها هو اللي بيهم.
 //
 // ولما الشبكة تفشل (ورشة من غير نت)، بنرجع للكاش — فالتطبيق يفضل شغال أوف لاين زي الأول.
-const CACHE = 'sanaie-v157';
+const CACHE = 'sanaie-v158';
 const CODE_RE = /\.(?:js|mjs|css|html|webmanifest|json)$/i;
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
@@ -16,7 +16,7 @@ const ASSETS = [
   './workers.js', './attendance.js', './overheads.js', './materials.js', './miter.js', './payments.js',
   './profiles.js', './matreport.js', './xlsx.js', './room.js', './calibrate.js', './backup.js', './consumables.js', './deductions.js', './catalog.js', './stock.js', './takeoff.js', './fittings.js', './returns.js', './purchases.js', './treasury.js', './inventory.js', './statement.js', './reports.js', './access.js', './payroll.js', './suppliersearch.js', './offcuts.js', './reservations.js', './purchaseorders.js', './colours.js', './labels.js', './aging.js', './install.js', './painting.js', './quotes.js', './glassorders.js', './dataadmin.js', './measurements.js', './export.js', './help.js', './newprofiles.js', './production.js', './bench.js', './remake.js', './reps.js', './alternatives.js', './importing.js', './dashboard.js', './arcs.js', './waste.js', './units.js', './shapeadjust.js', './hlc.js', './sync.js', './snapshots.js', './i18n.js', './openingphotos.js', './designlog.js', './branding.js', './kitchen3d.js', './layout.js', './wizard.js', './vendor/three.module.js', './vendor/RoomEnvironment.js',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png', './stageguide.js', './pipeline.js',
-  './icon-192-maskable.png', './icon-512-maskable.png', './field.js', './paymigrate.js', './divisions.js', './costing.js', './instalments.js', './warehouses.js', './currencies.js', './assistant.js',
+  './icon-192-maskable.png', './icon-512-maskable.png', './field.js', './paymigrate.js', './divisions.js', './costing.js', './instalments.js', './warehouses.js', './currencies.js', './assistant.js', './workshop-prices.js',
   './fonts/cairo-arabic.woff2', './fonts/cairo-latin.woff2'
 ];
 

@@ -60,6 +60,7 @@ import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpening
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
 import { ask, SUGGESTIONS, dataAnswer } from './assistant.js';
+import { applyWorkshopPrices, priceSourceLabel, WORKSHOP_PRICES, PROVISIONAL_PRICES, PROVISIONAL_LABEL } from './workshop-prices.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
 import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
@@ -90,7 +91,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v157 · 2026-12-12';
+const APP_VERSION = 'v158 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -255,6 +256,29 @@ async function boot() {
     await db.put('workshops', w);
     await db.saveSettings(state.settings);
   }
+  // أسعار الورشة (قايمة مينا في workshop-prices.js): بتتحدّث في القطاعات الموجودة،
+  // والتغيير بيتسجل في settings.priceUpdates عشان يظهر على الشاشة — مش تعديل صامت.
+  try {
+    // ١) الأسعار التقديرية (مصدرها مكتوب تقديري) — ٢) أرقام الورشة الحقيقية لو موجودة
+    const provRes = applyWorkshopPrices(state.settings, { prices: PROVISIONAL_PRICES, source: 'estimate', label: PROVISIONAL_LABEL });
+    state.settings = provRes.settings;
+    if (provRes.changed.length) {
+      const wv = state.workshops.find((x) => x.id === state.current);
+      wv.settings = state.settings;
+      await db.put('workshops', wv);
+      await db.saveSettings(state.settings);
+      state.priceChanged = provRes.changed;
+    }
+    const priceRes = applyWorkshopPrices(state.settings);
+    if (priceRes.changed.length) {
+      state.settings = priceRes.settings;
+      const wp = state.workshops.find((x) => x.id === state.current);
+      wp.settings = state.settings;
+      await db.put('workshops', wp);
+      await db.saveSettings(state.settings);
+      state.priceChanged = priceRes.changed;
+    }
+  } catch (err) { console.warn('workshop prices', err); }
   await loadAll();
   const c = await db.get('settings', 'counters');
   state.counters = (c && c.value) || { invoice: 0 };
@@ -2564,6 +2588,16 @@ function viewHome() {
         <a class="btn block" href="#/settings">${t('home.backupCta')}</a>
       </div>`;
     })()}
+    ${(() => {
+      const pu = (state.settings || {}).priceUpdates;
+      if (!pu || !pu.items || !pu.items.length) return '';
+      return `<div class="card" style="border-color:#cfe0dc;background:#f4faf8" id="priceUpdCard">
+        <h2>${t('prices.updatedTitle')}</h2>
+        <p class="muted" style="margin:0 0 8px">${t('prices.updatedNote', { d: arDate(pu.at) })}</p>
+        ${pu.items.map((c) => `<div class="sum"><span>${esc(c.name)}</span><span>${c.from == null ? t('prices.newPrice') : egp(c.from) + ' → '}${c.unit === 'kg' ? egp(c.to) + '/كجم' : egp(c.to) + '/م'}</span></div>`).join('')}
+        <button class="btn block" id="priceUpdSeen" style="margin-top:8px">${t('prices.seen')}</button>
+      </div>`;
+    })()}
     ${gaps.length ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
       <h2>${t('home.gapsTitle')}</h2>
       <p class="muted" style="margin:0 0 8px">${t('home.gapsBody')}</p>
@@ -2583,6 +2617,13 @@ function viewHome() {
     </div>
     <div style="height:12px"></div>`;
   const root = view();
+  const seen = root.querySelector('#priceUpdSeen');
+  if (seen) seen.onclick = async () => {
+    state.settings.priceUpdates = null;
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    viewHome();
+  };
   for (const el of root.querySelectorAll('[data-open]')) {
     el.onclick = (e) => {
       e.preventDefault();
@@ -3758,6 +3799,18 @@ function viewMaterialsReport(orderId) {
 }
 
 // ===== القطاعات والتخصيم: كتالوج مفتوح =====
+// الأسعار التقديرية: أي رقم تقديري بيدخل الحساب لازم يبان — مينا يعرف إنه مش من فاتورة شراء
+function estimatedPriceNote(order, settings) {
+  const profiles = (settings && settings.profileSystems) || {};
+  const keys = [...new Set(((order && order.units) || []).map((u) => u.profileSystem).filter(Boolean))];
+  const est = keys
+    .map((k) => ({ key: k, p: profiles[k] }))
+    .filter((x) => x.p && (x.p.priceSource === 'estimate' || (!x.p.priceSource && x.p.source === 'estimate')));
+  if (!est.length) return '';
+  const names = est.map((x) => `${x.p.name || x.key}${x.p.priceAsOf ? ' (' + arDate(x.p.priceAsOf) + ')' : ''}`).join(' · ');
+  return `<p class="muted" style="font-size:12px;color:#b45309">${t('prices.estimatedNote', { n: names })}</p>`;
+}
+
 function viewProfiles() {
   const list = profileList(state.settings);
   setHeader('القطاعات والتخصيم', '#/settings');
@@ -3770,7 +3823,9 @@ function viewProfiles() {
           <div class="pname">${esc(ps.name)}</div>
           <div class="muted">${esc(materialName(ps.material || 'aluminium'))}${ps.code ? ' · كود ' + esc(ps.code) : ' · كود مش متسجل'}${ps.widthMm ? ' · ' + ps.widthMm + ' مم' : ''}${ps.verified === false ? ' · <b style="color:#b45309">تقدير</b>' : ''}</div>
         </div>
-        <div class="pamt">${pnum(ps.pricePerM) > 0 ? egp(ps.pricePerM) + '/م' : (pnum(ps.pricePerKg) > 0 ? egp(ps.pricePerKg) + '/كجم' : 'مش متسجل')}</div>
+        <div class="pamt">${pnum(ps.pricePerM) > 0 ? egp(ps.pricePerM) + '/م' : (pnum(ps.pricePerKg) > 0 ? egp(ps.pricePerKg) + '/كجم' : 'مش متسجل')}
+          <div class="muted" style="font-size:11px;font-weight:400">${esc(priceSourceLabel(ps))}${ps.priceAsOf ? ' · ' + esc(arDate(ps.priceAsOf)) : ''}</div>
+        </div>
       </div></a>`).join('')}
     <div class="card">
       <h2>قطاع جديد</h2>
@@ -3954,7 +4009,13 @@ function viewProfileEdit(id) {
         <div class="row">
           <div style="flex:1"><label>سعر المتر</label><input name="pricePerM" type="number" inputmode="decimal" value="${pnum(ps.pricePerM) != null ? esc(ps.pricePerM) : ''}"></div>
           <div style="flex:1"><label>سعر الكيلو</label><input name="pricePerKg" type="number" inputmode="decimal" value="${pnum(ps.pricePerKg) != null ? esc(ps.pricePerKg) : ''}"></div>
+          <div style="width:130px"><label>${t('prices.unit')}</label><select name="priceUnit">
+            <option value="" ${!ps.priceUnit ? 'selected' : ''}>${t('prices.unitAuto')}</option>
+            <option value="kg" ${ps.priceUnit === 'kg' ? 'selected' : ''}>${t('prices.kg')}</option>
+            <option value="m" ${ps.priceUnit === 'm' ? 'selected' : ''}>${t('prices.m')}</option>
+          </select></div>
         </div>
+        <div class="muted" style="font-size:12px;margin:-2px 2px 8px">${t('prices.sourceLine', { s: priceSourceLabel(ps), d: ps.priceAsOf ? arDate(ps.priceAsOf) : t('prices.noDate') })}</div>
         <div class="row">
           <div style="flex:1"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" value="${pnum(ps.barLengthMm) != null ? esc(ps.barLengthMm) : ''}" placeholder="${esc((state.settings.bar || {}).lengthMm || 6000)}"></div>
           <div style="flex:1"><label>عدد الأعواد في الحزمة</label><input name="bundleBars" type="number" inputmode="decimal" value="${pnum(ps.bundleBars) != null ? esc(ps.bundleBars) : ''}"></div>
@@ -4254,9 +4315,23 @@ function viewProfileEdit(id) {
     ps.code = (f.get('code') || '').trim();
     ps.vendor = (f.get('vendor') || '').trim();
     ps.material = f.get('material') || 'aluminium';
+    const beforeM = pnum(ps.pricePerM);
+    const beforeKg = pnum(ps.pricePerKg);
     for (const k of ['widthMm', 'pricePerM', 'pricePerKg', 'barLengthMm', 'bundleBars']) {
       const v = f.get(k);
       ps[k] = v === '' || v == null ? null : pnum(v);
+    }
+    // الوحدة: لو اختار كيلو، سعر المتر بيتشال والعكس — عشان مايتخلطوش في التكلفة
+    const unitPick = String(f.get('priceUnit') || '');
+    ps.priceUnit = unitPick || '';
+    if (unitPick === 'kg') ps.pricePerM = null;
+    if (unitPick === 'm') ps.pricePerKg = null;
+    // أي تعديل سعر بإيد مينا = أرقامه هو، وبيتسجل بتاريخه
+    if (pnum(ps.pricePerM) !== beforeM || pnum(ps.pricePerKg) !== beforeKg) {
+      ps.priceSource = 'workshop';
+      ps.priceSourceLabel = 'أرقام الورشة';
+      ps.priceAsOf = todayISO();
+      if (!ps.priceUnit) ps.priceUnit = pnum(ps.pricePerM) > 0 ? 'm' : 'kg';
     }
     ps.weights = ps.weights || {};
     ps.barWeights = ps.barWeights || {};
@@ -4485,6 +4560,7 @@ function profitCard(o) {
       = <b>${egp(c.total)}</b>
     </div>
     ${Math.abs(c.total - cost) > 1 ? `<p class="muted" style="font-size:12px">${t('profit.drift', { a: egp(cost), b: egp(c.total) })}</p>` : ''}` : ''}
+    ${estimatedPriceNote(o, state.settings)}
     <div class="sum"><span>سعر العميل</span><b>${sale == null ? t('common.notRecorded') : egp(sale)}</b></div>
     <div class="sum"><span>${profit != null && profit < 0 ? t('profit.loss') : t('profit.profit')}</span><b style="color:${profit != null && profit < 0 ? 'var(--accent)' : 'var(--ok)'}">${profitText}</b></div>
     ${profit != null && profit < 0 ? `<p class="muted" style="color:var(--accent)">${t('profit.below')}</p>` : ''}
@@ -6929,6 +7005,7 @@ function viewQuote(orderId) {
         <a class="btn block" href="#/order/${esc(orderId)}/instalments" style="margin-top:8px">${t('inst.edit')}</a>
       </div>`;
     })()}
+    ${estimatedPriceNote(order, state.settings) ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">${estimatedPriceNote(order, state.settings)}</div>` : ''}
     <div class="card">
       <h2>العرض الحالي</h2>
       <div class="sum"><span>عدد النسخ</span><span>${esc(st.count)}</span></div>
