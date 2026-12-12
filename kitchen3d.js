@@ -2,6 +2,7 @@
 // الموديل: كل وحدة ليها حيطة (wall) ودور (tier: base / wall_low / wall_high / tall).
 import * as THREE from './vendor/three.module.js';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
+import { layoutUnits, itemsFromPlacements, isOpeningUnit } from './layout.js';
 
 const M = 0.01;                       // سم → متر
 const COLORS = { 'أبيض': '#efefef', 'اسود': '#33383a', 'أسود': '#33383a', 'اسمر': '#4a3a2a', 'رمادي': '#9aa0a3',
@@ -31,7 +32,7 @@ const mat = (hex, o = {}) => new THREE.MeshStandardMaterial({
 });
 
 /** مشهد مطبخ كامل جوه canvas — بيرجع دالة رسم بكاميرا بتلف. */
-export function createKitchen3D(canvas, { units = [], settings = {}, order = {} } = {}) {
+export function createKitchen3D(canvas, { units = [], settings = {}, order = {}, room: roomArg = null } = {}) {
   if (!webglAvailable()) return { supported: false };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -68,7 +69,10 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {} 
   scene.add(root);
   const box = (w, h, d, m, x, y, z) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.position.set(x, y, z);
+    // الأوجه الرفيعة (أبواب وأجهزة) من غير إسقاط ظل — ده كان بيعمل أثر تظليل على وش الثلاجة
+    const thin = Math.min(w, h, d) < 0.05;
+    mesh.castShadow = !thin; mesh.receiveShadow = true;
     root.add(mesh); return mesh;
   };
 
@@ -93,38 +97,37 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {} 
     else box(hl, 0.014, 0.026, handleMat, cx, cy + h / 2 - 0.06, cz + 0.028);
   };
 
-  // توزيع الوحدات: حيطة لكل صف، والدور بيتحدد من الوحدة
-  const byWall = {};
-  for (const u of units) { const w = wallOf(u); (byWall[w] = byWall[w] || []).push(u); }
-  const wallIds = Object.keys(byWall).map(Number).sort((a, b) => a - b);
-  const rowLen = (list, tier) => list.filter((u) => tierOf(u) === tier).reduce((s, u) => s + num(u.widthCm), 0);
-  let origin = { x: 0, z: 0 };
-  let dir = { x: 1, z: 0 };
-  let maxLen = 0;
+  // توزيع الوحدات: نفس توزيع الـ٢D من layout.js — حيطة ودور ومكان على الحيطة
+  const room = roomArg || (order && order.design && order.design.room) || { widthCm: 400, depthCm: 350, heightCm: 300 };
+  const RW = num(room.widthCm) || 400, RD = num(room.depthCm) || 350, RH = num(room.heightCm) || 300;
+  const WALL_DIRS = [
+    { o: { x: 0, z: 0 }, d: { x: 1, z: 0 }, n: { x: 0, z: 1 } },       // الشمال
+    { o: { x: RW, z: 0 }, d: { x: 0, z: 1 }, n: { x: -1, z: 0 } },      // الشرق
+    { o: { x: RW, z: RD }, d: { x: -1, z: 0 }, n: { x: 0, z: -1 } },    // الجنوب
+    { o: { x: 0, z: RD }, d: { x: 0, z: -1 }, n: { x: 1, z: 0 } }       // الغرب
+  ];
+  const plan = (room.placements && room.placements.length)
+    ? itemsFromPlacements(units, room)
+    : layoutUnits(units, room).items;
 
-  for (let i = 0; i < wallIds.length; i++) {
-    const list = byWall[wallIds[i]];
-    const len = Math.max(...['base', 'wall_low', 'wall_high', 'tall'].map((t) => rowLen(list, t)), 0);
-    maxLen = Math.max(maxLen, len);
-    const dx = dir.x, dz = dir.z;
-    const nx = -dz, nz = dx;                       // اتجاه العمق (ناحية الغرفة)
+  for (const it of plan) {
+    if (it.opening) continue;                     // الفتحات بتترسم في الحيطة نفسها
+    const u = it.unit;
+    const wd = WALL_DIRS[it.wallIndex] || WALL_DIRS[0];
+    const origin = wd.o;
+    const dx = wd.d.x, dz = wd.d.z;
+    const nx = wd.n.x, nz = wd.n.z;               // اتجاه العمق (ناحية الغرفة)
     const place = (along, depth, y, wAlong, h, dDeep, m) => {
       const cx = origin.x + dx * along + nx * depth;
       const cz = origin.z + dz * along + nz * depth;
       if (dx !== 0) return box(wAlong * M, h * M, dDeep * M, m, cx * M, y * M, cz * M);
       return box(dDeep * M, h * M, wAlong * M, m, cx * M, y * M, cz * M);
     };
-
-    // ترتيب واحد على الحيطة: كل وحدة في مكانها بترتيب أمر الشغل، والدور بيحدد ارتفاعها وعمقها
-    const baseRow = list.filter((u) => tierOf(u) === 'base');
-    // كل دور بيترص من أول الحيطة، فالوحدات المعلقة بتقع فوق الأرضية اللي تحتها
-    const cursor = { base: 0, tall: 0, wall_low: 0, wall_high: 0 };
-    let along = 0;
-    for (const u of list) {
-      const tier = tierOf(u);
-      const T = tiers[tier];
-      along = cursor[tier] || 0;
-      const w = num(u.widthCm);
+    {
+      const tier = it.tier;
+      const T = tiers[tier] || tiers.base;
+      const along = num(it.along);
+      const w = Math.max(10, num(it.width));
       const h = Math.min(num(u.heightCm) || T.h, T.h * 1.4);
       const depth = T.d;
       const kind = String(u.kind || u.type || '').trim();
@@ -140,12 +143,13 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {} 
       const isCorner = /زاوي|corner/i.test(kind);
       const isCupboard = /دولاب|cupboard|wardrobe/i.test(kind);
       const isSink = /حوض|sink/i.test(kind);
-      const color = hexOf(u.color);
+      const color = hexOf(u.color, panelHex);
+      const bodyMat = isAppliance ? appMat : mat(color, { metalness: 0.35, roughness: 0.5 });
       const y0 = T.y0;
 
       // الجسم
       const lift = isTrolley ? 7 : 0;
-      place(along + w / 2, depth / 2, y0 + h / 2 + lift, w - 0.3, h, depth, isAppliance ? appMat : panelMat);
+      place(along + w / 2, depth / 2, y0 + h / 2 + lift, w - 0.3, h, depth, bodyMat);
       if (T.plinth) place(along + w / 2, depth / 2 - 3, y0 / 2, w - 0.3, y0, depth - 6, plinthMat);
 
       if (isAppliance) {
@@ -302,38 +306,112 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {} 
           box(0.03, 0.3, 0.03, steelMat, tapX * M, (topY + 15) * M, (cz - nz * 4) * M);
         }
       }
-      cursor[tier] = along + w;
     }
-
-    // سطح واحد فوق الصف الأرضي
-    if (baseRow.length) {
-      const rowW = cursor.base || baseRow.reduce((s, u) => s + num(u.widthCm), 0);
-      const T = tiers.base;
-      place(rowW / 2, (T.d + 4) / 2, T.y0 + T.h + 2, rowW + 2, 4, T.d + 4, topMat);
-    }
-
-    // اللف على الزاوية: الحيطة الجديدة تبدأ من آخر نقطة وتمشي في اتجاه تاني
-    origin = { x: origin.x + dx * len, z: origin.z + dz * len };
-    dir = i % 2 === 0 ? { x: 0, z: 1 } : { x: -1, z: 0 };
   }
 
-  // أرضية وحيطة
-  const span = Math.max(maxLen, 300) * M + 2;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(span * 2, span * 2),
+  // سطح واحد فوق صف الوحدات الأرضية في كل حيطة
+  for (let wi = 0; wi < 4; wi++) {
+    const bases = plan.filter((x) => !x.opening && x.wallIndex === wi && x.tier === 'base');
+    if (!bases.length) continue;
+    const wd = WALL_DIRS[wi];
+    const start = Math.min(...bases.map((x) => num(x.along)));
+    const end = Math.max(...bases.map((x) => num(x.along) + num(x.width)));
+    const T = tiers.base;
+    const mid = (start + end) / 2;
+    const cx = wd.o.x + wd.d.x * mid + wd.n.x * (T.d + 4) / 2;
+    const cz = wd.o.z + wd.d.z * mid + wd.n.z * (T.d + 4) / 2;
+    const wAlong = end - start + 2;
+    if (wd.d.x !== 0) box(wAlong * M, 4 * M, (T.d + 4) * M, topMat, cx * M, (T.y0 + T.h + 2) * M, cz * M);
+    else box((T.d + 4) * M, 4 * M, wAlong * M, topMat, cx * M, (T.y0 + T.h + 2) * M, cz * M);
+  }
+
+  // أرضية بمقاس الغرفة وحيطانها، والفتحات بتتقص من الحيطة نفسها
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW * M, RD * M),
     new THREE.MeshStandardMaterial({ color: new THREE.Color('#cfc9bf'), roughness: 0.8 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, span * 0.4); floor.receiveShadow = true;
+  floor.rotation.x = -Math.PI / 2; floor.position.set((RW / 2) * M, 0, (RD / 2) * M); floor.receiveShadow = true;
   scene.add(floor);
-  const wallMesh = new THREE.Mesh(new THREE.PlaneGeometry(span * 2.4, 320 * M),
-    new THREE.MeshStandardMaterial({ color: new THREE.Color('#e6e2da'), roughness: 0.95 }));
-  wallMesh.position.set(0, 160 * M, -0.02); wallMesh.receiveShadow = true;
-  scene.add(wallMesh);
+
+  // الفتحات: وحدات نوعها شباك/باب + فتحات الغرفة المسجلة
+  const openings = [[], [], [], []];
+  for (const it of plan) {
+    if (!it.opening) continue;
+    openings[it.wallIndex].push({ along: num(it.along), width: num(it.width), heightCm: num(it.heightCm) || 120, sillCm: num(it.sillCm) || 0, unit: it.unit });
+  }
+  const WALL_KEY_TO_INDEX = { north: 0, east: 1, south: 2, west: 3 };
+  for (const op of room.openings || []) {
+    const wi = WALL_KEY_TO_INDEX[op.wall] !== undefined ? WALL_KEY_TO_INDEX[op.wall] : 0;
+    openings[wi].push({ along: num(op.offsetCm), width: num(op.widthCm), heightCm: num(op.heightCm) || 120, sillCm: num(op.sillCm) || (op.kind === 'door' ? 0 : 90), unit: null });
+  }
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(room.wallColor || '#e6e2da'), roughness: 0.95, side: THREE.DoubleSide });
+  const WALL_ROT = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
+  const WALL_POS = [[0, 0], [RW * M, 0], [RW * M, RD * M], [0, RD * M]];
+  const drawnWalls = [];
+  for (let wi = 0; wi < 4; wi++) {
+    const lenCm = (wi === 0 || wi === 2) ? RW : RD;
+    // حيطان الشمال والشرق دايماً، والجنوب والغرب بس لو عليهم وحدات أو فتحات
+    const used = plan.some((x) => x.wallIndex === wi) || openings[wi].length;
+    if (wi > 1 && !used) continue;
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0); shape.lineTo(lenCm * M, 0); shape.lineTo(lenCm * M, RH * M); shape.lineTo(0, RH * M); shape.lineTo(0, 0);
+    for (const op of openings[wi]) {
+      const x0 = Math.max(0, op.along) * M, x1 = Math.min(lenCm, op.along + op.width) * M;
+      const y0 = Math.max(0, op.sillCm) * M, y1 = Math.min(RH, op.sillCm + op.heightCm) * M;
+      if (x1 - x0 < 0.05 || y1 - y0 < 0.05) continue;
+      const hole = new THREE.Path();
+      hole.moveTo(x0, y0); hole.lineTo(x0, y1); hole.lineTo(x1, y1); hole.lineTo(x1, y0); hole.lineTo(x0, y0);
+      shape.holes.push(hole);
+    }
+    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), wallMat);
+    mesh.rotation.y = WALL_ROT[wi];
+    mesh.position.set(WALL_POS[wi][0], 0, WALL_POS[wi][1]);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    drawnWalls.push(wi);
+  }
+
+  // شباك/باب: إطار وزجاج وعتبة جوه الفتحة اللي في الحيطة
+  const frameHex = hexOf(profileHex, '#6f7377');
+  const frameMat = mat(frameHex, { metalness: 0.7, roughness: 0.35 });
+  const winGlassMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(glassHex), metalness: 0, roughness: 0.05, transparent: true, opacity: 0.26,
+    envMapIntensity: 1.1, side: THREE.DoubleSide
+  });
+  for (let wi = 0; wi < 4; wi++) {
+    if (!drawnWalls.includes(wi)) continue;
+    for (const op of openings[wi]) {
+      const wd = WALL_DIRS[wi];
+      const wCm = num(op.width), hCm = num(op.heightCm) || 120, sill = num(op.sillCm) || 0;
+      if (wCm < 5 || hCm < 5) continue;
+      const g = new THREE.Group();
+      g.position.set((wd.o.x + wd.d.x * (op.along + wCm / 2)) * M, (sill + hCm / 2) * M, (wd.o.z + wd.d.z * (op.along + wCm / 2)) * M);
+      g.rotation.y = WALL_ROT[wi];
+      const bar = (bw, bh, bd, x, y, z, m) => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m || frameMat);
+        b.position.set(x, y, z); b.castShadow = false; b.receiveShadow = true; g.add(b); return b;
+      };
+      const t = 0.055, dep = 0.09;                 // ٥.٥ سم قايم، ٩ سم عمق
+      const W2 = (wCm * M) / 2, H2 = (hCm * M) / 2;
+      bar(wCm * M, t, dep, 0, H2 - t / 2, 0);
+      bar(wCm * M, t, dep, 0, -H2 + t / 2, 0);
+      bar(t, hCm * M, dep, -W2 + t / 2, 0, 0);
+      bar(t, hCm * M, dep, W2 - t / 2, 0, 0);
+      const leaves = Math.max(1, Math.min(3, num(op.unit && op.unit.leaves) || 2));
+      for (let k = 1; k < leaves; k++) bar(t * 0.8, hCm * M, dep * 0.9, -W2 + (wCm * M) * (k / leaves), 0, 0);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(0.02, wCm * M - t * 2), Math.max(0.02, hCm * M - t * 2)), winGlassMat);
+      glass.position.set(0, 0, 0);
+      g.add(glass);
+      if (sill > 0) bar(wCm * M + 0.06, 0.03, dep + 0.05, 0, -H2 - 0.015, 0.02, mat('#d9d4ca', { roughness: 0.8 }));
+      scene.add(g);
+    }
+  }
 
   const hemi = new THREE.HemisphereLight(0xeaf2ff, 0x9c9488, 1.0); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff2df, 3.0);
   sun.position.set(-2.5, 4.3, 1.5); sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -2;
-  sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
+  sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.045;
   scene.add(sun);
   const fill = new THREE.DirectionalLight(0xdfe9f5, 0.8); fill.position.set(4.5, 2.2, 3); scene.add(fill);
   root.traverse((o) => { if (o.isMesh && o.material && 'envMap' in o.material) { o.material.envMap = env; o.material.envMapIntensity = 0.8; } });
@@ -341,7 +419,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {} 
   const bbox = new THREE.Box3().setFromObject(root);
   const size = new THREE.Vector3(); bbox.getSize(size);
   const center = new THREE.Vector3(); bbox.getCenter(center);
-  center.y = Math.min(center.y, 1.15);
+  center.y = center.y;
 
   function render(yawDeg = -60, opts = {}) {
     const rect = canvas.getBoundingClientRect();
