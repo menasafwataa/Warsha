@@ -890,10 +890,19 @@ export function migrateCutAllowance(settings) {
   return true;
 }
 
-// سعر كيلو القطاع: رقم مبدئي عادي لكل قطاع ألومنيوم (٢٥٠ ج/كجم)، والورشة تعدّله على فاتورة موردها.
-// القطاعات اللي مش ألومنيوم (PVC/UPVC/أكريليك/سقف/تندة) مالهاش الرقم ده — سعرها بيفضل زي ما هو.
+// سعر كيلو القطاع: رقم مبدئي عادي في كل خانة، والورشة تعدّله على فاتورة موردها.
+// ألومنيوم ٢٥٠ ج/كجم، وPVC/UPVC ٩٥ ج/كجم (نفس رقم خامة الـPVC).
+// أكريليك/سقف/تندة مالهاش سعر كيلو — بتتسعر باللوح أو بالمتر.
+const profileKgStart = (p) => (p && p.material === 'pvc' ? 95 : 250);
 for (const p of Object.values(DEFAULT_SETTINGS.profileSystems || {})) {
-  if (p && (!p.material || p.material === 'aluminium') && !(Number(p.pricePerKg) > 0)) p.pricePerKg = 250;
+  if (!p || p.material === 'acryl' || p.material === 'sheet') continue;
+  if (!(Number(p.pricePerKg) > 0) && (!p.material || p.material === 'aluminium' || p.material === 'pvc')) p.pricePerKg = profileKgStart(p);
+}
+for (const mat of Object.values(DEFAULT_SETTINGS.materials || {})) {
+  for (const p of Object.values((mat && mat.profileSystems) || {})) {
+    if (!p || !(p.material || mat.name === 'PVC')) continue;
+    if (!(Number(p.pricePerKg) > 0)) p.pricePerKg = 95;
+  }
 }
 
 export function cloneSettings(s = DEFAULT_SETTINGS) {
