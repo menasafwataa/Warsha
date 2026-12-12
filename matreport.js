@@ -87,6 +87,7 @@ export function materialsReport(draft = {}, settings = {}) {
     }
 
     const psId = built.profileSystem.id;
+    const color = built.color || '';
     const ps = (settings.profileSystems || {})[psId] || {};
     const bar = profileBar(settings, ps);
     const unitGroups = [];
@@ -113,7 +114,7 @@ export function materialsReport(draft = {}, settings = {}) {
       }
       unitBars += res.barCount;
       const row = {
-        psId, psName: ps.name || psId, code: ps.code || '', role, roleName: roleName(role),
+        psId, psName: ps.name || psId, code: ps.code || '', color, role, roleName: roleName(role),
         pieces: pieces.map((p) => ({ ...p, method: cuttingMethod(p.angleDeg) })),
         count: pieces.reduce((a, p) => a + p.count, 0),
         bars: res.barCount, barLengthMm: bar.lengthMm,
@@ -123,10 +124,10 @@ export function materialsReport(draft = {}, settings = {}) {
       };
       unitGroups.push(row);
 
-      const gk = `${psId}|${role}`;
+      const gk = `${psId}|${role}|${color}`;
       if (!groupMap.has(gk)) {
         groupMap.set(gk, {
-          psId, psName: ps.name || psId, code: ps.code || '', label: profileLabel(ps),
+          psId, psName: ps.name || psId, code: ps.code || '', color, label: profileLabel(ps),
           material: ps.material || 'aluminium', materialName: materialName(ps.material || 'aluminium'),
           barLengthMm: bar.lengthMm, bundleBars: num(ps.bundleBars), pricePerKg: num(ps.pricePerKg),
           pricePerM: num(ps.pricePerM), weightPerM: num(ps.weightPerM), weights: ps.weights || {},
@@ -146,7 +147,7 @@ export function materialsReport(draft = {}, settings = {}) {
       id: u.id, name: built.name, size: `${built.widthCm} × ${built.heightCm}`, count: built.count,
       areaM2: r2(built.areaM2), kind: 'pieces', bars: unitBars,
       groups: unitGroups.map((g) => ({
-        psId: g.psId, psName: g.psName, code: g.code, role: g.role, roleName: g.roleName,
+        psId: g.psId, psName: g.psName, code: g.code, color: g.color, role: g.role, roleName: g.roleName,
         method: g.method, count: g.count, bars: g.bars, barLengthMm: g.barLengthMm,
         pieces: g.pieces, oversize: g.oversize
       })),
@@ -188,8 +189,9 @@ export function materialsReport(draft = {}, settings = {}) {
     if (cost.cost == null) for (const m of cost.missing) missing.add(`${g.label}: ${m}`);
     const packs = g.bundleBars > 0 ? Math.ceil(res.barCount / g.bundleBars) : null;
     groups.push({
-      psId: g.psId, psName: g.psName, code: g.code, label: g.label,
+      psId: g.psId, psName: g.psName, code: g.code, label: g.label, color: g.color || '',
       material: g.material, materialName: g.materialName,
+      profileSystem: g.psId,
       role: g.role, roleName: g.roleName,
       barLengthMm: g.barLengthMm, bundleBars: g.bundleBars, packs,
       visual: g.visual, widthMm: g.widthMm,
@@ -202,7 +204,9 @@ export function materialsReport(draft = {}, settings = {}) {
       pricePerM: g.pricePerM, pricePerKg: g.pricePerKg
     });
   }
-  groups.sort((a, b) => String(a.label).localeCompare(String(b.label), 'ar') || a.roleName.localeCompare(b.roleName, 'ar'));
+  groups.sort((a, b) => String(a.label).localeCompare(String(b.label), 'ar')
+    || a.roleName.localeCompare(b.roleName, 'ar')
+    || String(a.color || '').localeCompare(String(b.color || ''), 'ar'));
 
   // الزجاج والإكسسوار
   const glass = [...glassMap.values()].map((g) => {

@@ -1,0 +1,325 @@
+// المخزون والمشتريات: كل رقم بيتحسب من المستندات — توريد، صرف لأمر شغل، وبواقي قص.
+// مفيش جدول أرصدة مخزّن بيتعدّل في مكانه، عشان الرصيد ما يبقاش رقم بيغلط في صمت.
+//
+// المستندات:
+//   توريد (delivery): مورد + تاريخ + قطاع + جزء + لون + عدد أعواد + وزن فعلي + سعر + نقدي/آجل.
+//   صرف (issue):     أمر شغل + بنود (قطاع/جزء/لون/عدد أعواد). الأمر بيعمل صرف واحد بس،
+//                    وإعادة الحفظ بتستبدله مش بتضيف عليه.
+//   باقة قص (offcut): قطعة باقية من أمر شغل بطول معيّن، بتنفع لأمر تاني بنفس القطاع واللون.
+//
+// أمر الشراء = النواقص = المطلوب من أمر الشغل − (المخزون + بواقي القص الصالحة).
+
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const r1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
+const uid = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+const keyOf = (g) => `${g.profileSystem}|${g.role}|${g.color || ''}`;
+
+export const TERMS = [
+  { key: 'cash', name: 'نقدي' },
+  { key: 'credit', name: 'آجل' }
+];
+export const termsName = (k) => (TERMS.find((t) => t.key === k) || TERMS[1]).name;
+
+/** توريد من مورد: كل رقم مطبوع على الفاتورة بيتسجل زي ما هو. */
+export function deliveryRecord({
+  supplierId, date, profileSystem, role, color, bars, barLengthMm,
+  totalKg, pricePerKg, pricePerBar, terms, invoiceNo, note
+} = {}) {
+  const b = Number(bars) || 0;
+  const len = Number(barLengthMm) || 6000;
+  const kg = totalKg === '' || totalKg == null ? null : Number(totalKg);
+  const perKg = pricePerKg === '' || pricePerKg == null ? null : Number(pricePerKg);
+  const perBar = pricePerBar === '' || pricePerBar == null ? null : Number(pricePerBar);
+  // المبلغ: بالمتر/العود لو مسجل، وإلا بالكيلو، وإلا مش معروف (مش بنخترع رقم)
+  let amount = null;
+  if (perBar != null && b > 0) amount = r2(perBar * b);
+  else if (perKg != null && kg != null) amount = r2(perKg * kg);
+  return {
+    id: uid('dlv'),
+    kind: 'delivery',
+    supplierId: supplierId || null,
+    date: date || new Date().toISOString().slice(0, 10),
+    profileSystem, role: role || 'frame', color: color || '',
+    bars: b, barLengthMm: len,
+    totalKg: kg, kgPerBar: kg != null && b > 0 ? r1(kg / b) : null,
+    kgPerM: kg != null && b > 0 && len > 0 ? Math.round((kg / (b * len / 1000)) * 10000) / 10000 : null,
+    pricePerKg: perKg, pricePerBar: perBar,
+    amount, terms: terms || 'credit',
+    invoiceNo: invoiceNo || '', note: note || '',
+    savedAt: new Date().toISOString()
+  };
+}
+
+/** صرف لأمر شغل: بنود بالقطاع والجزء واللون وعدد الأعواد. */
+export function issueRecord({ orderId, orderLabel, date, lines, note } = {}) {
+  return {
+    id: `iss-${orderId || uid('o')}`,
+    kind: 'issue',
+    orderId: orderId || null,
+    orderLabel: orderLabel || '',
+    date: date || new Date().toISOString().slice(0, 10),
+    lines: (lines || []).map((l) => ({
+      profileSystem: l.profileSystem, role: l.role || 'frame', color: l.color || '',
+      bars: Number(l.bars) || 0, barLengthMm: Number(l.barLengthMm) || 6000,
+      kg: l.kg == null || l.kg === '' ? null : r2(l.kg)
+    })),
+    note: note || '',
+    savedAt: new Date().toISOString()
+  };
+}
+
+/** باقة قص صالحة: بتتسجل بأمرها، وبتتحسب مستهلكة لما أمر تاني ياخدها. */
+export function offcutRecord({ profileSystem, role, color, lengthMm, orderId, date } = {}) {
+  return {
+    id: uid('off'),
+    kind: 'offcut',
+    profileSystem, role: role || 'frame', color: color || '',
+    lengthMm: Math.round(Number(lengthMm) || 0),
+    orderId: orderId || null,
+    date: date || new Date().toISOString().slice(0, 10),
+    usedBy: null, usedDate: null,
+    savedAt: new Date().toISOString()
+  };
+}
+
+/** الوزن الفعلي للمتر من توريد: الكيلو ÷ (عدد الأعواد × طول العود بالمتر). */
+export function deliveryKgPerM(d) {
+  if (!d) return null;
+  if (d.kgPerM > 0) return d.kgPerM;
+  if (d.totalKg > 0 && d.bars > 0 && d.barLengthMm > 0) {
+    return Math.round((d.totalKg / (d.bars * d.barLengthMm / 1000)) * 10000) / 10000;
+  }
+  return null;
+}
+
+/** آخر وزن فعلي مسجّل لقطاع/جزء من التوريدات (بالترتيب الزمني) — الوزن بيتغير من عود للتاني. */
+export function actualWeight(deliveries = [], profileSystem, role) {
+  const rows = deliveries
+    .filter((d) => d.kind === 'delivery' && d.profileSystem === profileSystem
+      && (!role || d.role === role) && deliveryKgPerM(d) > 0)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  if (!rows.length) return null;
+  return { kgPerM: deliveryKgPerM(rows[0]), date: rows[0].date, deliveryId: rows[0].id, bars: rows[0].bars };
+}
+
+/**
+ * رصيد المخزون من المستندات: توريد − صرف، لكل قطاع/جزء/لون.
+ * الأعواد بتتحسب بالعدد، والكيلو بالوزن المسجّل على المستند.
+ */
+export function stockBalances({ deliveries = [], issues = [], offcuts = [] } = {}) {
+  const map = new Map();
+  const row = (g) => {
+    const k = keyOf(g);
+    if (!map.has(k)) {
+      map.set(k, {
+        profileSystem: g.profileSystem, role: g.role || 'frame', color: g.color || '',
+        barsIn: 0, barsOut: 0, barsLeft: 0, kgIn: 0, kgOut: 0,
+        offcutsIn: 0, offcutsUsed: 0, offcutMmLeft: 0, lastDelivery: null
+      });
+    }
+    return map.get(k);
+  };
+  for (const d of deliveries) {
+    if (d.kind && d.kind !== 'delivery') continue;
+    const r = row(d);
+    r.barsIn += Number(d.bars) || 0;
+    r.kgIn = r2(r.kgIn + (Number(d.totalKg) || 0));
+    if (!r.lastDelivery || String(d.date) > String(r.lastDelivery)) r.lastDelivery = d.date;
+  }
+  for (const it of issues) {
+    for (const l of it.lines || []) {
+      const r = row(l);
+      r.barsOut += Number(l.bars) || 0;
+      r.kgOut = r2(r.kgOut + (Number(l.kg) || 0));
+    }
+  }
+  for (const o of offcuts) {
+    const r = row(o);
+    if (o.usedBy) { r.offcutsUsed += 1; }
+    else { r.offcutsIn += 1; r.offcutMmLeft += Number(o.lengthMm) || 0; }
+  }
+  return [...map.values()]
+    .map((r) => ({ ...r, barsLeft: r.barsIn - r.barsOut, kgLeft: r2(r.kgIn - r.kgOut) }))
+    .sort((a, b) => String(a.profileSystem).localeCompare(String(b.profileSystem))
+      || a.role.localeCompare(b.role) || String(a.color).localeCompare(String(b.color), 'ar'));
+}
+
+/**
+ * توزيع قطعة على بواقي القص المتاحة: الأصغر اللي يستحمل القطعة الأول
+ * (عشان الباقة الكبيرة تفضل تنفع لقطعة كبيرة).
+ * بيرجع {used: [offcut...], rest: [pieces...]}
+ */
+export function consumeOffcuts(pieces, offcuts, { kerfMm = 4 } = {}) {
+  const pool = offcuts
+    .filter((o) => !o.usedBy)
+    .map((o) => ({ ...o }))
+    .sort((a, b) => a.lengthMm - b.lengthMm);
+  const used = [];
+  const rest = [];
+  for (const p of [...pieces].sort((a, b) => b.lengthMm - a.lengthMm)) {
+    const need = p.lengthMm + kerfMm;
+    const hit = pool.find((o) => o.lengthMm >= need);
+    if (hit) {
+      used.push({ ...hit, forLengthMm: p.lengthMm });
+      pool.splice(pool.indexOf(hit), 1);
+    } else {
+      rest.push(p);
+    }
+  }
+  return { used, rest };
+}
+
+/**
+ * خطة أمر شغل: لكل قطاع/جزء/لون — القطع المطلوبة، اللي بيتغطى من بواقي القص،
+ * الأعواد المطلوبة، اللي بيتغطى من المخزون، والناقص اللي بيتشرى.
+ * report = نتيجة materialsReport (بتشيل اللون في مجموعاتها).
+ */
+export function planOrder(report, { deliveries = [], issues = [], offcuts = [], kerfMm = 4, endTrimMm = 10 } = {}) {
+  const groups = (report && report.groups) || [];
+  const stock = new Map(stockBalances({ deliveries, issues, offcuts }).map((r) => [keyOf(r), r]));
+  const rows = [];
+  for (const g of groups) {
+    const key = keyOf(g);
+    const pool = offcuts.filter((o) => !o.usedBy && keyOf(o) === key);
+    const pieces = [];
+    for (const p of g.pieces) for (let i = 0; i < p.count; i++) pieces.push({ lengthMm: p.cutMm, netMm: p.netMm });
+    const { used, rest } = consumeOffcuts(pieces, pool, { kerfMm });
+    // الأعواد المطلوبة بعد بواقي القص: نفس توزيع البرنامج على العود
+    const barLen = g.barLengthMm || 6000;
+    let bars = 0;
+    if (rest.length) {
+      const packed = [];
+      for (const p of [...rest].sort((a, b) => b.lengthMm - a.lengthMm)) {
+        let placed = false;
+        for (const b of packed) {
+          const free = barLen - endTrimMm - b.used;
+          if (p.lengthMm + (b.items.length ? kerfMm : 0) <= free) { b.used += p.lengthMm + (b.items.length ? kerfMm : 0); b.items.push(p); placed = true; break; }
+        }
+        if (!placed) packed.push({ items: [p], used: p.lengthMm });
+      }
+      bars = packed.length;
+    }
+    const s = stock.get(key) || { barsLeft: 0 };
+    const fromStock = Math.max(0, Math.min(bars, s.barsLeft));
+    rows.push({
+      profileSystem: g.profileSystem, profileName: g.label, role: g.role, roleName: g.roleName,
+      color: g.color || '', barLengthMm: barLen, pricePerKg: g.pricePerKg,
+      pieces: pieces.length, offcutsUsed: used.length, offcutIds: used.map((o) => o.id),
+      offcutMm: used.reduce((a, o) => a + o.lengthMm, 0),
+      barsNeeded: bars, barsFromStock: fromStock,
+      barsToBuy: Math.max(0, bars - fromStock),
+      stockLeft: s.barsLeft
+    });
+  }
+  return {
+    rows,
+    totals: {
+      pieces: rows.reduce((a, r) => a + r.pieces, 0),
+      offcutsUsed: rows.reduce((a, r) => a + r.offcutsUsed, 0),
+      barsNeeded: rows.reduce((a, r) => a + r.barsNeeded, 0),
+      barsFromStock: rows.reduce((a, r) => a + r.barsFromStock, 0),
+      barsToBuy: rows.reduce((a, r) => a + r.barsToBuy, 0)
+    }
+  };
+}
+
+/**
+ * أمر الشراء: النواقص مقسّمة على الموردين.
+ * كل مورد عنده سعر لكل قطاع (مرة واحدة)، والتوزيع الافتراضي على الأرخص، والورشة تعدّل قبل الطباعة.
+ * أمر الشراء ورقة طلب — مش مستند مالي.
+ */
+export function purchaseOrder(plan, { suppliers = [], prices = {}, assignment = {} } = {}) {
+  const rows = ((plan && plan.rows) || []).filter((r) => r.barsToBuy > 0);
+  const bySupplier = new Map();
+  for (const r of rows) {
+    const key = `${r.profileSystem}|${r.role}`;
+    // الأرخص: سعر المورد للقطاع ده لو مسجّل
+    let chosen = assignment[key];
+    if (!chosen) {
+      let best = null;
+      for (const s of suppliers) {
+        const p = prices[`${s.id}|${key}`];
+        const val = p && p.pricePerBar > 0 ? p.pricePerBar : null;
+        if (val != null && (best == null || val < best.price)) best = { id: s.id, price: val };
+      }
+      chosen = best ? best.id : (suppliers[0] && suppliers[0].id) || null;
+    }
+    if (!chosen) continue;
+    if (!bySupplier.has(chosen)) bySupplier.set(chosen, []);
+    const p = prices[`${chosen}|${key}`] || {};
+    bySupplier.get(chosen).push({
+      ...r, supplierId: chosen,
+      pricePerBar: p.pricePerBar > 0 ? p.pricePerBar : null,
+      pricePerKg: p.pricePerKg > 0 ? p.pricePerKg : null
+    });
+  }
+  const orders = [...bySupplier.entries()].map(([supplierId, lines]) => ({
+    supplierId,
+    lines,
+    bars: lines.reduce((a, l) => a + l.barsToBuy, 0),
+    amount: lines.every((l) => l.pricePerBar > 0) ? r2(lines.reduce((a, l) => a + l.barsToBuy * l.pricePerBar, 0)) : null
+  }));
+  return {
+    orders,
+    totalBars: rows.reduce((a, r) => a + r.barsToBuy, 0),
+    suppliersCount: orders.length,
+    note: 'ورقة طلب مش مستند مالي — الأسعار استرشادية وبتتأكد من فاتورة المورد.'
+  };
+}
+
+/** قايمة الزجاج: كل مقاس بعدده ومساحته، مجمّعة على نوع الزجاج. */
+export function glassList(report) {
+  const rows = ((report && report.glass) || []).map((g) => ({
+    name: g.name, wCm: g.wCm, hCm: g.hCm, qty: g.qty, areaM2: g.areaM2, key: g.key
+  }));
+  const byType = new Map();
+  for (const r of rows) {
+    if (!byType.has(r.name)) byType.set(r.name, { name: r.name, qty: 0, areaM2: 0, rows: [] });
+    const t = byType.get(r.name);
+    t.qty += r.qty; t.areaM2 = r2(t.areaM2 + r.areaM2); t.rows.push(r);
+  }
+  return {
+    rows: rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar') || b.wCm - a.wCm),
+    byType: [...byType.values()],
+    totalAreaM2: r2(rows.reduce((a, r) => a + r.areaM2, 0))
+  };
+}
+
+/** خريطة القص: كل عود وفيه إيه، من نفس توزيع البرنامج. */
+export function cutMap(report) {
+  const bars = [];
+  for (const g of (report && report.groups) || []) {
+    const pieces = [];
+    for (const p of g.pieces) for (let i = 0; i < p.count; i++) pieces.push({ lengthMm: p.cutMm, netMm: p.netMm });
+    const L = g.barLengthMm || 6000;
+    const trim = 10;
+    const kerf = 4;
+    const packed = [];
+    for (const p of pieces.sort((a, b) => b.lengthMm - a.lengthMm)) {
+      let placed = false;
+      for (const b of packed) {
+        const free = L - trim - b.used;
+        if (p.lengthMm + (b.items.length ? kerf : 0) <= free) { b.used += p.lengthMm + (b.items.length ? kerf : 0); b.items.push(p); placed = true; break; }
+      }
+      if (!placed) packed.push({ items: [p], used: p.lengthMm });
+    }
+    packed.forEach((b, i) => {
+      bars.push({
+        group: `${g.label} · ${g.roleName}${g.color ? ' · ' + g.color : ''}`,
+        barLengthMm: L, index: i + 1,
+        pieces: b.items.map((p) => p.lengthMm),
+        wasteMm: Math.round(L - trim - b.used),
+        offcutUsableMm: L - trim - b.used
+      });
+    });
+  }
+  return { bars, count: bars.length };
+}
+
+/** إجمالي المطلوب لكل قطاع/جزء/لون من أمر شغل — للصرف من المخزون. */
+export function issueLinesFromPlan(plan) {
+  return ((plan && plan.rows) || []).filter((r) => r.barsNeeded > 0).map((r) => ({
+    profileSystem: r.profileSystem, role: r.role, color: r.color,
+    bars: r.barsNeeded, barLengthMm: r.barLengthMm
+  }));
+}
