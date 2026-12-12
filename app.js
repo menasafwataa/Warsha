@@ -13,6 +13,7 @@ import { drawUnit } from './scene3d.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
+import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
@@ -86,7 +87,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v138 · 2026-12-12';
+const APP_VERSION = 'v139 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -581,6 +582,7 @@ const routes = [
   [/^\/order\/([^/]+)\/alternatives$/, (m) => viewAlternatives(m[1])],
   [/^\/order\/([^/]+)\/field$/, (m) => viewOrderField(m[1])],
   [/^\/order\/([^/]+)\/divisions$/, (m) => viewOrderDivisions(m[1])],
+  [/^\/order\/([^/]+)\/instalments$/, (m) => viewOrderInstalments(m[1])],
   [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
@@ -1316,6 +1318,7 @@ function viewOrder(id) {
       <a class="btn" href="#/sheet/${esc(o.id)}">ورقة العميل</a>
       <a class="btn" href="#/order/${esc(o.id)}/field">${t('field.title')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/divisions">${t('div.title')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/instalments">${t('inst.title')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>
     </div>
     ${videoSupported() && (o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>` : ''}
@@ -6723,6 +6726,21 @@ function viewQuote(orderId) {
   const diff = st.approved && st.latest && st.stale ? diffVersions(st.approved, st.latest) : null;
   setHeader('عرض السعر', `#/order/${orderId}`);
   view().innerHTML = `
+    ${(() => {
+      const plan = order.instalments;
+      if (!plan || !(plan.lines || []).length) return '';
+      const inv = (state.invoices || []).find((i) => i.orderId === order.id);
+      const paid = inv ? paidFromDocs(inv.id, state.payments || []) : 0;
+      const rows = instalmentStatus(plan, paid, todayISO());
+      return `<div class="card">
+        <h2>${t('inst.title')}</h2>
+        <div class="sum"><span>${t('inst.total')}</span><b>${egp(planTotal(plan))}</b></div>
+        <div class="sum"><span>${t('inst.paid')}</span><span>${egp(paid)}</span></div>
+        ${overdueAmount(plan, paid, todayISO()) ? `<div class="sum"><span>${t('inst.overdue')}</span><b style="color:var(--accent)">${egp(overdueAmount(plan, paid, todayISO()))}</b></div>` : ''}
+        ${rows.map((l) => `<div class="sum"><span>${t('inst.row', { n: l.no, d: l.due })}</span><span>${egp(l.amount)} · ${t('inst.st.' + l.status)}</span></div>`).join('')}
+        <a class="btn block" href="#/order/${esc(orderId)}/instalments" style="margin-top:8px">${t('inst.edit')}</a>
+      </div>`;
+    })()}
     <div class="card">
       <h2>العرض الحالي</h2>
       <div class="sum"><span>عدد النسخ</span><span>${esc(st.count)}</span></div>
@@ -7982,7 +8000,11 @@ function viewPrintDoc(orderId, kind) {
       })),
       totals: [
         { label: 'الإجمالي', value: src && src.total != null ? egp(src.total) : 'مش متسجل' },
-        { label: 'سعر المتر', value: src && src.perM2 != null ? egp(src.perM2) : '' }
+        { label: 'سعر المتر', value: src && src.perM2 != null ? egp(src.perM2) : '' },
+        ...(((order.instalments || {}).lines || []).map((l) => ({
+          label: `${docLang === 'en' ? 'Instalment' : 'قسط'} ${l.no} — ${l.due}`,
+          value: egp(l.amount)
+        })))
       ],
       note: (src && src.terms) || ''
     });
@@ -8226,4 +8248,79 @@ function viewOrderDivisions(id) {
     };
   };
   draw();
+}
+
+
+// ===== الأقساط: جدول دفعات بيتحسب من إجمالي الأمر، وحالته من مستندات الدفع =====
+function viewOrderInstalments(id) {
+  const order = state.orders.find((o) => o.id === id);
+  if (!order) { location.hash = '#/orders'; return; }
+  setHeader(t('inst.title'), `#/order/${id}`);
+  const inv = (state.invoices || []).find((i) => i.orderId === order.id);
+  const paid = inv ? paidFromDocs(inv.id, state.payments || []) : 0;
+  const saved = order.instalments || null;
+  const total = Number(order.total) || 0;
+  const draw = (form) => {
+    const f = form || {
+      count: saved ? saved.lines.length : 3,
+      firstDate: (saved && saved.lines[0] && saved.lines[0].due) || todayISO(),
+      deposit: saved ? saved.deposit : (Number(order.deposit) || 0),
+      every: (saved && saved.every) || 'month',
+      everyDays: (saved && saved.everyDays) || 30
+    };
+    const plan = instalmentPlan({ total, count: f.count, firstDate: f.firstDate, deposit: f.deposit, every: f.every, everyDays: f.everyDays });
+    const rows = plan.problems.length ? [] : instalmentStatus(plan, paid, todayISO());
+    view().innerHTML = `
+      <div class="card">
+        <p class="muted" style="margin:0;font-size:12px">${t('inst.sub')}</p>
+        <div class="sum"><span>${t('inst.total')}</span><b>${egp(total)}</b></div>
+        <div class="row" style="margin-top:8px">
+          <div style="flex:1"><label>${t('inst.count')}</label><input id="insCount" type="number" inputmode="numeric" value="${esc(f.count)}"></div>
+          <div style="flex:1"><label>${t('inst.first')}</label><input id="insFirst" type="date" value="${esc(f.firstDate)}"></div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div style="flex:1"><label>${t('inst.deposit')}</label><input id="insDep" type="number" inputmode="decimal" value="${esc(f.deposit)}"></div>
+          <div style="flex:1"><label>${t('inst.every')}</label><select id="insEvery">
+            <option value="month" ${f.every === 'month' ? 'selected' : ''}>${t('inst.monthly')}</option>
+            <option value="days" ${f.every === 'days' ? 'selected' : ''}>${t('inst.days')}</option>
+          </select></div>
+          ${f.every === 'days' ? `<div style="width:110px"><label>${t('inst.everyDays')}</label><input id="insDays" type="number" inputmode="numeric" value="${esc(f.everyDays)}"></div>` : ''}
+        </div>
+        ${plan.problems.length ? `<p class="muted" style="color:var(--accent);font-size:12px">${plan.problems.map((x) => t('inst.p.' + x)).join(' · ')}</p>` : ''}
+      </div>
+      ${rows.length ? `<div class="card">
+        <h2>${t('inst.table')}</h2>
+        <div class="sum"><span>${t('inst.total')}</span><b>${egp(planTotal(plan))}</b></div>
+        <div class="sum"><span>${t('inst.paid')}</span><span>${egp(paid)}</span></div>
+        ${rows.map((l) => `<div class="sum"><span>${t('inst.row', { n: l.no, d: l.due })}</span><span>${egp(l.amount)} · ${t('inst.st.' + l.status)}${l.remaining ? ' · ' + t('inst.left', { v: egp(l.remaining) }) : ''}</span></div>`).join('')}
+        <button class="btn primary block" id="insSave" style="margin-top:8px">${t('inst.save')}</button>
+      </div>` : ''}
+      <div style="height:12px"></div>`;
+    const root = view();
+    const read = () => ({
+      count: Number(($('#insCount', root) || {}).value) || 0,
+      firstDate: ($('#insFirst', root) || {}).value || '',
+      deposit: Number(($('#insDep', root) || {}).value) || 0,
+      every: ($('#insEvery', root) || {}).value || 'month',
+      everyDays: Number(($('#insDays', root) || {}).value) || 30
+    });
+    ['insCount', 'insFirst', 'insDep', 'insEvery', 'insDays'].forEach((k) => {
+      const el = root.querySelector('#' + k);
+      if (el) el.addEventListener('change', () => draw(read()));
+    });
+    const save = root.querySelector('#insSave');
+    if (save) save.onclick = async () => {
+      const f2 = read();
+      const p2 = instalmentPlan({ total, count: f2.count, firstDate: f2.firstDate, deposit: f2.deposit, every: f2.every, everyDays: f2.everyDays });
+      if (p2.problems.length) { toast(t('inst.p.' + p2.problems[0])); return; }
+      if (planTotal(p2) !== total) { toast(t('inst.p.total')); return; }
+      const next = { ...order, instalments: { lines: p2.lines, deposit: p2.deposit, every: f2.every, everyDays: f2.everyDays, savedAt: new Date().toISOString() } };
+      await db.put('orders', next);
+      const i = state.orders.findIndex((o) => o.id === id);
+      if (i >= 0) state.orders[i] = next;
+      toast(t('inst.saved'));
+      viewOrderInstalments(id);
+    };
+  };
+  draw(null);
 }
