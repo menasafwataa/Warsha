@@ -4190,6 +4190,11 @@ function viewSyncSettings() {
     </div>` : ''}
     <div style="height:12px"></div>`;
   const root = view();
+  // لو الشاشة اتفتحت قبل ما إعدادات المزامنة تتحمّل، بنستنى التحميل ونعيد الرسم
+  // (من غير ده الشاشة بتقول «مش مفعّل» وهي مفعّلة، وده لبس للمستخدم)
+  if (!info.configured) {
+    syncBoot().then(() => { if (syncConfigured()) viewSyncSettings(); }).catch(() => {});
+  }
   const msg = (txt) => { const el = root.querySelector('#syncMsg'); if (el) el.textContent = txt; };
   const now = root.querySelector('#syncNow');
   if (now) now.onclick = async () => {
