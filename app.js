@@ -23,6 +23,7 @@ import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, 
 import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
 import { mountDesign } from './design.js';
+import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, mediaId } from './media.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
@@ -47,7 +48,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v68 · 2026-12-12';
+const APP_VERSION = 'v69 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -671,6 +672,11 @@ function viewEditor(orderId) {
           <select data-unit="${esc(u.id)}" data-field="color">
             ${finishesOf(MS(), u.profileSystem).map((f) => `<option value="${esc(f.name)}" ${f.name === (u.color || 'أبيض') ? 'selected' : ''}>${esc(f.name)}${Number(f.pricePerM2) > 0 ? ' · ' + egp(f.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
           </select>
+          <div class="chips colorchips" style="margin-top:6px">
+            ${finishesOf(MS(), u.profileSystem).map((f) => `<button type="button" class="chip colorchip ${f.name === (u.color || 'أبيض') ? 'on' : ''}" data-colorpick="${esc(f.name)}" data-colorunit="${esc(u.id)}">
+              <span class="swatch" style="background:${esc(f.hex || '#cccccc')}">${f.photoId ? `<img data-photo="${esc(f.photoId)}" alt="">` : ''}</span>
+              <span>${esc(f.name)}</span></button>`).join('')}
+          </div>
         </div>
         <div class="field"><label>زاوية القص</label>
           <select data-unit="${esc(u.id)}" data-field="cutAngle">
@@ -700,7 +706,7 @@ function viewEditor(orderId) {
       <button class="x" data-delx="${i}" aria-label="مسح">✕</button>
     </div>`;
 
-  const renderUnits = () => { unitsBox.innerHTML = draft.units.map(unitCard).join(''); };
+  const renderUnits = () => { unitsBox.innerHTML = draft.units.map(unitCard).join(''); hydratePhotos(unitsBox); };
   const renderExtras = () => { extrasBox.innerHTML = draft.extras.map(extraRow).join(''); };
 
   // اللي مكتوب على الشاشة هو الحقيقة: الموبايل بيرجّع الصفحة بقيمها من غير ما يبعت input
@@ -856,6 +862,13 @@ function viewEditor(orderId) {
   root.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
+    // شيب اللون: بيختار نفس اللون في القايمة وبيرسم من جديد
+    if (t.dataset.colorpick) {
+      const u = draft.units.find((x) => x.id === t.dataset.colorunit);
+      const sel = root.querySelector(`select[data-unit="${t.dataset.colorunit}"][data-field="color"]`);
+      if (u) { u.color = t.dataset.colorpick; if (sel) sel.value = t.dataset.colorpick; renderUnits(); refresh(); }
+      return;
+    }
     if (t.id === 'addUnit') { draft.units.push(defaultUnit(state.settings)); renderUnits(); refresh(); }
     if (t.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
     if (t.dataset.del) { draft.units = draft.units.filter((u) => u.id !== t.dataset.del); renderUnits(); refresh(); }
@@ -3318,18 +3331,29 @@ function viewProfileEdit(id) {
       <div class="card" id="finCard">
         <h2>الألوان والإنهاءات</h2>
         <p class="muted">كل لون في القطاع ده صنف لوحده: له سعره للمتر ومخزونه. السعر صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.</p>
+        <p class="muted">دوس على المربع اللي جنب اللون وحط صورته من الكاميرا أو من المعرض — الصورة بتتصغّر وبتتخزن على الجهاز، وبتظهر في اختيار اللون وفي الـ3D كخامة. من غير صورة، لون الـhex بيفضل هو اللي بيتعرض.</p>
         <div class="field" style="max-width:260px"><label>سعر الألوان السادة (للمتر)</label>
           <input id="plainPrice" type="number" inputmode="decimal" value="${plainPrice(state.settings, id) != null ? esc(plainPrice(state.settings, id)) : ''}" placeholder="مش متسجل">
         </div>
         <p class="muted" style="margin:0 4px 10px">الأبيض والأسود والرصاصي بياخدوا السعر ده. الخشبي والذهبي وأي لون خاص ليه سعره تحت.</p>
         <div id="finRows">
-          ${finishesOf(state.settings, id).map((f, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-finrow="${esc(f.key)}">
-            <div style="flex:2"><label${i ? ' class="sr"' : ''}>اللون</label><input data-fin="${esc(f.key)}" data-f="name" value="${esc(f.name)}"></div>
-            <div style="width:96px"><label${i ? ' class="sr"' : ''}>سعر المتر</label>${finishKind(f) === 'plain'
-              ? `<div class="muted" style="padding:9px 2px;font-size:12px">سعر السادة</div>`
-              : `<input data-fin="${esc(f.key)}" data-f="pricePerM2" type="number" inputmode="decimal" value="${Number(f.pricePerM2) > 0 ? esc(f.pricePerM2) : ''}" placeholder="مش متسجل">`}</div>
-            <div style="width:82px"><label${i ? ' class="sr"' : ''}>مخزون (م)</label><input data-fin="${esc(f.key)}" data-f="stockM" type="number" inputmode="decimal" value="${Number(f.stockM) > 0 ? esc(f.stockM) : ''}" placeholder="0"></div>
-            <button type="button" class="x" data-finDel="${esc(f.key)}" aria-label="مسح">✕</button>
+          ${finishesOf(state.settings, id).map((f, i) => `<div class="finrow" data-finrow="${esc(f.key)}">
+            <div class="row" style="align-items:center;gap:8px">
+              <button type="button" class="finphoto" data-finphoto="${esc(f.key)}" style="background:${esc(f.hex || '#f7f9f9')}" aria-label="صورة اللون">
+                <img data-photo="${esc(f.photoId || '')}" alt="">
+                <span class="finphotoplus" aria-hidden="true">+</span>
+              </button>
+              <div style="flex:2"><label${i ? ' class="sr"' : ''}>اللون</label><input data-fin="${esc(f.key)}" data-f="name" value="${esc(f.name)}"></div>
+              <input type="file" accept="image/*" capture="environment" data-fincam="${esc(f.key)}" hidden>
+            </div>
+            <div class="row" style="margin-top:6px;align-items:flex-end">
+              <div style="flex:1"><label${i ? ' class="sr"' : ''}>سعر المتر</label>${finishKind(f) === 'plain'
+                ? `<div class="muted" style="padding:9px 2px;font-size:12px">سعر السادة</div>`
+                : `<input data-fin="${esc(f.key)}" data-f="pricePerM2" type="number" inputmode="decimal" value="${Number(f.pricePerM2) > 0 ? esc(f.pricePerM2) : ''}" placeholder="مش متسجل">`}</div>
+              <div style="width:92px"><label${i ? ' class="sr"' : ''}>مخزون (م)</label><input data-fin="${esc(f.key)}" data-f="stockM" type="number" inputmode="decimal" value="${Number(f.stockM) > 0 ? esc(f.stockM) : ''}" placeholder="0"></div>
+              ${f.photoId ? `<button type="button" class="btn" data-finphotoDel="${esc(f.key)}" style="flex:0 0 auto">شيل الصورة</button>` : ''}
+              <button type="button" class="x" data-finDel="${esc(f.key)}" aria-label="مسح" style="flex:0 0 auto">✕</button>
+            </div>
           </div>`).join('')}
         </div>
         <div class="row" style="margin-top:10px;align-items:flex-end">
@@ -3522,6 +3546,40 @@ function viewProfileEdit(id) {
   });
   // الألوان والإنهاءات: بتتحفظ أول ما تخرج من الخانة، من غير ما تحتاج زرار حفظ
   const saveFin = async () => { touchProfile(ps); await saveWorkshop(); await db.saveSettings(state.settings); };
+  // صورة اللون: من الكاميرا أو من المعرض، بتتصغّر لـ٨٠٠px وبتتخزن على الجهاز،
+  // واللون بيحتفظ بمعرّفها بس — والـhex بيفضل احتياطي لو مفيش صورة.
+  root.querySelectorAll('[data-finphoto]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const cam = root.querySelector(`[data-fincam="${b.dataset.finphoto}"]`);
+      if (cam) cam.click();
+    });
+  });
+  root.querySelectorAll('[data-fincam]').forEach((inp) => {
+    inp.addEventListener('change', async () => {
+      const file = inp.files && inp.files[0];
+      if (!file) return;
+      try {
+        const id = await savePhotoFile(file, { id: mediaId('fin') });
+        setFinish(state.settings, id0, inp.dataset.fincam, { photoId: id });
+        await saveFin();
+        toast('صورة اللون اتحفظت');
+        viewProfileEdit(id0);
+      } catch (err) { toast(err.message || 'الصورة مش مقبولة'); }
+    });
+  });
+  root.querySelectorAll('[data-finphotoDel]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const f = finishesOf(state.settings, id0).find((x) => x.key === b.dataset.finphotoDel);
+      if (!f) return;
+      const old = f.photoId;
+      setFinish(state.settings, id0, f.key, { photoId: '' });
+      await saveFin();
+      if (old) await dropPhoto(old);
+      toast('اتشالت');
+      viewProfileEdit(id0);
+    });
+  });
+  hydratePhotos(root);
   root.querySelectorAll('[data-fin]').forEach((el) => {
     el.addEventListener('change', async () => {
       try {
@@ -3790,6 +3848,19 @@ function profitCard(o) {
 
 
 // ===== تصميم الغرفة: ٢D و٣D، والوحدة هي نفس وحدة أمر الشغل =====
+/** صور ألوان القطاعات المستخدمة في الأمر: {اسم اللون: صورة} — للـ3D. */
+async function loadDesignPhotos(order) {
+  const map = {};
+  for (const u of order.units || []) {
+    for (const f of finishesOf(state.settings, u.profileSystem)) {
+      if (!f.photoId || map[f.name]) continue;
+      const img = await photoImage(f.photoId);
+      if (img) map[f.name] = img;
+    }
+  }
+  return map;
+}
+
 function viewDesign(orderId) {
   const order = state.orders.find((o) => o.id === orderId);
   if (!order) { location.hash = '#/orders'; return; }
@@ -3874,6 +3945,8 @@ function viewDesign(orderId) {
     cutList: () => { try { return cutListOf(order); } catch (e) { void e; return null; } },
     onSelect: () => syncSel()
   });
+  // صور الألوان بقت خامة في الـ3D: بنجيبها من الجهاز وندفعها للمشهد بعد ما يتركب
+  loadDesignPhotos(order).then((photos) => { try { api.setPhotos(photos); } catch (e) { void e; } }).catch(() => {});
 
   function syncSel() {
     const sel = api.selection;

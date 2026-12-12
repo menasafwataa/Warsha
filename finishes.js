@@ -74,6 +74,8 @@ export function setFinish(settings, profileKey, finishKey, patch = {}) {
   if (patch.hex != null) f.hex = patch.hex;
   if (patch.pricePerM2 != null) f.pricePerM2 = Number(patch.pricePerM2) || 0;
   if (patch.stockM != null) f.stockM = Number(patch.stockM) || 0;
+  // صورة اللون: معرّف صورة في مخزن الصور — فاضية معناها نشيلها
+  if (patch.photoId != null) f.photoId = String(patch.photoId || '') || null;
   return f;
 }
 
@@ -118,6 +120,12 @@ export function setPlainPrice(settings, profileKey, price) {
   if (!p) throw new Error('القطاع مش موجود');
   p.plainPricePerM2 = Number(price) > 0 ? Number(price) : 0;
   return p.plainPricePerM2;
+}
+
+/** صورة اللون لو متسجلة (معرّفها في مخزن الصور)، وإلا null. */
+export function finishPhotoId(settings, profileKey, nameOrKey) {
+  const f = findFinish(settings, profileKey, nameOrKey);
+  return f && f.photoId ? f.photoId : null;
 }
 
 /** كارت اللون اللي بيتعرض في الشاشات: اسم + كود اللون + السعر لو متسجل. */

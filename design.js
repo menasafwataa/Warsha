@@ -693,7 +693,7 @@ export function mountDesign(root, opts) {
   let yawDeg = -48;
   const kitchenOf = () => {
     if (kitchen) return kitchen;
-    try { kitchen = createKitchen3D(glCanvas, { units: order.units || [], settings: opts.settings || {}, order, room }); }
+    try { kitchen = createKitchen3D(glCanvas, { units: order.units || [], settings: opts.settings || {}, order, room, photos }); }
     catch (e) { kitchen = { supported: false }; }
     return kitchen;
   };
@@ -709,6 +709,7 @@ export function mountDesign(root, opts) {
     return true;
   };
   let mode = '2d';
+  let photos = {};                 // صور الألوان: اسم اللون → صورة (بتتحدّث من برّه)
   let sel = null;
   let drag = null;
   let measuring = false;
@@ -1009,6 +1010,15 @@ export function mountDesign(root, opts) {
       out.getContext('2d').drawImage(glCanvas, 0, 0, out.width, out.height);
       render();
       return out;
+    },
+    /** صور الألوان بقت خامة في الـ3D — بنعيد بناء المشهد بالصور الجديدة. */
+    setPhotos(map) {
+      photos = map || {};
+      const old = kitchen;
+      kitchen = null;
+      if (old && old.dispose) { try { old.dispose(); } catch (e) { void e; } }
+      if (mode === '3d') render();
+      return Object.keys(photos).length;
     },
     get webgl3d() { return kitchenOf().supported; },
     get mode() { return mode; },
