@@ -1,6 +1,6 @@
 // كتالوج السوق: قايمة اختيار أوف لاين. كل سعر معلَّم بمصدره، وسعر مينا مابيتداسش عليه،
 // وبنود «مفيش سعر» مابتدخلش بسعر، وبنود «سعر بيع للعميل» مابتلمسش تكلفة القطاعات.
-import { applyCatalogItem, searchCatalog, catalogFacets, isSaleOnly, isWarned, hasPrice, notFoundList, listedLabel, profileRateFrom, matchProfileKey } from '../catalogpick.js';
+import { applyCatalogItem, searchCatalog, catalogFacets, isSaleOnly, isWarned, hasPrice, notFoundList, listedLabel, profileRateFrom, matchProfileKey, catalogDisplay } from '../catalogpick.js';
 import { CATALOG_ITEMS } from '../market-catalog.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 
@@ -95,6 +95,35 @@ const S = () => {
   ok(matchProfileKey(st, { code: '10112525116' }) === 'bycode', 'المطابقة بالكود');
   ok(matchProfileKey(st, { material: 'UPVC', name_ar: 'إطار سحاب' }) === 'upvc', 'المطابقة بعائلة UPVC');
 }
+
+// ٩) اللي بيتعرض على الزرار هو نفسه اللي بيتسجل بالظبط (نفس الرقم ونفس الوحدة)
+{
+  const barItem = CATALOG_ITEMS.find((i) => /بار/.test(String(i.unit)) && Number(i.price_per_meter) > 0);
+  ok(!!barItem, 'فيه بند بار بسعر متر');
+  const d = catalogDisplay(barItem);
+  ok(d.unit === 'm' && Math.abs(d.rate - barItem.price_per_meter) < 0.01, 'المعروض = سعر المتر', String(d.rate));
+  ok(d.barLine && d.barLine.price === barItem.price, 'سعر البار سطر صغير لوحده', JSON.stringify(d.barLine));
+  const st = S();
+  const res = applyCatalogItem(barItem, st, { date: barItem.read_date });
+  ok(res.result === 'profile', 'اتسجل على القطاع');
+  ok(res.settings.profileSystems[res.key].pricePerM === d.rate, 'المسجل = الرقم اللي على الزرار بالظبط', `${res.settings.profileSystems[res.key].pricePerM} vs ${d.rate}`);
+  ok(res.settings.profileSystems[res.key].priceUnit === 'm', 'ونفس الوحدة');
+  ok(d.rate !== barItem.price, 'البار مش هو اللي بيتسجل', `${d.rate} vs ${barItem.price}`);
+}
+
+// ١٠) ممنوع تحويل صامت: قطاع بالكيلو مايتحطش عليه سعر بالمتر
+{
+  const st = S();
+  st.profileSystems.upvc.pricePerM = null;
+  st.profileSystems.upvc.pricePerKg = 210;
+  st.profileSystems.upvc.priceUnit = 'kg';
+  const mItem = CATALOG_ITEMS.find((i) => /upvc/i.test(String(i.material)) && Number(i.price_per_meter) > 0);
+  const res = applyCatalogItem(mItem, st, { date: mItem.read_date });
+  ok(res.result === 'refused' && res.reason === 'unit-mismatch', 'اترفض لاختلاف الوحدة', res.reason);
+  ok(res.settings.profileSystems.upvc.pricePerKg === 210, 'سعر الكيلو ما اتلمسش');
+  ok(res.settings.profileSystems.upvc.pricePerM == null, 'مفيش سعر متر اتحط بالغصب');
+}
+
 
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);

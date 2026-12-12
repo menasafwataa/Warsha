@@ -61,7 +61,7 @@ import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
 import { ask, SUGGESTIONS, dataAnswer } from './assistant.js';
 import { applyWorkshopPrices, priceSourceLabel, WORKSHOP_PRICES, WORKSHOP_PRICE_LABEL, PROVISIONAL_PRICES, PROVISIONAL_LABEL } from './workshop-prices.js';
-import { applyCatalogItem, searchCatalog, catalogFacets, isWarned, isSaleOnly, hasPrice, listedLabel, notFoundList, LISTED_SOURCE } from './catalogpick.js';
+import { applyCatalogItem, searchCatalog, catalogFacets, isWarned, isSaleOnly, hasPrice, listedLabel, notFoundList, LISTED_SOURCE, catalogDisplay } from './catalogpick.js';
 import { LASER_PROFILES, LASER_STATUS, bluetoothSupported, parseReading, readingForField, readingNote } from './laser.js';
 import { countRefs, movedTotal, PROFILE_MERGES, findProfileKey } from './profilemerge.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
@@ -94,7 +94,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v165 · 2026-12-12';
+const APP_VERSION = 'v166 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -3955,10 +3955,16 @@ function viewCatalog() {
             <div class="sub" style="font-size:11px">${esc(label)}${it.source_name ? ' · ' + esc(it.source_name) : ''}</div>
             ${it.note ? `<div class="sub" style="font-size:11px">${esc(it.note)}</div>` : ''}
           </div>
-          <div class="amt">${priced ? egp(it.price) : t('cat.noPrice')}
+          <div class="amt">${(() => {
+            if (!priced) return t('cat.noPrice');
+            if (sale) return `${egp(it.price)}<div class="muted" style="font-size:11px">${esc(it.unit || '')}</div>`;
+            const d = catalogDisplay(it);
+            return `${egp(d.rate)}<span class="muted" style="font-size:11px"> /${esc(d.unitLabel)}</span>
+              ${d.barLine ? `<div class="muted" style="font-size:11px">${t('cat.barLine', { u: esc(d.barLine.unit), p: egp(d.barLine.price) })}</div>` : ''}`;
+          })()}
             ${priced ? `<div style="margin-top:6px">${sale
               ? `<button class="btn" data-sale="${esc(it.id)}">${t('cat.asSale')}</button>`
-              : `<button class="btn" data-use="${esc(it.id)}">${t('cat.use')}</button>`}</div>` : ''}
+              : `<button class="btn" data-use="${esc(it.id)}">${t('cat.useRate', { p: egp(catalogDisplay(it).rate), u: catalogDisplay(it).unitLabel })}</button>`}</div>` : ''}
           </div>
         </div>`;
       }).join('')}
@@ -3983,7 +3989,8 @@ function viewCatalog() {
       if (!item) return;
       const res = applyCatalogItem(item, state.settings, { date: item.read_date });
       if (res.result === 'refused') {
-        toast(res.reason === 'user-price' ? t('cat.whyUser')
+        toast(res.reason === 'unit-mismatch' ? t('cat.whyUnit')
+          : res.reason === 'user-price' ? t('cat.whyUser')
           : res.reason === 'no-profile' ? t('cat.whyNoProfile')
             : res.reason === 'no-price' ? t('cat.whyNoPrice') : t('cat.whyNoRate'));
         return;

@@ -69,6 +69,18 @@ export function catalogFacets(items) {
   return { sections, systems };
 }
 
+/** اللي بيتعرض على الشاشة واللي هيتسجل: نفس الرقم ونفس الوحدة. */
+export function catalogDisplay(item = {}) {
+  const { rate, unit } = profileRateFrom(item);
+  const bar = Number(item.price) > 0 && unit === 'm' && /بار/.test(String(item.unit || '')) && Math.abs(rate - Number(item.price)) > 0.01;
+  return {
+    rate,
+    unit,
+    unitLabel: unit === 'm' ? 'متر' : unit === 'kg' ? 'كجم' : '',
+    barLine: bar ? { price: Number(item.price), unit: String(item.unit || '') } : null
+  };
+}
+
 export function matchProfileKey(settings, item = {}) {
   const profiles = (settings && settings.profileSystems) || {};
   const code = String(item.code || '').trim();
@@ -121,6 +133,9 @@ export function applyCatalogItem(item = {}, settings = {}, opts = {}) {
   if (p.priceSource === 'workshop') return refuse('user-price');
   const { rate, unit } = profileRateFrom(item);
   if (!(rate > 0)) return refuse('no-rate');
+  // ممنوع تحويل صامت بين الوحدات: قطاع متسجل بالكيلو مايتحطش عليه سعر بالمتر والعكس
+  const existingUnit = p.priceUnit || (Number(p.pricePerM) > 0 ? 'm' : Number(p.pricePerKg) > 0 ? 'kg' : '');
+  if (existingUnit && existingUnit !== unit) return refuse('unit-mismatch');
   if (unit === 'm') { p.pricePerM = rate; p.pricePerKg = null; }
   else { p.pricePerKg = rate; p.pricePerM = null; }
   p.priceUnit = unit;
