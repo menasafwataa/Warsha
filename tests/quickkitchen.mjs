@@ -1,6 +1,6 @@
 // اختبارات المطبخ السريع: الطول + عرض الضلفة + الارتفاع → عدد الضلف والقطع والتكلفة.
 // بتتشغل بـ: node tests/quickkitchen.mjs
-import { parseWidths, quickRun, quickDoors, quickKitchen, quickUnits, quickText, DEFAULT_KITCHEN_PER_M2, CLADDING_GAP_CM, TWO_DOOR_MIN_CM } from '../quickkitchen.js';
+import { parseWidths, quickRun, quickDoors, quickKitchen, quickUnits, quickText, DEFAULT_KITCHEN_PER_M2, CLADDING_GAP_CM, TWO_DOOR_MIN_CM, runCountOfShape, runsOfShape } from '../quickkitchen.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 
 let pass = 0;
@@ -307,6 +307,77 @@ const eq = (a, b, n) => ok(Math.abs(Number(a) - Number(b)) < 0.001, n, `متوق
   msg = '';
   try { quickUnits({ rows: [] }); } catch (e) { msg = e.message; }
   ok(msg.includes('درفة'), 'مفيش درف = رسالة واضحة', msg);
+}
+
+
+// ===== ٢٥) أضلاع المطبخ: مستقيم ١، L ٢، U ٣ =====
+{
+  ok(runCountOfShape('straight') === 1, 'مستقيم = ضلع واحد');
+  ok(runCountOfShape('L') === 2, 'L = ضلعين');
+  ok(runCountOfShape('U') === 3, 'U = تلات ضلوع');
+  ok(runsOfShape('L')[1].label === 'الرجوع', 'اسم الضلع التاني الرجوع');
+}
+
+// ===== ٢٦) L: فوق وتحت على الضلع الطويل + رجوع تحته =====
+{
+  const r = quickUnits({
+    shape: 'L',
+    runs: [
+      { label: 'الضلع الطويل', upper: [{ w: 75, h: 90 }], lower: [{ w: 45, h: 88 }] },
+      { label: 'الرجوع', upper: [], lower: [{ w: 50, h: 70 }] }
+    ],
+    pricePerM2: 5500,
+    fill: 'both'
+  });
+  eq(r.runs.length, 2, 'النتيجة فيها ضلعين');
+  eq(r.runs[0].doors, 3, 'الضلع الطويل ٣ درف (٢ فوق + ١ تحت)');
+  eq(r.runs[1].doors, 1, 'الرجوع درفة واحدة');
+  eq(r.runs[0].lengthCm, 72.5, 'طول الضلع الطويل = أوسع شريط (٣٦٫٢٥ × ٢)');
+  eq(r.runs[1].lengthCm, 47.5, 'طول الرجوع = عرض الدرفة ٤٧٫٥');
+  eq(r.runs[1].areaM2, 0.32, 'مساحة درف الرجوع');
+  eq(r.doors, 4, 'إجمالي الدرف ٤');
+  eq(r.totals.jambM, Math.round((r.runs[0].totals.jambM + r.runs[1].totals.jambM) * 100) / 100, 'إجمالي القايم = مجموع الضلعين');
+  eq(r.totals.areaM2, Math.round(r.sections.reduce((a, s) => a + s.totals.areaM2, 0) * 100) / 100, 'إجمالي المساحة = مجموع الأقسام');
+  eq(r.cost, 7295.75, 'التكلفة = مساحة الدرف الخام × ٥٥٠٠ (١٫٣٢٦٥ م²)');
+  ok(r.sections.some((s) => s.label.includes('الرجوع')), 'اسم القسم فيه اسم الضلع', r.sections.map((s) => s.label).join(' | '));
+  ok(r.sections[0].label.includes('فوق') && r.sections[0].label.includes('الضلع الطويل'), 'قسم فوق تبع الضلع الطويل', r.sections[0].label);
+}
+
+// ===== ٢٧) ضلع فاضي: مش بيطلّع غلط ومش بيزوّد حاجة =====
+{
+  const r = quickUnits({
+    shape: 'U',
+    runs: [
+      { label: 'الضلع', upper: [{ w: 60, h: 70 }], lower: [] },
+      { label: 'الرجوع اليمين', upper: [], lower: [] },
+      { label: 'الرجوع الشمال', upper: [{ w: 60, h: 70 }], lower: [] }
+    ],
+    pricePerM2: 5500
+  });
+  eq(r.runs.length, 3, '٣ ضلوع في النتيجة');
+  ok(r.runs[1].empty, 'الضلع الفاضي متعلم');
+  eq(r.runs[1].lengthCm, 0, 'الضلع الفاضي طوله صفر');
+  eq(r.runs[0].doors, 1, 'الضلع فيه درفة');
+  eq(r.runs[2].doors, 1, 'الرجوع الشمال فيه درفة');
+  eq(r.doors, 2, 'الإجمالي درفتين بس');
+}
+
+// ===== ٢٨) رسالة الغلط بتقول الضلع والقسم =====
+{
+  let msg = '';
+  try {
+    quickUnits({ shape: 'L', runs: [{ label: 'الضلع الطويل', upper: [{ w: 50, h: 70 }], lower: [] }, { label: 'الرجوع', upper: [{ w: 50 }], lower: [] }] });
+  } catch (e) { msg = e.message; }
+  ok(msg.includes('الرجوع'), 'الرسالة فيها اسم الضلع', msg);
+  ok(msg.includes('فوق'), 'الرسالة فيها اسم القسم', msg);
+}
+
+// ===== ٢٩) التوافق القديم: rows من غير أضلاع لسه شغال =====
+{
+  const r = quickUnits({ shape: 'L', rows: [{ w: 50, h: 70 }] });
+  eq(r.runs.length, 1, 'ضلع واحد');
+  eq(r.runs[0].lengthCm, 47.5, 'طول الضلع من عرض الدرفة');
+  ok(!r.runs[0].label, 'من غير اسم ضلع');
 }
 
 console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);

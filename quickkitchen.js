@@ -325,27 +325,19 @@ function computeSection(section, sectionIndex, fill) {
   };
 }
 
-/**
- * الإدخال البسيط: شكل المطبخ + قسم «فوق» وقسم «تحت»، كل قسم فيه سطر لكل وحدة (عرض وارتفاع).
- * القواعد المؤكدة من الورشة:
- *   عدد الدرف في الوحدة = ٢ لو العرض ٧٥ سم أو أكتر، وغير كده درفة واحدة.
- *   عرض الدرفة = (عرض الوحدة − ٢٫٥) ÷ عدد الدرف، وارتفاع الدرفة = الارتفاع − ٢.
- *   القايم = ارتفاع الدرفة، العارضة = عرض الدرفة،
- *   الزجاج = الدرفة − ٠٫٥ سم، الكلادينج ٢ مم = الدرفة − ٠٫٢ سم.
- *   التكلفة = مجموع مساحات الدرف × سعر المتر المربع.
- */
-export function quickUnits(input = {}) {
-  const fill = fillOf(input);
-  const shapeKey = KITCHEN_SHAPES.some((x) => x.key === input.shape) ? input.shape : 'straight';
-  const sectionsIn = Array.isArray(input.sections) && input.sections.length
-    ? input.sections
-    : [{ key: 'all', label: '', rows: Array.isArray(input.rows) ? input.rows : [] }];
-  const sections = sectionsIn.map((sec, i) => computeSection(sec, i, fill));
-  const filledRows = sections.reduce((a, s) => a + s.filled, 0);
-  if (!filledRows) throw new Error('اكتب مقاس درفة واحدة على الأقل');
+/** أضلاع المطبخ حسب الشكل: مستقيم ضلع واحد، L ضلعين، U تلاتة. */
+export const SHAPE_RUNS = {
+  straight: ['الضلع'],
+  L: ['الضلع الطويل', 'الرجوع'],
+  U: ['الضلع', 'الرجوع اليمين', 'الرجوع الشمال']
+};
+export const runsOfShape = (key) => (SHAPE_RUNS[key] || SHAPE_RUNS.straight)
+  .map((label, i) => ({ key: `run${i + 1}`, label }));
+export const runCountOfShape = (key) => runsOfShape(key).length;
 
+/** جمع إجماليات مجموعة أقسام. */
+function sumSectionTotals(sections) {
   const totals = { doors: 0, jambM: 0, railM: 0, glassM2: 0, cladM2: 0, areaM2: 0, unitAreaM2: 0 };
-  let doorArea = 0;
   for (const s of sections) {
     totals.doors += s.totals.doors;
     totals.jambM = r2(totals.jambM + s.totals.jambM);
@@ -353,18 +345,94 @@ export function quickUnits(input = {}) {
     totals.glassM2 = r2(totals.glassM2 + s.totals.glassM2);
     totals.cladM2 = r2(totals.cladM2 + s.totals.cladM2);
     totals.areaM2 = r2(totals.areaM2 + s.totals.areaM2);
-    totals.unitAreaM2 = r2(totals.unitAreaM2 + s.totals.unitAreaM2);
-    for (const row of s.rows) for (const p of row.pieces) doorArea += (p.doorW * p.doorH) / 10000;
+    totals.unitAreaM2 = r2(totals.unitAreaM2 + (s.totals.unitAreaM2 || 0));
+  }
+  return totals;
+}
+
+/** مساحة الدرف الصافية (عرض الدرفة × ارتفاعها) — عليها التكلفة، من غير تقريب. */
+function doorAreaRaw(sections) {
+  let area = 0;
+  for (const s of sections) for (const row of s.rows) for (const p of row.pieces) area += (p.doorW * p.doorH) / 10000;
+  return area;
+}
+
+/** طول الضلع = مجموع عروض درف أوسع شريط فيه (فوق أو تحت). */
+function runLengthCm(sections) {
+  const sums = sections.map((s) => s.rows.reduce((a, row) => a + row.pieces.reduce((x, p) => x + p.doorW, 0), 0));
+  return r2(sums.length ? Math.max(...sums) : 0);
+}
+
+/**
+ * الإدخال البسيط: شكل المطبخ (مستقيم / L / U) وكل ضلع فيه قسم «فوق» وقسم «تحت»،
+ * وكل قسم سطر لكل وحدة (عرض وارتفاع).
+ * القواعد المؤكدة من الورشة:
+ *   عدد الدرف في الوحدة = ٢ لو العرض ٧٥ سم أو أكتر، وغير كده درفة واحدة.
+ *   عرض الدرفة = (عرض الوحدة − ٢٫٥) ÷ عدد الدرف، وارتفاع الدرفة = الارتفاع − ٢.
+ *   القايم = ارتفاع الدرفة، العارضة = عرض الدرفة،
+ *   الزجاج = الدرفة − ٠٫٥ سم، الكلادينج ٢ مم = الدرفة − ٠٫٢ سم.
+ *   التكلفة = مجموع مساحات الدرف × سعر المتر المربع.
+ * ضلع من غير درف بيتجاهل ومش بيطلّع غلط.
+ */
+export function quickUnits(input = {}) {
+  const fill = fillOf(input);
+  const shapeKey = KITCHEN_SHAPES.some((x) => x.key === input.shape) ? input.shape : 'straight';
+  const shapeRuns = runsOfShape(shapeKey);
+  const sectionsOf = (run) => (Array.isArray(run && run.sections) && run.sections.length
+    ? run.sections
+    : [
+      { key: 'upper', label: 'فوق', rows: (run && (run.upper || run.upperRows)) || [] },
+      { key: 'lower', label: 'تحت', rows: (run && (run.lower || run.lowerRows)) || [] }
+    ]);
+
+  let runsIn;
+  if (Array.isArray(input.runs) && input.runs.length) {
+    runsIn = input.runs.map((run, i) => ({
+      key: (run && run.key) || (shapeRuns[i] || shapeRuns[0]).key,
+      label: String((run && run.label) || (shapeRuns[i] || {}).label || '').trim(),
+      sections: sectionsOf(run)
+    }));
+  } else {
+    const sections = Array.isArray(input.sections) && input.sections.length
+      ? input.sections
+      : [{ key: 'all', label: '', rows: Array.isArray(input.rows) ? input.rows : [] }];
+    runsIn = [{ key: shapeRuns[0].key, label: '', sections }];
   }
 
+  const multi = runsIn.length > 1;
+  const runs = runsIn.map((run, ri) => {
+    const suffix = multi && run.label ? ` — ${run.label}` : '';
+    const sections = run.sections.map((sec, si) => {
+      const base = String((sec && sec.label) || '').trim();
+      return computeSection({ ...sec, label: base ? base + suffix : base }, si, fill);
+    });
+    const totals = sumSectionTotals(sections);
+    return {
+      key: run.key,
+      label: run.label,
+      sections,
+      totals,
+      doors: totals.doors,
+      lengthCm: runLengthCm(sections),
+      areaM2: r2(doorAreaRaw(sections)),
+      empty: sections.every((s) => !s.filled)
+    };
+  });
+
+  const filledRows = runs.reduce((a, run) => a + run.sections.reduce((x, s) => x + s.filled, 0), 0);
+  if (!filledRows) throw new Error('اكتب مقاس درفة واحدة على الأقل');
+
+  const sections = runs.flatMap((run) => run.sections);
+  const totals = sumSectionTotals(sections);
+  const doorArea = doorAreaRaw(sections);
   const price = toNumber(input.pricePerM2);
   const pricePerM2 = price > 0 ? price : null;
   return {
     mode: 'simple',
     fill, fillLabel: fillLabel(fill),
     shape: shapeKey, shapeLabel: shapeLabel(shapeKey),
-    sections,
-    rows: sections[0].rows,
+    runs, sections,
+    rows: sections[0] ? sections[0].rows : [],
     doors: totals.doors,
     totals,
     pricePerM2,
