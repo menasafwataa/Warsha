@@ -1,6 +1,6 @@
 // اختبارات المطبخ السريع: الطول + عرض الضلفة + الارتفاع → عدد الضلف والقطع والتكلفة.
 // بتتشغل بـ: node tests/quickkitchen.mjs
-import { parseWidths, quickRun, quickDoors, quickText, DEFAULT_KITCHEN_PER_M2 } from '../quickkitchen.js';
+import { parseWidths, quickRun, quickDoors, quickKitchen, quickText, DEFAULT_KITCHEN_PER_M2 } from '../quickkitchen.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 
 let pass = 0;
@@ -162,6 +162,53 @@ const eq = (a, b, n) => ok(Math.abs(Number(a) - Number(b)) < 0.001, n, `متوق
   let msg = '';
   try { quickDoors({ doorsText: '48 68\n45' }); } catch (e) { msg = e.message; }
   ok(msg.includes('2'), 'الرسالة بتقول السطر الغلط', msg);
+}
+
+
+// ===== ١٤) مطبخ كامل: شكل + درف فوق + درف تحت =====
+{
+  const r = quickKitchen({ shape: 'L', upperText: '48 68\n48 68', lowerText: '45 88', pricePerM2: '5500' });
+  ok(r.mode === 'kitchen', 'الوضع مطبخ');
+  ok(r.shapeLabel === 'L', 'شكل المطبخ L');
+  eq(r.groups.length, 2, 'مجموعتين');
+  ok(r.groups[0].label === 'فوق', 'المجموعة الأولى فوق');
+  ok(r.groups[1].label === 'تحت', 'المجموعة التانية تحت');
+  eq(r.groups[0].totals.doors, 2, 'درفتين فوق');
+  eq(r.groups[1].totals.doors, 1, 'درفة تحت');
+  eq(r.groups[0].totals.jambM, 2.72, 'قايم فوق ٢٫٧٢ م');
+  eq(r.groups[1].totals.jambM, 1.76, 'قايم تحت ١٫٧٦ م');
+  eq(r.totals.doors, 3, 'إجمالي الدرف ٣');
+  eq(r.totals.jambM, 4.48, 'إجمالي القايم ٤٫٤٨ م');
+  eq(r.totals.railM, 2.82, 'إجمالي العارضة ٢٫٨٢ م');
+  eq(r.totals.glassM2, 1.03, 'إجمالي الزجاج ١٫٠٣ م²');
+  eq(r.totals.areaM2, 1.05, 'مساحة الدرف فوق وتحت ١٫٠٥ م²');
+  eq(r.cost, 5768.4, 'التكلفة = المساحة الخام × ٥٥٠٠');
+}
+
+// ===== ١٥) مجموعة واحدة بس مسموحة =====
+{
+  const r = quickKitchen({ shape: 'U', upperText: '50 70', pricePerM2: '5500' });
+  eq(r.groups.length, 1, 'مجموعة واحدة');
+  ok(r.groups[0].label === 'فوق', 'الموجودة فوق');
+  eq(r.totals.doors, 1, 'درفة واحدة');
+  let msg = '';
+  try { quickKitchen({ shape: 'L', upperText: '  ', lowerText: '' }); } catch (e) { msg = e.message; }
+  ok(msg.includes('درفة'), 'مفيش درف = رسالة واضحة', msg);
+}
+
+// ===== ١٦) شكل غلط بيرجع للمستقيم =====
+{
+  const r = quickKitchen({ shape: 'X', upperText: '50 70' });
+  ok(r.shapeLabel === 'مستقيم', 'شكل غير معروف = مستقيم');
+}
+
+// ===== ١٧) نص الواتساب فيه المجموعتين والتكلفة =====
+{
+  const r = quickKitchen({ shape: 'L', upperText: '48 68', lowerText: '45 88', pricePerM2: '5500' });
+  const t = quickText(r);
+  ok(t.includes('فوق') && t.includes('تحت'), 'النص فيه فوق وتحت', t.slice(0, 120));
+  ok(t.includes('L'), 'النص فيه شكل المطبخ');
+  ok(t.includes('3,973') || t.includes('3973'), 'النص فيه التكلفة الإجمالية', t);
 }
 
 console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);

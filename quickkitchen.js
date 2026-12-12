@@ -148,6 +148,50 @@ export function quickRun(input = {}) {
   };
 }
 
+export const KITCHEN_SHAPES = [
+  { key: 'straight', label: 'مستقيم' },
+  { key: 'L', label: 'L' },
+  { key: 'U', label: 'U' }
+];
+export const shapeLabel = (key) => (KITCHEN_SHAPES.find((x) => x.key === key) || KITCHEN_SHAPES[0]).label;
+
+/**
+ * مطبخ كامل: شكل المطبخ + مجموعة درف «فوق» + مجموعة درف «تحت» + سعر المتر.
+ * كل مجموعة بتتحسب لوحدها، والتكلفة = مجموع مساحات الدرف (فوق وتحت) × سعر المتر.
+ */
+export function quickKitchen(input = {}) {
+  const shape = KITCHEN_SHAPES.some((x) => x.key === input.shape) ? input.shape : 'straight';
+  const price = toNumber(input.pricePerM2);
+  const pricePerM2 = price > 0 ? price : null;
+  const groups = [];
+  for (const [key, label] of [['upper', 'فوق'], ['lower', 'تحت']]) {
+    const text = String(input[key + 'Text'] == null ? '' : input[key + 'Text']);
+    if (!text.trim()) continue;
+    const g = quickDoors({ doorsText: text, pricePerM2: input.pricePerM2 });
+    groups.push({ key, label, ...g });
+  }
+  if (!groups.length) throw new Error('اكتب درفة واحدة على الأقل — فوق أو تحت');
+
+  const totals = { doors: 0, jambM: 0, railM: 0, glassM2: 0, areaM2: 0 };
+  let rawArea = 0;
+  for (const g of groups) {
+    totals.doors += g.totals.doors;
+    totals.jambM = r2(totals.jambM + g.totals.jambM);
+    totals.railM = r2(totals.railM + g.totals.railM);
+    totals.glassM2 = r2(totals.glassM2 + g.totals.glassM2);
+    for (const p of g.pieces) rawArea += (p.w * p.h) / 10000;
+  }
+  totals.areaM2 = r2(rawArea);
+  const cost = pricePerM2 ? r2(rawArea * pricePerM2) : null;
+  return {
+    mode: 'kitchen',
+    shape, shapeLabel: shapeLabel(shape),
+    groups, totals,
+    pricePerM2, cost,
+    warnings: pricePerM2 ? [] : ['سعر المتر المربع مش متسجل — التكلفة مش محسوبة.']
+  };
+}
+
 /** نص جاهز للواتساب لأي وضع. */
 export function quickText(r, opts = {}) {
   if (!r) return '';
@@ -158,7 +202,7 @@ export function quickText(r, opts = {}) {
     for (const p of r.pieces) {
       lines.push(`• درفة ${p.w}×${p.h}: قايم ${p.jambMm} مم ×${p.jambCount} · عارضة ${p.railMm} مم ×${p.railCount} · زجاج ${p.glassWMm}×${p.glassHMm} مم ×${p.glassCount}`);
     }
-  } else {
+  } else if (r.mode === 'run') {
     lines.push(`الطول ${r.lengthCm} سم · الارتفاع ${r.heightCm} سم · عرض الدرفة المطلوب ${r.doorWidthCm} سم`);
     if (r.extrasTotal) lines.push(`وحدات زيادة في الوسط: ${r.extras.join(' + ')} = ${r.extrasTotal} سم`);
     lines.push(`خصم القطاع ${r.widthDeductionCm} سم من العرض ← ${r.widthAfterDeductionCm} سم`);
@@ -166,6 +210,16 @@ export function quickText(r, opts = {}) {
     lines.push(`القايم: ${r.pieces.jambMm} مم × ${r.pieces.jambCount}`);
     lines.push(`العارضة: ${r.pieces.railMm} مم × ${r.pieces.railCount}`);
     lines.push(`الزجاج: ${r.pieces.glassWMm} × ${r.pieces.glassHMm} مم × ${r.pieces.glassCount}`);
+  } else if (r.mode === 'kitchen') {
+    lines.push(`شكل المطبخ: ${r.shapeLabel} · عدد الدرف: ${r.totals.doors}`);
+    for (const g of r.groups) {
+      lines.push('');
+      lines.push(`${g.label}:`);
+      for (const p of g.pieces) {
+        lines.push(`• درفة ${p.w}×${p.h}: قايم ${p.jambMm} مم ×${p.jambCount} · عارضة ${p.railMm} مم ×${p.railCount} · زجاج ${p.glassWMm}×${p.glassHMm} مم ×${p.glassCount}`);
+      }
+      lines.push(`${g.label} — إجمالي القايم ${g.totals.jambM} م · العارضة ${g.totals.railM} م · الزجاج ${g.totals.glassM2} م²`);
+    }
   }
   lines.push('');
   lines.push(`إجمالي القايم ${r.totals.jambM} م · العارضة ${r.totals.railM} م · الزجاج ${r.totals.glassM2} م²`);
@@ -174,5 +228,5 @@ export function quickText(r, opts = {}) {
   return lines.join('\n');
 }
 
-export const quickKitchenText = quickText;
 export const quickRunText = quickText;
+export const quickKitchenText = quickText;
