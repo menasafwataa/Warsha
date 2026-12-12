@@ -57,6 +57,7 @@ import { dashboardData } from './dashboard.js';
 import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit } from './arcs.js';
 import { wasteReport, wasteFromCut } from './waste.js';
 import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
+import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD } from './branding.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -75,7 +76,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v97 · 2026-12-12';
+const APP_VERSION = 'v98 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -343,6 +344,7 @@ const routes = [
   [/^\/dashboard$/, () => viewDashboard()],
   [/^\/arcs$/, () => viewArcs()],
   [/^\/waste$/, () => viewWaste()],
+  [/^\/order\/([^/]+)\/print\/([^/]+)$/, (m) => viewPrintDoc(m[1], m[2])],
   [/^\/production$/, () => viewProduction()],
   [/^\/bench$/, () => viewBench()],
   [/^\/remakes$/, () => viewRemakes()],
@@ -990,6 +992,8 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/labels" style="flex:1">ملصقات</a>
       <a class="btn" href="#/order/${esc(o.id)}/quote" style="flex:1">عرض السعر</a>
       <a class="btn" href="#/order/${esc(o.id)}/alternatives" style="flex:1">بدائل</a>
+      <a class="btn" href="#/order/${esc(o.id)}/print/quote" style="flex:1">عرض مطبوع</a>
+      <a class="btn" href="#/order/${esc(o.id)}/print/workorder" style="flex:1">أمر تشغيل</a>
     </div>
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">تقرير المواد الخام (نماذج ومشروع)</a>
     <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">تصميم الغرفة (٢D / ٣D)</a>
@@ -1520,6 +1524,11 @@ function viewSettings() {
     toast('تم حفظ الإعدادات');
     location.hash = '#/orders';
   });
+  // كارت البراند والطباعة
+  if (!view().querySelector('#brandCard')) {
+    view().insertAdjacentHTML('beforeend', brandingCard());
+    bindBranding();
+  }
 }
 
 // ===== ورقة الاتفاق: التصميم والمقاسات والسعر قبل التصنيع =====
@@ -7210,4 +7219,146 @@ function viewWaste() {
   root.querySelector('#wsFrom').onchange = (e) => { state.wasteFrom = e.target.value; viewWaste(); };
   root.querySelector('#wsTo').onchange = (e) => { state.wasteTo = e.target.value; viewWaste(); };
   root.querySelector('#wsPrint').onclick = () => window.print();
+}
+// ===== طباعة بالبراند: عرض سعر وأمر تشغيل =====
+function openPrintDoc(doc) {
+  const root = document.createElement('div');
+  root.id = 'printHost';
+  root.innerHTML = doc.html;
+  document.body.appendChild(root);
+  const style = document.createElement('style');
+  style.id = 'printStyle';
+  style.textContent = '@media print{body>*{display:none!important}#printHost{display:block!important}@page{size:A4;margin:12mm}}';
+  document.head.appendChild(style);
+  setTimeout(() => {
+    window.print();
+    setTimeout(() => { root.remove(); style.remove(); }, 500);
+  }, 100);
+}
+
+function viewPrintDoc(orderId, kind) {
+  const order = (state.orders || []).find((o) => o.id === orderId);
+  if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const S = state.settings;
+  const customer = order.customer || {};
+  const units = order.units || [];
+  const quotes = versionsOf(orderId, state.quotes || []);
+  const st = quoteStatus(quotes);
+  const approved = st.approved;
+  setHeader(kind === 'workorder' ? 'أمر تشغيل' : 'عرض سعر مطبوع', `#/order/${orderId}`);
+  let doc = null;
+  if (kind === 'workorder') {
+    let cut = { rows: [] };
+    try {
+      const rep = materialsOf(order).report;
+      const cm = cutMap(rep, { kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm });
+      cut = numberedCutList(cm.bars, { trimMm: 0 });
+    } catch (e) { void e; }
+    doc = printDocument({
+      kind: 'workorder',
+      settings: S,
+      title: 'أمر تشغيل',
+      meta: [
+        { label: 'الأمر', value: order.label || order.id },
+        { label: 'العميل', value: customer.name || '' },
+        { label: 'التاريخ', value: order.date || '' },
+        { label: 'الوعد', value: (order.production || {}).dueDate || '' }
+      ],
+      head: WORK_ORDER_HEAD,
+      rows: workOrderRows(cut.rows),
+      note: `عدد القطع: ${cut.rows.length}. اتبع الأرقام بالترتيب — كل رقم قطعة على العود المكتوب جانبها.`
+    });
+  } else {
+    const src = approved || st.latest;
+    const items = (src && src.items) || units.map((u) => ({ name: u.name || u.system, wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null }));
+    doc = printDocument({
+      kind: 'quote',
+      settings: S,
+      title: `عرض سعر${src ? ` — نسخة ${src.version}` : ''}`,
+      meta: [
+        { label: 'العميل', value: customer.name || '' },
+        { label: 'التليفون', value: customer.phone || '' },
+        { label: 'التاريخ', value: (src && src.date) || order.date || '' }
+      ],
+      head: ['البند', 'المقاس سم', 'العدد', 'سعر المتر', 'الإجمالي'],
+      rows: items.map((it) => ({
+        cells: [
+          it.name || '',
+          it.wCm ? `${it.wCm}×${it.hCm}` : '',
+          it.qty || 1,
+          it.pricePerM2 != null ? egp(it.pricePerM2) : 'مش متسجل',
+          it.total != null ? egp(it.total) : 'مش متسجل'
+        ]
+      })),
+      totals: [
+        { label: 'الإجمالي', value: src && src.total != null ? egp(src.total) : 'مش متسجل' },
+        { label: 'سعر المتر', value: src && src.perM2 != null ? egp(src.perM2) : '' }
+      ],
+      note: (src && src.terms) || ''
+    });
+  }
+  view().innerHTML = `
+    <div class="card">
+      <h2>معاينة الطباعة</h2>
+      <p class="muted">اللوجو والبيانات من الإعدادات. لو مفيش لوجو مرفوع، المستند بيطلع بالاسم بس.</p>
+      <div style="border:1px solid #ddd;border-radius:8px;padding:10px;background:#fff">${doc.html}</div>
+    </div>
+    <button class="btn primary block" id="doPrint">اطبع</button>
+    <div style="height:12px"></div>`;
+  view().querySelector('#doPrint').onclick = () => openPrintDoc(doc);
+}
+
+// ===== إعدادات البراند =====
+function brandingCard() {
+  const S = state.settings;
+  const b = S.branding || {};
+  return `<div class="card" id="brandCard">
+    <h2>البراند والطباعة</h2>
+    <div class="sum"><span>اللوجو</span><span>${b.logo ? 'مرفوع' : 'مش مرفوع'}</span></div>
+    <div class="field"><label>لوجو الورشة (PNG/JPG، أقل من ٣٠٠ كيلو)</label><input id="logoFile" type="file" accept="image/*"></div>
+    ${b.logo ? `<img src="${esc(b.logo)}" alt="logo" style="height:60px;object-fit:contain;margin-bottom:8px">` : ''}
+    <div class="field"><label>عنوان الورشة (بيظهر في الترويسة)</label><input id="brandAddr" value="${esc(b.address || '')}"></div>
+    <div class="field"><label>سطر أسفل المستند</label><input id="brandFooter" value="${esc(b.footer || '')}" placeholder="مثال: الأسعار سارية ١٥ يوم"></div>
+    <div class="field"><label>قالب عرض السعر</label><select id="tplQuote">
+      ${TEMPLATES.map((t) => `<option value="${esc(t.key)}" ${((b.templates || {}).quote || 'classic') === t.key ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+    </select></div>
+    <div class="field"><label>قالب أمر التشغيل</label><select id="tplWork">
+      ${TEMPLATES.map((t) => `<option value="${esc(t.key)}" ${((b.templates || {}).workorder || 'classic') === t.key ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+    </select></div>
+    <button class="btn block" id="brandSave">حفظ البراند</button>
+  </div>`;
+}
+
+function bindBranding() {
+  const root = view();
+  const card = root.querySelector('#brandCard');
+  if (!card) return;
+  const file = root.querySelector('#logoFile');
+  if (file) file.onchange = () => {
+    const f = file.files && file.files[0];
+    if (!f) return;
+    const chk = checkLogoFile(f);
+    if (!chk.ok) { toast(chk.reason); return; }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      state.settings.branding = { ...(state.settings.branding || {}), logo: String(reader.result) };
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast('اللوجو اتحفظ');
+      viewSettings();
+    };
+    reader.readAsDataURL(f);
+  };
+  root.querySelector('#brandSave').onclick = async () => {
+    state.settings.branding = {
+      ...(state.settings.branding || {}),
+      address: root.querySelector('#brandAddr').value,
+      footer: root.querySelector('#brandFooter').value,
+      templates: { quote: root.querySelector('#tplQuote').value, workorder: root.querySelector('#tplWork').value }
+    };
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('البراند اتحفظ');
+    viewSettings();
+  };
 }

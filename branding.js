@@ -1,0 +1,108 @@
+// البراند والمستندات المطبوعة: لوجو الورشة، بياناتها، وقالب لكل مستند.
+//
+// كل مستند بيطلع بترويسة واحدة: اسم الورشة، التليفون، العنوان، واللوجو لو مرفوع.
+// اللوجو بيتحول لصورة مدمجة (data URL) وبيتخزن في الإعدادات — مفيش سيرفر ولا رفع خارجي،
+// فالطباعة بتشتغل أوف لاين.
+//
+// القوالب: 'classic' (ترويسة كبيرة ولوجو) و'compact' (ترويسة صغيرة ومساحة أكبر للبنود).
+// لكل نوع مستند قالب افتراضي، والورشة تغيّره.
+//
+// أنواع المستندات: quote عرض سعر · workorder أمر تشغيل · invoice فاتورة · statement كشف حساب.
+
+const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+
+export const DOC_KINDS = [
+  { key: 'quote', name: 'عرض سعر' },
+  { key: 'workorder', name: 'أمر تشغيل' },
+  { key: 'invoice', name: 'فاتورة' },
+  { key: 'statement', name: 'كشف حساب' }
+];
+
+export const TEMPLATES = [
+  { key: 'classic', name: 'كلاسيك (ترويسة كبيرة)' },
+  { key: 'compact', name: 'مختصر (مساحة أكبر للبنود)' }
+];
+
+/** فحص ملف اللوجو قبل قراءته: نوع وصورة وحجم. */
+export function checkLogoFile(file = {}, opts = {}) {
+  const maxKb = num(opts.maxKb, 300);
+  const type = String(file.type || '');
+  const size = num(file.size);
+  if (!/^image\/(png|jpeg|jpg|webp|svg\+xml)$/i.test(type)) return { ok: false, reason: 'اللوجو لازم يكون صورة (PNG أو JPG أو WEBP)' };
+  if (size > maxKb * 1024) return { ok: false, reason: `حجم اللوجو أكبر من ${maxKb} كيلوبايت` };
+  return { ok: true };
+}
+
+/** ترويسة المستند من إعدادات الورشة. */
+export function brandHeader(settings = {}) {
+  const w = settings.workshop || {};
+  const b = settings.branding || {};
+  return {
+    name: String(w.name || 'الورشة'),
+    phone: String(w.phone || ''),
+    address: String(w.address || b.address || ''),
+    logo: b.logo || null,
+    footer: String(b.footer || '')
+  };
+}
+
+export function templateFor(settings = {}, kind = 'quote') {
+  const t = (settings.branding || {}).templates || {};
+  const key = t[kind] || 'classic';
+  return TEMPLATES.find((x) => x.key === key) || TEMPLATES[0];
+}
+
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/**
+ * مستند مطبوع كـ HTML (A4). بيرجع { title, html } — الشاشة بتعرضه وتطبع.
+ * rows: [{ cells: [...] }] وأعمدة head: [..]
+ */
+export function printDocument({ kind = 'quote', settings = {}, title, meta = [], head = [], rows = [], totals = [], note = '' } = {}) {
+  const h = brandHeader(settings);
+  const tpl = templateFor(settings, kind);
+  const big = tpl.key === 'classic';
+  const kindName = (DOC_KINDS.find((d) => d.key === kind) || {}).name || '';
+  const logo = h.logo ? `<img src="${esc(h.logo)}" alt="logo" style="height:${big ? 64 : 40}px;object-fit:contain">` : '';
+  const metaHtml = meta.filter((m) => m && m.value != null && m.value !== '').map((m) => `<div style="font-size:12px">${esc(m.label)}: <b>${esc(m.value)}</b></div>`).join('');
+  const headHtml = head.length ? `<tr>${head.map((c) => `<th style="text-align:right;padding:6px 4px;border-bottom:2px solid #333;font-size:12px">${esc(c)}</th>`).join('')}</tr>` : '';
+  const rowsHtml = rows.map((r, i) => `<tr style="background:${i % 2 ? '#fafafa' : '#fff'}">${(r.cells || r).map((c) => `<td style="padding:5px 4px;border-bottom:1px solid #ddd;font-size:12px">${esc(c)}</td>`).join('')}</tr>`).join('');
+  const totalsHtml = totals.filter((t) => t && t.value != null).map((t) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid #ddd;font-size:13px"><span>${esc(t.label)}</span><b>${esc(t.value)}</b></div>`).join('');
+  const html = `<div class="doc-print" dir="rtl" style="font-family:inherit;color:#111;max-width:190mm;margin:0 auto">
+    <div style="display:flex;align-items:center;gap:12px;border-bottom:${big ? '3px' : '1px'} solid #0f3d3a;padding-bottom:${big ? 12 : 6}px;margin-bottom:12px">
+      ${logo}
+      <div style="flex:1">
+        <div style="font-size:${big ? 22 : 17}px;font-weight:700">${esc(h.name)}</div>
+        <div style="font-size:12px;color:#444">${esc([h.phone, h.address].filter(Boolean).join(' · '))}</div>
+      </div>
+      <div style="text-align:left">
+        <div style="font-size:${big ? 16 : 14}px;font-weight:700">${esc(title || kindName)}</div>
+        ${metaHtml}
+      </div>
+    </div>
+    ${head.length ? `<table style="width:100%;border-collapse:collapse;margin-bottom:10px">${headHtml}${rowsHtml}</table>` : ''}
+    ${totalsHtml ? `<div style="margin-top:10px;margin-inline-start:auto;max-width:70mm">${totalsHtml}</div>` : ''}
+    ${note ? `<div style="margin-top:12px;font-size:12px;color:#333;border-top:1px dashed #bbb;padding-top:8px">${esc(note)}</div>` : ''}
+    <div style="margin-top:18px;display:flex;justify-content:space-between;font-size:11px;color:#555">
+      <div>${esc(h.footer || '')}</div>
+      <div>${esc(new Date().toLocaleDateString('ar-EG'))}</div>
+    </div>
+  </div>`;
+  return { title: title || kindName, html, template: tpl.key };
+}
+
+/** صفوف أمر التشغيل: كل قطعة برقمها وطولها وزاويتها للصنايعي. */
+export function workOrderRows(cutRows = [], opts = {}) {
+  return cutRows.map((r, i) => ({
+    cells: [
+      r.seq != null ? r.seq : i + 1,
+      r.bar != null ? r.bar : '',
+      r.barGroup || opts.group || '',
+      r.lengthCm != null ? r.lengthCm : '',
+      r.cutCm != null ? r.cutCm : '',
+      r.angle != null ? `${r.angle}°` : (opts.angle || '٩٠°')
+    ]
+  }));
+}
+
+export const WORK_ORDER_HEAD = ['#', 'عود', 'القطاع', 'الصافي سم', 'القص سم', 'الزاوية'];
