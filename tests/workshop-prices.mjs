@@ -29,8 +29,8 @@ const settings = () => {
   const find = (n) => items.find((x) => normName(x.name) === normName(n));
   ok(items.length === 8, '٨ قطاعات في القايمة التقديرية', String(items.length));
   ok(find('مكسم').unit === 'kg' && find('مكسم').price === 210, 'مكسم ٢١٠ ج/كجم');
-  ok(find('UPVC').unit === 'm' && find('UPVC').price === 250, 'UPVC ٢٥٠ ج/متر');
-  ok(find('PVC برايمر').unit === 'm' && find('PVC برايمر').price === 250, 'PVC برايمر ٢٥٠ ج/متر');
+  ok(find('UPVC').unit === 'm' && find('UPVC').price === 300, 'UPVC ٣٠٠ ج/متر');
+  ok(find('PVC برايمر').unit === 'm' && find('PVC برايمر').price === 300, 'PVC برايمر ٣٠٠ ج/متر');
   ok(items.filter((x) => x.unit === 'm').length === 2, 'اتنين بالمتر بس');
   const S = settings();
   const res = applyWorkshopPrices(S, { prices: PROVISIONAL_PRICES, source: 'estimate', label: PROVISIONAL_LABEL });

@@ -23,8 +23,8 @@ export const PROVISIONAL_PRICES = {
     { name: 'السعد', unit: 'kg', price: 210 },
     { name: 'Maxim مطابخ', unit: 'kg', price: 210 },
     { name: 'مكسم', unit: 'kg', price: 210 },
-    { name: 'UPVC', unit: 'm', price: 250 },
-    { name: 'PVC برايمر', unit: 'm', price: 250 }
+    { name: 'UPVC', unit: 'm', price: 300 },
+    { name: 'PVC برايمر', unit: 'm', price: 300 }
   ]
 };
 

@@ -60,7 +60,7 @@ import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpening
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
 import { ask, SUGGESTIONS, dataAnswer } from './assistant.js';
-import { applyWorkshopPrices, priceSourceLabel, WORKSHOP_PRICES, PROVISIONAL_PRICES, PROVISIONAL_LABEL } from './workshop-prices.js';
+import { applyWorkshopPrices, priceSourceLabel, WORKSHOP_PRICES, WORKSHOP_PRICE_LABEL, PROVISIONAL_PRICES, PROVISIONAL_LABEL } from './workshop-prices.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
 import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
@@ -91,7 +91,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v158 · 2026-12-12';
+const APP_VERSION = 'v159 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -4329,7 +4329,7 @@ function viewProfileEdit(id) {
     // أي تعديل سعر بإيد مينا = أرقامه هو، وبيتسجل بتاريخه
     if (pnum(ps.pricePerM) !== beforeM || pnum(ps.pricePerKg) !== beforeKg) {
       ps.priceSource = 'workshop';
-      ps.priceSourceLabel = 'أرقام الورشة';
+      ps.priceSourceLabel = WORKSHOP_PRICE_LABEL;
       ps.priceAsOf = todayISO();
       if (!ps.priceUnit) ps.priceUnit = pnum(ps.pricePerM) > 0 ? 'm' : 'kg';
     }
