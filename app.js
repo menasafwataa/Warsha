@@ -23,9 +23,10 @@ import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, 
 import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
 import { mountDesign } from './design.js';
-import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, putPhoto, photoFile, mediaId } from './media.js';
+import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, photoUrl, putPhoto, photoFile, mediaId } from './media.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, pricePerMeter } from './prices.js';
+import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
@@ -50,7 +51,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v71 · 2026-12-12';
+const APP_VERSION = 'v72 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -313,6 +314,7 @@ const routes = [
   [/^\/invoices$/, () => viewInvoices()],
   [/^\/gallery$/, () => viewGallery()],
   [/^\/prices$/, () => viewPrices()],
+  [/^\/accessories$/, () => viewAccessories()],
   [/^\/settings\/consumables$/, () => viewConsumables()],
   [/^\/orders$/, () => viewOrders()],
   [/^\/order\/new$/, () => viewEditor()],
@@ -1927,7 +1929,8 @@ const ICONS = {
   truck: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/>',
   wrench: '<path d="M15 3a5 5 0 0 0-4.6 7L4 16.4V20h3.6l6.4-6.4A5 5 0 1 0 15 3Z"/><circle cx="16.5" cy="7.5" r="1.2"/>',
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10.5" r="1.6"/><path d="m4.5 17 5-5 3.5 3.5 2.5-2.5 4 4"/>',
-  scale: '<path d="M12 4v16M7 20h10M4 8h16"/><path d="M4 8 1.5 14h5L4 8Z"/><path d="m20 8-2.5 6h5L20 8Z"/>'
+  scale: '<path d="M12 4v16M7 20h10M4 8h16"/><path d="M4 8 1.5 14h5L4 8Z"/><path d="m20 8-2.5 6h5L20 8Z"/>',
+  box: '<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M3.5 11.5h17M12 7.5v12"/>'
 };
 
 const icon = (name, size = 46, muted = false) => {
@@ -1958,6 +1961,7 @@ function homeItems() {
     { key: 'types', name: 'أنواع الشغل', icon: 'layers', href: '#/settings/types', hint: 'قياس وسعر وهالك' },
     { key: 'materials', name: 'الخامات والقطاعات', icon: 'cube', href: '#/settings/materials', hint: 'ألوميتال وPVC وأكريليك' },
     { key: 'consumables', name: 'المستهلكات', icon: 'bolt', href: '#/settings/consumables', hint: 'مسامير وحشو وكاوتش' },
+    { key: 'accessories', name: 'الإكسسوارات والزجاج', icon: 'box', href: '#/accessories', hint: `${catalogOf(state.settings || {}).length} صنف بالصور` },
     { key: 'profiles', name: 'القطاعات والتخصيم', icon: 'cube', href: '#/settings/profiles', hint: 'أكواد وأوزان وأسعار' },
     {
       key: 'matreport', name: 'تقرير المواد', icon: 'doc',
@@ -2060,6 +2064,7 @@ function viewConsumables() {
   </div>`).join('');
   view().innerHTML = `
     <p class="note" style="margin:0 4px 10px">بنود بتتستهلك مع الشغل. نوع الشغل بيقول كل وحدة بتاخد منها قد إيه.</p>
+    <a class="btn block" href="#/accessories" style="margin-bottom:10px">كتالوج الإكسسوارات والزجاج (صور وأكواد ومخزون)</a>
     <div id="accList">${rows || '<div class="muted">مفيش بنود</div>'}</div>
     <div class="card">
       <h2>بند جديد</h2>
@@ -2582,6 +2587,8 @@ function viewShop() {
       <div class="sub">${(state.deliveries || []).length} توريد · ${(state.offcuts || []).filter((o) => !o.usedBy).length} باقة قص · أمر شراء</div></div></a>
     <a class="item" href="#/gallery"><div class="grow"><div class="name">معرض الأعمال</div>
       <div class="sub">${(state.gallery || []).length} صورة · شغلك اللي بتوريه للعميل الجديد</div></div></a>
+    <a class="item" href="#/accessories"><div class="grow"><div class="name">الإكسسوارات والزجاج</div>
+      <div class="sub">${catalogOf(state.settings).length} صنف · كود وصورة وسعر ومخزون</div></div></a>
     <a class="item" href="#/prices"><div class="grow"><div class="name">مقارنة أسعار الموردين</div>
       <div class="sub">الأرخص لكل قطاع والفرق بالنسبة</div></div></a>
     <a class="item" href="#/suppliers"><div class="grow"><div class="name">الموردين</div>
@@ -3897,6 +3904,165 @@ function profitCard(o) {
 }
 
 
+// ===== كتالوج الإكسسوارات والزجاج: كود وصورة ووحدة وسعر ومخزون، ويدخل تكلفة أمر الشغل =====
+function viewAccessories() {
+  setHeader('الإكسسوارات والزجاج', '#/');
+  const S = state.settings;
+  const items = catalogOf(S);
+  const cat = state.accCat || 'all';
+  const linked = items.filter((i) => i.linkType && i.linkKey).length;
+  const empty = items.filter((i) => !(Number(i.stock) > 0)).length;
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${arDigits(items.length)} صنف · ${arDigits(linked)} داخل التكلفة</span><span class="muted">${arDigits(empty)} مخزونه صفر</span></div>
+      <div class="field" style="margin-top:8px"><label>دوّر بالاسم أو الكود</label>
+        <input id="accq" value="${esc(state.accQuery || '')}" placeholder="مفصلة"></div>
+      <div class="chips" style="margin-top:8px">
+        <button type="button" class="chip ${cat === 'all' ? 'on' : ''}" data-acat="all">الكل</button>
+        ${CATEGORIES.map((c) => `<button type="button" class="chip ${cat === c.key ? 'on' : ''}" data-acat="${esc(c.key)}">${esc(c.name)}</button>`).join('')}
+      </div>
+    </div>
+    <button class="btn primary block" id="accAdd" style="margin-bottom:10px">+ صنف جديد</button>
+    <div id="acclist"></div>
+    <p class="muted" style="margin:10px 6px 0">الصنف اللي بتربطه ببند تكلفة (مفصلة، مقبض، نوع زجاج) سعره هنا هو اللي بيتحسب في أمر الشغل، والمخزون بيتقارن بالمطلوب في «الشراء والقص».</p>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const box = $('#acclist', root);
+  const draw = () => {
+    const q = String(state.accQuery || '').trim().toLowerCase();
+    const list = catalogOf(S).filter((it) => (cat === 'all' || it.category === cat)
+      && (!q || `${it.name} ${it.code} ${categoryName(it.category)}`.toLowerCase().includes(q)))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+    box.innerHTML = list.length ? `<div class="acclist">${list.map((it) => `<div class="acccard" data-acc="${esc(it.id)}">
+      <div class="accphoto"><img data-photo="${esc(it.photoId || '')}" alt=""></div>
+      <div class="accinfo">
+        <div class="accname">${esc(it.name)}</div>
+        <div class="accsub">${esc(categoryName(it.category))}${it.code ? ' · ' + esc(it.code) : ''} · ${esc(it.unit)}</div>
+        <div class="accmeta">${Number(it.price) > 0 ? egp(it.price) : 'السعر مش متسجل'} · مخزون ${arDigits(it.stock || 0)}
+          ${it.linkType && it.linkKey ? ' · <span class="badge">في التكلفة</span>' : ''}
+          ${!(Number(it.stock) > 0) ? ' · <span class="badge warn">مخزون صفر</span>' : ''}</div>
+      </div>
+      <div class="accamt">›</div>
+    </div>`).join('')}</div>` : `<div class="card"><p class="muted">${catalogOf(S).length
+      ? 'مفيش أصناف بالفلتر ده.' : 'لسه مفيش أصناف. ضيف مفصلات ومقابض وزجاج وسيلكون بأكوادها وأسعارها ومخزونها، وحط صورة لكل صنف.'}</p></div>`;
+    hydratePhotos(box);
+  };
+  draw();
+
+  $('#accq', root).addEventListener('input', (e) => { state.accQuery = e.target.value; draw(); });
+  root.querySelectorAll('[data-acat]').forEach((b) => {
+    b.onclick = () => { state.accCat = b.dataset.acat; viewAccessories(); };
+  });
+  $('#accAdd', root).onclick = () => openAccessorySheet(null);
+  box.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-acc]');
+    if (!card) return;
+    openAccessorySheet(catalogOf(S).find((x) => x.id === card.dataset.acc));
+  });
+}
+
+/** شيت صنف: إضافة أو تعديل — الاسم والكود والتصنيف والوحدة والسعر والمخزون والصورة والربط بالتكلفة. */
+function openAccessorySheet(item) {
+  const S = state.settings;
+  const rec = item ? { ...item } : newCatalogItem({ unit: 'قطعة' });
+  const cur = linkValue(rec);
+  const accOpts = Object.entries(S.accessories || {})
+    .map(([k, a]) => `<option value="accessory:${esc(k)}" ${cur === 'accessory:' + k ? 'selected' : ''}>مستهلك — ${esc(a.name || k)}</option>`).join('');
+  const glassOpts = Object.entries(S.glass || {})
+    .map(([k, g]) => `<option value="glass:${esc(k)}" ${cur === 'glass:' + k ? 'selected' : ''}>زجاج — ${esc(g.name || k)}</option>`).join('');
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.innerHTML = `<div class="sheetbox">
+    <h2 style="margin:0 0 10px">${item ? 'تعديل صنف' : 'صنف جديد'}</h2>
+    <div class="row" style="align-items:center;gap:10px;margin-bottom:10px">
+      <button type="button" class="finphoto" id="acPhoto" style="width:64px;height:64px" aria-label="صورة الصنف">
+        <img data-photo="${esc(rec.photoId || '')}" alt=""><span class="finphotoplus" aria-hidden="true">+</span>
+      </button>
+      <input type="file" accept="image/*" capture="environment" id="acFile" hidden>
+      <div class="muted" style="font-size:12px">صورة الصنف من الكاميرا أو المعرض — بتتصغّر وبتتخزن على الجهاز.</div>
+    </div>
+    <div class="field"><label>الاسم</label><input id="acName" value="${esc(item ? rec.name : '')}" placeholder="مثال: مفصلة هيدروليك"></div>
+    <div class="row">
+      <div style="flex:1"><label>الكود</label><input id="acCode" value="${esc(rec.code)}" placeholder="HF-01"></div>
+      <div style="flex:1"><label>التصنيف</label><select id="acCat">${CATEGORIES.map((c) => `<option value="${esc(c.key)}" ${rec.category === c.key ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+    </div>
+    <div class="row">
+      <div style="flex:1"><label>الوحدة</label><input id="acUnit" value="${esc(rec.unit)}"></div>
+      <div style="flex:1"><label>السعر (فاضي = مش متسجل)</label><input id="acPrice" type="number" inputmode="decimal" value="${Number(rec.price) > 0 ? esc(rec.price) : ''}" placeholder="—"></div>
+      <div style="flex:1"><label>المخزون</label><input id="acStock" type="number" inputmode="decimal" value="${rec.stock ? esc(rec.stock) : ''}" placeholder="0"></div>
+    </div>
+    <div class="field"><label>يدخل التكلفة كـ</label>
+      <select id="acLink"><option value="" ${cur ? '' : 'selected'}>من غير ربط</option>
+        ${accOpts ? `<optgroup label="مستهلكات">${accOpts}</optgroup>` : ''}
+        ${glassOpts ? `<optgroup label="زجاج">${glassOpts}</optgroup>` : ''}
+      </select>
+      <div class="muted" style="font-size:12px">لما تربطه، سعر الصنف ده هو اللي بيتحسب في أمر الشغل.</div>
+    </div>
+    <div class="field"><label>ملاحظة</label><input id="acNote" value="${esc(rec.note)}"></div>
+    <button class="btn primary block" id="acSave" style="margin-top:8px">حفظ</button>
+    ${item ? `<button class="btn danger block" id="acDel" style="margin-top:6px">امسح الصنف</button>` : ''}
+    <button class="btn block" id="acCancel" style="margin-top:6px">إلغاء</button>
+  </div>`;
+  document.body.appendChild(sheet);
+  hydratePhotos(sheet);
+  let newPhoto = null;
+  const photoBtn = sheet.querySelector('#acPhoto');
+  const fileInput = sheet.querySelector('#acFile');
+  photoBtn.onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    try {
+      newPhoto = await savePhotoFile(file, { id: mediaId('acc') });
+      rec.photoId = newPhoto;
+      const img = photoBtn.querySelector('img');
+      img.src = await photoUrl(newPhoto);
+      img.classList.remove('noimg');
+    } catch (e) { toast(e.message || 'الصورة مش مقبولة'); }
+  };
+  const close = async () => {
+    if (newPhoto && (!item || item.photoId !== newPhoto)) await dropPhoto(newPhoto);
+    sheet.remove();
+  };
+  sheet.querySelector('#acCancel').onclick = close;
+  sheet.querySelector('#acSave').onclick = async () => {
+    const name = String(sheet.querySelector('#acName').value || '').trim();
+    if (!name) { toast('اسم الصنف مطلوب'); return; }
+    const link = parseLink(sheet.querySelector('#acLink').value);
+    upsertItem(S, {
+      ...rec, name,
+      code: sheet.querySelector('#acCode').value,
+      category: sheet.querySelector('#acCat').value,
+      unit: sheet.querySelector('#acUnit').value || 'قطعة',
+      price: sheet.querySelector('#acPrice').value,
+      stock: sheet.querySelector('#acStock').value,
+      note: sheet.querySelector('#acNote').value,
+      photoId: rec.photoId || null,
+      linkType: link.linkType, linkKey: link.linkKey
+    });
+    // سعر الصنف بيدخل التكلفة من غير ما تفتح مكان تاني
+    const applied = applyCatalogPrices(S);
+    await saveWorkshop();
+    await db.saveSettings(S);
+    newPhoto = null;
+    sheet.remove();
+    toast(applied.changed.length ? `اتحفظ · التكلفة اتحدّثت (${applied.changed.length})` : 'اتحفظ');
+    viewAccessories();
+  };
+  const del = sheet.querySelector('#acDel');
+  if (del) del.onclick = async () => {
+    if (!confirm('تمسح الصنف ده من الكتالوج؟')) return;
+    removeCatalogItem(S, rec.id);
+    await saveWorkshop();
+    await db.saveSettings(S);
+    if (rec.photoId) await dropPhoto(rec.photoId);
+    sheet.remove();
+    toast('اتمسح');
+    viewAccessories();
+  };
+}
+
 // ===== معرض الأعمال: كل صورة للعميل بتتحفظ لوحدها، وتتشارك واحدة أو مجموعة =====
 async function saveOrderToGallery(order, canvas) {
   const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.85));
@@ -4496,6 +4662,12 @@ function viewBuy(orderId) {
     profiles: S.profileSystems || {}, settings: S
   });
   const po = purchaseOrder(plan, { suppliers, prices, assignment: order.poAssignment || {} });
+  // المطلوب من كتالوج الإكسسوارات لأمر الشغل ده (بنود الوحدات + ألواح الزجاج)
+  let accNeed = { rows: [], cost: 0, shortCount: 0 };
+  try {
+    const comp = computeOrder(order, S);
+    accNeed = needsForItems(comp.items || [], S);
+  } catch (e) { void e; }
   const gl = glassList(report);
   const cm = cutMap(report, {
     kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm
@@ -4544,6 +4716,17 @@ function viewBuy(orderId) {
       ${split.saving > 0 ? `<div class="sum"><span>الفرق عن الأغلى</span><b>${egp(split.saving)} · ${arDigits(split.savingPct)}٪</b></div>` : ''}
       ${split.orders.length ? `<button class="btn block" id="applySplit" style="margin-top:10px">${Object.keys(order.poAssignment || {}).length ? 'حدّث أمر الشراء على الأرخص' : 'طبّق التوزيع على أمر الشراء'}</button>` : ''}
       ${Object.keys(order.poAssignment || {}).length ? `<button class="btn block" id="resetSplit" style="margin-top:6px">رجّع التوزيع التلقائي</button>` : ''}
+    </div>
+
+    <div class="card">
+      <h2>الإكسسوارات والزجاج المطلوب</h2>
+      <p class="muted">من كتالوج الإكسسوارات: الكمية اللي الأمر محتاجها، المخزون اللي عندك، والناقص.</p>
+      ${accNeed.rows.length ? accNeed.rows.map((r) => `<div class="sum">
+        <span>${esc(r.name)}${r.code ? ' · ' + esc(r.code) : ''}</span>
+        <span>${arDigits(r.qty)} ${esc(r.unit)}${Number(r.stock) > 0 ? ' · مخزون ' + arDigits(r.stock) : ''}${r.short > 0 ? ` · <span class="badge warn">ناقص ${arDigits(r.short)}</span>` : ' · <span class="badge">متاح</span>'}</span>
+      </div>`).join('') : '<p class="muted">مفيش أصناف مربوطة بالأمر ده. اربط أصناف الكتالوج ببنود التكلفة (مفصلة، مقبض، نوع زجاج) من شاشة الإكسسوارات.</p>'}
+      ${accNeed.cost > 0 ? `<div class="sum"><span>تكلفة المطلوب</span><b>${egp(accNeed.cost)}</b></div>` : ''}
+      <a class="btn block" href="#/accessories" style="margin-top:8px">كتالوج الإكسسوارات والزجاج</a>
     </div>
 
     <div class="card">
