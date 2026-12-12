@@ -460,7 +460,7 @@ export function customerQuote(items, settings, opts = {}) {
   const q = quote(items, settings, opts);
   const lines = q.items.map((it, i) => ({
     name: it.name,
-    size: `${it.widthCm} × ${it.heightCm}${it.count > 1 ? ` × ${it.count}` : ''}`,
+    size: `${it.widthCm} × ${it.heightCm}`,
     areaM2: it.billableM2,
     pricePerM2: q.price.lines[i].pricePerM2,
     total: q.price.lines[i].total

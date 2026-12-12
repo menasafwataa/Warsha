@@ -1697,7 +1697,7 @@ function viewOrder(id) {
     <div class="card">
       <h2>${t('ord.unitsTitle')}</h2>
       ${o.lines.map((l) => `<div class="sum" style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
-        <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ' ×' + l.count : ''}<br><span class="muted">${l.areaM2} م² × ${egp(l.pricePerM2)}</span></span>
+        <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}<br><span class="muted">${l.areaM2} م² × ${egp(l.pricePerM2)}</span></span>
         <b>${egp(l.total)}</b></div>`).join('')}
       ${(o.extraLines || []).map((e) => `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(e.name)}</span><b>${egp(e.amount)}</b></div>`).join('')}
       <div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
@@ -1815,7 +1815,7 @@ function viewSheet(id) {
       <table>
         <thead><tr><th>البند</th><th>المقاس</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
         <tbody>
-          ${o.lines.map((l) => `<tr><td>${esc(l.name)}${l.count > 1 ? ' ×' + l.count : ''}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}</td><td>${esc(l.size)}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
+          ${o.lines.map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
           ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
@@ -1902,7 +1902,7 @@ function viewInvoice(id, draft = null) {
       <table>
         <thead><tr><th>البند</th><th>المقاس</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
         <tbody>
-          ${inv.lines.map((l) => `<tr><td>${esc(l.name)}${l.count > 1 ? ' ×' + l.count : ''}</td><td>${esc(l.size)}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
+          ${inv.lines.map((l) => `<tr><td>${esc(l.name)}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
           ${(inv.extras || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
@@ -2374,7 +2374,7 @@ function viewSettings() {
 // ===== ورقة الاتفاق: التصميم والمقاسات والسعر قبل التصنيع =====
 function agreementText(order, computed) {
   const a = order.agreement || {};
-  const lines = (order.lines || []).map((l) => `${l.name} ${l.size}${l.count > 1 ? ' ×' + l.count : ''} — ${egp(l.total)}`);
+  const lines = (order.lines || []).map((l) => `${l.name} ${l.size} — ${egp(l.total)}`);
   const w = orderWarranty(order, state.settings);
   return [
     `اتفاق شغل — ${state.settings.workshop.name}`,
@@ -9731,17 +9731,17 @@ function viewPrintDoc(orderId, kind) {
     });
   }
   view().innerHTML = `
-    <div class="card">
+    <div class="card no-print">
       <h2>معاينة الطباعة</h2>
       <p class="muted">اللوجو والبيانات من الإعدادات. لو مفيش لوجو مرفوع، المستند بيطلع بالاسم بس.</p>
       <div class="row" style="margin-bottom:8px">
         <button class="btn" type="button" id="docLangAr" style="flex:1;${docLang === 'ar' ? 'font-weight:700' : ''}">عربي</button>
         <button class="btn" type="button" id="docLangEn" style="flex:1;${docLang === 'en' ? 'font-weight:700' : ''}">English</button>
       </div>
-      <div style="border:1px solid #ddd;border-radius:8px;padding:10px;background:#fff">${doc.html}</div>
     </div>
-    <button class="btn primary block" id="doPrint">اطبع</button>
-    <div style="height:12px"></div>`;
+    <div class="card" id="docPaper" style="border-radius:8px;background:#fff">${doc.html}</div>
+    <button class="btn primary block no-print" id="doPrint">اطبع</button>
+    <div class="no-print" style="height:12px"></div>`;
   view().querySelector('#doPrint').onclick = () => openPrintDoc(doc);
   view().querySelector('#docLangAr').onclick = () => { state.docLang = 'ar'; viewPrintDoc(orderId, kind); };
   view().querySelector('#docLangEn').onclick = () => { state.docLang = 'en'; viewPrintDoc(orderId, kind); };
