@@ -1,3 +1,4 @@
+import { isApplianceGap } from './designparts.js';
 // طبقة المنطق: بتحوّل اللي الورشة بتدخله على الشاشة إلى حساب من غير أي DOM.
 // كل الحساب في src/، وهنا بس التجميع والتحقق — عشان الشاشات تبقى رقيقة وتتختبر لوحدها.
 
@@ -161,7 +162,7 @@ export function defaultUnit(settings, system = 'sliding') {
   const unit = {
     id: uid('u'), system,
     widthCm: '', heightCm: '', count: 1,
-    profileSystem: (settings.defaultProfileSystemByType || {})[system] || settings.defaultProfileSystem,
+    profileSystem: (settings.defaultProfileSystemByType || {})[system] || settings.defaultProfileSystem || '',
     color: 'أبيض', glass: 'سنجل 6',
     // المطبخ: حيطة (١–٤) ودور (base/wall_low/wall_high/tall) ونوع الوحدة
     wall: 1, tier: 'base', kind: 'door', opensFrom: 'right'
@@ -181,6 +182,12 @@ export function unitInput(u) {
     color: u.color || 'أبيض', glass: u.glass || 'سنجل 6',
     profileSystem: u.profileSystem
   };
+  if (u.weldAllowanceMm!=='' && u.weldAllowanceMm!=null)out.weldAllowanceMm=Number(u.weldAllowanceMm);
+  if (Number(u.deductionH1Mm)>0) out.deductionH1Mm=Number(u.deductionH1Mm);
+  if (u.profileFinishId) out.profileFinishId = String(u.profileFinishId);
+  if (u.claddingId) out.claddingId = String(u.claddingId);
+  if (u.panelId) out.panelId = String(u.panelId);
+  if (u.handleChoice) out.handleChoice = String(u.handleChoice);
   if (u.leaves != null) out.leaves = Number(u.leaves);
   if (u.material) out.material = u.material;
   if (u.accessoryQty && Object.keys(u.accessoryQty).length) out.accessoryQty = { ...u.accessoryQty };
@@ -217,8 +224,10 @@ export function orderChecklist(draft, computed) {
     out.push({ key: 'customer', label: 'العميل', fix: 'customer' });
   }
   const units = d.units || [];
-  if (!units.length) out.push({ key: 'units', label: 'مفيش وحدة', fix: 'addUnit' });
+  if (!units.some(u => !isApplianceGap(u))) out.push({ key: 'units', label: 'مفيش وحدة', fix: 'addUnit' });
   units.forEach((u, i) => {
+    if (isApplianceGap(u)) return;
+    if(!u.profileSystem)out.push({key:'profile:'+u.id,label:'القطاع مش متسجل',fix:'settingsProfile'});
     const st = unitSizeState(u);
     if (st === 'ok') return;
     const n = units.length > 1 ? ' ' + (i + 1) : '';
@@ -243,25 +252,26 @@ export function unitProblem(u) {
  * الوحدات الناقصة بتتخطى وبتتعدّ، مش بتوقف الحساب.
  */
 export function computeOrder(draft, settings) {
-  const units = draft.units || [];
-  const usable = [];
-  const problems = [];
-  for (const u of units) {
-    const p = unitProblem(u);
-    if (p) problems.push({ unitId: u.id, reason: p });
-    else usable.push(u);
-  }
-
+  const units = (draft.units || []).filter(u => !isApplianceGap(u));
   const material = draft.material || 'aluminium';
+  const S = settingsForMaterial(settings, material);
+  const usable = [], problems = [];
+  let missingProfile=false;
+  for (const u of units) {
+    const id=u.profileSystem;
+    const missing=!id || !S.profileSystems?.[id];
+    if(missing)missingProfile=true;
+    const reason=missing?'القطاع مش متسجل للورشة. اختار القطاع قبل حساب القص.':unitProblem(u);
+    if(reason)problems.push({unitId:u.id,reason});else usable.push(u);
+  }
   const empty = {
     material, lines: [], itemsTotal: 0, extras: [], extrasTotal: 0, total: 0,
     areaM2: 0, cost: null, warnings: [], problems, error: null, suggested: false,
     priceLocked: false, missingPrices: []
   };
+  if(missingProfile)return {...empty,total:null,priceLocked:true,error:'القطاع مش متسجل للورشة. اختار القطاع قبل حساب القص.'};
   if (!usable.length) return empty;
 
-  // كل أمر شغل بيتحسب بخامة واحدة: قطاعاتها وأسعارها، مفيش خلط
-  const S = settingsForMaterial(settings, material);
   let q;
   try {
     const withFinish = usable.map((u) => {

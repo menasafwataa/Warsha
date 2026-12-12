@@ -1,3 +1,4 @@
+import { catalogueProfile } from './deductions.js';
 // إعدادات الورشة: القطاعات والتخصيمات والأسعار. كل ورشة تعدّل اللي عندها.
 //
 // كل قطاع (PS صغير، PS كبير، تانجو، جامبو) ليه تخصيماته هو لكل عدد درف، ووزن المتر لكل جزء،
@@ -12,6 +13,7 @@ export const DEFAULT_SETTINGS = {
   currency: 'EGP',
   workshop: { name: 'ورشتي', phone: '' },
 
+  // طول العود وسماكة المنشار وقص الأطراف: أرقام مبدئية، والورشة تعدّلها من الإعدادات.
   bar: { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 },
 
   // الضريبة: على مستوى العميل مش مفتاح عام. النسبة هنا، والرقم الضريبي للورشة
@@ -22,15 +24,10 @@ export const DEFAULT_SETTINGS = {
   costs: { wages: { alu_tech: 650, helper: 325, painter: 550 }, m2PerDay: null, overheads: {} },
   currencies: [{ code: 'EGP', name: 'جنيه مصري', symbol: 'ج', rate: 1, base: true }, { code: 'USD', name: 'دولار أمريكي', symbol: '$', rate: 50 }, { code: 'EUR', name: 'يورو', symbol: '€', rate: 54 }],
 
-  defaultProfileSystem: 'ps_small',
-  // القطاع الافتراضي لكل نوع شغل (الورشة تقدر تغيّره لكل وحدة)
-  // الافتراضي: نظام MAC لأنه الوحيد اللي له جداول تخصيم رسمية كاملة (جامبو ١٠٠ للسحّاب،
-  // سوناتا ٤٥ للمفصلي والأبواب). أي ورشة تغيّر النظام من القطاع جوه أمر الشغل.
-  defaultProfileSystemByType: {
-    sliding: 'mac_jumbo100', casement: 'mac_sonata45', kitchen: 'ps_kitchen18', screen: 'ps_small',
-    fixed: 'ps_small', leaf_part: 'ps_small', frame_part: 'ps_small', door: 'mac_sonata45',
-    cladding: 'ps_small', facade: 'ps_small'
-  },
+  // Each workshop explicitly chooses its cutting profile by material and job type.
+  defaultProfileSystem: null,
+  defaultProfileSystemByType: {},
+  profileChoicesConfirmed: false,
 
   // القاعدة: القيمة = (الأساس + الإزاحة + عدد نقاط التشابك × التداخل) ÷ القاسم
   // base: 'W' | 'H' | 'sashW' | 'sashH'، وdiv: رقم أو 'leaves'
@@ -39,7 +36,7 @@ export const DEFAULT_SETTINGS = {
       name: 'قطاع مرجعي (مثال منشور)',
       vendor: '',
       source: 'published',
-      pricePerKg: 210,
+      pricePerKg: 250,
       weights: { frame: 1.25, sash: 0.95, interlock: 1.05, kick: 1.35, screen: 0.60 },      code: '', material: 'aluminium', widthMm: 45, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
@@ -59,11 +56,15 @@ export const DEFAULT_SETTINGS = {
     // ===== نظام MAC — الجداول الرسمية الوحيدة الكاملة (المصدر الافتراضي) =====
     // الأرقام دي مطبوعة في الكتالوج نفسه، والخصم من الحلق (L و H = مقاس الحلق،
     // والحلق مقصوص على المقاس الكامل — الكتالوج مش بيطبع فراغ تثبيت).
+    mac_tango60:catalogueProfile('tango60'),
+    aluminco_sl200:catalogueProfile('aluminco_sl200'),
+    aluminco_sl2700:catalogueProfile('aluminco_sl2700'),
     mac_jumbo100: {
+      strictDeductions:true,
       name: 'جامبو ١٠٠ — MAC',
       vendor: 'MAC', code: 'J 1028', material: 'aluminium', widthMm: 100,
       source: 'published', deductionId: 'mac_jumbo100',
-      pricePerKg: 210, pricePerM: null, weightPerM: null,
+      pricePerKg: 250, pricePerM: null, weightPerM: null,
       weights: { frame: 1.793, sash: 1.415, interlock: 1.346 },
       weightsSource: 'catalog',
       weightsNote: 'من كتالوج الجامبو ١٠٠: J 1028 = ١٫٧٩٣، J 1040 = ١٫٤١٥، J 1044 = ١٫٣٤٦ كجم/م',
@@ -90,10 +91,11 @@ export const DEFAULT_SETTINGS = {
     },
 
     mac_sonata45: {
+      strictDeductions:true,
       name: 'سوناتا ٤٥ — MAC',
       vendor: 'MAC', code: 'SH 4515', material: 'aluminium', widthMm: 45,
       source: 'published', deductionId: 'mac_sonata45',
-      pricePerKg: 210, pricePerM: null, weightPerM: null,
+      pricePerKg: 250, pricePerM: null, weightPerM: null,
       weights: {},
       weightsSource: 'unset',
       weightsNote: 'الكتالوج طبع أوزان مقاطع تانية من نفس النظام، مش الحلق SH 4515 ولا الضلفة SH 4536 — سجّل وزن العود من المورد.',
@@ -114,17 +116,17 @@ export const DEFAULT_SETTINGS = {
         door: {
           1: { source: 'official', sourceLabel: 'كتالوج السوناتا ٤٥ ص.٥٧ (جدول الباب) — L − 105 · H − 60.5',
                sashW: { base: 'W', offset: -10.5 }, sashH: { base: 'H', offset: -6.05 },
-               glassW: { base: 'sashW', offset: -1.5, estimated: true }, glassH: { base: 'sashH', offset: -1.9, estimated: true } }
+               glassW: null, glassH: null }
         }
       }
     },
 
     // أرقام مينا القديمة — نظام مخصص باسمه، مش الافتراضي اللي بيمشي على الكل.
     mena_custom: {
-      name: 'نظام مينا — مخصص للورشة',
+      name: 'PS الورشة — عرف ورش',
       vendor: '', code: '', material: 'aluminium', widthMm: 40,
       source: 'workshop',
-      pricePerKg: 210, pricePerM: null, weightPerM: null,
+      pricePerKg: 250, pricePerM: null, weightPerM: null,
       barWeights: { frame: 8.5, sash: 4.5, screen: 2.5 },
       weights: { frame: 1.4167, sash: 0.75, interlock: 0.95, kick: 1.2, screen: 0.4167 },
       weightsSource: 'supplier',
@@ -134,6 +136,7 @@ export const DEFAULT_SETTINGS = {
       note: 'أرقام مينا اللي كان بيشتغل بيها قبل الجدول الموثق — موجودة كنظام لوحده ومش بتتحط على أي ورشة غير باختيارها.',
       suits: ['sliding', 'casement', 'kitchen', 'fixed', 'leaf_part', 'frame_part'],
       rules: {
+        sliding_door:{n:{source:'practice',sourceLabel:'عرف ورش — مش متسجل؛ سجّل الأرقام من قياس الورشة'}},
         sliding: {
           2: { source: 'workshop', sourceLabel: 'من مينا — عرض الضرفة = (العرض ÷ ٢) − ٦ مم',
                sashW: { base: 'W', div: 2, postAdd: -0.6 }, sashH: { base: 'H', offset: -6.6 },
@@ -157,7 +160,7 @@ export const DEFAULT_SETTINGS = {
       name: 'PS صغير (5600)',
       vendor: 'PS',
       source: 'published', deductionId: 'ps_small',
-      pricePerKg: 210,
+      pricePerKg: 250,
       // أوزان العود من المورد (11 ديسمبر): الحلق ٨٫٥ كجم، الضرفة ٤٫٥، السلك ٢٫٥ — على عود ٦ متر.
       // الوزن بيتغير من عود للتاني، فالمصدر هو وزن العود وطوله، والكجم/م بيتحسب منهم.
       barWeights: { frame: 8.5, sash: 4.5, screen: 2.5 },
@@ -193,10 +196,11 @@ export const DEFAULT_SETTINGS = {
     },
 
     ps_large: {
+      strictDeductions:true,
       name: 'PS كبير (9600)',
       vendor: 'PS',
       source: 'published', deductionId: 'ps_large',
-      pricePerKg: 210,
+      pricePerKg: 250,
       weights: { frame: 1.30, sash: 1.00, interlock: 1.10, kick: 1.40, screen: 0.60 },      code: '', material: 'aluminium', widthMm: 48, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
@@ -206,15 +210,15 @@ export const DEFAULT_SETTINGS = {
         // أرقام تقديرية لحد ما تتظبط على وحدة عيّنة من الورشة.
         casement: {
           1: { sashW: { base: 'W', offset: -12, estimated: true }, sashH: { base: 'H', offset: -12, estimated: true },
-               glassW: { base: 'sashW', offset: -11, estimated: true }, glassH: { base: 'sashH', offset: -11, estimated: true } },
+               glassW:null, glassH:null },
           2: { sashW: { base: 'W', offset: -11, div: 2, estimated: true }, sashH: { base: 'H', offset: -11, estimated: true },
-               glassW: { base: 'sashW', offset: -11, estimated: true }, glassH: { base: 'sashH', offset: -11, estimated: true } }
+               glassW:null, glassH:null }
         },
         sliding: {
           2: { sashW: { base: 'W', offset: -2, div: 2 }, sashH: { base: 'H', offset: -9.5 },
-               glassW: { base: 'sashW', offset: -11, estimated: true }, glassH: { base: 'sashH', offset: -11, estimated: true } },
+               glassW:null, glassH:null },
           4: { sashW: { base: 'W', offset: 2.5, div: 4 }, sashH: { base: 'H', offset: -9.5 },
-               glassW: { base: 'sashW', offset: -11, estimated: true }, glassH: { base: 'sashH', offset: -11, estimated: true } }
+               glassW:null, glassH:null }
         }
       }
     },
@@ -224,7 +228,7 @@ export const DEFAULT_SETTINGS = {
     ps_kitchen18: {
       name: 'PS مطبخ ١٫٨ مم',
       vendor: 'PS', code: '', material: 'aluminium', widthMm: 40,
-      source: 'estimate', pricePerKg: 210, pricePerM: null, weightPerM: null,
+      source: 'estimate', pricePerKg: 250, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: { frame: 0.95, sash: 0.72, interlock: 0.82, kick: 1.05, screen: 0.50 },
       weightsSource: 'estimate',
@@ -252,7 +256,7 @@ export const DEFAULT_SETTINGS = {
     // عشان كده verified: false و estimated: true — والبرنامج بيقول كده على الشاشة.
     tekno: {
       name: 'تكنو', vendor: '', code: '', material: 'aluminium', widthMm: 46,
-      source: 'estimate', verified: false, pricePerKg: 210, pricePerM: null, weightPerM: null,
+      source: 'estimate', verified: false, pricePerKg: 250, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: { frame: 1.20, sash: 0.92, interlock: 1.02, kick: 1.28, screen: 0.58 },
       weightsSource: 'estimate', visual: { frameMm: 46, sashMm: 36, depthMm: 46 },
@@ -263,7 +267,7 @@ export const DEFAULT_SETTINGS = {
     },
     calypso: {
       name: 'كاليبسو', vendor: '', code: '', material: 'aluminium', widthMm: 44,
-      source: 'estimate', verified: false, pricePerKg: 210, pricePerM: null, weightPerM: null,
+      source: 'estimate', verified: false, pricePerKg: 250, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: { frame: 1.15, sash: 0.88, interlock: 0.98, kick: 1.22, screen: 0.56 },
       weightsSource: 'estimate', visual: { frameMm: 44, sashMm: 34, depthMm: 44 },
@@ -274,7 +278,7 @@ export const DEFAULT_SETTINGS = {
     },
     saad: {
       name: 'السعد', vendor: '', code: '', material: 'aluminium', widthMm: 42,
-      source: 'estimate', verified: false, pricePerKg: 210, pricePerM: null, weightPerM: null,
+      source: 'estimate', verified: false, pricePerKg: 250, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: { frame: 1.12, sash: 0.86, interlock: 0.96, kick: 1.20, screen: 0.55 },
       weightsSource: 'estimate', visual: { frameMm: 42, sashMm: 33, depthMm: 42 },
@@ -285,7 +289,7 @@ export const DEFAULT_SETTINGS = {
     },
     maxim: {
       name: 'Maxim', aliases: ['مكسم', 'Maxim مطابخ'], vendor: 'Maxim', code: '', material: 'aluminium', widthMm: 40,
-      source: 'estimate', verified: false, pricePerKg: 210, pricePerM: null, weightPerM: null,
+      source: 'estimate', verified: false, pricePerKg: 250, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: { frame: 0.98, sash: 0.74, interlock: 0.84, kick: 1.06, screen: 0.50 },
       weightsSource: 'estimate', visual: { frameMm: 40, sashMm: 30, depthMm: 40 },
@@ -312,7 +316,7 @@ export const DEFAULT_SETTINGS = {
       mergedInto: 'maxim',
       name: 'مكسم (مدموج في Maxim)',
       vendor: '', code: '', material: 'aluminium', widthMm: 45,
-      source: 'unset', pricePerKg: null, pricePerM: null, weightPerM: null,
+      source: 'unset', pricePerKg: 250, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: {}, weightsSource: 'unset',
       visual: { frameMm: 45, sashMm: 35, depthMm: 45 },
@@ -336,7 +340,7 @@ export const DEFAULT_SETTINGS = {
       name: 'تانجو',
       vendor: '',
       source: 'published',
-      pricePerKg: 210,
+      pricePerKg: 250,
       weights: { frame: 1.40, sash: 1.10, interlock: 1.20, kick: 1.50, screen: 0.65 },      code: '', material: 'aluminium', widthMm: 50, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
@@ -355,7 +359,7 @@ export const DEFAULT_SETTINGS = {
       name: 'جامبو',
       vendor: '',
       source: 'published',
-      pricePerKg: 210,
+      pricePerKg: 250,
       weights: { frame: 1.60, sash: 1.25, interlock: 1.35, kick: 1.70, screen: 0.70 },      code: '', material: 'aluminium', widthMm: 55, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
@@ -423,6 +427,13 @@ export const DEFAULT_SETTINGS = {
         glass: { w: { base: 'sashW', offset: -15 }, h: { base: 'sashH', offset: -19 }, count: 1 },
         accessories: [{ key: 'كالون', qty: 1 }, { key: 'مقبض', qty: 1 }, { key: 'مفصلات', qty: 'hinges' }]
       }
+    },
+    pivot_h: {name:'سوناتا ٤٥ · شباك محوري أفقي',measure:'الحلق',referenceOnly:true},
+    pivot_v: {name:'سوناتا ٤٥ · شباك محوري رأسي',measure:'الحلق',referenceOnly:true},
+    sliding_door: {
+      name:'باب سحّاب',measure:'الحلق',pricePerM2:0,
+      frame:{sides:'all',role:'frame',angle:45},
+      leaves:{pieces:[{role:'sash',from:'sashW',count:2},{role:'sash',from:'sashH',count:2}],glass:{count:1}}
     },
     kitchen: {
       name: 'وحدة مطبخ', measure: 'الوحدة', pricePerM2: 0,
@@ -585,10 +596,14 @@ export const DEFAULT_SETTINGS = {
     'قماش تندة': { name: 'قماش تندة PVC ٦١٠ جم', sheetWCm: 200, sheetHCm: 300, pricePerM2: null, thicknessMm: 1 }
   },
 
+  // الزجاج: سعر مبدئي عادي للمتر، والورشة تعدّله على فاتورة موردها.
   glass: {
-    'سنجل 6': { name: 'زجاج سنجل ٦ مم', pricePerM2: 600, thicknessMm: 6 },
-    'دبل 6+12+6': { name: 'زجاج دبل ٦+١٢+٦', pricePerM2: 1300, thicknessMm: 12 },
-    'سيكوريت 10': { name: 'زجاج سيكوريت ١٠ مم', pricePerM2: 1310, thicknessMm: 10 },
+    'سنجل 6': { name: 'زجاج سنجل ٦ مم', pricePerM2: 375, thicknessMm: 6 },
+    'دبل 6+12+6': { name: 'زجاج دبل ٦+١٢+٦', pricePerM2: 1000, thicknessMm: 12 },
+    'سيكوريت 6': { name: 'زجاج سيكوريت ٦ مم', pricePerM2: 800, thicknessMm: 6 },
+    'سيكوريت 8': { name: 'زجاج سيكوريت ٨ مم', pricePerM2: 1075, thicknessMm: 8 },
+    'سيكوريت 10': { name: 'زجاج سيكوريت ١٠ مم', pricePerM2: 1250, thicknessMm: 10 },
+    'سيكوريت 12': { name: 'زجاج سيكوريت ١٢ مم', pricePerM2: 1850, thicknessMm: 12 },
     'عاكس 6': { name: 'زجاج عاكس ٦ مم', pricePerM2: 750, thicknessMm: 6 },
     'مصنفر 6': { name: 'زجاج مصنفر ٦ مم', pricePerM2: 700, thicknessMm: 6 },
     'حليبي 6': { name: 'زجاج حليبي ٦ مم', pricePerM2: 550, thicknessMm: 6 }
@@ -598,7 +613,7 @@ export const DEFAULT_SETTINGS = {
     عجل: { name: 'عجل', unit: 'قطعة', price: 95 },
     سبالونة_جرار: { name: 'سبالونة جرار', unit: 'قطعة', price: 145 },
     سكاك: { name: 'سكاك', unit: 'قطعة', price: 75 },
-    سبالونة_مفصلي: { name: 'سبالونة مفصلي', unit: 'قطعة', price: 55 },
+    سبالونة_مفصلي: { name: 'سبالونة مفصلي', unit: 'قطعة', price: 110 },
     عصفورة: { name: 'عصفورة', unit: 'قطعة', price: 60 },
     كالون_اشارة: { name: 'كالون إشارة', unit: 'قطعة', price: 450 },
     قفل_شباك: { name: 'قفل شباك', unit: 'قطعة', price: 180 },
@@ -608,7 +623,7 @@ export const DEFAULT_SETTINGS = {
     عتبة: { name: 'عتبة', unit: 'قطعة', price: 200 },
     شبك: { name: 'درفة شبك', unit: 'قطعة', price: 150 },
     سيلكون: { name: 'سيلكون/حشو', unit: 'تيوب', price: 60 },
-    كاوتش: { name: 'كاوتش زجاج', unit: 'كجم', price: 130 },
+    كاوتش: { name: 'كاوتش زجاج', unit: 'كجم', price: 76 },
     كليبس: { name: 'كليبس', unit: 'قطعة', price: 9 },
     مجري: { name: 'مجري/زاوية', unit: 'متر', price: 45 },
     شبك_سقف: { name: 'شبك معدني للسقف', unit: 'متر', price: null },
@@ -632,6 +647,7 @@ export const DEFAULT_SETTINGS = {
     بلينث: { name: 'بلينث/رجل', unit: 'متر', price: null }
   },
 
+  // المصنعية: أرقام مبدئية للورشة تعدّلها.
   labour: { fabricationPerM2: 350, installPerM2: 200, paintPerM2: 150 },
 
   // ===== مصاريف إضافية =====
@@ -661,8 +677,10 @@ export const DEFAULT_SETTINGS = {
   // marginMode: 'pct' نسبة من التكلفة، 'amount' مبلغ ثابت على الأمر
   // autoPrice: لو مفيش سعر متر متسجل، البرنامج يحسب سعر العميل = التكلفة + الهامش
   pricing: { mode: 'per_m2', salePerM2: 0, suggestedMarginPct: 30, marginMode: 'pct', marginPct: 30, marginAmount: 0, autoPrice: false, wastePct: 10 },
-  // سماحية القص: كل قطعة بتتقص أطول من الصافي بـ ٥ سم من كل طرف (تتظبط من الإعدادات)
-  cut: { trimPerSideCm: 5 },
+  // سماحية القص لكل طرف بالمليمتر. الصفر هو الصح: جداول التخصيم بتدي مقاس القطعة النهائي،
+  // وسماكة المنشار وقص الأطراف بيتحسبوا لوحدهم في التقطيع (bar.kerfMm و bar.endTrimMm).
+  // النطاق المنشور ٠–٥ مم، والورشة تعدّله.
+  cut: { trimPerSideMm: 0 },
 
   // ===== مصاريف الورشة =====
   // مش تكلفة أمر شغل: إيجار، كهربا، مياه، أجور عمال، صيانة، عدد وأدوات، مواصلات.
@@ -721,7 +739,7 @@ export const DEFAULT_SETTINGS = {
   // أرقامها تقديرية ولازم تتظبط من الورشة قبل ما تتعرض على عميل.
   materials: {
     aluminium: {
-      name: 'ألوميتال', pricePerKg: 210, salePerM2: 0, estimated: false
+      name: 'ألوميتال', pricePerKg: 250, salePerM2: 0, estimated: false
       // من غير profileSystems/systems → بياخد الأساس (الألوميتال) زي ما هو
     },
     acrylic: {
@@ -778,8 +796,11 @@ export const DEFAULT_SETTINGS = {
     },
     pvc: {
       name: 'PVC', pricePerKg: 95, salePerM2: 0, estimated: true,
-      defaultProfileSystem: 'pvc60',
+      defaultProfileSystem: null,
+      defaultProfileSystemByType: {},
       profileSystems: {
+        katra_s120:catalogueProfile('katrapro'),
+        katra_c70:catalogueProfile('katra_c70'),
         pvc60: {
           name: 'PVC ٦٠', vendor: '', source: 'estimate', pricePerKg: 95, weightsSource: 'estimate',
           weights: { frame: 0.95, sash: 0.75, interlock: 0.80, kick: 1.00, screen: 0.50 },
@@ -843,6 +864,46 @@ export const DEFAULT_SETTINGS = {
   // في البرنامج الحقيقي دول بيتقروا من قاعدة البيانات، وهنا بيتبعتوا مع أمر الشغل.
   customers: {}
 };
+
+/**
+ * ترحيل سماحية القص القديمة. كانت بالسنتيمتر وافتراضيها ٥ سم = ٥٠ مم لكل طرف،
+ * وده عشرة أضعاف المنشور (٣–٤٫٥ مم سماكة منشار + ١٠ مم قص أطراف للعود) وبيطوّل كل
+ * قطعة ١٠ سم. الجديد بالمليمتر:
+ *   - القيمة القديمة الافتراضية (٥ سم أو صفر) بتتشال، والسماحية تبقى ٠ مم.
+ *   - أي رقم الورشة كتبته بنفسها بيتحوّل من سم لمم وبيفضل زي ما هو.
+ * الترحيل بيتسجل في cut.migrated عشان الشاشة تقول اللي حصل — مفيش تعديل صامت.
+ */
+export function migrateCutAllowance(settings) {
+  if (!settings) return false;
+  const cut = settings.cut || (settings.cut = {});
+  const hasCm = cut.trimPerSideCm != null && cut.trimPerSideCm !== '';
+  if (!hasCm) {
+    if (cut.trimPerSideMm == null || cut.trimPerSideMm === '') { cut.trimPerSideMm = 0; return true; }
+    return false;
+  }
+  const cm = Number(cut.trimPerSideCm);
+  const wasOldDefault = !(cm > 0) || cm === 5;
+  const mm = wasOldDefault ? 0 : Math.round(cm * 10 * 100) / 100;
+  delete cut.trimPerSideCm;
+  cut.trimPerSideMm = mm;
+  cut.migrated = { fromCm: cm, toMm: mm, at: new Date().toISOString().slice(0, 10), reason: 'unit', droppedDefault: wasOldDefault };
+  return true;
+}
+
+// سعر كيلو القطاع: رقم مبدئي عادي في كل خانة، والورشة تعدّله على فاتورة موردها.
+// ألومنيوم ٢٥٠ ج/كجم، وPVC/UPVC ٩٥ ج/كجم (نفس رقم خامة الـPVC).
+// أكريليك/سقف/تندة مالهاش سعر كيلو — بتتسعر باللوح أو بالمتر.
+const profileKgStart = (p) => (p && p.material === 'pvc' ? 95 : 250);
+for (const p of Object.values(DEFAULT_SETTINGS.profileSystems || {})) {
+  if (!p || p.material === 'acryl' || p.material === 'sheet') continue;
+  if (!(Number(p.pricePerKg) > 0) && (!p.material || p.material === 'aluminium' || p.material === 'pvc')) p.pricePerKg = profileKgStart(p);
+}
+for (const mat of Object.values(DEFAULT_SETTINGS.materials || {})) {
+  for (const p of Object.values((mat && mat.profileSystems) || {})) {
+    if (!p || !(p.material || mat.name === 'PVC')) continue;
+    if (!(Number(p.pricePerKg) > 0)) p.pricePerKg = 95;
+  }
+}
 
 export function cloneSettings(s = DEFAULT_SETTINGS) {
   return JSON.parse(JSON.stringify(s));

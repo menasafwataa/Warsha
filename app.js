@@ -1,5 +1,7 @@
+import designCatalogue from './design-catalogue.js';
+import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceGap, GAP_NAMES } from './designparts.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
-import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
+import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -17,20 +19,22 @@ import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, tran
 import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE } from './currencies.js';
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
-import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
+import { BUNDLED_FINISHES, finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
-import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, CONFLICTS, byId as deductionById, deductionFor, bySystem } from './deductions.js';
+import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, CONFLICTS, byId as deductionById, deductionFor, bySystem, quickCut } from './deductions.js';
 import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, applyImport, touchProfile } from './catalog.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
-import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
+import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES, encryptBackup, decryptBackup, isEncryptedBackup, ENCRYPTED_BACKUP_LIMIT, backupRecordsWithMedia, validatedRestoreData } from './backup.js';
 import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapshot, daysSince, needsAutoSnapshot, backupWarning } from './snapshots.js';
 import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum, hasKey } from './i18n.js';
-import { mountDesign } from './design.js';
+let designModule;
+let disposeDesign;
+const loadDesignModule=()=>designModule ||= import('./design.js').catch(err=>{designModule=null;throw err;});
 import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, photoUrl, putPhoto, photoFile, mediaId } from './media.js';
 import { attachOrderPhoto, listOrderPhotos, groupByOpening, deleteOrderPhoto } from './openingphotos.js';
 import { snapshotOf, diffSnapshots, summarize as summarizeDesign, addRevision, revisionsOf, revisionById, shouldLog } from './designlog.js';
@@ -59,7 +63,7 @@ import { planDepositMigration, applyDepositMigration, migrationLogEntry, addActi
 import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
-import { ask, SUGGESTIONS, dataAnswer } from './assistant.js';
+import { ask, SUGGESTIONS, dataAnswer, requestIntent, requestMatches } from './assistant.js';
 import { applyWorkshopPrices, priceSourceLabel, WORKSHOP_PRICES, WORKSHOP_PRICE_LABEL, PROVISIONAL_PRICES, PROVISIONAL_LABEL } from './workshop-prices.js';
 import { applyCatalogItem, searchCatalog, catalogFacets, isWarned, isSaleOnly, hasPrice, listedLabel, notFoundList, LISTED_SOURCE, catalogDisplay } from './catalogpick.js';
 import { LASER_PROFILES, LASER_STATUS, bluetoothSupported, parseReading, readingForField, readingNote } from './laser.js';
@@ -67,8 +71,8 @@ import { countRefs, movedTotal, PROFILE_MERGES, findProfileKey } from './profile
 import * as COSTSET from './costsettings.js';
 import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf } from './costsettings.js';
 import { installArabicInputs } from './digits.js';
-import { DEFAULT_TAX_RATE, returnTax } from './tax.js';
-import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, requestLoginCode, verifyLoginCode, createRemoteWorkshop, signOutSync, setAutoSync, setServerUrl, startAutoSync, enqueueEverything, conflictsList, resolveConflict, DEFAULT_SERVER } from './synclocal.js';
+import { DEFAULT_TAX_RATE, grossReturnTax } from './tax.js';
+import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict } from './synclocal.js';
 // قراءة دفاعية: لو المتصفح لقط نسخة قديمة من costsettings.js من كاشه (بيحصل في
 // أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
 const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
@@ -94,7 +98,7 @@ import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
 } from './returns.js';
-import { buildItem } from './geometry.js';
+import { buildItem,evalLen } from './geometry.js';
 import { kitchenFittings, fittingsOf, FITTING_FIELDS } from './fittings.js';
 import {
   deliveryRecord, issueRecord, offcutRecord, stockBalances, planOrder, purchaseOrder,
@@ -125,7 +129,8 @@ function localizeDigits(root) {
       const el = node.parentElement;
       if (!el || NO_LOCALIZE.has(el.tagName) || el.closest('[data-latin]') || el.closest('svg')) continue;
       // التليفونات وأكواد الأصناف والباركود بتفضل لاتيني: بتتطلب وبتتنسخ
-      node.nodeValue = arDigitsKeepingPhones(arDatesInText(text));
+      const localized = arDigitsKeepingPhones(arDatesInText(text));
+      if (localized !== text) node.nodeValue = localized;
     } catch (e) { void e; }
   }
 }
@@ -194,7 +199,7 @@ function laserButton() {
     b.setAttribute('aria-label', 'قراءة من الليزر');
     b.textContent = '📏';
     b.style.cssText = 'position:fixed;inset-inline-end:14px;bottom:78px;z-index:60;width:46px;height:46px;border-radius:50%;border:none;background:#0f4c46;color:#fff;font-size:20px;box-shadow:0 3px 10px rgba(0,0,0,.25);display:none';
-    b.onclick = laserRead;
+    b.onclick = () => laserRead();
     document.body.appendChild(b);
   }
   return b;
@@ -206,8 +211,8 @@ function showLaserButton() {
   b.style.display = show ? 'block' : 'none';
 }
 
-async function laserRead() {
-  if (!laserTarget) return;
+async function laserRead(target = laserTarget) {
+  if (!target || !document.body.contains(target)) return;
   if (!bluetoothSupported()) { toast(t('laser.unsupported')); return; }
   const btn = laserButton();
   btn.textContent = '…';
@@ -232,16 +237,17 @@ async function laserRead() {
       if (reading) break;
     }
     if (!reading) { toast(t('laser.noReading')); return; }
-    const fieldUnit = /mm/i.test(laserTarget.dataset.unit || '') ? 'mm' : 'cm';
+    if (!document.body.contains(target)) return;
+    const fieldUnit = /mm/i.test(target.dataset.unit || '') ? 'mm' : 'cm';
     const out = readingForField(reading.raw, fieldUnit);
     if (out.error) { toast(t('laser.rejected', { v: String(reading.raw) })); return; }
-    laserTarget.value = String(out.value);
-    laserTarget.dispatchEvent(new Event('input', { bubbles: true }));
-    laserTarget.dispatchEvent(new Event('change', { bubbles: true }));
-    const holder = laserTarget.parentElement;
+    target.value = String(out.value);
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+    target.dispatchEvent(new Event('change', { bubbles: true }));
+    const holder = target.parentElement;
     if (holder) {
       let note = holder.querySelector('[data-lasernote]');
-      if (!note) { note = document.createElement('div'); note.setAttribute('data-lasernote', '1'); note.className = 'muted'; note.style.fontSize = '11px'; laserTarget.insertAdjacentElement('afterend', note); }
+      if (!note) { note = document.createElement('div'); note.setAttribute('data-lasernote', '1'); note.className = 'muted'; note.style.fontSize = '11px'; target.insertAdjacentElement('afterend', note); }
       note.textContent = t('laser.note', { v: arDigits(out.value) });
     }
     toast(t('laser.done'));
@@ -350,7 +356,9 @@ async function boot() {
   const barWeightsChanged = applyBarWeights(state.settings);
   const menaSashChanged = applyMenaSashRule(state.settings);
   const documentedChanged = applyDocumentedDefaults(state.settings);
-  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc || barWeightsChanged || menaSashChanged || documentedChanged) {
+  // سماحية القص القديمة كانت بالسنتيمتر (٥ سم = ٥٠ مم لكل طرف) — خطأ وحدة بيتصلح مرة واحدة
+  const cutAllowanceMigrated = migrateCutAllowance(state.settings);
+  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc || barWeightsChanged || menaSashChanged || documentedChanged || cutAllowanceMigrated) {
     const w = state.workshops.find((x) => x.id === state.current);
     w.settings = state.settings;
     await db.put('workshops', w);
@@ -398,6 +406,7 @@ async function boot() {
     }
   } catch (err) { console.warn('workshop prices', err); }
   await loadAll();
+  state.unfinishedOrders=Object.fromEntries((await db.getAll('settings')).filter(r=>r.key.startsWith('unfinished-order:')).map(r=>[r.key,r.value]));
   const c = await db.get('settings', 'counters');
   state.counters = (c && c.value) || { invoice: 0 };
   // وضع تجربة: ?demo=1 بيحط بيانات مثال لو الجهاز فاضي — للتجربة والمراجعة بس
@@ -412,9 +421,11 @@ async function boot() {
   syncBoot().then(() => startAutoSync()).catch(() => {});
   applyDocumentLang(getLang());
   applyNavLabels();
-  if (location.hash.replace(/^#/, '') === '') location.hash = '#/';
+  const homeEntry=['','#','#/'].includes(location.hash);
+  if(homeEntry) history.replaceState(history.state,'',state.settings.profileChoicesConfirmed===true?'#/':'#/settings/profile-setup');
   route();
-  autoSnapshot();
+  const afterPaint=window.requestIdleCallback || (fn=>setTimeout(fn,350));
+  afterPaint(()=>{autoSnapshot();loadDesignModule().catch(()=>{});});
   loadDesignLog();
   loadLeads();
   installViewLocalizer(view());
@@ -424,7 +435,9 @@ async function boot() {
   // أول شاشة بتترسم قبل تركيب المفتاح والمراقب، فبنعدّي عليها مرة بعد التركيب
   localizeDigits(view());
   localizeDateInputs(document.body);
+  $('#globalAsst').onclick = openGlobalAssistant;
   window.addEventListener('hashchange', route);
+  installUnsavedGuard();
   if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
   netDot();
   registerSW();
@@ -561,6 +574,80 @@ async function restorePayload(obj) {
   return { ok: true, summary: backupSummary(obj) };
 }
 
+function encryptedBackupSheet(raw = null) {
+  if ($('#secureBackupDialog') || isLocked() || session.role!=='owner') return;
+  const active=()=>location.hash==='#/settings' && !isLocked() && session.role==='owner' && dialog.isConnected && dialog.open;
+  const dialog=document.createElement('dialog');
+  dialog.id='secureBackupDialog';dialog.className='card no-print';
+  dialog.style.cssText='width:min(92%,480px);max-height:85dvh;border:1px solid var(--line);color:var(--ink);background:var(--card)';
+  dialog.innerHTML=`<form><h2>${t(raw?'backup.restoreTitle':'backup.secureOpen')}</h2><p>${t(raw?'backup.enterHelp':'backup.secureHelp')}</p>
+    <label for="secureBackupPw">${t('backup.password')}</label><input type="password" autocomplete="off" id="secureBackupPw" required maxlength="1024" ${raw?'':'minlength="12"'}>
+    ${raw?'':`<label for="secureBackupAgain">${t('backup.repeat')}</label><input type="password" autocomplete="off" id="secureBackupAgain" required maxlength="1024" minlength="12">`}
+    <p class="muted" role="status" id="secureBackupStatus"></p>
+    <button type="submit" class="btn primary block">${t(raw?'backup.check':'backup.prepare')}</button>
+    <button type="button" class="btn primary block" id="secureBackupFile" hidden>${t('backup.saveWhere')}</button>
+    <button type="button" class="btn primary block" id="secureBackupRestore" hidden>${t('backup.apply')}</button>
+    <button type="button" class="btn block" id="secureBackupClose">${t('backup.close')}</button></form>`;
+  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  $('#secureBackupClose',dialog).onclick=()=>dialog.close();
+  const form=$('form',dialog), pw=$('#secureBackupPw',dialog), again=$('#secureBackupAgain',dialog), status=$('#secureBackupStatus',dialog);
+  const prepare=$('button[type=submit]',dialog),save=$('#secureBackupFile',dialog), restore=$('#secureBackupRestore',dialog);
+  let file, plan;
+  const reset=()=>{file=null;plan=null;save.hidden=restore.hidden=true;};
+  pw.oninput=reset;if(again)again.oninput=reset;
+  form.onsubmit=async e=>{
+    e.preventDefault();if(!active()||prepare.disabled)return;
+    reset();
+    if(again && pw.value!==again.value){status.textContent=t('backup.mismatch');return;}
+    const password=pw.value;pw.value='';if(again)again.value='';
+    prepare.disabled=pw.disabled=true;if(again)again.disabled=true;
+    status.textContent=t('backup.wait');
+    try {
+      if(raw) {
+        const payload=await decryptBackup(raw,password);
+        const data=validatedRestoreData(payload,db.BACKUP_DATA_STORES);
+        const count=Object.values(data).reduce((n,rows)=>n+rows.length,0);
+        if(!active())return;
+        plan=data;restore.hidden=false;
+        status.textContent=`${t('backup.review',{n:count})} ${payload.exportedAt?.slice(0,10)||''}`;
+      } else {
+        const payload=await backupRecordsWithMedia(await db.readBackupData());
+        const bytes=await encryptBackup(payload,password);
+        if(!active())return;
+        file=new File([bytes],`Warsha-${todayISO()}.warsha`,{type:'application/octet-stream'});
+        save.hidden=false;status.textContent=t('backup.ready');
+      }
+    }catch{status.textContent=t(raw?'backup.badPassword':'backup.prepareFailed');}
+    finally{prepare.disabled=pw.disabled=false;if(again)again.disabled=false;}
+  };
+  save.onclick=async()=>{
+    if(!file||!active())return;
+    if(navigator.canShare?.({files:[file]})&&navigator.share){
+      try{await navigator.share({files:[file]});status.textContent=t('backup.checkDestination');return;}
+      catch(e){if(e.name==='AbortError')return;}
+    }
+    const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    status.textContent=t('backup.downloaded');
+  };
+  restore.onclick=async()=>{
+    if(!plan||!active()||restore.disabled)return;
+    if(syncConfigured()){status.textContent=t('backup.restoreUnlink');return;}
+    restore.disabled=true;
+    try{await db.mergeBackupData(plan);}
+    catch{status.textContent=t('backup.restoreFailed');restore.disabled=false;return;}
+    try {
+      state.workshops=await db.getAll('workshops');
+      const selected=(await db.get('settings','current'))?.value?.workshopId;
+      const restored=state.workshops.find(w=>w.id===selected)||state.workshops.find(w=>w.id===wid())||state.workshops[0];
+      state.current=restored.id;state.settings=restored.settings;state.counters=(await db.get('settings','counters'))?.value||{invoice:0};
+      await Promise.all([loadAll(),loadDesignLog()]);
+      session={userId:null,role:'owner',name:''};dialog.close();route();toast(t('backup.restored'));
+    }catch{dialog.close();toast(t('backup.restored'));}
+  };
+  dialog.showModal();
+}
+
 /** تنزيل نسخة كملف (وتشارك من الموبايل لو المتصفح بيدعم). */
 async function downloadBackupFile(payload, { share = false } = {}) {
   const name = backupFileName((state.settings.workshop || {}).name);
@@ -587,38 +674,9 @@ async function downloadBackupFile(payload, { share = false } = {}) {
 const inWs = (r) => (r.workshopId || (state.workshops[0] && state.workshops[0].id)) === wid();
 
 async function loadAll() {
-  const pick = async (store) => (await db.getAll(store)).filter(inWs);
-  state.customers = await pick('customers');
-  state.orders = await pick('orders');
-  state.invoices = await pick('invoices');
-  state.workers = await pick('workers');
-  state.wages = await pick('wages');
-  state.attendance = await pick('attendance');
-  state.expenses = await pick('expenses');
-  state.maintenance = await pick('maintenance');
-  state.payments = await pick('payments');
-  state.suppliers = await pick('suppliers');
-  state.supplierMoves = await pick('supplierMoves');
-  state.deliveries = await pick('deliveries');
-  state.issues = await pick('issues');
-  state.offcuts = await pick('offcuts');
-  state.supplierPrices = await pick('supplierPrices');
-  state.returns = await pick('returns');
-  state.purchases = await pick('purchases');
-  state.transfers = await pick('transfers');
-  state.reconciliations = await pick('reconciliations');
-  state.counts = await pick('counts');
-  state.adjustments = await pick('adjustments');
-  state.purchaseRequests = await pick('purchaseRequests');
-  state.paintings = await pick('paintings');
-  state.paintingReturns = await pick('paintingReturns');
-  state.quotes = await pick('quotes');
-  state.measurements = await pick('measurements');
-  state.scans = await pick('scans');
-  state.remakes = await pick('remakes');
-  state.gallery = await pick('gallery');
-  state.warehouses = await pick('warehouses');
-  state.stockTransfers = await pick('stockTransfers');
+  const names=['customers', 'orders', 'invoices', 'workers', 'wages', 'attendance', 'expenses', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'scans', 'remakes', 'gallery', 'warehouses', 'stockTransfers'];
+  const values=await Promise.all(names.map(name=>db.getAll(name)));
+  names.forEach((name,i)=>{state[name]=values[i].filter(inWs);});
 }
 
 async function switchWorkshop(id) {
@@ -628,7 +686,7 @@ async function switchWorkshop(id) {
   await loadAll();
   state.draft = null;
   toast('الورشة: ' + state.settings.workshop.name);
-  location.hash = '#/shop';
+  location.hash = state.settings.profileChoicesConfirmed===true?'#/shop':'#/settings/profile-setup';
 }
 
 async function saveWorkshop() {
@@ -652,8 +710,8 @@ async function seedDemo() {
   await db.saveSettings(state.settings);
   const draft = emptyDraft(c1);
   draft.units = [
-    { ...defaultUnit(state.settings, 'sliding'), id: 'demo-u1', widthCm: 200, heightCm: 120, leaves: 2 },
-    { ...defaultUnit(state.settings, 'door'), id: 'demo-u2', widthCm: 100, heightCm: 220, leaves: 1 }
+    { ...defaultUnit(state.settings, 'sliding'), profileSystem:'mac_jumbo100', id: 'demo-u1', widthCm: 200, heightCm: 120, leaves: 2 },
+    { ...defaultUnit(state.settings, 'door'), profileSystem:'ref', id: 'demo-u2', widthCm: 100, heightCm: 220, leaves: 1 }
   ];
   draft.extras = [{ name: 'نقل', amount: 500, qty: 1 }];
   draft.deposit = 3000;
@@ -787,8 +845,12 @@ const routes = [
   [/^\/order\/([^/]+)\/divisions$/, (m) => viewOrderDivisions(m[1])],
   [/^\/order\/([^/]+)\/instalments$/, (m) => viewOrderInstalments(m[1])],
   [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
+  [/^\/order\/([^/]+)\/design\/guide$/, (m) => viewDesign(m[1], true)],
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
+  [/^\/settings\/profile-setup$/, () => viewProfileSetup()],
+  [/^\/settings\/deduction-compare\/setup$/, () => viewDeductionCompare(true)],
+  [/^\/settings\/deduction-compare$/, () => viewDeductionCompare()],
   [/^\/settings\/catalog$/, () => viewCatalog()],
   [/^\/settings\/costs$/, () => viewCosts()],
   [/^\/settings\/tax$/, () => viewTaxSettings()],
@@ -798,6 +860,7 @@ const routes = [
   [/^\/order\/([^/]+)\/warranty$/, (m) => viewWarranty(m[1])],
   [/^\/order\/([^/]+)$/, (m) => viewOrder(m[1])],
   [/^\/sheet\/([^/]+)$/, (m) => viewSheet(m[1])],
+  [/^\/invoice\/draft\/([^/]+)$/, (m) => viewInvoiceDraft(m[1])],
   [/^\/invoice\/([^/]+)$/, (m) => viewInvoice(m[1])],
   [/^\/customers$/, () => viewCustomers()],
   [/^\/customer\/([^/]+)\/statement$/, (m) => viewCustomerStatement(m[1])],
@@ -850,16 +913,94 @@ function isLocked() {
   return lockEnabled(state.settings) && !session.userId;
 }
 
+let renderedHash=null;
+let guardDialog=null;
+let readScreenDraft=null;
+let saveScreenDraft=null;
+let discardScreenDraft=null;
+let bypassGuard=false;
+let rememberedFields=new WeakMap();
+const watchedFields='input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=search]),textarea,select';
+const departureCopy={title:'فيه كلام لسه ما اتحفظش',body:'تحفظ اللي كتبته، ولا تسيب الشاشة من غير حفظ؟',save:'احفظ وارجع',stay:'ارجع للشاشة عشان تحفظ',leave:'سيب من غير حفظ',cancel:'كمّل هنا',failure:'الحفظ ماكملش. اللي كتبته لسه هنا.'};
+function fieldStamp(el){
+  if(el.matches('[type=file]'))return JSON.stringify([...el.files].map(f=>[f.name,f.size,f.lastModified]));
+  if(el.matches('[type=radio],[type=checkbox]'))return el.checked;
+  return el.value;
+}
+function baselines(root){
+  for(const el of root.querySelectorAll(watchedFields))if(!rememberedFields.has(el))rememberedFields.set(el,fieldStamp(el));
+}
+function fieldsDirty(){
+  return [...document.querySelectorAll(`#view ${watchedFields.split(',').join(',#view ')}, .sheet input, .sheet textarea, .sheet select`)].some(el=>{
+    if(!rememberedFields.has(el)||el.disabled||el.readOnly||el.closest('[data-no-draft]'))return false;
+    return rememberedFields.get(el)!==fieldStamp(el);
+  });
+}
+function dirtyScreen(){return !!readScreenDraft?.() || fieldsDirty();}
+function registerScreenDraft({dirty,save,discard}){readScreenDraft=dirty;saveScreenDraft=save;discardScreenDraft=discard;}
+function installUnsavedGuard(){
+  const seen=new MutationObserver(records=>{
+    for(const r of records)for(const node of r.addedNodes){
+      if(node.nodeType!==1)continue;
+      if(node.matches(watchedFields)&&!rememberedFields.has(node))rememberedFields.set(node,fieldStamp(node));
+      if(node.childElementCount)baselines(node);
+    }
+  });
+  seen.observe(document.body,{childList:true,subtree:true});
+  window.addEventListener('beforeunload',e=>{if(dirtyScreen()){e.preventDefault();e.returnValue='';}});
+  baselines(view());
+}
+function permitLeaving(){
+  readScreenDraft=null;saveScreenDraft=null;discardScreenDraft=null;
+  rememberedFields=new WeakMap();bypassGuard=true;
+}
+function askBeforeNavigation(target){
+  if(guardDialog)return;
+  const doc=document.createElement('dialog');guardDialog=doc;
+  doc.id='unsavedAsk';doc.className='card no-print';
+  doc.innerHTML=`<h2>${departureCopy.title}</h2><p>${departureCopy.body}</p><p id="unsavedError" role="status"></p>
+    <button class="btn primary block" id="unsavedSave">${saveScreenDraft?departureCopy.save:departureCopy.stay}</button>
+    <button class="btn block" id="unsavedStay">${departureCopy.cancel}</button><button class="btn danger block" id="unsavedLeave">${departureCopy.leave}</button>`;
+  document.body.append(doc);
+  doc.addEventListener('close',()=>{guardDialog=null;doc.remove();},{once:true});
+  $('#unsavedStay',doc).onclick=()=>doc.close();
+  const go=()=>{permitLeaving();doc.close();location.hash=target;};
+  $('#unsavedLeave',doc).onclick=()=>{discardScreenDraft?.();go();};
+  $('#unsavedSave',doc).onclick=async()=>{
+    if(!saveScreenDraft){doc.close();return;}
+    const save=saveScreenDraft,btn=$('#unsavedSave',doc);btn.disabled=true;
+    try {if(await save()){go();return;}}catch{}
+    if(doc.open)$('#unsavedError',doc).textContent=departureCopy.failure;
+    btn.disabled=false;
+  };
+  doc.showModal();
+}
+
 function route() {
+  const target=location.hash;
+  if(renderedHash!==null && target!==renderedHash && !bypassGuard && !isLocked() && dirtyScreen()) {
+    history.replaceState(history.state,'',renderedHash);
+    askBeforeNavigation(target);return;
+  }
+  bypassGuard=false;renderedHash=target;
+  readScreenDraft=saveScreenDraft=discardScreenDraft=null;rememberedFields=new WeakMap();
   // أي شيت مفتوح بيتشال مع تغيير الشاشة — عشان ما يفضلش شايل الشاشة
   document.querySelectorAll('.sheet').forEach((el) => el.remove());
+  $('#askWorkshop')?.close();
+  $('#secureBackupDialog')?.close();
+  if (disposeDesign) {disposeDesign();disposeDesign=null;}
+  if (assistantInvoiceDraft && location.hash!==`#/invoice/draft/${encodeURIComponent(assistantInvoiceDraft.invoice.orderId)}`) assistantInvoiceDraft=null;
   refreshEditor = null;
   const path = location.hash.replace(/^#/, '') || '/orders';
+  if(path==='/'&&!isLocked()&&state.settings.profileChoicesConfirmed!==true&&canAccess(session.role,'/settings/profile-setup')){
+    if(!session.profileSetupSeen?.has(wid())){session.profileSetupSeen ||= new Set();session.profileSetupSeen.add(wid());permitLeaving();location.replace('#/settings/profile-setup');return;}
+  }
+  $('#globalAsst').hidden = isLocked() || !canAccess(session.role, path);
   if (isLocked()) { window.scrollTo(0, 0); return viewLock(); }
   if (!canAccess(session.role, path)) { window.scrollTo(0, 0); return viewDenied(path); }
   for (const [re, fn] of routes) {
     const m = path.match(re);
-    if (m) { window.scrollTo(0, 0); return fn(m); }
+    if (m) { window.scrollTo(0, 0); const result=fn(m);baselines(view());return result; }
   }
   location.hash = '#/orders';
 }
@@ -972,9 +1113,10 @@ function viewCustomerNew() {
       <p class="note" id="err" hidden></p>
       <button class="btn primary block" type="submit">حفظ العميل</button>
     </form>`;
-  $('#f').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = new FormData(e.target);
+  const customerForm=$('#f');
+  const saveCustomer=async(leave=false)=>{
+    if(!customerForm.reportValidity())return false;
+    const f=new FormData(customerForm);
     const v = validateCustomer({
       name: f.get('name'), phone: f.get('phone'), phone2: f.get('phone2'), whatsapp: f.get('whatsapp'),
       address: f.get('address'), addresses: [f.get('address'), f.get('address2')].filter((a) => a && String(a).trim()),
@@ -982,20 +1124,23 @@ function viewCustomerNew() {
       creditLimit: f.get('creditLimit'), openingBalance: f.get('openingBalance'), notes: f.get('notes')
     });
     const err = $('#err');
-    if (!v.ok) { err.hidden = false; err.textContent = v.errors.join(' — '); return; }
+    if (!v.ok) { err.hidden = false; err.textContent = v.errors.join(' — '); return false; }
     const c = { id: uid('c'), ...v.value, workshopId: wid(), createdAt: new Date().toISOString() };
     await db.put('customers', c);
     state.customers.push(c);
     if (state.draft) { state.draft.customerId = c.id; state.draft.customer = { name: c.name, phone: c.phone, address: c.address }; }
     toast('تم حفظ العميل');
-    location.hash = state.draft ? '#/order/new' : `#/customer/${c.id}`;
-  });
+    if(!leave){permitLeaving();location.hash=state.draft?'#/order/new':`#/customer/${c.id}`;}
+    return true;
+  };
+  customerForm.addEventListener('submit',e=>{e.preventDefault();saveCustomer().catch(()=>toast(departureCopy.failure));});
+  registerScreenDraft({save:()=>saveCustomer(true)});
 }
 
 // ===== أمر شغل جديد / تعديل =====
 function draftFromOrder(o) {
   return {
-    id: o.id, date: o.date, customerId: o.customerId, customer: { ...o.customer },
+    id: o.id, date: o.date, material:o.material || 'aluminium', customerId: o.customerId, customer: { ...o.customer },
     units: o.units.map((u) => ({ ...u })), extras: (o.extras || []).map((e) => ({ ...e })),
     pricePerM2: o.pricePerM2 == null ? '' : o.pricePerM2, priceByType: { ...(o.priceByType || {}) },
     deposit: o.deposit == null ? '' : o.deposit, note: o.note || '',
@@ -1006,14 +1151,19 @@ function draftFromOrder(o) {
 function viewEditor(orderId) {
   const existing = orderId ? state.orders.find((o) => o.id === orderId) : null;
   if (existing && existing.invoiceId) { toast('الأمر اتحوّل لفاتورة — مينفعش يتعدّل'); location.hash = `#/order/${orderId}`; return; }
-  const draft = existing ? draftFromOrder(existing) : (state.draft && !state.draft.id ? state.draft : emptyDraft(state.customers[0] || null));
+  const orderDraftKey=`unfinished-order:${wid()}:${orderId||'new'}`;
+  const draft = (state.unfinishedOrders?.[orderDraftKey] && structuredClone(state.unfinishedOrders[orderDraftKey])) || (existing ? draftFromOrder(existing) : (state.draft && !state.draft.id ? state.draft : emptyDraft(state.customers[0] || null)));
   // إعدادات الخامة المختارة: قطاعاتها وأنواع شغلها. الألوميتال هو الأساس لو مفيش اختيار.
   const MS = () => settingsForMaterial(state.settings, draft.material || 'aluminium');
+  const configured=state.settings.profileChoicesConfirmed===true;
+  if(!existing && !configured && ['aluminium','pvc'].includes(draft.material||'aluminium'))for(const unit of draft.units)unit.profileSystem='';
   if (!existing && !draft.units.length) draft.units.push(defaultUnit(MS()));
+  if(!existing&&configured)for(const unit of draft.units)if(!unit.profileSystem)unit.profileSystem=defaultUnit(MS(),unit.system).profileSystem;
   state.draft = draft;
 
   setHeader(existing ? 'تعديل أمر شغل' : 'أمر شغل جديد', existing ? `#/order/${existing.id}` : '#/orders');
   view().innerHTML = `
+    ${!configured&&!existing?`<div id="missingProfileSetup" class="card"><h2>${t('ded.unset')}</h2><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${t('ded.choose')}</a></div>`:''}
     <div class="card">
       <div class="field">
         <label>الخامة</label>
@@ -1065,6 +1215,7 @@ function viewEditor(orderId) {
   const root = view();
   const unitsBox = $('#units', root);
   const extrasBox = $('#extras', root);
+  $('#cutBtn',root).onclick=e=>{if(e.currentTarget.getAttribute('aria-disabled')==='true'){e.preventDefault();toast(t('ded.noCut'));}};
 
   // الأعداد اللي الجدول المطبوع فيه أرقامها — الباقي تقدير محسوب
   const documentedLeaves = (psId, type) => {
@@ -1076,22 +1227,25 @@ function viewEditor(orderId) {
 
   // معادلة التخصيم للوحدة دي: نفس الأرقام اللي المحرك بيستخدمها، مكتوبة بالمليمتر ومعاها مصدرها
   const equationHtml = (u) => {
+    if(!u.profileSystem)return `<p class="note">${t('ded.unset')}. ${t('ded.noCut')}</p>`;
     const ps = MS().profileSystems[u.profileSystem] || {};
     const leaves = u.leaves || 1;
     const lines = equationLines(ps, u.system, leaves);
-    if (!lines.length) return '';
+    if (!lines.length && !MS().systems[u.system]?.leaves) return '';
     const lib = deductionFor(ps, u.system);
     const rs = ruleSetSource(ps, u.system, leaves);
     const src = rs && rs.label ? rs.label : equationSource(ps, lib);
-    const sysName = (lib && (lib.systemName || lib.name)) || ps.name || '';
-    const kind = rs && rs.source ? rs.source : (lib ? lib.source : null);
+    const sysName = ps.name || (lib && (lib.systemName || lib.name)) || '';
+    const practice=['kitchen','sliding_door'].includes(u.system)||u.profileSystem==='mena_custom';
+    const kind = practice?'practice':rs?.source || null;
     const chip = kind === 'practice' ? 'عرف ورش' : kind === 'workshop' ? 'مخصص للورشة'
       : kind === 'estimate' ? 'تقدير محسوب' : (kind && SOURCES[kind] ? SOURCES[kind].label : '');
     return `<div class="muted" style="font-size:12px;margin:6px 2px">
       <b>التخصيم المستخدم (${esc(String(leaves))} درفة):</b>${chip ? ` <span style="background:#eef4f3;border-radius:6px;padding:1px 6px">${esc(chip)}</span>` : ''}
       <div style="margin-top:2px">النظام: ${esc(sysName)}</div>
       ${lines.map((l) => `<div>• ${esc(l.text)}</div>`).join('')}
-      <div style="margin-top:2px">المصدر: ${esc(src)}</div>
+      <div style="margin-top:2px">المصدر: ${esc(practice&&!rs?.label?'عرف ورش — مش متسجل':src)}</div>
+      ${lines.some(l=>l.missing)?`<a href="#/settings/profile/${esc(u.profileSystem)}" class="btn">${t('ded.enter')}</a>`:''}
       <div>${esc(basisNote({ basis: ps.basis || (lib && lib.basis) || 'frame', frameGrowMm: ps.frameGrowMm || (lib && lib.frameGrowMm) || 0 }))}</div>
     </div>`;
   };
@@ -1125,9 +1279,12 @@ function viewEditor(orderId) {
   };
 
   const unitCard = (u) => {
+    u.enteredDeductionBasis ||= MS().profileSystems[u.profileSystem]?.basis||'frame';
     const def = MS().systems[u.system] || {};
     const sheets = def.calc === 'sheets';
-    const systems = Object.entries(MS().systems);
+    const systems = Object.entries(MS().systems).filter(([,d])=>!d.referenceOnly);
+    const profile=MS().profileSystems[u.profileSystem]||{};
+    const isOpening=profile.basis==='opening';
     return `<div class="unit" data-card="${esc(u.id)}">
       <div class="unit-head">
         <select data-unit="${esc(u.id)}" data-field="system">
@@ -1143,22 +1300,25 @@ function viewEditor(orderId) {
       </div>
       <div class="row" data-shots="${esc(u.id)}" style="gap:6px;flex-wrap:wrap;margin-top:6px"></div>
       <div class="row">
-        <div><label>العرض سم</label><input data-unit="${esc(u.id)}" data-field="widthCm" type="number" inputmode="decimal" value="${esc(u.widthCm)}"></div>
-        <div><label>الارتفاع سم</label><input data-unit="${esc(u.id)}" data-field="heightCm" type="number" inputmode="decimal" value="${esc(u.heightCm)}"></div>
+        <div><label>${t(isOpening?'ded.openingWidth':'ded.frameWidth')}</label><input data-unit="${esc(u.id)}" data-field="widthCm" type="number" inputmode="decimal" value="${esc(u.widthCm)}"></div>
+        <div><label>${t(isOpening?'ded.openingHeight':'ded.frameHeight')}</label><input data-unit="${esc(u.id)}" data-field="heightCm" type="number" inputmode="decimal" value="${esc(u.heightCm)}"></div>
         <div><label>العدد</label><input data-unit="${esc(u.id)}" data-field="count" type="number" inputmode="numeric" value="${esc(u.count)}"></div>
       </div>
-      <details>
+      ${isOpening&&/^katra/.test(u.profileSystem||'')?`<div class="field"><label>${t('ded.weld')}</label><input type="number" inputmode="decimal" data-unit="${esc(u.id)}" data-field="weldAllowanceMm" value="${esc(u.weldAllowanceMm??'')}"></div>`:''}
+      ${profile.rules?.[u.system]?.[u.leaves]?.glassH?.base==='H1'?`<div class="field"><label>${t('ded.h1')}</label><input type="number" inputmode="decimal" data-unit="${esc(u.id)}" data-field="deductionH1Mm" value="${esc(u.deductionH1Mm??'')}"></div>`:''}
+        <div class="eq" id="eq-${esc(u.id)}">${equationHtml(u)}</div>
+      <details ${u.deductionDetailsOpen?'open':''} data-deduction-details>
         <summary>القطاع والزجاج واللون${u.leaves ? ' والدرف' : ''}</summary>
         <div class="field"><label>القطاع</label>
-          <select data-unit="${esc(u.id)}" data-field="profileSystem">
+          <select data-unit="${esc(u.id)}" data-field="profileSystem" ${!configured&&!existing&&['aluminium','pvc'].includes(draft.material||'aluminium')?'disabled':''}>
+            <option value="" ${!u.profileSystem?'selected':''}>${t('ded.unset')}</option>
             ${Object.entries(MS().profileSystems).map(([k, p]) => `<option value="${esc(k)}" ${k === u.profileSystem ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
           </select>
         </div>
-        <div class="eq" id="eq-${esc(u.id)}">${equationHtml(u)}</div>
         ${u.system === 'kitchen' ? `<div id="fit-${esc(u.id)}">${fittingsHtml(u)}</div>` : ''}
         ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
           <input data-unit="${esc(u.id)}" data-field="leaves" type="number" inputmode="numeric" min="1" max="24" value="${esc(u.leaves == null ? 1 : u.leaves)}">
-          <div class="muted" style="font-size:12px">الجدول الموثق فيه ${esc(documentedLeaves(u.profileSystem, u.system))} — أي عدد تاني بيتحسب «تقدير محسوب» ومكتوب كده على الشاشة.</div></div>` : ''}
+          <div class="muted" style="font-size:12px">الجدول الموثق فيه ${esc(documentedLeaves(u.profileSystem, u.system))} — ${t(profile.strictDeductions?'ded.strictCount':'ded.otherCount')}</div></div>` : ''}
         <div class="field"><label>الزجاج</label>
           <select data-unit="${esc(u.id)}" data-field="glass">
             ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}${Number(g.pricePerM2) > 0 ? ' · ' + egp(g.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
@@ -1266,6 +1426,10 @@ function viewEditor(orderId) {
   const refresh = () => {
     const bad = syncFromDom();
     const c = computeOrder(draft, state.settings);
+    const cutLink=$('#cutBtn',root);
+    const blocked=(draft.units||[]).some(u=>!u.profileSystem);
+    cutLink.setAttribute('aria-disabled',String(blocked));
+    cutLink.title=blocked?t('ded.unset'):'';
     for (const u of draft.units) {
       // معادلة التخصيم بتتحدّث مع عدد الدرف والقطاع زي باقي الكارت
       const eqEl = root.querySelector(`#eq-${u.id}`);
@@ -1282,16 +1446,17 @@ function viewEditor(orderId) {
           ? '<span class="muted">اكتب العرض والارتفاع بالسنتيمتر</span>'
           : `<span class="muted">${esc(reason || '—')}</span>`);
     }
-    $('#total', root).textContent = c.error ? 'خطأ'
+    $('#total', root).textContent = blocked ? t('ded.unset') : c.error ? 'خطأ'
       : (c.priceLocked ? 'السعر مش متسجل' : egp(c.total));
     const w = $('#warn', root);
     const msgs = [...(c.warnings || [])];
     if (c.error) msgs.unshift(c.error);
-    if (c.priceLocked && (c.missingPrices || []).length) msgs.push('ناقص تسجيل: ' + c.missingPrices.join(' · '));
-    else if (c.priceLocked) msgs.push('فيه بند سعره مش متسجل — سجّله في الإعدادات قبل ما تصدر سعر.');
+    $('#save',root).textContent=blocked?t('ded.saveDraft'):t('ded.saveOrder');
+    if (!blocked && c.priceLocked && (c.missingPrices || []).length) msgs.push('ناقص تسجيل: ' + c.missingPrices.join(' · '));
+    else if (!blocked && c.priceLocked) msgs.push('فيه بند سعره مش متسجل — سجّله في الإعدادات قبل ما تصدر سعر.');
     if (bad) msgs.unshift('فيه خانة فيها رقم مش مقروء — اكتب الرقم لوحده من غير حروف');
     if (msgs.length) { w.hidden = false; w.textContent = msgs.join(' · '); } else { w.hidden = true; }
-    drawNeed(c);
+    drawNeed(blocked?{...c,priceLocked:false}:c);
     return c;
   };
 
@@ -1322,6 +1487,8 @@ function viewEditor(orderId) {
       const card = root.querySelector(`[data-card="${id}"]`);
       const input = card && card.querySelector('input[data-field=widthCm]');
       if (input) { input.scrollIntoView({ block: 'center' }); input.focus(); }
+    } else if(fix==='settingsProfile'){
+      location.hash='#/settings/profile-setup';
     } else if (fix === 'settings') {
       location.hash = '#/settings';
     }
@@ -1342,7 +1509,15 @@ function viewEditor(orderId) {
     }
     // القطاع بيتغير → قايمة ألوانه بتتغير معاه
     if (tot.dataset && tot.dataset.unit && tot.dataset.field === 'profileSystem') {
-      syncFromDom(); renderUnits(); refresh(); return;
+      syncFromDom();
+      const edited=draft.units.find(u=>u.id===tot.dataset.unit);
+      if(edited){
+        edited.deductionDetailsOpen=true;edited.deductionH1Mm='';edited.weldAllowanceMm='';
+        const basis=MS().profileSystems[edited.profileSystem]?.basis||'frame';
+        if(edited.enteredDeductionBasis && edited.enteredDeductionBasis!==basis){edited.widthCm='';edited.heightCm='';toast(t('ded.basisChanged'));}
+        edited.enteredDeductionBasis=basis;
+      }
+      renderUnits(); refresh(); return;
     }
     // أي خانة: بعض الكيبوردات بتبعت change بس من غير input — بنحسب من نفس المكان
     if (tot.dataset && (tot.dataset.unit || tot.dataset.extra != null || tot.dataset.draft)) refresh();
@@ -1383,8 +1558,10 @@ function viewEditor(orderId) {
     if (tot.dataset.unit && tot.dataset.field === 'system') {
       const u = draft.units.find((x) => x.id === tot.dataset.unit);
       if (u) {
-        const fresh = defaultUnit(state.settings, tot.value);
-        Object.assign(u, fresh, { widthCm: u.widthCm, heightCm: u.heightCm, count: u.count });
+        const fresh = defaultUnit(MS(), tot.value);
+        const basis=MS().profileSystems[fresh.profileSystem]?.basis||'frame';
+        const same=u.enteredDeductionBasis===basis;
+        Object.assign(u,fresh,{id:u.id,widthCm:same?u.widthCm:'',heightCm:same?u.heightCm:'',count:u.count,enteredDeductionBasis:basis,deductionH1Mm:'',weldAllowanceMm:''});
         renderUnits(); refresh();
       }
     }
@@ -1392,7 +1569,7 @@ function viewEditor(orderId) {
 
   root.addEventListener('click', (e) => {
     const tot = e.target.closest('button');
-    if (!t) return;
+    if (!tot) return;
     // شيب اللون: بيختار نفس اللون في القايمة وبيرسم من جديد
     if (tot.dataset.colorpick) {
       const u = draft.units.find((x) => x.id === tot.dataset.colorunit);
@@ -1400,24 +1577,36 @@ function viewEditor(orderId) {
       if (u) { u.color = tot.dataset.colorpick; if (sel) sel.value = tot.dataset.colorpick; renderUnits(); refresh(); }
       return;
     }
-    if (tot.id === 'addUnit') { draft.units.push(defaultUnit(state.settings)); renderUnits(); refresh(); }
+    if (tot.id === 'addUnit') { draft.units.push(defaultUnit(MS())); renderUnits(); refresh(); }
     if (tot.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
     if (tot.dataset.del) { draft.units = draft.units.filter((u) => u.id !== tot.dataset.del); renderUnits(); refresh(); }
     if (tot.dataset.delx != null) { draft.extras.splice(Number(tot.dataset.delx), 1); renderExtras(); refresh(); }
-    if (tot.id === 'save') saveDraft(existing);
+    if(tot.id==='save'){
+      if(draft.units.some(u=>!u.profileSystem)){
+        syncFromDom();const copy=structuredClone(draft);
+        db.openDB().then(h=>{if(!h)throw new Error('storage');return db.put('settings',{key:orderDraftKey,value:copy});}).then(()=>{state.unfinishedOrders[orderDraftKey]=copy;toast(t('ded.draftSaved'));}).catch(()=>toast(departureCopy.failure));
+      } else saveDraft(existing);
+    }
   });
 
   renderUnits(); renderExtras(); refresh();
   // الشاشة مفتوحة: أي رجوع للتطبيق بعد ما الموبايل قفل التاب بيعيد الحساب من اللي على الشاشة
   refreshEditor = refresh;
+  const initial=JSON.stringify(draft);
+  registerScreenDraft({dirty:()=>JSON.stringify(draft)!==initial,save:async()=>{
+    if(!db.isPersistent())return false;
+    syncFromDom();await db.put('settings',{key:orderDraftKey,value:structuredClone(draft)});
+    state.unfinishedOrders[orderDraftKey]=structuredClone(draft);state.draft=null;return true;
+  },discard:()=>{state.draft=null;}});
 }
 
 async function saveDraft(existing) {
   const draft = state.draft;
+  const draftKey=`unfinished-order:${wid()}:${existing?.id||'new'}`;
   if (!db.isPersistent() && !confirm('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) return;
   if (!draft.customerId) { toast('اختار العميل الأول'); return; }
   const c = refreshEditor ? refreshEditor() : computeOrder(draft, state.settings);
-  if (!c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
+  if (c.error || !c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
   const rec = orderRecord({ ...draft, id: existing ? existing.id : null, status: existing ? existing.status : 'new' }, c);
   rec.workshopId = wid();
   // نسخة الرسم: نسجّل الإصدار قبل الحفظ لو التصميم اتغير فعلًا
@@ -1436,6 +1625,9 @@ async function saveDraft(existing) {
     }
   } catch (e) { void e; }
   state.draft = null;
+  delete state.unfinishedOrders?.[draftKey];
+  await db.del('settings',draftKey).catch(()=>{});
+  permitLeaving();
   toast('تم حفظ الأمر');
   location.hash = `#/order/${rec.id}`;
 }
@@ -1684,15 +1876,22 @@ async function shareOrder(o) {
 }
 
 // ===== الفاتورة =====
-function viewInvoice(id) {
-  const found = state.invoices.find((i) => i.id === id);
+let assistantInvoiceDraft = null;
+function viewInvoiceDraft(id) {
+  const d=assistantInvoiceDraft;
+  if (!d || d.invoice.orderId!==id || d.workshopId!==wid() || !assistantPermissions().invoice) {location.hash='#/orders';return;}
+  viewInvoice(d.invoice.id,d);
+}
+function viewInvoice(id, draft = null) {
+  const found = draft?.invoice || state.invoices.find((i) => i.id === id);
   if (!found) { location.hash = '#/orders'; return; }
   // «المدفوع» على الشاشة = مستندات الدفعات، مش رقم مخزّن على الفاتورة
   const inv = withDocumentedPaid(found, state.payments || []);
   const order = state.orders.find((o) => o.id === inv.orderId);
-  setHeader(`فاتورة ${inv.number}`, order ? `#/order/${order.id}` : '#/orders');
+  setHeader(draft ? 'مراجعة فاتورة' : `فاتورة ${inv.number}`, order ? `#/order/${order.id}` : '#/orders');
   view().innerHTML = `
-    <div class="paper">
+    ${draft ? `<div class="card no-print"><h2>راجع قبل الحفظ</h2><p>١. راجع العميل وأمر الشغل. ٢. راجع البنود والضريبة والإجمالي. ٣. أكد الحفظ لو كله تمام.</p><p>أمر الشغل بتاريخ ${esc(arDate(order?.date))}. ${draft.payment ? 'هيتسجل سند عربون من الأمر: '+esc(egp(draft.payment.amount)) : ''}</p><p class="muted">لسه ما اتحفظتش ومش هتتبعت لوحدها.</p></div>` : ''}
+    <div class="paper${draft ? ' no-print' : ''}">
       <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
       <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
       <div style="display:flex;justify-content:space-between;margin-top:8px">
@@ -1711,7 +1910,7 @@ function viewInvoice(id) {
       ${inv.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(inv.extrasTotal)}</span></div>` : ''}
       ${inv.taxAmount ? `<div class="sum"><span>${t('inv.taxLine', { r: arDigits(inv.taxRate) })}</span><span>${egp(inv.taxAmount)}</span></div>` : ''}
       <div class="sum big"><span>${inv.taxAmount ? t('inv.totalWithTax') : t('inv.total')}</span><span>${egp(inv.total)}</span></div>
-      ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: esc(inv.taxWorkshopNumber || ''), c: esc(inv.taxCustomerNumber || t('inv.noCustomerTaxNo')) })}</div>` : ''}
+      ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: `<bdi dir="ltr" data-latin>${esc(inv.taxWorkshopNumber || '')}</bdi>`, c: inv.taxCustomerNumber ? `<bdi dir="ltr" data-latin>${esc(inv.taxCustomerNumber)}</bdi>` : esc(t('inv.noCustomerTaxNo')) })}</div>` : ''}
       ${(!inv.taxAmount && inv.taxReason === 'no-workshop-number') ? `<div class="muted" style="font-size:12px;color:#b45309">${t('inv.taxNoWorkshop')}</div>` : ''}
       <div class="sum"><span>المدفوع</span><span>${egp(inv.paid)}</span></div>
       <div class="sum"><span>الباقي</span><span>${egp(inv.remaining)}</span></div>
@@ -1719,7 +1918,7 @@ function viewInvoice(id) {
       <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
     </div>
     <div class="need no-print" id="need" hidden></div>
-    <div class="row no-print" style="margin-top:12px">
+    ${draft ? `<div class="row no-print"><button type="button" class="btn primary" id="askWorkshopCommit">تأكيد حفظ الفاتورة</button><button type="button" class="btn" id="askWorkshopCancel">إلغاء</button></div><p id="draftInvoiceStatus" role="status" class="no-print"></p>` : `<div class="row no-print" style="margin-top:12px">
       <button class="btn primary" id="printBtn">طباعة / PDF</button>
       <button class="btn" id="shareBtn">مشاركة</button>
     </div>
@@ -1727,7 +1926,12 @@ function viewInvoice(id) {
       <button class="btn" id="payBtn">تسجيل دفعة</button>
       <button class="btn" id="thermalBtn">طابعة حرارية</button>
       <a class="btn" href="#/return/sale/${esc(inv.id)}">مرتجع بيع${returnedOfInvoice(state.returns || [], inv.id) ? ' (' + egp(returnedOfInvoice(state.returns || [], inv.id)) + ')' : ''}</a>
-    </div>`;
+    </div>`}`;
+  if (draft) {
+    $('#askWorkshopCancel').onclick=()=>{assistantInvoiceDraft=null;location.hash=`#/order/${inv.orderId}`;};
+    $('#askWorkshopCommit').onclick=draft.confirm;
+    drawScenes($('#invScenes'),order?.units || [],state.settings,{});return;
+  }
   $('#printBtn').onclick = () => window.print();
   blockIfIncomplete(order || inv, { editHash: order ? `#/order/${order.id}/edit` : '#/orders' });
   $('#shareBtn').onclick = () => shareInvoiceImage({
@@ -1840,6 +2044,14 @@ function viewCustomer(id) {
 }
 
 // ===== الإعدادات =====
+// ملاحظة الترحيل: سماحية القص القديمة كانت بالسنتيمتر. بتظهر مرة واحدة بعد التصحيح.
+function cutMigratedNote(s) {
+  const m = (s.cut || {}).migrated;
+  if (!m) return '';
+  const cm = Number(m.fromCm) || 0;
+  return `<p class="muted" style="margin:0 4px;font-size:12px;color:#b45309">${esc(t('settings.cutMigrated', { cm: String(cm), mm: String(Math.round(cm * 10)), to: String(m.toMm) }))}</p>`;
+}
+
 function viewSettings() {
   const s = state.settings;
   const root0 = view();
@@ -1857,8 +2069,13 @@ function viewSettings() {
         ${Object.entries(s.systems).map(([k, d]) => `<div class="field"><label>${esc(d.name)}</label>
           <input name="type_${esc(k)}" type="number" inputmode="decimal" value="${esc(d.pricePerM2 || 0)}"></div>`).join('')}
         <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="number" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
-        <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="number" inputmode="decimal" value="${esc(s.pricing.wastePct != null ? s.pricing.wastePct : 10)}"></div>
-        <div class="field"><label>سماحية القص لكل طرف (سم)</label><input name="trimCm" type="number" inputmode="decimal" value="${esc((s.cut || {}).trimPerSideCm != null ? s.cut.trimPerSideCm : 5)}"></div>
+        <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="number" inputmode="decimal" min="0" value="${esc((s.pricing || {}).wastePct != null ? s.pricing.wastePct : 10)}"></div>
+        <div class="row">
+          <div style="flex:1"><label>${t('settings.kerfMm')}</label><input name="kerfMm" type="number" inputmode="decimal" min="0" step="0.5" value="${(s.bar || {}).kerfMm != null && (s.bar || {}).kerfMm !== '' ? esc(s.bar.kerfMm) : ''}" placeholder="—"></div>
+          <div style="flex:1"><label>${t('settings.endTrimMm')}</label><input name="endTrimMm" type="number" inputmode="decimal" min="0" step="1" value="${(s.bar || {}).endTrimMm != null && (s.bar || {}).endTrimMm !== '' ? esc(s.bar.endTrimMm) : ''}" placeholder="—"></div>
+        </div>
+        <div class="field"><label>${t('settings.trimPerSideMm')}</label><input name="trimMm" type="number" inputmode="decimal" min="0" max="5" step="0.5" value="${(s.cut || {}).trimPerSideMm != null ? esc(s.cut.trimPerSideMm) : ''}" placeholder="—"></div>
+        ${cutMigratedNote(s)}
         <div class="field"><label>أقل طول باقة يتسجل (سم)</label><input name="minOffcutCm" type="number" inputmode="decimal" value="${esc(Math.round(minOffcutMm(s) / 10))}"></div>
         <div class="field"><label>وحدة العرض</label><select name="unitDisplay">
           ${UNITS.map((u) => `<option value="${esc(u.key)}" ${unitOf(s).key === u.key ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
@@ -1876,7 +2093,7 @@ function viewSettings() {
           <div style="flex:1"><label>أقل عرض حلق (مم)</label><input name="limMinFrame" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minFrameMm) || '')}"></div>
         </div>
         <p class="muted" style="margin:0 4px">الحدود دي بتحذّر قبل القص على مقاس مش منطقي. سيبها فاضية لو مش عايز تحذير.</p>
-        <p class="muted" style="margin:0 4px">كل قطعة بتتقص أطول من الصافي بـ ٥ سم من كل طرف (المجموع ١٠ سم) — بتظهر في قايمة القص كـ«طول القص».</p>
+        <p class="muted" style="margin:0 4px">طول القص = الطول الصافي + بدل الزاويه + سماحية القص اللي فوق. جداول التخصيم بتدي مقاس القطعة النهائي، فالسماحية فاضية أو صفر معناها مفيش زيادة.</p>
         <p class="muted" style="margin:0 4px">الهالك بيتحسب على كمية القطاعات في التكلفة (الكمية + النسبة). مش بيتحسب على الزجاج ولا الإكسسوار.</p>
       </div>
       <div class="card">
@@ -1946,12 +2163,13 @@ function viewSettings() {
           <button class="btn" type="button" id="snapNow" style="flex:1">نسخة دلوقتي</button>
           <button class="btn" type="button" id="snapShare" style="flex:1">مشاركة الملف</button>
         </div>
+        <button class="btn primary block" type="button" id="secureBackupOpen" style="margin-top:8px">${t('backup.secureOpen')}</button>
         <button class="btn block" type="button" id="backupBtn" style="margin-top:8px">تنزيل نسخة احتياطية</button>
         <div id="snapList" class="list" style="margin-top:10px"></div>
         <a class="btn block" href="#/settings/import" style="margin-top:8px">استيراد من Excel (عملاء/أصناف)</a>
         <a class="btn block" href="#/settings/danger" style="margin-top:8px">تصفير الدفتر والبدء من جديد</a>
         <label class="btn block" style="margin-top:8px;text-align:center">استرجاع من ملف
-          <input type="file" id="restoreFile" accept="application/json,.json" style="display:none">
+          <input type="file" id="restoreFile" accept="application/json,.json,.warsha" style="display:none">
         </label>
         <div id="restoreOut" class="muted" style="margin-top:8px"></div>
       </div>
@@ -2074,6 +2292,7 @@ function viewSettings() {
       toast(r.shared ? 'اتفتحت قايمة المشاركة — اختار واتساب' : 'الملف اتنزّل — ابعته من واتساب');
     } catch (err) { toast('المشاركة مش اتعملت: ' + err.message); }
   };
+  $('#secureBackupOpen', root0).onclick = () => encryptedBackupSheet();
   $('#backupBtn', root0).onclick = async () => {
     try {
       await takeSnapshot('manual');
@@ -2087,21 +2306,32 @@ function viewSettings() {
     if (!file) return;
     const out = $('#restoreOut', root0);
     try {
-      const obj = JSON.parse(await file.text());
+      e.target.value='';
+      if(file.size>ENCRYPTED_BACKUP_LIMIT)throw new Error(t('backup.fileSize'));
+      const raw=await file.arrayBuffer();
+      if(isEncryptedBackup(raw)){encryptedBackupSheet(raw);return;}
+      const obj = JSON.parse(new TextDecoder().decode(raw));
       const r = await restorePayload(obj);
       if (r.ok) { out.textContent = 'تم الاسترجاع · ' + r.summary; toast('رجعت البيانات'); }
       else if (!r.canceled) out.textContent = r.error;
     } catch (err) { out.textContent = 'الملف مش مقروء: ' + err.message; }
   };
-  $('#sf').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = new FormData(e.target);
+  const settingsForm=$('#sf');
+  const saveSettingsForm=async(leave=false)=>{
+    if(!settingsForm.reportValidity())return false;
+    const f=new FormData(settingsForm);
     s.workshop.name = f.get('wname') || 'الورشة';
     s.workshop.phone = f.get('wphone') || '';
     s.pricing.salePerM2 = Number(f.get('salePerM2')) || 0;
     s.pricing.suggestedMarginPct = Number(f.get('margin')) || 0;
+    const numOrNull = (v) => (v === '' || v == null ? null : Math.max(0, Number(v) || 0));
     s.pricing.wastePct = f.get('wastePct') === '' || f.get('wastePct') == null ? 10 : Math.max(0, Number(f.get('wastePct')) || 0);
-    s.cut = { ...(s.cut || {}), trimPerSideCm: f.get('trimCm') === '' || f.get('trimCm') == null ? 5 : Math.max(0, Number(f.get('trimCm')) || 0) };
+    s.bar = { ...(s.bar || {}) };
+    s.bar.kerfMm = numOrNull(f.get('kerfMm'));
+    s.bar.endTrimMm = numOrNull(f.get('endTrimMm'));
+    const trimIn = numOrNull(f.get('trimMm'));
+    if (trimIn != null && trimIn > 5) toast('سماحية القص لكل طرف من ٠ لـ ٥ مم');
+    s.cut = { ...(s.cut || {}), trimPerSideMm: trimIn == null ? 0 : Math.min(5, trimIn) };
     // وحدة العرض وحدود المقاسات — أرقام في الإعدادات، وفاضية = مش مسجلة
     s.units = { ...(s.units || {}), display: String(f.get('unitDisplay') || 'cm') };
     const limNum = (k) => { const v = f.get(k); return v === '' || v == null ? null : Number(v); };
@@ -2121,8 +2351,14 @@ function viewSettings() {
     await saveWorkshop();
     await db.saveSettings(s);
     toast('تم حفظ الإعدادات');
-    location.hash = '#/orders';
-  });
+    if(!leave){permitLeaving();location.hash='#/orders';}
+    return true;
+  };
+  settingsForm.addEventListener('submit',e=>{e.preventDefault();saveSettingsForm().catch(()=>toast(departureCopy.failure));});
+  registerScreenDraft({save:()=>{
+    const other=[...view().querySelectorAll(watchedFields)].some(el=>!settingsForm.contains(el)&&rememberedFields.has(el)&&!el.disabled&&!el.readOnly&&rememberedFields.get(el)!==fieldStamp(el));
+    return other?false:saveSettingsForm(true);
+  }});
   // كارت العملات
   if (!view().querySelector('#curCard')) {
     view().insertAdjacentHTML('beforeend', currenciesCard());
@@ -2938,7 +3174,7 @@ function viewCut(orderId) {
   const sheetItems = (computed.items || []).filter((it) => it.kind === 'sheets' && it.sheetPlan);
   setHeader('قايمة القص', `#/order/${orderId}`);
   if (!cut && !sheetItems.length) {
-    view().innerHTML = `<div class="card"><p>مفيش قطع في الأمر ده — ضيف وحدة بمقاس أول.</p></div>`;
+    view().innerHTML = `<div class="card"><p>${esc(computed.error || 'مفيش قطع في الأمر ده — ضيف وحدة بمقاس أول.')}</p>${computed.error?`<a class="btn block" href="#/settings/profile-setup">${t('ded.choose')}</a>`:''}</div>`;
     return;
   }
   const text = cut ? [
@@ -2980,7 +3216,7 @@ function viewCut(orderId) {
       <h2>القطع بالطول والزاوية</h2>
       ${cut.rows.map((r) => `<div class="item" style="margin-bottom:6px">
         <div class="grow"><div class="name">${esc(r.label)} — ${esc(roleAr(r.role))}</div>
-        <div class="sub">صافي ${r.netMm} مم · طول القص ${r.cutMm} مم (زاوية ${r.angleDeg}° + سماحية ${r.trimMm || 0} مم لكل طرف) · عدد ${r.count}</div></div>
+        <div class="sub">صافي ${r.netMm} مم · طول القص ${r.cutMm} مم (زاوية ${r.angleDeg}°${r.trimMm > 0 ? ` + سماحية ${r.trimMm} مم لكل طرف` : ''}) · عدد ${r.count}</div></div>
         <div class="amt">${r.cutMm} مم</div></div>`).join('')}
     </div>` : ''}
     ${cut ? `<button class="btn block" id="printCut">طبع</button>
@@ -3551,15 +3787,18 @@ function viewAttendance() {
 }
 
 // ===== المصاريف والتقارير =====
+function workshopMonthProfit(month) {
+  return monthlyProfit({
+    orders: state.orders.map((o) => ({ name: o.customer && o.customer.name, date: o.date, sale: o.total || o.sale || 0, directCost: o.costTotal || 0, m2: o.areaM2 })),
+    expenses: state.expenses, wageEntries: state.wages, month
+  });
+}
 function viewExpenses() {
   const month = (state.expMonth || todayISO().slice(0, 7));
   state.expMonth = month;
   const rep = monthlyReport(state.expenses, month);
   const oh = overheadForMonth({ expenses: state.expenses, wageEntries: state.wages, month });
-  const profit = monthlyProfit({
-    orders: state.orders.map((o) => ({ name: o.customer && o.customer.name, date: o.date, sale: o.total || o.sale || 0, directCost: o.costTotal || 0, m2: o.areaM2 })),
-    expenses: state.expenses, wageEntries: state.wages, month
-  });
+  const profit = workshopMonthProfit(month);
   setHeader('المصاريف والتقارير', '#/shop');
   view().innerHTML = `
     <div class="card">
@@ -3687,7 +3926,7 @@ function viewWorkshops() {
     await db.put('workshops', w);
     state.workshops.push(w);
     toast('اتضافت — بتحوّل عليها دلوقتي');
-    await switchWorkshop(w.id);
+    permitLeaving();await switchWorkshop(w.id);
   });
 }
 
@@ -4157,23 +4396,23 @@ function viewSyncSettings() {
     ${info.configured ? `
     <div class="card">
       <h2>${t('sync.account')}</h2>
-      <div class="sum"><span>${t('sync.email')}</span><span>${esc(info.email || '—')}</span></div>
+      <div class="sum"><span>${t('sync.workshop')}</span><span>${esc(info.workshopName || '—')}</span></div>
       <label class="row" style="align-items:center;gap:6px;margin-top:6px"><input type="checkbox" id="syncAuto" ${info.auto ? 'checked' : ''}> ${t('sync.auto')}</label>
       <div class="muted" style="font-size:12px">${t('sync.autoNote')}</div>
       <button class="btn block" id="syncSignOut" style="margin-top:8px">${t('sync.signOut')}</button>
     </div>
-    <details class="card"><summary>${t('sync.advanced')}</summary>
-      <div class="field"><label>${t('sync.server')}</label><input id="syncServer" value="${esc(info.server)}" data-keep-latin></div>
-      <div class="muted" style="font-size:12px">${t('sync.serverNote')}</div>
-      <button class="btn block" id="syncSaveServer" style="margin-top:8px">${t('sync.save')}</button>
-    </details>` : `
+    <div class="card">
+      <button class="btn block" id="syncPairMore">${t('sync.addDevice')}</button>
+      <p id="syncMsg" class="muted" role="status"></p>
+      <input id="syncInvite" hidden readonly autocomplete="off" data-keep-latin>
+      <button id="syncCopyInvite" class="btn" hidden>${t('sync.copyCode')}</button>
+      <details id="syncDevices"><summary>${t('sync.devices')}</summary><div id="syncDeviceList"></div></details>
+    </div>` : `
     <div class="card">
       <h2>${t('sync.signIn')}</h2>
-      <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('sync.signInNote')}</p>
-      <div class="field"><label>${t('sync.email')}</label><input id="syncEmail" inputmode="email" autocomplete="email" data-keep-latin placeholder="name@mail.com"></div>
-      <button class="btn block" id="syncSendCode">${t('sync.sendCode')}</button>
-      <div class="field" style="margin-top:10px"><label>${t('sync.code')}</label><input id="syncCode" inputmode="numeric" autocomplete="one-time-code" data-keep-latin></div>
-      <button class="btn primary block" id="syncEnter">${t('sync.enter')}</button>
+      <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('sync.pairNote')}</p>
+      <div class="field"><label for="syncCode">${t('sync.pairCode')}</label><input id="syncCode" type="password" autocomplete="off" data-keep-latin></div>
+      <button class="btn primary block" id="syncEnter">${t('sync.linkDevice')}</button>
       <p class="muted" id="syncMsg" style="font-size:12px"></p>
     </div>`}
     ${conflicts.length ? `
@@ -4202,47 +4441,51 @@ function viewSyncSettings() {
     await syncNow({ reason: 'manual' });
     viewSyncSettings();
   };
-  const send = root.querySelector('#syncSendCode');
-  if (send) send.onclick = async () => {
-    const email = (root.querySelector('#syncEmail').value || '').trim();
-    if (!email.includes('@')) { msg(t('sync.needEmail')); return; }
-    try {
-      const j = await requestLoginCode(email);
-      state.syncEmail = email;
-      msg(j.dev_code ? t('sync.devCode', { c: arDigits(j.dev_code) }) : t('sync.codeSent'));
-    } catch (e) { msg(t('sync.error', { e: esc(e.message || '') })); }
-  };
+  const stillHere = () => !!root.querySelector('#syncMsg') && location.hash === '#/settings/sync';
   const enter = root.querySelector('#syncEnter');
   if (enter) enter.onclick = async () => {
-    const email = state.syncEmail || (root.querySelector('#syncEmail').value || '').trim();
-    const code = (root.querySelector('#syncCode').value || '').trim();
-    if (!email || !code) { msg(t('sync.needCode')); return; }
+    const input=root.querySelector('#syncCode');
+    const code=input.value.trim();
+    if (!code) { msg(t('sync.needPairCode')); return; }
+    const localId=wid();
+    if (!confirm(t('sync.pairConfirm'))) return;
+    enter.disabled=true;
     try {
-      const j = await verifyLoginCode(email, code);
-      if (!j.workshop) {
-        const name = (state.settings && state.settings.workshop && state.settings.workshop.name) || t('sync.defaultWorkshop');
-        await createRemoteWorkshop(name);
-      }
-      const n = await enqueueEverything();
-      state.syncFirstPush = n;
-      await syncNow({ reason: 'first' });
-      toast(t('sync.loggedIn'));
-      viewSyncSettings();
-    } catch (e) { msg(t('sync.error', { e: esc(e.message || '') })); }
+      await pairDevice(code, '', localId);
+      input.value='';
+      await syncNow({reason:'first'});
+      if (stillHere()) viewSyncSettings();
+    } catch (e) { if (stillHere()) msg(t(e.message === 'pair-denied' ? 'sync.badPair' : e.message === 'pair-existing' ? 'sync.alreadyPaired' : 'sync.pairFailed')); }
+    finally { enter.disabled=false; }
   };
+  const add=root.querySelector('#syncPairMore');
+  if (add) add.onclick=async()=>{
+    const field=root.querySelector('#syncInvite'),copy=root.querySelector('#syncCopyInvite');
+    add.disabled=true;
+    try {
+      const r=await createPairing(); if (!stillHere()) return;
+      field.value=r.code;field.hidden=false;copy.hidden=false;
+      msg(t('sync.inviteNote'));
+      setTimeout(()=>{field.value='';field.hidden=true;copy.hidden=true;},Math.max(0,r.expiresAt-Date.now()));
+    } catch { if(stillHere()) msg(t('sync.pairFailed')); }
+    finally {add.disabled=false;}
+  };
+  const copy=root.querySelector('#syncCopyInvite');
+  if(copy) copy.onclick=async()=>{ try {await navigator.clipboard.writeText(root.querySelector('#syncInvite').value);msg(t('sync.copied'));} catch {root.querySelector('#syncInvite').select();} };
+  const devices=root.querySelector('#syncDevices');
+  async function listDevices() {
+    const target=root.querySelector('#syncDeviceList');
+    const r=await remoteDevices();
+    target.innerHTML=r.devices.map(d=>`<div class="sum"><span>${esc(d.label)}</span>${d.id===r.current ? t('sync.thisDevice') : `<button class="btn" data-revoke-device="${esc(d.id)}">${t('sync.unlink')}</button>`}</div>`).join('');
+    target.onclick=async e=>{const id=e.target.closest('[data-revoke-device]')?.dataset.revokeDevice;if(!id || !confirm(t('sync.revokeConfirm')))return;try{await revokeDevice(id);await listDevices();}catch{msg(t('sync.pairFailed'));}};
+  }
+  if(devices) devices.ontoggle=()=>{if(devices.open) listDevices().catch(()=>msg(t('sync.pairFailed')));};
   const auto = root.querySelector('#syncAuto');
   if (auto) auto.onchange = async () => { await setAutoSync(auto.checked); toast(t('sync.saved')); };
   const out = root.querySelector('#syncSignOut');
   if (out) out.onclick = async () => {
-    await signOutSync();
-    toast(t('sync.saved'));
-    viewSyncSettings();
-  };
-  const saveSrv = root.querySelector('#syncSaveServer');
-  if (saveSrv) saveSrv.onclick = async () => {
-    await setServerUrl(root.querySelector('#syncServer').value);
-    toast(t('sync.saved'));
-    viewSyncSettings();
+    if (!confirm(t('sync.revokeConfirm'))) return;
+    try {await signOutSync();viewSyncSettings();} catch {msg(t('sync.pairFailed'));}
   };
   root.querySelectorAll('[data-keep-local]').forEach((b) => {
     b.onclick = async () => {
@@ -4350,8 +4593,72 @@ function viewCatalog() {
   });
 }
 
+const deductionTypeLabels={sliding:'شباك سحّاب',casement:'شباك مفصلي',door:'باب مفصلي',sliding_door:'باب سحّاب',kitchen:'درفة مطبخ'};
+function deductionSelector(setup=false){
+  const S=state.settings;
+  const types=[...Object.entries(deductionTypeLabels).map(([type,label])=>['aluminium',type,label]),['pvc','sliding','UPVC · شباك سحّاب'],['pvc','casement','UPVC · شباك مفصلي']];
+  return `<div class="card" id="deductionPreferences"><h2>${t(setup?'ded.choose':'ded.title')}</h2><p class="muted">${t(setup?'ded.setupIntro':'ded.note')}</p>
+    <a class="btn block" style="margin-bottom:12px" href="#/settings/deduction-compare${setup?'/setup':''}">${t('ded.compare')}</a>
+    ${types.map(([material,type,label])=>{
+      const M=settingsForMaterial(S,material), all=Object.entries(M.profileSystems||{});
+      const current=S.profileChoicesConfirmed===true ? M.defaultProfileSystemByType?.[type]||'' : '';
+      const items=all.filter(([id,p])=>id===current||p.rules?.[type]);
+      return `<label for="ded-${material}-${type}">${esc(label)}</label><select id="ded-${material}-${type}" data-material="${material}" data-default-ded="${type}" style="margin-bottom:8px"><option value="">${t('ded.unset')}</option>${items.map(([id,p])=>`<option value="${esc(id)}" ${id===current?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
+    }).join('')}
+    <button type="button" class="btn primary block" id="saveDeductionDefaults">${t('ded.save')}</button></div>`;
+}
+function bindDeductionPreferences(root,setup=false){
+  const button=$('#saveDeductionDefaults',root);
+  button.onclick=async()=>{
+    const fields=[...root.querySelectorAll('[data-default-ded]')];
+    if(!fields.some(el=>el.value)){toast(t('ded.pickOne'));return;}
+    if(!confirm(t('ded.confirmDefault')))return;
+    const workshop=wid(), old=state.settings, next=structuredClone(old);
+    next.defaultProfileSystem=null;next.defaultProfileSystemByType={};
+    if(next.materials?.pvc){next.materials.pvc.defaultProfileSystem=null;next.materials.pvc.defaultProfileSystemByType={};}
+    for(const el of fields){
+      const id=el.value,key=el.dataset.defaultDed,material=el.dataset.material;
+      if(!id)continue;
+      if(!settingsForMaterial(old,material).profileSystems?.[id]){toast(t('ded.unset'));return;}
+      (material==='pvc'?next.materials.pvc.defaultProfileSystemByType:next.defaultProfileSystemByType)[key]=id;
+    }
+    next.profileChoicesConfirmed=true;
+    button.disabled=true;
+    try{
+      const w=state.workshops.find(row=>row.id===workshop);
+      if(!w || workshop!==wid())return;
+      const updated={...w,settings:next};await db.put('workshops',updated);
+      if(workshop!==wid())return;
+      w.settings=next;state.settings=next;
+      await db.saveSettings(next).catch(()=>{});
+      permitLeaving();toast(t('ded.saved'));
+      if(setup)location.hash='#/order/new';else viewProfiles();
+    }catch{toast(departureCopy.failure);}finally{button.disabled=false;}
+  };
+}
+function viewProfileSetup(){
+  session.profileSetupSeen ||= new Set();session.profileSetupSeen.add(wid());
+  setHeader(t('ded.setupTitle'),'#/orders');
+  view().innerHTML=deductionSelector(true)+`<a class="btn block" href="#/order/new">${t('ded.later')}</a>`;
+  bindDeductionPreferences(view(),true);
+}
+function viewDeductionCompare(fromSetup=false){
+  setHeader(t('ded.compare'),fromSetup?'#/settings/profile-setup':'#/settings/profiles');
+  const S=state.settings;
+  const sample=[['جامبو ١٠٠','jumbo100',2],['تانجو ٦٠','tango60',2],['سوناتا ٤٥ (مفصلي)','sonata45',2],['Aluminco SL200','aluminco_sl200',2],['Aluminco SL2700','aluminco_sl2700',4],['كاترا برو Red S120','katrapro',2],['كاترا برو Red C70 (مفصلي)','katra_c70',2],['PS كبير','ps_large',2],['سوناتا ٤٥ (محوري أفقي)','sonata45_pivot_h',1],['سوناتا ٤٥ (محوري رأسي)','sonata45_pivot_v',1]];
+  const number=n=>n==null?t('ded.blank'):arDigits(String(Math.round(n*10)/10).replace('.', '٫'));
+  const pair=(w,h)=>[number(w),number(h)];
+  const sampleRows=sample.map(([name,id,n])=>{const r=quickCut(id,n,1200,1200);return [name,n,pair(r.sashW,r.sashH),pair(r.glassW,r.glassH),r.basis];});
+  let custom;
+  try {custom=buildItem({system:'sliding',widthCm:120,heightCm:120,leaves:2,profileSystem:'mena_custom'},S);}catch{}
+  const rule=S.profileSystems.mena_custom?.rules?.sliding?.[2];
+  if(custom&&rule?.glassW&&rule?.glassH){const vals={W:120,H:120};vals.sashW=evalLen(rule.sashW,vals,2);vals.sashH=evalLen(rule.sashH,vals,2);
+     sampleRows.unshift([S.profileSystems.mena_custom.name,2,pair(vals.sashW*10,vals.sashH*10),pair(evalLen(rule.glassW,vals,2)*10,evalLen(rule.glassH,vals,2)*10),'frame']);}
+  view().innerHTML=`<div class="card"><h2>${t('ded.sample')}</h2><p class="muted">${t('ded.compareNote')}</p>${sampleRows.map(([name,n,sash,glass,basis])=>`<div class="sum" style="gap:12px;align-items:flex-start"><b>${esc(name)}</b><div><span>${arDigits(n)} درفة · ${t(basis==='opening'?'ded.opening':'ded.frame')}</span><br>${t('ded.sash')}: ${t('ded.width')} ${esc(sash[0])} · ${t('ded.height')} ${esc(sash[1])}<br>${t('ded.glass')}: ${t('ded.width')} ${esc(glass[0])} · ${t('ded.height')} ${esc(glass[1])}</div></div>`).join('')}<p class="muted">${t('ded.beadNote')}</p><a class="btn block" href="#/settings/profile/mac_sonata45">${t('ded.pivot')}</a></div>`;
+}
+
 function viewProfiles() {
-  const list = profileList(state.settings);
+  const list = [...profileList(state.settings),...Object.entries(state.settings.materials?.pvc?.profileSystems||{}).filter(([id])=>id.startsWith('katra_')&&!state.settings.profileSystems[id]).map(([id,p])=>({...p,id}))];
   setHeader('القطاعات والتخصيم', '#/settings');
   // إشعار الدمج الظاهر: «مكسم» بقى Maxim، وعدد المستندات القديمة اللي لسه باسمه
   const mergeRefs = countRefs({ orders: state.orders || [], deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
@@ -4361,6 +4668,7 @@ function viewProfiles() {
     : '';
   view().innerHTML = `
     ${mergedLine}
+    ${deductionSelector()}
     <p class="note" style="margin:0 4px 10px">أي قطاع بيتضاف من هنا أو بلزق قايمة أسعار، وبيدخل التخصيم وتقرير المواد على طول.</p>
     ${list.map((ps) => `<a class="card" href="#/settings/profile/${esc(ps.id)}" style="display:block;margin-bottom:8px;text-decoration:none;color:inherit">
       <div class="prow">
@@ -4433,6 +4741,7 @@ function viewProfiles() {
 
   const root = view();
   const save = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
+  bindDeductionPreferences(root);
   $('#addProfile', root).onclick = async () => {
     const name = ($('#pName', root).value || '').trim();
     if (!name) { toast('اسم القطاع مطلوب'); return; }
@@ -4510,34 +4819,34 @@ function viewProfiles() {
 
 function viewProfileEdit(id) {
   const id0 = id;
-  const ps = (state.settings.profileSystems || {})[id];
+  const ps = state.settings.materials?.pvc?.profileSystems?.[id] || state.settings.profileSystems?.[id];
   if (!ps) { location.hash = '#/settings/profiles'; return; }
   setHeader(ps.name, '#/settings/profiles');
   const w = ps.weights || {};
   const lib = deductionFor(ps, (ps.suits || [])[0]);
   const sysEntries = ps.deductionId ? bySystem(ps.deductionId) : [];
-  const typeName = (t) => ((state.settings.systems || {})[t] || {}).name || t;
+  const typeName = (t) => ((state.settings.systems || {})[t] || DEFAULT_SETTINGS.systems[t] || {}).name || t;
   const RULE_TARGETS = [['sashW', 'عرض الضرفة'], ['sashH', 'ارتفاع الضرفة'], ['glassW', 'عرض الزجاج'], ['glassH', 'ارتفاع الزجاج']];
-  const BASE_OPTS = [['W', 'العرض'], ['H', 'الارتفاع'], ['sashW', 'عرض الضرفة'], ['sashH', 'ارتفاع الضرفة']];
+  const BASE_OPTS = [['W', 'العرض'], ['H', 'الارتفاع'], ['sashW', 'عرض الضرفة'], ['sashH', 'ارتفاع الضرفة'], ['H1','H1']];
   const mmOf = (cm) => (cm == null || cm === '' ? '' : Math.round(Number(cm) * 100) / 10);
   // كل مجموعة تخصيم (نوع + عدد درف) بتظهر بأرقامها بالمليمتر، وأي تعديل بيسجّل مصدره «مخصص للورشة»
-  const ruleBox = (t, lk, r) => `<div style="border:1px solid #e6eceb;border-radius:10px;padding:8px;margin:6px 0">
+  const ruleBox = (kind, lk, r) => `<div style="border:1px solid #e6eceb;border-radius:10px;padding:8px;margin:6px 0">
       <div class="sum"><span>${lk === 'n' ? 'كل عدد درف' : esc(String(lk)) + ' درفة'}</span>
         <span class="muted" style="font-size:12px">${esc(SOURCES[r.source] ? SOURCES[r.source].label : 'مخصص للورشة')}</span></div>
       ${RULE_TARGETS.map(([k, label]) => {
-        const spec = r[k];
-        if (!spec) return `<div class="muted" style="font-size:12px;padding:2px">${esc(label)}: مش متسجل</div>`;
+        const raw=r[k];
+        const spec=raw && !raw.estimated ? raw : {};
         return `<div class="row" style="margin-bottom:6px;align-items:flex-end">
           <div style="flex:1.3"><label>${esc(label)}</label>
-            <select data-rb="${esc(t)}|${esc(String(lk))}|${k}">${BASE_OPTS.map(([b, n]) => `<option value="${b}" ${spec.base === b ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-          <div style="width:78px"><label>إزاحة مم</label><input data-ro="${esc(t)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${esc(mmOf(spec.offset))}" placeholder="0"></div>
-          <div style="width:58px"><label>÷</label><input data-rd="${esc(t)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.div && spec.div !== 'leaves' ? esc(spec.div) : ''}" placeholder="—"></div>
-          <div style="width:58px"><label>+قبل</label><input data-rp="${esc(t)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.preAdd ? esc(mmOf(spec.preAdd)) : ''}" placeholder="—"></div>
-          <div style="width:58px"><label>−بعد</label><input data-rq="${esc(t)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.postAdd ? esc(mmOf(spec.postAdd)) : ''}" placeholder="—"></div>
+            <select data-rb="${esc(kind)}|${esc(String(lk))}|${k}">${BASE_OPTS.map(([b, n]) => `<option value="${b}" ${spec.base === b ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+          <div style="width:78px"><label>إزاحة مم</label><input data-ro="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${esc(mmOf(spec.offset ?? (raw&&!raw.estimated?0:null)))}" placeholder="${t('ded.blank')}"></div>
+          <div style="width:58px"><label>÷</label><input data-rd="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.div ? esc(spec.div) : ''}" placeholder="—"></div>
+          <div style="width:58px"><label>+قبل</label><input data-rp="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.preAdd ? esc(mmOf(spec.preAdd)) : ''}" placeholder="—"></div>
+          <div style="width:58px"><label>−بعد</label><input data-rq="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.postAdd ? esc(mmOf(spec.postAdd)) : ''}" placeholder="—"></div>
         </div>`;
       }).join('')}
       <div class="field" style="margin-top:2px"><label>مصدر المجموعة (بيتكتب على شاشة الوحدة)</label>
-        <input data-rs="${esc(t)}|${esc(String(lk))}" value="${esc(r.sourceLabel || '')}" placeholder="مثال: كتالوج الجامبو ١٠٠ ص.١٢"></div>
+        <input data-rs="${esc(kind)}|${esc(String(lk))}" value="${esc(r.sourceLabel || '')}" placeholder="مثال: كتالوج الجامبو ١٠٠ ص.١٢"></div>
     </div>`;
   const deductionCard = `
     <div class="card">
@@ -4547,9 +4856,10 @@ function viewProfileEdit(id) {
         ${sysEntries.map((d) => `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
           <div class="sum"><span>${esc(typeName(systemKeyFor(d.id)))}</span><b>${esc((SOURCES[d.source] || {}).label || '')}</b></div>
           <div class="muted" style="font-size:12px;margin-bottom:6px">${esc(d.sourceLabel || '')}</div>
+          ${d.parts?.map(([code,role,formula,count])=>`<div class="sum"><span><bdi dir="ltr" data-latin>${esc(code)}</bdi> ${esc(role)}</span><span>${esc(formula)} · ${esc(count)}</span></div>`).join('')||''}
           ${tableRows(d.id).map((r) => `<div class="sum"><span>${r.leaves} درفة</span><span>درفة ${esc(r.sashW)} × ${esc(r.sashH)} · زجاج ${esc(r.glassW)} × ${esc(r.glassH)}</span></div>`).join('')}
           ${(d.notes || []).length ? `<div class="muted" style="font-size:12px;margin-top:4px">${esc(d.notes[0])}</div>` : ''}
-          <button type="button" class="btn block" data-applyded="${esc(d.id)}" style="margin-top:8px">استخدم الجدول ده على ${esc(typeName(systemKeyFor(d.id)))}</button>
+          ${d.parts?'':`<button type="button" class="btn block" data-applyded="${esc(d.id)}" style="margin-top:8px">استخدم الجدول ده على ${esc(typeName(systemKeyFor(d.id)))}</button>`}
         </div>`).join('')}`
       : `<div class="muted" style="margin:0 4px 8px">القطاع ده مش مربوط بجدول منشور — أرقامه <b>مخصصة للورشة</b> أو عرف ورش.</div>
          <button type="button" class="btn block" id="goCalibrate" style="margin-bottom:10px">معايرة على وحدة جاهزة</button>
@@ -4714,18 +5024,13 @@ function viewProfileEdit(id) {
   const applyEntry = async (id) => {
     const entry = deductionById(id);
     const sys = systemKeyFor(id);
-    if (!entry || !sys) { toast('الجدول مش مربوط بنوع شغل'); return; }
+    if (!entry || !sys || entry.parts || (ps.deductionId && ps.deductionId!==(entry.system||id))) { toast(t('ded.wrongProfile')); return; }
+    if(!confirm(t('ded.confirmTable')))return;
     ps.rules = ps.rules || {};
     ps.rules[sys] = ps.rules[sys] || {};
     for (const n of Object.keys(entry.tables)) {
       const r = toRules(id, Number(n));
       if (!r) continue;
-      if (!r.glassW || !r.glassH) {
-        // الجدول مش مطبوع فيه الزجاج: بيتسجل تقدير، ومنسوب لصاحبه على الشاشة
-        r.glassW = r.glassW || { base: 'sashW', offset: -1.5, estimated: true };
-        r.glassH = r.glassH || { base: 'sashH', offset: -1.9, estimated: true };
-        r.glassNote = (entry.notes && entry.notes[0]) || 'الزجاج مش مطبوع في الجدول — تقدير';
-      }
       r.source = entry.source;
       r.sourceLabel = entry.sourceLabel;
       ps.rules[sys][n] = r;
@@ -4734,6 +5039,7 @@ function viewProfileEdit(id) {
     ps.basis = entry.basis || 'frame';
     ps.frameGrowMm = entry.frameGrowMm || 0;
     ps.verified = entry.source === 'official';
+    if(entry.source==='official')ps.strictDeductions=true;
     await saveWorkshop();
     await db.saveSettings(state.settings);
     toast(`اتطبق ${entry.name}`);
@@ -4766,7 +5072,8 @@ function viewProfileEdit(id) {
         spec[k] = {
           base: b.value, offset: (off || 0) / 10,
           ...(div ? { div } : {}), ...(pre ? { preAdd: pre / 10 } : {}), ...(post ? { postAdd: post / 10 } : {}),
-          ...(oldSet[k] && oldSet[k].estimated ? { estimated: true } : {})
+          ...(oldSet[k] && oldSet[k].perJoint ? {perJoint:oldSet[k].perJoint} : {}),
+          ...(oldSet[k] && oldSet[k].addPerLeaf ? {addPerLeaf:oldSet[k].addPerLeaf} : {})
         };
       }
       sets.push([t, lk, spec, el.value.trim(), oldSet]);
@@ -4774,11 +5081,11 @@ function viewProfileEdit(id) {
     if (!sets.length) { toast('مفيش أرقام تتحفظ'); return; }
     for (const [t, lk, spec, label, oldSet] of sets) {
       ps.rules[t] = ps.rules[t] || {};
-      const sameLabel = label && label === (oldSet.sourceLabel || '');
+      const sameLabel = label && label === oldSet.sourceLabel && ['sashW','sashH','glassW','glassH'].every(k=>{const a=spec[k],b=oldSet[k];return !a&&!b || a&&b&&a.base===b.base&&(a.offset||0)===(b.offset||0)&&(a.div||1)===(b.div||1)&&(a.preAdd||0)===(b.preAdd||0)&&(a.postAdd||0)===(b.postAdd||0);});
       ps.rules[t][lk] = {
         ...spec,
         source: sameLabel && oldSet.source ? oldSet.source : 'workshop',
-        sourceLabel: label || 'مخصص للورشة',
+        sourceLabel:sameLabel?label:((label && label!==oldSet.sourceLabel)?label:'عرف ورش — من أرقام الورشة'),
         ...(oldSet.glassNote && !sameLabel ? { glassNote: oldSet.glassNote } : {})
       };
     }
@@ -4793,14 +5100,14 @@ function viewProfileEdit(id) {
   root.querySelectorAll('[data-addleaves]').forEach((b) => {
     b.onclick = async () => {
       const tot = b.dataset.addleaves;
-      const box = root.querySelector('#newLeaves_' + t);
+      const box = root.querySelector('#newLeaves_' + tot);
       const n = String(Math.round(Number(box && box.value)));
       if (!(Number(n) > 0)) { toast('اكتب عدد الدرف'); return; }
-      const byLeaves = (ps.rules || {})[t] || {};
-      const first = byLeaves[Object.keys(byLeaves)[0]];
-      if (!first) { toast('مفيش مجموعة تتنسخ'); return; }
-      ps.rules[t] = byLeaves;
-      ps.rules[t][n] = { ...JSON.parse(JSON.stringify(first)), source: 'workshop', sourceLabel: 'مخصص للورشة' };
+      const byLeaves = (ps.rules || {})[tot] || {};
+      if (byLeaves[n]) {toast(t('ded.existing'));return;}
+      const first={};
+      ps.rules[tot] = byLeaves;
+      ps.rules[tot][n] = { ...JSON.parse(JSON.stringify(first)), source: 'workshop', sourceLabel: 'مخصص للورشة' };
       await saveWorkshop();
       await db.saveSettings(state.settings);
       viewProfileEdit(id);
@@ -5033,41 +5340,26 @@ function applyMenaSashRule(settings) {
  * - الافتراضي لكل نوع شغل بقى نظام MAC (مرة واحدة؛ بعد كده اختيار الورشة هو اللي يمشي).
  */
 function applyDocumentedDefaults(settings) {
-  if (!settings) return false;
-  settings.migrations = settings.migrations || {};
-  if (settings.migrations.documentedSystems) return false;
-  settings.migrations.documentedSystems = 1;
-  const defPs = ((DEFAULT_SETTINGS.profileSystems || {}).ps_small || {});
-  const ps = (settings.profileSystems || {}).ps_small;
-  const custom = (settings.profileSystems || {}).mena_custom;
-  if (ps && ps.rules) {
-    // اللي الورشة كانت شغالة بيه (تعديلات مينا) يتحفظ في النظام المخصص
-    if (custom) {
-      custom.rules = custom.rules || {};
-      for (const [type, byLeaves] of Object.entries(ps.rules)) {
-        for (const [leaves, cur] of Object.entries(byLeaves || {})) {
-          if (!cur || typeof cur !== 'object') continue;
-          const std = ((defPs.rules || {})[type] || {})[leaves];
-          const differs = !std || JSON.stringify([cur.sashW, cur.sashH]) !== JSON.stringify([std.sashW, std.sashH]);
-          if (!differs) continue;
-          custom.rules[type] = custom.rules[type] || {};
-          custom.rules[type][leaves] = JSON.parse(JSON.stringify(cur));
-        }
-      }
-    }
-    // و PS صغير يرجع للجدول المجتمعي زي ما هو مطبوع
-    for (const [type, byLeaves] of Object.entries(defPs.rules || {})) {
-      ps.rules[type] = ps.rules[type] || {};
-      for (const [leaves, std] of Object.entries(byLeaves)) {
-        ps.rules[type][leaves] = JSON.parse(JSON.stringify(std));
-      }
-    }
+  if(!settings)return false;
+  const D=DEFAULT_SETTINGS;
+  const old=settings.migrations?.documentedSystems;
+  if(settings.migrations?.profileBasisV2)return false;
+  settings.migrations={...(settings.migrations||{}),profileBasisV2:1};
+  settings.profileSystems ||= {};
+  if(!old && settings.profileSystems.ps_small?.rules && !settings.profileSystems.mena_custom){
+    settings.profileSystems.mena_custom={...structuredClone(D.profileSystems.mena_custom),rules:structuredClone(settings.profileSystems.ps_small.rules)};
   }
-  // النظام الافتراضي: MAC
-  settings.defaultProfileSystemByType = { ...(settings.defaultProfileSystemByType || {}) };
-  for (const [type, id] of Object.entries(DEFAULT_SETTINGS.defaultProfileSystemByType || {})) {
-    settings.defaultProfileSystemByType[type] = id;
-  }
+  const custom=settings.profileSystems.mena_custom;
+  if(custom){custom.name=custom.name==='نظام مينا — مخصص للورشة'?D.profileSystems.mena_custom.name:custom.name;
+    custom.rules ||= {};custom.rules.sliding_door ||= structuredClone(D.profileSystems.mena_custom.rules.sliding_door);}
+  settings.materials ||= {};settings.materials.pvc ||= structuredClone(D.materials.pvc);
+  const profiles=settings.materials.pvc.profileSystems;
+  if(profiles){for(const id of ['katra_s120','katra_c70']){
+    profiles[id] ||= structuredClone(D.materials.pvc.profileSystems[id]);
+    profiles[id].frameGrowMm=116;profiles[id].strictDeductions=true;
+  }}
+  for(const id of ['katra_s120','katra_c70'])if(settings.profileSystems[id]){settings.profileSystems[id].strictDeductions=true;settings.profileSystems[id].frameGrowMm=116;}
+  // Leave all saved orders and all recorded profile choices alone.
   return true;
 }
 
@@ -5443,20 +5735,57 @@ async function loadDesignPhotos(order) {
   return map;
 }
 
-function viewDesign(orderId) {
-  const order = state.orders.find((o) => o.id === orderId);
+const assistantDesignBanner=`<div id="designAssistantGuide" class="card no-print"><h2>مساعد التصميم خطوة بخطوة</h2><p id="designAssistantStep" role="status"></p><div class="row"><button class="btn" id="designAssistantShow">وريني مكانها</button><button class="btn primary" id="designAssistantNext">الخطوة اللي بعدها</button></div><button class="btn" id="designAssistantExit" style="margin-top:8px">إلغاء المساعدة</button></div>`;
+const assistantDesignText = {
+  locked: 'الأمر اتحوّل لفاتورة. افتح أمر شغل من غير فاتورة عشان تعدّل التصميم.',
+  catalogue: 'في المساعدة اختار حاجة متسجلة. لو عايز تضيف كود جديد افتح التصميم العادي.',
+  save: 'تأكيد حفظ التصميم',
+  next: 'الخطوة اللي بعدها',
+  select: 'اختار وحدة واضغط «عدّل» الأول، أو عدّي لو الاختيار مش موجود.',
+  leave: 'تسيب تعديلات التصميم من غير حفظ؟',
+  changed: 'الأمر اتغير. ارجع وافتحه تاني قبل الحفظ.',
+  saved: 'التصميم اتحفظ.',
+  failed: 'التصميم ما اتحفظش. حاول تاني.',
+};
+const assistantDesignSteps=[
+      ['اختار الوحدة اللي عايز تعدّلها. دوس عليها في الرسم، ولو أنت في ٣D اختار «عدّل». ممكن تبدأ بوحدة متسجلة من «+ وحدة».','#designStage'],
+      ['راجع العرض والارتفاع واكتب المقاس اللي قسته. متحطش مقاس من عندك.','#selW'],
+      ['اختار لون من الألوان اللي ظاهرة. لو مفيش اللون المطلوب، سيبه زي ما هو.','#designColors'],
+      ['لو دي وحدة مطبخ، اختار الحشو المتسجل للوش. لو الاختيار مش موجود، عدّي الخطوة.','#designPart-panel'],
+      ['اختار المقبض المتسجل أو مدمج في القطاع لو ده اللي اخترته. لو مش موجود، سيبه.','#designPart-handle'],
+      ['راجع كل التعديلات على الرسم. لسه مفيش حاجة اتحفظت. لو كده تمام، اضغط تأكيد حفظ التصميم.','#designStage']
+    ];
+async function viewDesign(orderId, guided = false) {
+  const savedOrder = state.orders.find((o) => o.id === orderId);
+  const order = guided && savedOrder ? structuredClone(savedOrder) : savedOrder;
   if (!order) { location.hash = '#/orders'; return; }
+  if (guided && order.invoiceId) {toast(assistantDesignText.locked);location.replace(`#/order/${orderId}`);return;}
   setHeader('تصميم الغرفة', `#/order/${orderId}`);
+  const original=guided?JSON.stringify(savedOrder):null;
+  const workshop=wid(), guidePath=location.hash;
+  if(guided)registerScreenDraft({dirty:()=>JSON.stringify(order)!==original});
   const room = (order.design && order.design.room) || {};
+  const windowLabel = key => t('touch3.position.' + key);
   view().innerHTML = `
+    ${guided ? assistantDesignBanner : ''}
     <div class="tabs" style="margin-bottom:10px">
       <button class="btn" data-mode="2d" aria-pressed="true">٢D</button>
       <button class="btn" data-mode="3d" aria-pressed="false">٣D</button>
       <button class="btn" id="measureBtn">قياس</button>
     </div>
     <div class="card" style="padding:10px">
-      <canvas id="designCanvas" style="width:100%;display:block;border-radius:12px;touch-action:none"></canvas>
-      <p class="muted" style="margin:8px 0 0">اسحب الوحدة بإصبعك عشان تحركها. دوس عليها تختارها.</p>
+      <div id="designStage" style="position:relative"><canvas id="designCanvas" style="width:100%;display:block;border-radius:12px;touch-action:none"></canvas>
+      <div id="designTapMenu" hidden style="position:absolute;inset-inline:6px;top:6px;z-index:2;background:var(--card);padding:10px;border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 16px #0003"></div></div>
+      <p id="designTapHint" class="muted" hidden style="margin:8px 0 0">${t('touch3.hint')}</p>
+      <p id="designPlanHint" class="muted" style="margin:8px 0 0">اسحب الوحدة بإصبعك عشان تحركها. دوس عليها تختارها.</p>
+      <div id="designColors" hidden style="margin-top:8px"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn primary" type="button" id="designAddQuick">${t('touch3.addUnit')}</button>
+        <button class="btn" type="button" id="designCamera">${t('touch3.camera')}</button>
+        <input type="file" id="designCameraFile" accept="image/*" capture="environment" hidden>
+        <button class="btn" type="button" id="designRemovePhoto" hidden>${t('touch3.removePhoto')}</button>
+      </div>
+      <p id="designCameraNote" class="muted" style="margin:6px 0 0" hidden>${t('touch3.cameraNote')}</p>
     </div>
     <div class="card" id="selCard" hidden>
       <h2>الوحدة المختارة</h2>
@@ -5465,13 +5794,23 @@ function viewDesign(orderId) {
         <div style="flex:1"><label>العرض سم</label><input id="selW" type="number" inputmode="decimal"></div>
         <div style="flex:1"><label>الارتفاع سم</label><input id="selH" type="number" inputmode="decimal"></div>
       </div>
-      <div class="row" style="margin-top:8px">
-        <div style="flex:1"><label>الدور</label><select id="selTier">${KITCHEN_TIERS.map((t) => `<option value="${t.key}">${esc(t.name)}</option>`).join('')}</select></div>
-        <div style="flex:1"><label>النوع</label><select id="selKind">${KITCHEN_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
+      <p id="designGapNote" class="muted" hidden>${t('touch3.gapNote')}</p>
+      <div id="designUnitParts" style="margin-top:8px"></div>
+      <div id="designQuickSizes" style="margin-top:8px">
+        <div class="muted">${t('touch3.quickWidths')}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${[60, 70, 80, 90, 100].map(w => `<button type="button" class="btn" data-design-width="${w}" aria-pressed="false" style="min-width:48px;min-height:44px">${arDigits(w)}</button>`).join('')}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button type="button" class="btn" data-design-measure="selW" style="min-height:44px">${t('touch3.measureWidth')}</button>
+          <button type="button" class="btn" data-design-measure="selH" style="min-height:44px">${t('touch3.measureHeight')}</button>
+        </div>
+        <p class="muted" style="margin:6px 0 0">${t(bluetoothSupported() ? 'touch3.measureLaser' : 'touch3.measureNoLaser')}</p>
       </div>
       <div class="row" style="margin-top:8px">
-        <div style="flex:1"><label>الفتح من</label><select id="selOpen"><option value="right">يمين</option><option value="left">شمال</option></select></div>
-        <div style="flex:1"><label>&nbsp;</label><span class="muted" style="font-size:12px">اتجاه المفصلة</span></div>
+        <div style="flex:1"><label for="selTier">${t('touch3.position')}</label><select id="selTier">${KITCHEN_TIERS.map((t) => `<option value="${t.key}">${esc(windowLabel(t.key))}</option>`).join('')}</select></div>
+        <div style="flex:1"><label for="selKind">${t('touch3.whatUnit')}</label><select id="selKind">${KITCHEN_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div style="flex:1"><label for="selOpen">${t('touch3.doorOpens')}</label><select id="selOpen"><option value="right">↪ ${t('touch3.right')}</option><option value="left">↩ ${t('touch3.left')}</option></select></div>
       </div>
       <div class="row" style="margin-top:8px">
         <button class="btn" id="rotBtn" style="flex:1">لف ٩٠°</button>
@@ -5488,7 +5827,7 @@ function viewDesign(orderId) {
       <button class="btn block" id="roomSave" style="margin-top:8px">تطبيق مقاس الغرفة</button>
     </div>
     <div class="card">
-      <h2>فتحة في الحيطة</h2>
+      <h2>${t('touch3.opening')}</h2>
       <div class="row">
         <div style="flex:1"><label>الحيطة</label><select id="opWall">${WALLS.map((w) => `<option value="${w.key}">${esc(w.name)}</option>`).join('')}</select></div>
         <div style="flex:1"><label>النوع</label><select id="opKind">${OPENING_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
@@ -5505,73 +5844,245 @@ function viewDesign(orderId) {
     <button class="btn block" id="kitchenVideo" style="margin-top:8px">فيديو المطبخ (١٥ ثانية · ٩:١٦ للسوشيال)</button>
     <button class="btn block" id="storeVideo" style="margin-top:8px">فيديو المتجر (٤٠ ثانية · 1080×720)</button>
     <button class="btn block" id="storeCover" style="margin-top:8px">غلاف المتجر (١٢٨٠×٧٢٠)</button>
-    <div style="height:12px"></div>`;
+    <div style="height:68px"></div>
+    <div id="designPriceBar" class="no-print" style="position:fixed;z-index:4;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));inset-inline:0;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -3px 12px #0001">
+      <div style="margin:auto;max-width:750px;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px" role="status"><div><span id="designPriceLabel">${t('touch3.price')}</span><div class="muted">${t('touch3.pricePrivate')}</div></div><b id="designPriceAmount" style="font-size:20px;white-space:nowrap"></b></div>
+    </div>`;
 
   const root = view();
+  let lastDesignWrite=Promise.resolve();
+  const storeDesign=()=>guided ? Promise.resolve() : (lastDesignWrite=db.put('orders',order));
+  let editing3d = false;
+  let attachedPhotoId = null;
+  const photoKey = `design-room-photo:${wid()}:${order.id}`;
+  const menu = $('#designTapMenu', root);
+  const stage = $('#designStage', root);
+  function refreshOrderAmounts() {
+    if (order.invoiceId) return;
+    const q = computeOrder(order, state.settings);
+    const total = q.error || q.problems.length ? null : q.total;
+    Object.assign(order, { areaM2:q.areaM2, itemsTotal:q.itemsTotal, extrasTotal:q.extrasTotal, total,
+      priceLocked:q.priceLocked || total == null, missingPrices:q.missingPrices,
+      lines:q.lines, extraLines:q.extras, costTotal:q.cost?.total || 0 });
+  }
+  let mountDesign;
+  try { ({mountDesign}=await loadDesignModule()); } catch {if(stage.isConnected)toast('التصميم ما فتحش. جرّب تاني.');return;}
+  if(!stage.isConnected||guidePath!==location.hash)return;
   const api = mountDesign(root, {
     order,
-    settings: state.settings,
+    settings: guided ? structuredClone(state.settings) : state.settings,
     labelOf: (u) => ((state.settings.systems || {})[u.system] || {}).name || u.system,
     onChange: async (design) => {
       order.design = design;
-      try { await db.put('orders', order); } catch (e) { void e; }
+      refreshOrderAmounts();
+      try { await storeDesign(); } catch (e) { void e; }
       syncSel();
     },
     // الوحدات اللي بتتضاف من شريط الأنواع بتتحفظ في أمر الشغل نفسه
     onUnitsChange: async () => {
-      try { await db.put('orders', order); } catch (e) { void e; }
+      refreshOrderAmounts();
+      try { await storeDesign(); } catch (e) { void e; }
       syncSel();
     },
     onSettings: async () => {
+      if (guided) return;
       try { await db.saveSettings(state.settings); } catch (e) { void e; }
     },
     cutList: () => { try { return cutListOf(order); } catch (e) { void e; return null; } },
-    onSelect: () => syncSel()
+    onSelect: () => syncSel(),
+    onSceneTap: (spot) => { editing3d = false; syncSel(); paintMenu(spot); }
   });
+  disposeDesign=()=>api.destroy();
   // صور الألوان بقت خامة في الـ3D: بنجيبها من الجهاز وندفعها للمشهد بعد ما يتركب
-  loadDesignPhotos(order).then((photos) => { try { api.setPhotos(photos); } catch (e) { void e; } }).catch(() => {});
+  loadDesignPhotos(order).then((photos) => { if(!stage.isConnected)return;try { if(Object.keys(photos).length)api.setPhotos(photos); } catch (e) { void e; } }).catch(() => {});
+
+  function paintMenu(spot, chooseType = false) {
+    menu.hidden = false;
+    const buttons = spot.id
+      ? [['edit', t('touch3.edit')], ['remove', t('touch3.remove')]]
+      : chooseType ? api.unitTypes().map(u => ['type:' + u.key, u.name])
+      : [['unit', t('touch3.unit')], ['door', t('touch3.door')], ['window', t('touch3.window')]];
+    const heading = spot.id ? t('touch3.selected') : t('touch3.add');
+    menu.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>${heading}</b><button type="button" class="btn" data-touch-action="close" aria-label="${t('touch3.close')}" style="width:44px;min-width:44px;min-height:44px;padding:0">×</button></div>
+      <div style="display:flex;gap:6px;overflow-x:auto">${buttons.map(([id,label]) => `<button type="button" class="btn ${id === 'edit' || id === 'unit' ? 'primary' : ''}" style="min-height:44px;flex:0 0 auto" data-touch-action="${esc(id)}">${esc(label)}</button>`).join('')}</div>`;
+    menu.onclick = (ev) => {
+      const action = ev.target.closest('[data-touch-action]')?.dataset.touchAction;
+      if (!action) return;
+      if (action === 'unit') { paintMenu(spot, true); return; }
+      if (action === 'remove' && !confirm(t('touch3.confirm'))) return;
+      menu.hidden = true;
+      if (action === 'edit') { editing3d = true; syncSel(); $('#selCard', root).scrollIntoView({ block: 'nearest' }); }
+      if (action === 'remove') { api.remove(); syncSel(); }
+      if (action.startsWith('type:')) { api.addAt(action.slice(5), spot); }
+      if (action === 'door' || action === 'window') {
+        const walls = ['north', 'east', 'south', 'west'];
+        const wall = walls[spot.wall];
+        const wallLength = spot.wall % 2 ? api.room.depthCm : api.room.widthCm;
+        const width = Math.min(wallLength, Number($('#opW', root).value) || 0);
+        if (wall) {
+          $('#opWall', root).value = wall;
+          $('#opOff', root).value = Math.round(Math.max(0, Math.min(wallLength - width, spot.along - width / 2)));
+        }
+        $('#opKind', root).value = action;
+        $('#opAdd', root).scrollIntoView({ block: 'center' });
+        $('#opW', root).focus({ preventScroll: true });
+      }
+    };
+  }
+
+  function paintDesignPrice() {
+    // السعر تقدير من حاسبة الأمر نفسها، من غير تعديل أي فاتورة أو عرض سعر محفوظ.
+    const locked = !!order.invoiceId;
+    const draft = locked ? null : computeOrder(order, state.settings);
+    const amount = locked ? state.invoices.find(i => i.id === order.invoiceId)?.total : draft?.total;
+    const available = locked ? Number.isFinite(amount) : draft && !draft.error && !draft.problems.length && draft.lines.length && Number.isFinite(amount);
+    $('#designPriceLabel', root).textContent = t(locked ? 'touch3.invoicePrice' : 'touch3.price');
+    $('#designPriceAmount', root).textContent = available ? new Intl.NumberFormat(getLang() === 'ar' ? 'ar-EG' : 'en-EG', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount) + ' ' + (getLang() === 'ar' ? 'ج' : 'EGP') : t('touch3.priceMissing');
+  }
+  paintDesignPrice();
 
   function syncSel() {
+    paintDesignPrice();
     const sel = api.selection;
     const card = $('#selCard', root);
-    if (!sel) { card.hidden = true; return; }
+    const colors = $('#designColors', root);
+    if (!sel) { card.hidden = colors.hidden = true; return; }
     const u = (order.units || []).find((x) => x.id === sel.unitId);
-    if (!u) { card.hidden = true; return; }
-    card.hidden = false;
-    const typeName = ((state.settings.systems || {})[u.system] || {}).name || u.system;
+    if (!u) { card.hidden = colors.hidden = true; return; }
+    const direct = api.mode === '3d' && api.webgl3d;
+    card.hidden = direct && !editing3d;
+    colors.hidden = (!(guided && !direct) && (!direct || !editing3d)) || isApplianceGap(u);
+    $('#delUnit', root).style.display = direct ? 'none' : '';
+    const gap = isApplianceGap(u);
+    $('#designGapNote', root).hidden = !gap;
+    const typeName = gap ? GAP_NAMES[u.kind] || t('touch3.gap') : (((state.settings.systems || {})[u.system] || {}).name || u.system);
     $('#selName', root).textContent = `${typeName}${u.leaves > 1 ? ' ' + u.leaves + ' درفة' : ''} · ${u.widthCm} × ${u.heightCm} سم`;
     $('#selW', root).value = u.widthCm;
     $('#selH', root).value = u.heightCm;
+    root.querySelectorAll('[data-design-width]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.designWidth) === Number(u.widthCm))));
     const tierSel = $('#selTier', root), kindSel = $('#selKind', root);
     if (tierSel) tierSel.value = u.tier || 'base';
     if (kindSel) kindSel.value = u.kind || 'door';
     const openSel = $('#selOpen', root);
     if (openSel) openSel.value = u.opensFrom || 'right';
+    const partFields = $('#designUnitParts', root);
+    const choices = gap ? [] : [['profile', 'profileFinishId'], ['handle', 'handleChoice'], ...(u.system === 'kitchen' ? [['panel', 'panelId'], ['cladding','claddingId']] : ['cladding','facade','screen'].includes(u.system) ? [['cladding','claddingId']] : [])];
+    partFields.innerHTML = choices.map(([type, key]) => {
+      const list = designParts(state.settings, type), current = u[key] || '';
+      return `<div style="margin:8px 0"><label for="designPart-${type}">${t('touch3.part.' + type)}</label>
+        <div style="display:flex;gap:6px"><select id="designPart-${type}" data-design-part="${key}">
+          <option value="">${t('touch3.part.current')}</option>
+          ${type === 'handle' ? `<option value="${INTEGRATED_HANDLE}" ${current === INTEGRATED_HANDLE ? 'selected' : ''}>${t('touch3.part.integrated')}</option>` : ''}
+          ${current && current !== INTEGRATED_HANDLE && !list.some(p => p.id === current) ? `<option selected value="${esc(current)}">${t('touch3.part.unavailable')}</option>` : ''}
+          ${list.map(p => `<option value="${esc(p.id)}" ${current === p.id ? 'selected' : ''}>${esc([p.brand,p.code,p.name].filter(Boolean).join(' · '))}${p.unverified ? ' · ' + t('touch3.part.unverified') : ''}</option>`).join('')}
+        </select><button class="btn" type="button" data-new-design-part="${type}" style="flex:0 0 auto">${t('touch3.part.add')}</button></div></div>`;
+    }).join('');
+    const options = finishesOf(settingsForMaterial(state.settings, order.material || 'aluminium'), u.profileSystem);
+    const palette = options.length ? options : BUNDLED_FINISHES;
+    colors.innerHTML = `<div class="muted">${t('touch3.colors')}</div><div class="chips colorchips" style="margin-top:4px">${palette.map(f => {
+      const hex = /^#[0-9a-f]{6}$/i.test(f.hex) ? f.hex : '#cccccc';
+      const active = f.name === u.color;
+      return `<button type="button" data-design-color="${esc(f.name)}" aria-pressed="${active}" class="chip colorchip ${active ? 'on' : ''}" style="min-height:44px"><span class="swatch" style="background:${hex}"></span><span>${esc(f.name)}</span></button>`;
+    }).join('')}</div>`;
   }
 
-  root.querySelectorAll('[data-mode]').forEach((b) => {
+  function changeMode(mode) {
+    root.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.mode === mode)));
+    editing3d = false;
+    menu.hidden = true;
+    api.setMode(mode);
+    const direct = mode === '3d' && api.webgl3d;
+    $('#designTapHint', root).hidden = !direct;
+    $('#designPlanHint', root).hidden = direct;
+    syncSel();
+  }
+  root.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => changeMode(b.dataset.mode); });
+  changeMode(!guided && api.webgl3d ? '3d' : '2d');
+  $('#designAddQuick', root).onclick = () => { stage.scrollIntoView({ block: 'nearest' }); paintMenu({}, true); };
+  const fileInput = $('#designCameraFile', root);
+  const photoButton = $('#designCamera', root);
+  const removePhotoButton = $('#designRemovePhoto', root);
+  const onDesign = () => stage.isConnected;
+  async function showDesignPhoto(id) {
+    const image = id ? await photoImage(id) : null;
+    if (!onDesign() || id !== attachedPhotoId) return;
+    api.setRoomPhoto(image);
+    $('#designCameraNote', root).hidden = !image;
+    removePhotoButton.hidden = !id;
+  }
+  photoButton.disabled = true;
+  photoButton.onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file || photoButton.disabled) return;
+    photoButton.disabled = removePhotoButton.disabled = true;
+    const oldId = attachedPhotoId;
+    let newId;
+    try {
+      newId = await savePhotoFile(file, { id: mediaId('design-room'), maxSide: 1440 });
+      if (!onDesign()) { await dropPhoto(newId); return; }
+      try { await db.put('settings', { key: photoKey, value: newId }); }
+      catch (err) { await dropPhoto(newId); throw err; }
+      attachedPhotoId = newId;
+      if (oldId) await dropPhoto(oldId);
+      if (onDesign() && api.webgl3d) changeMode('3d');
+      await showDesignPhoto(newId);
+    } catch { if (onDesign()) toast(t('touch3.photoError')); }
+    finally { photoButton.disabled = removePhotoButton.disabled = false; }
+  };
+  removePhotoButton.onclick = async () => {
+    const oldId = attachedPhotoId;
+    if (!oldId) return;
+    photoButton.disabled = removePhotoButton.disabled = true;
+    try {
+      await db.del('settings', photoKey);
+      attachedPhotoId = null;
+      await showDesignPhoto(null);
+      await dropPhoto(oldId);
+    } catch { if (onDesign()) toast(t('touch3.photoError')); }
+    finally { photoButton.disabled = removePhotoButton.disabled = false; }
+  };
+  db.get('settings', photoKey).then(row => {
+    if (!onDesign()) return;
+    attachedPhotoId = row?.value || null;
+    return showDesignPhoto(attachedPhotoId);
+  }).catch(() => {}).finally(() => { if (!guided && onDesign()) photoButton.disabled = !api.webgl3d; });
+  root.querySelectorAll('[data-design-width]').forEach(b => {
+    b.onclick = () => { api.resize(Number(b.dataset.designWidth), 0); syncSel(); };
+  });
+  root.querySelectorAll('[data-design-measure]').forEach(b => {
     b.onclick = () => {
-      root.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-      api.setMode(b.dataset.mode);
+      const field = root.querySelector('#' + b.dataset.designMeasure);
+      field.focus();
+      if (bluetoothSupported()) laserRead(field);
+      if (typeof field.select === 'function') field.select();
     };
   });
   $('#measureBtn', root).onclick = () => { api.measureStart(); toast('دوس على وحدة، وبعدها على وحدة تانية'); };
   $('#rotBtn', root).onclick = () => { api.rotate(); syncSel(); };
   $('#delUnit', root).onclick = async () => {
     api.remove();
-    await db.put('orders', order);
+    await storeDesign();
     toast('اتشالت من الغرفة ومن الأمر');
     syncSel();
   };
   $('#selW', root).onchange = () => { api.resize(Number($('#selW', root).value), 0); syncSel(); };
   $('#selH', root).onchange = () => { api.resize(0, Number($('#selH', root).value)); syncSel(); };
-  $('#roomSave', root).onclick = () => {
+  const applyRoomSize=()=>{
     api.setRoom({
       widthCm: Number($('#roomW', root).value), depthCm: Number($('#roomD', root).value),
       heightCm: Number($('#roomH', root).value)
     });
+    for(const key of ['roomW','roomD','roomH']){const el=$('#'+key,root);rememberedFields.set(el,fieldStamp(el));}
     toast('مقاس الغرفة اتظبط');
   };
+  $('#roomSave',root).onclick=applyRoomSize;
+  if(!guided)registerScreenDraft({save:async()=>{
+    const pending=[...root.querySelectorAll(watchedFields)].filter(el=>!el.disabled && !el.readOnly && rememberedFields.has(el)&&rememberedFields.get(el)!==fieldStamp(el));
+    if(!pending.length||pending.some(el=>!['roomW','roomD','roomH'].includes(el.id)))return false;
+    await lastDesignWrite.catch(()=>{});applyRoomSize();await lastDesignWrite;return true;
+  }});
   $('#opAdd', root).onclick = () => {
     try {
       api.addOpening({
@@ -5588,20 +6099,127 @@ function viewDesign(orderId) {
     const u = (order.units || []).find((x) => x.id === sel.unitId);
     if (!u) return;
     u[field] = value;
-    try { await db.put('orders', order); } catch (e) { void e; }
+    if (value && field === 'panelId') u.claddingId = '';
+    if (value && field === 'claddingId') u.panelId = '';
+    if (value && field === 'color') u.profileFinishId = '';
+    if (value && field === 'profileFinishId') {
+      const chosen = designParts(state.settings,'profile').find(p=>p.id===value);
+      if (chosen) u.color = [chosen.brand,chosen.code,chosen.name].filter(Boolean).join(' · ');
+    }
+    refreshOrderAmounts();
+    try { await storeDesign(); } catch (e) { void e; }
     api.render();
     syncSel();
+  };
+  $('#designColors', root).onclick = ev => {
+    const b = ev.target.closest('[data-design-color]');
+    if (b) saveUnitField('color', b.dataset.designColor);
+  };
+  const partPicker = $('#designUnitParts', root);
+  partPicker.onchange = ev => {
+    if (ev.target.dataset.designPart) saveUnitField(ev.target.dataset.designPart, ev.target.value);
+  };
+  partPicker.onclick = ev => {
+    const type = ev.target.closest('[data-new-design-part]')?.dataset.newDesignPart;
+    if (!type) return;
+    if (guided) { toast(assistantDesignText.catalogue); return; }
+    const unitId = api.selection?.unitId;
+    const list = catalogueParts(designCatalogue,type).filter(r=>!r.integrated);
+    const groups = {panel:'panels',handle:'handles',profile:'profileFinishes',cladding:'claddingFinishes'};
+    const fields = {panel:'panelId',handle:'handleChoice',profile:'profileFinishId',cladding:'claddingId'};
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    sheet.innerHTML = `<form class="sheetbox">
+      <h2>${t('touch3.part.new.' + type)}</h2>
+      <div class="field"><label for="dpCatalog">${t('touch3.part.catalog')}</label><input id="dpSearch" placeholder="${t('touch3.part.search')}"><select id="dpCatalog" data-latin></select><div id="dpSource" class="muted"></div></div>
+      <div class="row"><div><label for="dpBrand">${t('touch3.part.brand')}</label><input id="dpBrand" maxlength="60"></div><div><label for="dpCode">${t('touch3.part.code')}</label><input id="dpCode" maxlength="40" data-keep-latin></div></div>
+      <div class="field"><label for="dpName">${t('touch3.part.name')}</label><input id="dpName" name="name" maxlength="80" required></div>
+      <div class="field"><label for="dpColor">${t('touch3.colors')}</label><input id="dpColor" name="color" type="color" value="#b0b5b9"></div>
+      ${type === 'handle' ? `<div class="field"><label for="dpLook">${t('touch3.part.look')}</label><select id="dpLook" name="look"><option value="bar">${t('touch3.part.bar')}</option><option value="round">${t('touch3.part.round')}</option></select></div>` : ''}
+      <div class="field"><label for="dpCost">${t('touch3.part.cost.' + type)}</label><input id="dpCost" name="cost" inputmode="decimal" data-keep-latin></div>
+      <div class="field"><label for="dpSale">${t('touch3.part.sale.' + type)}</label><input id="dpSale" name="sale" inputmode="decimal" data-keep-latin></div>
+      <p class="muted" id="dpError" role="status">${t('touch3.part.priceNote')}</p>
+      <div class="row"><button class="btn primary" type="submit">${t('sync.save')}</button><button class="btn" type="button" id="dpClose">${t('touch3.close')}</button></div>
+    </form>`;
+    document.body.appendChild(sheet);
+    sheet.querySelector('#dpClose').onclick = () => sheet.remove();
+    const listBox = sheet.querySelector('#dpCatalog'), search = sheet.querySelector('#dpSearch');
+    const paintCatalogue = () => {
+      const q = search.value.trim().toLowerCase();
+      listBox.innerHTML = `<option value="">${t('touch3.part.own')}</option>` + list.map((r,i)=>({r,i})).filter(({r})=>!q || [r.name,r.code,r.brand,r.family].join(' ').toLowerCase().includes(q)).map(({r,i})=>`<option value="${i}">${esc([r.brand,r.code,r.name].filter(Boolean).join(' · '))}${r.unverified ? ' · ' + t('touch3.part.unverified') : ''}</option>`).join('');
+    };
+    let source = null;
+    paintCatalogue();
+    search.oninput = paintCatalogue;
+    listBox.onchange = () => {
+      source = listBox.value === '' ? null : list[Number(listBox.value)];
+      sheet.querySelector('#dpName').value = source?.name || '';
+      sheet.querySelector('#dpBrand').value = source?.brand || '';
+      sheet.querySelector('#dpCode').value = source?.code || '';
+      const link = source?.source && /^https:\/\//.test(source.source) ? `<a href="${esc(source.source)}" target="_blank" rel="noopener noreferrer">${t('touch3.part.source')}</a>` : '';
+      sheet.querySelector('#dpSource').innerHTML = `${source?.unverified ? t('touch3.part.unverified') + ': ' : ''}${esc(source?.note || '')} ${link}`;
+    };
+    sheet.querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      const name = sheet.querySelector('#dpName').value.trim();
+      const rawCost = sheet.querySelector('#dpCost').value.trim(), rawSale = sheet.querySelector('#dpSale').value.trim();
+      const asPrice = v => v ? partPrice(v.replace(/[٠-٩]/g,d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.')) : null;
+      const cost = asPrice(rawCost), sale = asPrice(rawSale);
+      if (!name || (rawCost && cost == null) || (rawSale && sale == null) || designParts(state.settings,type).some(p => p.name === name && (p.brand || '') === sheet.querySelector('#dpBrand').value.trim() && (p.code || '') === sheet.querySelector('#dpCode').value.trim())) {
+        sheet.querySelector('#dpError').textContent = t('touch3.part.invalid'); return;
+      }
+      const button = sheet.querySelector('[type="submit"]'); button.disabled = true;
+      const item = { id: uid(type), name, brand:sheet.querySelector('#dpBrand').value.trim(), code:sheet.querySelector('#dpCode').value.trim(), source:source?.source || '', unverified:!!source?.unverified, hex: sheet.querySelector('#dpColor').value, look: sheet.querySelector('#dpLook')?.value || '', cost, sale };
+      const group = groups[type];
+      const previous = state.settings.kitchen;
+      state.settings.kitchen = { ...previous, [group]: [...designParts(state.settings, type), item] };
+      try {
+        await saveWorkshop();
+        sheet.remove();
+        if (stage.isConnected && api.selection?.unitId === unitId) await saveUnitField(fields[type], item.id);
+        else if (stage.isConnected) syncSel();
+      } catch { state.settings.kitchen = previous; button.disabled = false; sheet.querySelector('#dpError').textContent = t('touch3.part.failed'); }
+    };
   };
   $('#selTier', root).onchange = () => saveUnitField('tier', $('#selTier', root).value);
   $('#selKind', root).onchange = () => saveUnitField('kind', $('#selKind', root).value);
   $('#selOpen', root).onchange = () => saveUnitField('opensFrom', $('#selOpen', root).value);
+  if (guided) {
+    for (const id of ['shareDesign','kitchenVideo','storeVideo','storeCover','designCamera','designRemovePhoto']) {
+      const el=$('#'+id,root);if(el)el.style.display='none';
+    }
+    const steps=assistantDesignSteps;
+    let step=0;
+    const note=$('#designAssistantStep',root),next=$('#designAssistantNext',root);
+    const stepPaint=()=>{note.textContent=`الخطوة ${arDigits(step+1)} من ${arDigits(steps.length)}: ${steps[step][0]}`;next.textContent=step===steps.length-1?assistantDesignText.save:assistantDesignText.next;};
+    $('#designAssistantShow',root).onclick=()=>{
+      const field=$(steps[step][1],root);
+      if (!field || !field.getClientRects().length || field.closest('[hidden]')) {toast(assistantDesignText.select);return;}
+      field.scrollIntoView({block:'center'});if(field.matches('input,select'))field.focus({preventScroll:true});
+    };
+    $('#designAssistantExit',root).onclick=()=>location.hash=`#/order/${orderId}/design`;
+    next.onclick=async()=>{
+      if(step<steps.length-1){step++;stepPaint();return;}
+      if(next.disabled || guidePath!==location.hash || workshop!==wid() || isLocked() || !canAccess(session.role,'/order')) return;
+      next.disabled=true;
+      try {
+        const fresh=await db.get('orders',orderId);
+        if(guidePath!==location.hash || workshop!==wid() || !fresh || JSON.stringify(fresh)!==original){note.textContent=assistantDesignText.changed;return;}
+        await db.put('orders',order);
+        const index=state.orders.findIndex(o=>o.id===orderId);if(index>=0)state.orders[index]=order;
+        if(guidePath===location.hash){permitLeaving();location.replace(`#/order/${orderId}/design`);toast(assistantDesignText.saved);}
+      } catch {note.textContent=assistantDesignText.failed;}
+      finally {next.disabled=false;}
+    };
+    stepPaint();
+  }
   $('#kitchenVideo', root).onclick = async () => {
     const btn = $('#kitchenVideo', root);
     btn.disabled = true;
     const wasText = btn.textContent;
     btn.textContent = 'بيسجل… استنى ١٥ ثانية';
     try {
-      const blob = await api.recordVideo(15);
+      const blob = await api.recordVideo({seconds:15,width:720,height:1280});
       if (!blob) { toast('الفيديو مش متاح على الجهاز ده'); return; }
       const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
       const file = new File([blob], `فيديو-المطبخ.${ext}`, { type: blob.type });
@@ -5615,7 +6233,7 @@ function viewDesign(orderId) {
         setTimeout(() => URL.revokeObjectURL(url), 8000);
         toast('الفيديو اتنزّل');
       }
-    } catch (e) { toast('حصل خطأ في التسجيل'); }
+    } catch (e) { console.warn('design video',e);toast('حصل خطأ في التسجيل'); }
     finally { btn.disabled = false; btn.textContent = wasText; }
   };
   $('#storeVideo', root).onclick = async () => {
@@ -5626,18 +6244,19 @@ function viewDesign(orderId) {
     try {
       const blob = await api.recordVideo({ seconds: 40, width: 1080, height: 720, title: true, titleSeconds: 10 });
       if (!blob) { toast('الفيديو مش متاح على الجهاز ده'); return; }
-      const file = new File([blob], 'فيديو-المتجر.mp4', { type: blob.type || 'video/mp4' });
+      const ext=blob.type.includes('mp4')?'mp4':'webm';
+      const file = new File([blob], `فيديو-المتجر.${ext}`, { type: blob.type });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: 'فيديو المتجر' });
       } else {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.href = url; a.download = 'فيديو-المتجر.mp4';
+        a.href = url; a.download = file.name;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 8000);
         toast('فيديو المتجر اتنزّل');
       }
-    } catch (e) { toast('حصل خطأ في التسجيل'); }
+    } catch (e) { console.warn('design video',e);toast('حصل خطأ في التسجيل'); }
     finally { btn.disabled = false; btn.textContent = wasText; }
   };
   $('#storeCover', root).onclick = async () => {
@@ -5659,7 +6278,7 @@ function viewDesign(orderId) {
       order.design = order.design || {};
       order.design.image = cv.toDataURL('image/jpeg', 0.85);
       order.design.imageAt = new Date().toISOString();
-      await db.put('orders', order);
+      await storeDesign();
     } catch (e) { void e; }
     // كل صورة للعميل بتتحفظ في المعرض تلقائي: صورة + اسم العميل + التاريخ + المقاسات
     try { await saveOrderToGallery(order, cv); } catch (e) { void e; }
@@ -6201,9 +6820,9 @@ function viewSaleReturn(invoiceId) {
       <div class="sum"><span>اترجّع قبل كده</span><span>${egp(done)}</span></div>
       <div class="sum"><span>الباقي اللي ينفع يترجع</span><b>${egp(left)}</b></div>
       ${left <= 0 ? '<p class="muted">الفاتورة دي اترجعت بالكامل.</p>' : `
-      <form id="retf">
+      <form id="retf" class="no-print">
         <div class="row">
-          <div style="flex:1"><label>المبلغ المرتجع</label><input name="amount" type="number" inputmode="decimal" value="${left}" required></div>
+          <div style="flex:1"><label>${t('ret.grossAmount')}</label><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" max="${left}" value="${left}" required></div>
           <div style="flex:1"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
         </div>
         <div class="field"><label>${t('ret.cashAsk')}</label><select name="refund">
@@ -6227,40 +6846,54 @@ function viewSaleReturn(invoiceId) {
             <div style="width:90px"><input name="bars" type="number" inputmode="decimal" placeholder="عدد"></div>
           </div>
         </div>
+        <div class="muted" role="status" id="returnTaxPreview"></div>
         <button class="btn primary block" type="submit">سجّل المرتجع</button>
       </form>`}
     </div>
     <div class="card">
       <h2>مرتجعات الفاتورة</h2>
-      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.reason || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · رجّع ' + r.restock.map((x) => x.bars).join('+') + ' عود' : ''}${Number(r.taxAmount) > 0 ? ' · ' + t('ret.taxOf', { p: egp(r.taxAmount) }) : ''}</span><b>${egp(r.amount)}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.reason || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · رجّع ' + r.restock.map((x) => x.bars).join('+') + ' عود' : ''}${r.taxAppliedFromInvoice || Number(r.taxAmount) > 0 ? ' · ' + t('ret.paperSplit', { base:egp(r.taxBase ?? (Number(r.amount)-Number(r.taxAmount))), vat:egp(r.taxAmount), r:arDigits(r.taxRate || inv.taxRate) }) : ''}</span><b>${egp(r.amount)}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
     </div>
-    <div style="height:12px"></div>`;
+    <button class="btn block no-print" id="returnPrint">${t('ret.print')}</button>`;
+  $('#returnPrint').onclick=()=>window.print();
   const root = view();
   const f = $('#retf', root);
   if (!f) return;
+  const amountField=f.elements.namedItem('amount');
+  const preview=$('#returnTaxPreview',root), submit=f.querySelector('button[type=submit]');
+  const totals=rt=>t('ret.split',{base:egp(rt.base),vat:egp(rt.amount),gross:egp(rt.gross)});
+  const paint=()=>{
+    const rt=grossReturnTax(inv,amountField.value,mine);
+    submit.disabled=!rt||!!rt.legacyMismatch;
+    preview.textContent=rt?.legacyMismatch?t('ret.reviewLegacy'):rt?totals(rt):'';
+  };
+  amountField.addEventListener('input',paint);paint();
   f.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const amount = Number(fd.get('amount')) || 0;
-    if (!(amount > 0)) { toast('اكتب مبلغ المرتجع'); return; }
-    if (amount > left + 0.01) { toast('المبلغ أكبر من الباقي في الفاتورة'); return; }
-    const bars = Number(fd.get('bars')) || 0;
-    // المرتجع بياخد ضريبة بنسبة الأصل، ولو الأصل بلا ضريبة مفيش ضريبة على المرتجع
-    const rt = returnTax(inv, amount);
-    const rec = saleReturnRecord({
-      invoiceId, orderId: inv.orderId, customerId: inv.customerId,
-      date: fd.get('date'), method: fd.get('method'), reason: fd.get('reason'),
-      refund: fd.get('refund'),
-      lines: [{ name: `مرتجع فاتورة ${inv.number}`, qty: 1, amount }],
-      restock: bars > 0 ? [{ profileSystem: fd.get('profileSystem'), role: fd.get('role'), color: 'أبيض', bars }] : []
-    });
-    rec.workshopId = wid();
-    if (rt.applied && rt.amount > 0) { rec.taxAmount = rt.amount; rec.taxRate = rt.rate; }
-    if (rec.refund === 'cash') rec.accountId = defaultAccountId(S);
-    await db.put('returns', rec);
-    state.returns = [...(state.returns || []), rec];
-    toast('اتسجل المرتجع');
-    viewSaleReturn(invoiceId);
+    e.preventDefault();if(submit.disabled)return;
+    const fd = new FormData(f), workshop=wid(), priorPath=location.hash;
+    const enteredAmount=amountField.value;
+    const bars=Number(f.elements.namedItem('bars').value)||0;
+    const requested=grossReturnTax(inv,enteredAmount,mine);
+    if(!requested||requested.legacyMismatch)return;
+    if(!confirm(totals(requested)+'\n'+t('ret.confirmSave')))return;
+    submit.disabled=true;
+    try{
+      const rec=await db.commitSaleReturn(invoiceId,(fresh,prior)=>{
+        if(!fresh||!inWs(fresh)||workshop!==wid()||priorPath!==location.hash||isLocked()||!canAccess(session.role,`/return/sale/${invoiceId}`))return null;
+        const rt=grossReturnTax(fresh,enteredAmount,prior.filter(inWs));
+        if(!rt||rt.legacyMismatch||JSON.stringify(rt)!==JSON.stringify(requested))return null;
+        const row=saleReturnRecord({invoiceId,orderId:fresh.orderId,customerId:fresh.customerId,date:fd.get('date'),
+          method:fd.get('method'),reason:fd.get('reason'),refund:fd.get('refund'),
+          lines:[{name:`مرتجع فاتورة ${fresh.number}`,qty:1,amount:rt.gross}],
+          restock:bars>0?[{profileSystem:fd.get('profileSystem'),role:fd.get('role'),color:'أبيض',bars}]:[]});
+        row.workshopId=workshop;row.taxBase=rt.base;row.taxRate=rt.rate;row.taxAppliedFromInvoice=rt.applied;row.taxAmount=rt.amount;
+        if(row.refund==='cash')row.accountId=defaultAccountId(S);
+        return row;
+      });
+      if(wid()!==workshop||location.hash!==priorPath)return;
+      if(!rec){preview.textContent=t('ret.changed');return;}
+      await loadAll();toast('اتسجل المرتجع');viewSaleReturn(invoiceId);
+    }catch{preview.textContent=t('ret.failed');}finally{submit.disabled=false;}
   });
 }
 
@@ -6680,7 +7313,7 @@ function viewReports() {
         <div style="flex:1"><label>من</label><input id="repFrom" type="date" value="${esc(from)}"></div>
         <div style="flex:1"><label>إلى</label><input id="repTo" type="date" value="${esc(to)}"></div>
       </div>
-      <div class="row" style="margin-top:8px">
+      <div class="row no-print" style="margin-top:8px">
         <button class="btn" data-q="month">الشهر الحالي</button>
         <button class="btn" data-q="last">الشهر اللي فات</button>
         <button class="btn" data-q="year">السنة</button>
@@ -6708,10 +7341,11 @@ function viewReports() {
     </div>
 
     <div class="card">
-      <h2>${t('tax.rep.title', { r: arDigits(tot.rate) })}</h2>
+      <h2>${t('tax.rep.title')}</h2>
       <div class="sum"><span>${t('tax.rep.taxableSales')}</span><span>${egp(tot.salesTotal)}</span></div>
-      <div class="sum"><span>${t('tax.rep.output')}</span><b>${egp(tot.output)}</b></div>
+      <div class="sum"><span>${t('tax.rep.grossOutput')}</span><span>${egp(tot.outputGross)}</span></div>
       ${tot.returnsTax ? `<div class="sum"><span>${t('tax.rep.returnsTax')}</span><span>${egp(-tot.returnsTax)}</span></div>` : ''}
+      <div class="sum"><span>${t('tax.rep.output')}</span><b>${egp(tot.output)}</b></div>
       <div class="sum"><span>${t('tax.rep.input')}</span><span>${egp(tot.input)}</span></div>
       <div class="sum"><span>${t('tax.rep.payable')}</span><b>${egp(tot.payable)}</b></div>
       <div class="muted" style="font-size:12px">${t('tax.rep.counts', { n: arDigits(tot.invoicesWithTax), m: arDigits(tot.invoicesWithoutTax) })} · ${t('tax.rep.notRevenue')}</div>
@@ -7904,6 +8538,185 @@ function viewExport() {
     };
   });
 }
+const assistantPermissions = () => {
+  const role = session.role;
+  return { stock: canAccess(role,'/stock'), help: canAccess(role,'/help'), design: canAccess(role,'/order'),
+    debt: ['owner','acc'].includes(role), invoice: ['owner','acc'].includes(role),
+    supplier: ['owner','acc','store'].includes(role), profit: role === 'owner' };
+};
+
+function openGlobalAssistant() {
+  if (isLocked() || $('#globalAsst').hidden || $('#askWorkshop')) return;
+  const hash = location.hash;
+  const contextKey = () => JSON.stringify([location.hash,wid(),session.userId,session.role]);
+  const context = contextKey();
+  const valid = () => !isLocked() && context === contextKey();
+  const permitted = assistantPermissions();
+  const dialog = document.createElement('dialog');
+  dialog.id = 'askWorkshop';
+  dialog.className = 'no-print';
+  dialog.setAttribute('aria-labelledby','askWorkshopTitle');
+  dialog.innerHTML = `<div class="row" style="justify-content:space-between"><h2 id="askWorkshopTitle">مساعد الورشة</h2><button type="button" class="btn" id="askWorkshopClose">اقفل</button></div>
+    <form id="askWorkshopForm"><label for="askWorkshopInput">عايز تسأل عن إيه؟</label><div class="row">
+    <input id="askWorkshopInput" maxlength="160" autocomplete="off" placeholder="مثال: مين عليه فلوس؟" required><button class="btn primary" type="submit">اسأل</button></div></form>
+    <p class="muted" id="askWorkshopExamples">${esc([permitted.debt && 'مين عليه فلوس؟',permitted.stock && 'فاضل كام من جامبو 100؟',permitted.invoice && 'اعمل فاتورة لاسم العميل'].filter(Boolean).join(' · '))}</p>
+    <div id="askWorkshopStatus" aria-live="polite"></div>`;
+  document.body.append(dialog);
+  const q = $('#askWorkshopInput',dialog), out = $('#askWorkshopStatus',dialog);
+  const close = () => { if (dialog.open) dialog.close(); dialog.remove(); };
+  dialog.addEventListener('close', () => dialog.remove(), {once:true});
+  $('#askWorkshopClose',dialog).onclick = close;
+  const row = (name,value) => `<div class="sum"><span>${esc(name)}</span><b>${esc(value)}</b></div>`;
+  const link = (path,name) => canAccess(session.role,path) ? `<a class="btn block" style="margin-top:8px" href="#${esc(path)}" data-asst-link>${esc(name)}</a>` : '';
+  const msg = text => `<p class="muted">${esc(text)}</p>`;
+  const orderId = hash.match(/^#\/order\/([^/]+)(?:\/|$)/)?.[1];
+  const customerId = hash.match(/^#\/customer\/([^/]+)(?:\/|$)/)?.[1];
+  const supplierId = hash.match(/^#\/supplier\/([^/]+)(?:\/|$)/)?.[1];
+  const currentOrder = state.orders.find(o => o.id === orderId);
+  const displayName = o => customerOf(o.customerId)?.name || o.customer?.name || '';
+  function show(html) {
+    if (!valid()) { close(); return; }
+    out.innerHTML = html;
+    out.querySelectorAll('[data-asst-link]').forEach(a => a.addEventListener('click',e=>{e.preventDefault();const target=a.getAttribute('href');close();location.hash=target;}));
+  }
+  const orderScreen = id => id ? `/order/${encodeURIComponent(id)}` : '/orders';
+  const invoiceLink = inv => msg('الأمر ده ليه فاتورة بالفعل. ماعملتش فاتورة تانية.') + link(`/invoice/${encodeURIComponent(inv.id)}`,'افتح الفاتورة رقم '+inv.number);
+  const existingInvoice = o => state.invoices.find(i=>i.orderId===o.id);
+  function choose(rows, label, render, prompt) {
+    show(msg(prompt) + rows.map((r,i)=>`<button type="button" class="btn block" style="margin-bottom:6px" data-asst-choice="${i}">${esc(label(r))}</button>`).join(''));
+    out.querySelectorAll('[data-asst-choice]').forEach(b=>b.onclick=()=>{if(valid()) render(rows[Number(b.dataset.asstChoice)]);});
+  }
+  function invoicePreview(o) {
+    if (!valid() || !permitted.invoice) return;
+    const old = existingInvoice(o);
+    if (old) {show(invoiceLink(old)); return;}
+    const issues = orderChecklist(o,{priceLocked:o.priceLocked});
+    if (!displayName(o) || !o.lines?.length || o.invoiceId || !(Number(o.total)>0) || issues.length || o.lines.some(l=>!l.name || l.missingPrice || !(Number(l.pricePerM2)>0) || !(Number(l.total)>0))) {
+      show(msg('الأمر ناقص أو السعر مش مسجل. ماحفظتش فاتورة.') + link(orderScreen(o.id),'افتح أمر الشغل')); return;
+    }
+    const propose = (order, invoices, counter, settings=state.settings, customer=customerOf(order.customerId)||order.customer) => {
+      const invoice = {...invoiceFromOrder(order,nextInvoiceNumber(invoices,counter),{customer,settings}),workshopId:wid()};
+      const payment = depositRecord(invoice,{accountId:defaultAccountId(settings),workshopId:wid(),amount:Number(order.deposit)||0});
+      return {invoice,payment};
+    };
+    const stable = ({invoice,payment}) => JSON.stringify([invoice.number,invoice.date,invoice.orderId,invoice.customerId,invoice.customer,invoice.lines,invoice.extras,invoice.total,invoice.taxAmount,invoice.taxRate,invoice.taxReason,invoice.taxWorkshopNumber,invoice.taxCustomerNumber,payment?.amount,payment?.accountId]);
+    const draft = propose(o,state.invoices,state.counters.invoice);
+    const path=`#/invoice/draft/${encodeURIComponent(o.id)}`;
+    const invoiceSession=JSON.stringify([wid(),session.userId,session.role]);
+    const same=()=>!isLocked() && location.hash===path && assistantInvoiceDraft===draft && invoiceSession===JSON.stringify([wid(),session.userId,session.role]) && assistantPermissions().invoice;
+    const draftStatus=text=>{const el=$('#draftInvoiceStatus');if(el)el.textContent=text;};
+    draft.workshopId=wid();
+    draft.confirm=async()=>{
+      const commit=$('#askWorkshopCommit');
+      if (!commit || commit.disabled || !same()) return;
+      commit.disabled=true;
+      try {
+        const result = await db.commitAssistantInvoice(o.id,({order,invoices,counters,workspaces,customers}) => {
+          if (!same() || !commit.isConnected || !order || !inWs(order)) return {status:'cancelled'};
+          const taken = invoices.find(i=>i.orderId===o.id && inWs(i));
+          if (taken) return {status:'existing',existing:taken};
+          if (order.invoiceId || JSON.stringify(order)!==JSON.stringify(o)) return {status:'changed'};
+          const settings=workspaces.find(w=>w.id===wid())?.settings || state.settings;
+          const user=usersOf(settings).find(u=>u.id===session.userId);
+          if (lockEnabled(settings) && !['owner','acc'].includes(user?.role)) return {status:'changed'};
+          const customer=order.customerId ? customers.find(c=>c.id===order.customerId && inWs(c)) : order.customer;
+          if (!customer) return {status:'changed'};
+          const fresh = propose(order,invoices.filter(inWs),counters.invoice,settings,customer);
+          if (stable(fresh)!==stable(draft)) return {status:'changed'};
+          return {status:'save',invoice:fresh.invoice,payment:fresh.payment};
+        });
+        if (result.status==='save') {
+          if (same()) { await loadAll(); state.counters.invoice=result.invoice.number; assistantInvoiceDraft=null;location.replace(`#/invoice/${encodeURIComponent(result.invoice.id)}`);toast('الفاتورة اتحفظت.'); }
+        } else if (same() && result.status==='existing') {assistantInvoiceDraft=null;location.replace(`#/invoice/${encodeURIComponent(result.existing.id)}`);}
+        else if (same() && result.status==='changed') draftStatus('الأمر أو رقم الفاتورة اتغير. ارجع للأمر وراجع قبل ما تحاول تاني. ماحفظتش فاتورة.');
+      } catch { if(same()) draftStatus('الحفظ ماكملش. افتح أمر الشغل واتأكد قبل ما تحاول تاني.'); }
+      finally {commit.disabled=false;}
+    };
+    assistantInvoiceDraft=draft;close();location.hash=path;
+  }
+  function invoiceRequest(query) {
+    const here = currentOrder || state.orders.find(o=>o.customerId===customerId);
+    const hereCustomer = here ? customerOf(here.customerId) || {id:here.customerId,name:displayName(here)} : null;
+    const defaultHere = !query || /^(العميل ده|عميل ده|امر ده|الامر ده|الامر الحالي)$/.test(query);
+    if (defaultHere && currentOrder) {invoicePreview(currentOrder);return;}
+    const customers = defaultHere ? (hereCustomer ? [hereCustomer] : []) : requestMatches(query,state.customers);
+    const forCustomer = c => {
+      const orders=state.orders.filter(o=>(o.customerId ? o.customerId===c.id : !!c.name && displayName(o)===c.name));
+      if (currentOrder && orders.includes(currentOrder)) {invoicePreview(currentOrder);return;}
+      const pending=orders.filter(o=>!o.invoiceId && !existingInvoice(o));
+      const options=pending.length ? pending : orders;
+      if (options.length===1) {invoicePreview(options[0]);return;}
+      if (options.length) {choose(options,o=>`${c.name} · ${arDate(o.date)} · ${egp(o.total)} · ${o.id}`,invoicePreview,'تقصد أنهي أمر شغل؟');return;}
+      show(msg('مش لاقي أمر شغل متسجل للعميل ده. ماعملتش فاتورة.')+link('/orders','افتح أوامر الشغل'));
+    };
+    if (customers.length===1) forCustomer(customers[0]);
+    else if(customers.length>1) choose(customers,c=>`${c.name}${c.phone?' · '+c.phone:''}`,forCustomer,'تقصد أنهي عميل؟');
+    else show(msg('مش لاقي العميل أو أمر الشغل. افتح الأمر أو اكتب اسم العميل زي ما هو متسجل.')+link('/orders','افتح أوامر الشغل'));
+  }
+  function stockRequest(query) {
+    const balances=stockBalances({deliveries:state.deliveries,issues:state.issues,offcuts:state.offcuts,returns:state.returns,adjustments:state.adjustments});
+    const rows=reservedByGroup(reservationsNow().rows,balances);
+    const name = r=>state.settings.profileSystems?.[r.profileSystem]?.name || r.profileSystem;
+    const sectors = [...new Map(rows.map(r=>[r.profileSystem,r])).values()];
+    const label=r=>`${name(r)} · ${roleAr(r.role)}${r.color?' · '+r.color:''}`;
+    const print = hits => show(hits.map(r=>row(label(r),`${r.onHand} عود في المخزن · ${r.available} متاح${r.reserved?` · ${r.reserved} محجوز`:''}`)).join('')+link('/stock','افتح المخزون والمشتريات'));
+    if (!query && sectors.length) {choose(sectors,name,r=>print(rows.filter(x=>x.profileSystem===r.profileSystem)),'تقصد أنهي قطاع؟');return;}
+    const hits=requestMatches(query,rows,r=>`${name(r)} ${r.profileSystem} ${roleAr(r.role)} ${r.color}`);
+    if (!hits.length) {show(msg('مش لاقي البند ده في رصيد القطاعات المتسجل. ماقدرش أقول إن الرصيد صفر.')+link('/stock','افتح المخزون والمشتريات'));return;}
+    if (new Set(hits.map(r=>r.profileSystem)).size>1) {choose(sectors.filter(s=>hits.some(r=>r.profileSystem===s.profileSystem)),name,s=>print(hits.filter(r=>r.profileSystem===s.profileSystem)),'تقصد أنهي قطاع؟');return;}
+    print(hits);
+  }
+  function answer(request) {
+    if (request.kind !== 'help' && !permitted[request.kind]) {show(msg('مش متاح للصلاحية دي.'));return;}
+    if (request.kind==='invoice') {invoiceRequest(request.query);return;}
+    if (request.kind==='stock') {stockRequest(request.query);return;}
+    if (request.kind==='debt') {
+      const named = request.query.replace(/(?:^| )(?:مين|عليه|عليهم|علي|فلوس|اللي|العميل|عميل|العملاء|المديونين|مديون|مديونيات|عندي|كام|مبلغ|متبقي|عند)(?= |$)/g,' ').trim();
+      const cHere = customerOf(customerId || currentOrder?.customerId);
+      const customers = named ? requestMatches(named,state.customers) : request.query.includes('مين') ? state.customers : cHere ? [cHere] : state.customers;
+      const balances=customers.map(c=>({c, amount:netCustomerOutstanding(customerAccount(c.id,state.orders,state.invoices,c.openingBalance,state.payments),state.returns,c.id).outstanding}));
+      const owed=balances.filter(r=>r.amount>0).sort((a,b)=>b.amount-a.amount);
+      show((!customers.length?msg('مش لاقي عميل بالاسم ده.'):!owed.length?msg('مفيش مبالغ مستحقة في الحسابات دي.'):owed.map(r=>row(r.c.name,egp(r.amount))).join(''))+link('/aging','افتح أعمار الديون')+link('/customers','افتح العملاء'));return;
+    }
+    if (request.kind==='supplier') {
+      const named=request.query.replace(/(?:^| )(?:عليا|علي|كام|للمورد|المورد|مورد|للموردين|مستحق|ايه|بتاع|ده)(?= |$)/g,' ').trim();
+      const suppliers=named?requestMatches(named,state.suppliers):state.suppliers.filter(s=>s.id===supplierId);
+      const paint=s=>{const st=supplierStatement(s,state.supplierMoves.filter(m=>m.supplierId===s.id));const b=supplierReturnEffect(st,state.returns,s.id).balance;
+        show(row(s.name,b>0?`${egp(b)} علينا للمورد`:b<0?`${egp(-b)} رصيد لينا`:'مفيش رصيد مستحق')+link(`/supplier/${encodeURIComponent(s.id)}`,'افتح كشف حساب المورد'));};
+      if(suppliers.length===1) paint(suppliers[0]);
+      else if(suppliers.length>1 || (!named && state.suppliers.length)) choose(suppliers.length?suppliers:state.suppliers,s=>s.name,paint,'تقصد أنهي مورد؟');
+      else show(msg('مش لاقي المورد ده.')+link('/suppliers','افتح الموردين'));
+      return;
+    }
+    if (request.kind==='profit') {
+      if (!/^(?:صافي )?(?:الربح|ربح|المكسب|مكسب)(?: (?:الشهر|شهر|ده|الحالي|كام|السنه))*$/.test(request.query) || /السنه/.test(request.query)) {show(msg('أقدر أقولك صافي ربح الشهر الحالي. للفترة التانية افتح المصاريف والتقارير.')+link('/expenses','افتح المصاريف والتقارير'));return;}
+      const month=todayISO().slice(0,7), p=workshopMonthProfit(month);
+      show(row('صافي ربح '+month,egp(p.netProfit))+(p.warnings||[]).map(msg).join('')+link('/expenses','افتح المصاريف والتقارير'));return;
+    }
+    if (request.kind==='design') {
+      if (!currentOrder) {show(msg('افتح أمر الشغل اللي عايز تصممه، وبعدها قول «ساعدني في التصميم».')+link('/orders','افتح أوامر الشغل'));return;}
+      const path=`/order/${encodeURIComponent(currentOrder.id)}/design/guide`;
+      show(msg('نبدأ من شاشة التصميم: هنختار الوحدة، ونراجع مقاسها ولونها، وبعدها الحشو والمقبض لو متسجلين.')+link(path,'افتح التصميم'));return;
+    }
+    if (request.kind==='help' && /^(ازاي|طريقه|فين|ليه)( |$)/.test(request.query)) {
+      const buyerInvoice=state.invoices.find(i=>i.id===hash.match(/^#\/invoice\/([^/]+)/)?.[1]);
+      const map={start:['/settings','افتح الإعدادات'],orders:['/orders','افتح أوامر الشغل'],stock:['/stock','افتح المخزون'],
+        money:['/invoices','افتح الفواتير'],reports:['/reports','افتح التقارير'],customers:['/customer/new','افتح عميل جديد'],
+        returns:[supplierId?`/return/purchase/${encodeURIComponent(supplierId)}`:buyerInvoice?`/return/sale/${encodeURIComponent(buyerInvoice.id)}`:'/invoices','افتح شاشة المرتجع أو الفواتير'],
+        cut:[currentOrder?`/order/${encodeURIComponent(currentOrder.id)}/cut`:'/orders','افتح قايمة القص أو أوامر الشغل'],
+        design:[currentOrder?`/order/${encodeURIComponent(currentOrder.id)}/design`:'/orders','افتح التصميم أو أوامر الشغل'],safety:['/settings','افتح الإعدادات']};
+      const query=request.query.replace(/^(ازاي|طريقه|فين|ليه) ?/,'').replace(/^(اعمل|اروح|افتح) ?/,'');
+      const matches=ask(query,guidesWithVideos(state.settings),{limit:4,steps:2}).filter(r=>map[r.key]&&canAccess(session.role,map[r.key][0]));
+      if (matches.length && (matches[0].score>=3 || matches.length===1)) {
+        const best=matches[0];show(`<h3>${esc(best.name)}</h3>`+best.steps.map(msg).join('')+link(...map[best.key]));return;
+      }
+    }
+    show(msg('مفهمتش الطلب ده. ماعملتش أي تغيير.')+link('/help','افتح المساعدة')+link('/orders','افتح أوامر الشغل')+link('/stock','افتح المخزون والمشتريات'));
+  }
+  $('#askWorkshopForm',dialog).onsubmit=e=>{e.preventDefault();if(valid()) answer(requestIntent(q.value));};
+  dialog.showModal();
+}
+
 // ===== المساعدة =====
 // أرقام المساعد: بتتحسب بنفس دوال الشاشات، وكل رقم جنبه الشاشة اللي جاي منها
 function workshopFacts() {

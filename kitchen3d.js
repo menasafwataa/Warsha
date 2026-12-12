@@ -1,7 +1,10 @@
+import { INTEGRATED_HANDLE, selectedPart, isApplianceGap } from './designparts.js';
 // مطبخ 3D حقيقي: Three.js محلي جوه الريبو، من غير نت. المقاسات داخلة بالسنتيمتر.
 // الموديل: كل وحدة ليها حيطة (wall) ودور (tier: base / wall_low / wall_high / tall).
 import * as THREE from './vendor/three.module.js';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
+import { BUNDLED_FINISHES, finishesOf } from './finishes.js';
+import { settingsForMaterial } from './materials.js';
 import { layoutUnits, itemsFromPlacements, isOpeningUnit } from './layout.js';
 
 const M = 0.01;                       // سم → متر
@@ -68,7 +71,7 @@ const mat = (hex, o = {}) => new THREE.MeshStandardMaterial({
 });
 
 /** مشهد مطبخ كامل جوه canvas — بيرجع دالة رسم بكاميرا بتلف. */
-export function createKitchen3D(canvas, { units = [], settings = {}, order = {}, room: roomArg = null, photos = {} } = {}) {
+export function createKitchen3D(canvas, { units = [], settings = {}, order = {}, room: roomArg = null, photos = {}, roomPhoto = null } = {}) {
   if (!webglAvailable()) return { supported: false };
   // اتجاه الإضاءة: studio (افتراضي) أو night
   const lightMode = String((settings.kitchen && settings.kitchen.lightMode) || 'studio');
@@ -77,15 +80,27 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = lightMode === 'night' ? 1.0 : 1.0;
+  renderer.toneMappingExposure = lightMode === 'night' ? 1.0 : 1.18;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(lightMode === 'night' ? '#22252a' : '#f4f1ea');
+  const plainBackground = new THREE.Color(lightMode === 'night' ? '#22252a' : '#f4f1ea');
+  scene.background = plainBackground;
+  const backdrop = roomPhoto ? new THREE.Texture(roomPhoto) : null;
+  if (backdrop) { backdrop.colorSpace = THREE.SRGBColorSpace; backdrop.needsUpdate = true; }
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
   const K = settings.kitchen || {};
+  const materialSettings = settingsForMaterial(settings, order.material || 'aluminium');
+  const unitHex = (u, fallback) => {
+    if (!u?.color) return fallback;
+    const custom = selectedPart(materialSettings,'profile',u.profileFinishId) || (u.system !== 'kitchen' ? selectedPart(materialSettings,'cladding',u.claddingId) : null);
+    if (/^#[0-9a-f]{6}$/i.test(custom?.hex || '')) return custom.hex;
+    const options = finishesOf(materialSettings, u.profileSystem);
+    const f = (options.length ? options : BUNDLED_FINISHES).find(f => f.name === u.color);
+    return /^#[0-9a-f]{6}$/i.test(f?.hex || '') ? f.hex : hexOf(u.color, fallback);
+  };
   const tiers = { ...TIERS, ...(K.tiers || {}) };
   const profileHex = K.profileColor || K.frameColor || null;
   const panelHex = K.panelColor || '#e8e3d9';
@@ -142,9 +157,9 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   };
 
   // واجهة ضلفة/درج — كل الأبعاد بالمتر هنا
-  const doorFront = (cx, cy, cz, w, h, colorName, glass, axisZ) => {
+  const doorFront = (cx, cy, cz, w, h, colorName, glass, axisZ, chosenHex, unit) => {
     const f = Math.min(0.045, w / 4, h / 4);
-    const color = hexOf(colorName, panelHex);
+    const color = chosenHex || hexOf(colorName, panelHex);
     const pMat = surfMat(colorName, color, { metalness: 0.7, roughness: 0.35 });
     const rail = (dx, dy, ww, hh) => (axisZ
       ? box(0.02, hh, ww, pMat, cx, cy + dy, cz + dx)
@@ -154,13 +169,23 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     rail(-w / 2 + f / 2, 0, f, h - 2 * f);
     rail(w / 2 - f / 2, 0, f, h - 2 * f);
     const iw = Math.max(0.004, w - 2 * f), ih = Math.max(0.004, h - 2 * f);
-    const infill = glass ? glassMat : pMat;
+    const panel = selectedPart(materialSettings, 'panel', unit?.panelId) || selectedPart(materialSettings,'cladding',unit?.claddingId);
+    const infill = panel ? mat(hexOf(panel.hex, panelHex), { metalness: 0.12, roughness: 0.55 }) : glass ? glassMat : pMat;
     if (axisZ) box(0.008, ih, iw, infill, cx, cy, cz + 0.006);
     else box(iw, ih, 0.008, infill, cx, cy, cz + 0.006);
     // مقبض بارز
+    if (unit?.handleChoice === INTEGRATED_HANDLE) return;
+    const handle = selectedPart(materialSettings, 'handle', unit?.handleChoice);
+    const finish = handle ? mat(hexOf(handle.hex, '#c9ced3'), { metalness: 0.65, roughness: 0.35 }) : handleMat;
     const hl = Math.min(0.26, w * 0.55);
-    if (axisZ) box(0.026, 0.014, hl, handleMat, cx + 0.028, cy + h / 2 - 0.06, cz);
-    else box(hl, 0.014, 0.026, handleMat, cx, cy + h / 2 - 0.06, cz + 0.028);
+    if (handle?.look === 'round') {
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.017, 16, 10), finish);
+      knob.position.set(cx + (axisZ ? .028 : 0), cy + h / 2 - .06, cz + (axisZ ? 0 : .028));
+      root.add(knob);
+      return;
+    }
+    if (axisZ) box(0.026, 0.014, hl, finish, cx + 0.028, cy + h / 2 - 0.06, cz);
+    else box(hl, 0.014, 0.026, finish, cx, cy + h / 2 - 0.06, cz + 0.028);
   };
 
   // توزيع الوحدات: نفس توزيع الـ٢D من layout.js — حيطة ودور ومكان على الحيطة
@@ -176,9 +201,11 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     ? itemsFromPlacements(units, room)
     : layoutUnits(units, room).items;
 
+  const unitMeshes = new Map();
   for (const it of plan) {
     if (it.opening) continue;                     // الفتحات بتترسم في الحيطة نفسها
     const u = it.unit;
+    const meshStart = root.children.length;
     const wd = WALL_DIRS[it.wallIndex] || WALL_DIRS[0];
     const origin = wd.o;
     const dx = wd.d.x, dz = wd.d.z;
@@ -189,7 +216,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
       if (dx !== 0) return box(wAlong * M, h * M, dDeep * M, m, cx * M, y * M, cz * M);
       return box(dDeep * M, h * M, wAlong * M, m, cx * M, y * M, cz * M);
     };
-    {
+    try {
       const tier = it.tier;
       const T = tiers[tier] || tiers.base;
       const along = num(it.along);
@@ -209,9 +236,28 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
       const isCorner = /زاوي|corner/i.test(kind);
       const isCupboard = /دولاب|cupboard|wardrobe/i.test(kind);
       const isSink = /حوض|sink/i.test(kind);
-      const color = hexOf(u.color, panelHex);
+      const color = unitHex(u, panelHex);
       const bodyMat = isAppliance ? appMat : surfMat(u.color, color, { metalness: 0.35, roughness: 0.5 });
       const y0 = T.y0;
+
+      if (isApplianceGap(u)) {
+        // فراغ شفاف وحدوده واضحة. الارتفاع الناقص في بعض الموديلات للمعاينة فقط لحد ما يتقاس.
+        const gapHeight = num(u.heightCm) || T.h;
+        const regular = u.kind === 'hood_regular';
+        const reserveDepth = regular ? 6 : depth;
+        const gap = place(along + w / 2, reserveDepth / 2, y0 + gapHeight / 2, w, gapHeight, reserveDepth,
+          new THREE.MeshBasicMaterial({ color: '#28a9af', transparent: true, opacity: 0.14, depthWrite: false }));
+        gap.castShadow = false;
+        const wire = new THREE.LineSegments(new THREE.EdgesGeometry(gap.geometry), new THREE.LineDashedMaterial({ color: '#12676e', dashSize: .07, gapSize: .04 }));
+        wire.computeLineDistances(); gap.add(wire);
+        if (regular) {
+          const ring = new THREE.Mesh(new THREE.RingGeometry(w * .0032, w * .0035, 32), new THREE.MeshBasicMaterial({ color: '#12676e', side: THREE.DoubleSide }));
+          ring.rotation.y = UNIT_ROT[it.wallIndex] || 0;
+          ring.position.set((origin.x + dx * (along + w / 2) + nx * (reserveDepth+1)) * M, (y0 + gapHeight / 2) * M, (origin.z + dz * (along + w / 2) + nz * (reserveDepth+1)) * M);
+          root.add(ring);
+        }
+        continue;
+      }
 
       // وحدة مش مستطيلة: الجسم نفسه بيتعمل بشكلها (قوس / دائري / بوليجون)
       const shp = unitShapeOf(u);
@@ -232,7 +278,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
             // مليونات صليبية جوه الشباك المدوّر
             faceBox(w / 2, y0 + h / 2, 0.8, w * 0.9, 1.6, 1.2, handleMat);
             faceBox(w / 2, y0 + h / 2, 0.8, 1.6, h * 0.9, 1.2, handleMat);
-          } else {
+          } else if (u.handleChoice !== INTEGRATED_HANDLE) {
             const barH = Math.min(22, Math.max(8, (h - Math.min(shp.rise, w / 2)) * 0.35));
             faceBox(w - 7, y0 + (h - barH) / 2 - 2, 0.9, 1.8, barH, 2.2, handleMat);
           }
@@ -328,7 +374,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
         const faceZ = depth + 0.6;
         const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
         const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
-        doorFront(cx * M, (y0 + h / 2) * M, cz * M, (w - 2) * M, (h - 1) * M, u.color, false, dz !== 0);
+        doorFront(cx * M, (y0 + h / 2) * M, cz * M, (w - 2) * M, (h - 1) * M, u.color, false, dz !== 0, color, u);
       } else if (isCupboard) {
         const leaves = Math.max(1, Math.min(4, num(u.leaves) || 2));
         const lw = (w - 0.3 * (leaves + 1)) / leaves;
@@ -336,7 +382,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
           const a = along + 0.3 + lw / 2 + k * (lw + 0.3);
           const cx = origin.x + dx * a + nx * (depth + 0.6);
           const cz = origin.z + dz * a + nz * (depth + 0.6);
-          doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, u.color, false, dz !== 0);
+          doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, u.color, false, dz !== 0, color, u);
         }
       } else if (isTrolley) {
         // ترولي: وحدة متحركة بعجل
@@ -354,7 +400,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
         const dh = (h - 0.6 * (drawers + 1)) / drawers;
         for (let k = 0; k < drawers; k++) {
           const cy = y0 + 8 + 0.3 + dh / 2 + k * (dh + 0.3);
-          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, u.color, false, dz !== 0);
+          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, u.color, false, dz !== 0, color, u);
         }
       } else if (isNiche) {
         // نيش: فتحة من غير ضلف، وبيرفوف لو مطلوب
@@ -379,7 +425,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
         for (let k = 0; k < 2; k++) {
           const cy = y0 + h * (0.12 + k * 0.14);
           const dh = h * 0.11;
-          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, u.color, false, dz !== 0);
+          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, u.color, false, dz !== 0, color, u);
         }
         for (let k = 0; k < 2; k++) place(along + w / 2, depth / 2 + 1, y0 + h * (0.34 + k * 0.1), w - 1, 1.6, depth - 2, panelMat);
       } else if (isRack) {
@@ -399,7 +445,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
             const cy = y0 + 0.3 + dh / 2 + k * (dh + 0.3);
             const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
             const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
-            doorFront(cx * M, cy * M, cz * M, (w - 0.6) * M, dh * M, u.color, false, dz !== 0);
+            doorFront(cx * M, cy * M, cz * M, (w - 0.6) * M, dh * M, u.color, false, dz !== 0, color, u);
           }
         } else {
           const lw = (w - 0.3 * (leaves + 1)) / leaves;
@@ -407,7 +453,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
             const a = along + 0.3 + lw / 2 + k * (lw + 0.3);
             const cx = origin.x + dx * a + nx * faceZ;
             const cz = origin.z + dz * a + nz * faceZ;
-            doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, u.color, glass, dz !== 0);
+            doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, u.color, glass, dz !== 0, color, u);
           }
         }
         if (isHob) {
@@ -458,13 +504,15 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
           box(0.03, 0.03, 0.16, steelMat, tapX * M, (topY + 26) * M, (cz + nz * (depth * 0.16) - nz * 6) * M);
         }
       }
+    } finally {
+      unitMeshes.set(u.id, root.children.slice(meshStart));
     }
   }
 
   // سطح واحد فوق صف الوحدات الأرضية في كل حيطة
   for (let wi = 0; wi < 4; wi++) {
     // الرخا بيتقطع على الوحدات المستطيلة بس — الوحدة المقوّسة أو الحره مش بيسند عليها رخام
-    const bases = plan.filter((x) => !x.opening && x.wallIndex === wi && x.tier === 'base' && unitShapeOf(x.unit).type === 'rect')
+    const bases = plan.filter((x) => !x.opening && !isApplianceGap(x.unit) && x.wallIndex === wi && x.tier === 'base' && unitShapeOf(x.unit).type === 'rect')
       .sort((a, b) => num(a.along) - num(b.along));
     if (!bases.length) continue;
     const wd = WALL_DIRS[wi];
@@ -540,6 +588,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW * M, RD * M), floorMat);
   floor.rotation.x = -Math.PI / 2; floor.position.set((RW / 2) * M, 0, (RD / 2) * M); floor.receiveShadow = true;
   scene.add(floor);
+  const surfaces = [floor];
 
   // الفتحات: وحدات نوعها شباك/باب + فتحات الغرفة المسجلة
   const openings = [[], [], [], []];
@@ -578,6 +627,8 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     mesh.receiveShadow = true;
     scene.add(mesh);
     drawnWalls.push(wi);
+    mesh.userData.wallIndex = wi;
+    surfaces.push(mesh);
   }
 
   // شباك/باب: إطار وزجاج وعتبة جوه الفتحة اللي في الحيطة
@@ -596,8 +647,9 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
       const g = new THREE.Group();
       g.position.set((wd.o.x + wd.d.x * (op.along + wCm / 2)) * M, (sill + hCm / 2) * M, (wd.o.z + wd.d.z * (op.along + wCm / 2)) * M);
       g.rotation.y = WALL_ROT[wi];
+      const openingFrame = op.unit?.color ? surfMat(op.unit.color, unitHex(op.unit, frameHex), { metalness: 0.5, roughness: 0.42 }) : frameMat;
       const bar = (bw, bh, bd, x, y, z, m) => {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m || frameMat);
+        const b = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m || openingFrame);
         b.position.set(x, y, z); b.castShadow = false; b.receiveShadow = true; g.add(b); return b;
       };
       const t = 0.055, dep = 0.09;                 // ٥.٥ سم قايم، ٩ سم عمق
@@ -613,14 +665,15 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
       g.add(glass);
       if (sill > 0) bar(wCm * M + 0.06, 0.03, dep + 0.05, 0, -H2 - 0.015, 0.02, mat('#d9d4ca', { roughness: 0.8 }));
       root.add(g);                       // جوه الجروب عشان تدخل في إطار الكاميرا
+      if (op.unit) unitMeshes.set(op.unit.id, [g]);
     }
   }
 
   // اتجاه الإضاءة: استوديو (افتراضي) أو ليلي
   const hemi = new THREE.HemisphereLight(
-    lightMode === 'night' ? 0x2a3140 : 0xeaf2ff,
+    lightMode === 'night' ? 0x2a3140 : 0xf5f7fa,
     lightMode === 'night' ? 0x14161a : 0x9c9488,
-    lightMode === 'night' ? 0.22 : 0.78
+    lightMode === 'night' ? 0.22 : 1.02
   ); scene.add(hemi);
   const sun = new THREE.DirectionalLight(lightMode === 'night' ? 0xffe2b8 : 0xfff3e0, lightMode === 'night' ? 0.55 : 1.9);
   // استوديو: النور من فوق-يمين، وليلي: خافت من فوق-شمال
@@ -636,7 +689,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   const fill = new THREE.DirectionalLight(lightMode === 'night' ? 0x6f86b8 : 0xdce8f7, lightMode === 'night' ? 0.25 : 0.6);
   fill.position.set(-4.5, 2.2, 3); scene.add(fill);
   // نور أمامي خفيف عشان وش الوحدات ميبقاش غامق
-  const front = new THREE.DirectionalLight(0xfff6ea, lightMode === 'night' ? 0.18 : 0.34);
+  const front = new THREE.DirectionalLight(0xfff6ea, lightMode === 'night' ? 0.18 : 0.60);
   front.position.set(0.6, 1.9, 5.5); scene.add(front);
   // نور ارتداد من ناحية الحيطة اليمين عشان متبقاش سودة
   const bounce = new THREE.DirectionalLight(0xf3ede2, lightMode === 'night' ? 0.12 : 0.4);
@@ -649,6 +702,43 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   const size = new THREE.Vector3(); bbox.getSize(size);
   const center = new THREE.Vector3(); bbox.getCenter(center);
   center.y = center.y;
+
+  const ray = new THREE.Raycaster();
+  const hitMeshes = [];
+  for (const [id, nodes] of unitMeshes) for (const node of nodes) node.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    mesh.userData.unitId = id;
+    hitMeshes.push(mesh);
+  });
+  const selectedBounds = new THREE.Box3();
+  const outline = new THREE.Box3Helper(selectedBounds, '#08c6aa');
+  outline.material.depthTest = false;
+  outline.renderOrder = 20;
+  outline.visible = false;
+  scene.add(outline);
+  let lastCamera = null;
+
+  function pick(clientX, clientY) {
+    const r = canvas.getBoundingClientRect();
+    if (!lastCamera || !r.width || !r.height) return null;
+    const hitsAt = (dx, dy) => {
+      const x = (clientX + dx - r.left) / r.width, y = (clientY + dy - r.top) / r.height;
+      if (x < 0 || x > 1 || y < 0 || y > 1) return [];
+      ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), lastCamera);
+      return ray.intersectObjects([...hitMeshes, ...surfaces], false);
+    };
+    const hit = hitsAt(0, 0)[0];
+    if (hit?.object.userData.unitId) return { id: hit.object.userData.unitId };
+    for (const radius of [5, 10]) for (const [x, y] of [[1,0],[-1,0],[0,1],[0,-1],[.7,.7],[-.7,.7],[.7,-.7],[-.7,-.7]]) {
+      const near = hitsAt(x * radius, y * radius)[0];
+      if (near?.object.userData.unitId) return { id: near.object.userData.unitId };
+    }
+    if (!hit) return {};
+    const { x, z } = hit.point;
+    const xx = x / M, zz = z / M;
+    const wall = hit.object.userData.wallIndex ?? [zz, RW - xx, RD - zz, xx].indexOf(Math.min(zz, RW - xx, RD - zz, xx));
+    return { wall, along: Math.max(0, [xx, zz, RW - xx, RD - zz][wall]) };
+  }
 
   function render(yawDeg = -60, opts = {}) {
     const rect = canvas.getBoundingClientRect();
@@ -668,14 +758,38 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     camera.position.set(center.x + Math.sin(a) * dist * Math.cos(el), center.y + Math.sin(el) * dist,
       center.z + Math.cos(a) * dist * Math.cos(el));
     camera.lookAt(center);
+    lastCamera = camera;
+    selectedBounds.makeEmpty();
+    for (const node of unitMeshes.get(opts.selectedId) || []) selectedBounds.expandByObject(node);
+    outline.visible = !selectedBounds.isEmpty();
+    if (outline.visible) selectedBounds.expandByScalar(0.012);
     if (!window.__k3dLogged) { window.__k3dLogged = 1; console.log('K3D size', JSON.stringify(size.toArray()), 'dist', dist.toFixed(2), 'canvas', w, h); }
+    const previewPhoto = !!(opts.showRoomPhoto && backdrop);
+    scene.background = previewPhoto ? backdrop : plainBackground;
+    // الصورة مرجع للمقارنة، مش بديل لمقاسات الغرفة ولا جزء من التصدير.
+    for (const surf of surfaces) surf.visible = !previewPhoto;
+    if (previewPhoto) {
+      const imageAspect = roomPhoto.naturalWidth / roomPhoto.naturalHeight;
+      const scaleX = Math.min(1, aspect / imageAspect), scaleY = Math.min(1, imageAspect / aspect);
+      backdrop.repeat.set(scaleX, scaleY);
+      backdrop.offset.set((1 - scaleX) / 2, (1 - scaleY) / 2);
+      backdrop.updateMatrix();
+    }
     renderer.render(scene, camera);
+    for (const surf of surfaces) surf.visible = true;
     return dist;
   }
   return {
-    supported: true, render, scene, camera: () => null,
+    supported: true, render, pick, scene, camera: () => lastCamera,
     dispose() {
-      renderer.dispose(); pmrem.dispose();
+      const geometry = new Set(), materials = new Set();
+      scene.traverse(o => {
+        if (o.geometry) geometry.add(o.geometry);
+        if (o.material) for (const m of [].concat(o.material)) materials.add(m);
+      });
+      for (const g of geometry) g.dispose();
+      for (const m of materials) m.dispose();
+      backdrop?.dispose(); env.dispose(); renderer.dispose(); pmrem.dispose();
       for (const t of texCache.values()) t.dispose();
       texCache.clear(); matCache.clear();
     },

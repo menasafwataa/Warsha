@@ -142,6 +142,7 @@ export function toProfileSystem(entry = {}) {
     sourceLabel: entry.sourceLabel || '',
     sourceUrl: entry.sourceUrl || null,
     basis: entry.basis || null,
+    ...(entry.basis==='opening' ? {frameGrowMm:116,strictDeductions:true,deductionId:entry.key} : {}),
     basisNote: entry.basisNote || '',
     needsNumbers: !!entry.needsNumbers,
     pricePerKg: null, pricePerM: null, weightPerM: null,

@@ -1,7 +1,7 @@
 // Cloudflare Worker: الـAPI اللي التطبيق بيكلّمه لما النت يبقى موجود.
 //
 // التطبيق نفسه بيفضل على GitHub Pages وشغال أوف لاين بالكامل. الـWorker ده بيزوّد:
-//   • حسابات ودخول بكود على الإيميل (مفيش باسورد)
+//   • تفعيل الجهاز بكود مؤقت (من غير إيميل أو باسورد)
 //   • ورشة (tenant) وصلاحيات (owner / manager / worker)
 //   • مزامنة بسجل عمليات + HLC، والمستندات المالية بتتعارض مش بتتدمج
 //   • نسخ سحابية مشفّرة على R2 (المفتاح على جهاز الورشة، السيرفر مش شايفه)
@@ -9,12 +9,10 @@
 // أسرار البيئة (بتتحط في Cloudflare، مش في الكود):
 //   DB            = D1 binding
 //   BUCKET        = R2 binding
-//   SESSION_SECRET= نص طويل عشوائي
-//   MAIL_FROM     = إيميل الإرسال (اختياري — لو مش موجود، الكود بيترجع في الرد للتجربة المحلية بس)
+//   بيانات الدخول محفوظة كبصمات بس داخل D1.
 
 import {
-  decideOp, signSession, verifySession, canWrite,
-  hashCode, randomCode, b64url
+  decideOp, canWrite, hashCode, b64url
 } from './core.js';
 
 const json = (data, status = 200, extra = {}) =>
@@ -47,8 +45,10 @@ async function body(req) {
 async function authUser(req, env) {
   const h = req.headers.get('authorization') || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
-  if (!token) return null;
-  return verifySession(token, env.SESSION_SECRET);
+  if (!/^dv_[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  const row = await env.DB.prepare('SELECT id, workshop_id, role FROM device_sessions WHERE token_hash=? AND revoked_at IS NULL')
+    .bind(await hashCode(token)).first();
+  return row ? { userId: row.id, deviceId: row.id, workshopId: row.workshop_id, role: row.role } : null;
 }
 
 export async function handle(req, env) {
@@ -67,63 +67,43 @@ async function handleRequest(req, env) {
 
   if (path === '/api/health') return json({ ok: true, at: nowIso() });
 
-  // ===== دخول بكود على الإيميل =====
-  if (path === '/api/auth/request-code' && method === 'POST') {
-    const { email } = await body(req);
-    const mail = String(email || '').trim().toLowerCase();
-    if (!mail.includes('@')) return json({ error: 'إيميل غير صالح' }, 400);
-    const code = randomCode();
-    await env.DB.prepare(
-      'INSERT INTO login_codes (email, code_hash, expires_at, tries) VALUES (?,?,?,0) ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, tries=0'
-    ).bind(mail, await hashCode(code), Date.now() + 10 * 60 * 1000).run();
-    let sent = false;
-    if (env.MAIL_FROM && env.MAIL_API_KEY) {
-      // الإرسال الفعلي بيتم من مزوّد بريد (يتحدد وقت التسجيل)
-      sent = true;
-    }
-    // لو مفيش بريد متظبط، الكود بيرجع في الرد للتجربة المحلية بس
-    return json({ ok: true, sent, dev_code: sent ? undefined : code });
-  }
+  if (path === '/api/auth/request-code' || path === '/api/auth/verify' || path === '/api/workshops') return json({ error: 'غير متاح' }, 404);
 
-  if (path === '/api/auth/verify' && method === 'POST') {
-    const { email, code } = await body(req);
-    const mail = String(email || '').trim().toLowerCase();
-    const row = await env.DB.prepare('SELECT code_hash, expires_at, tries FROM login_codes WHERE email=?').bind(mail).first();
-    if (!row) return json({ error: 'مفيش كود مطلوب لهذا الإيميل' }, 400);
-    if (Date.now() > row.expires_at) return json({ error: 'الكود انتهت صلاحيته' }, 400);
-    if (row.tries >= 6) return json({ error: 'محاولات كتير — اطلب كود جديد' }, 429);
-    const ok = row.code_hash === await hashCode(String(code || ''));
-    if (!ok) {
-      await env.DB.prepare('UPDATE login_codes SET tries=tries+1 WHERE email=?').bind(mail).run();
-      return json({ error: 'الكود غلط' }, 401);
-    }
-    await env.DB.prepare('DELETE FROM login_codes WHERE email=?').bind(mail).run();
-    let user = await env.DB.prepare('SELECT id, email FROM users WHERE email=?').bind(mail).first();
-    if (!user) {
-      user = { id: uid('u'), email: mail };
-      await env.DB.prepare('INSERT INTO users (id, email, created_at) VALUES (?,?,?)').bind(user.id, mail, nowIso()).run();
-    }
-    const mem = await env.DB.prepare('SELECT workshop_id, role FROM memberships WHERE user_id=? ORDER BY created_at LIMIT 1').bind(user.id).first();
-    const token = await signSession({
-      userId: user.id, workshopId: mem ? mem.workshop_id : null, role: mem ? mem.role : null,
-      exp: Date.now() + 30 * 24 * 3600 * 1000
-    }, env.SESSION_SECRET);
-    return json({ token, user: { id: user.id, email: user.email }, workshop: mem || null });
+  if (path === '/api/devices/pair' && method === 'POST') {
+    const { code, label } = await body(req);
+    if (typeof code !== 'string' || !/^pk_[A-Za-z0-9_-]{32}$/.test(code)) return json({ error: 'كود الربط غير صالح أو انتهت صلاحيته' }, 401);
+    const hash = await hashCode(code);
+    const token = `dv_${b64url(crypto.getRandomValues(new Uint8Array(32)))}`;
+    const id = uid('device'), now = Date.now();
+    const safeLabel = String(label || 'موبايل').trim().slice(0, 60) || 'موبايل';
+    // D1 batch is atomic: add the new credential and consume a valid code only once.
+    const [added] = await env.DB.batch([
+      env.DB.prepare('INSERT INTO device_sessions (id,workshop_id,token_hash,label,role,created_at) SELECT ?,workshop_id,?,?,role,? FROM device_pairings WHERE code_hash=? AND expires_at>?').bind(id,await hashCode(token),safeLabel,now,hash,now),
+      env.DB.prepare('DELETE FROM device_pairings WHERE code_hash=?').bind(hash)
+    ]);
+    if (added.meta?.changes !== 1) return json({ error: 'كود الربط غير صالح أو اتستخدم قبل كده' }, 401);
+    const workshop = await env.DB.prepare('SELECT w.id,w.name,s.role FROM workshops w JOIN device_sessions s ON s.workshop_id=w.id WHERE s.id=?').bind(id).first();
+    return json({ token, deviceId:id, workshop }, 201, {'cache-control':'no-store'});
   }
-
   const session = await authUser(req, env);
-  if (path.startsWith('/api/') && !session) return json({ error: 'محتاج تسجيل دخول' }, 401);
-
-  // ===== إنشاء ورشة =====
-  if (path === '/api/workshops' && method === 'POST') {
-    const { name } = await body(req);
-    if (!name) return json({ error: 'اسم الورشة مطلوب' }, 400);
-    const id = uid('w');
-    await env.DB.prepare('INSERT INTO workshops (id, name, created_at, plan) VALUES (?,?,?,?)').bind(id, String(name), nowIso(), 'free').run();
-    await env.DB.prepare('INSERT INTO memberships (workshop_id, user_id, role, created_at) VALUES (?,?,?,?)').bind(id, session.userId, 'owner', nowIso()).run();
-    const token = await signSession({ userId: session.userId, workshopId: id, role: 'owner', exp: Date.now() + 30 * 24 * 3600 * 1000 }, env.SESSION_SECRET);
-    await env.DB.prepare('INSERT INTO audit (workshop_id, user_id, action, target, at) VALUES (?,?,?,?,?)').bind(id, session.userId, 'workshop.create', name, nowIso()).run();
-    return json({ workshop: { id, name, role: 'owner' }, token });
+  if (path.startsWith('/api/') && !session) return json({ error: 'ربط الجهاز مطلوب' }, 401);
+  if (path === '/api/devices/pairings' && method === 'POST') {
+    if (session.role !== 'owner') return json({ error: 'الربط للمالك بس' }, 403);
+    const code = `pk_${b64url(crypto.getRandomValues(new Uint8Array(24)))}`;
+    const expiresAt = Date.now() + 10 * 60 * 1000;
+    await env.DB.prepare('INSERT INTO device_pairings(code_hash,workshop_id,role,expires_at) VALUES(?,?,?,?)').bind(await hashCode(code),session.workshopId,'owner',expiresAt).run();
+    return json({ code, expiresAt }, 201, {'cache-control':'no-store'});
+  }
+  if (path === '/api/devices' && method === 'GET') {
+    if (session.role !== 'owner') return json({ error: 'قائمة الأجهزة للمالك بس' }, 403);
+    const rows=await env.DB.prepare('SELECT id,label,role,created_at FROM device_sessions WHERE workshop_id=? AND revoked_at IS NULL ORDER BY created_at').bind(session.workshopId).all();
+    return json({ devices: rows.results || [], current:session.deviceId });
+  }
+  if (path === '/api/devices/revoke' && method === 'POST') {
+    const { deviceId } = await body(req);
+    if (session.role !== 'owner' && deviceId !== session.deviceId) return json({ error: 'الإلغاء للمالك بس' }, 403);
+    const outcome = await env.DB.prepare('UPDATE device_sessions SET revoked_at=? WHERE id=? AND workshop_id=? AND revoked_at IS NULL').bind(Date.now(),deviceId || session.deviceId,session.workshopId).run();
+    return json({ ok:outcome.meta?.changes === 1 }, outcome.meta?.changes === 1 ? 200 : 404);
   }
 
   if (!session.workshopId) return json({ error: 'مفيش ورشة مربوطة بالحساب' }, 403);
@@ -131,7 +111,8 @@ async function handleRequest(req, env) {
 
   // ===== مزامنة: دفع =====
   if (path === '/api/sync/push' && method === 'POST') {
-    const { deviceId, ops } = await body(req);
+    const { ops } = await body(req);
+    const deviceId = session.deviceId;
     if (!Array.isArray(ops)) return json({ error: 'ops مطلوبة' }, 400);
     const accepted = [];
     const conflicts = [];

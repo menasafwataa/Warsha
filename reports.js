@@ -81,7 +81,7 @@ export function taxReport({ from, to } = {}, docs = {}, settings = {}) {
   const outputGross = r2(withTax.reduce((a, i) => a + (Number(i.taxAmount) || 0), 0));
   const taxableSalesGross = r2(withTax.reduce((a, i) => a + (Number(i.total) || 0), 0));
   // بس المرتجعات اللي أصلها عليه ضريبة هي اللي بتخصم من الضريبة ومن الوعاء
-  const taxedReturns = returns.filter((r) => r.kind === 'sale' && Number(r.taxAmount) > 0);
+  const taxedReturns = returns.filter((r) => r.kind === 'sale' && (r.taxAppliedFromInvoice || Number(r.taxAmount) > 0));
   const returnsTax = r2(taxedReturns.reduce((a, r) => a + (Number(r.taxAmount) || 0), 0));
   const returnsGross = r2(taxedReturns.reduce((a, r) => a + (Number(r.amount) || 0), 0));
   const output = r2(outputGross - returnsTax);

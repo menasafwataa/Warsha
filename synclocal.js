@@ -4,7 +4,7 @@
 //  ١) مفيش مزامنة = التطبيق زي ما هو بالحرف. كل حاجة هنا بتتلف في try/catch، ومفيش
 //     شاشة بتستنى نت، ومفيش رسالة خطأ بتقفل الطريق.
 //  ٢) أي تعديل بيتسجل محليًا الأول (IndexedDB) وبعدين يتزحزح للسحابة لما النت يبقى موجود.
-//  ٣) عنوان السيرفر متسجل جوّه البرنامج، فالمستخدم بيكتب إيميله بس.
+//  ٣) عنوان السيرفر متسجل جوّه البرنامج، فالمستخدم بيلصق كود ربط الجهاز.
 //  ٤) مستندات الفلوس مش بتتدمج: التعارض بيتحفظ والورشة تختار.
 
 import * as db from './db.js';
@@ -31,7 +31,6 @@ const META = 'syncmeta';
 const STORE_OF = Object.fromEntries(Object.entries(SYNC_STORES).map(([store, kind]) => [kind, store]));
 // لما بنطبّق مستند جاي من السحابة على مخزن التطبيق، مينفعش يتسجل كتعديل محلي جديد
 // وإلا هيرجع يترفع تاني في حلقة مالهاش آخر.
-let applyingRemote = false;
 let cfg = null;
 let localStore = null;
 let engine = null;
@@ -39,14 +38,15 @@ let running = false;
 let lastResult = null;
 
 export function syncConfigured() {
-  return !!(cfg && cfg.token && cfg.server);
+  return !!(cfg?.auth === 'device' && /^dv_[A-Za-z0-9_-]{43}$/.test(cfg.token || '') && cfg.workshopId && cfg.localWorkshopId);
 }
 
 export function syncInfo() {
   return {
     configured: syncConfigured(),
     server: (cfg && cfg.server) || DEFAULT_SERVER,
-    email: (cfg && cfg.email) || '',
+    workshopName: cfg?.workshopName || '',
+    deviceId: cfg?.deviceId || '',
     auto: !!(cfg && cfg.auto),
     lastSync: (cfg && cfg.lastSync) || null,
     lastError: (cfg && cfg.lastError) || null,
@@ -59,7 +59,7 @@ export function syncInfo() {
 async function loadConfig() {
   const row = await db.get(META, 'config');
   cfg = (row && row.value) || { server: DEFAULT_SERVER, token: '', email: '', auto: true, lastSync: null, lastError: null };
-  if (!cfg.server) cfg.server = DEFAULT_SERVER;
+  cfg.server = DEFAULT_SERVER;
   return cfg;
 }
 
@@ -76,7 +76,10 @@ function makeLocalStore({ ops = [], docs = [], conflicts = [], cursor = 0 } = {}
   const opList = ops.slice();
   const conflictList = conflicts.slice();
   let cur = Number(cursor) || 0;
-  const persist = (fn) => { Promise.resolve().then(fn).catch(() => {}); };
+  let writes = Promise.resolve();
+  const persist = fn => { writes = writes.then(fn); writes.catch(() => {}); };
+  const flush = () => writes;
+
   return {
     docs: docMap,
     get ops() { return opList; },
@@ -93,16 +96,18 @@ function makeLocalStore({ ops = [], docs = [], conflicts = [], cursor = 0 } = {}
       }
     },
     getDoc: (id) => docMap.get(id) || null,
-    putDoc: (d) => {
+    putDoc: (d, { remote = false } = {}) => {
       docMap.set(d.id, d);
       persist(() => db.put('syncdocs', d));
       // المهم: المستند بيتكتب في مخزن التطبيق نفسه، مش في مرآة المزامنة بس
       const store = STORE_OF[d.kind];
-      if (store) {
-        applyingRemote = true;
-        persist(() => (d.deleted ? db.del(store, d.id) : db.put(store, d.doc))
-          .catch(() => {})
-          .then(() => { applyingRemote = false; }));
+      if (remote && store) {
+        persist(async () => {
+          const existing = await db.get(store,d.id);
+          if (existing && (existing.workshopId || 'ws-main') !== cfg.localWorkshopId) throw new Error('local-workshop-collision');
+          if (d.deleted) await db.del(store,d.id,{sync:false});
+          else await db.put(store,{...d.doc,id:d.id,workshopId:cfg.localWorkshopId},{sync:false});
+        });
       }
       return d;
     },
@@ -114,7 +119,8 @@ function makeLocalStore({ ops = [], docs = [], conflicts = [], cursor = 0 } = {}
     },
     cursor: () => cur,
     setCursor: (n) => { cur = Number(n) || 0; persist(() => db.put(META, { id: 'cursor', value: cur })); },
-    allOps: () => opList
+    allOps: () => opList,
+    flush
   };
 }
 
@@ -135,7 +141,7 @@ export async function syncBoot() {
       conflicts: (conflicts || []).filter((c) => c && c.id),
       cursor: (cursorRow && cursorRow.value) || 0
     });
-    const transport = fetchTransport(() => (cfg && cfg.server) || DEFAULT_SERVER, () => (cfg && cfg.token) || '');
+    const transport = fetchTransport(DEFAULT_SERVER, () => syncConfigured() ? cfg.token : '');
     engine = createSync({ device: deviceId(), store: localStore, transport });
   } catch (e) {
     engine = null;
@@ -157,21 +163,21 @@ function deviceId() {
  */
 export function noteLocalWrite(storeName, record, deleted = false) {
   const kind = SYNC_STORES[storeName];
-  if (applyingRemote) return null;
-  if (!kind || !engine || !record || !record.id) return null;
+  if (!kind || !syncConfigured() || !engine || !record?.id) return null;
+  if (deleted ? !localStore.getDoc(record.id) : (record.workshopId || 'ws-main') !== cfg.localWorkshopId) return null;
   try {
     return engine.enqueue({ kind, docId: record.id, doc: deleted ? null : record, deleted });
   } catch (e) { return null; }
 }
 
-/** أول مرة: كل اللي على الجهاز يترفع. */
+/** أول مرة: بنجهّز مستندات الورشة اللي المستخدم اختارها بس. */
 export async function enqueueEverything() {
-  if (!engine) return 0;
+  if (!engine || !syncConfigured()) return 0;
   let n = 0;
   for (const [storeName, kind] of Object.entries(SYNC_STORES)) {
     const rows = await db.getAll(storeName).catch(() => []);
     for (const rec of rows || []) {
-      if (!rec || !rec.id) continue;
+      if (!rec?.id || (rec.workshopId || 'ws-main') !== cfg.localWorkshopId || localStore.getDoc(rec.id)) continue;
       try { engine.enqueue({ kind, docId: rec.id, doc: rec }); n += 1; } catch (e) { void e; }
     }
   }
@@ -184,10 +190,12 @@ export async function syncNow({ reason = 'manual' } = {}) {
   running = true;
   let out = { ok: false };
   try {
+    await localStore.flush();
     const res = await engine.sync();
+    await localStore.flush();
     const offline = !!res.offline || !!engine.lastError();
     out = { ok: !offline, ...res, offline, error: engine.lastError() || null };
-    await saveConfig({ lastSync: new Date().toISOString(), lastError: offline ? (engine.lastError() || 'offline') : null });
+    await saveConfig({ ...(offline ? {} : {lastSync:new Date().toISOString()}), lastError: offline ? (res.error || engine.lastError() || 'offline') : null });
   } catch (e) {
     out = { ok: false, error: e.message || String(e) };
     await saveConfig({ lastError: out.error }).catch(() => {});
@@ -197,46 +205,53 @@ export async function syncNow({ reason = 'manual' } = {}) {
   return lastResult;
 }
 
-/** تسجيل الدخول: كود على الإيميل. بيرجع { ok, devCode? } */
-export async function requestLoginCode(email) {
-  const server = (cfg && cfg.server) || DEFAULT_SERVER;
-  const res = await fetch(`${server}/api/auth/request-code`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email })
+const firstCode = /^pk_[A-Za-z0-9_-]{32}$/;
+async function deviceCall(path, data, token = '') {
+  const req = await fetch(DEFAULT_SERVER + path, {
+    method: data ? 'POST' : 'GET', redirect: 'error', cache: 'no-store',
+    signal: AbortSignal.timeout(12000),
+    headers: { ...(data ? {'content-type':'application/json'} : {}), ...(token ? {authorization:`Bearer ${token}`} : {}) },
+    ...(data ? {body: JSON.stringify(data)} : {})
   });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
-  return j;
+  if (!req.ok) throw new Error(req.status === 401 ? 'pair-denied' : 'pair-network');
+  return req.json();
 }
-
-export async function verifyLoginCode(email, code) {
-  const server = (cfg && cfg.server) || DEFAULT_SERVER;
-  const res = await fetch(`${server}/api/auth/verify`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, code })
-  });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
-  await saveConfig({ token: j.token, email: j.user ? j.user.email : email, auto: true, lastError: null });
+export async function pairDevice(code, label, localWorkshopId) {
   await syncBoot();
+  if (!db.isPersistent() || !firstCode.test(code) || !localWorkshopId || !engine) throw new Error('pair-denied');
+  if (syncConfigured() || (cfg?.localWorkshopId && cfg.localWorkshopId !== localWorkshopId) || running) throw new Error('pair-existing');
+  const j = await deviceCall('/api/devices/pair', { code, label });
+  if (!/^dv_[A-Za-z0-9_-]{43}$/.test(j.token || '') || typeof j.workshop?.id !== 'string' || !j.deviceId) throw new Error('pair-denied');
+  const resume = cfg?.auth === 'device' && cfg.workshopId === j.workshop.id;
+  if (cfg?.auth === 'device' && cfg.workshopId && !resume) {
+    await deviceCall('/api/devices/revoke', {deviceId:j.deviceId}, j.token).catch(() => {});
+    throw new Error('pair-existing');
+  }
+  try {
+    if (!resume) await Promise.all(['syncdocs','syncops','syncconflicts'].map(store => db.clearStore(store)));
+    if (!resume) await db.put(META,{id:'cursor',value:0});
+    await saveConfig({ auth:'device', token:j.token, deviceId:j.deviceId, workshopId:j.workshop.id,
+      localWorkshopId, workshopName:j.workshop.name, auto:false, lastSync:null, lastError:null, seeded:false });
+    engine = null;
+    await syncBoot();
+    await enqueueEverything();
+    await localStore.flush();
+    await saveConfig({auto:true,seeded:true});
+  } catch (error) {
+    // Keep local records, and no auto upload after a failed local setup.
+    if (syncConfigured()) await saveConfig({auto:false,lastError:'local-setup'}).catch(() => {});
+    throw error;
+  }
   return j;
 }
-
-/** إنشاء ورشة على السيرفر (لو الحساب جديد) وربط التوكن بالورشة. */
-export async function createRemoteWorkshop(name) {
-  const server = (cfg && cfg.server) || DEFAULT_SERVER;
-  const res = await fetch(`${server}/api/workshops`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${(cfg && cfg.token) || ''}` },
-    body: JSON.stringify({ name })
-  });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
-  if (j.token) await saveConfig({ token: j.token, workshopId: (j.workshop && j.workshop.id) || null });
-  await syncBoot();
-  return j;
-}
+export const createPairing = () => deviceCall('/api/devices/pairings', {}, syncConfigured() ? cfg.token : '');
+export const remoteDevices = () => deviceCall('/api/devices',null,syncConfigured()?cfg.token:'');
+export const revokeDevice = deviceId => deviceCall('/api/devices/revoke',{deviceId},syncConfigured()?cfg.token:'');
 
 export async function signOutSync() {
-  await saveConfig({ token: '', auto: false, lastError: null });
+  if (!syncConfigured()) return false;
+  await revokeDevice(cfg.deviceId);
+  await saveConfig({ token:'', auto:false, lastError:null });
   engine = null;
   return true;
 }
@@ -244,11 +259,6 @@ export async function signOutSync() {
 export async function setAutoSync(on) {
   await saveConfig({ auto: !!on });
   return !!(cfg && cfg.auto);
-}
-
-export async function setServerUrl(url) {
-  await saveConfig({ server: String(url || '').trim() || DEFAULT_SERVER });
-  return cfg.server;
 }
 
 export function resolveConflict(index, choice) {

@@ -101,3 +101,21 @@ export function taxReport(invoices = []) {
   }
   return { taxTotal: r2(taxTotal), taxableBase: r2(taxableBase), count };
 }
+
+/** A sales return records the gross credit. Allocate the original invoice VAT in cents. */
+export function grossReturnTax(invoice = {}, value, earlier = []) {
+  const pennies = n => Math.round(Number(n) * 100);
+  const gross = pennies(invoice.total), amount = pennies(value);
+  const tax = invoiceTax(invoice);
+  const taxCents = pennies(tax.amount);
+  const mine = earlier.filter(r => r.kind === 'sale' && r.invoiceId === invoice.id);
+  const returned = mine.reduce((n,r)=>n+(pennies(r.amount)||0),0);
+  const alreadyTax = mine.reduce((n,r)=>n+(pennies(r.taxAmount)||0),0);
+  if (!Number.isSafeInteger(gross) || !Number.isSafeInteger(amount) || amount<=0 || amount>gross-returned) return null;
+  const proportional = (n) => Number((BigInt(n)*BigInt(taxCents)+BigInt(Math.floor(gross/2)))/BigInt(gross));
+  const expected = tax.applied ? proportional(returned) : 0;
+  // Old records may carry the wrong VAT. Do not quietly rewrite them or offset a bad tax credit.
+  if (alreadyTax!==expected || taxCents>gross) return { legacyMismatch:true };
+  const due = tax.applied ? Math.min(amount,Math.max(0,proportional(returned+amount)-alreadyTax)) : 0;
+  return { gross:amount/100, base:(amount-due)/100, amount:due/100, rate:tax.rate, applied:tax.applied };
+}

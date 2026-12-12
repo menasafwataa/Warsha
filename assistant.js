@@ -8,7 +8,7 @@
 const STOP = new Set([
   'ازاي', 'إزاي', 'ايه', 'إيه', 'هو', 'هي', 'من', 'في', 'على', 'عن', 'مع', 'ولا', 'او', 'أو',
   'و', 'ال', 'بس', 'لو', 'اني', 'إني', 'انا', 'أنا', 'اعمل', 'أعمل', 'بعمل', 'بيتعمل', 'ازاى',
-  'إزاى', 'كام', 'فين', 'ليه', 'هل', 'يكون', 'يبقى', 'بيكون', 'عشان', 'علشان', 'ده', 'دي', 'دى'
+  'إزاى', 'كام', 'فين', 'ليه', 'هل', 'يكون', 'يبقى', 'بيكون', 'عشان', 'علشان', 'ده', 'دي', 'دى', 'عمل', 'طريقه'
 ]);
 
 /** توحيد الحروف: نشيل التشكيل ونوحّد الألف والياء والتاء المربوطة والهمزات. */
@@ -121,4 +121,33 @@ export function dataAnswer(question, facts = {}, opts = {}) {
     source: fact.source || '',
     text: `${label}: ${fmt(fact.value)}`
   };
+}
+
+/** Small, local request vocabulary. Never infer a write from a question about an invoice. */
+export function requestIntent(text = '') {
+  const q = normalizeAr(String(text).replace(/[٠-٩۰-۹]/g, n => String(n.charCodeAt(0) & 15)));
+  if (/^(?:لا |متعمل|ماتعمل|مش |الغ)/.test(q)) return {kind:'help',query:q};
+  if (/^ساعدني (?:في|مع) (?:التصميم|تصميم)(?: |$)/.test(q)) return {kind:'design', query:q};
+  if (/^(ازاي|طريقه|فين|ليه)( |$)/.test(q)) return {kind:'help', query:q};
+  const invoice = q.match(/^(?:(?:ممكن|لو سمحت) )?(?:اعمل(?:لي)?|اعملي|طلع(?:لي)?|انشي|انشا|سجل|حول) (?:لي )?(?:فاتوره|الامر ده لفاتوره)(?: (.*))?$/);
+  if (invoice) return {kind:'invoice', query:(invoice[1] || '').replace(/^(?:للعميل |لعميل |للعميله |لل? |ل(?=\S))/, '')};
+  if (/(?:^| )(?:ربح|الربح|مكسب|المكسب)(?: |$)/.test(q)) return {kind:'profit', query:q};
+  if (/(?:^| )(?:مورد|المورد|عليا|للمورد|للموردين)(?: |$)/.test(q)) return {kind:'supplier', query:q};
+  if (/(?:^| )(?:عليه فلوس|عليهم فلوس|اللي عليه|اللي عليهم|مديون|مديونيات|مين مديون|العملاء المديونين|العملاء|عميل)(?: |$)/.test(q)) return {kind:'debt', query:q};
+  if (/(?:^| )(?:قطاع|القطاع|المخزون|مخزون|رصيد|متبقي|فاضل|اعواد|متاح|باقي)(?: |$)/.test(q)) {
+    return {kind:'stock',query:q.split(' ').filter(w=>!new Set(['ممكن','اعرف','لو','سمحت','فاضل','كام','من','ايه','قد','رصيد','القطاع','قطاع','مخزون','المخزون','متبقي','المتبقي','متاح','المتاح','باقي','في','العود','عود','اعواد','الاعواد','بتاع','ده','دي','البند','بند','الصنف','صنف','المقاس']).has(w)).join(' ')};
+  }
+  return {kind:'help', query:q};
+}
+
+// Match actual records by normalized words. No fuzzy guess; caller presents ties.
+export function requestMatches(query, rows, getLabel = row => row.name, {exact = false} = {}) {
+  const clean = s => normalizeAr(String(s || '').replace(/[٠-٩۰-۹]/g,n=>String(n.charCodeAt(0)&15))).split(' ').map(w=>w.replace(/^ال(?=.{2})/,'')).filter(Boolean);
+  const wanted = clean(query);
+  if (!wanted.length) return [];
+  const q = wanted.join(' ');
+  const candidates = rows.map(row => ({row, words:clean(getLabel(row))}));
+  const full = candidates.filter(r=>r.words.join(' ')===q);
+  if (full.length || exact) return full.map(r=>r.row);
+  return candidates.filter(r=>wanted.every(w=>r.words.includes(w))).map(r=>r.row);
 }

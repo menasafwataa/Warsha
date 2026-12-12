@@ -1,25 +1,9 @@
-# الباك-إند (Cloudflare Workers + D1 + R2)
+# Warsha sync server
 
-التطبيق نفسه بيفضل ملفات ثابتة على GitHub Pages وشغال **أوف لاين بالكامل**. الفولدر ده
-هو الـAPI اللي بيشتغل لما النت موجود بس: حسابات، صلاحيات، مزامنة، ونسخ سحابية مشفّرة.
+The app works offline without this server. The branch uses a one-time device pairing code instead of email. Both public route settings are off by default. Do not deploy or enable one during local testing. No R2 binding is required for device pairing or document sync.
 
-## الملفات
-- `schema.sql` — جداول D1 (ورش، مستخدمين، عضويات، مستندات، سجل تغييرات، تعارضات، نسخ، تدقيق).
-- `core.js` — المنطق النقي: قرار العملية، التوكن، تشفير النسخة، الصلاحيات. **متختبر محليًا** في `tests/servercore.mjs`.
-- `worker.js` — المسارات: `/api/auth/request-code`, `/api/auth/verify`, `/api/workshops`, `/api/sync/push`, `/api/sync/pull`, `/api/snapshots`, `/api/conflicts`.
-- `wrangler.toml` — إعداد النشر.
+Run `node tests/device-pairing.mjs` (Node with `node:sqlite`) for local first-owner, expiry, single-use, second-phone, and revocation tests. The test uses an in-memory SQLite database, not a live service. Generate the standalone Worker with `node server/scripts/build-bundle.mjs`.
 
-## اللي محتاج حساب مينا (مش بعمله أنا)
-1. حساب Cloudflare (الخطة المجانية، مش محتاجة كارت).
-2. `wrangler d1 create sanaie` → يحط `database_id` في `wrangler.toml`.
-3. `wrangler r2 bucket create sanaie-backups`.
-4. `wrangler d1 execute sanaie --file=server/schema.sql`.
-5. `wrangler secret put SESSION_SECRET` (نص طويل عشوائي).
-6. `wrangler deploy`.
-7. مزوّد بريد لإرسال كود الدخول (أي خدمة SMTP/API) — لحد ما يتحدد، الكود بيرجع في الرد
-   للتجربة المحلية بس، ومش بيتستخدم في التشغيل الحقيقي.
+For an approved staging setup, create or select an existing workshop in the staging database. Run `node server/scripts/first-owner.mjs NEW_PRIVATE_DIRECTORY EXISTING_WORKSHOP_ID` on the operator's machine. It produces a private `stage-local.sql` containing only a fingerprint and expiry, plus `pairing-code` containing the secret. The SQL stages one code only if there is no active owner device or unexpired owner invite. Apply it only to the approved database and verify it inserted one row. Enter the code directly on the owner's device; do not paste it into a message or log. Delete the files afterward. A paired owner can generate a separate ten-minute code in the app to link another device. Revoking a device does not remove its local data. Treat loss of the last owner device as an operator-verified recovery, not public signup.
 
-## الحدود المجانية (من صفحات الأسعار الرسمية)
-- Workers: 100,000 طلب/يوم.
-- D1: 5 جيجا، 5 مليون صف مقروء/يوم، 100,000 صف مكتوب/يوم.
-- R2: 10 جيجا/شهر، مليون كتابة، 10 مليون قراءة، تحميل مجاني.
+The password-encrypted file backup is a separate app feature and does not need this server.

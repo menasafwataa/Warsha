@@ -68,7 +68,8 @@ async function run(store, mode, fn) {
       put: (v) => { m.set(keyOf(store, v), v); return v; },
       get: (k) => m.get(k),
       getAll: () => [...m.values()],
-      delete: (k) => { m.delete(k); }
+      delete: (k) => { m.delete(k); },
+      clear: () => m.clear()
     });
     // في الذاكرة القيمة نفسها جوه __req (مش request)، فبنفكها على طول
     return r && Object.prototype.hasOwnProperty.call(r, '__req') ? r.__req : r;
@@ -93,12 +94,12 @@ function notifyWrite(store, value, deleted) {
   if (!writeHook) return;
   try { writeHook(store, value, deleted); } catch (e) { void e; }
 }
-export const put = (store, value) => run(store, 'readwrite', (s) => reqOf(s.put(value)))
-  .then((r) => { notifyWrite(store, value, false); return r; });
+export const put = (store, value, opts = {}) => run(store, 'readwrite', (s) => reqOf(s.put(value)))
+  .then((r) => { if (opts.sync !== false) notifyWrite(store, value, false); return r; });
 export const get = (store, key) => run(store, 'readonly', (s) => reqOf(s.get(key)));
 export const getAll = (store) => run(store, 'readonly', (s) => reqOf(s.getAll()));
-export const del = (store, key) => run(store, 'readwrite', (s) => reqOf(s.delete(key)))
-  .then((r) => { notifyWrite(store, { id: key }, true); return r; });
+export const del = (store, key, opts = {}) => run(store, 'readwrite', (s) => reqOf(s.delete(key)))
+  .then((r) => { if (opts.sync !== false) notifyWrite(store, { id: key }, true); return r; });
 export const clearStore = (store) => run(store, 'readwrite', (s) => reqOf(s.clear()));
 
 export async function loadSettings() {
@@ -107,4 +108,80 @@ export async function loadSettings() {
 }
 export function saveSettings(value) {
   return put('settings', { key: 'main', value });
+}
+
+/** Confirm the exact preview against current local records, then write all documents together. */
+export async function commitAssistantInvoice(orderId, decide) {
+  const db = await openDB();
+  if (!db) throw new Error('persistent-storage-required');
+  const names = ['orders','invoices','payments','settings','customers','workshops'];
+  const written=[];
+  const result=await new Promise((resolve,reject)=>{
+    const tx=db.transaction(names,'readwrite');
+    const stores=Object.fromEntries(names.map(n=>[n,tx.objectStore(n)]));
+    const order=stores.orders.get(orderId), invoices=stores.invoices.getAll(), counters=stores.settings.get('counters');
+    let plan, failure;
+    tx.oncomplete=()=>resolve(plan);
+    tx.onabort=()=>reject(failure || tx.error || new Error('invoice-aborted'));
+    const workspaces=stores.workshops.getAll(), customers=stores.customers.getAll();
+    customers.onsuccess=()=>{
+      try {
+        plan=decide({order:order.result,invoices:invoices.result,counters:counters.result?.value || {},workspaces:workspaces.result,customers:customers.result});
+        if (plan.status!=='save') return;
+        const put=(name,value,add=false)=>{stores[name][add?'add':'put'](value);written.push([name,value]);};
+        put('invoices',plan.invoice,true);
+        if (plan.payment) put('payments',plan.payment,true);
+        put('orders',{...order.result,invoiceId:plan.invoice.id});
+        put('settings',{key:'counters',value:{...counters.result?.value,invoice:plan.invoice.number}});
+      } catch (err) {failure=err;tx.abort();}
+    };
+  });
+  for (const [name,value] of written) notifyWrite(name,value,false);
+  return result;
+}
+
+// Backups deliberately exclude all sync credentials, ops, cursors and conflicts.
+export const BACKUP_DATA_STORES=STORES.filter(n=>!n.startsWith('sync'));
+export async function readBackupData(){
+  const db=await openDB();
+  if(!db)throw new Error('persistent-storage-required');
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(BACKUP_DATA_STORES,'readonly');
+    const reqs=BACKUP_DATA_STORES.map(n=>[n,tx.objectStore(n).getAll()]);
+    tx.oncomplete=()=>resolve(Object.fromEntries(reqs.map(([n,req])=>[n,req.result])));
+    tx.onabort=()=>reject(tx.error || new Error('backup-aborted'));
+  });
+}
+export async function mergeBackupData(stores){
+  const db=await openDB();
+  if(!db)throw new Error('persistent-storage-required');
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(BACKUP_DATA_STORES,'readwrite');
+    let failure;
+    tx.oncomplete=()=>resolve();
+    tx.onabort=()=>reject(failure || tx.error || new Error('restore-aborted'));
+    try {
+      for(const name of BACKUP_DATA_STORES){
+        for(const item of (stores[name]||[])) tx.objectStore(name).put(item);
+      }
+    }catch(e){failure=e;tx.abort();}
+  });
+}
+
+/** Recheck prior credits under the same transaction that records the new credit. */
+export async function commitSaleReturn(id, build){
+  const db=await openDB();
+  if(!db)throw new Error('persistent-storage-required');
+  const record=await new Promise((resolve,reject)=>{
+    const tx=db.transaction(['invoices','returns'],'readwrite');
+    const store=tx.objectStore('returns'), inv=tx.objectStore('invoices').get(id), prior=store.getAll();
+    let result,failure;
+    tx.oncomplete=()=>resolve(result);
+    tx.onabort=()=>reject(failure||tx.error||new Error('return-aborted'));
+    prior.onsuccess=()=>{
+      try{result=build(inv.result,prior.result);if(result?.id)store.add(result);}catch(e){failure=e;tx.abort();}
+    };
+  });
+  if(record?.id)notifyWrite('returns',record,false);
+  return record;
 }

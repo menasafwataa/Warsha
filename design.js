@@ -1,3 +1,7 @@
+import { arDigitsKeepingPhones, arDatesInText } from './model.js';
+import { roleAr } from './stock.js';
+import { recordFixedTimeline } from './video-timeline.js';
+import { GAP_NAMES, isApplianceGap, isGreaseHood } from './designparts.js';
 // وضع التصميم: رسم الغرفة بالوحدات على كانفس واحد، ٢D و٣D، بالسنتيمتر.
 // الوحدة اللي بتتحط هنا هي نفس سجل الوحدة في أمر الشغل — نفس المقاس ونفس النوع —
 // فالتخصيم وقايمة القص والفاتورة بيقروا منها على طول، مفيش نسخة تانية للشغل.
@@ -98,6 +102,7 @@ function shortLabel(item, labelOf) {
     hood: 'شفاط', oven: 'فرن', corner: 'زاوية', cupboard: 'دولاب', dressing: 'دريسنج', niche: 'نيش', trolley: 'ترولي', door: 'وحدة', drawers: 'أدراج' };
   if (map[kind]) return item.tier === 'wall_low' || item.tier === 'wall_high' ? `معلقة` : map[kind];
   if (item.system === 'kitchen') return 'وحدة';
+  if (isApplianceGap(item)) return GAP_NAMES[item.kind] || 'مكان جهاز';
   return arabicName(labelOf ? labelOf(item) : (item.name || item.system), item.system);
 }
 
@@ -623,7 +628,7 @@ export function mountDesign(root, opts) {
   }
 
   function paintTypes() {
-    typeRow.innerHTML = unitTypes().map((t) => `<button class="btn" data-type="${t.key}" draggable="true" style="flex:0 0 auto;white-space:nowrap">${t.name}<span class="muted" style="font-size:11px"> ${t.widthCm}×${t.heightCm}</span></button>`).join('');
+    typeRow.innerHTML = unitTypes().map((t) => `<button class="btn" data-type="${t.key}" draggable="true" style="flex:0 0 auto;white-space:nowrap">${t.name}<span class="muted" style="font-size:11px"> ${t.widthCm}${t.heightCm ? '×' + t.heightCm : ' سم عرض'}</span></button>`).join('');
     wallRow.innerHTML = WALL_NAMES.map((n, i) => `<button class="btn" data-wall="${i}" aria-pressed="${i === curWall}" style="min-width:auto;padding:6px 10px;font-size:12px">${n}</button>`).join('');
   }
   paintTypes();
@@ -640,6 +645,7 @@ export function mountDesign(root, opts) {
       id: `k_${Date.now().toString(36)}${Math.floor(Math.random() * 900 + 100)}`,
       system: 'kitchen',
       kind: t.kind,
+      ...(t.source ? { sizeSource: t.source } : {}),
       widthCm: t.widthCm,
       heightCm: t.heightCm,
       tier: t.tier,
@@ -651,6 +657,16 @@ export function mountDesign(root, opts) {
       createdAt: new Date().toISOString()
     };
     order.units = order.units || [];
+    if (isApplianceGap(u)) u.applianceGap = true;
+    if (isGreaseHood(u)) {
+      const stoves = layoutUnits(order.units, room).items.filter(p => p.unit.kind === 'hob');
+      const same = stoves.filter(p => p.wallIndex === curWall);
+      const candidates = same.length ? same : stoves.length === 1 ? stoves : [];
+      const target = Number.isFinite(atAlong) ? atAlong : 0;
+      const stove = candidates.sort((a,b) => Math.abs(a.along + a.width / 2 - target) - Math.abs(b.along + b.width / 2 - target))[0];
+      if (stove) { curWall = stove.wallIndex; u.wall = curWall + 1; u.applianceAnchorId = stove.unit.id; }
+      if (Number.isFinite(atAlong)) u.anchorCm = atAlong;
+    }
     order.units.push(u);
     if (Number.isFinite(atAlong)) {
       // الوحدة تتحط مكان ما اترمت على الحيطة مش في الآخر
@@ -737,6 +753,7 @@ export function mountDesign(root, opts) {
     const u = sel && (order.units || []).find((x) => x.id === sel.unitId);
     if (!u) { selToolsEl.style.display = 'none'; paintShape(null); return; }
     selToolsEl.style.display = 'flex';
+    typesCard.querySelector('#delSel').style.display = mode === '3d' && kitchenOf().supported ? 'none' : '';
     const name = u.kind === 'fridge' ? 'ثلاجة' : u.kind === 'washer' ? 'غسالة' : u.kind === 'hob' ? 'بوتاجاز'
       : u.kind === 'sink' ? 'حوض' : u.kind === 'rack' ? 'مطبقية' : u.tier === 'wall_low' || u.tier === 'wall_high' ? 'معلقة' : 'وحدة';
     selToolsEl.querySelector('#selToolsName').textContent = `${name} · ${u.tier === 'tall' ? 'دولاب' : u.tier === 'base' ? 'أرضية' : 'معلقة'}`;
@@ -834,6 +851,8 @@ export function mountDesign(root, opts) {
   glCanvas.style.cssText = 'width:100%;display:none;border-radius:12px;touch-action:none';
   canvas.insertAdjacentElement('afterend', glCanvas);
   let kitchen = null;
+  let roomPhoto = null;
+  let sceneKey = null;
   /** بناء المشهد من الأول بعد تغيير في الوحدات (الشكل مثلًا) */
   function reset3d() {
     try { if (kitchen && kitchen.dispose) kitchen.dispose(); } catch (e) { void e; }
@@ -841,20 +860,23 @@ export function mountDesign(root, opts) {
   }
   let yawDeg = -48;
   const kitchenOf = () => {
-    if (kitchen) return kitchen;
-    try { kitchen = createKitchen3D(glCanvas, { units: order.units || [], settings: opts.settings || {}, order, room, photos }); }
+    const key = JSON.stringify([order.units || [], room, opts.settings?.kitchen]);
+    if (kitchen && sceneKey === key) return kitchen;
+    if (kitchen) reset3d();
+    sceneKey = key;
+    try { kitchen = createKitchen3D(glCanvas, { units: order.units || [], settings: opts.settings || {}, order, room, photos, roomPhoto }); }
     catch (e) { kitchen = { supported: false }; }
     return kitchen;
   };
   const draw3dScene = () => {
+    const wide = Math.max(240, Math.min(430, Math.round((glCanvas.parentElement.clientWidth || 360) * 0.72)));
     const k = kitchenOf();
     if (!k.supported) { canvas.style.display = ''; glCanvas.style.display = 'none'; return false; }
     canvas.style.display = 'none';
     glCanvas.style.display = 'block';
     // كادر الـ٣D أوسع من شريط الـ٢D عشان الواجهة تبان كاملة
-    const wide = Math.max(240, Math.min(430, Math.round((canvas.clientWidth || 360) * 0.72)));
     glCanvas.style.height = wide + 'px';
-    k.render(yawDeg, { pitch: 4 });
+    k.render(yawDeg, { pitch: 4, selectedId: sel?.unitId, showRoomPhoto: true });
     return true;
   };
   let mode = '2d';
@@ -887,6 +909,27 @@ export function mountDesign(root, opts) {
     }
     canvas._vp = vp;
   }
+
+  let touchStart = null;
+  glCanvas.addEventListener('pointerdown', ev => {
+    if (!ev.isPrimary || ev.button !== 0) { touchStart = null; return; }
+    touchStart = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+  });
+  glCanvas.addEventListener('pointercancel', () => { touchStart = null; });
+  glCanvas.addEventListener('pointermove', ev => {
+    if (touchStart && Math.hypot(ev.clientX - touchStart.x, ev.clientY - touchStart.y) > 12) touchStart = null;
+  });
+  glCanvas.addEventListener('pointerup', ev => {
+    const start = touchStart;
+    touchStart = null;
+    if (mode !== '3d' || !start || ev.pointerId !== start.id || Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 12) return;
+    const picked = kitchenOf().pick(ev.clientX, ev.clientY);
+    if (!picked) return;
+    sel = picked.id ? { unitId: picked.id } : null;
+    render();
+    opts.onSelect?.(picked.id || null);
+    opts.onSceneTap?.(picked, ev);
+  });
 
   const hit = (px, py) => {
     const vp = canvas._vp;
@@ -1022,7 +1065,8 @@ export function mountDesign(root, opts) {
   render();
   window.addEventListener('resize', render);
 
-  /** كارت البداية: أمر الشغل والسعر وقايمة القص، بتظهر سطر ورا سطر. */
+  /** كارت البداية: أمر الشغل والمقاسات وقايمة القص، بتظهر سطر ورا سطر. */
+  let exportCutList=null;
   function drawTitleCard(c2, W, H, elapsed, total) {
     const fade = Math.min(1, Math.max(0, (total - elapsed) / 0.6));
     c2.save();
@@ -1035,19 +1079,19 @@ export function mountDesign(root, opts) {
     c2.textAlign = 'right';
     c2.direction = 'rtl';
     const pad = Math.round(W * 0.03);
+    const text=(s,x,y)=>c2.fillText(arDigitsKeepingPhones(arDatesInText(s)),x,y,panelW-pad*2);
     let y = Math.round(H * 0.16);
     c2.font = `bold ${Math.round(W * 0.026)}px system-ui, sans-serif`;
-    c2.fillText('أمر شغل — ' + (order.customerName || (order.customer && order.customer.name) || 'عميل'), panelW - pad, y);
+    text('أمر شغل — ' + (order.customerName || (order.customer && order.customer.name) || 'عميل'), panelW - pad, y);
     y += Math.round(H * 0.075);
     c2.font = `${Math.round(W * 0.02)}px system-ui, sans-serif`;
     const units = order.units || [];
-    c2.fillText(`${units.length} وحدة · ${Math.round(room.widthCm)}×${Math.round(room.depthCm)} سم`, panelW - pad, y);
+    text(`${units.length} وحدة · ${Math.round(room.widthCm)}×${Math.round(room.depthCm)} سم`, panelW - pad, y);
     y += Math.round(H * 0.065);
-    let cut = null;
-    try { cut = cutListOf ? cutListOf() : null; } catch (e) { cut = null; }
+    const cut=exportCutList;
     if (cut && cut.pieces && cut.pieces.length) {
       c2.font = `bold ${Math.round(W * 0.019)}px system-ui, sans-serif`;
-      c2.fillText('قايمة القص', panelW - pad, y);
+      text('قايمة القص', panelW - pad, y);
       y += Math.round(H * 0.05);
       c2.font = `${Math.round(W * 0.017)}px system-ui, sans-serif`;
       const rows = cut.pieces.slice(0, 6);
@@ -1055,7 +1099,7 @@ export function mountDesign(root, opts) {
         if (elapsed < 1.2 + i * 0.7) break;
         const pc = rows[i];
         const len = pc.cutMm || pc.netMm || pc.lengthMm || '';
-        c2.fillText(`${pc.role ? pc.role : ''} ${len ? Math.round(len) + ' مم' : ''}`.trim(), panelW - pad, y);
+        text(`${pc.role ? roleAr(pc.role) : ''} ${len ? Math.round(len) + ' مم' : ''}`.trim(), panelW - pad, y);
         y += Math.round(H * 0.042);
       }
     } else {
@@ -1063,7 +1107,7 @@ export function mountDesign(root, opts) {
       for (let i = 0; i < units.length && i < 6; i++) {
         if (elapsed < 1.2 + i * 0.7) break;
         const u = units[i];
-        c2.fillText(`${u.widthCm} × ${u.heightCm} سم`, panelW - pad, y);
+        text(`${u.widthCm} × ${u.heightCm} سم`, panelW - pad, y);
         y += Math.round(H * 0.042);
       }
     }
@@ -1078,6 +1122,11 @@ export function mountDesign(root, opts) {
     persist,
     get selection() { return sel; },
     setMode(m) { mode = m; render(); },
+    unitTypes,
+    addAt(type, spot = {}) {
+      if (Number.isInteger(spot.wall) && spot.wall >= 0 && spot.wall < 4) { curWall = spot.wall; paintTypes(); }
+      addUnit(type, spot.along);
+    },
     /** كاميرا الـ3D: بتلف حوالين المطبخ. بترجع false لو WebGL مش متاح. */
     orbit(deg) { yawDeg = deg; if (mode !== '3d') { mode = '3d'; } render(); return kitchenOf().supported; },
     get scene3dCanvas() { return kitchenOf().supported ? glCanvas : null; },
@@ -1091,47 +1140,63 @@ export function mountDesign(root, opts) {
       const k = kitchenOf();
       if (!k.supported) return null;
       if (mode !== '3d') { mode = '3d'; render(); }
-      const list = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
-      const mime = list.find((t) => { try { return window.MediaRecorder && MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
-      if (!mime) return null;
-      // لو مطلوب عنوان في الأول: بنركّب المشهد على كانفس ٢D ونكتب عليه
-      const titleSeconds = Math.max(0, Math.min(20, Number(cfg.titleSeconds) || (cfg.title ? 10 : 0)));
-      const W2 = outW || glCanvas.width || 1080;
-      const H2 = outH || glCanvas.height || 720;
-      let comp = null;
-      if (titleSeconds > 0) {
-        comp = document.createElement('canvas');
-        comp.width = W2; comp.height = H2;
-      }
-      const stream = (comp || glCanvas).captureStream(30);
-      const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
-      const chunks = [];
-      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-      const done = new Promise((res) => { rec.onstop = () => res(new Blob(chunks, { type: mime })); });
-      rec.start();
-      const t0 = performance.now();
-      const frameOpts = { pitch: 4 };
-      if (outW && outH) { frameOpts.w = outW; frameOpts.h = outH; }
-      await new Promise((resolve) => {
-        const step = () => {
-          const t = Math.min(1, (performance.now() - t0) / (seconds * 1000));
-          const elapsed = (performance.now() - t0) / 1000;
-          yawDeg = -84 + 168 * (t * t * (3 - 2 * t));
-          k.render(yawDeg, frameOpts);
-          if (comp) {
-            const c2 = comp.getContext('2d');
-            c2.drawImage(glCanvas, 0, 0, W2, H2);
-            if (elapsed < titleSeconds) drawTitleCard(c2, W2, H2, elapsed, titleSeconds);
-          }
-          if (t >= 1) return resolve();
-          requestAnimationFrame(step);
-        };
-        step();
+      if (typeof MediaRecorder==='undefined') return null;
+      const mime=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+      if(!mime)return null;
+      const titleSeconds=cfg.title ? Math.max(0,Math.min(seconds,Number(cfg.titleSeconds)||10)) : 0;
+      const W=outW||glCanvas.width||1080,H=outH||glCanvas.height||720;
+      const comp=document.createElement('canvas');comp.width=W;comp.height=H;
+      const c2=comp.getContext('2d',{alpha:false});
+      const oldYaw=yawDeg;
+      const fps=8,stepMs=1000/fps;
+      const internal=Math.min(1,480/Math.max(W,H));
+      if(titleSeconds){try{exportCutList=cutListOf?.()||null;}catch{exportCutList=null;}}
+      const draw=elapsed=>{
+        const t=Math.min(1,elapsed/seconds);
+        k.render(-84 + 168 * (t*t*(3-2*t)),{pitch:4,w:Math.round(W*internal),h:Math.round(H*internal),showRoomPhoto:false});
+        c2.drawImage(glCanvas,0,0,W,H);
+        if(elapsed<titleSeconds)drawTitleCard(c2,W,H,elapsed,titleSeconds);
+      };
+      try {
+        const fixed=await recordFixedTimeline(comp,{width:W,height:H,fps,seconds,draw,active:()=>glCanvas.isConnected});
+        if(fixed){exportCutList=null;yawDeg=oldYaw;if(glCanvas.isConnected)render();return fixed;}
+      } catch(e) { if(!glCanvas.isConnected)throw e; }
+      draw(0);
+      const stream=comp.captureStream(0),track=stream.getVideoTracks()[0];
+      const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:3200000}),chunks=[];
+      let rejected;
+      const done=new Promise((resolve,reject)=>{
+        rejected=reject;
+        rec.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};
+        rec.onstop=()=>resolve(new Blob(chunks,{type:rec.mimeType||mime}));
+        rec.onerror=e=>reject(e.error||new Error('video-recording'));
       });
-      rec.stop();
-      const blob = await done;
-      yawDeg = -38; render();
-      return blob;
+      done.catch(()=>{});
+      let timer;
+      try {
+        rec.start(1000);
+        await new Promise(r=>setTimeout(r,120));
+        draw(0);track.requestFrame?.();
+        const start=performance.now();
+        await new Promise((resolve,reject)=>{
+          const tick=()=>{
+            if(!glCanvas.isConnected || rec.state!=='recording'){reject(new Error('video-screen-left'));return;}
+            const elapsed=(performance.now()-start)/1000;
+            try{draw(Math.min(seconds,elapsed));track.requestFrame?.();}catch(e){reject(e);return;}
+            if(elapsed>=seconds+0.25){timer=setTimeout(resolve,stepMs);return;}
+            timer=setTimeout(tick,stepMs);
+          };
+          timer=setTimeout(tick,stepMs);
+        });
+        rec.stop();
+        return await done;
+      } finally {
+        clearTimeout(timer);
+        if(rec.state!=='inactive'){rejected(new Error('video-interrupted'));try{rec.stop();}catch{}}
+        stream.getTracks().forEach(t=>t.stop());
+        exportCutList=null;yawDeg=oldYaw;
+        if(glCanvas.isConnected)render();
+      }
     },
     /** لقطة من نفس كادر الكاميرا اللي على الشاشة، بمقاس ثابت للورقة/المتجر. */
     async snapshot(w = 1200, h = 800) {
@@ -1169,6 +1234,7 @@ export function mountDesign(root, opts) {
       if (mode === '3d') render();
       return Object.keys(photos).length;
     },
+    setRoomPhoto(image) { roomPhoto = image || null; reset3d(); render(); },
     get webgl3d() { return kitchenOf().supported; },
     get mode() { return mode; },
     rotate() {
@@ -1224,12 +1290,14 @@ export function mountDesign(root, opts) {
         return out;
       }
       if (kitchen && kitchen.supported) {
+        kitchen.render(yawDeg, { pitch: 4 });
         const gl = glCanvas;
         const px2 = Math.min(px, 1600);
         const out3 = document.createElement('canvas');
         const r3 = gl.width / gl.height;
         out3.width = px2; out3.height = Math.round(px2 / (r3 || 1));
         out3.getContext('2d').drawImage(gl, 0, 0, out3.width, out3.height);
+        render();
         return out3;
       }
       const dims = [`${Math.round(room.widthCm)}×${Math.round(room.depthCm)}×${Math.round(room.heightCm)} سم`];

@@ -16,12 +16,14 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="الورشة">
+<link rel="modulepreload" href="./app.js?v=187">
 <link rel="stylesheet" href="styles.css?v=119">
 </head>
 <body>
 <header id="topbar">
   <button id="back" class="ghost" hidden aria-label="رجوع">‹</button>
   <h1 id="title">الرئيسية</h1>
+  <button id="globalAsst" class="btn" type="button" hidden>المساعد</button>
   <span id="net" class="net" title="حالة الشبكة"></span>
 </header>
 
@@ -63,7 +65,7 @@
 // السبب: ملفات الموديولات مالهاش رقم نسخة في اسمها، فالمتصفح ممكن يلقط نسخة قديمة
 // من كاشه في أول دقايق بعد أي رفعة، وساعتها الموديول بيفشل والتطبيق يطلع شاشة بيضا.
 // هنا بنجيب ملفات الكود من الشبكة بالإجبار ونجرب تاني مرة واحدة قبل ما نستسلم.
-const V = '186';
+const V = '187';
 const start = (q) => import('./app.js?v=' + V + q);
 start('').catch(async () => {
   try {

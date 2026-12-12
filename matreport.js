@@ -1,3 +1,4 @@
+import { isApplianceGap } from './designparts.js';
 // تقرير المواد الخام: اللي الورشة بتاخده معاها وتشتري بيه وتقص عليه.
 //
 // تقرير النماذج: كل وحدة لوحدها — الكمية والعرض والارتفاع، وبعدين لكل قطاع:
@@ -65,6 +66,7 @@ export function materialsReport(draft = {}, settings = {}) {
   const accMap = new Map();
 
   for (const u of unitsIn) {
+    if (isApplianceGap(u)) continue;
     const input = {
       system: u.system, widthCm: Number(u.widthCm), heightCm: Number(u.heightCm),
       count: Number(u.count) || 1, color: u.color || 'أبيض', glass: u.glass || 'سنجل 6',

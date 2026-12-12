@@ -45,6 +45,7 @@ const S = () => JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
 {
   // المقاسات بتيجي من نفس محرك التخصيم
   const S2 = S();
+  for(const key of ['sashW','sashH','glassW','glassH'])delete S2.profileSystems.ps_kitchen18.rules.kitchen[2][key].estimated; // synthetic workshop inputs
   const b = buildItem({ system: 'kitchen', widthCm: 90, heightCm: 85, leaves: 2, profileSystem: 'ps_kitchen18', glass: 'سنجل 6', color: 'أبيض' }, S2);
   const k = kitchenFittings(S2, { widthCm: 90, heightCm: 85, leaves: 2 }, b.leaves[0]);
   ok(k.leafW === b.leaves[0].wCm, 'مقاس الضلفة من المحرك نفسه');

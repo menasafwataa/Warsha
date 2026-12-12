@@ -1,3 +1,4 @@
+import { INTEGRATED_HANDLE, handleAccessories, selectedPart, partPrice } from './designparts.js';
 // من البنود إلى تكلفة حقيقية وسعر للعميل.
 // بندين: شغل قطع (ألمنيوم + زجاج) وشغل ألواح (كلادينج/واجهات). الاتنين بيتحسبوا مع بعض في نفس أمر الشغل.
 
@@ -146,6 +147,7 @@ export function quote(items, settings, ctx = {}) {
       if (found) found.qty += Number(e.qty);
       else b.accessories.push({ key: e.key, qty: Number(e.qty) });
     }
+    b.accessories = handleAccessories(b.accessories, it.handleChoice);
   });
   const bar = S.bar;
 
@@ -205,6 +207,40 @@ export function quote(items, settings, ctx = {}) {
     });
   }
 
+  const choiceSales = built.map(() => ({ amount: 0, missing: false, missingCost: false }));
+  const partLines = [];
+  built.forEach((b, i) => {
+    const it = items[i];
+    const addPart = (type, id, qty, unit) => {
+      const part = selectedPart(S, type, id);
+      if (!part) { miss(type === 'panel' ? 'الحشو المختار مش متسجل' : 'المقبض المختار مش متسجل'); choiceSales[i].missing = choiceSales[i].missingCost = true; return; }
+      const costPrice = partPrice(part.cost), salePrice = partPrice(part.sale);
+      if (costPrice == null) { miss(`${part.name}: سعر الشراء مش متسجل`); choiceSales[i].missingCost = true; }
+      if (salePrice == null) { miss(`${part.name}: سعر البيع مش متسجل`); choiceSales[i].missing = true; }
+      const cost = r2(qty * (costPrice || 0));
+      choiceSales[i].amount += r2(qty * (salePrice || 0));
+      partLines.push({ type, id, name: part.name, qty, unit, cost });
+    };
+    if (it.profileFinishId) addPart('profile', it.profileFinishId, b.billableM2, 'م²');
+    if (it.claddingId && b.kind === 'sheets') addPart('cladding', it.claddingId, b.billableM2, 'م²');
+    if ((it.panelId || it.claddingId) && b.system === 'kitchen' && b.glassPanels?.length) {
+      const area = b.glassPanels.reduce((sum, p) => sum + p.wCm * p.hCm * p.count * (p.areaScale || 1) / 10000, 0);
+      addPart(it.claddingId ? 'cladding' : 'panel', it.claddingId || it.panelId, area, 'م²');
+      // نفس مقاسات الحشو الحالية، من غير حساب زجاج أو كاوتش زجاج على اللوح.
+      b.panelPieces = b.glassPanels;
+      b.glassPanels = [];
+      b.glassAreaM2 = b.glassWeightKg = 0;
+    }
+    if (it.handleChoice && it.handleChoice !== INTEGRATED_HANDLE) {
+      const leaves = b.leaves?.length || 0;
+      if (leaves) addPart('handle', it.handleChoice, leaves * b.count, 'قطعة');
+    }
+  });
+  sheetsCost += partLines.filter(p => p.type === 'panel' || p.type === 'cladding').reduce((sum, p) => sum + p.cost, 0);
+
+  const profileFinishCosts = partLines.filter(p => p.type === 'profile').reduce((sum,p)=>sum+p.cost,0);
+  aluminium += profileFinishCosts;
+
   // ===== زجاج =====
   let glass = 0;
   const glassLines = [];
@@ -240,6 +276,7 @@ export function quote(items, settings, ctx = {}) {
     accessories += cost;
     accLines.push({ key, name: def.name, unit: def.unit, qty, cost: r2(cost) });
   }
+  for (const p of partLines.filter(p => p.type === 'handle')) { accessories += p.cost; accLines.push({ ...p, key: `design-handle:${p.id}` }); }
   const rubberTotalM = piecesItems.reduce((a, it) => a + rubberMeters(it), 0);
   // الكاوتش بيتسجل بالكيلو، والمحرك بيقيسه بالمتر — من غير وزن الكيلو للمتر مفيش سعر بيتحسب
   const rubberDef = S.accessories.كاوتش || {};
@@ -325,6 +362,11 @@ export function quote(items, settings, ctx = {}) {
   let anySuggested = false;
   const priceLines = built.map((b, i) => {
     const p = priceFor(b.system, S, { item: items[i] || {}, order: ctx.order, customer: ctx.customer });
+    const choice = choiceSales[i];
+    if (p.pricePerM2 == null && autoPerM2 != null ? choice.missingCost : choice.missing) {
+      anySuggested = true;
+      return { name: b.name, system: b.system, areaM2: b.billableM2, total: null, pricePerM2: null, missingPrice: true, source: 'سعر الحشو أو المقبض مش متسجل' };
+    }
     if (p.pricePerM2 == null && autoPerM2 != null) {
       const autoTotal = r2(b.billableM2 * autoPerM2);
       sale += autoTotal;
@@ -342,11 +384,11 @@ export function quote(items, settings, ctx = {}) {
         pricePerM2: null, source: 'السعر مش متسجل', total: null, missingPrice: true
       };
     }
-    const total = b.billableM2 * p.pricePerM2;
+    const total = b.billableM2 * p.pricePerM2 + choice.amount;
     sale += total;
     return {
       name: b.name, system: b.system, areaM2: b.billableM2,
-      pricePerM2: r2(p.pricePerM2), source: p.source, total: r2(total)
+      pricePerM2: r2(b.billableM2 ? total / b.billableM2 : p.pricePerM2), source: p.source, total: r2(total), finishAdditions: r2(choice.amount)
     };
   });
   // تحذيرات التكلفة المكررة: أجور حقيقية + مصنعية تقديرية على نفس الشغل
@@ -397,7 +439,7 @@ export function quote(items, settings, ctx = {}) {
     },
     perM2: billableM2 ? { cost: r2(coreCost / billableM2), sale: r2(pricePerM2) } : null,
     detail: {
-      profiles: profilesCost, sheets: sheetLines, glass: glassLines, accessories: accLines,
+      profiles: profilesCost, sheets: sheetLines, glass: glassLines, accessories: accLines, designParts: partLines,
       waste: { pct: wastePct, amount: waste },
       labour: { fabrication: r2(labour.fabrication), install: r2(labour.install), paint: r2(labour.paint) },
       wages: wages.map((w) => ({ name: w.workerName || w.name || 'صنايعي', amount: r2(Number(w.amount) || 0), note: w.note || '' }))

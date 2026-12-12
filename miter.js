@@ -25,10 +25,14 @@ export function miterAllowanceMm(settings, profileWidthMm, angleDeg) {
   return r2((w / 2) * factor);
 }
 
-/** سماحية القص لكل طرف بالمليمتر (من الإعدادات، الافتراضي ٥ سم). */
+/**
+ * سماحية القص لكل طرف بالمليمتر — رقم الورشة من الإعدادات، وفاضي أو صفر = مفيش زيادة.
+ * مفيش رقم بيتخترع هنا: جداول التخصيم بتدي مقاس القطعة النهائي، وسماكة المنشار وقص
+ * الأطراف بيتحسبوا لوحدهم في التقطيع (bar.kerfMm و bar.endTrimMm).
+ */
 export function trimAllowanceMm(settings) {
-  const cm = (settings && settings.cut && settings.cut.trimPerSideCm != null) ? Number(settings.cut.trimPerSideCm) : 5;
-  return r2((cm > 0 ? cm : 0) * 10);
+  const mm = Number(settings && settings.cut && settings.cut.trimPerSideMm);
+  return Number.isFinite(mm) && mm > 0 ? r2(mm) : 0;
 }
 
 /** الطول المطلوب قصه لقطعة: صافي + بدل الزاويه على الطرفين + سماحية القص لكل طرف. */
