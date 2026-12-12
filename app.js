@@ -1,7 +1,7 @@
 import designCatalogue from './design-catalogue.js';
 import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceGap, GAP_NAMES } from './designparts.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
-import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
+import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -356,7 +356,9 @@ async function boot() {
   const barWeightsChanged = applyBarWeights(state.settings);
   const menaSashChanged = applyMenaSashRule(state.settings);
   const documentedChanged = applyDocumentedDefaults(state.settings);
-  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc || barWeightsChanged || menaSashChanged || documentedChanged) {
+  // سماحية القص القديمة كانت بالسنتيمتر (٥ سم = ٥٠ مم لكل طرف) — خطأ وحدة بيتصلح مرة واحدة
+  const cutAllowanceMigrated = migrateCutAllowance(state.settings);
+  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc || barWeightsChanged || menaSashChanged || documentedChanged || cutAllowanceMigrated) {
     const w = state.workshops.find((x) => x.id === state.current);
     w.settings = state.settings;
     await db.put('workshops', w);
@@ -2042,6 +2044,14 @@ function viewCustomer(id) {
 }
 
 // ===== الإعدادات =====
+// ملاحظة الترحيل: سماحية القص القديمة كانت بالسنتيمتر. بتظهر مرة واحدة بعد التصحيح.
+function cutMigratedNote(s) {
+  const m = (s.cut || {}).migrated;
+  if (!m) return '';
+  const cm = Number(m.fromCm) || 0;
+  return `<p class="muted" style="margin:0 4px;font-size:12px;color:#b45309">${esc(t('settings.cutMigrated', { cm: String(cm), mm: String(Math.round(cm * 10)), to: String(m.toMm) }))}</p>`;
+}
+
 function viewSettings() {
   const s = state.settings;
   const root0 = view();
@@ -2059,8 +2069,13 @@ function viewSettings() {
         ${Object.entries(s.systems).map(([k, d]) => `<div class="field"><label>${esc(d.name)}</label>
           <input name="type_${esc(k)}" type="number" inputmode="decimal" value="${esc(d.pricePerM2 || 0)}"></div>`).join('')}
         <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="number" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
-        <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="number" inputmode="decimal" value="${esc(s.pricing.wastePct != null ? s.pricing.wastePct : 10)}"></div>
-        <div class="field"><label>سماحية القص لكل طرف (سم)</label><input name="trimCm" type="number" inputmode="decimal" value="${esc((s.cut || {}).trimPerSideCm != null ? s.cut.trimPerSideCm : 5)}"></div>
+        <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="number" inputmode="decimal" min="0" value="${esc((s.pricing || {}).wastePct != null ? s.pricing.wastePct : 10)}"></div>
+        <div class="row">
+          <div style="flex:1"><label>${t('settings.kerfMm')}</label><input name="kerfMm" type="number" inputmode="decimal" min="0" step="0.5" value="${(s.bar || {}).kerfMm != null && (s.bar || {}).kerfMm !== '' ? esc(s.bar.kerfMm) : ''}" placeholder="—"></div>
+          <div style="flex:1"><label>${t('settings.endTrimMm')}</label><input name="endTrimMm" type="number" inputmode="decimal" min="0" step="1" value="${(s.bar || {}).endTrimMm != null && (s.bar || {}).endTrimMm !== '' ? esc(s.bar.endTrimMm) : ''}" placeholder="—"></div>
+        </div>
+        <div class="field"><label>${t('settings.trimPerSideMm')}</label><input name="trimMm" type="number" inputmode="decimal" min="0" max="5" step="0.5" value="${(s.cut || {}).trimPerSideMm != null ? esc(s.cut.trimPerSideMm) : ''}" placeholder="—"></div>
+        ${cutMigratedNote(s)}
         <div class="field"><label>أقل طول باقة يتسجل (سم)</label><input name="minOffcutCm" type="number" inputmode="decimal" value="${esc(Math.round(minOffcutMm(s) / 10))}"></div>
         <div class="field"><label>وحدة العرض</label><select name="unitDisplay">
           ${UNITS.map((u) => `<option value="${esc(u.key)}" ${unitOf(s).key === u.key ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
@@ -2078,7 +2093,7 @@ function viewSettings() {
           <div style="flex:1"><label>أقل عرض حلق (مم)</label><input name="limMinFrame" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minFrameMm) || '')}"></div>
         </div>
         <p class="muted" style="margin:0 4px">الحدود دي بتحذّر قبل القص على مقاس مش منطقي. سيبها فاضية لو مش عايز تحذير.</p>
-        <p class="muted" style="margin:0 4px">كل قطعة بتتقص أطول من الصافي بـ ٥ سم من كل طرف (المجموع ١٠ سم) — بتظهر في قايمة القص كـ«طول القص».</p>
+        <p class="muted" style="margin:0 4px">طول القص = الطول الصافي + بدل الزاويه + سماحية القص اللي فوق. جداول التخصيم بتدي مقاس القطعة النهائي، فالسماحية فاضية أو صفر معناها مفيش زيادة.</p>
         <p class="muted" style="margin:0 4px">الهالك بيتحسب على كمية القطاعات في التكلفة (الكمية + النسبة). مش بيتحسب على الزجاج ولا الإكسسوار.</p>
       </div>
       <div class="card">
@@ -2309,8 +2324,14 @@ function viewSettings() {
     s.workshop.phone = f.get('wphone') || '';
     s.pricing.salePerM2 = Number(f.get('salePerM2')) || 0;
     s.pricing.suggestedMarginPct = Number(f.get('margin')) || 0;
+    const numOrNull = (v) => (v === '' || v == null ? null : Math.max(0, Number(v) || 0));
     s.pricing.wastePct = f.get('wastePct') === '' || f.get('wastePct') == null ? 10 : Math.max(0, Number(f.get('wastePct')) || 0);
-    s.cut = { ...(s.cut || {}), trimPerSideCm: f.get('trimCm') === '' || f.get('trimCm') == null ? 5 : Math.max(0, Number(f.get('trimCm')) || 0) };
+    s.bar = { ...(s.bar || {}) };
+    s.bar.kerfMm = numOrNull(f.get('kerfMm'));
+    s.bar.endTrimMm = numOrNull(f.get('endTrimMm'));
+    const trimIn = numOrNull(f.get('trimMm'));
+    if (trimIn != null && trimIn > 5) toast('سماحية القص لكل طرف من ٠ لـ ٥ مم');
+    s.cut = { ...(s.cut || {}), trimPerSideMm: trimIn == null ? 0 : Math.min(5, trimIn) };
     // وحدة العرض وحدود المقاسات — أرقام في الإعدادات، وفاضية = مش مسجلة
     s.units = { ...(s.units || {}), display: String(f.get('unitDisplay') || 'cm') };
     const limNum = (k) => { const v = f.get(k); return v === '' || v == null ? null : Number(v); };
@@ -3195,7 +3216,7 @@ function viewCut(orderId) {
       <h2>القطع بالطول والزاوية</h2>
       ${cut.rows.map((r) => `<div class="item" style="margin-bottom:6px">
         <div class="grow"><div class="name">${esc(r.label)} — ${esc(roleAr(r.role))}</div>
-        <div class="sub">صافي ${r.netMm} مم · طول القص ${r.cutMm} مم (زاوية ${r.angleDeg}° + سماحية ${r.trimMm || 0} مم لكل طرف) · عدد ${r.count}</div></div>
+        <div class="sub">صافي ${r.netMm} مم · طول القص ${r.cutMm} مم (زاوية ${r.angleDeg}°${r.trimMm > 0 ? ` + سماحية ${r.trimMm} مم لكل طرف` : ''}) · عدد ${r.count}</div></div>
         <div class="amt">${r.cutMm} مم</div></div>`).join('')}
     </div>` : ''}
     ${cut ? `<button class="btn block" id="printCut">طبع</button>

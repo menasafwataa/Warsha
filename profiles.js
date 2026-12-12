@@ -64,15 +64,23 @@ export function weightPerM(ps = {}, role = 'frame') {
   return null;
 }
 
-/** طول العود للقطاع: طوله هو، وإلا طول الورشة العام. */
+/**
+ * طول العود للقطاع: طوله هو، وإلا طول الورشة العام (٦ متر افتراضي — مقاس السوق المتداول).
+ * سماكة المنشار وقص الأطراف بتاعة منشار الورشة: فاضيين = صفر، ومعاهم علامة إنهم ناقصين
+ * عشان شاشة القص تقول إن عدد الأعواد حد أدنى.
+ */
 export function profileBar(settings = {}, ps = {}) {
-  const base = settings.bar || { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 };
+  const base = settings.bar || {};
   const own = num(ps && ps.barLengthMm);
+  const kerf = num(base.kerfMm);
+  const trim = num(base.endTrimMm);
   return {
     lengthMm: own > 0 ? own : num(base.lengthMm) || 6000,
-    kerfMm: num(base.kerfMm) != null ? num(base.kerfMm) : 4,
-    endTrimMm: num(base.endTrimMm) != null ? num(base.endTrimMm) : 10,
-    minOffcutMm: num(base.minOffcutMm) != null ? num(base.minOffcutMm) : 300
+    kerfMm: kerf != null && kerf >= 0 ? kerf : 0,
+    endTrimMm: trim != null && trim >= 0 ? trim : 0,
+    minOffcutMm: num(base.minOffcutMm) != null ? num(base.minOffcutMm) : 300,
+    kerfUnset: !(kerf > 0),
+    endTrimUnset: !(trim > 0)
   };
 }
 
