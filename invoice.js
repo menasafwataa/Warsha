@@ -27,7 +27,9 @@ export function invoiceFromOrder(order, number, opts = {}) {
   if (order.invoiceId) throw new Error('الأمر ده اتحوّل لفاتورة قبل كده');
   if (!(Number(order.total) > 0)) throw new Error('الأمر من غير إجمالي — احسبه الأول');
   const total = r2(Number(order.total) || 0);
-  const paid = r2(Number(opts.paid != null ? opts.paid : order.deposit || 0) || 0);
+  // العربون مش بيتحسب «مدفوع» هنا: بيتسجل مستند دفعة حقيقي وقت إنشاء الفاتورة،
+  // والمستندات هي المصدر الوحيد للمدفوع. (opts.paid موجود للاختبارات والاستيراد بس)
+  const paid = r2(Number(opts.paid != null ? opts.paid : 0) || 0);
   const inv = {
     id: uid('inv'),
     number: Number(number),
@@ -78,10 +80,20 @@ export function withDocumentedPaid(inv = {}, payments = []) {
 }
 
 /** كشف حساب العميل: أوامره وفواتيره وإجمالي اللي عليه. */
-export function customerAccount(customerId, orders = [], invoices = [], customerOpening = 0) {
+/**
+ * المرآة الوحيدة المسموح بيها لـ invoice.paid: مجموع مستندات الدفع المرتبطة بالفاتورة.
+ * أي كتابة على «مدفوع» لازم تعدي من هنا، عشان الرقم ما يختلفش عن كشف الحساب والخزنة.
+ */
+export function applyDocumentedPaid(inv = {}, payments = []) {
+  return withDocumentedPaid(inv, payments);
+}
+
+/** حساب العميل: المدفوع بيتحسب من مستندات الدفعات، مش من رقم مخزّن على الفاتورة. */
+export function customerAccount(customerId, orders = [], invoices = [], customerOpening = 0, payments = []) {
   const myOrders = orders.filter((o) => o.customerId === customerId);
   const myInvoices = invoices
     .filter((i) => i.customerId === customerId)
+    .map((i) => withDocumentedPaid(i, payments))
     .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.number - b.number);
   const billed = r2(myInvoices.reduce((a, i) => a + (Number(i.total) || 0), 0));
   const paid = r2(myInvoices.reduce((a, i) => a + (Number(i.paid) || 0), 0));

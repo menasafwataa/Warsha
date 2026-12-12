@@ -2,7 +2,7 @@
 import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel } from './model.js';
 import * as db from './db.js';
-import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs } from './invoice.js';
+import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
 import { shareInvoiceImage } from './share.js';
 import { printThermal } from './thermal.js';
 import { shareUnitVideo, videoSupported } from './video.js';
@@ -83,7 +83,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v119 · 2026-12-12';
+const APP_VERSION = 'v120 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -670,7 +670,7 @@ function viewCustomers() {
     </div>
     <div class="list">
       ${list.length ? list.map((c) => {
-        const acc = customerAccount(c.id, state.orders, state.invoices, c.openingBalance);
+        const acc = customerAccount(c.id, state.orders, state.invoices, c.openingBalance, state.payments || []);
         const accNet = netCustomerOutstanding(acc, state.returns || [], c.id);
         return `<a class="item" href="#/customer/${esc(c.id)}">
           <div class="grow">
@@ -1315,7 +1315,7 @@ function viewOrder(id) {
       await db.put('invoices', invoice);
       state.invoices.push(invoice);
       // العربون مستند دفعة حقيقي: من غيره بيدخل كشف الحساب ويغيب عن الخزنة
-      const deposit = depositRecord(invoice, { accountId: defaultAccountId(state.settings), workshopId: wid() });
+      const deposit = depositRecord(invoice, { accountId: defaultAccountId(state.settings), workshopId: wid(), amount: Number(o.deposit) || 0 });
       if (deposit) { await db.put('payments', deposit); state.payments.push(deposit); }
       state.counters.invoice = number;
       await db.put('settings', { key: 'counters', value: state.counters });
@@ -1419,8 +1419,10 @@ async function shareOrder(o) {
 
 // ===== الفاتورة =====
 function viewInvoice(id) {
-  const inv = state.invoices.find((i) => i.id === id);
-  if (!inv) { location.hash = '#/orders'; return; }
+  const found = state.invoices.find((i) => i.id === id);
+  if (!found) { location.hash = '#/orders'; return; }
+  // «المدفوع» على الشاشة = مستندات الدفعات، مش رقم مخزّن على الفاتورة
+  const inv = withDocumentedPaid(found, state.payments || []);
   const order = state.orders.find((o) => o.id === inv.orderId);
   setHeader(`فاتورة ${inv.number}`, order ? `#/order/${order.id}` : '#/orders');
   view().innerHTML = `
@@ -1494,7 +1496,7 @@ function viewInvoice(id) {
 function viewCustomer(id) {
   const c = customerOf(id);
   if (!c) { location.hash = '#/customers'; return; }
-  const acc = customerAccount(id, state.orders, state.invoices, c.openingBalance);
+  const acc = customerAccount(id, state.orders, state.invoices, c.openingBalance, state.payments || []);
   const accNet = netCustomerOutstanding(acc, state.returns || [], id);
   setHeader(c.name, '#/customers');
   const phones = [c.phone && `موبايل ${c.phone}`, c.phone2 && `أرضي ${c.phone2}`, c.whatsapp && `واتساب ${c.whatsapp}`].filter(Boolean);
@@ -1980,7 +1982,8 @@ async function saveCollection({ amount, method, invoice, note }) {
   await db.put('payments', rec);
   state.payments = [...(state.payments || []), rec];
   if (invoice) {
-    const next = addPayment(invoice, amount);
+    // مش بنزوّد «مدفوع» بإيدينا: بنعيد حسابها من المستندات بعد ما المستند اتسجل
+    const next = applyDocumentedPaid(invoice, state.payments || []);
     next.paymentMethod = method;
     await db.put('invoices', next);
     const i = state.invoices.findIndex((x) => x.id === invoice.id);
@@ -6339,7 +6342,8 @@ function viewOrderLabels(orderId) {
 function viewAging() {
   setHeader('أعمار الديون', '#/collections');
   const rep = agingReport(state.invoices || [], state.payments || [], todayISO());
-  const open = (state.invoices || []).filter((i) => Number(i.total) > Number(i.paid || 0));
+  const openAll = (state.invoices || []).map((i) => withDocumentedPaid(i, state.payments || []));
+  const open = openAll.filter((i) => Number(i.total) > Number(i.paid || 0));
   view().innerHTML = `
     <div class="card">
       <h2>فلوسك عند الناس بقالها قد إيه</h2>
@@ -6387,9 +6391,14 @@ function viewAging() {
       if (!pay || !inv) return;
       pay.invoiceId = inv.id;
       pay.customerId = pay.customerId || inv.customerId || null;
-      inv.paid = Math.round((Number(inv.paid || 0) + Number(pay.amount || 0)) * 100) / 100;
       await db.put('payments', pay);
-      await db.put('invoices', inv);
+      const pi = (state.payments || []).findIndex((p) => p.id === payId);
+      if (pi >= 0) state.payments[pi] = pay; else state.payments = [...(state.payments || []), pay];
+      // بعد الربط: «مدفوع» بتتحسب من المستندات، مش بجمع يدوي
+      const nextInv = applyDocumentedPaid(inv, state.payments || []);
+      await db.put('invoices', nextInv);
+      const ii = (state.invoices || []).findIndex((x) => x.id === inv.id);
+      if (ii >= 0) state.invoices[ii] = nextInv;
       toast('الدفعة اتربطت بالفاتورة');
       viewAging();
     };

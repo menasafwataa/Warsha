@@ -41,7 +41,8 @@ const orders = [{ id: 'o1', customerId: 'c1', invoiceId: 'inv1', date: '2026-12-
 
 // ===== ٣. فلوس العميل: المرتجع بيقلّل اللي عليه =====
 {
-  const acc = customerAccount('c1', orders, [invoice]);
+  // المدفوع بقى من مستند دفعة (٤٠٠٠)، مش رقم مخزّن على الفاتورة
+  const acc = customerAccount('c1', orders, [invoice], 0, [{ id: 'p1', date: '2026-12-01', amount: 4000, invoiceId: 'inv1', customerId: 'c1' }]);
   ok(near(acc.outstanding, 6000), 'قبل المرتجع: ١٠٠٠٠ − ٤٠٠٠ = ٦٠٠٠', String(acc.outstanding));
   const ret = saleReturnRecord({ invoiceId: 'inv1', customerId: 'c1', lines: [{ name: 'بند', amount: 2500 }] });
   const net = netCustomerOutstanding(acc, [ret], 'c1');

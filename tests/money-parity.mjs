@@ -14,7 +14,7 @@ const settings = { accounts: [{ id: 'acc-cash', name: 'خزنة الورشة', k
 function scenario(name, total, deposit, laterPayments) {
   const inv = { ...invoiceFromOrder(order(total, deposit), 1), id: 'inv1' };
   const payments = [];
-  const dep = depositRecord(inv, { accountId: 'acc-cash' });
+  const dep = depositRecord(inv, { accountId: 'acc-cash', amount: deposit });
   if (dep) payments.push(dep);
   for (const amount of laterPayments) {
     payments.push({ id: 'p' + payments.length, date: '2026-12-02', amount, invoiceId: 'inv1', customerId: 'c1', accountId: 'acc-cash' });
