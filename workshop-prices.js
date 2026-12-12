@@ -103,7 +103,7 @@ export function applyWorkshopPrices(settings, opts = {}) {
     p.priceAsOf = asOf;
   }
   if (changed.length) {
-    next.priceUpdates = { at: prices.asOf || now, items: changed };
+    next.priceUpdates = { at: prices.asOf || now, items: changed, source, label };
   }
   return { settings: next, changed, skipped };
 }

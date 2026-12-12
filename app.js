@@ -91,7 +91,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v159 · 2026-12-12';
+const APP_VERSION = 'v160 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -2592,8 +2592,8 @@ function viewHome() {
       const pu = (state.settings || {}).priceUpdates;
       if (!pu || !pu.items || !pu.items.length) return '';
       return `<div class="card" style="border-color:#cfe0dc;background:#f4faf8" id="priceUpdCard">
-        <h2>${t('prices.updatedTitle')}</h2>
-        <p class="muted" style="margin:0 0 8px">${t('prices.updatedNote', { d: arDate(pu.at) })}</p>
+        <h2>${pu.source === 'estimate' ? t('prices.estimatedTitle') : t('prices.updatedTitle')}</h2>
+        <p class="muted" style="margin:0 0 8px">${pu.source === 'estimate' ? t('prices.estimatedIntro', { d: arDate(pu.at) }) : t('prices.updatedNote', { d: arDate(pu.at) })}</p>
         ${pu.items.map((c) => `<div class="sum"><span>${esc(c.name)}</span><span>${c.from == null ? t('prices.newPrice') : egp(c.from) + ' → '}${c.unit === 'kg' ? egp(c.to) + '/كجم' : egp(c.to) + '/م'}</span></div>`).join('')}
         <button class="btn block" id="priceUpdSeen" style="margin-top:8px">${t('prices.seen')}</button>
       </div>`;

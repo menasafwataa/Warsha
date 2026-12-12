@@ -378,9 +378,13 @@ const DICT = {
     'prices.sourceLine': 'المصدر: {s} · آخر تحديث: {d}',
     'prices.noDate': 'مش متسجل',
     'prices.estimatedNote': 'تحذير: التكلفة دي فيها سعر تقديري مش من فاتورة شراء — {n}. عدّله من شاشة القطاعات لما يوصلك سعر المورد.',
+    'prices.estimatedTitle': 'أسعار تقديرية اتسجلت',
+    'prices.estimatedIntro': 'دي أرقام مؤقتة (تقديري — ديسمبر ٢٠٢٦) اتسجلت في القطاعات في {d} عشان التكلفة وعرض السعر يشتغلوا. مش أرقامك انت — ابعت أسعارك وأنا أستبدلها، وأي رقم تقديري بيظهر تحذير جنبه.',
   },
   en: {
     'app.name': 'Sanaie',
+    'prices.estimatedTitle': 'Estimated prices recorded',
+    'prices.estimatedIntro': 'These are provisional figures (estimated, December 2026) applied to the profiles on {d} so cost and quotes work. They are not your own numbers — send yours and they get replaced; any estimated figure carries a warning.',
     'prices.unit': 'Price unit',
     'prices.unitAuto': 'Automatic (metre if recorded)',
     'prices.kg': 'Per kg',
