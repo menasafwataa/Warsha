@@ -34,16 +34,18 @@ const mat = (hex, o = {}) => new THREE.MeshStandardMaterial({
 /** مشهد مطبخ كامل جوه canvas — بيرجع دالة رسم بكاميرا بتلف. */
 export function createKitchen3D(canvas, { units = [], settings = {}, order = {}, room: roomArg = null } = {}) {
   if (!webglAvailable()) return { supported: false };
+  // اتجاه الإضاءة: studio (افتراضي) أو night
+  const lightMode = String((settings.kitchen && settings.kitchen.lightMode) || 'studio');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.toneMappingExposure = lightMode === 'night' ? 1.0 : 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#eeeae3');
+  scene.background = new THREE.Color(lightMode === 'night' ? '#22252a' : '#f4f1ea');
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
@@ -55,7 +57,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   const glassHex = K.glassColor || '#cfe3ea';
 
   const panelMat = mat(panelHex, { roughness: 0.36, metalness: 0.04, extra: { envMapIntensity: 1.1 } });
-  const topMat = mat(topHex, { metalness: 0.15, roughness: 0.22, extra: { envMapIntensity: 0.9 } });
+  const topMat = mat(topHex, { metalness: 0.2, roughness: 0.16, extra: { envMapIntensity: 1.1 } });
   const plinthMat = mat('#1d1e20', { roughness: 0.8 });
   const handleMat = mat('#c9ced3', { metalness: 1.0, roughness: 0.14 });
   const appMat = mat('#b7bcc1', { metalness: 0.85, roughness: 0.32 });
@@ -384,9 +386,36 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     else box((T.d + 4) * M, 4 * M, wAlong * M, topMat, cx * M, (T.y0 + T.h + 2) * M, cz * M);
   }
 
+  // وضع ليلي: شرايط LED دافية تحت الوحدات المعلقة
+  if (lightMode === 'night') {
+    const ledMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#ffd9a0'), emissive: new THREE.Color('#ffca85'), emissiveIntensity: 2.4, roughness: 0.5 });
+    for (const it of plan) {
+      if (it.opening) continue;
+      if (it.tier !== 'wall_low' && it.tier !== 'wall_high') continue;
+      const wd = WALL_DIRS[it.wallIndex]; if (!wd) continue;
+      const T = tiers[it.tier] || tiers.wall_low;
+      const along = num(it.along), w = num(it.width), dep = num(it.depth) || T.d;
+      const cx = (wd.o.x + wd.d.x * (along + w / 2) + wd.n.x * (dep * 0.55)) * M;
+      const cz = (wd.o.z + wd.d.z * (along + w / 2) + wd.n.z * (dep * 0.55)) * M;
+      const y = (num(T.y0) - 1.2) * M;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(
+        (wd.d.x !== 0 ? (w - 4) : 2) * M, 0.008, (wd.d.x !== 0 ? 2 : (w - 4)) * M), ledMat);
+      bar.position.set(cx, y, cz);
+      root.add(bar);
+      const lamp = new THREE.PointLight(0xffd2a1, 6, 2.2, 2);
+      lamp.position.set(cx, (num(T.y0) - 6) * M, cz);
+      root.add(lamp);
+    }
+  }
+
   // أرضية بمقاس الغرفة وحيطانها، والفتحات بتتقص من الحيطة نفسها
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW * M, RD * M),
-    new THREE.MeshStandardMaterial({ color: new THREE.Color('#c3bcb1'), roughness: 0.75 }));
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(lightMode === 'night' ? '#3a3b3d' : '#c7c0b5'),
+    roughness: lightMode === 'night' ? 0.35 : 0.42,
+    metalness: lightMode === 'night' ? 0.25 : 0.12,
+    envMapIntensity: lightMode === 'night' ? 0.9 : 0.55
+  });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW * M, RD * M), floorMat);
   floor.rotation.x = -Math.PI / 2; floor.position.set((RW / 2) * M, 0, (RD / 2) * M); floor.receiveShadow = true;
   scene.add(floor);
 
@@ -402,7 +431,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     openings[wi].push({ along: num(op.offsetCm), width: num(op.widthCm), heightCm: num(op.heightCm) || 120, sillCm: num(op.sillCm) || (op.kind === 'door' ? 0 : 90), unit: null });
   }
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(room.wallColor || '#ddd8cf'), roughness: 0.95, side: THREE.DoubleSide });
+  const wallMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(room.wallColor || '#e4dfd6'), roughness: 0.95, side: THREE.DoubleSide });
   const WALL_ROT = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
   const WALL_POS = [[0, 0], [RW * M, 0], [RW * M, RD * M], [0, RD * M]];
   const drawnWalls = [];
@@ -465,16 +494,31 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     }
   }
 
-  const hemi = new THREE.HemisphereLight(0xe6efff, 0x8d8478, 0.62); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff2dc, 3.1);
-  sun.position.set(-2.5, 4.3, 1.5); sun.castShadow = true;
+  // اتجاه الإضاءة: استوديو (افتراضي) أو ليلي
+  const hemi = new THREE.HemisphereLight(
+    lightMode === 'night' ? 0x2a3140 : 0xeaf2ff,
+    lightMode === 'night' ? 0x14161a : 0x9c9488,
+    lightMode === 'night' ? 0.22 : 0.78
+  ); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(lightMode === 'night' ? 0xffe2b8 : 0xfff3e0, lightMode === 'night' ? 0.55 : 1.9);
+  // استوديو: النور من فوق-يمين، وليلي: خافت من فوق-شمال
+  sun.position.set(lightMode === 'night' ? -2.2 : 2.8, 4.4, lightMode === 'night' ? 1.2 : 2.4);
+  sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -2;
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = 3;
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xdce8f7, 0.75); fill.position.set(4.5, 2.2, 3); scene.add(fill);
+  const fill = new THREE.DirectionalLight(lightMode === 'night' ? 0x6f86b8 : 0xdce8f7, lightMode === 'night' ? 0.25 : 0.6);
+  fill.position.set(-4.5, 2.2, 3); scene.add(fill);
   // نور أمامي خفيف عشان وش الوحدات ميبقاش غامق
-  const front = new THREE.DirectionalLight(0xfff6ea, 0.42); front.position.set(0.6, 1.9, 5.5); scene.add(front);
+  const front = new THREE.DirectionalLight(0xfff6ea, lightMode === 'night' ? 0.18 : 0.34);
+  front.position.set(0.6, 1.9, 5.5); scene.add(front);
+  // نور ارتداد من ناحية الحيطة اليمين عشان متبقاش سودة
+  const bounce = new THREE.DirectionalLight(0xf3ede2, lightMode === 'night' ? 0.12 : 0.4);
+  bounce.position.set(-3.4, 2.1, 4.4); scene.add(bounce);
+  // إضاءة محيطة خفيفة تمنع الحوائط الجانبية إنها تبقى سودة
+  scene.add(new THREE.AmbientLight(0xfff4e6, lightMode === 'night' ? 0.10 : 0.2));
   root.traverse((o) => { if (o.isMesh && o.material && 'envMap' in o.material) { o.material.envMap = env; o.material.envMapIntensity = 0.8; } });
 
   const bbox = new THREE.Box3().setFromObject(root);
