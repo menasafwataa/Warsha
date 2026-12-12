@@ -29,7 +29,7 @@ const settings = () => {
   const find = (n) => items.find((x) => normName(x.name) === normName(n));
   ok(items.length === 6, '٦ قطاعات في القايمة المنشورة', String(items.length));
   ok(find('PS مطبخ ١٫٨ مم').price === 185, 'PS مطبخ ١٨٥ ج/كجم', String(find('PS مطبخ ١٫٨ مم').price));
-  for (const n of ['تكنو', 'كاليبسو', 'السعد', 'Maxim مطابخ', 'مكسم']) {
+  for (const n of ['تكنو', 'كاليبسو', 'السعد', 'Maxim']) {
     ok(find(n).price === 210, n + ' ٢١٠ ج/كجم', String(find(n).price));
   }
   ok(items.every((x) => x.unit === 'kg'), 'كلها بالكيلو');

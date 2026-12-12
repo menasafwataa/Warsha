@@ -25,7 +25,7 @@ export const PROVISIONAL_PRICES = {
     { name: 'تكنو', unit: 'kg', price: 210, sourceName: PUBLISHED_SOURCES.colours },
     { name: 'كاليبسو', unit: 'kg', price: 210, sourceName: PUBLISHED_SOURCES.colours },
     { name: 'السعد', unit: 'kg', price: 210, sourceName: PUBLISHED_SOURCES.colours },
-    { name: 'Maxim مطابخ', unit: 'kg', price: 210, sourceName: PUBLISHED_SOURCES.colours },
+    { name: 'Maxim', unit: 'kg', price: 210, sourceName: PUBLISHED_SOURCES.colours },
     { name: 'مكسم', unit: 'kg', price: 210, sourceName: PUBLISHED_SOURCES.colours }
   ]
 };
@@ -63,7 +63,8 @@ export function profileKeyFor(settings, item) {
   const want = normName(item.name);
   if (!want) return null;
   for (const [key, p] of Object.entries(profiles)) {
-    if (normName(p && p.name) === want) return key;
+    const names = [normName(p && p.name), ...(Array.isArray(p && p.aliases) ? p.aliases.map(normName) : [])];
+    if (names.includes(want)) return key;
   }
   return null;
 }

@@ -77,8 +77,13 @@ export function matchProfileKey(settings, item = {}) {
       if (String((p && p.code) || '').trim() === code) return k;
     }
   }
+  // الأسماء البديلة (زي «مكسم» = Maxim) بتتطابق برضه
   const want = norm(item.name_ar);
   if (want) {
+    for (const [k, p] of Object.entries(profiles)) {
+      const aliases = Array.isArray(p && p.aliases) ? p.aliases : [];
+      if (aliases.some((a) => norm(a) === want)) return k;
+    }
     for (const [k, p] of Object.entries(profiles)) {
       const n = norm(p && p.name);
       if (n && (n === want || n.includes(want) || want.includes(n))) return k;

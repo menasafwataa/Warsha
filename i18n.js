@@ -413,9 +413,11 @@ const DICT = {
     'laser.noReading': 'الجهاز اتصل بس مفيش قراءة واضحة — جرّب تقيس تاني',
     'laser.rejected': 'قراءة مرفوضة (برة المدى أو مش رقم): {v}',
     'laser.failed': 'مقدرتش أقرأ من الليزر — استخدم الإدخال اليدوي',
+    'merge.note': '«مكسم» بقى قطاع واحد اسمه Maxim. المستندات القديمة اللي لسه مكتوب عليها «مكسم» بتتحسب على Maxim عادي — العدد: {n}.',
   },
   en: {
     'app.name': 'Sanaie',
+    'merge.note': '"Maksam" is now one profile named Maxim. Old documents still labelled Maksam count under Maxim — count: {n}.',
     'laser.title': 'Bluetooth laser measuring',
     'laser.supported': 'Bluetooth is available on this device — focus a measurement field and tap 📏.',
     'laser.unsupported': 'Bluetooth is not available on this device — manual entry works as usual.',

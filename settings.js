@@ -279,7 +279,7 @@ export const DEFAULT_SETTINGS = {
       }
     },
     maxim: {
-      name: 'Maxim مطابخ', vendor: 'Maxim', code: '', material: 'aluminium', widthMm: 40,
+      name: 'Maxim', aliases: ['مكسم', 'Maxim مطابخ'], vendor: 'Maxim', code: '', material: 'aluminium', widthMm: 40,
       source: 'estimate', verified: false, pricePerKg: 210, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: { frame: 0.98, sash: 0.74, interlock: 0.84, kick: 1.06, screen: 0.50 },
@@ -303,7 +303,9 @@ export const DEFAULT_SETTINGS = {
 
     // مكسم: قطاع جامع بيتقفل عليه الضلفة (كابينة، دولاب، شاور).
     maksam: {
-      name: 'مكسم',
+      // مدموج في Maxim — بيفضل في البيانات عشان الأوامر القديمة تفضل شغالة، ومابيظهرش في القايمة
+      mergedInto: 'maxim',
+      name: 'مكسم (مدموج في Maxim)',
       vendor: '', code: '', material: 'aluminium', widthMm: 45,
       source: 'unset', pricePerKg: null, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,

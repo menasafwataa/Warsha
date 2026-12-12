@@ -196,7 +196,10 @@ export function parsePriceList(text) {
 
 /** كل قطاعات الإعدادات كقايمة مرتّبة (الاسم للعرض). */
 export function profileList(settings = {}) {
-  return Object.entries(settings.profileSystems || {}).map(([id, ps]) => ({ id, ...ps }));
+  // القطاعات المدموجة في غيرها مابتظهرش في القايمة (بس بتفضل في البيانات للأوامر القديمة)
+  return Object.entries(settings.profileSystems || {})
+    .filter(([, ps]) => !(ps && ps.mergedInto))
+    .map(([id, ps]) => ({ id, ...ps }));
 }
 
 /** اسم القطاع مع كوده، وعلامة لو الكود مش متسجل. */
