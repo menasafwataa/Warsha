@@ -25,6 +25,7 @@ import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES }
 import { mountDesign } from './design.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
+import { treasuryLedger, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, ACCOUNT_KINDS } from './treasury.js';
 import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
@@ -37,9 +38,9 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v59 · 2026-12-12';
+const APP_VERSION = 'v60 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -155,6 +156,8 @@ async function loadAll() {
   state.supplierPrices = await pick('supplierPrices');
   state.returns = await pick('returns');
   state.purchases = await pick('purchases');
+  state.transfers = await pick('transfers');
+  state.reconciliations = await pick('reconciliations');
 }
 
 async function switchWorkshop(id) {
@@ -318,6 +321,7 @@ const routes = [
   [/^\/settings\/materials$/, () => viewMaterials()],
   [/^\/settings\/material\/([^/]+)$/, (m) => viewMaterialEdit(m[1])],
   [/^\/stock$/, () => viewStock()],
+  [/^\/treasury$/, () => viewTreasury()],
   [/^\/purchases$/, () => viewPurchases()],
   [/^\/purchase\/new$/, () => viewPurchaseNew()],
   [/^\/purchase\/([^/]+)$/, (m) => viewPurchase(m[1])],
@@ -2365,6 +2369,8 @@ function viewShop() {
       <div class="sub">${(state.maintenance || []).filter((m) => m.status !== 'done').length} طلب مفتوح</div></div></a>
     <a class="item" href="#/expenses"><div class="grow"><div class="name">المصاريف والتقارير</div>
       <div class="sub">مصاريف ${month}: ${egp(rep.total)}</div></div></a>
+    <a class="item" href="#/treasury"><div class="grow"><div class="name">الخزنة والبنك</div>
+      <div class="sub">أرصدة وحركة · تحويل وتسوية</div></div></a>
     <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
     <a class="item" href="#/stock"><div class="grow"><div class="name">المخزون والمشتريات</div>
@@ -4361,4 +4367,124 @@ function viewPurchase(id) {
     </div>
     <div style="height:12px"></div>`;
   $('#pPrint', view()).onclick = () => window.print();
+}
+// ===== الخزنة والبنك: أرصدة من المستندات، تحويل، وتسوية =====
+function treasuryDocs() {
+  return {
+    payments: state.payments || [],
+    supplierMoves: state.supplierMoves || [],
+    expenses: state.expenses || [],
+    returns: state.returns || [],
+    transfers: state.transfers || [],
+    reconciliations: state.reconciliations || []
+  };
+}
+
+function viewTreasury() {
+  setHeader('الخزنة والبنك', '#/shop');
+  const S = state.settings;
+  const ledger = treasuryLedger(S, treasuryDocs());
+  const accounts = accountsOf(S);
+  view().innerHTML = `
+    <div class="card">
+      <h2>الأرصدة</h2>
+      ${ledger.accounts.map((a) => `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))}</span>
+        <b style="${a.balance < 0 ? 'color:#a33' : ''}">${egp(a.balance)}</b></div>
+        <div class="muted" style="font-size:12px;margin:0 2px 6px">افتتاحي ${egp(a.opening)} · داخل ${egp(a.in)} · خارج ${egp(a.out)}</div>`).join('')}
+      <div class="sum"><span>الإجمالي</span><b>${egp(ledger.total)}</b></div>
+      <div class="muted" style="font-size:12px">خزنة ${egp(ledger.cash)} · بنك ${egp(ledger.bank)}</div>
+    </div>
+
+    <div class="card">
+      <h2>تحويل بين حسابين</h2>
+      <form id="trf">
+        <div class="row">
+          <div style="flex:1"><label>من</label><select name="fromId">
+            ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
+          </select></div>
+          <div style="flex:1"><label>إلى</label><select name="toId">
+            ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
+          </select></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>المبلغ</label><input name="amount" type="number" inputmode="decimal" required></div>
+          <div style="flex:1"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+        </div>
+        <div class="field"><label>ملاحظة</label><input name="note" placeholder="إيداع، سحب..."></div>
+        <button class="btn primary block" type="submit">سجّل التحويل</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>تسوية جرد</h2>
+      <p class="muted">عدّ الفلوس الفعلية واكتبها. الفرق بيتسجل كمستند، والرصيد مش بيتعدّل في صمت.</p>
+      <form id="recf">
+        <div class="row">
+          <div style="flex:1"><label>الحساب</label><select name="accountId">
+            ${ledger.accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${egp(a.balance)}</option>`).join('')}
+          </select></div>
+          <div style="flex:1"><label>المعدود فعلًا</label><input name="counted" type="number" inputmode="decimal" required></div>
+          <div style="width:130px"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+        </div>
+        <div class="field"><label>ملاحظة</label><input name="note"></div>
+        <button class="btn block" type="submit">سجّل التسوية</button>
+      </form>
+      ${(state.reconciliations || []).slice(-5).reverse().map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.note || 'جرد')}</span><span>${r.difference === 0 ? 'مطابق' : (r.difference > 0 ? '+' : '−') + egp(Math.abs(r.difference))}</span></div>`).join('')}
+    </div>
+
+    <div class="card">
+      <h2>حساب جديد</h2>
+      <form id="accf">
+        <div class="row">
+          <div style="flex:1"><label>الاسم</label><input name="name" placeholder="خزنة الفرع / بنك مصر" required></div>
+          <div style="width:110px"><label>النوع</label><select name="kind">
+            ${ACCOUNT_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}
+          </select></div>
+          <div style="width:120px"><label>رصيد افتتاحي</label><input name="opening" type="number" inputmode="decimal" value="0"></div>
+        </div>
+        <button class="btn block" type="submit">أضف الحساب</button>
+      </form>
+    </div>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  $('#trf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const amount = Number(fd.get('amount')) || 0;
+    const check = canTransfer(ledger, fd.get('fromId'), fd.get('toId'), amount);
+    if (!check.ok) { toast(check.reason); return; }
+    const rec = transferRecord({ fromId: fd.get('fromId'), toId: fd.get('toId'), amount, date: fd.get('date'), note: fd.get('note') });
+    rec.workshopId = wid();
+    await db.put('transfers', rec);
+    state.transfers = [...(state.transfers || []), rec];
+    toast('اتسجل التحويل');
+    viewTreasury();
+  });
+  $('#recf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const accId = fd.get('accountId');
+    const acc = ledger.accounts.find((a) => a.id === accId);
+    const rec = reconcileRecord({
+      accountId: accId, date: fd.get('date'), counted: fd.get('counted'),
+      computed: acc ? acc.balance : 0, note: fd.get('note')
+    });
+    rec.workshopId = wid();
+    await db.put('reconciliations', rec);
+    state.reconciliations = [...(state.reconciliations || []), rec];
+    toast(rec.difference === 0 ? 'الجرد مطابق' : `فرق ${egp(rec.difference)}`);
+    viewTreasury();
+  });
+  $('#accf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const acc = accountRecord({ name: fd.get('name'), kind: fd.get('kind'), opening: fd.get('opening') });
+    if (!acc.name) { toast('اكتب اسم الحساب'); return; }
+    S.treasury = { ...(S.treasury || {}), accounts: [...accounts, acc] };
+    await saveWorkshop();
+    await db.saveSettings(S);
+    toast('اتضاف الحساب');
+    viewTreasury();
+  });
 }

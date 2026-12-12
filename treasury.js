@@ -1,0 +1,138 @@
+// الخزنة والبنك: حسابات فلوس حقيقية، ورصيد كل حساب بيتحسب من المستندات.
+//
+// المستندات اللي بتحرّك الفلوس:
+//   تحصيل من عميل (payments)      → داخل الخزنة/البنك
+//   دفع لمورد (supplierMoves)     → خارج
+//   مصروف (expenses)              → خارج
+//   مرتجع شراء نقدي (returns)     → داخل (المورد رجّع الفلوس)
+//   تحويل بين حسابين (transfers)  → خارج من / داخل في
+//   جرد/تسوية (reconciliations)   → فرق بيتسجل كمستند، مش تعديل صامت على الرصيد
+//
+// مفيش رصيد مخزّن بيتعدّل في مكانه: الرصيد = افتتاحي + داخل − خارج.
+
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const uid = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+export const DEFAULT_ACCOUNTS = [
+  { id: 'acc-cash', name: 'خزنة الورشة', kind: 'cash', opening: 0 },
+  { id: 'acc-bank', name: 'البنك', kind: 'bank', opening: 0 }
+];
+
+export const ACCOUNT_KINDS = [
+  { key: 'cash', name: 'خزنة' },
+  { key: 'bank', name: 'بنك' }
+];
+export const kindOfAccount = (k) => (ACCOUNT_KINDS.find((x) => x.key === k) || ACCOUNT_KINDS[0]).name;
+
+/** الحسابات: من الإعدادات، ولو مفيش بنستخدم الافتراضي. */
+export function accountsOf(settings = {}) {
+  const list = (settings.treasury && settings.treasury.accounts) || [];
+  return list.length ? list : DEFAULT_ACCOUNTS;
+}
+
+/** الحساب الافتراضي: أول خزنة، وإلا أول حساب. */
+export function defaultAccountId(settings = {}) {
+  const list = accountsOf(settings);
+  return (list.find((a) => a.kind === 'cash') || list[0]).id;
+}
+
+export function accountRecord({ name, kind, opening } = {}) {
+  return {
+    id: uid('acc'),
+    name: String(name || '').trim(),
+    kind: kind === 'bank' ? 'bank' : 'cash',
+    opening: Number(opening) || 0,
+    createdAt: new Date().toISOString()
+  };
+}
+
+export function transferRecord({ fromId, toId, date, amount, note } = {}) {
+  return {
+    id: uid('trf'),
+    kind: 'transfer',
+    fromId, toId,
+    date: date || new Date().toISOString().slice(0, 10),
+    amount: r2(amount),
+    note: note || '',
+    savedAt: new Date().toISOString()
+  };
+}
+
+/** جرد/تسوية: الرصيد المعدود مقابل الرصيد المحسوب، والفرق بيتسجل كمستند. */
+export function reconcileRecord({ accountId, date, counted, computed, note } = {}) {
+  const c = r2(counted);
+  const k = r2(computed);
+  return {
+    id: uid('rec'),
+    kind: 'reconcile',
+    accountId,
+    date: date || new Date().toISOString().slice(0, 10),
+    counted: c,
+    computed: k,
+    difference: r2(c - k),
+    note: note || '',
+    savedAt: new Date().toISOString()
+  };
+}
+
+/**
+ * حركة كل حساب من المستندات.
+ * documents: {payments, supplierMoves, expenses, returns, transfers, reconciliations}
+ */
+export function treasuryLedger(settings = {}, documents = {}) {
+  const { payments = [], supplierMoves = [], expenses = [], returns = [], transfers = [], reconciliations = [] } = documents;
+  const accounts = accountsOf(settings);
+  const fallback = defaultAccountId(settings);
+  const rows = new Map();
+  for (const a of accounts) {
+    rows.set(a.id, {
+      id: a.id, name: a.name, kind: a.kind,
+      opening: r2(a.opening), in: 0, out: 0, balance: 0, moves: 0
+    });
+  }
+  const row = (id) => rows.get(id) || rows.get(fallback);
+  const add = (id, dir, amount, doc) => {
+    const r = row(id);
+    if (!r) return;
+    const v = r2(amount);
+    if (!(v > 0)) return;
+    if (dir === 'in') r.in = r2(r.in + v); else r.out = r2(r.out + v);
+    r.moves += 1;
+    void doc;
+  };
+  for (const p of payments) add(p.accountId || fallback, 'in', p.amount, p);
+  for (const m of supplierMoves) if (m.kind === 'payment') add(m.accountId || fallback, 'out', m.amount, m);
+  for (const e of expenses) add(e.accountId || fallback, 'out', e.amount, e);
+  for (const r of returns) if (r.kind === 'purchase' && r.terms === 'cash') add(r.accountId || fallback, 'in', r.amount, r);
+  for (const t of transfers) {
+    add(t.fromId, 'out', t.amount, t);
+    add(t.toId, 'in', t.amount, t);
+  }
+  const list = [...rows.values()].map((r) => ({ ...r, balance: r2(r.opening + r.in - r.out) }));
+  return {
+    accounts: list,
+    total: r2(list.reduce((a, r) => a + r.balance, 0)),
+    cash: r2(list.filter((r) => r.kind === 'cash').reduce((a, r) => a + r.balance, 0)),
+    bank: r2(list.filter((r) => r.kind === 'bank').reduce((a, r) => a + r.balance, 0)),
+    reconciliations: reconciliations.length
+  };
+}
+
+/** آخر جرد لكل حساب: الفرق اللي اتسجل. */
+export function lastReconcile(reconciliations = [], accountId) {
+  const rows = reconciliations
+    .filter((r) => r.accountId === accountId)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  return rows[0] || null;
+}
+
+/** هل التحويل ممكن؟ (مبلغ موجب وحسابين مختلفين ومتاح في المصدر) */
+export function canTransfer(ledger, fromId, toId, amount) {
+  if (!(Number(amount) > 0)) return { ok: false, reason: 'المبلغ لازم أكبر من صفر' };
+  if (!fromId || !toId || fromId === toId) return { ok: false, reason: 'اختار حسابين مختلفين' };
+  const from = ledger.accounts.find((a) => a.id === fromId);
+  const to = ledger.accounts.find((a) => a.id === toId);
+  if (!from || !to) return { ok: false, reason: 'حساب غير موجود' };
+  if (r2(amount) > from.balance) return { ok: false, reason: `الرصيد في ${from.name} أقل من المبلغ (${from.balance})` };
+  return { ok: true };
+}
