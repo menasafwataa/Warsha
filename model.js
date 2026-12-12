@@ -67,6 +67,23 @@ export const looksLikePhone = (v) => {
   return /^(\+\d{9,}|0\d{7,})$/.test(t);
 };
 
+/**
+ * تحويل نص للعرض: كل الأرقام عربية، ما عدا التليفونات (بتتطلب وبتتبعت واتساب)
+ * والأكواد المختلطة (حروف لاتينية + أرقام) اللي بتفضل زي ما هي.
+ */
+export const arDigitsKeepingPhones = (text) => {
+  const s = String(text == null ? '' : text);
+  if (!s || !/[0-9]/.test(s)) return s;
+  if (looksLikeCode(s)) return s;
+  const parts = s.split(/(\+?\d[\d\s()\-]{5,}\d)/g);
+  return parts.map((part, i) => {
+    if (i % 2 === 0) return arDigits(part);
+    const digits = part.replace(/\D/g, '');
+    const isPhone = part.trim().startsWith('+') ? digits.length >= 9 : (digits.length >= 9 && digits.startsWith('0'));
+    return isPhone ? part : arDigits(part);
+  }).join('');
+};
+
 /** كود صنف أو رقم مرجعي (حروف لاتينية + أرقام): بيفضل لاتيني زي ما هو. */
 export const looksLikeCode = (v) => {
   const t = String(v == null ? '' : v);

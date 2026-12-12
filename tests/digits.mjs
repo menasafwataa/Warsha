@@ -1,7 +1,7 @@
 // الأرقام في الواجهة العربية كلها عربية: المقاسات والأمتار والكميات وأسماء البنود.
 // اللي مينا بيكتبه في الخانة بيفضل زي ما كتبه، لكن العرض والورق والطباعة والواتساب عربي.
 import { readFileSync } from 'node:fs';
-import { arDigits, looksLikePhone, looksLikeCode } from '../model.js';
+import { arDigits, arDigitsKeepingPhones, looksLikePhone, looksLikeCode } from '../model.js';
 
 let pass = 0;
 const fails = [];
@@ -25,6 +25,14 @@ ok(!looksLikePhone('2026-12-11'), 'التاريخ مش تليفون');
 ok(looksLikeCode('PS-5600') && looksLikeCode('MAC100') && looksLikeCode('Jumbo100'), 'أكواد الأصناف');
 ok(!looksLikeCode('شباك سحّاب 2 درفة'), 'اسم البند العربي مش كود');
 ok(!looksLikeCode('٢٠٠ × ١٢٠'), 'المقاس مش كود');
+
+// النص المختلط: الأرقام عربية والتليفون والكود لاتيني في نفس السطر
+ok(arDigitsKeepingPhones('العميل: وليد عادل · 01001234567') === 'العميل: وليد عادل · 01001234567', 'التليفون جوه سطر عربي بيفضل لاتيني', arDigitsKeepingPhones('العميل: وليد عادل · 01001234567'));
+ok(arDigitsKeepingPhones('شباك سحّاب 2 درفة · 200 × 120') === 'شباك سحّاب ٢ درفة · ٢٠٠ × ١٢٠', 'باقي السطر بيتحول', arDigitsKeepingPhones('شباك سحّاب 2 درفة · 200 × 120'));
+ok(arDigitsKeepingPhones('2026-12-11') === '٢٠٢٦-١٢-١١', 'التاريخ بيتحول (مش تليفون)', arDigitsKeepingPhones('2026-12-11'));
+ok(arDigitsKeepingPhones('PS-5600') === 'PS-5600', 'كود الصنف بيفضل', arDigitsKeepingPhones('PS-5600'));
+ok(arDigitsKeepingPhones('+20 100 123 4567') === '+20 100 123 4567', 'تليفون دولي بيفضل');
+ok(arDigitsKeepingPhones('المدفوع 6250 ج') === 'المدفوع ٦٢٥٠ ج', 'الفلوس بتتحول');
 
 // ===== ١ج. مفيش «مش متسجل» متكرر في الخانات الفاضية =====
 ok(!/placeholder="مش متسجل"/.test(src('app.js')), 'الخانات الفاضية من غير «مش متسجل» متكرر');
@@ -76,7 +84,7 @@ ok(/esc\(arDigits\(text\)\)/.test(app), 'الورق المطبوع بيعدي ع
 // ===== ٤. الطباعة الحرارية والصور والواتساب على نفس القاعدة =====
 for (const f of ['thermal.js', 'share.js', 'video.js']) {
   const s = src(f);
-  ok(/digitsOn\(/.test(s) && /arDigits\(text\)/.test(s), `${f}: النص المرسوم بأرقام عربية`);
+  ok(/digitsOn\(/.test(s) && /arDigitsKeepingPhones\(text\)/.test(s), `${f}: النص المرسوم بأرقام عربية`);
   ok(!/getContext\('2d'\)/.test(s.replace(/digitsOn\(/g, '')) || /digitsOn\([a-z]+\.getContext\('2d'\)\)/.test(s), `${f}: كل كانفس مغطّى`);
 }
 const st = src('statement.js');
