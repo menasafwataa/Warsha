@@ -137,15 +137,15 @@ export const DEFAULT_SETTINGS = {
       weightsNote: 'وزن المتر مش مسجل — التكلفة هتفضل ناقصة لحد ما يتسجل من المورد.',
       barLengthMm: 6000, bundleBars: null,
       visual: { frameMm: 25, sashMm: 25, depthMm: 25 },
-      note: 'أرقام خصم المطبخ مؤكدة من الورشة (مينا، ديسمبر ٢٠٢٦) — تعدّلها من شاشة القطاع لو اتغيرت.',
+      note: 'أرقام خصم المطبخ مؤكدة من الورشة (مينا، ديسمبر ٢٠٢٦): القطاع ٢٫٥ سم بيتخصم من العرض الكلي قبل التقسيم على الدرف، والزجاج الدرفة − ٠٫٥ سم. تعدّلها من شاشة القطاع لو اتغيرت.',
       suits: ['kitchen'],
       rules: {
         kitchen: {
           1: { source: 'workshop', sourceLabel: 'مؤكد من الورشة — ديسمبر ٢٠٢٦',
-               sashW: { base: 'W', offset: -2 }, sashH: { base: 'H', offset: -2 },
+               sashW: { base: 'W', offset: -2.5 }, sashH: { base: 'H', offset: -2 },
                glassW: { base: 'sashW', offset: -0.5 }, glassH: { base: 'sashH', offset: -0.5 } },
           2: { source: 'workshop', sourceLabel: 'مؤكد من الورشة — ديسمبر ٢٠٢٦',
-               sashW: { base: 'W', offset: -2, div: 2 }, sashH: { base: 'H', offset: -2 },
+               sashW: { base: 'W', offset: -2.5, div: 2 }, sashH: { base: 'H', offset: -2 },
                glassW: { base: 'sashW', offset: -0.5 }, glassH: { base: 'sashH', offset: -0.5 } }
         }
       }
