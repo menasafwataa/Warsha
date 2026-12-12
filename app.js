@@ -90,7 +90,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v151 · 2026-12-12';
+const APP_VERSION = 'v152 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -6049,18 +6049,18 @@ function viewReports() {
 }
 // ===== شاشة القفل =====
 function viewLock() {
-  setHeader('قفل', null);
+  setHeader(t('acc.lockTitle'), null);
   const pins = usersOf(state.settings).filter((u) => u.pinHash);
   view().innerHTML = `
     <div class="card" style="margin-top:24px">
-      <h2>البرنامج مقفول</h2>
-      <p class="note" style="margin:0 4px 10px">اختار المستخدم واكتب البين.</p>
-      <div class="field"><label>المستخدم</label><select id="lkUser">
+      <h2>${t('acc.lockH2')}</h2>
+      <p class="note" style="margin:0 4px 10px">${t('acc.lockBody')}</p>
+      <div class="field"><label>${t('acc.user')}</label><select id="lkUser">
         ${pins.map((u) => `<option value="${esc(u.id)}">${esc(u.name)} · ${esc(roleName(u.role))}</option>`).join('')}
       </select></div>
-      <div class="field"><label>البين</label><input id="lkPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
+      <div class="field"><label>${t('acc.pin')}</label><input id="lkPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
       <div class="muted" id="lkErr" style="margin:0 4px 8px;color:var(--danger,#c00)"></div>
-      <button class="btn primary block" id="lkGo">دخول</button>
+      <button class="btn primary block" id="lkGo">${t('acc.login')}</button>
     </div>`;
   const root = view();
   const go = async () => {
@@ -6069,14 +6069,14 @@ function viewLock() {
     const user = pins.find((u) => u.id === id);
     const ok = await verifyPin(user, pin);
     if (!ok) {
-      $('#lkErr', root).textContent = 'البين غلط';
+      $('#lkErr', root).textContent = t('acc.wrongPin');
       $('#lkPin', root).value = '';
       return;
     }
     session.userId = user.id;
     session.role = user.role;
     session.name = user.name;
-    toast(`أهلاً ${user.name}`);
+    toast(t('acc.welcome', { n: user.name }));
     route();
   };
   $('#lkGo', root).onclick = go;
@@ -6086,13 +6086,13 @@ function viewLock() {
 
 // ===== شاشة ممنوع =====
 function viewDenied(path) {
-  setHeader('مش مسموح', '#/');
+  setHeader(t('acc.deniedTitle'), '#/');
   view().innerHTML = `
     <div class="card" style="margin-top:24px">
-      <h2>الشاشة دي مش ضمن صلاحياتك</h2>
-      <p class="note" style="margin:0 4px 10px">إنت داخل بصلاحية «${esc(roleName(session.role))}»، والشاشة المطلوبة (${esc(path)}) مش من شغلك.</p>
-      <a class="btn primary block" href="#/">الرجوع للرئيسية</a>
-      ${lockEnabled(state.settings) ? '<button class="btn block" id="dnLock" style="margin-top:8px">تبديل المستخدم</button>' : ''}
+      <h2>${t('acc.deniedH2')}</h2>
+      <p class="note" style="margin:0 4px 10px">${t('acc.deniedBody', { role: esc(roleName(session.role)), path: esc(path) })}</p>
+      <a class="btn primary block" href="#/">${t('acc.backHome')}</a>
+      ${lockEnabled(state.settings) ? '<button class="btn block" id="dnLock" style="margin-top:8px">${t('acc.switchUser')}</button>' : ''}
     </div>`;
   const b = $('#dnLock');
   if (b) b.onclick = () => { session.userId = null; session.role = 'owner'; location.hash = '#/'; route(); };
