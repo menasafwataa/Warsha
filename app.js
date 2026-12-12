@@ -55,6 +55,7 @@ import { alternativeProfiles, alternativeColours, alternativesTable } from './al
 import { previewImport, importCustomers, importItems, reconcileReport } from './importing.js';
 import { dashboardData } from './dashboard.js';
 import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit } from './arcs.js';
+import { wasteReport, wasteFromCut } from './waste.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -73,7 +74,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v95 · 2026-12-12';
+const APP_VERSION = 'v96 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -340,6 +341,7 @@ const routes = [
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
   [/^\/arcs$/, () => viewArcs()],
+  [/^\/waste$/, () => viewWaste()],
   [/^\/production$/, () => viewProduction()],
   [/^\/bench$/, () => viewBench()],
   [/^\/remakes$/, () => viewRemakes()],
@@ -2662,6 +2664,8 @@ function viewShop() {
       <div class="sub">${(state.remakes || []).length} مستند · قطعة تالفة بتتعاد وتتحسب على أمرها</div></div></a>
     <a class="item" href="#/bench"><div class="grow"><div class="name">البنش</div>
       <div class="sub">امسح الباركود وسجّل المرحلة</div></div></a>
+    <a class="item" href="#/waste"><div class="grow"><div class="name">تقرير الهالك</div>
+      <div class="sub">كام راح هالك وفين · بالقطاع واللون والأمر</div></div></a>
     <a class="item" href="#/arcs"><div class="grow"><div class="name">الأقواس والدورانات</div>
       <div class="sub">طول القوس · زوايا القص · هدر الدرفلة · زجاج منحني</div></div></a>
     <a class="item" href="#/dashboard"><div class="grow"><div class="name">لوحة القيادة</div>
@@ -7114,4 +7118,61 @@ function viewArcs() {
     toast('اتحفظ');
     viewArcs();
   };
+}
+// ===== تقرير الهالك =====
+function viewWaste() {
+  setHeader('تقرير الهالك', '#/reports');
+  const S = state.settings;
+  const from = state.wasteFrom || `${todayISO().slice(0, 7)}-01`;
+  const to = state.wasteTo || todayISO();
+  const orders = (state.orders || []).filter((o) => (!from || String(o.date) >= from) && (!to || String(o.date) <= to));
+  const rows = [];
+  for (const o of orders) {
+    try {
+      const rep = materialsOf(o).report;
+      const cm = cutMap(rep, {
+        kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm
+      });
+      const groups = [];
+      const byGroup = new Map();
+      for (const b of cm.bars || []) {
+        const key = b.group || '';
+        if (!byGroup.has(key)) byGroup.set(key, []);
+        byGroup.get(key).push(b);
+      }
+      for (const [key, bars] of byGroup) {
+        const g = (rep.groups || []).find((x) => `${x.label} · ${x.roleName}${x.color ? ' · ' + x.color : ''}` === key) || {};
+        groups.push({ profileSystem: g.profileSystem || g.psId || '', color: g.color || '', bars });
+      }
+      rows.push({ orderId: o.id, label: o.label || o.id, date: o.date, groups });
+    } catch (e) { void e; }
+  }
+  const rep = wasteReport(rows, { from: from || undefined, to: to || undefined });
+  view().innerHTML = `
+    <div class="card">
+      <h2>الهالك</h2>
+      <p class="muted">من خريطة القص نفسها. البواقي الصالحة (≥ الحد) مش هالك — بترجع مخزون. الهالك = اللي مش هينفع تاني.</p>
+      <div class="row">
+        <div style="flex:1"><label>من</label><input id="wsFrom" type="date" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label><input id="wsTo" type="date" value="${esc(to)}"></div>
+      </div>
+      <div class="sum"><span>أوامر</span><span>${esc(rep.totals.orders)}</span></div>
+      <div class="sum"><span>أعواد</span><span>${esc(rep.totals.bars)}</span></div>
+      <div class="sum"><span>هالك</span><b>${esc(Math.round(rep.totals.wasteMm / 10))} سم · ${esc(rep.totals.wastePct)}٪</b></div>
+      <div class="sum"><span>بواقي صالحة</span><span>${esc(Math.round(rep.totals.reusableMm / 10))} سم</span></div>
+    </div>
+    <div class="card">
+      <h2>بالقطاع واللون</h2>
+      ${rep.groups.length ? rep.groups.map((g) => `<div class="sum"><span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem || '—')}${g.color ? ' · ' + esc(g.color) : ''}</span><span>${esc(Math.round(g.wasteMm / 10))} سم · ${esc(g.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش بيانات.</p>'}
+    </div>
+    <div class="card">
+      <h2>بالأمر (الأسوأ الأول)</h2>
+      ${rep.byOrder.length ? rep.byOrder.slice(0, 20).map((o) => `<div class="sum"><span>${esc(o.label)} · ${esc(o.date)}</span><span>${esc(Math.round(o.wasteMm / 10))} سم · ${esc(o.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش أوامر في الفترة.</p>'}
+    </div>
+    <button class="btn block" id="wsPrint">طباعة</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#wsFrom').onchange = (e) => { state.wasteFrom = e.target.value; viewWaste(); };
+  root.querySelector('#wsTo').onchange = (e) => { state.wasteTo = e.target.value; viewWaste(); };
+  root.querySelector('#wsPrint').onclick = () => window.print();
 }
