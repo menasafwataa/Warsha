@@ -26,6 +26,7 @@ import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapsho
 import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum } from './i18n.js';
 import { mountDesign } from './design.js';
 import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, photoUrl, putPhoto, photoFile, mediaId } from './media.js';
+import { attachOrderPhoto, listOrderPhotos, groupByOpening, deleteOrderPhoto } from './openingphotos.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, pricePerMeter } from './prices.js';
 import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems } from './accessories.js';
@@ -78,7 +79,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v106 · 2026-12-12';
+const APP_VERSION = 'v107 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -797,6 +798,13 @@ function viewEditor(orderId) {
         </select>
         <button class="x" data-del="${esc(u.id)}" aria-label="مسح">✕</button>
       </div>
+      <div class="row" style="margin-top:6px;align-items:center">
+        <label class="btn" style="flex:1;text-align:center;font-size:13px">صورة الفتحة
+          <input type="file" accept="image/*" capture="environment" data-shot="${esc(u.id)}" style="display:none">
+        </label>
+        <span class="muted" data-shotcount="${esc(u.id)}" style="font-size:12px"></span>
+      </div>
+      <div class="row" data-shots="${esc(u.id)}" style="gap:6px;flex-wrap:wrap;margin-top:6px"></div>
       <div class="row">
         <div><label>العرض سم</label><input data-unit="${esc(u.id)}" data-field="widthCm" type="number" inputmode="decimal" value="${esc(u.widthCm)}"></div>
         <div><label>الارتفاع سم</label><input data-unit="${esc(u.id)}" data-field="heightCm" type="number" inputmode="decimal" value="${esc(u.heightCm)}"></div>
@@ -857,7 +865,42 @@ function viewEditor(orderId) {
       <button class="x" data-delx="${i}" aria-label="مسح">✕</button>
     </div>`;
 
-  const renderUnits = () => { unitsBox.innerHTML = draft.units.map(unitCard).join(''); hydratePhotos(unitsBox); };
+  // صور الفتحات: مربوطة بالأمر والوحدة، وبتتقري من مخزن الصور
+  const renderShots = async () => {
+    if (!draft.id) return;
+    let rows = [];
+    try { rows = await listOrderPhotos(draft.id); } catch (err) { void err; }
+    const byKey = groupByOpening(rows);
+    for (const box of root.querySelectorAll('[data-shots]')) {
+      const key = box.dataset.shots;
+      const list = byKey[key] || [];
+      const cnt = root.querySelector(`[data-shotcount="${key}"]`);
+      if (cnt) cnt.textContent = list.length ? `${list.length} صورة` : 'مفيش صورة';
+      box.innerHTML = list.map((p) => `<span style="position:relative;display:inline-block">
+        <img data-photo="${esc(p.id)}" alt="صورة الفتحة" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #ddd">
+        <button type="button" data-shotdel="${esc(p.id)}" aria-label="مسح الصورة" style="position:absolute;top:-6px;inset-inline-end:-6px;border:none;background:#b03030;color:#fff;border-radius:50%;width:18px;height:18px;font-size:11px;line-height:1">✕</button>
+      </span>`).join('');
+      hydratePhotos(box);
+      for (const b of box.querySelectorAll('[data-shotdel]')) {
+        b.onclick = async () => { await deleteOrderPhoto(b.dataset.shotdel); await renderShots(); };
+      }
+    }
+    for (const inp of root.querySelectorAll('[data-shot]')) {
+      if (inp.dataset.wired) continue;
+      inp.dataset.wired = '1';
+      inp.onchange = async () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        try {
+          await attachOrderPhoto({ orderId: draft.id, key: inp.dataset.shot, file: f });
+          toast('الصورة اتحفظت');
+          await renderShots();
+        } catch (err) { toast(err.message); }
+        inp.value = '';
+      };
+    }
+  };
+  const renderUnits = () => { unitsBox.innerHTML = draft.units.map(unitCard).join(''); hydratePhotos(unitsBox); renderShots(); };
   const renderExtras = () => { extrasBox.innerHTML = draft.extras.map(extraRow).join(''); };
 
   // اللي مكتوب على الشاشة هو الحقيقة: الموبايل بيرجّع الصفحة بقيمها من غير ما يبعت input
