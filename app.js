@@ -95,7 +95,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v169 · 2026-12-12';
+const APP_VERSION = 'v170 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -3979,7 +3979,7 @@ function viewCosts() {
     S.costs = S.costs || {};
     S.costs.wages = S.costs.wages || {};
     S.costs.overheads = S.costs.overheads || {};
-    S.costs.m2PerDay = Number(m2PerDay) || null;
+    // م²/يوم بيتكتب من الخانة نفسها بس — لو اتكتب هنا بالرقم القديم بيمسح اللي المستخدم كتبه
     await saveWorkshop();
     await db.saveSettings(S);
   };
@@ -4013,7 +4013,12 @@ function viewCosts() {
     });
   });
   const m2 = root.querySelector('#m2PerDay');
-  if (m2) m2.addEventListener('change', async () => { S.costs = S.costs || {}; S.costs.m2PerDay = Number(m2.value) || null; await save(); viewCosts(); });
+  if (m2) m2.addEventListener('change', async () => {
+    S.costs = S.costs || {};
+    S.costs.m2PerDay = Number(m2.value) || null;
+    await save();
+    viewCosts();
+  });
   const applyFab = root.querySelector('#applyFab');
   if (applyFab) applyFab.onclick = async () => {
     S.labour = S.labour || {};
