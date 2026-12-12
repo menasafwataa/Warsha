@@ -49,6 +49,7 @@ import { paintingBatch, paintingReturn, batchProgress, paintingSummary } from '.
 import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf, draftFromQuote, quoteUsedInOrder } from './quotes.js';
 import { glassOrderFor } from './glassorders.js';
 import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupName, RESET_WORD, CUSTOMER_DELETE_WORD, RESET_STORES } from './dataadmin.js';
+import { planDepositMigration, applyDepositMigration, migrationLogEntry, addActivity } from './paymigrate.js';
 import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
@@ -82,7 +83,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v118 · 2026-12-12';
+const APP_VERSION = 'v119 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -6764,7 +6765,36 @@ function viewDanger() {
     wages: state.wages, maintenance: state.maintenance, transfers: state.transfers,
     reconciliations: state.reconciliations, gallery: state.gallery
   });
+  // ===== ترحيل العربون: فواتير اتسجل عليها مدفوع من غير مستند =====
+  const migPlan = planDepositMigration({ invoices: state.invoices || [], payments: state.payments || [] });
+  const migLog = (state.settings.activity || []).filter((e) => e.kind === 'deposit-migration').slice(0, 3);
   view().innerHTML = `
+    <div class="card">
+      <h2>ترحيل العربون</h2>
+      <p class="muted">بعض الفواتير القديمة اتسجل عليها «مدفوع» من غير مستند دفعة، فالفلوس بتظهر في كشف الحساب وتغيب عن الخزنة. الترحيل بيعمل مستند دفعة بالفرق بتاريخ الفاتورة وملاحظة «عربون كان متسجل على الفاتورة بس». مفيش حاجة بتتغير غير لما تدوس الزر، والتشغيل التاني مش بيكرر مستند.</p>
+      ${migPlan.rows.length ? `
+        <div class="sum" style="font-weight:700"><span>الفواتير اللي هتترحّل</span><span>${migPlan.count}</span></div>
+        <div class="sum"><span>إجمالي الفرق</span><b>${egp(migPlan.totalDiff)}</b></div>
+        <div style="overflow-x:auto;margin-top:8px">
+          <table style="width:100%;border-collapse:collapse;font-size:12.5px">
+            <tr class="muted"><th style="text-align:right;padding:4px">فاتورة</th><th style="text-align:right;padding:4px">العميل</th><th style="text-align:right;padding:4px">التاريخ</th><th style="text-align:right;padding:4px">مدفوع مخزّن</th><th style="text-align:right;padding:4px">مستندات</th><th style="text-align:right;padding:4px">الفرق</th><th style="text-align:right;padding:4px">اللي هيتعمل</th></tr>
+            ${migPlan.rows.map((r) => `<tr style="border-top:1px solid var(--line)">
+              <td style="padding:4px">${esc(r.number || r.invoiceId)}</td>
+              <td style="padding:4px">${esc(r.customer || '—')}</td>
+              <td style="padding:4px">${esc(r.date || '—')}</td>
+              <td style="padding:4px">${egp(r.stored)}</td>
+              <td style="padding:4px">${egp(r.docs)}</td>
+              <td style="padding:4px"><b>${egp(r.diff)}</b></td>
+              <td style="padding:4px">${r.action === 'create' ? 'يتعمل مستند دفعة' : 'حالة شاذة — مش هتتلمس'}</td>
+            </tr>`).join('')}
+          </table>
+        </div>
+        ${migPlan.anomalies.length ? `<p class="muted" style="color:#a8681b">${migPlan.anomalies.length} فاتورة مستنداتها أكبر من المدفوع المخزّن — بتتعرض للمراجعة ومش بتتعدل.</p>` : ''}
+        <button class="btn primary block" id="migRun" style="margin-top:10px" ${migPlan.count ? '' : 'disabled'}>نفّذ الترحيل (${migPlan.count} فاتورة)</button>
+      ` : `<p class="muted">مفيش فواتير محتاجة ترحيل — كل مدفوع على الفواتير ليه مستند دفعة.</p>`}
+      <div class="muted" id="migOut" style="margin-top:6px"></div>
+      ${migLog.length ? `<div class="muted" style="font-size:12px;margin-top:8px">آخر تشغيل: ${migLog.map((e) => `${esc(String(e.at).slice(0, 10))} — ${esc(e.created)} مستند · ${egp(e.totalDiff)}`).join(' · ')}</div>` : ''}
+    </div>
     <div class="card" style="border:1px solid #e0b4b4">
       <h2>تصفير الدفتر</h2>
       <p class="muted">بيشيل كل المستندات ويسيب الإعدادات (الأسعار والقطاعات والألوان والصنايعية والموردين والمستخدمين). قبل التنفيذ بتنزّل نسخة احتياطية إجبارية.</p>
@@ -6775,6 +6805,30 @@ function viewDanger() {
       <div class="muted" id="resetOut" style="margin-top:6px"></div>
     </div>`;
   const root = view();
+  const migBtn = root.querySelector('#migRun');
+  if (migBtn) {
+    migBtn.onclick = async () => {
+      const plan = planDepositMigration({ invoices: state.invoices || [], payments: state.payments || [] });
+      if (!plan.count) return;
+      if (!confirm(`هيتعمل ${plan.count} مستند دفعة بإجمالي ${egp(plan.totalDiff)}. نكمل؟`)) return;
+      migBtn.disabled = true;
+      const out = root.querySelector('#migOut');
+      if (out) out.textContent = 'بيتنفذ...';
+      const result = applyDepositMigration({ invoices: state.invoices || [], payments: state.payments || [] }, {
+        accountId: defaultAccountId(state.settings), workshopId: wid()
+      });
+      for (const rec of result.created) {
+        await db.put('payments', rec);
+        state.payments.push(rec);
+      }
+      state.settings.activity = addActivity(state.settings.activity || [], migrationLogEntry(result));
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      if (out) out.textContent = `اتعمل ${result.created.length} مستند بإجمالي ${egp(result.totalDiff)}${result.plan.anomalies.length ? ` · ${result.plan.anomalies.length} حالة شاذة اتسابت` : ''}`;
+      toast('الترحيل خلص');
+      viewDanger();
+    };
+  }
   root.querySelector('#resetBtn').onclick = async () => {
     if (!confirm(`هيتشال ${plan.total} سجل من ${plan.rows.length} نوع.\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
     await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
