@@ -2,7 +2,7 @@ import designCatalogue from './design-catalogue.js';
 import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceGap, GAP_NAMES } from './designparts.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
-import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS } from './quickkitchen.js';
+import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape } from './quickkitchen.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -1882,16 +1882,26 @@ async function shareOrder(o) {
 
 
 
-// ===== مطبخ سريع (بسيط): شكل المطبخ + درف فوق + درف تحت، كل سطر عرض وارتفاع =====
+// ===== مطبخ سريع (بسيط): شكل المطبخ، وكل ضلع فيه درف فوق ودرف تحت، كل سطر عرض وارتفاع =====
 function kitchenForm() {
-  if (!state.kitchenForm || typeof state.kitchenForm !== 'object') {
-    state.kitchenForm = { shape: 'straight', upper: [{ w: '', h: '' }], lower: [{ w: '', h: '' }] };
-  }
+  if (!state.kitchenForm || typeof state.kitchenForm !== 'object') state.kitchenForm = {};
   const f = state.kitchenForm;
   if (!KITCHEN_SHAPES.some((x) => x.key === f.shape)) f.shape = 'straight';
-  for (const key of ['upper', 'lower']) {
-    if (!Array.isArray(f[key]) || !f[key].length) f[key] = [{ w: '', h: '' }];
+  if (!Array.isArray(f.runs)) {
+    // ترحيل الفورم القديم: فوق وتحت على ضلع واحد
+    f.runs = [{ upper: Array.isArray(f.upper) ? f.upper : [], lower: Array.isArray(f.lower) ? f.lower : [] }];
+    delete f.upper;
+    delete f.lower;
   }
+  const need = runCountOfShape(f.shape);
+  while (f.runs.length < need) f.runs.push({ upper: [], lower: [] });
+  f.runs.forEach((run) => {
+    if (!run || typeof run !== 'object') run = {};
+    for (const key of ['upper', 'lower']) {
+      if (!Array.isArray(run[key])) run[key] = [];
+      if (!run[key].length) run[key] = [{ w: '', h: '' }];
+    }
+  });
   return f;
 }
 
@@ -1903,28 +1913,29 @@ function kitchenInfoLine() {
   return `${prof} · ${egp(price)} للمتر`;
 }
 
-const KS_SECTIONS = [
-  { key: 'upper', label: 'درف فوق' },
-  { key: 'lower', label: 'درف تحت' }
+const KS_BANDS = [
+  { key: 'upper', label: 'درف فوق', short: 'فوق' },
+  { key: 'lower', label: 'درف تحت', short: 'تحت' }
 ];
 
-function kitchenSectionRows(key, rows) {
-  return rows.map((r, i) => `<div class="ks-row" data-sec="${key}" data-row="${i}" style="display:flex;gap:8px;align-items:flex-end;padding:8px 0;border-bottom:1px solid var(--line)">
+function kitchenRows(runIndex, bandKey, rows) {
+  return rows.map((r, i) => `<div class="ks-row" style="display:flex;gap:8px;align-items:flex-end;padding:8px 0;border-bottom:1px solid var(--line)">
       <div style="flex:1">
         <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">العرض (سم)</label>
-        <input name="${key}-w${i}" type="number" inputmode="decimal" min="20" step="0.5" value="${esc(r.w)}" style="width:100%;height:46px;font-size:17px">
+        <input name="r${runIndex}-${bandKey}-w${i}" type="number" inputmode="decimal" min="20" step="0.5" value="${esc(r.w)}" style="width:100%;height:46px;font-size:17px">
       </div>
       <div style="flex:1">
         <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">الارتفاع (سم)</label>
-        <input name="${key}-h${i}" type="number" inputmode="decimal" min="20" step="0.5" value="${esc(r.h)}" style="width:100%;height:46px;font-size:17px">
+        <input name="r${runIndex}-${bandKey}-h${i}" type="number" inputmode="decimal" min="20" step="0.5" value="${esc(r.h)}" style="width:100%;height:46px;font-size:17px">
       </div>
-      <button class="btn" type="button" data-del="${key}" data-i="${i}" style="width:44px;height:46px;padding:0;font-size:20px;line-height:1;color:#b91c1c" aria-label="امسح السطر">×</button>
+      <button class="btn" type="button" data-del data-run="${runIndex}" data-band="${bandKey}" data-i="${i}" style="width:44px;height:46px;padding:0;font-size:20px;line-height:1;color:#b91c1c" aria-label="امسح السطر">×</button>
     </div>`).join('');
 }
 
 function viewKitchenSimple() {
   setHeader('مطبخ سريع', '#/');
   const f = kitchenForm();
+  const runsMeta = runsOfShape(f.shape);
   const result = state.kitchenResult || null;
   view().innerHTML = `
     <form id="ksf">
@@ -1934,10 +1945,13 @@ function viewKitchenSimple() {
           ${KITCHEN_SHAPES.map((x) => `<button type="button" class="btn ks-shape ${f.shape === x.key ? 'primary' : ''}" data-shape="${x.key}" style="flex:1;height:48px;font-size:16px">${x.label}</button>`).join('')}
         </div>
       </div>
-      ${KS_SECTIONS.map((sec) => `<div class="card">
-        <h2>${sec.label}</h2>
-        <div id="ks-${sec.key}">${kitchenSectionRows(sec.key, f[sec.key])}</div>
-        <button class="btn" type="button" data-add="${sec.key}" style="width:100%;margin-top:10px;height:44px">+ درفة ${sec.label.replace('درف ', '')}</button>
+      ${runsMeta.map((meta, ri) => `<div class="card" data-run-card="${ri}">
+        <h2>${esc(meta.label)}</h2>
+        ${KS_BANDS.map((band) => `<div style="margin-top:6px">
+          <div class="muted" style="font-size:13px;margin:4px 0 2px">${band.label}</div>
+          <div id="ks-${ri}-${band.key}">${kitchenRows(ri, band.key, f.runs[ri][band.key])}</div>
+          <button class="btn" type="button" data-add data-run="${ri}" data-band="${band.key}" style="width:100%;margin-top:10px;height:44px">+ درفة ${band.short}</button>
+        </div>`).join('')}
       </div>`).join('')}
       <button class="btn primary block" type="submit" style="height:52px;font-size:17px">احسب</button>
       <p class="muted" style="margin:8px 4px 0;font-size:12px;text-align:center">${esc(kitchenInfoLine())}</p>
@@ -1951,38 +1965,44 @@ function viewKitchenSimple() {
   const form = $('#ksf');
   const collect = () => {
     const f2 = kitchenForm();
-    const out = { shape: f2.shape, upper: [], lower: [] };
-    for (const sec of KS_SECTIONS) {
-      f2[sec.key].forEach((_, i) => {
-        const w = (form.querySelector(`[name=${sec.key}-w${i}]`) || {}).value || '';
-        const h = (form.querySelector(`[name=${sec.key}-h${i}]`) || {}).value || '';
-        out[sec.key].push({ w: String(w), h: String(h) });
-      });
-    }
+    const out = { shape: f2.shape, runs: [] };
+    runsOfShape(f2.shape).forEach((meta, ri) => {
+      const run = { upper: [], lower: [] };
+      for (const band of KS_BANDS) {
+        f2.runs[ri][band.key].forEach((_, i) => {
+          const w = (form.querySelector(`[name=r${ri}-${band.key}-w${i}]`) || {}).value || '';
+          const h = (form.querySelector(`[name=r${ri}-${band.key}-h${i}]`) || {}).value || '';
+          run[band.key].push({ w: String(w), h: String(h) });
+        });
+      }
+      out.runs.push(run);
+    });
     return out;
   };
   document.querySelectorAll('[data-shape]').forEach((btn) => {
     btn.onclick = () => {
-      state.kitchenForm = { ...collect(), shape: btn.dataset.shape };
+      const cur = collect();
+      state.kitchenForm = { ...cur, shape: btn.dataset.shape };
+      state.kitchenResult = null;
       viewKitchenSimple();
     };
   });
   document.querySelectorAll('[data-add]').forEach((btn) => {
     btn.onclick = () => {
       const cur = collect();
-      cur[btn.dataset.add].push({ w: '', h: '' });
+      cur.runs[Number(btn.dataset.run)][btn.dataset.band].push({ w: '', h: '' });
       state.kitchenForm = cur;
       viewKitchenSimple();
-      const inputs = document.querySelectorAll(`#ks-${btn.dataset.add} input`);
+      const inputs = document.querySelectorAll(`#ks-${btn.dataset.run}-${btn.dataset.band} input`);
       if (inputs.length) inputs[inputs.length - 2].focus();
     };
   });
   document.querySelectorAll('[data-del]').forEach((btn) => {
     btn.onclick = () => {
       const cur = collect();
-      const sec = btn.dataset.del;
-      cur[sec].splice(Number(btn.dataset.i), 1);
-      if (!cur[sec].length) cur[sec] = [{ w: '', h: '' }];
+      const band = cur.runs[Number(btn.dataset.run)][btn.dataset.band];
+      band.splice(Number(btn.dataset.i), 1);
+      if (!band.length) band.push({ w: '', h: '' });
       state.kitchenForm = cur;
       viewKitchenSimple();
     };
@@ -1995,7 +2015,12 @@ function viewKitchenSimple() {
       const S = state.settings || {};
       state.kitchenResult = quickUnits({
         shape: cur.shape,
-        sections: KS_SECTIONS.map((sec) => ({ key: sec.key, label: sec.label, rows: cur[sec.key] })),
+        runs: cur.runs.map((run, ri) => ({
+          key: runsMeta[ri].key,
+          label: runsMeta[ri].label,
+          upper: run.upper,
+          lower: run.lower
+        })),
         pricePerM2: (S.pricing || {}).kitchenPerM2 || 5500,
         fill: 'both'
       });
@@ -2021,20 +2046,25 @@ function kitchenSimpleText(r) {
   const egpNum = (n) => `${Math.round(Number(n) || 0).toLocaleString('en-US')} ج`;
   const lines = ['مطبخ سريع — قايمة القطع', ''];
   lines.push(`شكل المطبخ: ${r.shapeLabel}`);
-  for (const sec of r.sections) {
-    if (!sec.rows.length) continue;
+  for (const run of r.runs) {
+    if (!run.sections.some((s) => s.rows.length)) continue;
     lines.push('');
-    lines.push(`${sec.label}:`);
-    for (const row of sec.rows) {
-      lines.push(`• ${row.w}×${row.h} سم${row.doors === 2 ? ' (درفتين)' : ''}`);
-      for (const p of row.pieces) {
-        const parts = [`قايم ${p.jambMm} مم ×${p.jambCount}`, `عارضة ${p.railMm} مم ×${p.railCount}`];
-        if (p.cladCount) parts.push(`كلادينج ${p.cladWMm}×${p.cladHMm} مم`);
-        if (p.glassCount) parts.push(`زجاج ${p.glassWMm}×${p.glassHMm} مم`);
-        lines.push(`   ${parts.join(' · ')}`);
+    lines.push(`${run.label} — ${run.lengthCm} سم:`);
+    for (const sec of run.sections) {
+      if (!sec.rows.length) continue;
+      lines.push(` ${sec.label}:`);
+      for (const row of sec.rows) {
+        lines.push(`  • ${row.w}×${row.h} سم${row.doors === 2 ? ' (درفتين)' : ''}`);
+        for (const p of row.pieces) {
+          const parts = [`قايم ${p.jambMm} مم ×${p.jambCount}`, `عارضة ${p.railMm} مم ×${p.railCount}`];
+          if (p.cladCount) parts.push(`كلادينج ${p.cladWMm}×${p.cladHMm} مم`);
+          if (p.glassCount) parts.push(`زجاج ${p.glassWMm}×${p.glassHMm} مم`);
+          lines.push(`    ${parts.join(' · ')}`);
+        }
       }
+      lines.push(`  ${sec.label}: ${sec.totals.doors} درفة · قايم ${sec.totals.jambM} م · عارضة ${sec.totals.railM} م`);
     }
-    lines.push(`${sec.label}: ${sec.totals.doors} درفة · قايم ${sec.totals.jambM} م · عارضة ${sec.totals.railM} م`);
+    lines.push(` ${run.label}: ${run.totals.doors} درفة · قايم ${run.totals.jambM} م · عارضة ${run.totals.railM} م`);
   }
   lines.push('');
   lines.push(`عدد الدرف: ${r.totals.doors} · القايم ${r.totals.jambM} م · العارضة ${r.totals.railM} م`);
@@ -2045,70 +2075,141 @@ function kitchenSimpleText(r) {
   return lines.join('\n');
 }
 
-/** رسم المطبخ: كل قسم (فوق / تحت) في صف لوحده، والدرف جنب بعض بمقاساتها. */
+/**
+ * رسم المطبخ من فوق (plan) زي الرسمة اللي مينا وافق عليها:
+ * كل ضلع شريط عمقه ٦٠ سم، مقسوم خلية لكل درفة بعرضها الحقيقي، والخلية مكتوب عليها
+ * عرض الدرفة × ارتفاعها. L = ضلع أفقي + رجوع على اليمين لفوق، U = رجوعين، مستقيم = ضلع واحد.
+ * فوق وتحت بيتفصلوا في الكروت، والرسم شريط واحد لكل ضلع (درف تحت، ولو مفيش ففوق).
+ */
 function kitchenSimpleDrawing(r) {
-  const rowsData = r.sections
-    .filter((sec) => sec.rows.length)
-    .map((sec) => ({ label: sec.label, pieces: sec.rows.flatMap((row) => row.pieces) }))
-    .filter((row) => row.pieces.length);
-  if (!rowsData.length) return '';
-  const W = 360;
-  const gap = 4;
-  const rowGap = 34;
-  let y = 12;
-  const blocks = [];
-  const widest = Math.max(...rowsData.map((row) => row.pieces.reduce((a, p) => a + p.doorW, 0) + gap * (row.pieces.length - 1)));
-  const scale = W / widest;
-  for (const row of rowsData) {
-    const maxH = Math.max(...row.pieces.map((p) => p.doorH));
-    const H = maxH * scale;
-    let x = 0;
-    const rects = row.pieces.map((p, i) => {
-      const w = p.doorW * scale;
-      const h = p.doorH * scale;
-      const top = y + (H - h);
-      const cx = (x + w / 2).toFixed(1);
-      const inner = p.doorW >= 45
-        ? `<text x="${cx}" y="${(top + h / 2).toFixed(1)}" text-anchor="middle" font-size="9.5" fill="#0f4c5c">${arDigits(p.doorW)}×${arDigits(p.doorH)}</text>`
-        : '';
-      const below = p.doorW < 45
-        ? `<text x="${cx}" y="${(y + H + 11).toFixed(1)}" text-anchor="middle" font-size="8" fill="#0f4c5c">${arDigits(p.doorW)}×${arDigits(p.doorH)}</text>`
-        : '';
-      const svg = `<g>
-        <rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="#e8f1f2" stroke="#0f4c5c" stroke-width="1.2" rx="2"/>
-        ${inner}${below}
-      </g>`;
-      x += w + gap;
-      return svg;
-    }).join('');
-    blocks.push(`<g><text x="0" y="${(y - 3).toFixed(1)}" font-size="9" fill="#667">${esc(row.label)}</text>${rects}</g>`);
-    y += H + rowGap;
+  const DEPTH_CM = 60;
+  const runsIn = r.runs || [];
+  // الرسم شريط واحد لكل ضلع: بناخد أطول شريط (فوق أو تحت)، ولو الاتنين زي بعض ناخد تحت
+  const bandOf = (run) => {
+    const len = (s) => s.rows.reduce((a, row) => a + row.pieces.reduce((x, p) => x + p.doorW, 0), 0);
+    const filled = run.sections.filter((s) => s.rows.length);
+    if (!filled.length) return null;
+    return filled.slice().sort((a, b) => len(b) - len(a))[0];
+  };
+  const plans = runsIn.map((run) => {
+    const band = bandOf(run);
+    const pieces = band ? band.rows.flatMap((row) => row.pieces) : [];
+    return {
+      label: run.label,
+      band: band ? band.key : '',
+      pieces,
+      len: pieces.reduce((a, p) => a + p.doorW, 0)
+    };
+  }).filter((x) => x.len > 0);
+  if (!plans.length) return '';
+
+  const main = plans[0];
+  const right = plans.length > 1 ? plans[1] : null; // الرجوع اليمين (L و U)
+  const left = plans.length > 2 ? plans[2] : null; // الرجوع الشمال (U بس)
+  const leftLen = left ? left.len : 0;
+  const rightLen = right ? right.len : 0;
+  const bboxW = Math.max(main.len, DEPTH_CM);
+  const bboxH = DEPTH_CM + Math.max(leftLen, rightLen);
+  const gutter = left ? 40 : 10; // مساحة لاسم الرجوع الشمال (مكتوب بالطول)
+  const rightRoom = (right && plans.length > 2) ? 104 : 10; // اسم الرجوع اليمين برّه في حالة U
+  const W = 340;
+  const maxH = 270;
+  const s = Math.max(0.5, Math.min((W - gutter - rightRoom) / bboxW, maxH / bboxH, 2.6));
+  const drawW = gutter + bboxW * s + rightRoom;
+  const offsetX = Math.max(0, (W - drawW) / 2);
+
+  const top = 10;
+  const baseY = top + Math.max(leftLen, rightLen) * s; // أعلى الضلع الأفقي (الرجوع بيطلع لفوق منه)
+  const depthPx = DEPTH_CM * s;
+  const x0 = gutter + offsetX;
+
+  const cellText = (cx, cy, p, vertical, room) => {
+    if (room < 22) return '';
+    const fs = Math.max(6.5, Math.min(9, room / 4.6));
+    const w = arDigits(p.doorW);
+    const h = arDigits(p.doorH);
+    return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${vertical ? 90 : 0})" text-anchor="middle" fill="#0f4c5c" font-weight="600">
+      <text y="${(-fs * 0.35).toFixed(1)}" font-size="${fs.toFixed(1)}">${w}</text>
+      <text y="${(fs * 0.95).toFixed(1)}" font-size="${(fs * 0.9).toFixed(1)}">${h}</text>
+    </g>`;
+  };
+  const rect = (x, y, w, h, fill = '#e8f1f2') => `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fill}" stroke="#0f4c5c" stroke-width="0.9"/>`;
+
+  let cells = '';
+  // الضلع الأفقي
+  let cxPos = x0;
+  for (const p of main.pieces) {
+    const w = p.doorW * s;
+    cells += rect(cxPos, baseY, w, depthPx) + cellText(cxPos + w / 2, baseY + depthPx / 2, p, false, w);
+    cxPos += w;
   }
+  // الرجوع الشمال: من عند التقاطع لفوق
+  if (left) {
+    let yPos = baseY;
+    for (const p of left.pieces) {
+      const h = p.doorW * s;
+      cells += rect(x0, yPos - h, depthPx, h) + cellText(x0 + depthPx / 2, yPos - h / 2, p, true, h);
+      yPos -= h;
+    }
+  }
+  // الرجوع اليمين: من عند التقاطع لفوق
+  const rightX = x0 + main.len * s - depthPx;
+  if (right) {
+    let yPos = baseY;
+    for (const p of right.pieces) {
+      const h = p.doorW * s;
+      cells += rect(rightX, yPos - h, depthPx, h) + cellText(rightX + depthPx / 2, yPos - h / 2, p, true, h);
+      yPos -= h;
+    }
+  }
+
+  // خطوط الحيطة (الحدود الخارجية أتخن)
+  const outline = [
+    `M${x0},${baseY} L${(x0 + main.len * s).toFixed(1)},${baseY}`,
+    `M${x0},${baseY} L${x0},${(baseY + depthPx).toFixed(1)} L${(x0 + main.len * s).toFixed(1)},${(baseY + depthPx).toFixed(1)} L${(x0 + main.len * s).toFixed(1)},${baseY}`
+  ];
+  if (left) outline.push(`M${x0},${baseY} L${x0},${(baseY - leftLen * s).toFixed(1)} L${(x0 + depthPx).toFixed(1)},${(baseY - leftLen * s).toFixed(1)} L${(x0 + depthPx).toFixed(1)},${baseY}`);
+  if (right) outline.push(`M${rightX.toFixed(1)},${baseY} L${rightX.toFixed(1)},${(baseY - rightLen * s).toFixed(1)} L${(rightX + depthPx).toFixed(1)},${(baseY - rightLen * s).toFixed(1)} L${(rightX + depthPx).toFixed(1)},${baseY}`);
+
+  const labels = [];
+  labels.push(`<text x="${(x0 + (main.len * s) / 2).toFixed(1)}" y="${(baseY + depthPx + 14).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="600" fill="#0f4c5c">${esc(main.label)} ${arDigits(Math.round(main.len * 100) / 100)} سم</text>`);
+  if (left) labels.push(`<text transform="translate(${(x0 - 8).toFixed(1)},${(baseY - (leftLen * s) / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f4c5c">${esc(left.label)} ${arDigits(Math.round(left.len * 100) / 100)} سم</text>`);
+  if (right) {
+    const labelRight = plans.length > 2;
+    const lx = labelRight ? (rightX + depthPx + 8) : (rightX - 8);
+    labels.push(`<text x="${lx.toFixed(1)}" y="${(baseY - (rightLen * s) / 2).toFixed(1)}" text-anchor="${labelRight ? 'start' : 'end'}" dominant-baseline="central" font-size="9.5" font-weight="600" fill="#0f4c5c">${esc(right.label)} ${arDigits(Math.round(right.len * 100) / 100)} سم</text>`);
+  }
+
+  const width = W;
+  const height = Math.ceil(baseY + depthPx + 22);
   return `<div class="card">
-      <h2>رسم المطبخ — ${esc(r.shapeLabel)}</h2>
-      <svg viewBox="0 0 ${W} ${y.toFixed(0)}" width="100%" style="direction:ltr" role="img" aria-label="رسم الدرف">${blocks.join('')}</svg>
-      <p class="muted" style="margin:6px 4px 0;font-size:12px">المقاسات بالسنتيمتر · فوق وتحت كل واحد في صف.</p>
+      <h2>رسم المطبخ من فوق — ${esc(r.shapeLabel)}</h2>
+      <svg viewBox="0 0 ${width} ${height}" width="100%" style="direction:ltr;background:#fff" role="img" aria-label="رسم المطبخ">${cells}<path d="${outline.join(' ')}" stroke="#0f4c5c" stroke-width="1.9" fill="none" stroke-linejoin="round"/>${labels.join('')}</svg>
+      <p class="muted" style="margin:6px 4px 0;font-size:12px">المقاسات سم (العرض فوق الارتفاع) · عمق الضلع ٦٠ سم · تفاصيل فوق وتحت في الكروت.</p>
     </div>`;
 }
 
 function kitchenSimpleResult(r) {
   return `
-    ${r.sections.filter((sec) => sec.rows.length).map((sec) => `<div class="card" data-sec-result="${sec.key}">
-      <h2>القطع — ${sec.label}</h2>
-      ${sec.rows.map((row) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)">
-        <div style="display:flex;justify-content:space-between"><b>${arDigits(row.w)} × ${arDigits(row.h)} سم</b>${row.doors === 2 ? `<span class="muted" style="font-size:12px">درفتين · عرض الدرفة ${arDigits(row.doorW)} سم</span>` : ''}</div>
-        ${row.pieces.map((p) => `<div style="margin-top:6px;padding:6px 8px;background:#f7f9f9;border-radius:8px">
-          ${qkLine('قايم', arDigits(p.jambCount), arDigits(p.jambMm), 'مم')}
-          ${qkLine('عارضة', arDigits(p.railCount), arDigits(p.railMm), 'مم')}
-          ${p.cladCount ? qkLine('كلادينج ٢ مم', arDigits(p.cladCount), `${arDigits(p.cladWMm)} × ${arDigits(p.cladHMm)}`, 'مم') : ''}
-          ${p.glassCount ? qkLine('زجاج', arDigits(p.glassCount), `${arDigits(p.glassWMm)} × ${arDigits(p.glassHMm)}`, 'مم') : ''}
+    ${r.runs.filter((run) => run.sections.some((sec) => sec.rows.length)).map((run) => `<div class="card" data-run-result="${run.key}">
+      <h2>${esc(run.label)} — ${arDigits(run.lengthCm)} سم</h2>
+      ${run.sections.filter((sec) => sec.rows.length).map((sec) => `<div style="margin-bottom:10px">
+        <div class="muted" style="font-size:13px;margin:2px 0 4px">${esc(sec.label)}</div>
+        ${sec.rows.map((row) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)">
+          <div style="display:flex;justify-content:space-between"><b>${arDigits(row.w)} × ${arDigits(row.h)} سم</b>${row.doors === 2 ? `<span class="muted" style="font-size:12px">درفتين · عرض الدرفة ${arDigits(row.doorW)} سم</span>` : ''}</div>
+          ${row.pieces.map((p) => `<div style="margin-top:6px;padding:6px 8px;background:#f7f9f9;border-radius:8px">
+            ${qkLine('قايم', arDigits(p.jambCount), arDigits(p.jambMm), 'مم')}
+            ${qkLine('عارضة', arDigits(p.railCount), arDigits(p.railMm), 'مم')}
+            ${p.cladCount ? qkLine('كلادينج ٢ مم', arDigits(p.cladCount), `${arDigits(p.cladWMm)} × ${arDigits(p.cladHMm)}`, 'مم') : ''}
+            ${p.glassCount ? qkLine('زجاج', arDigits(p.glassCount), `${arDigits(p.glassWMm)} × ${arDigits(p.glassHMm)}`, 'مم') : ''}
+          </div>`).join('')}
         </div>`).join('')}
+        <div class="sum"><span>عدد الدرف</span><b>${arDigits(sec.totals.doors)}</b></div>
+        <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(sec.totals.jambM)}</bdi> م</span></div>
+        <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(sec.totals.railM)}</bdi> م</span></div>
+        ${sec.totals.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(sec.totals.cladM2)}</bdi> م²</span></div>` : ''}
+        ${sec.totals.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(sec.totals.glassM2)}</bdi> م²</span></div>` : ''}
       </div>`).join('')}
-      <div class="sum"><span>عدد الدرف</span><b>${arDigits(sec.totals.doors)}</b></div>
-      <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(sec.totals.jambM)}</bdi> م</span></div>
-      <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(sec.totals.railM)}</bdi> م</span></div>
-      ${sec.totals.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(sec.totals.cladM2)}</bdi> م²</span></div>` : ''}
-      ${sec.totals.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(sec.totals.glassM2)}</bdi> م²</span></div>` : ''}
     </div>`).join('')}
     ${kitchenSimpleDrawing(r)}
     <div class="card" id="ksResult">
