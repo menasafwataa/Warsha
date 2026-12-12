@@ -38,6 +38,7 @@ import { purchaseRequest, poProgress, receiveInto, poSummary } from './purchaseo
 import { colourMatrix, colourExtra, setColourExtra, applyColourPrices } from './colours.js';
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
+import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -56,7 +57,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v77 · 2026-12-12';
+const APP_VERSION = 'v78 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -315,6 +316,7 @@ const routes = [
   [/^\/$/, () => viewHome()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
+  [/^\/installs$/, () => viewInstalls()],
   [/^\/suppliers$/, () => viewSuppliers()],
   [/^\/supplier\/new$/, () => viewSupplierNew()],
   [/^\/supplier\/([^/]+)$/, (m) => viewSupplier(m[1])],
@@ -2597,6 +2599,8 @@ function viewShop() {
       <div class="sub">أرصدة وحركة · تحويل وتسوية</div></div></a>
     <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
+    <a class="item" href="#/installs"><div class="grow"><div class="name">التسليم والتركيب</div>
+      <div class="sub">مراحل الأوامر · جدول التركيب · حمل كل فريق</div></div></a>
     <a class="item" href="#/aging"><div class="grow"><div class="name">أعمار الديون</div>
       <div class="sub">فلوسك عند العملاء بقالها قد إيه · دفعات مش مربوطة</div></div></a>
     <a class="item" href="#/colors"><div class="grow"><div class="name">الألوان والتشطيبات</div>
@@ -5879,4 +5883,78 @@ function viewAging() {
     };
   });
   root.querySelector('#agPrint').onclick = () => window.print();
+}
+// ===== التسليم والتركيب =====
+function viewInstalls() {
+  setHeader('التسليم والتركيب', '#/shop');
+  const orders = state.orders || [];
+  const sum = stageSummary(orders);
+  const sched = installSchedule(orders);
+  const crews = (state.workers || []).map((w) => ({ id: w.id, name: w.name }));
+  const load = crewLoad(orders, crews);
+  const pending = pendingInstall(orders);
+  view().innerHTML = `
+    <div class="card">
+      <h2>المراحل</h2>
+      <p class="muted">كل أمر بيمشي: قيد التصنيع → جاهز → اتسلّم → اتركّب. الحالة على الأمر نفسه.</p>
+      ${sum.rows.map((r) => `<div class="sum"><span>${esc(r.name)}</span><b>${esc(r.count)}</b></div>`).join('')}
+    </div>
+    <div class="card">
+      <h2>جدول التركيب</h2>
+      ${sched.days.length ? sched.days.map((d) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+        <div class="sum"><span><b>${esc(d.date)}</b></span><span>${d.rows.length} تركيب</span></div>
+        ${d.rows.map((r) => `<div class="sum" style="font-size:13px"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span>
+          <span>${esc((crews.find((c) => c.id === r.crewId) || {}).name || 'من غير فريق')} · ${esc(stageName(r.stage))}</span></div>`).join('')}
+      </div>`).join('') : '<p class="muted">مفيش تركيبات مجدولة.</p>'}
+      ${load.unassigned ? `<p class="muted">${esc(load.unassigned)} تركيب مجدول من غير فريق.</p>` : ''}
+      ${load.rows.filter((r) => r.overDays.length).map((r) => `<p class="muted" style="color:var(--accent)">${esc(r.crewName)}: ${esc(r.overDays.length)} يوم فوق الحد (${esc(load.perDayMax)} في اليوم).</p>`).join('')}
+    </div>
+    <div class="list">
+      ${pending.length ? pending.map((o) => {
+        const d = deliveryOf(o);
+        return `<div class="item">
+          <div class="grow"><div class="name">${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
+            <div class="sub">${esc(stageName(d.stage))}${d.scheduledFor ? ` · مجدول ${esc(d.scheduledFor)}` : ''}${d.crewId ? ` · ${esc((crews.find((c) => c.id === d.crewId) || {}).name || '')}` : ''}</div>
+            <div class="row" style="margin-top:6px">
+              <div style="flex:1"><input type="date" data-date="${esc(o.id)}" value="${esc(d.scheduledFor || '')}"></div>
+              <div style="flex:1"><select data-crew="${esc(o.id)}">
+                <option value="">فريق</option>
+                ${crews.map((c) => `<option value="${esc(c.id)}" ${d.crewId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+              </select></div>
+              <button class="btn" data-sched="${esc(o.id)}">جدول</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            ${STAGES.filter((s) => stageIndex(s.key) > stageIndex(d.stage)).map((s) => `<button class="btn" data-stage="${esc(o.id)}|${esc(s.key)}">${esc(s.name)}</button>`).join('')}
+          </div>
+        </div>`;
+      }).join('') : '<div class="empty">مفيش أوامر معلّقة.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const saveOrder = async (next) => { await db.put('orders', next); state.orders = state.orders.map((x) => (x.id === next.id ? next : x)); };
+  root.querySelectorAll('[data-stage]').forEach((b) => {
+    b.onclick = async () => {
+      const [id, stage] = b.dataset.stage.split('|');
+      const o = state.orders.find((x) => x.id === id);
+      if (!o) return;
+      const crewSel = root.querySelector(`[data-crew="${id}"]`);
+      const next = setStage(o, stage, { date: todayISO(), crewId: crewSel ? crewSel.value || null : undefined });
+      await saveOrder(next);
+      toast(`الأمر بقى: ${stageName(stage)}`);
+      viewInstalls();
+    };
+  });
+  root.querySelectorAll('[data-sched]').forEach((b) => {
+    b.onclick = async () => {
+      const id = b.dataset.sched;
+      const o = state.orders.find((x) => x.id === id);
+      const date = root.querySelector(`[data-date="${id}"]`).value;
+      const crewId = root.querySelector(`[data-crew="${id}"]`).value;
+      if (!date) { toast('اختار يوم التركيب'); return; }
+      await saveOrder(scheduleInstall(o, { date, crewId }));
+      toast('اتجدول');
+      viewInstalls();
+    };
+  });
 }
