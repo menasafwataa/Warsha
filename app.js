@@ -89,7 +89,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v144 · 2026-12-12';
+const APP_VERSION = 'v145 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -5782,6 +5782,7 @@ function viewPurchase(id) {
       <div class="sum"><span>فاتورة المورد</span><span>${esc(inv.supplierInvoiceNo || '—')}</span></div>
       <div class="sum"><span>الدفع</span><span>${inv.terms === 'cash' ? 'نقدي' : 'آجل'}</span></div>
       ${inv.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${l.bars} عود${l.totalKg ? ' · ' + l.totalKg + ' كجم' : ''}${l.amount != null ? ' · ' + egp(l.amount) : ' · السعر مش متسجل'}</span></div>`).join('')}
+      ${inv.lines.some((l) => l.fx) ? `<div class="sum"><span>${t('cur.doc')}</span><span>${inv.lines.filter((l) => l.fx).map((l) => `${esc(l.fx.code)} × ${egp(l.fx.rate)}`).join(' · ')}</span></div>` : ''}
       <div class="sum"><span>الإجمالي</span><b>${inv.amount == null ? 'السعر مش متسجل' : egp(inv.amount)}</b></div>
       ${inv.note ? `<p class="muted">${esc(inv.note)}</p>` : ''}
       <button class="btn block" id="pPrint" style="margin-top:8px">طباعة / PDF</button>
