@@ -81,12 +81,12 @@ import { buildItem } from './geometry.js';
 import { kitchenFittings, fittingsOf, FITTING_FIELDS } from './fittings.js';
 import {
   deliveryRecord, issueRecord, offcutRecord, stockBalances, planOrder, purchaseOrder,
-  glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
+  glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice, roleAr
 } from './stock.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v130 · 2026-12-12';
+const APP_VERSION = 'v131 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -2605,8 +2605,6 @@ function viewInvoices() {
 }
 
 // ===== قايمة القص: كل قطعة، طولها الصافي، زاويتها، والطول المطلوب قصه =====
-const ROLE_AR = { frame: 'قايم/حلق', sash: 'درفة', sashW: 'درفة عرض', sashV: 'درفة ارتفاع', bead: 'كعب', interlock: 'قائم تشابك', kick: 'كعب سفلي', threshold: 'عتبة', mullion: 'قايم وسط', glass: 'زجاج', screen: 'شبك/سلك' };
-const roleAr = (r) => ROLE_AR[r] || r || '';
 
 function cutListOf(order) {
   const computed = computeOrder(applyColourPrices(draftFromOrder(order), state.settings), state.settings);
@@ -4973,7 +4971,7 @@ function viewStock() {
   const S = state.settings;
   const psList = Object.entries(S.profileSystems || {});
   const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
-  const roleLabel = (k) => (roles.find(([key]) => key === k) || [k, k])[1];
+  const roleLabel = (k) => roleAr(k);
   const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
   const freeOffcuts = (state.offcuts || []).filter((o) => !o.usedBy);
   const os = offcutStats(state.offcuts || [], S);
@@ -5056,7 +5054,7 @@ function viewStock() {
       ${(() => {
         const low = lowStock(bal, S);
         return low.length
-          ? low.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span><span>باقي ${l.barsLeft} · الحد ${l.min} · <b>ناقص ${l.short}</b></span></div>`).join('')
+          ? low.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>باقي ${l.barsLeft} · الحد ${l.min} · <b>ناقص ${l.short}</b></span></div>`).join('')
           : '<p class="muted">مفيش صنف تحت الحد الأدنى (الحد بيتسجل من الجرد تحت).</p>';
       })()}
     </div>
@@ -5066,7 +5064,7 @@ function viewStock() {
       <p class="muted">عدّ اللي في المخزن فعلًا. الفرق بيتسجل مستند تسوية، والرصيد بيتظبط بيه — مش بنكتب رقم على طول.</p>
       ${bal.length ? `<form id="cntf">
         ${bal.map((b, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
-          <div style="flex:2"><label>${esc((S.profileSystems[b.profileSystem] || {}).name || b.profileSystem)} · ${esc(b.role)}${b.color ? ' · ' + esc(b.color) : ''}</label>
+          <div style="flex:2"><label>${esc((S.profileSystems[b.profileSystem] || {}).name || b.profileSystem)} · ${esc(roleAr(b.role))}${b.color ? ' · ' + esc(b.color) : ''}</label>
             <div class="muted" style="font-size:12px">المحسوب ${b.barsLeft}</div></div>
           <div style="width:80px"><label>المعدود</label><input data-cnt="${i}" type="number" inputmode="decimal" value="${b.barsLeft}"></div>
           <div style="width:80px"><label>حد أدنى</label><input data-min="${i}" type="number" inputmode="decimal" value="${minOf(S, b) || ''}" placeholder="—"></div>
@@ -5087,7 +5085,7 @@ function viewStock() {
       <div class="sum"><span>اتستخدمت قبل كده</span><span>${esc(os.used)}</span></div>
       ${freeOffcuts.length ? freeOffcuts
         .sort((a, b) => b.lengthMm - a.lengthMm)
-        .map((o) => `<div class="sum"><span>${esc((S.profileSystems[o.profileSystem] || {}).name || o.profileSystem)} · ${esc(o.role)}${o.color ? ' · ' + esc(o.color) : ''}<br><span class="muted" style="font-size:12px">${o.orderId ? 'من أمر ' + esc(String(o.orderId).slice(-6)) + ' · ' : ''}${esc(o.date || '')}</span></span><span>${Math.round(o.lengthMm / 10)} سم</span></div>`).join('')
+        .map((o) => `<div class="sum"><span>${esc((S.profileSystems[o.profileSystem] || {}).name || o.profileSystem)} · ${esc(roleAr(o.role))}${o.color ? ' · ' + esc(o.color) : ''}<br><span class="muted" style="font-size:12px">${o.orderId ? 'من أمر ' + esc(String(o.orderId).slice(-6)) + ' · ' : ''}${esc(o.date || '')}</span></span><span>${Math.round(o.lengthMm / 10)} سم</span></div>`).join('')
         : '<p class="muted">مفيش بواقي متاحة.</p>'}
       ${(state.offcuts || []).filter((o) => o.usedBy).length ? `<p class="muted" style="font-size:12px">فيه ${(state.offcuts || []).filter((o) => o.usedBy).length} باقة اتستخدمت في أوامر تانية.</p>` : ''}
     </div>
@@ -5221,7 +5219,7 @@ function viewBuy(orderId) {
         <button class="btn" id="offcutBtn">سجّل بواقي القص</button>
         <button class="btn" id="printBtn">طباعة</button>
       </div>
-      ${issued ? `<p class="muted">اتصرف للأمر ده في ${esc(issued.date)}: ${issued.lines.map((l) => `${esc(l.role)} ${l.bars}`).join(' · ')}</p>` : ''}
+      ${issued ? `<p class="muted">اتصرف للأمر ده في ${esc(issued.date)}: ${issued.lines.map((l) => `${esc(roleAr(l.role))} ${l.bars}`).join(' · ')}</p>` : ''}
     </div>
 
     <div class="card">
@@ -5246,7 +5244,7 @@ function viewBuy(orderId) {
         ${o.lines.map((l) => `<div class="sum"><span>${esc(l.profileName)} · ${esc(l.roleName || l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span>
           <span>${arDigits(l.bars)} عود · ${egp(l.perM)}/م${l.pricePerBar ? ' · ' + egp(l.pricePerBar) + ' للعود' : ''}</span></div>`).join('')}
       </div>`).join('') : '<p class="muted">مفيش سعر مورد مسجّل للنواقص دي — سجّل أسعار الموردين وشوف الفرق.</p>'}
-      ${split.unpriced.length ? `<p class="muted">${arDigits(split.unpriced.length)} بند من غير سعر عند أي مورد: ${split.unpriced.map((r) => esc(`${r.profileName || r.profileSystem} · ${r.roleName || r.role}`)).join(' · ')}</p>` : ''}
+      ${split.unpriced.length ? `<p class="muted">${arDigits(split.unpriced.length)} بند من غير سعر عند أي مورد: ${split.unpriced.map((r) => esc(`${r.profileName || r.profileSystem} · ${r.roleName || roleAr(r.role)}`)).join(' · ')}</p>` : ''}
       ${split.total > 0 ? `<div class="sum"><span>إجمالي التوزيع</span><b>${egp(split.total)}</b></div>` : ''}
       ${split.saving > 0 ? `<div class="sum"><span>الفرق عن الأغلى</span><b>${egp(split.saving)} · ${arDigits(split.savingPct)}٪</b></div>` : ''}
       ${split.orders.length ? `<button class="btn block" id="applySplit" style="margin-top:10px">${Object.keys(order.poAssignment || {}).length ? 'حدّث أمر الشراء على الأرخص' : 'طبّق التوزيع على أمر الشراء'}</button>` : ''}
@@ -5607,7 +5605,7 @@ function viewPurchase(id) {
       <div class="sum"><span>التاريخ</span><span>${esc(inv.date)}</span></div>
       <div class="sum"><span>فاتورة المورد</span><span>${esc(inv.supplierInvoiceNo || '—')}</span></div>
       <div class="sum"><span>الدفع</span><span>${inv.terms === 'cash' ? 'نقدي' : 'آجل'}</span></div>
-      ${inv.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${l.bars} عود${l.totalKg ? ' · ' + l.totalKg + ' كجم' : ''}${l.amount != null ? ' · ' + egp(l.amount) : ' · السعر مش متسجل'}</span></div>`).join('')}
+      ${inv.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${l.bars} عود${l.totalKg ? ' · ' + l.totalKg + ' كجم' : ''}${l.amount != null ? ' · ' + egp(l.amount) : ' · السعر مش متسجل'}</span></div>`).join('')}
       <div class="sum"><span>الإجمالي</span><b>${inv.amount == null ? 'السعر مش متسجل' : egp(inv.amount)}</b></div>
       ${inv.note ? `<p class="muted">${esc(inv.note)}</p>` : ''}
       <button class="btn block" id="pPrint" style="margin-top:8px">طباعة / PDF</button>
@@ -6194,7 +6192,7 @@ function viewRequest(id) {
     </div>
     <div class="card">
       <h2>البنود</h2>
-      ${prog.lines.map((l) => `<div class="sum"><span>${esc((state.settings.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span>
+      ${prog.lines.map((l) => `<div class="sum"><span>${esc((state.settings.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span>
         <span>${esc(l.received)}/${esc(l.bars)}${l.remaining ? ` · متبقي ${esc(l.remaining)}` : ' · كامل'}</span></div>`).join('')}
     </div>
     ${prog.remaining > 0 ? `<div class="card">
@@ -6202,7 +6200,7 @@ function viewRequest(id) {
       <p class="muted">اكتب اللي وصل فعلًا. كل استلام بيعمل مستند توريد بيدخل المخزون بنفس القطاع واللون.</p>
       <form id="rcv">
         ${prog.lines.filter((l) => l.remaining > 0).map((l, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
-          <div style="flex:2"><label>${esc((state.settings.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)}${l.color ? ' · ' + esc(l.color) : ''}</label>
+          <div style="flex:2"><label>${esc((state.settings.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</label>
             <div class="muted" style="font-size:12px">متبقي ${esc(l.remaining)}</div></div>
           <div style="width:80px"><label>وصل</label><input data-bars="${i}" type="number" inputmode="numeric" value="0"></div>
           <div style="width:90px"><label>كجم</label><input data-kg="${i}" type="number" inputmode="decimal" placeholder="—"></div>
@@ -6591,7 +6589,7 @@ function viewPainting() {
           <div class="sub" style="font-size:12px">مرسل ${esc(r.sent)} · رجع ${esc(r.accepted)} · مرفوض ${esc(r.rejected)} · عند الدهان ${esc(r.pending)}${r.cost != null ? ' · ' + egp(r.cost) : ' · السعر مش متسجل'}</div>
           ${r.pending > 0 ? `<form data-ret="${esc(r.batch.id)}" style="margin-top:6px">
             ${r.lines.filter((l) => l.pending > 0).map((l, i) => `<div class="row" style="margin-bottom:4px">
-              <div style="flex:2"><span class="muted" style="font-size:12px">${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)} · ${esc(l.color || '')} (${esc(l.pending)})</span></div>
+              <div style="flex:2"><span class="muted" style="font-size:12px">${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))} · ${esc(l.color || '')} (${esc(l.pending)})</span></div>
               <div style="width:70px"><input data-acc="${i}" type="number" inputmode="numeric" placeholder="مقبول"></div>
               <div style="width:70px"><input data-rej="${i}" type="number" inputmode="numeric" placeholder="مرفوض"></div>
             </div>`).join('')}
@@ -6620,7 +6618,7 @@ function viewPainting() {
         <div style="width:90px"><label>عدد الأعواد</label><input id="pnBars" type="number" inputmode="numeric" value="1"></div>
       </div>
       <button class="btn block" id="pnAddLine" style="margin-top:8px">+ أضف بند</button>
-      ${draft.lines.length ? `<div style="margin-top:8px">${draft.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)} · ${esc(l.color || '')}</span><span>${esc(l.bars)} عود</span></div>`).join('')}</div>` : ''}
+      ${draft.lines.length ? `<div style="margin-top:8px">${draft.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))} · ${esc(l.color || '')}</span><span>${esc(l.bars)} عود</span></div>`).join('')}</div>` : ''}
       <button class="btn primary block" id="pnSave" style="margin-top:8px" ${draft.lines.length ? '' : 'disabled'}>حفظ الدفعة</button>
     </div>
     <div style="height:12px"></div>`;
@@ -7629,7 +7627,7 @@ function viewDashboard() {
     </div>` : ''}
     ${d.lowStock.length ? `<div class="card">
       <h2>تحت الحد الأدنى</h2>
-      ${d.lowStock.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span><span>ناقص ${esc(l.short)}</span></div>`).join('')}
+      ${d.lowStock.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>ناقص ${esc(l.short)}</span></div>`).join('')}
     </div>` : ''}
     <div style="height:12px"></div>`;
 }

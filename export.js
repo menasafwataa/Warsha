@@ -7,6 +7,8 @@
 // كل تقرير في البرنامج ليه مجموعة بيانات (dataset): أعمدة + صفوف. الشاشة بتعرض زر لكل
 // واحد، فمفيش تقرير «ناسيينه».
 
+import { roleAr } from './stock.js';
+
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const r2 = (n) => Math.round(n * 100) / 100;
 
@@ -75,12 +77,12 @@ export function datasets(state = {}, helpers = {}) {
 
   push('deliveries', 'التوريدات',
     [{ key: 'date', name: 'التاريخ' }, { key: 'profileSystem', name: 'القطاع' }, { key: 'role', name: 'الجزء' }, { key: 'color', name: 'اللون' }, { key: 'bars', name: 'أعواد' }, { key: 'totalKg', name: 'كجم' }],
-    (state.deliveries || []).map((d) => ({ date: iso(d.date), profileSystem: d.profileSystem || '', role: d.role || '', color: d.color || '', bars: num(d.bars), totalKg: d.totalKg != null ? num(d.totalKg) : null })));
+    (state.deliveries || []).map((d) => ({ date: iso(d.date), profileSystem: d.profileSystem || '', role: roleAr(d.role) || '', color: d.color || '', bars: num(d.bars), totalKg: d.totalKg != null ? num(d.totalKg) : null })));
 
   if (helpers.stockBalances) {
     push('stock', 'المخزون',
       [{ key: 'profileSystem', name: 'القطاع' }, { key: 'role', name: 'الجزء' }, { key: 'color', name: 'اللون' }, { key: 'barsLeft', name: 'أعواد' }, { key: 'offcutMmLeft', name: 'بواقي مم' }],
-      (helpers.stockBalances || []).map((b) => ({ profileSystem: b.profileSystem, role: b.role, color: b.color || '', barsLeft: num(b.barsLeft), offcutMmLeft: num(b.offcutMmLeft) })));
+      (helpers.stockBalances || []).map((b) => ({ profileSystem: b.profileSystem, role: roleAr(b.role), color: b.color || '', barsLeft: num(b.barsLeft), offcutMmLeft: num(b.offcutMmLeft) })));
   }
 
   push('returns', 'المرتجعات',

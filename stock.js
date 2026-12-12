@@ -16,6 +16,15 @@ const r1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
 const uid = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const keyOf = (g) => `${g.profileSystem}|${g.role}|${g.color || ''}`;
 
+/** أسماء أجزاء القطاع بالعربي — مصدر واحد للشاشة والورق والتصدير. */
+export const ROLE_AR = {
+  frame: 'قايم/حلق', sash: 'درفة', sashW: 'درفة عرض', sashV: 'درفة ارتفاع',
+  bead: 'كعب', interlock: 'قائم تشابك', kick: 'كعب سفلي', threshold: 'عتبة',
+  mullion: 'قايم وسط', glass: 'زجاج', screen: 'شبك/سلك'
+};
+/** اسم الجزء بالعربي، ولو المفتاح مش معروف بيرجع زي ما هو. */
+export const roleAr = (r) => ROLE_AR[r] || r || '';
+
 export const TERMS = [
   { key: 'cash', name: 'نقدي' },
   { key: 'credit', name: 'آجل' }
