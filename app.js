@@ -3955,8 +3955,8 @@ function viewCosts() {
           <input data-wage="${esc(w.key)}" type="number" inputmode="decimal" value="${esc(w.value)}" placeholder="${t('cost2.notRecorded')}" style="flex:1">
           <button class="btn" data-pub="${esc(w.key)}">${t('cost2.usePublished', { p: egp(w.published) })}</button>
         </div>
-        <div class="muted" style="font-size:11px">${t('cost2.range', { a: egp(w.min), b: egp(w.max) })} · ${esc(w.source)}</div>
-        ${w.isDefault ? `<div class="muted" style="font-size:11px">${t('cost2.defaultWage', { l: DEFAULT_WAGE_LABEL })}</div>` : ''}
+        <div class="muted" style="font-size:12px">${t('cost2.range', { a: egp(w.min), b: egp(w.max) })} · ${esc(w.source)}</div>
+        ${w.isDefault ? `<div class="muted" style="font-size:12px">${t('cost2.defaultWage', { l: DEFAULT_WAGE_LABEL })}</div>` : ''}
         ${warn.below ? `<div class="muted" style="font-size:11px;color:var(--accent,#c00)">${t('cost2.belowFloor', { m: egp(warn.monthly), f: egp(warn.floor) })}</div>` : ''}
       </div>`).join('')}
       <div class="field"><label>${t('cost2.m2PerDay')}</label>
