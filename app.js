@@ -46,6 +46,7 @@ import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupNa
 import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
+import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -64,7 +65,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v86 · 2026-12-12';
+const APP_VERSION = 'v87 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -3376,6 +3377,11 @@ function viewProfiles() {
     $('#importOut', root).textContent = `اتضاف ${added} قطاع، واتحدّث ${res.profiles.length - added}${res.errors.length ? ' · ' + res.errors.join(' · ') : ''}`;
     toast('الكتالوج اتحدّث');
   };
+  // كارت أنظمة السوق اللي لسه مش مضافة
+  if (!view().querySelector('#newProfCard')) {
+    view().insertAdjacentHTML('beforeend', newProfilesCard());
+    bindNewProfiles();
+  }
 }
 
 function viewProfileEdit(id) {
@@ -6408,6 +6414,39 @@ function viewHelp() {
       await db.saveSettings(state.settings);
       toast('اتحفظ');
       viewHelp();
+    };
+  });
+}
+// ===== أنظمة قطاعات من الكتالوج (مش مضافة لسه) =====
+function newProfilesCard() {
+  const pend = pendingProfiles(state.settings);
+  if (!pend.length) return '';
+  return `<div class="card" id="newProfCard">
+    <h2>أنظمة السوق اللي لسه مش مضافة</h2>
+    <p class="muted">الأنظمة دي بيطلبها السوق. اللي له جدول منشور بيتضاف بأرقامه ومصدره، واللي مفيش له جدول بيتضاف كاسم وخامة بس — من غير أي رقم مخترع.</p>
+    ${pend.map((p) => `<div class="sum" style="align-items:flex-start">
+      <span>${esc(p.name)}<br><span class="muted" style="font-size:12px">${esc(p.sourceLabel)}${p.sourceUrl ? ' · <a href="' + esc(p.sourceUrl) + '" target="_blank" rel="noopener">الدليل</a>' : ''}</span>
+        ${p.basisNote ? `<br><span class="muted" style="font-size:12px">${esc(p.basisNote)}</span>` : ''}</span>
+      <button class="btn" data-addp="${esc(p.key)}">أضف</button>
+    </div>`).join('')}
+  </div>`;
+}
+
+function bindNewProfiles() {
+  const root = view();
+  const card = root.querySelector('#newProfCard');
+  if (!card) return;
+  root.querySelectorAll('[data-addp]').forEach((b) => {
+    b.onclick = async () => {
+      const entry = pendingProfiles(state.settings).find((p) => p.key === b.dataset.addp);
+      if (!entry) return;
+      const warn = profileAddWarning(entry);
+      if (warn && !confirm(`${warn}\n\nنضيف النظام؟`)) return;
+      state.settings = addProfile(state.settings, entry);
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast('النظام اتضاف');
+      viewProfiles();
     };
   });
 }
