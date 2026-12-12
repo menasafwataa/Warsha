@@ -58,7 +58,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': 
  * مستند مطبوع كـ HTML (A4). بيرجع { title, html } — الشاشة بتعرضه وتطبع.
  * rows: [{ cells: [...] }] وأعمدة head: [..]
  */
-export function printDocument({ kind = 'quote', settings = {}, title, meta = [], head = [], rows = [], totals = [], note = '' } = {}) {
+export function printDocument({ kind = 'quote', settings = {}, title, meta = [], head = [], rows = [], totals = [], note = '', lang = 'ar' } = {}) {
   const h = brandHeader(settings);
   const tpl = templateFor(settings, kind);
   const big = tpl.key === 'classic';
@@ -68,14 +68,15 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
   const headHtml = head.length ? `<tr>${head.map((c) => `<th style="text-align:right;padding:6px 4px;border-bottom:2px solid #333;font-size:12px">${esc(c)}</th>`).join('')}</tr>` : '';
   const rowsHtml = rows.map((r, i) => `<tr style="background:${i % 2 ? '#fafafa' : '#fff'}">${(r.cells || r).map((c) => `<td style="padding:5px 4px;border-bottom:1px solid #ddd;font-size:12px">${esc(c)}</td>`).join('')}</tr>`).join('');
   const totalsHtml = totals.filter((t) => t && t.value != null).map((t) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid #ddd;font-size:13px"><span>${esc(t.label)}</span><b>${esc(t.value)}</b></div>`).join('');
-  const html = `<div class="doc-print" dir="rtl" style="font-family:inherit;color:#111;max-width:190mm;margin:0 auto">
+  const dir = lang === 'en' ? 'ltr' : 'rtl';
+  const html = `<div class="doc-print" dir="${dir}" style="font-family:inherit;color:#111;max-width:190mm;margin:0 auto">
     <div style="display:flex;align-items:center;gap:12px;border-bottom:${big ? '3px' : '1px'} solid #0f3d3a;padding-bottom:${big ? 12 : 6}px;margin-bottom:12px">
       ${logo}
       <div style="flex:1">
         <div style="font-size:${big ? 22 : 17}px;font-weight:700">${esc(h.name)}</div>
         <div style="font-size:12px;color:#444">${esc([h.phone, h.address].filter(Boolean).join(' · '))}</div>
       </div>
-      <div style="text-align:left">
+      <div style="text-align:${dir === 'rtl' ? 'left' : 'right'}">
         <div style="font-size:${big ? 16 : 14}px;font-weight:700">${esc(title || kindName)}</div>
         ${metaHtml}
       </div>
@@ -85,10 +86,10 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
     ${note ? `<div style="margin-top:12px;font-size:12px;color:#333;border-top:1px dashed #bbb;padding-top:8px">${esc(note)}</div>` : ''}
     <div style="margin-top:18px;display:flex;justify-content:space-between;font-size:11px;color:#555">
       <div>${esc(h.footer || '')}</div>
-      <div>${esc(new Date().toLocaleDateString('ar-EG'))}</div>
+      <div>${esc(new Date().toLocaleDateString(lang === 'en' ? 'en-GB' : 'ar-EG'))}</div>
     </div>
   </div>`;
-  return { title: title || kindName, html, template: tpl.key };
+  return { title: title || kindName, html, template: tpl.key, lang, dir };
 }
 
 /** صفوف أمر التشغيل: كل قطعة برقمها وطولها وزاويتها للصنايعي. */

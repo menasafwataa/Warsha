@@ -23,6 +23,7 @@ import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, 
 import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
 import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapshot, daysSince, needsAutoSnapshot, backupWarning } from './snapshots.js';
+import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum } from './i18n.js';
 import { mountDesign } from './design.js';
 import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, photoUrl, putPhoto, photoFile, mediaId } from './media.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
@@ -77,7 +78,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v105 · 2026-12-12';
+const APP_VERSION = 'v106 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -158,6 +159,10 @@ async function boot() {
     // بيانات المثال ما تعطّلش التطبيق لو حصل فيها خطأ — التطبيق يفتح عادي
     try { await seedDemo(); } catch (err) { console.warn('demo seed', err); }
   }
+  // اللغة: بتتقرا من إعدادات الورشة، وبتتطبق على الصفحة (اتجاه + تسميات)
+  setLang((state.settings && state.settings.lang) || 'ar');
+  applyDocumentLang(getLang());
+  applyNavLabels();
   if (location.hash.replace(/^#/, '') === '') location.hash = '#/';
   route();
   autoSnapshot();
@@ -173,6 +178,17 @@ async function boot() {
 }
 
 const wid = () => state.current;
+
+/** تسميات شريط التنقل حسب اللغة. */
+function applyNavLabels() {
+  const map = { home: 'nav.home', orders: 'nav.orders', customers: 'nav.customers', shop: 'nav.shop', settings: 'nav.settings' };
+  for (const a of document.querySelectorAll('#tabs a[data-tab]')) {
+    const key = map[a.dataset.tab];
+    if (key) a.textContent = t(key);
+  }
+  const title = document.getElementById('title');
+  if (title && !title.dataset.keep) title.textContent = t('nav.home');
+}
 
 // ===== نسخ محلية تلقائية =====
 /** بيانات النسخة كاملة من الذاكرة/قاعدة البيانات. */
@@ -1447,6 +1463,15 @@ function viewSettings() {
         </div>
       </div>
       <div class="card">
+        <h2>${esc(t('settings.language'))}</h2>
+        <p class="muted">${esc(t('settings.languageHint'))}</p>
+        <div class="row">
+          ${LANGS.map((l) => `<label class="btn" style="flex:1;text-align:center">
+            <input type="radio" name="langPick" value="${esc(l.code)}" ${getLang() === l.code ? 'checked' : ''} style="margin-inline-end:6px">${esc(l.name)}
+          </label>`).join('')}
+        </div>
+      </div>
+      <div class="card">
         <h2>نسخة احتياطية</h2>
         <p class="muted">البرنامج بيحفظ نسخة كل يوم لوحده جوه الجهاز (آخر ٧ نسخ)، وبتنزّل ملف لما تحب. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين.</p>
         <div class="sum"><span>آخر نسخة</span><span id="snapLast">—</span></div>
@@ -1474,6 +1499,16 @@ function viewSettings() {
     <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">الإصدار ${esc(APP_VERSION)}</p>`;
   // الزجاج: سعر المتر لكل نوع، بيتحفظ أول ما تخرج من الخانة
   const saveGlass = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
+  root0.querySelectorAll('input[name="langPick"]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      state.settings.lang = el.value;
+      setLang(el.value);
+      applyDocumentLang(el.value);
+      applyNavLabels();
+      await saveGlass();
+      viewSettings();
+    });
+  });
   root0.querySelectorAll('[data-glass]').forEach((el) => {
     el.addEventListener('change', async () => {
       const k = el.dataset.glass;
@@ -7392,6 +7427,9 @@ function viewPrintDoc(orderId, kind) {
   const quotes = versionsOf(orderId, state.quotes || []);
   const st = quoteStatus(quotes);
   const approved = st.approved;
+  // لغة المستند: بتختار لكل مستند لوحده، وأول مرة بتاخد لغة البرنامج
+  const docLang = state.docLang || getLang();
+  const tl = (k) => t(k, null, docLang);
   setHeader(kind === 'workorder' ? 'أمر تشغيل' : 'عرض سعر مطبوع', `#/order/${orderId}`);
   let doc = null;
   if (kind === 'workorder') {
@@ -7404,12 +7442,13 @@ function viewPrintDoc(orderId, kind) {
     doc = printDocument({
       kind: 'workorder',
       settings: S,
-      title: 'أمر تشغيل',
+      lang: docLang,
+      title: tl('doc.workOrder'),
       meta: [
-        { label: 'الأمر', value: order.label || order.id },
-        { label: 'العميل', value: customer.name || '' },
-        { label: 'التاريخ', value: order.date || '' },
-        { label: 'الوعد', value: (order.production || {}).dueDate || '' }
+        { label: docLang === 'en' ? 'Order' : 'الأمر', value: order.label || order.id },
+        { label: tl('common.customer'), value: customer.name || '' },
+        { label: tl('common.date'), value: order.date || '' },
+        { label: docLang === 'en' ? 'Due' : 'الوعد', value: (order.production || {}).dueDate || '' }
       ],
       head: WORK_ORDER_HEAD,
       rows: workOrderRows(cut.rows),
@@ -7421,13 +7460,14 @@ function viewPrintDoc(orderId, kind) {
     doc = printDocument({
       kind: 'quote',
       settings: S,
-      title: `عرض سعر${src ? ` — نسخة ${src.version}` : ''}`,
+      lang: docLang,
+      title: `${tl('doc.quote')}${src ? ` — ${docLang === 'en' ? 'v' : 'نسخة'} ${src.version}` : ''}`,
       meta: [
-        { label: 'العميل', value: customer.name || '' },
-        { label: 'التليفون', value: customer.phone || '' },
-        { label: 'التاريخ', value: (src && src.date) || order.date || '' }
+        { label: tl('common.customer'), value: customer.name || '' },
+        { label: tl('common.phone'), value: customer.phone || '' },
+        { label: tl('common.date'), value: (src && src.date) || order.date || '' }
       ],
-      head: ['البند', 'المقاس سم', 'العدد', 'سعر المتر', 'الإجمالي'],
+      head: [tl('doc.item'), tl('doc.size'), tl('common.count'), tl('doc.pricePerM2'), tl('common.total')],
       rows: items.map((it) => ({
         cells: [
           it.name || '',
@@ -7448,11 +7488,17 @@ function viewPrintDoc(orderId, kind) {
     <div class="card">
       <h2>معاينة الطباعة</h2>
       <p class="muted">اللوجو والبيانات من الإعدادات. لو مفيش لوجو مرفوع، المستند بيطلع بالاسم بس.</p>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" type="button" id="docLangAr" style="flex:1;${docLang === 'ar' ? 'font-weight:700' : ''}">عربي</button>
+        <button class="btn" type="button" id="docLangEn" style="flex:1;${docLang === 'en' ? 'font-weight:700' : ''}">English</button>
+      </div>
       <div style="border:1px solid #ddd;border-radius:8px;padding:10px;background:#fff">${doc.html}</div>
     </div>
     <button class="btn primary block" id="doPrint">اطبع</button>
     <div style="height:12px"></div>`;
   view().querySelector('#doPrint').onclick = () => openPrintDoc(doc);
+  view().querySelector('#docLangAr').onclick = () => { state.docLang = 'ar'; viewPrintDoc(orderId, kind); };
+  view().querySelector('#docLangEn').onclick = () => { state.docLang = 'en'; viewPrintDoc(orderId, kind); };
 }
 
 // ===== إعدادات البراند =====

@@ -1,0 +1,220 @@
+// الترجمة: كل نص في الواجهة بيقرأ من هنا، والملف ده هو المكان الوحيد اللي فيه النصوص.
+//
+// اللغة بتتحدد من إعدادات الورشة (`settings.lang`) وبتحفظ معاها. الاتجاه بيتحسب من اللغة
+// (عربي = RTL، إنجليزي = LTR)، والأرقام في العربي بتفضل عربية بفواصل عربية زي ما مينا متعوّد.
+//
+// لغة تالتة بعدين = قاموس جديد في DICT بس، من غير أي تغيير في الشاشات.
+
+export const LANGS = [
+  { code: 'ar', name: 'العربي', dir: 'rtl', locale: 'ar-EG', digits: 'ar' },
+  { code: 'en', name: 'English', dir: 'ltr', locale: 'en-GB', digits: 'latin' }
+];
+
+const DICT = {
+  ar: {
+    'app.name': 'صنائع',
+    'nav.home': 'الرئيسية',
+    'nav.orders': 'الأوامر',
+    'nav.customers': 'العملاء',
+    'nav.shop': 'الورشة',
+    'nav.settings': 'الإعدادات',
+    'common.save': 'حفظ',
+    'common.cancel': 'إلغاء',
+    'common.back': 'رجوع',
+    'common.delete': 'حذف',
+    'common.add': 'إضافة',
+    'common.print': 'اطبع',
+    'common.today': 'النهاردة',
+    'common.total': 'الإجمالي',
+    'common.notRecorded': 'مش متسجل',
+    'common.none': 'مفيش',
+    'common.count': 'العدد',
+    'common.date': 'التاريخ',
+    'common.customer': 'العميل',
+    'common.phone': 'التليفون',
+    'common.price': 'السعر',
+    'common.meter': 'المتر',
+    'common.quantity': 'الكمية',
+    'home.newOrder': 'أمر شغل جديد',
+    'home.orders': 'أوامر الشغل',
+    'home.customers': 'العملاء',
+    'home.invoices': 'الفواتير',
+    'home.noOrders': 'مفيش أمر شغل لسه',
+    'home.noCustomers': 'مفيش عميل لسه — ابدأ بعميل',
+    'dashboard.title': 'لوحة القيادة',
+    'dashboard.today': 'النهاردة',
+    'dashboard.openOrders': 'أوامر مفتوحة',
+    'dashboard.lateOrders': 'أوامر متأخرة',
+    'dashboard.atRisk': 'في الخطر',
+    'dashboard.collected': 'محصّل',
+    'dashboard.due': 'مستحق عند العملاء',
+    'dashboard.expenses': 'مصاريف',
+    'dashboard.profit': 'ربح',
+    'dashboard.lowStock': 'أصناف تحت الحد',
+    'dashboard.scans': 'مسحات النهاردة',
+    'dashboard.remakeCost': 'تكلفة ريميك',
+    'dashboard.offcuts': 'بواكي متاحة',
+    'bench.title': 'البنش',
+    'bench.today': 'النهاردة',
+    'bench.noScans': 'مفيش مسحات النهاردة — أول مسحة بتبدأ العد.',
+    'colors.title': 'الألوان والتشطيبات',
+    'colors.startPrices': 'ابدأ بأسعارك',
+    'colors.pricePerM': 'سعر المتر (ج)',
+    'doc.quote': 'عرض سعر',
+    'doc.invoice': 'فاتورة',
+    'doc.statement': 'كشف حساب',
+    'doc.workOrder': 'أمر تشغيل',
+    'doc.label': 'ملصق',
+    'doc.item': 'البند',
+    'doc.size': 'المقاس سم',
+    'doc.pricePerM2': 'سعر المتر',
+    'doc.due': 'المستحق',
+    'doc.discount': 'خصم',
+    'doc.paid': 'مدفوع',
+    'doc.remaining': 'الباقي',
+    'settings.language': 'اللغة',
+    'settings.languageHint': 'اختيار اللغة بيتحفظ مع إعدادات الورشة، والمستندات المطبوعة بتطلع بلغة المستند نفسه.',
+    'backup.title': 'نسخة احتياطية',
+    'backup.last': 'آخر نسخة',
+    'backup.now': 'نسخة دلوقتي',
+    'backup.share': 'مشاركة الملف',
+    'backup.download': 'تنزيل نسخة احتياطية',
+    'backup.never': 'مفيش نسخة لسه',
+    'backup.stale': 'آخر نسخة كانت من {n} يوم — اعمل نسخة النهاردة.',
+    'backup.noneYet': 'مفيش نسخة محفوظة لسه — اعمل نسخة دلوقتي.'
+  },
+  en: {
+    'app.name': 'Sanaie',
+    'nav.home': 'Home',
+    'nav.orders': 'Orders',
+    'nav.customers': 'Customers',
+    'nav.shop': 'Workshop',
+    'nav.settings': 'Settings',
+    'common.save': 'Save',
+    'common.cancel': 'Cancel',
+    'common.back': 'Back',
+    'common.delete': 'Delete',
+    'common.add': 'Add',
+    'common.print': 'Print',
+    'common.today': 'Today',
+    'common.total': 'Total',
+    'common.notRecorded': 'Not recorded',
+    'common.none': 'None',
+    'common.count': 'Qty',
+    'common.date': 'Date',
+    'common.customer': 'Customer',
+    'common.phone': 'Phone',
+    'common.price': 'Price',
+    'common.meter': 'Metre',
+    'common.quantity': 'Quantity',
+    'home.newOrder': 'New work order',
+    'home.orders': 'Work orders',
+    'home.customers': 'Customers',
+    'home.invoices': 'Invoices',
+    'home.noOrders': 'No work orders yet',
+    'home.noCustomers': 'No customers yet — start with a customer',
+    'dashboard.title': 'Dashboard',
+    'dashboard.today': 'Today',
+    'dashboard.openOrders': 'Open orders',
+    'dashboard.lateOrders': 'Late orders',
+    'dashboard.atRisk': 'At risk',
+    'dashboard.collected': 'Collected',
+    'dashboard.due': 'Due from customers',
+    'dashboard.expenses': 'Expenses',
+    'dashboard.profit': 'Profit',
+    'dashboard.lowStock': 'Below minimum',
+    'dashboard.scans': 'Scans today',
+    'dashboard.remakeCost': 'Remake cost',
+    'dashboard.offcuts': 'Available offcuts',
+    'bench.title': 'Bench',
+    'bench.today': 'Today',
+    'bench.noScans': 'No scans today — the first scan starts the count.',
+    'colors.title': 'Colours and finishes',
+    'colors.startPrices': 'Start with your prices',
+    'colors.pricePerM': 'Price per metre (EGP)',
+    'doc.quote': 'Quotation',
+    'doc.invoice': 'Invoice',
+    'doc.statement': 'Statement',
+    'doc.workOrder': 'Work order',
+    'doc.label': 'Label',
+    'doc.item': 'Item',
+    'doc.size': 'Size cm',
+    'doc.pricePerM2': 'Price / m²',
+    'doc.due': 'Due',
+    'doc.discount': 'Discount',
+    'doc.paid': 'Paid',
+    'doc.remaining': 'Remaining',
+    'settings.language': 'Language',
+    'settings.languageHint': 'The language is saved with the workshop settings. Printed documents use the language you pick for each document.',
+    'backup.title': 'Backup',
+    'backup.last': 'Last backup',
+    'backup.now': 'Backup now',
+    'backup.share': 'Share file',
+    'backup.download': 'Download backup',
+    'backup.never': 'No backup yet',
+    'backup.stale': 'Last backup was {n} days ago — take one today.',
+    'backup.noneYet': 'No backup saved yet — take one now.'
+  }
+};
+
+let current = 'ar';
+
+export function langInfo(code = current) {
+  return LANGS.find((l) => l.code === code) || LANGS[0];
+}
+export function setLang(code) {
+  current = DICT[code] ? code : 'ar';
+  return current;
+}
+export function getLang() { return current; }
+export function langDir(code = current) { return langInfo(code).dir; }
+export function isRTL(code = current) { return langDir(code) === 'rtl'; }
+
+/** نص من القاموس. `{n}` و`{name}` بيتعوّضوا من params. */
+export function t(key, params = null, code = current) {
+  const table = DICT[code] || DICT.ar;
+  let s = table[key];
+  if (s == null) s = (DICT.ar[key] != null ? DICT.ar[key] : key);
+  if (params && typeof s === 'string') {
+    s = s.replace(/\{(\w+)\}/g, (m, k) => (params[k] != null ? String(params[k]) : m));
+  }
+  return s;
+}
+
+export function hasKey(key, code = current) {
+  return !!((DICT[code] || {})[key]);
+}
+
+/** أرقام: عربي بفواصل عربية، وإنجليزي لاتيني. */
+export function fmtNum(n, code = current) {
+  if (n == null || n === '' || Number.isNaN(Number(n))) return '';
+  const v = Number(n);
+  const loc = langInfo(code).locale;
+  return v.toLocaleString(loc, { maximumFractionDigits: 2 });
+}
+
+export function fmtMoney(n, code = current, currency = 'ج') {
+  if (n == null || n === '' || Number.isNaN(Number(n))) return t('common.notRecorded', null, code);
+  return code === 'ar' ? `${fmtNum(n, code)} ${currency}` : `EGP ${fmtNum(n, code)}`;
+}
+
+/** تاريخ مقروء بلغة المستند. */
+export function fmtDate(iso, code = current) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  try {
+    return d.toLocaleDateString(langInfo(code).locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  } catch { return d.toISOString().slice(0, 10); }
+}
+
+/** اتجاه الصفحة حسب اللغة. */
+export function applyDocumentLang(code = current) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.lang = code;
+  document.documentElement.dir = langDir(code);
+}
+
+/** القاموس كامل — للاختبارات ولأي شاشة عايزة تعرض المفاتيح. */
+export function dictionary(code = current) { return { ...(DICT[code] || {}) }; }
+export function langCodes() { return LANGS.map((l) => l.code); }
