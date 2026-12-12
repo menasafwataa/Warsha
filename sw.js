@@ -1,5 +1,5 @@
 // service worker: التطبيق كله بيتحفظ على الجهاز، فبيفتح ويشتغل من غير نت.
-const CACHE = 'sanaie-v95';
+const CACHE = 'sanaie-v96';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './db.js', './model.js', './invoice.js', './media.js', './gallery.js', './prices.js', './accessories.js',

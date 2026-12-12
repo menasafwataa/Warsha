@@ -170,15 +170,13 @@ export function quote(items, settings, ctx = {}) {
     const ps = S.profileSystems[n.profileSystemId];
     const barLen = n.barLengthMm || bar.lengthMm;
     const meters = (n.barCount * barLen) / 1000;
-    // الأعواد لكل قطاع+لون: القطع من كل الأجزاء بتتوزع مع بعضها، فالجزء اسم للتنظيم.
-    // الوزن لو متسجل لكل جزء بيستخدم لو المجموعة جزء واحد، وإلا وزن القطاع العام.
-    const onlyRole = n.roles && n.roles.length === 1 ? n.roles[0] : null;
-    const pc = profileCost(ps, onlyRole, meters);
+    // الأعواد لكل قطاع + جزء + لون: كل جزء بروفايل لوحده، وله وزنه وسعره.
+    const pc = profileCost(ps, n.role, meters);
     for (const m of pc.missing) miss(`${ps.name}: ${m}`);
     aluminium += pc.cost || 0;
     profilesCost.push({
-      profileSystemId: n.profileSystemId, role: onlyRole, roles: n.roles || [],
-      name: `${ps.name}${n.color ? ' · ' + n.color : ''}`, color: n.color,
+      profileSystemId: n.profileSystemId, role: n.role,
+      name: `${roleNames[n.role] || n.role} — ${ps.name}`, color: n.color,
       bars: n.barCount, barLengthMm: barLen, meters: r2(meters), kg: pc.kg,
       cost: pc.cost == null ? null : r2(pc.cost), basis: pc.basis, wastePct: n.wastePct
     });

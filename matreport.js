@@ -172,54 +172,23 @@ export function materialsReport(draft = {}, settings = {}) {
     }
   }
 
-  // تجميع المشروع: القص على مفتاح القطاع + اللون — القطع من كل الأجزاء بتتوزع على أعواد
-  // القطاع نفسه (الجزء اسم للتنظيم مش قيد على القص). بعد التوزيع، كل عود بيتحسب للجزء
-  // اللي له أكبر عدد قطع عليه، عشان أمر الشراء والمخزون يفضلوا لكل جزء والإجمالي يفضل صح.
-  const mergedMap = new Map();
+  // تجميع المشروع: كل قطاع + جزء + لون لوحده — كل جزء بروفايل فيزيائي مختلف
+  // (كود ووزن/متر وعود مستقل)، فالقص بيتحسب جوه الجزء الواحد بس.
+  const groups = [];
   for (const g of groupMap.values()) {
-    const k = `${g.psId}|${g.color || ''}`;
-    if (!mergedMap.has(k)) {
-      mergedMap.set(k, { psId: g.psId, color: g.color || '', psName: g.psName, label: g.label, barLengthMm: g.barLengthMm, pieces: [], roles: new Set() });
-    }
-    const m = mergedMap.get(k);
-    for (const p of g.pieces) { m.pieces.push({ ...p, role: g.role }); m.roles.add(g.role); }
-  }
-  const barGroups = [];
-  for (const m of mergedMap.values()) {
     let res;
     try {
-      res = nest(m.pieces.map((p) => ({ lengthMm: p.cutMm, count: p.count, angleDeg: p.angleDeg, netMm: p.netMm, role: p.role })), {
-        lengthMm: m.barLengthMm,
+      res = nest(g.pieces.map((p) => ({ lengthMm: p.cutMm, count: p.count, angleDeg: p.angleDeg, netMm: p.netMm, role: g.role })), {
+        lengthMm: g.barLengthMm,
         kerfMm: num((settings.bar || {}).kerfMm) != null ? num(settings.bar.kerfMm) : 4,
         endTrimMm: num((settings.bar || {}).endTrimMm) != null ? num(settings.bar.endTrimMm) : 10,
         minOffcutMm: num((settings.bar || {}).minOffcutMm) != null ? num(settings.bar.minOffcutMm) : 300
       });
     } catch (e) {
-      warnings.push(`${m.psName}${m.color ? ' · ' + m.color : ''}: ${e.message}`);
+      warnings.push(`${g.label} — ${g.roleName}: ${e.message}`);
       res = { barCount: 0, wastePct: 0, wasteMm: 0, usedMm: 0, cutMm: 0, reusableMm: 0, offcutsMm: [], plans: [] };
     }
-    const byRole = new Map();
-    for (const plan of res.plans || []) {
-      const cnt = new Map();
-      for (const pc of plan.pieces) cnt.set(pc.role, (cnt.get(pc.role) || 0) + 1);
-      let best = null;
-      for (const [r, c] of cnt) if (!best || c > best[1]) best = [r, c];
-      if (best) byRole.set(best[0], (byRole.get(best[0]) || 0) + 1);
-    }
-    m.res = res;
-    m.byRole = byRole;
-    barGroups.push({
-      group: `${m.psName}${m.color ? ' · ' + m.color : ''}`, psId: m.psId, color: m.color,
-      roles: [...m.roles], barLengthMm: m.barLengthMm, ...res
-    });
-  }
-
-  // صفوف الأجزاء (للتقرير والمخزون وأمر الشراء): الأعواد موزّعة من التوزيع المدموج
-  const groups = [];
-  for (const g of groupMap.values()) {
-    const m = mergedMap.get(`${g.psId}|${g.color || ''}`);
-    const res = m.res;
-    const roleBars = (m.byRole.get(g.role) || 0);
+    const roleBars = res.barCount;
     const meters = r2((roleBars * g.barLengthMm) / 1000);
     const cost = profileCost(g, g.role, meters);
     if (cost.cost == null) for (const m of cost.missing) missing.add(`${g.label}: ${m}`);
@@ -288,6 +257,12 @@ export function materialsReport(draft = {}, settings = {}) {
   totals.materialsCost = (totals.profilesCost != null && totals.glassCost != null && totals.accessoriesCost != null)
     ? r2(totals.profilesCost + totals.glassCost + totals.accessoriesCost) : null;
 
+  const barGroups = groups.map((g) => ({
+    group: `${g.psName} · ${g.roleName}${g.color ? ' · ' + g.color : ''}`,
+    psId: g.psId, role: g.role, color: g.color, barLengthMm: g.barLengthMm,
+    barCount: g.bars, plans: g.plans, wastePct: g.wastePct, wasteMm: g.wasteMm,
+    usedMm: g.usedMm, cutMm: g.cutMm, reusableMm: g.reusableMm
+  }));
   totals.bars = barGroups.reduce((a, b) => a + (b.barCount || 0), 0);
   return { units, groups, barGroups, glass, accessories, totals, warnings: [...new Set(warnings)], missing: [...missing] };
 }
