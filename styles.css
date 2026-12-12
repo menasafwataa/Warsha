@@ -353,3 +353,6 @@ main { overflow-x: hidden; }
 #askWorkshop h2 { margin:0; font-size:18px; }
 #askWorkshopStatus { margin-top:12px; }
 @media print { #askWorkshop, #askWorkshop::backdrop { display:none !important; } }
+
+/* Keep design totals and controls clear when a notification appears. */
+body:has(#designPriceBar) #toast { bottom:auto; top:calc(64px + env(safe-area-inset-top)); }

@@ -5911,7 +5911,7 @@ function viewDesign(orderId, guided = false) {
     const steps=assistantDesignSteps;
     let step=0;
     const note=$('#designAssistantStep',root),next=$('#designAssistantNext',root);
-    const stepPaint=()=>{note.textContent=`${step+1} / ${steps.length} · ${steps[step][0]}`;next.textContent=step===steps.length-1?assistantDesignText.save:assistantDesignText.next;};
+    const stepPaint=()=>{note.textContent=`الخطوة ${arDigits(step+1)} من ${arDigits(steps.length)}: ${steps[step][0]}`;next.textContent=step===steps.length-1?assistantDesignText.save:assistantDesignText.next;};
     $('#designAssistantShow',root).onclick=()=>{
       const field=$(steps[step][1],root);
       if (!field || !field.getClientRects().length || field.closest('[hidden]')) {toast(assistantDesignText.select);return;}
