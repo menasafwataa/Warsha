@@ -86,7 +86,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v134 · 2026-12-12';
+const APP_VERSION = 'v135 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -4416,8 +4416,10 @@ function profitCard(o) {
     <h2>الربح (للورشة بس)</h2>
     <div class="sum"><span>التكلفة الحقيقية</span><b>${egp(cost)}</b></div>
     ${c ? `<div class="muted" style="font-size:12px">
-      ${t('profit.alu')} ${egp(c.aluminium)} · ${t('profit.waste')} ${egp(c.waste.amount)} (${pctLabel(c.waste.pct)}) · ${t('profit.glass')} ${egp(c.glass)} · ${t('profit.acc')} ${egp(c.accessories)} · ${t('profit.labour')} ${egp(c.labour)}${c.wages ? ` · ${t('profit.wages')} ${egp(c.wages)}` : ''}${c.sheets ? ` · ${t('profit.sheets')} ${egp(c.sheets)}` : ''}
-    </div>` : ''}
+      ${t('profit.alu')} ${egp(c.aluminium)} · ${t('profit.waste')} ${egp(c.waste.amount)} (${pctLabel(c.waste.pct)}) · ${t('profit.glass')} ${egp(c.glass)} · ${t('profit.acc')} ${egp(c.accessories)} · ${t('profit.labour')} ${egp(c.labour)}${c.wages ? ` · ${t('profit.wages')} ${egp(c.wages)}` : ''}${c.sheets ? ` · ${t('profit.sheets')} ${egp(c.sheets)}` : ''}${c.extras ? ` · ${t('profit.extras')} ${egp(c.extras)}` : ''}
+      = <b>${egp(c.total)}</b>
+    </div>
+    ${Math.abs(c.total - cost) > 1 ? `<p class="muted" style="font-size:12px">${t('profit.drift', { a: egp(cost), b: egp(c.total) })}</p>` : ''}` : ''}
     <div class="sum"><span>سعر العميل</span><b>${sale == null ? t('common.notRecorded') : egp(sale)}</b></div>
     <div class="sum"><span>${profit != null && profit < 0 ? t('profit.loss') : t('profit.profit')}</span><b style="color:${profit != null && profit < 0 ? 'var(--accent)' : 'var(--ok)'}">${profitText}</b></div>
     ${profit != null && profit < 0 ? `<p class="muted" style="color:var(--accent)">${t('profit.below')}</p>` : ''}
