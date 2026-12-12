@@ -7,6 +7,8 @@ import { uid, todayISO } from './model.js';
 const r2 = (n) => Math.round(n * 100) / 100;
 
 /** الرقم الجاي: أكبر رقم استخدم قبل كده + ١ — مايتكررش ومايرجعش لورا. */
+import { computeTax } from './tax.js';
+
 export function nextInvoiceNumber(invoices = [], counter = 0) {
   const max = invoices.reduce((a, i) => Math.max(a, Number(i.number) || 0), 0);
   return Math.max(max, Number(counter) || 0) + 1;
@@ -48,6 +50,20 @@ export function invoiceFromOrder(order, number, opts = {}) {
     note: opts.note || order.note || '',
     createdAt: new Date().toISOString()
   };
+  // الضريبة: على مستوى العميل، وبس لو رقم الورشة الضريبي متسجل.
+  // الإجمالي بيبقى شامل الضريبة، والقيمة قبلها بتتحفظ في taxBase.
+  const tax = computeTax({ base: total, customer: opts.customer || order.customer || {}, settings: opts.settings || {} });
+  inv.taxBase = tax.base;
+  inv.taxApplies = tax.applies;
+  inv.taxReason = tax.reason;
+  if (tax.applies && tax.amount > 0) {
+    inv.taxRate = tax.rate;
+    inv.taxAmount = tax.amount;
+    inv.taxWorkshopNumber = tax.workshopTaxNumber;
+    inv.taxCustomerNumber = tax.customerTaxNumber;
+    inv.total = tax.total;
+    inv.remaining = r2(inv.total - paid);
+  }
   inv.status = invoiceStatus(inv);
   return inv;
 }

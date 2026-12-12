@@ -1567,7 +1567,7 @@ function viewOrder(id) {
     if (already) { toast('الأمر ليه فاتورة بالفعل'); location.hash = `#/invoice/${already.id}`; return; }
     try {
       const number = nextInvoiceNumber(state.invoices, state.counters.invoice);
-      const invoice = { ...invoiceFromOrder(o, number), workshopId: wid() };
+      const invoice = { ...invoiceFromOrder(o, number, { customer: customerOf(o.customerId) || o.customer, settings: state.settings }), workshopId: wid() };
       await db.put('invoices', invoice);
       state.invoices.push(invoice);
       // العربون مستند دفعة حقيقي: من غيره بيدخل كشف الحساب ويغيب عن الخزنة
@@ -1699,7 +1699,10 @@ function viewInvoice(id) {
       </table>
       <div class="sum"><span>إجمالي الشغل</span><span>${egp(inv.itemsTotal)}</span></div>
       ${inv.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(inv.extrasTotal)}</span></div>` : ''}
-      <div class="sum big"><span>الإجمالي</span><span>${egp(inv.total)}</span></div>
+      ${inv.taxAmount ? `<div class="sum"><span>${t('inv.taxLine', { r: arDigits(inv.taxRate) })}</span><span>${egp(inv.taxAmount)}</span></div>` : ''}
+      <div class="sum big"><span>${inv.taxAmount ? t('inv.totalWithTax') : t('inv.total')}</span><span>${egp(inv.total)}</span></div>
+      ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: esc(inv.taxWorkshopNumber || ''), c: esc(inv.taxCustomerNumber || t('inv.noCustomerTaxNo')) })}</div>` : ''}
+      ${(!inv.taxAmount && inv.taxReason === 'no-workshop-number') ? `<div class="muted" style="font-size:12px;color:#b45309">${t('inv.taxNoWorkshop')}</div>` : ''}
       <div class="sum"><span>المدفوع</span><span>${egp(inv.paid)}</span></div>
       <div class="sum"><span>الباقي</span><span>${egp(inv.remaining)}</span></div>
       <div style="margin-top:8px"><span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${STATUS_LABEL[inv.status]}</span></div>

@@ -2,6 +2,7 @@
 import { DEFAULT_TAX_RATE, taxRate, workshopTaxNumber, isTaxRegistered, customerTaxNumber, taxApplies, computeTax, invoiceTax, returnTax, taxReport } from '../tax.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 import { validateCustomer } from '../model.js';
+import { invoiceFromOrder } from '../invoice.js';
 import { readFileSync } from 'node:fs';
 
 let pass = 0;
@@ -91,6 +92,18 @@ const settingsWithNumber = { tax: { rate: 14, number: '300-123-456' } };
   ok(/mergeMap\('tax', D\.tax\)/.test(app), 'الورش القديمة بتاخد إعدادات الضريبة');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   ok(/\.\/tax\.js/.test(sw), 'tax.js في كاش الأوف لاين');
+}
+
+// ٨) الفاتورة نفسها: الإجمالي شامل الضريبة، والقيمة قبلها محفوظة
+{
+  const order = { id: 'o1', total: 1000, itemsTotal: 1000, extrasTotal: 0, lines: [], customer: { name: 'شركة' } };
+  const inv = invoiceFromOrder(order, 7, { customer: { taxRegistered: true, taxId: '555' }, settings: settingsWithNumber });
+  ok(inv.total === 1140 && inv.taxAmount === 140 && inv.taxBase === 1000, 'الفاتورة ١٠٠٠ + ١٤٠ = ١١٤٠', String(inv.total));
+  ok(inv.taxRate === 14 && inv.taxWorkshopNumber === '300-123-456' && inv.taxCustomerNumber === '555', 'الرقمين على الفاتورة');
+  const plain = invoiceFromOrder(order, 8, { customer: { name: 'فرد' }, settings: settingsWithNumber });
+  ok(plain.total === 1000 && !plain.taxAmount && plain.taxApplies === false, 'عميل مش مسجل: الفاتورة زي ما هي');
+  const noNum = invoiceFromOrder(order, 9, { customer: { taxRegistered: true }, settings: { tax: { rate: 14, number: '' } } });
+  ok(noNum.total === 1000 && noNum.taxReason === 'no-workshop-number', 'بلا رقم ورشة: مفيش سطر ضريبة والسبب محفوظ');
 }
 
 if (fails.length) {

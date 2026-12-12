@@ -75,6 +75,8 @@ input, select, textarea {
   padding: 12px 10px; min-height: 46px;
 }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--teal-2); outline-offset: 1px; }
+/* المفاتيح (checkbox): حجم صغير بلون الواجهة زي باقي البرنامج، مش شكل المتصفح الافتراضي */
+input[type="checkbox"] { width: 17px; height: 17px; min-height: 0; padding: 0; margin: 0; flex: 0 0 auto; accent-color: var(--teal); cursor: pointer; }
 .field { margin-bottom: 10px; }
 .row { display: flex; gap: 8px; }
 .row > * { flex: 1; }
