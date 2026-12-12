@@ -25,6 +25,7 @@ import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES }
 import { mountDesign } from './design.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
+import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { treasuryLedger, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, ACCOUNT_KINDS } from './treasury.js';
@@ -42,7 +43,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v63 · 2026-12-12';
+const APP_VERSION = 'v64 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -326,6 +327,7 @@ const routes = [
   [/^\/settings\/materials$/, () => viewMaterials()],
   [/^\/settings\/material\/([^/]+)$/, (m) => viewMaterialEdit(m[1])],
   [/^\/stock$/, () => viewStock()],
+  [/^\/reports$/, () => viewReports()],
   [/^\/treasury$/, () => viewTreasury()],
   [/^\/purchases$/, () => viewPurchases()],
   [/^\/purchase\/new$/, () => viewPurchaseNew()],
@@ -2456,6 +2458,8 @@ function viewShop() {
       <div class="sub">${(state.maintenance || []).filter((m) => m.status !== 'done').length} طلب مفتوح</div></div></a>
     <a class="item" href="#/expenses"><div class="grow"><div class="name">المصاريف والتقارير</div>
       <div class="sub">مصاريف ${month}: ${egp(rep.total)}</div></div></a>
+    <a class="item" href="#/reports"><div class="grow"><div class="name">التقارير</div>
+      <div class="sub">مبيعات وأرباح بفترة · ضريبة · مخزون دوري</div></div></a>
     <a class="item" href="#/treasury"><div class="grow"><div class="name">الخزنة والبنك</div>
       <div class="sub">أرصدة وحركة · تحويل وتسوية</div></div></a>
     <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
@@ -4663,4 +4667,100 @@ function viewCustomerStatement(id) {
     const txt = statementText(c, st, (state.settings.workshop || {}).name || '');
     shareText(`كشف حساب — ${c.name}`, txt);
   };
+}
+// ===== التقارير: فترة مخصصة · ضريبة · مخزون دوري =====
+function viewReports() {
+  setHeader('التقارير', '#/shop');
+  const S = state.settings;
+  const month = todayISO().slice(0, 7);
+  const from = state.reportFrom || `${month}-01`;
+  const to = state.reportTo || todayISO();
+  const docs = {
+    invoices: state.invoices || [], orders: state.orders || [], payments: state.payments || [],
+    expenses: state.expenses || [], returns: state.returns || [], purchases: state.purchases || [],
+    supplierMoves: state.supplierMoves || []
+  };
+  const r = rangeReport({ from, to }, docs);
+  const t = taxReport({ from, to }, docs, S);
+  const st = stockPeriodReport({ from, to }, {
+    deliveries: state.deliveries || [], issues: state.issues || [],
+    returns: state.returns || [], adjustments: state.adjustments || []
+  });
+  view().innerHTML = `
+    <div class="card">
+      <h2>الفترة</h2>
+      <div class="row">
+        <div style="flex:1"><label>من</label><input id="repFrom" type="date" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label><input id="repTo" type="date" value="${esc(to)}"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" data-q="month">الشهر الحالي</button>
+        <button class="btn" data-q="last">الشهر اللي فات</button>
+        <button class="btn" data-q="year">السنة</button>
+        <button class="btn" id="repPrint">طباعة / PDF</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>مبيعات وأرباح</h2>
+      <div class="sum"><span>المبيعات</span><b>${egp(r.sales)}</b></div>
+      <div class="sum"><span>مرتجعات</span><span>− ${egp(r.saleReturns)}</span></div>
+      <div class="sum"><span>صافي المبيعات</span><b>${egp(r.netSales)}</b></div>
+      <div class="sum"><span>التكلفة</span><span>${egp(r.cost)}</span></div>
+      <div class="sum"><span>الربح الإجمالي</span><b>${egp(r.gross)}${r.marginPct != null ? ' · ' + r.marginPct + '٪' : ''}</b></div>
+      <div class="sum"><span>مصاريف الورشة</span><span>− ${egp(r.expenses)}</span></div>
+      <div class="sum"><span>الربح الصافي</span><b>${egp(r.net)}</b></div>
+      <div class="muted" style="font-size:12px">${r.counts.invoices} فاتورة · ${r.counts.orders} أمر · ${r.counts.expenses} مصروف${r.missingCost ? ` · ${r.missingCost} أمر من غير تكلفة مسجلة` : ''}</div>
+    </div>
+
+    <div class="card">
+      <h2>تحصيل ومشتريات</h2>
+      <div class="sum"><span>تحصيل من العملاء</span><b>${egp(r.collections)}</b></div>
+      <div class="sum"><span>فواتير شراء</span><span>${egp(r.purchasesTotal)}</span></div>
+      <div class="sum"><span>مدفوع للموردين</span><span>${egp(r.supplierPaid)}</span></div>
+    </div>
+
+    <div class="card">
+      <h2>الضريبة (${t.rate}٪ مدمجة)</h2>
+      <div class="sum"><span>مبيعات خاضعة</span><span>${egp(t.salesTotal)}</span></div>
+      <div class="sum"><span>ضريبة مخرجات</span><span>${egp(t.output)}</span></div>
+      <div class="sum"><span>مشتريات</span><span>${egp(t.purchasesTotal)}</span></div>
+      <div class="sum"><span>ضريبة مدخلات</span><span>${egp(t.input)}</span></div>
+      <div class="sum"><span>الصافي المستحق</span><b>${egp(t.payable)}</b></div>
+      <div class="muted" style="font-size:12px">الأرقام محسوبة على إن الأسعار شاملة الضريبة.${t.unknownPurchases ? ` فيه ${t.unknownPurchases} فاتورة شراء بسعر مش متسجل.` : ''}</div>
+    </div>
+
+    <div class="card">
+      <h2>المخزون الدوري</h2>
+      ${st.rows.length ? st.rows.map((x) => `<div class="sum"><span>${esc((S.profileSystems[x.profileSystem] || {}).name || x.profileSystem)} · ${esc(x.role)}${x.color ? ' · ' + esc(x.color) : ''}</span><span>${x.opening} + ${x.in} − ${x.out} = <b>${x.closing}</b></span></div>`).join('') : '<p class="muted">مفيش حركة مخزون في الفترة.</p>'}
+      <div class="sum"><span>الإجمالي</span><b>${st.totals.opening} + ${st.totals.in} − ${st.totals.out} = ${st.totals.closing}</b></div>
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const go = () => {
+    state.reportFrom = $('#repFrom', root).value;
+    state.reportTo = $('#repTo', root).value;
+    viewReports();
+  };
+  $('#repFrom', root).onchange = go;
+  $('#repTo', root).onchange = go;
+  root.querySelectorAll('[data-q]').forEach((b) => {
+    b.onclick = () => {
+      const q = b.dataset.q;
+      const now = todayISO();
+      const y = Number(now.slice(0, 4));
+      const m = Number(now.slice(5, 7));
+      if (q === 'month') { state.reportFrom = `${now.slice(0, 7)}-01`; state.reportTo = now; }
+      if (q === 'last') {
+        const lm = m === 1 ? 12 : m - 1;
+        const ly = m === 1 ? y - 1 : y;
+        const mm = String(lm).padStart(2, '0');
+        state.reportFrom = `${ly}-${mm}-01`;
+        state.reportTo = `${ly}-${mm}-${new Date(ly, lm, 0).getDate()}`;
+      }
+      if (q === 'year') { state.reportFrom = `${y}-01-01`; state.reportTo = now; }
+      viewReports();
+    };
+  });
+  $('#repPrint', root).onclick = () => window.print();
 }

@@ -1,0 +1,148 @@
+// التقارير: فترة مخصصة، ضريبة، ومخزون دوري. كل رقم من مستنداته.
+//
+//   تقرير الفترة : مبيعات (فواتير) · تحصيل · مشتريات · مصاريف · مرتجعات · ربح إجمالي وصافي
+//   تقرير الضريبة: ضريبة مخرجات على المبيعات − ضريبة مدخلات على المشتريات = الصافي
+//   مخزون دوري  : أول المدة + وارد − منصرف = آخر المدة، لكل قطاع/جزء/لون
+
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+const inRange = (date, from, to) => {
+  const d = String(date || '');
+  if (from && d < from) return false;
+  if (to && d > to) return false;
+  return true;
+};
+
+/** نسبة الضريبة من الإعدادات (افتراضي ١٤٪ مصر) — والأرقام بتتحسب على إنها شاملة الضريبة. */
+export function taxRate(settings = {}) {
+  const r = settings.tax && settings.tax.rate != null ? Number(settings.tax.rate) : 14;
+  return Number.isFinite(r) ? r : 14;
+}
+
+/** ضريبة مدمجة في مبلغ شامل: المبلغ × النسبة ÷ (١٠٠ + النسبة). */
+export function taxIncluded(amount, rate) {
+  const a = Number(amount) || 0;
+  const r = Number(rate) || 0;
+  if (!(a > 0) || !(r > 0)) return 0;
+  return r2((a * r) / (100 + r));
+}
+
+/**
+ * تقرير الفترة.
+ * orders فيها costTotal محفوظ مع الأمر (تكلفة وقت البيع).
+ */
+export function rangeReport({ from, to } = {}, docs = {}) {
+  const { invoices = [], payments = [], expenses = [], returns = [], purchases = [], orders = [], supplierMoves = [] } = docs;
+  const invs = invoices.filter((i) => inRange(i.date, from, to));
+  const pays = payments.filter((p) => inRange(p.date, from, to));
+  const exps = expenses.filter((e) => inRange(e.date, from, to));
+  const rets = returns.filter((r) => inRange(r.date, from, to));
+  const purchs = purchases.filter((p) => inRange(p.date, from, to));
+  const ords = orders.filter((o) => inRange(o.date, from, to));
+
+  const sales = r2(invs.reduce((a, i) => a + (Number(i.total) || 0), 0));
+  const saleReturns = r2(rets.filter((r) => r.kind === 'sale').reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  const netSales = r2(sales - saleReturns);
+  const collections = r2(pays.reduce((a, p) => a + (Number(p.amount) || 0), 0));
+  const purchasesTotal = r2(purchs.reduce((a, p) => a + (Number(p.amount) || 0), 0));
+  const supplierPaid = r2(supplierMoves.filter((m) => m.kind === 'payment' && inRange(m.date, from, to))
+    .reduce((a, m) => a + (Number(m.amount) || 0), 0));
+  const expensesTotal = r2(exps.reduce((a, e) => a + (Number(e.amount) || 0), 0));
+  // التكلفة: من الأمر نفسه (costTotal محفوظ وقت البيع)
+  const cost = r2(ords.reduce((a, o) => a + (Number(o.costTotal) || 0), 0));
+  const gross = r2(netSales - cost);
+  const net = r2(gross - expensesTotal);
+  return {
+    from: from || null, to: to || null,
+    counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
+    sales, saleReturns, netSales,
+    cost, gross, expenses: expensesTotal, net,
+    collections, purchasesTotal, supplierPaid,
+    marginPct: netSales > 0 ? r2((gross / netSales) * 100) : null,
+    missingCost: ords.filter((o) => !(Number(o.costTotal) > 0)).length
+  };
+}
+
+/** تقرير الضريبة: مخرجات − مدخلات = الصافي. */
+export function taxReport({ from, to } = {}, docs = {}, settings = {}) {
+  const rate = taxRate(settings);
+  const invoices = (docs.invoices || []).filter((i) => inRange(i.date, from, to));
+  const purchases = (docs.purchases || []).filter((p) => inRange(p.date, from, to));
+  const returns = (docs.returns || []).filter((r) => inRange(r.date, from, to));
+  const salesTotal = r2(invoices.reduce((a, i) => a + (Number(i.total) || 0), 0));
+  const salesReturns = r2(returns.filter((r) => r.kind === 'sale').reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  const purchasesTotal = r2(purchases.reduce((a, p) => a + (Number(p.amount) || 0), 0));
+  const purchaseReturns = r2(returns.filter((r) => r.kind === 'purchase').reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  const output = taxIncluded(r2(salesTotal - salesReturns), rate);
+  const input = taxIncluded(r2(purchasesTotal - purchaseReturns), rate);
+  return {
+    rate, from: from || null, to: to || null,
+    salesTotal: r2(salesTotal - salesReturns),
+    purchasesTotal: r2(purchasesTotal - purchaseReturns),
+    output, input, payable: r2(output - input),
+    unknownPurchases: purchases.filter((p) => p.amount == null).length
+  };
+}
+
+/** المخزون الدوري: أول المدة + وارد − منصرف = آخر المدة. */
+export function stockPeriodReport({ from, to } = {}, docs = {}) {
+  const key = (g) => `${g.profileSystem}|${g.role || 'frame'}|${g.color || ''}`;
+  const map = new Map();
+  const row = (g) => {
+    const k = key(g);
+    if (!map.has(k)) {
+      map.set(k, {
+        profileSystem: g.profileSystem, role: g.role || 'frame', color: g.color || '',
+        opening: 0, in: 0, out: 0, closing: 0
+      });
+    }
+    return map.get(k);
+  };
+  const before = (d) => (from ? String(d || '') < from : false);
+  const within = (d) => inRange(d, from, to);
+
+  for (const d of docs.deliveries || []) {
+    const r = row(d);
+    if (before(d.date)) r.opening += Number(d.bars) || 0;
+    else if (within(d.date)) r.in += Number(d.bars) || 0;
+  }
+  for (const it of docs.issues || []) {
+    for (const l of it.lines || []) {
+      const r = row(l);
+      if (before(it.date)) r.opening -= Number(l.bars) || 0;
+      else if (within(it.date)) r.out += Number(l.bars) || 0;
+    }
+  }
+  for (const ret of docs.returns || []) {
+    if (ret.kind === 'purchase') {
+      for (const l of ret.lines || []) {
+        const r = row(l);
+        if (before(ret.date)) r.opening -= Number(l.bars) || 0;
+        else if (within(ret.date)) r.out += Number(l.bars) || 0;
+      }
+    } else {
+      for (const l of ret.restock || []) {
+        const r = row(l);
+        if (before(ret.date)) r.opening += Number(l.bars) || 0;
+        else if (within(ret.date)) r.in += Number(l.bars) || 0;
+      }
+    }
+  }
+  for (const a of docs.adjustments || []) {
+    const r = row(a);
+    const v = Number(a.bars) || 0;
+    if (before(a.date)) r.opening += v;
+    else if (within(a.date)) { if (v > 0) r.in += v; else r.out += -v; }
+  }
+  const rows = [...map.values()].map((r) => ({ ...r, closing: r2(r.opening + r.in - r.out) }));
+  return {
+    from: from || null, to: to || null,
+    rows: rows.sort((a, b) => String(a.profileSystem).localeCompare(String(b.profileSystem)) || a.role.localeCompare(b.role)),
+    totals: {
+      opening: r2(rows.reduce((a, r) => a + r.opening, 0)),
+      in: r2(rows.reduce((a, r) => a + r.in, 0)),
+      out: r2(rows.reduce((a, r) => a + r.out, 0)),
+      closing: r2(rows.reduce((a, r) => a + r.closing, 0))
+    }
+  };
+}
