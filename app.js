@@ -82,7 +82,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v110 · 2026-12-12';
+const APP_VERSION = 'v111 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -6237,7 +6237,9 @@ function viewStageGuide(orderId, stage) {
   if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
   const key = STAGE_KEYS.includes(stage) ? stage : 'cut';
   setHeader(`ورقة تعليمات — ${STAGE_NAMES[key]}`, `#/order/${orderId}`);
-  const guide = guideFor(key, { guides: (state.settings || {}).stageGuides || null, order, units: order.units || [] });
+  // أسماء الأنظمة بالعربي في الورقة (زي باقي المستندات)
+  const guideUnits = (order.units || []).map((u) => ({ ...u, system: ((state.settings.systems || {})[u.system] || {}).name || u.system }));
+  const guide = guideFor(key, { guides: (state.settings || {}).stageGuides || null, order, units: guideUnits });
   const doc = printDocument({
     kind: 'workorder',
     settings: state.settings,
