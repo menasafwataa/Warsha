@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="الورشة">
-<link rel="stylesheet" href="styles.css?v=103">
+<link rel="stylesheet" href="styles.css?v=104">
 </head>
 <body>
 <header id="topbar">
@@ -39,7 +39,11 @@
     <feDropShadow dx="0" dy="1" stdDeviation=".7" flood-color="#04211f" flood-opacity=".5"/>
   </filter>
 </defs></svg>
-<main id="view" aria-live="polite"></main>
+<main id="view" aria-live="polite"><div class="skel" aria-hidden="true">
+  <div class="skel-card"><span class="skel-line w40"></span><span class="skel-line w70"></span></div>
+  <div class="skel-grid"><span class="skel-tile"></span><span class="skel-tile"></span><span class="skel-tile"></span><span class="skel-tile"></span></div>
+  <div class="skel-card"><span class="skel-line w60"></span><span class="skel-line w90"></span><span class="skel-line w50"></span></div>
+</div></main>
 
 <nav id="tabs">
   <a href="#/" data-tab="home">الرئيسية</a>
@@ -51,6 +55,6 @@
 
 <div id="toast" hidden></div>
 
-<script type="module" src="app.js?v=103"></script>
+<script type="module" src="app.js?v=104"></script>
 </body>
 </html>

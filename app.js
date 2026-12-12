@@ -76,7 +76,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v103 · 2026-12-12';
+const APP_VERSION = 'v104 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -5846,6 +5846,42 @@ function viewColours() {
   const S = state.settings;
   const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
   const m = colourMatrix(S, bal);
+  const priced = m.rows.filter((r) => !r.missing).length;
+  if (!priced) {
+    // مفيش ولا سعر متر متسجل: بدل حيطة «مش متسجل» بنطلب السعر مرة واحدة لكل قطاع.
+    const systems = Object.entries(S.profileSystems || {});
+    view().innerHTML = `
+      <div class="card">
+        <h2>ابدأ بأسعارك</h2>
+        <p class="muted">مفيش سعر متر متسجل لسه. اكتب سعر المتر لكل قطاع مرة واحدة، وبعدها شاشة الألوان كلها بتحسب.</p>
+        ${systems.map(([k, ps]) => `<div class="row" style="align-items:flex-end">
+          <div style="flex:2"><label>${esc(ps.name || k)}</label><input type="number" inputmode="decimal" data-pm="${esc(k)}" value="${ps.pricePerM > 0 ? esc(ps.pricePerM) : ''}" placeholder="سعر المتر (ج)"></div>
+        </div>`).join('')}
+        <button class="btn primary block" id="pmSave" style="margin-top:10px">حفظ الأسعار</button>
+        <p class="muted" style="font-size:12px">ده سعر القطاع نفسه؛ زيادة اللون بتتسجل بعد كده في شاشة الألوان.</p>
+      </div>
+      <div style="height:12px"></div>`;
+    const root0 = view();
+    root0.querySelector('#pmSave').onclick = async () => {
+      const next = { ...(state.settings || {}) };
+      next.profileSystems = { ...(next.profileSystems || {}) };
+      let n = 0;
+      root0.querySelectorAll('[data-pm]').forEach((inp) => {
+        const k = inp.dataset.pm;
+        const v = inp.value === '' ? 0 : Number(inp.value);
+        if (Number.isFinite(v) && v >= 0) {
+          next.profileSystems[k] = { ...(next.profileSystems[k] || {}), pricePerM: v };
+          if (v > 0) n += 1;
+        }
+      });
+      state.settings = next;
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast(n ? `اتسجل سعر ${n} قطاع` : 'مفيش أسعار اتسجلت');
+      viewColours();
+    };
+    return;
+  }
   view().innerHTML = `
     <div class="card">
       <h2>سعر المتر لكل لون</h2>
@@ -6624,7 +6660,7 @@ function viewBench() {
         <div style="flex:2"><input id="scanIn" placeholder="ABC12345-01" autocomplete="off"></div>
         <div style="flex:1"><select id="scanStage">
           <option value="">المرحلة اللي بعد الأخيرة</option>
-          ${BENCH_STAGES.map((s) => `<option value="${esc(s)}">${esc(stageName(s))}</option>`).join('')}
+          ${BENCH_STAGES.map((s) => `<option value="${esc(s)}">${esc(prodStageName(s))}</option>`).join('')}
         </select></div>
       </div>
       <button class="btn primary block" id="scanGo" style="margin-top:8px">سجّل المسحة</button>
@@ -6634,17 +6670,22 @@ function viewBench() {
     <div class="card">
       <h2>النهاردة</h2>
       <div class="sum"><span>مسحات</span><b>${esc(board.totals.scansToday)}</b></div>
-      ${BENCH_STAGES.map((s) => `<div class="sum"><span>${esc(stageName(s))}</span><span>${esc(board.totals.byStage[s] || 0)}</span></div>`).join('')}
+      ${(() => {
+        const rows = BENCH_STAGES.map((s) => ({ s, n: Number(board.totals.byStage[s] || 0) }));
+        const live = rows.filter((r) => r.n > 0);
+        if (!live.length) return '<p class="muted">مفيش مسحات النهاردة — أول مسحة بتبدأ العد.</p>';
+        return live.map((r) => `<div class="sum"><span>${esc(prodStageName(r.s))}</span><span>${esc(r.n)}</span></div>`).join('');
+      })()}
     </div>
     <div class="card">
       <h2>آخر المسحات</h2>
-      ${board.recent.length ? board.recent.map((s) => `<div class="sum"><span>${esc(String(s.at).slice(11, 16))} · ${esc(s.orderLabel || s.orderId)}${s.unit ? ' · وحدة ' + esc(s.unit) : ''}</span><span>${esc(stageName(s.stage))}</span></div>`).join('') : '<p class="muted">مفيش مسحات لسه.</p>'}
+      ${board.recent.length ? board.recent.map((s) => `<div class="sum"><span>${esc(String(s.at).slice(11, 16))} · ${esc(s.orderLabel || s.orderId)}${s.unit ? ' · وحدة ' + esc(s.unit) : ''}</span><span>${esc(prodStageName(s.stage))}</span></div>`).join('') : '<p class="muted">مفيش مسحات لسه.</p>'}
     </div>
     <div class="list">
       ${board.open.length ? board.open.map((r) => `<div class="item">
         <div class="grow"><div class="name">${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
-          <div class="sub">${BENCH_STAGES.map((s) => `${esc(stageName(s))}: ${r.stages[s] ? '✓' : '—'}`).join(' · ')}</div></div>
-        ${r.nextStage ? `<span class="muted" style="font-size:12px">بعدها: ${esc(stageName(r.nextStage))}</span>` : ''}
+          <div class="sub">${BENCH_STAGES.map((s) => `${esc(prodStageName(s))}: ${r.stages[s] ? '✓' : '—'}`).join(' · ')}</div></div>
+        ${r.nextStage ? `<span class="muted" style="font-size:12px">بعدها: ${esc(prodStageName(r.nextStage))}</span>` : ''}
       </div>`).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
     </div>
     <div style="height:12px"></div>`;
@@ -6664,7 +6705,7 @@ function viewBench() {
       await db.put('orders', next);
       state.orders = state.orders.map((x) => (x.id === next.id ? next : x));
     }
-    toast(`${parsed.orderLabel} · ${stageName(stage)} خلص`);
+    toast(`${parsed.orderLabel} · ${prodStageName(stage)} خلص`);
     viewBench();
   };
   const go = root.querySelector('#scanGo');

@@ -313,3 +313,13 @@ main { overflow-x: hidden; }
 .accsub { font-size: 11.5px; color: var(--ink-soft); margin-top: 2px; }
 .accmeta { font-size: 12px; margin-top: 3px; }
 .accamt { flex: 0 0 auto; font-weight: 700; color: var(--ink-soft); }
+
+/* سكيليتون التحميل: بيمنع الشاشة إنها تبان فاضية قبل ما البيانات توصل */
+.skel { padding: 12px 0; }
+.skel-card { background: #fff; border-radius: 14px; padding: 16px; margin: 0 auto 10px; max-width: 680px; display: flex; flex-direction: column; gap: 10px; }
+.skel-line { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #eceeed 25%, #f6f7f7 37%, #eceeed 63%); background-size: 400% 100%; animation: skelShine 1.4s ease-in-out infinite; }
+.skel-line.w40 { width: 40%; } .skel-line.w50 { width: 50%; } .skel-line.w60 { width: 60%; } .skel-line.w70 { width: 70%; } .skel-line.w90 { width: 90%; }
+.skel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; max-width: 680px; margin: 0 auto 10px; }
+.skel-tile { display: block; height: 66px; border-radius: 14px; background: linear-gradient(90deg, #eceeed 25%, #f6f7f7 37%, #eceeed 63%); background-size: 400% 100%; animation: skelShine 1.4s ease-in-out infinite; }
+@keyframes skelShine { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@media (prefers-reduced-motion: reduce) { .skel-line, .skel-tile { animation: none; } }
