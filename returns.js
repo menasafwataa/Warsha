@@ -32,7 +32,7 @@ export function purchaseLine({ profileSystem, role, color, bars, barLengthMm, pr
 }
 
 /** مستند مرتجع بيع. */
-export function saleReturnRecord({ invoiceId, orderId, customerId, date, lines, reason, method, restock } = {}) {
+export function saleReturnRecord({ invoiceId, orderId, customerId, date, lines, reason, method, restock, refund } = {}) {
   const rows = (lines || []).map(saleLine).filter((l) => l.name && l.amount > 0);
   return {
     id: uid('ret'),
@@ -45,6 +45,9 @@ export function saleReturnRecord({ invoiceId, orderId, customerId, date, lines, 
     amount: r2(rows.reduce((a, l) => a + l.amount, 0)),
     reason: reason || '',
     method: method || 'cash',
+    // إيه اللي رجع للعميل: كاش من الدرج ولا خصم من حسابه.
+    // الخزنة بتتحرك في الكاش بس، والحساب بينقص في الحالتين (والكاش اللي خده بيتسجل عليه تاني).
+    refund: refund === 'cash' ? 'cash' : 'account',
     // الأعواد اللي رجعت للمخزون لو الوحدة اتفكّت
     restock: (restock || []).map((r) => ({
       profileSystem: r.profileSystem, role: r.role || 'frame', color: r.color || '',
@@ -86,10 +89,22 @@ export function returnableOfInvoice(invoice, returns = []) {
 }
 
 /** صافي اللي على العميل بعد المرتجعات: (فواتير − مدفوع) − مرتجعات + رصيد افتتاحي. */
-export function netCustomerOutstanding(account, returns = [], customerId) {
-  const ret = r2(returns.filter((r) => r.kind === 'sale' && r.customerId === customerId)
+/** كاش اترد للعملاء في مرتجعات البيع — ده اللي بيطلع من الخزنة. */
+export function saleCashRefunds(returns = []) {
+  return r2(returns.filter((r) => r.kind === 'sale' && r.refund === 'cash')
     .reduce((a, r) => a + (Number(r.amount) || 0), 0));
-  return { returns: ret, outstanding: r2((account.outstanding || 0) - ret) };
+}
+
+/**
+ * مستحق العميل = الفواتير − المدفوع − المرتجعات + الكاش اللي اترد له.
+ * الكاش اللي خده مش بيقلّل اللي عليه وخلاص: الفلوس سابت الورشة، فبترجع على حسابه.
+ * كده الخزنة + مستحق العميل = صافي البضاعة اللي معاه في كل الحالات.
+ */
+export function netCustomerOutstanding(account, returns = [], customerId) {
+  const mine = returns.filter((r) => r.kind === 'sale' && r.customerId === customerId);
+  const ret = r2(mine.reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  const refunds = saleCashRefunds(mine);
+  return { returns: ret, refunds, outstanding: r2((account.outstanding || 0) - ret + refunds) };
 }
 
 /**

@@ -109,7 +109,16 @@ const DICT = {
     'field.noChanges': 'مفيش فرق يتطبّق — المقاسات زي التصميم',
     'field.empty': 'الأمر ده مش فيه وحدات',
     'field.saved': 'اتحفظ القياس',
-    'field.unit': 'فتحة {n}'
+    'field.unit': 'فتحة {n}',
+    // مرتجع البيع: كاش ولا خصم من الحساب
+    'ret.cashAsk': 'رجّعت الكاش للعميل؟',
+    'ret.cashYes': 'آه — رجّعت الكاش',
+    'ret.cashNo': 'لأ — خصم من حسابه',
+    'ret.cashNote': 'الكاش بيطلع من الخزنة والعميل بيتسجل عليه المبلغ. لو خصم من حسابه، الخزنة مابتتحركش.',
+    'ret.method': 'طريقة رد الكاش',
+    'ret.tagCash': 'كاش اترد',
+    'ret.tagAccount': 'على الحساب',
+    'st.refundsCash': 'كاش اترد للعميل'
   },
   en: {
     'app.name': 'Sanaie',
@@ -207,7 +216,15 @@ const DICT = {
     'field.noChanges': 'Nothing to apply — measurements match the design',
     'field.empty': 'This order has no units',
     'field.saved': 'Measurement saved',
-    'field.unit': 'Opening {n}'
+    'field.unit': 'Opening {n}',
+    'ret.cashAsk': 'Did you hand the cash back to the customer?',
+    'ret.cashYes': 'Yes — cash refunded',
+    'ret.cashNo': 'No — deducted from their account',
+    'ret.cashNote': 'Cash leaves the drawer and is charged back to the customer. A deduction from their account does not move the drawer.',
+    'ret.method': 'Cash refund method',
+    'ret.tagCash': 'cash refunded',
+    'ret.tagAccount': 'on account',
+    'st.refundsCash': 'Cash refunded to customer'
   }
 };
 

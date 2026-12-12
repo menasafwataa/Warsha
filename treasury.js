@@ -104,6 +104,8 @@ export function treasuryLedger(settings = {}, documents = {}) {
   for (const m of supplierMoves) if (m.kind === 'payment') add(m.accountId || fallback, 'out', m.amount, m);
   for (const e of expenses) add(e.accountId || fallback, 'out', e.amount, e);
   for (const r of returns) if (r.kind === 'purchase' && r.terms === 'cash') add(r.accountId || fallback, 'in', r.amount, r);
+  // مرتجع بيع بكاش: الفلوس رجعت للعميل من الدرج. مرتجع بالحساب مابيمسّش الخزنة.
+  for (const r of returns) if (r.kind === 'sale' && r.refund === 'cash') add(r.accountId || fallback, 'out', r.amount, r);
   for (const t of transfers) {
     add(t.fromId, 'out', t.amount, t);
     add(t.toId, 'in', t.amount, t);

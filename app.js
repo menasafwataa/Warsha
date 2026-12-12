@@ -84,7 +84,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v122 · 2026-12-12';
+const APP_VERSION = 'v123 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -5313,7 +5313,13 @@ function viewSaleReturn(invoiceId) {
           <div style="flex:1"><label>المبلغ المرتجع</label><input name="amount" type="number" inputmode="decimal" value="${left}" required></div>
           <div style="flex:1"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
         </div>
-        <div class="field"><label>طريقة الرد</label><select name="method">
+        <div class="field"><label>${t('ret.cashAsk')}</label><select name="refund">
+          <option value="account">${t('ret.cashNo')}</option>
+          <option value="cash">${t('ret.cashYes')}</option>
+        </select>
+          <div class="muted" style="font-size:12px;margin-top:4px">${t('ret.cashNote')}</div>
+        </div>
+        <div class="field"><label>${t('ret.method')}</label><select name="method">
           ${methods(S).map((m) => `<option value="${esc(m.key)}">${esc(m.name)}</option>`).join('')}
         </select></div>
         <div class="field"><label>السبب</label><input name="reason" placeholder="مقاس غلط، عيب، إلغاء..."></div>
@@ -5333,7 +5339,7 @@ function viewSaleReturn(invoiceId) {
     </div>
     <div class="card">
       <h2>مرتجعات الفاتورة</h2>
-      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.reason || 'مرتجع')}${(r.restock || []).length ? ' · رجّع ' + r.restock.map((x) => x.bars).join('+') + ' عود' : ''}</span><b>${egp(r.amount)}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.reason || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · رجّع ' + r.restock.map((x) => x.bars).join('+') + ' عود' : ''}</span><b>${egp(r.amount)}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
     </div>
     <div style="height:12px"></div>`;
   const root = view();
@@ -5349,10 +5355,12 @@ function viewSaleReturn(invoiceId) {
     const rec = saleReturnRecord({
       invoiceId, orderId: inv.orderId, customerId: inv.customerId,
       date: fd.get('date'), method: fd.get('method'), reason: fd.get('reason'),
+      refund: fd.get('refund'),
       lines: [{ name: `مرتجع فاتورة ${inv.number}`, qty: 1, amount }],
       restock: bars > 0 ? [{ profileSystem: fd.get('profileSystem'), role: fd.get('role'), color: 'أبيض', bars }] : []
     });
     rec.workshopId = wid();
+    if (rec.refund === 'cash') rec.accountId = defaultAccountId(S);
     await db.put('returns', rec);
     state.returns = [...(state.returns || []), rec];
     toast('اتسجل المرتجع');
@@ -5708,6 +5716,7 @@ function viewCustomerStatement(id) {
       <div class="sum"><span>إجمالي الفواتير</span><span>${egp(st.totals.invoices)}</span></div>
       <div class="sum"><span>مدفوع</span><span>${egp(st.totals.paid + st.totals.collections)}</span></div>
       <div class="sum"><span>مرتجعات</span><span>${egp(st.totals.returns)}</span></div>
+      ${st.totals.refundsCash ? `<div class="sum"><span>${t('st.refundsCash')}</span><span>${egp(st.totals.refundsCash)}</span></div>` : ''}
       <div class="sum"><span>المستحق</span><b>${egp(st.closing)}</b></div>
       <div class="row" style="margin-top:10px">
         <button class="btn" id="csPrint">طباعة / PDF</button>

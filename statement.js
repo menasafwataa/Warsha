@@ -35,6 +35,10 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
   for (const r of returns) {
     if (r.kind !== 'sale') continue;
     rows.push({ date: r.date, kind: 'return', label: r.reason ? `مرتجع — ${r.reason}` : 'مرتجع بيع', debit: 0, credit: r2(r.amount), refId: r.id });
+    // الكاش اللي رجع للعميل: ساب الورشة، فبيتسجل عليه تاني — والخزنة هي اللي اتحركت
+    if (r.refund === 'cash') {
+      rows.push({ date: r.date, kind: 'refund', label: 'كاش اترد للعميل', debit: r2(r.amount), credit: 0, refId: r.id });
+    }
   }
   rows.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.kind).localeCompare(String(b.kind)));
   let balance = 0;
@@ -48,6 +52,8 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
     collections: r2(payments.filter((p) => !(p.invoiceId && invoices.some((i) => i.id === p.invoiceId)))
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
     returns: r2(returns.filter((r) => r.kind === 'sale').reduce((a, r) => a + (Number(r.amount) || 0), 0)),
+    refundsCash: r2(returns.filter((r) => r.kind === 'sale' && r.refund === 'cash')
+      .reduce((a, r) => a + (Number(r.amount) || 0), 0)),
     orders: orders.length,
     uninvoiced: orders.filter((o) => !o.invoiceId).length
   };
