@@ -24,6 +24,22 @@ const norm = (s) => s.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
 ok(norm(bundle).includes(norm(regenerated).slice(0, 2000)), 'الملف متزامن مع المصدر (أول جزء)');
 ok(norm(bundle).slice(-2000) === norm(regenerated).slice(-2000), 'الملف متزامن مع المصدر (آخر جزء)');
 
+// CORS: المتصفح لازم ياخد سماح صريح، وإلا كل نداء من التطبيق بيفشل
+{
+  const { handle } = await import('../server/worker.js');
+  const pre = await handle(new Request('https://sanaie-sync.example.workers.dev/api/health', {
+    method: 'OPTIONS', headers: { origin: 'https://menasafwataa.github.io' }
+  }), {});
+  ok(pre.status === 204, 'preflight بيرجع ٢٠٤', String(pre.status));
+  ok(pre.headers.get('access-control-allow-origin') === 'https://menasafwataa.github.io', 'الأصل المسموح هو التطبيق');
+  ok(/authorization/.test(pre.headers.get('access-control-allow-headers') || ''), 'التوكن مسموح في الهيدرز');
+  const other = await handle(new Request('https://sanaie-sync.example.workers.dev/api/health', {
+    method: 'OPTIONS', headers: { origin: 'https://evil.example' }
+  }), {});
+  ok(!other.headers.get('access-control-allow-origin'), 'أي أصل تاني ممنوع');
+  ok(/ALLOWED_ORIGINS/.test(bundle) && /handleRequest/.test(bundle), 'ملف النشر فيه نفس السماح');
+}
+
 if (fails.length) {
   console.log('فشل ' + fails.length + ' من ' + (pass + fails.length));
   for (const f of fails) console.log(' - ' + f);

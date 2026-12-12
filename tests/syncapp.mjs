@@ -45,6 +45,10 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   ok(/const VERSION = 14;/.test(dbjs), 'نسخة القاعدة اترفعت لـ١٤');
   ok(/syncops/.test(dbjs) && /syncdocs/.test(dbjs) && /syncconflicts/.test(dbjs) && /syncmeta/.test(dbjs), 'مخازن المزامنة موجودة');
   ok(/export const put = .*\n?\s*\.then\(\(r\) => \{ notifyWrite/.test(dbjs), 'الكتابة بتعدي على الهوك');
+  // مخزن syncmeta مفتاحه id: أي كتابة بمفتاح تاني بتفشل في المتصفح
+  const sync = readFileSync(new URL('../synclocal.js', import.meta.url), 'utf8');
+  ok(!/db\.put\(META, \{ key:/.test(sync), 'مفيش كتابة بمفتاح key في syncmeta');
+  ok(/db\.put\(META, \{ id: 'config'/.test(sync) && /id: 'cursor'/.test(sync), 'المفاتيح مكتوبة بالشكل الصح');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   ok(/\.\/synclocal\.js/.test(sw), 'ملف المزامنة في كاش الأوف لاين');
   const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');

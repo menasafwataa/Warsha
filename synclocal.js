@@ -61,7 +61,8 @@ async function loadConfig() {
 
 async function saveConfig(patch = {}) {
   cfg = { ...(cfg || {}), ...patch };
-  await db.put(META, { key: 'config', value: cfg });
+  // مخزن syncmeta مفتاحه id (زي باقي المخازن)، مش key
+  await db.put(META, { id: 'config', value: cfg });
   return cfg;
 }
 
@@ -100,7 +101,7 @@ function makeLocalStore({ ops = [], docs = [], conflicts = [], cursor = 0 } = {}
       return rec;
     },
     cursor: () => cur,
-    setCursor: (n) => { cur = Number(n) || 0; persist(() => db.put(META, { key: 'cursor', value: cur })); },
+    setCursor: (n) => { cur = Number(n) || 0; persist(() => db.put(META, { id: 'cursor', value: cur })); },
     allOps: () => opList
   };
 }
