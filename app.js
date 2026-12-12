@@ -14,6 +14,7 @@ import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUni
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
 import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, transferProblems, transferBars, MAIN_WAREHOUSE_ID } from './warehouses.js';
+import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE } from './currencies.js';
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
@@ -1906,6 +1907,11 @@ function viewSettings() {
     toast('تم حفظ الإعدادات');
     location.hash = '#/orders';
   });
+  // كارت العملات
+  if (!view().querySelector('#curCard')) {
+    view().insertAdjacentHTML('beforeend', currenciesCard());
+    bindCurrencies();
+  }
   // كارت البراند والطباعة
   if (!view().querySelector('#brandCard')) {
     view().insertAdjacentHTML('beforeend', brandingCard());
@@ -8418,4 +8424,77 @@ function viewOrderInstalments(id) {
     };
   };
   draw(null);
+}
+
+
+// ===== العملات: الجنيه أساس الحساب، والباقي بسعر تحويل =====
+function currenciesCard() {
+  const S = state.settings;
+  const list = currenciesOf(S);
+  return `<div class="card" id="curCard">
+    <h2>${t('cur.title')}</h2>
+    <p class="muted" style="margin:0 0 8px;font-size:12px">${t('cur.sub')}</p>
+    ${list.map((c) => `<div class="row" style="align-items:flex-end;margin-top:6px">
+      <div style="flex:1"><label>${esc(c.name)} (${esc(c.code)})</label>
+        ${c.base ? `<div class="sum"><span>${t('cur.base')}</span><b>1</b></div>`
+          : `<input data-cur="${esc(c.code)}" type="number" inputmode="decimal" value="${esc(c.rate)}">`}
+      </div>
+    </div>`).join('')}
+    <div class="row" style="margin-top:10px">
+      <input id="curCode" placeholder="${t('cur.code')}" style="width:90px">
+      <input id="curRate" type="number" inputmode="decimal" placeholder="${t('cur.rate')}" style="flex:1">
+      <button class="btn" id="curAdd">${t('cur.add')}</button>
+    </div>
+    <div class="field" style="margin-top:12px"><label>${t('cur.convert')}</label>
+      <div class="row">
+        <input id="convAmount" type="number" inputmode="decimal" value="100" style="flex:1">
+        <select id="convFrom" style="flex:1">${list.map((c) => `<option value="${esc(c.code)}">${esc(c.code)}</option>`).join('')}</select>
+        <select id="convTo" style="flex:1">${list.map((c) => `<option value="${esc(c.code)}" ${c.base ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}</select>
+      </div>
+      <div class="sum" style="margin-top:6px"><span>${t('cur.result')}</span><b id="convOut">—</b></div>
+    </div>
+  </div>`;
+}
+
+function bindCurrencies() {
+  const root = view();
+  const S = state.settings;
+  const calc = () => {
+    const amt = Number((root.querySelector('#convAmount') || {}).value) || 0;
+    const from = (root.querySelector('#convFrom') || {}).value || BASE_CODE;
+    const to = (root.querySelector('#convTo') || {}).value || BASE_CODE;
+    const base = toBase(amt, from, S);
+    const out = base == null ? null : (to === BASE_CODE ? base : fromBase(base, to, S));
+    const el = root.querySelector('#convOut');
+    if (el) el.textContent = out == null ? t('cur.noRate') : egp(out);
+  };
+  ['#convAmount', '#convFrom', '#convTo'].forEach((sel) => {
+    const el = root.querySelector(sel);
+    if (el) el.addEventListener('input', calc);
+    if (el) el.addEventListener('change', calc);
+  });
+  calc();
+  root.querySelectorAll('[data-cur]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      const code = el.dataset.cur;
+      S.currencies = currenciesOf(S).map((c) => (c.code === code ? { ...c, rate: Number(el.value) || 0 } : c));
+      await saveWorkshop();
+      await db.saveSettings(S);
+      toast(t('cur.saved'));
+      viewSettings();
+    });
+  });
+  const add = root.querySelector('#curAdd');
+  if (add) add.onclick = async () => {
+    const code = String((root.querySelector('#curCode') || {}).value || '').trim().toUpperCase();
+    const rate = Number((root.querySelector('#curRate') || {}).value) || 0;
+    if (!code || code.length > 4) { toast(t('cur.badCode')); return; }
+    if (!(rate > 0)) { toast(t('cur.badRate')); return; }
+    if (currenciesOf(S).some((c) => c.code === code)) { toast(t('cur.exists')); return; }
+    S.currencies = [...currenciesOf(S), { code, name: code, symbol: '', rate }];
+    await saveWorkshop();
+    await db.saveSettings(S);
+    toast(t('cur.added'));
+    viewSettings();
+  };
 }

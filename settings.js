@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = {
   bar: { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 },
 
   stockCostMethod: 'fifo',
+  currencies: [{ code: 'EGP', name: 'جنيه مصري', symbol: 'ج', rate: 1, base: true }, { code: 'USD', name: 'دولار أمريكي', symbol: '$', rate: 50 }, { code: 'EUR', name: 'يورو', symbol: '€', rate: 54 }],
 
   defaultProfileSystem: 'ps_small',
   // القطاع الافتراضي لكل نوع شغل (الورشة تقدر تغيّره لكل وحدة)
