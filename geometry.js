@@ -30,7 +30,8 @@ export function evalLen(spec, vars, leaves) {
 
 export function pickProfileSystem(input, settings) {
   const byType = (settings.defaultProfileSystemByType || {})[input.system];
-  const id = input.profileSystem || byType || settings.defaultProfileSystem;
+  const id = input.profileSystem || (settings.profileChoicesConfirmed!==false ? byType || settings.defaultProfileSystem : null);
+  if(!id)throw new Error('القطاع مش متسجل للورشة. اختار القطاع قبل حساب القص.');
   const ps = (settings.profileSystems || {})[id];
   if (!ps) throw new Error(`قطاع غير معروف: ${id}`);
   return { id, ...ps };

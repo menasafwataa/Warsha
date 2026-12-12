@@ -359,3 +359,5 @@ body:has(#designPriceBar) #toast { bottom:auto; top:calc(64px + env(safe-area-in
 #secureBackupDialog [hidden] { display:none !important; }
 #unsavedAsk { width:min(92%,430px); border:1px solid var(--line); color:var(--ink); }
 #unsavedAsk button+button { margin-top:8px; }
+
+#cutBtn[aria-disabled="true"] { opacity:.58; cursor:not-allowed; }

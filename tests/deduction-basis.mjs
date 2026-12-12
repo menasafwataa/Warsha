@@ -32,3 +32,17 @@ assert.throws(()=>buildItem({...door,system:'kitchen',profileSystem:'ps_kitchen1
 assert.throws(()=>buildItem({...input,system:'sliding_door',profileSystem:'mena_custom'},S),/مش متسجل/);
 assert.throws(()=>buildItem({...input,profileSystem:'ps_large'},S),/مش متسجل/);
 console.log('Catalogue rows, formula positions, distinct frame/opening bases, no unknown production cuts')
+
+// Fresh workspaces do not inherit a guessed default; restored historical records keep explicit profiles.
+const {computeOrder, defaultUnit}=await import('../model.js');
+const fresh=structuredClone(DEFAULT_SETTINGS);
+assert.equal(defaultUnit(settingsForMaterial(fresh,'aluminium')).profileSystem,'');
+assert.equal(defaultUnit(settingsForMaterial(fresh,'pvc')).profileSystem,'');
+const unfinished={...defaultUnit(fresh),widthCm:120,heightCm:120};
+const completed={...unfinished,id:'explicit',profileSystem:'mac_jumbo100'};
+const noCut=computeOrder({units:[completed,unfinished]},fresh);
+assert.match(noCut.error,/القطاع مش متسجل/);assert(!noCut.cut);assert.equal(noCut.lines.length,0);
+assert(!computeOrder({units:[completed]},fresh).error);
+const configured={...fresh,profileChoicesConfirmed:true,defaultProfileSystemByType:{sliding:'mac_jumbo100'}};
+assert.equal(defaultUnit(settingsForMaterial(configured,'aluminium')).profileSystem,'mac_jumbo100');
+assert.equal(defaultUnit(settingsForMaterial(fresh,'aluminium')).profileSystem,'');

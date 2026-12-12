@@ -162,7 +162,7 @@ export function defaultUnit(settings, system = 'sliding') {
   const unit = {
     id: uid('u'), system,
     widthCm: '', heightCm: '', count: 1,
-    profileSystem: (settings.defaultProfileSystemByType || {})[system] || settings.defaultProfileSystem,
+    profileSystem: (settings.defaultProfileSystemByType || {})[system] || settings.defaultProfileSystem || '',
     color: 'أبيض', glass: 'سنجل 6',
     // المطبخ: حيطة (١–٤) ودور (base/wall_low/wall_high/tall) ونوع الوحدة
     wall: 1, tier: 'base', kind: 'door', opensFrom: 'right'
@@ -227,6 +227,7 @@ export function orderChecklist(draft, computed) {
   if (!units.some(u => !isApplianceGap(u))) out.push({ key: 'units', label: 'مفيش وحدة', fix: 'addUnit' });
   units.forEach((u, i) => {
     if (isApplianceGap(u)) return;
+    if(!u.profileSystem)out.push({key:'profile:'+u.id,label:'القطاع مش متسجل',fix:'settingsProfile'});
     const st = unitSizeState(u);
     if (st === 'ok') return;
     const n = units.length > 1 ? ' ' + (i + 1) : '';
@@ -252,24 +253,25 @@ export function unitProblem(u) {
  */
 export function computeOrder(draft, settings) {
   const units = (draft.units || []).filter(u => !isApplianceGap(u));
-  const usable = [];
-  const problems = [];
-  for (const u of units) {
-    const p = unitProblem(u);
-    if (p) problems.push({ unitId: u.id, reason: p });
-    else usable.push(u);
-  }
-
   const material = draft.material || 'aluminium';
+  const S = settingsForMaterial(settings, material);
+  const usable = [], problems = [];
+  let missingProfile=false;
+  for (const u of units) {
+    const id=u.profileSystem;
+    const missing=!id || !S.profileSystems?.[id];
+    if(missing)missingProfile=true;
+    const reason=missing?'القطاع مش متسجل للورشة. اختار القطاع قبل حساب القص.':unitProblem(u);
+    if(reason)problems.push({unitId:u.id,reason});else usable.push(u);
+  }
   const empty = {
     material, lines: [], itemsTotal: 0, extras: [], extrasTotal: 0, total: 0,
     areaM2: 0, cost: null, warnings: [], problems, error: null, suggested: false,
     priceLocked: false, missingPrices: []
   };
+  if(missingProfile)return {...empty,total:null,priceLocked:true,error:'القطاع مش متسجل للورشة. اختار القطاع قبل حساب القص.'};
   if (!usable.length) return empty;
 
-  // كل أمر شغل بيتحسب بخامة واحدة: قطاعاتها وأسعارها، مفيش خلط
-  const S = settingsForMaterial(settings, material);
   let q;
   try {
     const withFinish = usable.map((u) => {

@@ -419,7 +419,8 @@ async function boot() {
   syncBoot().then(() => startAutoSync()).catch(() => {});
   applyDocumentLang(getLang());
   applyNavLabels();
-  if (location.hash.replace(/^#/, '') === '') location.hash = '#/';
+  const homeEntry=['','#','#/'].includes(location.hash);
+  if(homeEntry) history.replaceState(history.state,'',state.settings.profileChoicesConfirmed===true?'#/':'#/settings/profile-setup');
   route();
   const afterPaint=window.requestIdleCallback || (fn=>setTimeout(fn,350));
   afterPaint(()=>{autoSnapshot();loadDesignModule().catch(()=>{});});
@@ -683,7 +684,7 @@ async function switchWorkshop(id) {
   await loadAll();
   state.draft = null;
   toast('الورشة: ' + state.settings.workshop.name);
-  location.hash = '#/shop';
+  location.hash = state.settings.profileChoicesConfirmed===true?'#/shop':'#/settings/profile-setup';
 }
 
 async function saveWorkshop() {
@@ -707,8 +708,8 @@ async function seedDemo() {
   await db.saveSettings(state.settings);
   const draft = emptyDraft(c1);
   draft.units = [
-    { ...defaultUnit(state.settings, 'sliding'), id: 'demo-u1', widthCm: 200, heightCm: 120, leaves: 2 },
-    { ...defaultUnit(state.settings, 'door'), id: 'demo-u2', widthCm: 100, heightCm: 220, leaves: 1 }
+    { ...defaultUnit(state.settings, 'sliding'), profileSystem:'mac_jumbo100', id: 'demo-u1', widthCm: 200, heightCm: 120, leaves: 2 },
+    { ...defaultUnit(state.settings, 'door'), profileSystem:'ref', id: 'demo-u2', widthCm: 100, heightCm: 220, leaves: 1 }
   ];
   draft.extras = [{ name: 'نقل', amount: 500, qty: 1 }];
   draft.deposit = 3000;
@@ -845,6 +846,8 @@ const routes = [
   [/^\/order\/([^/]+)\/design\/guide$/, (m) => viewDesign(m[1], true)],
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
+  [/^\/settings\/profile-setup$/, () => viewProfileSetup()],
+  [/^\/settings\/deduction-compare\/setup$/, () => viewDeductionCompare(true)],
   [/^\/settings\/deduction-compare$/, () => viewDeductionCompare()],
   [/^\/settings\/catalog$/, () => viewCatalog()],
   [/^\/settings\/costs$/, () => viewCosts()],
@@ -987,6 +990,9 @@ function route() {
   if (assistantInvoiceDraft && location.hash!==`#/invoice/draft/${encodeURIComponent(assistantInvoiceDraft.invoice.orderId)}`) assistantInvoiceDraft=null;
   refreshEditor = null;
   const path = location.hash.replace(/^#/, '') || '/orders';
+  if(path==='/'&&!isLocked()&&state.settings.profileChoicesConfirmed!==true&&canAccess(session.role,'/settings/profile-setup')){
+    if(!session.profileSetupSeen?.has(wid())){session.profileSetupSeen ||= new Set();session.profileSetupSeen.add(wid());permitLeaving();location.replace('#/settings/profile-setup');return;}
+  }
   $('#globalAsst').hidden = isLocked() || !canAccess(session.role, path);
   if (isLocked()) { window.scrollTo(0, 0); return viewLock(); }
   if (!canAccess(session.role, path)) { window.scrollTo(0, 0); return viewDenied(path); }
@@ -1132,7 +1138,7 @@ function viewCustomerNew() {
 // ===== أمر شغل جديد / تعديل =====
 function draftFromOrder(o) {
   return {
-    id: o.id, date: o.date, customerId: o.customerId, customer: { ...o.customer },
+    id: o.id, date: o.date, material:o.material || 'aluminium', customerId: o.customerId, customer: { ...o.customer },
     units: o.units.map((u) => ({ ...u })), extras: (o.extras || []).map((e) => ({ ...e })),
     pricePerM2: o.pricePerM2 == null ? '' : o.pricePerM2, priceByType: { ...(o.priceByType || {}) },
     deposit: o.deposit == null ? '' : o.deposit, note: o.note || '',
@@ -1147,11 +1153,15 @@ function viewEditor(orderId) {
   const draft = (state.unfinishedOrders?.[orderDraftKey] && structuredClone(state.unfinishedOrders[orderDraftKey])) || (existing ? draftFromOrder(existing) : (state.draft && !state.draft.id ? state.draft : emptyDraft(state.customers[0] || null)));
   // إعدادات الخامة المختارة: قطاعاتها وأنواع شغلها. الألوميتال هو الأساس لو مفيش اختيار.
   const MS = () => settingsForMaterial(state.settings, draft.material || 'aluminium');
+  const configured=state.settings.profileChoicesConfirmed===true;
+  if(!existing && !configured && ['aluminium','pvc'].includes(draft.material||'aluminium'))for(const unit of draft.units)unit.profileSystem='';
   if (!existing && !draft.units.length) draft.units.push(defaultUnit(MS()));
+  if(!existing&&configured)for(const unit of draft.units)if(!unit.profileSystem)unit.profileSystem=defaultUnit(MS(),unit.system).profileSystem;
   state.draft = draft;
 
   setHeader(existing ? 'تعديل أمر شغل' : 'أمر شغل جديد', existing ? `#/order/${existing.id}` : '#/orders');
   view().innerHTML = `
+    ${!configured&&!existing?`<div id="missingProfileSetup" class="card"><h2>${t('ded.unset')}</h2><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${t('ded.choose')}</a></div>`:''}
     <div class="card">
       <div class="field">
         <label>الخامة</label>
@@ -1203,6 +1213,7 @@ function viewEditor(orderId) {
   const root = view();
   const unitsBox = $('#units', root);
   const extrasBox = $('#extras', root);
+  $('#cutBtn',root).onclick=e=>{if(e.currentTarget.getAttribute('aria-disabled')==='true'){e.preventDefault();toast(t('ded.noCut'));}};
 
   // الأعداد اللي الجدول المطبوع فيه أرقامها — الباقي تقدير محسوب
   const documentedLeaves = (psId, type) => {
@@ -1214,6 +1225,7 @@ function viewEditor(orderId) {
 
   // معادلة التخصيم للوحدة دي: نفس الأرقام اللي المحرك بيستخدمها، مكتوبة بالمليمتر ومعاها مصدرها
   const equationHtml = (u) => {
+    if(!u.profileSystem)return `<p class="note">${t('ded.unset')}. ${t('ded.noCut')}</p>`;
     const ps = MS().profileSystems[u.profileSystem] || {};
     const leaves = u.leaves || 1;
     const lines = equationLines(ps, u.system, leaves);
@@ -1296,7 +1308,8 @@ function viewEditor(orderId) {
       <details ${u.deductionDetailsOpen?'open':''} data-deduction-details>
         <summary>القطاع والزجاج واللون${u.leaves ? ' والدرف' : ''}</summary>
         <div class="field"><label>القطاع</label>
-          <select data-unit="${esc(u.id)}" data-field="profileSystem">
+          <select data-unit="${esc(u.id)}" data-field="profileSystem" ${!configured&&!existing&&['aluminium','pvc'].includes(draft.material||'aluminium')?'disabled':''}>
+            <option value="" ${!u.profileSystem?'selected':''}>${t('ded.unset')}</option>
             ${Object.entries(MS().profileSystems).map(([k, p]) => `<option value="${esc(k)}" ${k === u.profileSystem ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
           </select>
         </div>
@@ -1411,6 +1424,10 @@ function viewEditor(orderId) {
   const refresh = () => {
     const bad = syncFromDom();
     const c = computeOrder(draft, state.settings);
+    const cutLink=$('#cutBtn',root);
+    const blocked=(draft.units||[]).some(u=>!u.profileSystem);
+    cutLink.setAttribute('aria-disabled',String(blocked));
+    cutLink.title=blocked?t('ded.unset'):'';
     for (const u of draft.units) {
       // معادلة التخصيم بتتحدّث مع عدد الدرف والقطاع زي باقي الكارت
       const eqEl = root.querySelector(`#eq-${u.id}`);
@@ -1427,16 +1444,17 @@ function viewEditor(orderId) {
           ? '<span class="muted">اكتب العرض والارتفاع بالسنتيمتر</span>'
           : `<span class="muted">${esc(reason || '—')}</span>`);
     }
-    $('#total', root).textContent = c.error ? 'خطأ'
+    $('#total', root).textContent = blocked ? t('ded.unset') : c.error ? 'خطأ'
       : (c.priceLocked ? 'السعر مش متسجل' : egp(c.total));
     const w = $('#warn', root);
     const msgs = [...(c.warnings || [])];
     if (c.error) msgs.unshift(c.error);
-    if (c.priceLocked && (c.missingPrices || []).length) msgs.push('ناقص تسجيل: ' + c.missingPrices.join(' · '));
-    else if (c.priceLocked) msgs.push('فيه بند سعره مش متسجل — سجّله في الإعدادات قبل ما تصدر سعر.');
+    $('#save',root).textContent=blocked?t('ded.saveDraft'):t('ded.saveOrder');
+    if (!blocked && c.priceLocked && (c.missingPrices || []).length) msgs.push('ناقص تسجيل: ' + c.missingPrices.join(' · '));
+    else if (!blocked && c.priceLocked) msgs.push('فيه بند سعره مش متسجل — سجّله في الإعدادات قبل ما تصدر سعر.');
     if (bad) msgs.unshift('فيه خانة فيها رقم مش مقروء — اكتب الرقم لوحده من غير حروف');
     if (msgs.length) { w.hidden = false; w.textContent = msgs.join(' · '); } else { w.hidden = true; }
-    drawNeed(c);
+    drawNeed(blocked?{...c,priceLocked:false}:c);
     return c;
   };
 
@@ -1467,6 +1485,8 @@ function viewEditor(orderId) {
       const card = root.querySelector(`[data-card="${id}"]`);
       const input = card && card.querySelector('input[data-field=widthCm]');
       if (input) { input.scrollIntoView({ block: 'center' }); input.focus(); }
+    } else if(fix==='settingsProfile'){
+      location.hash='#/settings/profile-setup';
     } else if (fix === 'settings') {
       location.hash = '#/settings';
     }
@@ -1559,7 +1579,12 @@ function viewEditor(orderId) {
     if (tot.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
     if (tot.dataset.del) { draft.units = draft.units.filter((u) => u.id !== tot.dataset.del); renderUnits(); refresh(); }
     if (tot.dataset.delx != null) { draft.extras.splice(Number(tot.dataset.delx), 1); renderExtras(); refresh(); }
-    if (tot.id === 'save') saveDraft(existing);
+    if(tot.id==='save'){
+      if(draft.units.some(u=>!u.profileSystem)){
+        syncFromDom();const copy=structuredClone(draft);
+        db.openDB().then(h=>{if(!h)throw new Error('storage');return db.put('settings',{key:orderDraftKey,value:copy});}).then(()=>{state.unfinishedOrders[orderDraftKey]=copy;toast(t('ded.draftSaved'));}).catch(()=>toast(departureCopy.failure));
+      } else saveDraft(existing);
+    }
   });
 
   renderUnits(); renderExtras(); refresh();
@@ -3128,7 +3153,7 @@ function viewCut(orderId) {
   const sheetItems = (computed.items || []).filter((it) => it.kind === 'sheets' && it.sheetPlan);
   setHeader('قايمة القص', `#/order/${orderId}`);
   if (!cut && !sheetItems.length) {
-    view().innerHTML = `<div class="card"><p>مفيش قطع في الأمر ده — ضيف وحدة بمقاس أول.</p></div>`;
+    view().innerHTML = `<div class="card"><p>${esc(computed.error || 'مفيش قطع في الأمر ده — ضيف وحدة بمقاس أول.')}</p>${computed.error?`<a class="btn block" href="#/settings/profile-setup">${t('ded.choose')}</a>`:''}</div>`;
     return;
   }
   const text = cut ? [
@@ -3880,7 +3905,7 @@ function viewWorkshops() {
     await db.put('workshops', w);
     state.workshops.push(w);
     toast('اتضافت — بتحوّل عليها دلوقتي');
-    await switchWorkshop(w.id);
+    permitLeaving();await switchWorkshop(w.id);
   });
 }
 
@@ -4548,21 +4573,56 @@ function viewCatalog() {
 }
 
 const deductionTypeLabels={sliding:'شباك سحّاب',casement:'شباك مفصلي',door:'باب مفصلي',sliding_door:'باب سحّاب',kitchen:'درفة مطبخ'};
-function deductionSelector(){
+function deductionSelector(setup=false){
   const S=state.settings;
   const types=[...Object.entries(deductionTypeLabels).map(([type,label])=>['aluminium',type,label]),['pvc','sliding','UPVC · شباك سحّاب'],['pvc','casement','UPVC · شباك مفصلي']];
-  return `<div class="card" id="deductionPreferences"><h2>${t('ded.title')}</h2><p class="muted">${t('ded.note')}</p>
+  return `<div class="card" id="deductionPreferences"><h2>${t(setup?'ded.choose':'ded.title')}</h2><p class="muted">${t(setup?'ded.setupIntro':'ded.note')}</p>
+    <a class="btn block" style="margin-bottom:12px" href="#/settings/deduction-compare${setup?'/setup':''}">${t('ded.compare')}</a>
     ${types.map(([material,type,label])=>{
       const M=settingsForMaterial(S,material), all=Object.entries(M.profileSystems||{});
-      const current=M.defaultProfileSystemByType?.[type]||M.defaultProfileSystem||'';
+      const current=S.profileChoicesConfirmed===true ? M.defaultProfileSystemByType?.[type]||'' : '';
       const items=all.filter(([id,p])=>id===current||p.rules?.[type]);
-      return `<label for="ded-${material}-${type}">${esc(label)}</label><select id="ded-${material}-${type}" data-material="${material}" data-default-ded="${type}" style="margin-bottom:8px">${items.map(([id,p])=>`<option value="${esc(id)}" ${id===current?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
+      return `<label for="ded-${material}-${type}">${esc(label)}</label><select id="ded-${material}-${type}" data-material="${material}" data-default-ded="${type}" style="margin-bottom:8px"><option value="">${t('ded.unset')}</option>${items.map(([id,p])=>`<option value="${esc(id)}" ${id===current?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
     }).join('')}
-    <button type="button" class="btn primary block" id="saveDeductionDefaults">${t('ded.save')}</button>
-    <a class="btn block" style="margin-top:8px" href="#/settings/deduction-compare">${t('ded.compare')}</a></div>`;
+    <button type="button" class="btn primary block" id="saveDeductionDefaults">${t('ded.save')}</button></div>`;
 }
-function viewDeductionCompare(){
-  setHeader(t('ded.compare'),'#/settings/profiles');
+function bindDeductionPreferences(root,setup=false){
+  const button=$('#saveDeductionDefaults',root);
+  button.onclick=async()=>{
+    const fields=[...root.querySelectorAll('[data-default-ded]')];
+    if(!fields.some(el=>el.value)){toast(t('ded.pickOne'));return;}
+    if(!confirm(t('ded.confirmDefault')))return;
+    const workshop=wid(), old=state.settings, next=structuredClone(old);
+    next.defaultProfileSystem=null;next.defaultProfileSystemByType={};
+    if(next.materials?.pvc){next.materials.pvc.defaultProfileSystem=null;next.materials.pvc.defaultProfileSystemByType={};}
+    for(const el of fields){
+      const id=el.value,key=el.dataset.defaultDed,material=el.dataset.material;
+      if(!id)continue;
+      if(!settingsForMaterial(old,material).profileSystems?.[id]){toast(t('ded.unset'));return;}
+      (material==='pvc'?next.materials.pvc.defaultProfileSystemByType:next.defaultProfileSystemByType)[key]=id;
+    }
+    next.profileChoicesConfirmed=true;
+    button.disabled=true;
+    try{
+      const w=state.workshops.find(row=>row.id===workshop);
+      if(!w || workshop!==wid())return;
+      const updated={...w,settings:next};await db.put('workshops',updated);
+      if(workshop!==wid())return;
+      w.settings=next;state.settings=next;
+      await db.saveSettings(next).catch(()=>{});
+      permitLeaving();toast(t('ded.saved'));
+      if(setup)location.hash='#/order/new';else viewProfiles();
+    }catch{toast(departureCopy.failure);}finally{button.disabled=false;}
+  };
+}
+function viewProfileSetup(){
+  session.profileSetupSeen ||= new Set();session.profileSetupSeen.add(wid());
+  setHeader(t('ded.setupTitle'),'#/orders');
+  view().innerHTML=deductionSelector(true)+`<a class="btn block" href="#/order/new">${t('ded.later')}</a>`;
+  bindDeductionPreferences(view(),true);
+}
+function viewDeductionCompare(fromSetup=false){
+  setHeader(t('ded.compare'),fromSetup?'#/settings/profile-setup':'#/settings/profiles');
   const S=state.settings;
   const sample=[['جامبو ١٠٠','jumbo100',2],['تانجو ٦٠','tango60',2],['سوناتا ٤٥ (مفصلي)','sonata45',2],['Aluminco SL200','aluminco_sl200',2],['Aluminco SL2700','aluminco_sl2700',4],['كاترا برو Red S120','katrapro',2],['كاترا برو Red C70 (مفصلي)','katra_c70',2],['PS كبير','ps_large',2],['سوناتا ٤٥ (محوري أفقي)','sonata45_pivot_h',1],['سوناتا ٤٥ (محوري رأسي)','sonata45_pivot_v',1]];
   const number=n=>n==null?t('ded.blank'):arDigits(String(Math.round(n*10)/10).replace('.', '٫'));
@@ -4660,20 +4720,7 @@ function viewProfiles() {
 
   const root = view();
   const save = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
-  $('#saveDeductionDefaults',root).onclick=async()=>{
-    if(!confirm(t('ded.confirmDefault')))return;
-    const next={...state.settings.defaultProfileSystemByType};
-    for(const el of root.querySelectorAll('[data-default-ded]')){
-      const key=el.dataset.defaultDed,id=el.value;
-      if(!id)continue;
-      const target=el.dataset.material==='pvc';
-      if(target){
-        const mat=state.settings.materials.pvc;
-        mat.defaultProfileSystemByType={...(mat.defaultProfileSystemByType||{}),[key]:id};
-      }else next[key]=id;
-    }
-    state.settings.defaultProfileSystemByType=next;await save();toast(t('ded.saved'));viewProfiles();
-  };
+  bindDeductionPreferences(root);
   $('#addProfile', root).onclick = async () => {
     const name = ($('#pName', root).value || '').trim();
     if (!name) { toast('اسم القطاع مطلوب'); return; }
@@ -5292,7 +5339,6 @@ function applyDocumentedDefaults(settings) {
   }}
   for(const id of ['katra_s120','katra_c70'])if(settings.profileSystems[id]){settings.profileSystems[id].strictDeductions=true;settings.profileSystems[id].frameGrowMm=116;}
   // Leave all saved orders and all recorded profile choices alone.
-  settings.defaultProfileSystemByType={...D.defaultProfileSystemByType,...settings.defaultProfileSystemByType};
   return true;
 }
 

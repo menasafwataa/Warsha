@@ -82,8 +82,8 @@ const cut = (system, ps, leaves, W, H, extra = {}) => buildItem({
   ok(deductionFor(S2.profileSystems.ps_small, 'sliding').id === 'ps_small', 'PS صغير بياخد جدوله المجتمعي');
   ok(deductionFor(S2.profileSystems.ps_kitchen18, 'kitchen') === null, 'المطبخ مالوش جدول منشور — مفيش جدول بيتطبق عليه');
   ok(bySystem('mac_sonata45').length === 4, 'السوناتا فيها جدولين (مفصلي + باب) تحت نظام واحد');
-  ok(S2.defaultProfileSystemByType.sliding === 'mena_custom', 'الافتراضي للسحّاب: الجامبو ١٠٠');
-  ok(S2.defaultProfileSystemByType.door === 'mena_custom', 'الافتراضي للباب: السوناتا ٤٥');
+  ok(!S2.defaultProfileSystemByType.sliding, 'السحّاب ملوش قطاع افتراضي من غير اختيار');
+  ok(!S2.defaultProfileSystemByType.door, 'الباب ملوش قطاع افتراضي من غير اختيار');
 }
 
 // ===== ٤. أرقام مينا القديمة بقت نظام مخصص، مش الافتراضي =====

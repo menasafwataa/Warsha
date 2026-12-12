@@ -23,15 +23,10 @@ export const DEFAULT_SETTINGS = {
   costs: { wages: { alu_tech: 650, helper: 325, painter: 550 }, m2PerDay: null, overheads: {} },
   currencies: [{ code: 'EGP', name: 'جنيه مصري', symbol: 'ج', rate: 1, base: true }, { code: 'USD', name: 'دولار أمريكي', symbol: '$', rate: 50 }, { code: 'EUR', name: 'يورو', symbol: '€', rate: 54 }],
 
-  defaultProfileSystem: 'ps_small',
-  // القطاع الافتراضي لكل نوع شغل (الورشة تقدر تغيّره لكل وحدة)
-  // الافتراضي: نظام MAC لأنه الوحيد اللي له جداول تخصيم رسمية كاملة (جامبو ١٠٠ للسحّاب،
-  // سوناتا ٤٥ للمفصلي والأبواب). أي ورشة تغيّر النظام من القطاع جوه أمر الشغل.
-  defaultProfileSystemByType: {
-    sliding: 'mena_custom', sliding_door:'mena_custom', casement: 'mena_custom', kitchen: 'ps_kitchen18', screen: 'ps_small',
-    fixed: 'ps_small', leaf_part: 'ps_small', frame_part: 'ps_small', door: 'mena_custom',
-    cladding: 'ps_small', facade: 'ps_small'
-  },
+  // Each workshop explicitly chooses its cutting profile by material and job type.
+  defaultProfileSystem: null,
+  defaultProfileSystemByType: {},
+  profileChoicesConfirmed: false,
 
   // القاعدة: القيمة = (الأساس + الإزاحة + عدد نقاط التشابك × التداخل) ÷ القاسم
   // base: 'W' | 'H' | 'sashW' | 'sashH'، وdiv: رقم أو 'leaves'
@@ -793,7 +788,8 @@ export const DEFAULT_SETTINGS = {
     },
     pvc: {
       name: 'PVC', pricePerKg: 95, salePerM2: 0, estimated: true,
-      defaultProfileSystem: 'pvc60',
+      defaultProfileSystem: null,
+      defaultProfileSystemByType: {},
       profileSystems: {
         katra_s120:catalogueProfile('katrapro'),
         katra_c70:catalogueProfile('katra_c70'),

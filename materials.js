@@ -37,15 +37,12 @@ export function settingsForMaterial(settings, key) {
     // سعر متر الخامة لو متسجل، وإلا سعر الورشة العام (صفر معناه مش متسجل مش سعر)
     pricing: { ...settings.pricing, salePerM2: m.salePerM2 > 0 ? m.salePerM2 : settings.pricing.salePerM2 }
   };
-  // الخامة اللي ليها قطاعاتها: الافتراضي لازم يكون من قطاعاتها هي.
-  // الخامة اللي مالهاش: بتورث افتراضي الألوميتال (PS صغير للسحّاب... مش أول قطاع في القايمة).
+  // Aluminium and PVC profile choices are explicit; don't pick the first catalogue row.
+  const selectable = key==='aluminium' || key==='pvc';
   const ownProfiles = !!m.profileSystems;
-  out.defaultProfileSystem = m.defaultProfileSystem
-    || (ownProfiles ? Object.keys(m.profileSystems)[0] : settings.defaultProfileSystem)
-    || Object.keys(out.profileSystems)[0];
-  out.defaultProfileSystemByType = m.defaultProfileSystemByType
-    || (ownProfiles ? null : settings.defaultProfileSystemByType)
-    || Object.fromEntries(Object.keys(out.systems).map((t) => [t, out.defaultProfileSystem]));
+  out.defaultProfileSystem = selectable ? null : m.defaultProfileSystem || (!ownProfiles ? settings.defaultProfileSystem : null) || null;
+  out.defaultProfileSystemByType = selectable && settings.profileChoicesConfirmed!==true ? {} :
+    (key==='aluminium' ? settings.defaultProfileSystemByType : m.defaultProfileSystemByType || (!ownProfiles ? settings.defaultProfileSystemByType : null)) || {};
   return out;
 }
 
