@@ -31,11 +31,25 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v50 · 2026-12-12';
+const APP_VERSION = 'v51 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
+
+// أنواع الوحدات والأدوار في شاشة التصميم (نفس مفاتيح kitchen3d.js)
+const KITCHEN_TIERS = [
+  { key: 'base', name: 'أرضية' }, { key: 'wall_low', name: 'معلقة تحت' },
+  { key: 'wall_high', name: 'معلقة فوق' }, { key: 'tall', name: 'دولاب' }
+];
+const KITCHEN_KINDS = [
+  { key: 'door', name: 'ضلف' }, { key: 'drawers', name: 'أدراج' }, { key: 'sink', name: 'حوض' },
+  { key: 'rack', name: 'مطبقية' }, { key: 'shelves', name: 'رفوف مكشوفة' }, { key: 'fridge', name: 'ثلاجة' },
+  { key: 'washer', name: 'غسالة' }, { key: 'microwave', name: 'مايكروويف' }, { key: 'hob', name: 'بوتاجاز/مسطح' },
+  { key: 'hood', name: 'شفاط' }, { key: 'oven', name: 'فرن مبني' }, { key: 'corner', name: 'وحدة زاوية' },
+  { key: 'dressing', name: 'دريسنج' }, { key: 'niche', name: 'نيش' }, { key: 'trolley', name: 'ترولي' },
+  { key: 'cupboard', name: 'دولاب' }
+];
 
 const ORDER_STATUS = [
   { key: 'new', name: 'جديد' },
@@ -3538,6 +3552,14 @@ function viewDesign(orderId) {
         <div style="flex:1"><label>الارتفاع سم</label><input id="selH" type="number" inputmode="decimal"></div>
       </div>
       <div class="row" style="margin-top:8px">
+        <div style="flex:1"><label>الدور</label><select id="selTier">${KITCHEN_TIERS.map((t) => `<option value="${t.key}">${esc(t.name)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>النوع</label><select id="selKind">${KITCHEN_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div style="flex:1"><label>الفتح من</label><select id="selOpen"><option value="right">يمين</option><option value="left">شمال</option></select></div>
+        <div style="flex:1"><label>&nbsp;</label><span class="muted" style="font-size:12px">اتجاه المفصلة</span></div>
+      </div>
+      <div class="row" style="margin-top:8px">
         <button class="btn" id="rotBtn" style="flex:1">لف ٩٠°</button>
         <button class="btn danger" id="delUnit" style="flex:1">شيل من الغرفة</button>
       </div>
@@ -3565,6 +3587,7 @@ function viewDesign(orderId) {
       <button class="btn block" id="opAdd" style="margin-top:8px">+ إضافة فتحة</button>
     </div>
     <button class="btn primary block" id="shareDesign">صورة التصميم للعميل</button>
+    <button class="btn block" id="kitchenVideo" style="margin-top:8px">فيديو المطبخ (١٥ ثانية)</button>
     <div style="height:12px"></div>`;
 
   const root = view();
@@ -3591,6 +3614,11 @@ function viewDesign(orderId) {
     $('#selName', root).textContent = `${typeName}${u.leaves > 1 ? ' ' + u.leaves + ' درفة' : ''} · ${u.widthCm} × ${u.heightCm} سم`;
     $('#selW', root).value = u.widthCm;
     $('#selH', root).value = u.heightCm;
+    const tierSel = $('#selTier', root), kindSel = $('#selKind', root);
+    if (tierSel) tierSel.value = u.tier || 'base';
+    if (kindSel) kindSel.value = u.kind || 'door';
+    const openSel = $('#selOpen', root);
+    if (openSel) openSel.value = u.opensFrom || 'right';
   }
 
   root.querySelectorAll('[data-mode]').forEach((b) => {
@@ -3625,6 +3653,42 @@ function viewDesign(orderId) {
       });
       toast('الفتحة اتضافت');
     } catch (e) { toast(e.message); }
+  };
+  const saveUnitField = async (field, value) => {
+    const sel = api.selection;
+    if (!sel) return;
+    const u = (order.units || []).find((x) => x.id === sel.unitId);
+    if (!u) return;
+    u[field] = value;
+    try { await db.put('orders', order); } catch (e) { void e; }
+    api.render();
+    syncSel();
+  };
+  $('#selTier', root).onchange = () => saveUnitField('tier', $('#selTier', root).value);
+  $('#selKind', root).onchange = () => saveUnitField('kind', $('#selKind', root).value);
+  $('#selOpen', root).onchange = () => saveUnitField('opensFrom', $('#selOpen', root).value);
+  $('#kitchenVideo', root).onclick = async () => {
+    const btn = $('#kitchenVideo', root);
+    btn.disabled = true;
+    const wasText = btn.textContent;
+    btn.textContent = 'بيسجل… استنى ١٥ ثانية';
+    try {
+      const blob = await api.recordVideo(15);
+      if (!blob) { toast('الفيديو مش متاح على الجهاز ده'); return; }
+      const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+      const file = new File([blob], `فيديو-المطبخ.${ext}`, { type: blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'فيديو المطبخ' });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `فيديو-المطبخ.${ext}`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 8000);
+        toast('الفيديو اتنزّل');
+      }
+    } catch (e) { toast('حصل خطأ في التسجيل'); }
+    finally { btn.disabled = false; btn.textContent = wasText; }
   };
   $('#shareDesign', root).onclick = async () => {
     const cv = api.image(1400);

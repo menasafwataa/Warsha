@@ -1,0 +1,365 @@
+// مطبخ 3D حقيقي: Three.js محلي جوه الريبو، من غير نت. المقاسات داخلة بالسنتيمتر.
+// الموديل: كل وحدة ليها حيطة (wall) ودور (tier: base / wall_low / wall_high / tall).
+import * as THREE from './vendor/three.module.js';
+import { RoomEnvironment } from './vendor/RoomEnvironment.js';
+
+const M = 0.01;                       // سم → متر
+const COLORS = { 'أبيض': '#efefef', 'اسود': '#33383a', 'أسود': '#33383a', 'اسمر': '#4a3a2a', 'رمادي': '#9aa0a3',
+  'جراي': '#9aa0a3', 'بيج': '#dfd0b2', 'بني': '#6b4a2f', 'خشبي': '#8a5a2b', 'ذهبي': '#c9a227', 'اخضر': '#3d6b4f',
+  'أخضر': '#3d6b4f', 'ازرق': '#2f5d8a', 'أزرق': '#2f5d8a', 'نحاسي': '#a4673a' };
+const hexOf = (name, fallback = '#c9ced4') => COLORS[String(name || '').trim()] || (/^#[0-9a-f]{6}$/i.test(String(name || '')) ? name : fallback);
+const num = (v) => { const n = typeof v === 'string' ? Number(v.trim()) : v; return Number.isFinite(n) ? n : 0; };
+
+export const TIERS = {
+  base:      { label: 'أرضية',       y0: 10,  h: 72,  d: 56, plinth: true },
+  wall_low:  { label: 'معلقة تحت',   y0: 131, h: 80,  d: 35 },
+  wall_high: { label: 'معلقة فوق',   y0: 226, h: 70,  d: 35 },
+  tall:      { label: 'دولاب',       y0: 10,  h: 220, d: 60, plinth: true }
+};
+export const tierOf = (u) => (u && TIERS[u.tier] ? u.tier : (u && u.kind === 'wall' ? 'wall_low' : 'base'));
+export const wallOf = (u) => Math.max(1, Math.min(4, num(u && u.wall) || 1));
+
+export function webglAvailable() {
+  try {
+    const c = document.createElement('canvas');
+    return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
+  } catch (e) { return false; }
+}
+
+const mat = (hex, o = {}) => new THREE.MeshStandardMaterial({
+  color: new THREE.Color(hex), metalness: o.metalness ?? 0.15, roughness: o.roughness ?? 0.55, ...o.extra
+});
+
+/** مشهد مطبخ كامل جوه canvas — بيرجع دالة رسم بكاميرا بتلف. */
+export function createKitchen3D(canvas, { units = [], settings = {}, order = {} } = {}) {
+  if (!webglAvailable()) return { supported: false };
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#e9e6df');
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+  const K = settings.kitchen || {};
+  const tiers = { ...TIERS, ...(K.tiers || {}) };
+  const profileHex = K.profileColor || K.frameColor || null;
+  const panelHex = K.panelColor || '#e8e3d9';
+  const topHex = K.topColor || '#26282b';
+  const glassHex = K.glassColor || '#cfe3ea';
+
+  const panelMat = mat(panelHex, { roughness: 0.6 });
+  const topMat = mat(topHex, { metalness: 0.1, roughness: 0.3, extra: { envMapIntensity: 0.5 } });
+  const plinthMat = mat('#1d1e20', { roughness: 0.8 });
+  const handleMat = mat('#b9bec4', { metalness: 0.9, roughness: 0.2 });
+  const appMat = mat('#b7bcc1', { metalness: 0.85, roughness: 0.32 });
+  const steelMat = mat('#aab1b6', { metalness: 0.9, roughness: 0.25 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(glassHex), metalness: 0, roughness: 0.05, transparent: true,
+    opacity: 0.22, envMapIntensity: 1.2, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide
+  });
+
+  const root = new THREE.Group();
+  scene.add(root);
+  const box = (w, h, d, m, x, y, z) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true;
+    root.add(mesh); return mesh;
+  };
+
+  // واجهة ضلفة/درج — كل الأبعاد بالمتر هنا
+  const doorFront = (cx, cy, cz, w, h, color, glass, axisZ) => {
+    const f = Math.min(0.045, w / 4, h / 4);
+    const pMat = mat(color, { metalness: 0.7, roughness: 0.35 });
+    const rail = (dx, dy, ww, hh) => (axisZ
+      ? box(0.02, hh, ww, pMat, cx, cy + dy, cz + dx)
+      : box(ww, hh, 0.02, pMat, cx + dx, cy + dy, cz));
+    rail(0, h / 2 - f / 2, w, f);
+    rail(0, -h / 2 + f / 2, w, f);
+    rail(-w / 2 + f / 2, 0, f, h - 2 * f);
+    rail(w / 2 - f / 2, 0, f, h - 2 * f);
+    const iw = Math.max(0.004, w - 2 * f), ih = Math.max(0.004, h - 2 * f);
+    const infill = glass ? glassMat : pMat;
+    if (axisZ) box(0.008, ih, iw, infill, cx, cy, cz + 0.006);
+    else box(iw, ih, 0.008, infill, cx, cy, cz + 0.006);
+    // مقبض بارز
+    const hl = Math.min(0.26, w * 0.55);
+    if (axisZ) box(0.026, 0.014, hl, handleMat, cx + 0.028, cy + h / 2 - 0.06, cz);
+    else box(hl, 0.014, 0.026, handleMat, cx, cy + h / 2 - 0.06, cz + 0.028);
+  };
+
+  // توزيع الوحدات: حيطة لكل صف، والدور بيتحدد من الوحدة
+  const byWall = {};
+  for (const u of units) { const w = wallOf(u); (byWall[w] = byWall[w] || []).push(u); }
+  const wallIds = Object.keys(byWall).map(Number).sort((a, b) => a - b);
+  const rowLen = (list, tier) => list.filter((u) => tierOf(u) === tier).reduce((s, u) => s + num(u.widthCm), 0);
+  let origin = { x: 0, z: 0 };
+  let dir = { x: 1, z: 0 };
+  let maxLen = 0;
+
+  for (let i = 0; i < wallIds.length; i++) {
+    const list = byWall[wallIds[i]];
+    const len = Math.max(...['base', 'wall_low', 'wall_high', 'tall'].map((t) => rowLen(list, t)), 0);
+    maxLen = Math.max(maxLen, len);
+    const dx = dir.x, dz = dir.z;
+    const nx = -dz, nz = dx;                       // اتجاه العمق (ناحية الغرفة)
+    const place = (along, depth, y, wAlong, h, dDeep, m) => {
+      const cx = origin.x + dx * along + nx * depth;
+      const cz = origin.z + dz * along + nz * depth;
+      if (dx !== 0) return box(wAlong * M, h * M, dDeep * M, m, cx * M, y * M, cz * M);
+      return box(dDeep * M, h * M, wAlong * M, m, cx * M, y * M, cz * M);
+    };
+
+    // ترتيب واحد على الحيطة: كل وحدة في مكانها بترتيب أمر الشغل، والدور بيحدد ارتفاعها وعمقها
+    const baseRow = list.filter((u) => tierOf(u) === 'base');
+    // كل دور بيترص من أول الحيطة، فالوحدات المعلقة بتقع فوق الأرضية اللي تحتها
+    const cursor = { base: 0, tall: 0, wall_low: 0, wall_high: 0 };
+    let along = 0;
+    for (const u of list) {
+      const tier = tierOf(u);
+      const T = tiers[tier];
+      along = cursor[tier] || 0;
+      const w = num(u.widthCm);
+      const h = Math.min(num(u.heightCm) || T.h, T.h * 1.4);
+      const depth = T.d;
+      const kind = String(u.kind || u.type || '').trim();
+      const isAppliance = /ثلاج|غسال|مايكرو|fridge|washer|micro/i.test(kind);
+      const isRack = /مطبق|رفوف|رف مكشوف|rack|shelf/i.test(kind);
+      const isDressing = /دريسنج|dressing|مراي|mirror/i.test(kind);
+      const isNiche = /نيش|niche/i.test(kind);
+      const isDrawers = /ادراج|أدراج|drawer/i.test(kind);
+      const isTrolley = /ترول|trolley|cart/i.test(kind);
+      const isHob = /بوتاجاز|مسطح|hob|cooktop/i.test(kind);
+      const isHood = /شفاط|hood/i.test(kind);
+      const isOven = /فرن|oven/i.test(kind);
+      const isCorner = /زاوي|corner/i.test(kind);
+      const isCupboard = /دولاب|cupboard|wardrobe/i.test(kind);
+      const isSink = /حوض|sink/i.test(kind);
+      const color = hexOf(u.color);
+      const y0 = T.y0;
+
+      // الجسم
+      const lift = isTrolley ? 7 : 0;
+      place(along + w / 2, depth / 2, y0 + h / 2 + lift, w - 0.3, h, depth, isAppliance ? appMat : panelMat);
+      if (T.plinth) place(along + w / 2, depth / 2 - 3, y0 / 2, w - 0.3, y0, depth - 6, plinthMat);
+
+      if (isAppliance) {
+        // جهاز: باب ستانلس بخط فاصل ومقبض طويل، من غير ضلف قطاع
+        const faceZ = depth + 0.8;
+        const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
+        const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
+        if (dz !== 0) {
+          box(0.02, (h - 2) * M, (w - 2) * M, appMat, cx * M, (y0 + h / 2) * M, cz * M);
+          box(0.03, 0.02, (w - 6) * M, handleMat, (cx + 3) * M, (y0 + h * 0.62) * M, cz * M);
+          box(0.03, 0.02, (w - 6) * M, handleMat, (cx + 3) * M, (y0 + h * 0.38) * M, cz * M);
+        } else {
+          box((w - 2) * M, (h - 2) * M, 0.02, appMat, cx * M, (y0 + h / 2) * M, cz * M);
+          box((w - 6) * M, 0.02, 0.03, handleMat, cx * M, (y0 + h * 0.62) * M, (cz + 3) * M);
+          box((w - 6) * M, 0.02, 0.03, handleMat, cx * M, (y0 + h * 0.38) * M, (cz + 3) * M);
+        }
+      } else if (isHood) {
+        // شفاط فوق المسطح
+        const faceZ = depth * 0.55;
+        const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
+        const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
+        const hoodMat = mat('#c2c7cb', { metalness: 0.85, roughness: 0.3 });
+        const hoodY = y0 + h - 12;
+        if (dz !== 0) {
+          box((w - 4) * M, 10 * M, (depth * 0.7) * M, hoodMat, cx * M, hoodY * M, cz * M);
+          box((w * 0.55) * M, 34 * M, (depth * 0.42) * M, hoodMat, cx * M, (hoodY + 22) * M, (cz - nz * 6) * M);
+        } else {
+          box((w - 4) * M, 10 * M, (depth * 0.7) * M, hoodMat, cx * M, hoodY * M, cz * M);
+          box((w * 0.55) * M, 34 * M, (depth * 0.42) * M, hoodMat, cx * M, (hoodY + 22) * M, (cz - 6) * M);
+        }
+      } else if (isOven) {
+        // فرن مبني: واجهة زجاج غامق ومقبض عريض
+        const faceZ = depth + 0.8;
+        const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
+        const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
+        const ovMat = mat('#1b1d1f', { metalness: 0.5, roughness: 0.18 });
+        const ovH = Math.min(h * 0.55, 60);
+        if (dz !== 0) {
+          box((w - 4) * M, ovH * M, 0.02, ovMat, cx * M, (y0 + ovH / 2 + 6) * M, cz * M);
+          box((w - 10) * M, 0.03, 0.03, handleMat, cx * M, (y0 + ovH - 4) * M, (cz + 3) * M);
+        } else {
+          box((w - 4) * M, ovH * M, 0.02, ovMat, cx * M, (y0 + ovH / 2 + 6) * M, cz * M);
+          box((w - 10) * M, 0.03, 0.03, handleMat, cx * M, (y0 + ovH - 4) * M, (cz + 3) * M);
+        }
+      } else if (isCorner) {
+        // وحدة زاوية: جسم أعمق وضلفة على الوش الطويل
+        const faceZ = depth + 0.6;
+        const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
+        const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
+        doorFront(cx * M, (y0 + h / 2) * M, cz * M, (w - 2) * M, (h - 1) * M, color, false, dz !== 0);
+      } else if (isCupboard) {
+        const leaves = Math.max(1, Math.min(4, num(u.leaves) || 2));
+        const lw = (w - 0.3 * (leaves + 1)) / leaves;
+        for (let k = 0; k < leaves; k++) {
+          const a = along + 0.3 + lw / 2 + k * (lw + 0.3);
+          const cx = origin.x + dx * a + nx * (depth + 0.6);
+          const cz = origin.z + dz * a + nz * (depth + 0.6);
+          doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, color, false, dz !== 0);
+        }
+      } else if (isTrolley) {
+        // ترولي: وحدة متحركة بعجل
+        const wheel = mat('#26282a', { roughness: 0.7 });
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          const wx = origin.x + dx * (along + w / 2 + sx * (w / 2 - 5)) + nx * (depth / 2 + sz * (depth / 2 - 5));
+          const wz = origin.z + dz * (along + w / 2 + sx * (w / 2 - 5)) + nz * (depth / 2 + sz * (depth / 2 - 5));
+          const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 12), wheel);
+          wh.rotation.z = Math.PI / 2; wh.position.set(wx * M, 0.035, wz * M); wh.castShadow = true; root.add(wh);
+        }
+        const drawers = Math.max(2, Math.min(4, num(u.drawers) || 3));
+        const faceZ = depth + 0.6;
+        const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
+        const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
+        const dh = (h - 0.6 * (drawers + 1)) / drawers;
+        for (let k = 0; k < drawers; k++) {
+          const cy = y0 + 8 + 0.3 + dh / 2 + k * (dh + 0.3);
+          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, color, false, dz !== 0);
+        }
+      } else if (isNiche) {
+        // نيش: فتحة من غير ضلف، وبيرفوف لو مطلوب
+        const inner = 0.06;
+        place(along + w / 2, depth / 2, y0 + h / 2, w - 0.3, h, depth, panelMat);
+        const faceZ = depth + 0.5;
+        const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
+        const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
+        const dark = mat('#3a3f42', { roughness: 0.8 });
+        if (dz !== 0) box(0.02, (h - 2 * inner * 100) * M, (w - 2 * inner * 100) * M, dark, cx * M, (y0 + h / 2) * M, cz * M);
+        else box((w - 2 * inner * 100) * M, (h - 2 * inner * 100) * M, 0.02, dark, cx * M, (y0 + h / 2) * M, cz * M);
+        const shelves = Math.max(0, Math.min(4, num(u.shelves) || (h > 60 ? 2 : 1)));
+        for (let k = 1; k <= shelves; k++) place(along + w / 2, depth / 2 + 1, y0 + (h * k) / (shelves + 1), w - 6, 1.4, depth - 6, panelMat);
+      } else if (isDressing) {
+        // دريسنج: مرايا + رفوف + أدراج
+        const faceZ = depth + 0.6;
+        const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
+        const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
+        const mirror = mat('#cfd8dc', { metalness: 0.95, roughness: 0.08 });
+        if (dz !== 0) box(0.02, (h * 0.42) * M, (w - 4) * M, mirror, cx * M, (y0 + h * 0.72) * M, cz * M);
+        else box((w - 4) * M, (h * 0.42) * M, 0.02, mirror, cx * M, (y0 + h * 0.72) * M, cz * M);
+        for (let k = 0; k < 2; k++) {
+          const cy = y0 + h * (0.12 + k * 0.14);
+          const dh = h * 0.11;
+          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, color, false, dz !== 0);
+        }
+        for (let k = 0; k < 2; k++) place(along + w / 2, depth / 2 + 1, y0 + h * (0.34 + k * 0.1), w - 1, 1.6, depth - 2, panelMat);
+      } else if (isRack) {
+        // مطبقية: رفوف مكشوفة
+        for (let k = 1; k <= 3; k++) {
+          place(along + w / 2, depth / 2 + 1, y0 + (h * k) / 4, w - 1, 1.6, depth - 2, panelMat);
+        }
+        place(along + w / 2, 0.4, y0 + h / 2, w - 0.3, h, 0.8, panelMat);
+      } else {
+        const leaves = Math.max(1, Math.min(4, num(u.leaves) || 1));
+        const drawers = Math.max(0, Math.min(5, num(u.drawers) || (isDrawers ? 4 : 0)));
+        const faceZ = depth + 0.6;
+        const glass = u.glass === true || String(u.glass || '').includes('زجاج');
+        if (drawers && (tier === 'base' || tier === 'tall')) {
+          const dh = (h - 0.6 * (drawers + 1)) / drawers;
+          for (let k = 0; k < drawers; k++) {
+            const cy = y0 + 0.3 + dh / 2 + k * (dh + 0.3);
+            const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
+            const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
+            doorFront(cx * M, cy * M, cz * M, (w - 0.6) * M, dh * M, color, false, dz !== 0);
+          }
+        } else {
+          const lw = (w - 0.3 * (leaves + 1)) / leaves;
+          for (let k = 0; k < leaves; k++) {
+            const a = along + 0.3 + lw / 2 + k * (lw + 0.3);
+            const cx = origin.x + dx * a + nx * faceZ;
+            const cz = origin.z + dz * a + nz * faceZ;
+            doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, color, glass, dz !== 0);
+          }
+        }
+        if (isHob) {
+          const cx = origin.x + dx * (along + w / 2) + nx * (depth * 0.45);
+          const cz = origin.z + dz * (along + w / 2) + nz * (depth * 0.45);
+          const topY = y0 + h + 4.5;
+          const plate = mat('#111315', { metalness: 0.3, roughness: 0.15 });
+          box((w * 0.86) * M, 0.012, (depth * 0.62) * M, plate, cx * M, (topY + 0.4) * M, cz * M);
+          const ringMat2 = mat('#3a3d40', { metalness: 0.6, roughness: 0.35 });
+          for (const [ddx, ddz] of [[-0.12, -0.07], [0.12, -0.07], [-0.12, 0.09], [0.12, 0.09]]) {
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.004, 8, 32), ringMat2);
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.set((cx + ddx * 100) * M, (topY + 1) * M, (cz + ddz * 100) * M);
+            root.add(ring);
+          }
+        }
+        if (isSink) {
+          // حوض على السطح
+          const cx = origin.x + dx * (along + w / 2) + nx * (depth * 0.45);
+          const cz = origin.z + dz * (along + w / 2) + nz * (depth * 0.45);
+          const topY = y0 + h + 4.5;
+          box((w * 0.62) * M, 0.02, (depth * 0.5) * M, steelMat, cx * M, topY * M, cz * M);
+          box((w * 0.5) * M, 0.012, (depth * 0.38) * M, mat('#2a2d30', { metalness: 0.6, roughness: 0.4 }), cx * M, (topY + 0.3) * M, cz * M);
+          const tapX = cx - dx * 0 + nx * (depth * 0.2);
+          box(0.03, 0.3, 0.03, steelMat, tapX * M, (topY + 15) * M, (cz - nz * 4) * M);
+        }
+      }
+      cursor[tier] = along + w;
+    }
+
+    // سطح واحد فوق الصف الأرضي
+    if (baseRow.length) {
+      const rowW = cursor.base || baseRow.reduce((s, u) => s + num(u.widthCm), 0);
+      const T = tiers.base;
+      place(rowW / 2, (T.d + 4) / 2, T.y0 + T.h + 2, rowW + 2, 4, T.d + 4, topMat);
+    }
+
+    // اللف على الزاوية: الحيطة الجديدة تبدأ من آخر نقطة وتمشي في اتجاه تاني
+    origin = { x: origin.x + dx * len, z: origin.z + dz * len };
+    dir = i % 2 === 0 ? { x: 0, z: 1 } : { x: -1, z: 0 };
+  }
+
+  // أرضية وحيطة
+  const span = Math.max(maxLen, 300) * M + 2;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(span * 2, span * 2),
+    new THREE.MeshStandardMaterial({ color: new THREE.Color('#cfc9bf'), roughness: 0.8 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, span * 0.4); floor.receiveShadow = true;
+  scene.add(floor);
+  const wallMesh = new THREE.Mesh(new THREE.PlaneGeometry(span * 2.4, 320 * M),
+    new THREE.MeshStandardMaterial({ color: new THREE.Color('#e6e2da'), roughness: 0.95 }));
+  wallMesh.position.set(0, 160 * M, -0.02); wallMesh.receiveShadow = true;
+  scene.add(wallMesh);
+
+  const hemi = new THREE.HemisphereLight(0xeaf2ff, 0x9c9488, 1.0); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff2df, 3.0);
+  sun.position.set(-2.5, 4.3, 1.5); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -2;
+  sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
+  scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xdfe9f5, 0.8); fill.position.set(4.5, 2.2, 3); scene.add(fill);
+  root.traverse((o) => { if (o.isMesh && o.material && 'envMap' in o.material) { o.material.envMap = env; o.material.envMapIntensity = 0.8; } });
+
+  const bbox = new THREE.Box3().setFromObject(root);
+  const size = new THREE.Vector3(); bbox.getSize(size);
+  const center = new THREE.Vector3(); bbox.getCenter(center);
+  center.y = Math.min(center.y, 1.15);
+
+  function render(yawDeg = -60, opts = {}) {
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(160, Math.round(rect.width) || canvas.clientWidth || 360);
+    const h = Math.max(120, Math.round(rect.height) || canvas.clientHeight || 260);
+    renderer.setSize(w, h, false);
+    const vfov = 44, aspect = w / h;
+    const camera = new THREE.PerspectiveCamera(vfov, aspect, 0.05, 80);
+    const hfov = 2 * Math.atan(Math.tan((vfov * Math.PI / 180) / 2) * aspect);
+    const dist = Math.max((size.x * 1.14) / 2 / Math.tan(hfov / 2), (size.y * 1.14) / 2 / Math.tan((vfov * Math.PI / 180) / 2), size.x * 0.85) + size.z / 2;
+    const a = yawDeg * Math.PI / 180;
+    const el = (opts.pitch ?? 10) * Math.PI / 180;
+    camera.position.set(center.x + Math.sin(a) * dist * Math.cos(el), center.y + Math.sin(el) * dist,
+      center.z + Math.cos(a) * dist * Math.cos(el));
+    camera.lookAt(center);
+    if (!window.__k3dLogged) { window.__k3dLogged = 1; console.log('K3D size', JSON.stringify(size.toArray()), 'dist', dist.toFixed(2), 'canvas', w, h); }
+    renderer.render(scene, camera);
+    return dist;
+  }
+  return { supported: true, render, scene, camera: () => null, dispose() { renderer.dispose(); pmrem.dispose(); }, size: size.toArray() };
+}

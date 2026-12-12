@@ -4,6 +4,7 @@
 
 import { newRoom, addOpening, placeUnit, removeUnit, measure, WALLS, OPENING_KINDS } from './room.js';
 import { render3d } from './view3d.js';
+import { createKitchen3D } from './kitchen3d.js';
 
 const num = (v) => {
   const n = typeof v === 'string' ? Number(v.trim()) : v;
@@ -27,10 +28,102 @@ function viewport(canvas, room) {
 
 const toPx = (vp, xCm, yCm) => [vp.ox + xCm * vp.s, vp.oy + yCm * vp.s];
 
+const SYSTEM_AR = {
+  sliding: 'سحّاب', casement: 'مفصلي', door: 'باب', fixed: 'ثابت', protection: 'حماية',
+  kitchen: 'مطبخ', shutter: 'ضلفة', window: 'شباك', mesh: 'سلك', screen: 'حماية'
+};
+const arabicName = (name, key) => {
+  const n = String(name || '');
+  if (n && !/^[a-z][a-z\s_-]*$/i.test(n)) return n;
+  return SYSTEM_AR[String(key || n).toLowerCase()] || n || 'وحدة';
+};
+
 function unitSpan(u, rotationDeg) {
   const w = num(u.widthCm), h = num(u.heightCm);
   const rot = Math.abs(Math.round(num(rotationDeg) / 90)) % 2 === 1;
   return rot ? { w: h, d: w } : { w, d: h };
+}
+
+/** رمز الوحدة في المسقط الأفقي — كل نوع برسمه، مش مستطيل فاضي. */
+function drawUnitPlan(ctx, { ax, ay, bx, by, item }) {
+  const w = bx - ax, h = by - ay;
+  const key = `${item.system || ''} ${item.kind || ''} ${item.type || ''}`.toLowerCase();
+  const cx = (ax + bx) / 2, cy = (ay + by) / 2;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(20,60,60,.55)';
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([]);
+
+  const isKitchenTier = item.tier && item.tier !== 'base';
+  if (isKitchenTier) {
+    // وحدات معلقة: خط متقطع عشان تبان فوق الأرضية
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(ax + 3, ay + 3, w - 6, h - 6);
+    ctx.setLineDash([]);
+    return ctx.restore();
+  }
+  const leaves = Math.max(1, Number(item.leaves) || 1);
+  const vertical = h > w;
+
+  if (/سحّاب|sliding|slide/.test(key)) {
+    // شباك سحّاب: ضلفتين متوازيتين متزحلقتين
+    const half = (vertical ? h : w) / 2;
+    for (let i = 0; i < Math.min(2, Math.max(2, leaves)); i++) {
+      const off = i === 0 ? -2 : 2;
+      ctx.beginPath();
+      if (vertical) { ctx.moveTo(cx + off, ay + i * half); ctx.lineTo(cx + off, ay + (i + 1) * half); }
+      else { ctx.moveTo(ax + i * half, cy + off); ctx.lineTo(ax + (i + 1) * half, cy + off); }
+      ctx.stroke();
+    }
+  } else if (/مفصلي|casement|door|باب|شباك|window|ضلفة/.test(key)) {
+    // مفصلي/باب: قوس الفتح على اتجاه المفصلة (يمين/شمال)
+    const r = Math.min(w, h) * 0.85;
+    const hingeLeft = String(item.opensFrom || 'right') !== 'right';
+    const hx = hingeLeft ? ax + 4 : bx - 4;
+    ctx.beginPath();
+    if (hingeLeft) ctx.arc(hx, by - 4, r, -Math.PI / 2, 0);
+    else ctx.arc(hx, by - 4, r, Math.PI, Math.PI * 1.5, true);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(hx, by - 4);
+    ctx.lineTo(hingeLeft ? hx + r : hx - r, by - 4);
+    ctx.stroke();
+  } else if (/ثابت|fixed/.test(key)) {
+    // ثابت: زجاج في حلق — خطين متوازيين
+    ctx.beginPath();
+    ctx.moveTo(ax + 4, ay + 4); ctx.lineTo(bx - 4, ay + 4);
+    ctx.moveTo(ax + 4, ay + 7); ctx.lineTo(bx - 4, ay + 7);
+    ctx.stroke();
+  } else if (/حماي|protection|screen|سلك/.test(key)) {
+    ctx.setLineDash([2, 2]);
+    ctx.strokeRect(ax + 4, ay + 4, w - 8, h - 8);
+    ctx.setLineDash([]);
+  } else if (/ثلاج|غسال|فرن|مايكرو|fridge|washer|oven|micro/.test(key)) {
+    // جهاز: مربع مقسوم قطريًا
+    ctx.beginPath();
+    ctx.moveTo(ax + 3, ay + 3); ctx.lineTo(bx - 3, by - 3);
+    ctx.moveTo(bx - 3, ay + 3); ctx.lineTo(ax + 3, by - 3);
+    ctx.stroke();
+  } else if (/حوض|sink/.test(key)) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, Math.min(w, h) * 0.28, Math.min(w, h) * 0.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (/ادراج|أدراج|drawer/.test(key)) {
+    for (let i = 1; i <= 2; i++) {
+      ctx.beginPath();
+      if (vertical) { ctx.moveTo(ax + 3, ay + (h * i) / 3); ctx.lineTo(bx - 3, ay + (h * i) / 3); }
+      else { ctx.moveTo(ax + (w * i) / 3, ay + 3); ctx.lineTo(ax + (w * i) / 3, by - 3); }
+      ctx.stroke();
+    }
+  } else if (/دريسنج|dressing|مراي/.test(key)) {
+    ctx.beginPath();
+    ctx.moveTo(ax + 4, ay + 4); ctx.lineTo(ax + 4, by - 4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(bx - 4, ay + 4); ctx.lineTo(bx - 4, by - 4);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function draw2d(ctx, vp, room, units, sel, measureLine, labelOf) {
@@ -75,10 +168,15 @@ function draw2d(ctx, vp, room, units, sel, measureLine, labelOf) {
     ctx.lineWidth = isSel ? 3 : 2;
     ctx.fillRect(ax, ay, bx - ax, by - ay);
     ctx.strokeRect(ax, ay, bx - ax, by - ay);
-    ctx.fillStyle = COLORS.text;
+    drawUnitPlan(ctx, { ax, ay, bx, by, item });
+    const label = arabicName(labelOf ? labelOf(item) : (item.name || item.system), item.system);
     ctx.font = '11px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(labelOf ? labelOf(item) : (item.name || item.system), (ax + bx) / 2, (ay + by) / 2 + 4);
+    const tw = ctx.measureText(label).width;
+    if (bx - ax >= tw + 6) {
+      ctx.fillStyle = COLORS.text;
+      ctx.fillText(label, (ax + bx) / 2, by + 13);
+    }
   }
 
   // القياس
@@ -134,6 +232,29 @@ export function mountDesign(root, opts) {
 
   const canvas = root.querySelector('#designCanvas');
   const ctx = canvas.getContext('2d');
+
+  // ===== مشهد المطبخ 3D (Three.js محلي). لو WebGL مش متاح، بنرجع للرسم القديم =====
+  const glCanvas = document.createElement('canvas');
+  glCanvas.id = 'design3dCanvas';
+  glCanvas.style.cssText = 'width:100%;display:none;border-radius:12px;touch-action:none';
+  canvas.insertAdjacentElement('afterend', glCanvas);
+  let kitchen = null;
+  let yawDeg = -48;
+  const kitchenOf = () => {
+    if (kitchen) return kitchen;
+    try { kitchen = createKitchen3D(glCanvas, { units: order.units || [], settings: opts.settings || {}, order }); }
+    catch (e) { kitchen = { supported: false }; }
+    return kitchen;
+  };
+  const draw3dScene = () => {
+    const k = kitchenOf();
+    if (!k.supported) { canvas.style.display = ''; glCanvas.style.display = 'none'; return false; }
+    canvas.style.display = 'none';
+    glCanvas.style.display = 'block';
+    glCanvas.style.height = (canvas._vp ? canvas._vp.h : 260) + 'px';
+    k.render(yawDeg, { pitch: 4 });
+    return true;
+  };
   let mode = '2d';
   let sel = null;
   let drag = null;
@@ -151,8 +272,14 @@ export function mountDesign(root, opts) {
     canvas.height = vp.h * dpr;
     canvas.style.height = vp.h + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (mode === '3d') draw3d(ctx, vp, room, units(), sel, opts.settings);
-    else draw2d(ctx, vp, room, units(), sel, measureLine, labelOf);
+    if (mode === '3d') {
+      const shown = draw3dScene();
+      if (!shown) draw3d(ctx, vp, room, units(), sel, opts.settings);
+    } else {
+      canvas.style.display = '';
+      glCanvas.style.display = 'none';
+      draw2d(ctx, vp, room, units(), sel, measureLine, labelOf);
+    }
     canvas._vp = vp;
   }
 
@@ -231,6 +358,40 @@ export function mountDesign(root, opts) {
     persist,
     get selection() { return sel; },
     setMode(m) { mode = m; render(); },
+    /** كاميرا الـ3D: بتلف حوالين المطبخ. بترجع false لو WebGL مش متاح. */
+    orbit(deg) { yawDeg = deg; if (mode !== '3d') { mode = '3d'; } render(); return kitchenOf().supported; },
+    get scene3dCanvas() { return kitchenOf().supported ? glCanvas : null; },
+    /** فيديو من نفس مشهد الشاشة: الكاميرا تلف ١٦٨ درجة والميديا تتسجل من الكانفس. */
+    async recordVideo(seconds = 15) {
+      const k = kitchenOf();
+      if (!k.supported) return null;
+      if (mode !== '3d') { mode = '3d'; render(); }
+      const list = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+      const mime = list.find((t) => { try { return window.MediaRecorder && MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
+      if (!mime) return null;
+      const stream = glCanvas.captureStream(30);
+      const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+      const chunks = [];
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      const done = new Promise((res) => { rec.onstop = () => res(new Blob(chunks, { type: mime })); });
+      rec.start();
+      const t0 = performance.now();
+      await new Promise((resolve) => {
+        const step = () => {
+          const t = Math.min(1, (performance.now() - t0) / (seconds * 1000));
+          yawDeg = -84 + 168 * (t * t * (3 - 2 * t));
+          k.render(yawDeg, { pitch: 4 });
+          if (t >= 1) return resolve();
+          requestAnimationFrame(step);
+        };
+        step();
+      });
+      rec.stop();
+      const blob = await done;
+      yawDeg = -38; render();
+      return blob;
+    },
+    get webgl3d() { return kitchenOf().supported; },
     get mode() { return mode; },
     rotate() {
       if (!sel) return null;
@@ -278,6 +439,15 @@ export function mountDesign(root, opts) {
         c2.drawImage(canvas, 0, 0, out.width, out.height);
         return out;
       }
+      if (kitchen && kitchen.supported) {
+        const gl = glCanvas;
+        const px2 = Math.min(px, 1600);
+        const out3 = document.createElement('canvas');
+        const r3 = gl.width / gl.height;
+        out3.width = px2; out3.height = Math.round(px2 / (r3 || 1));
+        out3.getContext('2d').drawImage(gl, 0, 0, out3.width, out3.height);
+        return out3;
+      }
       const dims = [`${Math.round(room.widthCm)}×${Math.round(room.depthCm)}×${Math.round(room.heightCm)} سم`];
       const biggest = units().slice().sort((a, b) => (num(b.widthCm) * num(b.heightCm)) - (num(a.widthCm) * num(a.heightCm)))[0];
       if (biggest) dims.push(`${labelOf ? labelOf(biggest) : ''} ${Math.round(num(biggest.widthCm))}×${Math.round(num(biggest.heightCm))}`.trim());
@@ -285,7 +455,7 @@ export function mountDesign(root, opts) {
         { w: out.width, h: out.height, shadow: true, caption: dims.join(' · '), el: 17, yaw: 32, fov: 38 });
       return out;
     },
-    destroy() { window.removeEventListener('resize', render); }
+    destroy() { window.removeEventListener('resize', render); if (kitchen && kitchen.dispose) kitchen.dispose(); glCanvas.remove(); }
   };
 }
 

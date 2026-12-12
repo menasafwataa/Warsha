@@ -101,7 +101,9 @@ export function defaultUnit(settings, system = 'sliding') {
     id: uid('u'), system,
     widthCm: '', heightCm: '', count: 1,
     profileSystem: (settings.defaultProfileSystemByType || {})[system] || settings.defaultProfileSystem,
-    color: 'أبيض', glass: 'سنجل 6'
+    color: 'أبيض', glass: 'سنجل 6',
+    // المطبخ: حيطة (١–٤) ودور (base/wall_low/wall_high/tall) ونوع الوحدة
+    wall: 1, tier: 'base', kind: 'door', opensFrom: 'right'
   };
   if (def.leavesCount != null) unit.leaves = def.leavesCount;
   else if (def.leaves) unit.leaves = system === 'door' ? 1 : 2;
