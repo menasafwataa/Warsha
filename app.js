@@ -5455,8 +5455,10 @@ function viewDesign(orderId) {
       <button class="btn" id="measureBtn">قياس</button>
     </div>
     <div class="card" style="padding:10px">
-      <canvas id="designCanvas" style="width:100%;display:block;border-radius:12px;touch-action:none"></canvas>
-      <p class="muted" style="margin:8px 0 0">اسحب الوحدة بإصبعك عشان تحركها. دوس عليها تختارها.</p>
+      <div id="designStage" style="position:relative"><canvas id="designCanvas" style="width:100%;display:block;border-radius:12px;touch-action:none"></canvas>
+      <div id="designTapMenu" hidden style="position:absolute;inset-inline:6px;top:6px;z-index:2;background:var(--card);padding:10px;border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 16px #0003"></div></div>
+      <p id="designTapHint" class="muted" hidden style="margin:8px 0 0">${t('touch3.hint')}</p>
+      <p id="designPlanHint" class="muted" style="margin:8px 0 0">اسحب الوحدة بإصبعك عشان تحركها. دوس عليها تختارها.</p>
     </div>
     <div class="card" id="selCard" hidden>
       <h2>الوحدة المختارة</h2>
@@ -5508,6 +5510,8 @@ function viewDesign(orderId) {
     <div style="height:12px"></div>`;
 
   const root = view();
+  let editing3d = false;
+  const menu = $('#designTapMenu', root);
   const api = mountDesign(root, {
     order,
     settings: state.settings,
@@ -5526,10 +5530,45 @@ function viewDesign(orderId) {
       try { await db.saveSettings(state.settings); } catch (e) { void e; }
     },
     cutList: () => { try { return cutListOf(order); } catch (e) { void e; return null; } },
-    onSelect: () => syncSel()
+    onSelect: () => syncSel(),
+    onSceneTap: (spot) => { editing3d = false; syncSel(); paintMenu(spot); }
   });
   // صور الألوان بقت خامة في الـ3D: بنجيبها من الجهاز وندفعها للمشهد بعد ما يتركب
   loadDesignPhotos(order).then((photos) => { try { api.setPhotos(photos); } catch (e) { void e; } }).catch(() => {});
+
+  function paintMenu(spot, chooseType = false) {
+    menu.hidden = false;
+    const buttons = spot.id
+      ? [['edit', t('touch3.edit')], ['remove', t('touch3.remove')]]
+      : chooseType ? api.unitTypes().map(u => ['type:' + u.key, u.name])
+      : [['unit', t('touch3.unit')], ['door', t('touch3.door')], ['window', t('touch3.window')]];
+    const heading = spot.id ? t('touch3.selected') : t('touch3.add');
+    menu.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>${heading}</b><button type="button" class="btn" data-touch-action="close" aria-label="${t('touch3.close')}" style="width:44px;min-width:44px;min-height:44px;padding:0">×</button></div>
+      <div style="display:flex;gap:6px;overflow-x:auto">${buttons.map(([id,label]) => `<button type="button" class="btn ${id === 'edit' || id === 'unit' ? 'primary' : ''}" style="min-height:44px;flex:0 0 auto" data-touch-action="${esc(id)}">${esc(label)}</button>`).join('')}</div>`;
+    menu.onclick = (ev) => {
+      const action = ev.target.closest('[data-touch-action]')?.dataset.touchAction;
+      if (!action) return;
+      if (action === 'unit') { paintMenu(spot, true); return; }
+      if (action === 'remove' && !confirm(t('touch3.confirm'))) return;
+      menu.hidden = true;
+      if (action === 'edit') { editing3d = true; syncSel(); $('#selCard', root).scrollIntoView({ block: 'nearest' }); }
+      if (action === 'remove') { api.remove(); syncSel(); }
+      if (action.startsWith('type:')) { api.addAt(action.slice(5), spot); }
+      if (action === 'door' || action === 'window') {
+        const walls = ['north', 'east', 'south', 'west'];
+        const wall = walls[spot.wall];
+        const wallLength = spot.wall % 2 ? api.room.depthCm : api.room.widthCm;
+        const width = Math.min(wallLength, Number($('#opW', root).value) || 0);
+        if (wall) {
+          $('#opWall', root).value = wall;
+          $('#opOff', root).value = Math.round(Math.max(0, Math.min(wallLength - width, spot.along - width / 2)));
+        }
+        $('#opKind', root).value = action;
+        $('#opAdd', root).scrollIntoView({ block: 'center' });
+        $('#opW', root).focus({ preventScroll: true });
+      }
+    };
+  }
 
   function syncSel() {
     const sel = api.selection;
@@ -5537,7 +5576,7 @@ function viewDesign(orderId) {
     if (!sel) { card.hidden = true; return; }
     const u = (order.units || []).find((x) => x.id === sel.unitId);
     if (!u) { card.hidden = true; return; }
-    card.hidden = false;
+    card.hidden = api.mode === '3d' && api.webgl3d && !editing3d;
     const typeName = ((state.settings.systems || {})[u.system] || {}).name || u.system;
     $('#selName', root).textContent = `${typeName}${u.leaves > 1 ? ' ' + u.leaves + ' درفة' : ''} · ${u.widthCm} × ${u.heightCm} سم`;
     $('#selW', root).value = u.widthCm;
@@ -5552,7 +5591,13 @@ function viewDesign(orderId) {
   root.querySelectorAll('[data-mode]').forEach((b) => {
     b.onclick = () => {
       root.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      editing3d = false;
+      menu.hidden = true;
       api.setMode(b.dataset.mode);
+      const direct = b.dataset.mode === '3d' && api.webgl3d;
+      $('#designTapHint', root).hidden = !direct;
+      $('#designPlanHint', root).hidden = direct;
+      syncSel();
     };
   });
   $('#measureBtn', root).onclick = () => { api.measureStart(); toast('دوس على وحدة، وبعدها على وحدة تانية'); };

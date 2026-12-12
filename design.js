@@ -834,6 +834,7 @@ export function mountDesign(root, opts) {
   glCanvas.style.cssText = 'width:100%;display:none;border-radius:12px;touch-action:none';
   canvas.insertAdjacentElement('afterend', glCanvas);
   let kitchen = null;
+  let sceneKey = null;
   /** بناء المشهد من الأول بعد تغيير في الوحدات (الشكل مثلًا) */
   function reset3d() {
     try { if (kitchen && kitchen.dispose) kitchen.dispose(); } catch (e) { void e; }
@@ -841,20 +842,23 @@ export function mountDesign(root, opts) {
   }
   let yawDeg = -48;
   const kitchenOf = () => {
-    if (kitchen) return kitchen;
+    const key = JSON.stringify([order.units || [], room]);
+    if (kitchen && sceneKey === key) return kitchen;
+    if (kitchen) reset3d();
+    sceneKey = key;
     try { kitchen = createKitchen3D(glCanvas, { units: order.units || [], settings: opts.settings || {}, order, room, photos }); }
     catch (e) { kitchen = { supported: false }; }
     return kitchen;
   };
   const draw3dScene = () => {
+    const wide = Math.max(240, Math.min(430, Math.round((glCanvas.parentElement.clientWidth || 360) * 0.72)));
     const k = kitchenOf();
     if (!k.supported) { canvas.style.display = ''; glCanvas.style.display = 'none'; return false; }
     canvas.style.display = 'none';
     glCanvas.style.display = 'block';
     // كادر الـ٣D أوسع من شريط الـ٢D عشان الواجهة تبان كاملة
-    const wide = Math.max(240, Math.min(430, Math.round((canvas.clientWidth || 360) * 0.72)));
     glCanvas.style.height = wide + 'px';
-    k.render(yawDeg, { pitch: 4 });
+    k.render(yawDeg, { pitch: 4, selectedId: sel?.unitId });
     return true;
   };
   let mode = '2d';
@@ -887,6 +891,27 @@ export function mountDesign(root, opts) {
     }
     canvas._vp = vp;
   }
+
+  let touchStart = null;
+  glCanvas.addEventListener('pointerdown', ev => {
+    if (!ev.isPrimary || ev.button !== 0) { touchStart = null; return; }
+    touchStart = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+  });
+  glCanvas.addEventListener('pointercancel', () => { touchStart = null; });
+  glCanvas.addEventListener('pointermove', ev => {
+    if (touchStart && Math.hypot(ev.clientX - touchStart.x, ev.clientY - touchStart.y) > 12) touchStart = null;
+  });
+  glCanvas.addEventListener('pointerup', ev => {
+    const start = touchStart;
+    touchStart = null;
+    if (mode !== '3d' || !start || ev.pointerId !== start.id || Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 12) return;
+    const picked = kitchenOf().pick(ev.clientX, ev.clientY);
+    if (!picked) return;
+    sel = picked.id ? { unitId: picked.id } : null;
+    render();
+    opts.onSelect?.(picked.id || null);
+    opts.onSceneTap?.(picked, ev);
+  });
 
   const hit = (px, py) => {
     const vp = canvas._vp;
@@ -1078,6 +1103,11 @@ export function mountDesign(root, opts) {
     persist,
     get selection() { return sel; },
     setMode(m) { mode = m; render(); },
+    unitTypes,
+    addAt(type, spot = {}) {
+      if (Number.isInteger(spot.wall) && spot.wall >= 0 && spot.wall < 4) { curWall = spot.wall; paintTypes(); }
+      addUnit(type, spot.along);
+    },
     /** كاميرا الـ3D: بتلف حوالين المطبخ. بترجع false لو WebGL مش متاح. */
     orbit(deg) { yawDeg = deg; if (mode !== '3d') { mode = '3d'; } render(); return kitchenOf().supported; },
     get scene3dCanvas() { return kitchenOf().supported ? glCanvas : null; },
