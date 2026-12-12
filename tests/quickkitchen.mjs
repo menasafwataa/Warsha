@@ -19,13 +19,15 @@ const eq = (a, b, n) => ok(Math.abs(Number(a) - Number(b)) < 0.001, n, `متوق
 {
   const r = quickRun({ lengthCm: 385, doorWidthCm: 50, heightCm: 70, pricePerM2: 5500 });
   eq(r.doors, 8, 'عدد الضلف ٨');
-  eq(r.doorW, 48.13, 'عرض الضلفة الفعلي ٤٨٫١٢٥');
+  eq(r.widthAfterDeductionCm, 382.5, 'العرض بعد خصم القطاع ٢٫٥ = ٣٨٢٫٥');
+  eq(r.doorW, 47.81, 'عرض الضلفة الفعلي = ٣٨٢٫٥ ÷ ٨');
+  eq(r.widthDeductionCm, 2.5, 'خصم القطاع ٢٫٥ سم');
   eq(r.doorH, 68, 'القايم = ٧٠ − ٢');
-  eq(r.glassW, 47.63, 'الزجاج = الضلفة − ٠٫٥');
+  eq(r.glassW, 47.31, 'الزجاج = الضلفة − ٠٫٥');
   eq(r.glassH, 67.5, 'ارتفاع الزجاج = ٦٨ − ٠٫٥');
   eq(r.pieces.jambMm, 680, 'القايم بالمليمتر');
   eq(r.pieces.jambCount, 16, 'قايمين لكل ضلفة');
-  eq(r.pieces.railMm, 481, 'العارضة = عرض الضلفة بالمليمتر');
+  eq(r.pieces.railMm, 478, 'العارضة = عرض الضلفة بالمليمتر');
   eq(r.pieces.railCount, 16, 'عارضتين لكل ضلفة');
   eq(r.areaM2, 2.7, 'المساحة للعرض = ٢٫٧');
   eq(r.cost, 14822.5, 'التكلفة = المساحة × ٥٥٠٠');
@@ -35,7 +37,7 @@ const eq = (a, b, n) => ok(Math.abs(Number(a) - Number(b)) < 0.001, n, `متوق
 {
   const r = quickRun({ lengthCm: '٣٨٥', doorWidthCm: '٥٠', heightCm: '٧٠', pricePerM2: '٥٥٠٠' });
   eq(r.doors, 8, 'أرقام عربية: ٨ ضلف');
-  eq(r.doorW, 48.13, 'أرقام عربية: عرض الضلفة');
+  eq(r.doorW, 47.81, 'أرقام عربية: عرض الضلفة');
   eq(r.cost, 14822.5, 'أرقام عربية: التكلفة');
 }
 
@@ -43,30 +45,31 @@ const eq = (a, b, n) => ok(Math.abs(Number(a) - Number(b)) < 0.001, n, `متوق
 {
   const r = quickRun({ lengthCm: 385, doorWidthCm: 50, heightCm: 70, extras: [70, 45], pricePerM2: 5500 });
   eq(r.extrasTotal, 115, 'مجموع الزيادة ١١٥');
-  eq(r.usableCm, 270, 'الباقي للضلف ٢٧٠');
-  eq(r.doors, 6, '٢٧٠ ÷ ٥٠ ← ٦ ضلف');
-  eq(r.doorW, 45, 'كل ضلفة ٤٥');
+  eq(r.usableCm, 270, 'الباقي بعد الزيادة ٢٧٠');
+  eq(r.widthAfterDeductionCm, 267.5, 'وبعد خصم القطاع ٢٦٧٫٥');
+  eq(r.doors, 6, '٢٦٧٫٥ ÷ ٥٠ ← ٦ ضلف');
+  eq(r.doorW, 44.58, 'كل ضلفة ٤٤٫٥٨');
 }
 
 // ===== ٤) التقريب للأعلى: ٣٨٦ ÷ ٥٠ = ٧٫٧٢ ← ٨ =====
 {
   const r = quickRun({ lengthCm: 386, doorWidthCm: 50, heightCm: 70 });
   eq(r.doors, 8, 'التقريب للأعلى');
-  eq(r.doorW, 48.25, 'عرض الضلفة = ٣٨٦ ÷ ٨');
+  eq(r.doorW, 47.94, 'عرض الضلفة = (٣٨٦ − ٢٫٥) ÷ ٨');
 }
 
 // ===== ٥) الطول أقل من عرض ضلفة = ضلفة واحدة =====
 {
   const r = quickRun({ lengthCm: 45, doorWidthCm: 50, heightCm: 70 });
   eq(r.doors, 1, 'ضلفة واحدة');
-  eq(r.doorW, 45, 'عرض الضلفة = الطول');
+  eq(r.doorW, 42.5, 'عرض الضلفة = الطول − ٢٫٥');
 }
 
 // ===== ٦) السفلي ٩٠ سم =====
 {
   const r = quickRun({ lengthCm: 210, doorWidthCm: 50, heightCm: 90, pricePerM2: 5500 });
   eq(r.doors, 5, '٢١٠ ÷ ٥٠ ← ٥ ضلف');
-  eq(r.doorW, 42, 'كل ضلفة ٤٢');
+  eq(r.doorW, 41.5, 'كل ضلفة ٤١٫٥');
   eq(r.doorH, 88, 'القايم ٨٨');
   eq(r.areaM2, 1.89, 'المساحة ١٫٨٩');
   eq(r.cost, 10395, 'التكلفة ١٠٬٣٩٥');
@@ -75,10 +78,11 @@ const eq = (a, b, n) => ok(Math.abs(Number(a) - Number(b)) < 0.001, n, `متوق
 // ===== ٧) الأرقام اللي بتتعرض قبل الحفظ موجودة =====
 {
   const r = quickRun({ lengthCm: 385, doorWidthCm: 50, heightCm: 70, pricePerM2: 5500 });
-  ok(r.doors === 8 && r.doorW === 48.13, 'عدد الضلف وعرض الضلفة ظاهرين في النتيجة');
+  ok(r.doors === 8 && r.doorW === 47.81, 'عدد الدرف وعرض الدرفة ظاهرين في النتيجة');
   const t = quickText(r);
-  ok(t.includes('8') && t.includes('48.13'), 'النص فيه الأرقام المحسوبة', t);
-  ok(t.includes('680') && t.includes('481'), 'النص فيه القطع', t);
+  ok(t.includes('8') && t.includes('47.81'), 'النص فيه الأرقام المحسوبة', t);
+  ok(t.includes('680') && t.includes('478'), 'النص فيه القطع', t);
+  ok(t.includes('2.5'), 'النص بيقول خصم القطاع', t);
   ok(t.includes('14,823') || t.includes('14823'), 'النص فيه التكلفة', t);
 }
 
@@ -103,7 +107,8 @@ const eq = (a, b, n) => ok(Math.abs(Number(a) - Number(b)) < 0.001, n, `متوق
 {
   const ps = DEFAULT_SETTINGS.profileSystems.monia25;
   ok(!!ps, 'قطاع المونيا ٢٫٥ موجود');
-  eq(ps.rules.kitchen['1'].sashW.offset, -2, 'الضلفة = العرض − ٢');
+  eq(ps.rules.kitchen['1'].sashW.offset, -2.5, 'الدرفة = العرض − ٢٫٥');
+  eq(ps.rules.kitchen['2'].sashW.offset, -2.5, 'درفتين: (العرض − ٢٫٥) ÷ ٢');
   eq(ps.rules.kitchen['1'].glassW.offset, -0.5, 'الزجاج = الضلفة − ٠٫٥');
   ok(!ps.rules.kitchen['1'].sashW.estimated, 'مش معلّم تقديري');
   ok(ps.source === 'workshop', 'مصدره الورشة');
@@ -111,6 +116,23 @@ const eq = (a, b, n) => ok(Math.abs(Number(a) - Number(b)) < 0.001, n, `متوق
   eq(DEFAULT_KITCHEN_PER_M2, 5500, 'الافتراضي في المحرك ٥٥٠٠');
 }
 
+
+// ===== ١٠ب) أرقام مينا نفسها: القطاع ٢٫٥ بيتخصم من العرض قبل التقسيم =====
+{
+  const a = quickRun({ lengthCm: 70, doorWidthCm: 50, heightCm: 70 });
+  eq(a.widthAfterDeductionCm, 67.5, '٧٠ ← ٦٧٫٥');
+  eq(a.doors, 2, '٦٧٫٥ ÷ ٥٠ ← درفتين');
+  eq(a.doorW, 33.75, 'كل درفة ٣٣٫٧٥');
+  const b = quickRun({ lengthCm: 50, doorWidthCm: 50, heightCm: 70 });
+  eq(b.widthAfterDeductionCm, 47.5, '٥٠ ← ٤٧٫٥');
+  eq(b.doors, 1, 'درفة واحدة');
+  eq(b.doorW, 47.5, 'عرض الدرفة ٤٧٫٥');
+  const c = quickRun({ lengthCm: 75, doorWidthCm: 50, heightCm: 70 });
+  eq(c.doors, 2, '٧٥ ← درفتين');
+  eq(c.doorW, 36.25, '٧٥ بضلفتين ← ٣٦٫٢٥');
+  const d = quickRun({ lengthCm: 67.5, doorWidthCm: 50, heightCm: 70 });
+  eq(d.doors, 2, '٦٧٫٥ ÷ ٥٠ ← درفتين مش واحدة');
+}
 
 // ===== ١١) قايمة درف: كل سطر درفة =====
 {

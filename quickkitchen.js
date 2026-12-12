@@ -4,12 +4,14 @@
 //   القايم = ارتفاع الدرفة، والعارضة = عرض الدرفة
 //   الزجاج = الدرفة − ٠٫٥ سم (عرض وارتفاع)
 //   التكلفة = مساحة الدرف × سعر المتر المربع (شامل كل حاجة)
-//   ولو دخل بالطول: عدد الدرف = تقريب الطول ÷ عرض الدرفة للأعلى،
-//   وعرض الدرفة الفعلي = (الطول − الوحدات الزيادة) ÷ عدد الدرف، والقايم = الارتفاع − ٢.
+//   ولو دخل بالطول: بيتخصم القطاع ٢٫٥ سم من العرض الكلي الأول (كلام مينا: «القطاع بتاعي ٢ سم ونص،
+//   بخصم في العرض للدرف»)، وبعدين عدد الدرف = تقريب العرض بعد الخصم ÷ عرض الدرفة للأعلى،
+//   وعرض الدرفة الفعلي = العرض بعد الخصم ÷ عدد الدرف، والقايم = الارتفاع − ٢.
 
 export const QUICK_KITCHEN_SOURCE = 'workshop';
 export const QUICK_KITCHEN_LABEL = 'مؤكد من الورشة — ديسمبر ٢٠٢٦';
-export const DOOR_GAP_CM = 2;
+export const WIDTH_DEDUCTION_CM = 2.5; // القطاع بيتخصم من العرض الكلي قبل التقسيم
+export const HEIGHT_DEDUCTION_CM = 2; // ارتفاع الدرفة = الارتفاع − ٢
 export const GLASS_GAP_CM = 0.5;
 export const DEFAULT_KITCHEN_PER_M2 = 5500;
 
@@ -111,9 +113,11 @@ export function quickRun(input = {}) {
   const extrasTotal = r2(extras.reduce((a, b) => a + b, 0));
   if (extrasTotal >= lengthCm) throw new Error('الوحدات الزيادة أكبر من الطول');
   const usableCm = r2(lengthCm - extrasTotal);
-  const doors = Math.max(1, Math.ceil(usableCm / doorWidthCm - 1e-9));
-  const actualDoorW = r2(usableCm / doors);
-  const doorH = r2(heightCm - DOOR_GAP_CM);
+  const widthAfterDeductionCm = r2(usableCm - WIDTH_DEDUCTION_CM);
+  if (widthAfterDeductionCm <= 0) throw new Error('الطول أقل من خصم القطاع');
+  const doors = Math.max(1, Math.ceil(widthAfterDeductionCm / doorWidthCm - 1e-9));
+  const actualDoorW = r2(widthAfterDeductionCm / doors);
+  const doorH = r2(heightCm - HEIGHT_DEDUCTION_CM);
   const glassW = r2(actualDoorW - GLASS_GAP_CM);
   const glassH = r2(doorH - GLASS_GAP_CM);
   if (actualDoorW < 20) throw new Error(`عرض الدرفة طلع ${actualDoorW} سم — أقل من ٢٠ سم`);
@@ -123,6 +127,7 @@ export function quickRun(input = {}) {
   return {
     mode: 'run',
     lengthCm, doorWidthCm, heightCm, extras, extrasTotal, usableCm,
+    widthDeductionCm: WIDTH_DEDUCTION_CM, widthAfterDeductionCm, heightDeductionCm: HEIGHT_DEDUCTION_CM,
     doors, doorW: actualDoorW, doorH, glassW, glassH,
     areaM2: r2(areaM2),
     pieces: {
@@ -156,6 +161,7 @@ export function quickText(r, opts = {}) {
   } else {
     lines.push(`الطول ${r.lengthCm} سم · الارتفاع ${r.heightCm} سم · عرض الدرفة المطلوب ${r.doorWidthCm} سم`);
     if (r.extrasTotal) lines.push(`وحدات زيادة في الوسط: ${r.extras.join(' + ')} = ${r.extrasTotal} سم`);
+    lines.push(`خصم القطاع ${r.widthDeductionCm} سم من العرض ← ${r.widthAfterDeductionCm} سم`);
     lines.push(`عدد الدرف: ${r.doors} · عرض الدرفة الفعلي: ${r.doorW} سم`);
     lines.push(`القايم: ${r.pieces.jambMm} مم × ${r.pieces.jambCount}`);
     lines.push(`العارضة: ${r.pieces.railMm} مم × ${r.pieces.railCount}`);

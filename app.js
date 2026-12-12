@@ -1902,6 +1902,7 @@ function viewQuickKitchen() {
         <div class="field"><label>سطر لكل درفة: العرض والارتفاع (سم)</label>
           <textarea name="doorsText" rows="6" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" style="text-align:right" placeholder="48 68&#10;48 68&#10;45 88">${esc(doorsText)}</textarea></div>
         <p class="muted" style="margin:0 4px" id="qkDoorCount">عدد الدرف = عدد السطور.</p>
+        <p class="muted" style="margin:2px 4px 0;font-size:12px">اكتب عرض الدرفة نفسها (بعد خصم القطاع) وارتفاعها.</p>
       </div>
       <div class="card" id="qkRunCard" ${mode === 'run' ? '' : 'hidden'}>
         <h2>الطول والارتفاع</h2>
@@ -1909,7 +1910,7 @@ function viewQuickKitchen() {
           <input name="lengthCm" type="number" inputmode="decimal" placeholder="385" value="${esc(saved.lengthCm != null ? saved.lengthCm : '')}"></div>
         <div class="field"><label>عرض الدرفة المطلوب (سم)</label>
           <input name="doorWidthCm" type="number" inputmode="decimal" placeholder="50" value="${esc(saved.doorWidthCm != null ? saved.doorWidthCm : '')}"></div>
-        <div class="field"><label>الارتفاع (سم)</label>
+        <div class="field"><label>الارتفاع (سم) — الدرفة = الارتفاع − ٢</label>
           <input name="heightCm" type="number" inputmode="decimal" placeholder="70 للعلوي · 90 للسفلي" value="${esc(saved.heightCm != null ? saved.heightCm : '')}"></div>
         <div class="field"><label>وحدات زيادة في وسط الطول (عرض كل واحدة، اختياري)</label>
           <input name="extrasText" inputmode="numeric" dir="ltr" placeholder="مثال: 70 45" value="${esc(saved.extrasText != null ? saved.extrasText : '')}"></div>
@@ -1990,6 +1991,8 @@ function quickKitchenResultCard(r) {
         ${line('زجاج', arDigits(p.glassCount), `${arDigits(p.glassWMm)} × ${arDigits(p.glassHMm)}`, 'مم')}
       </div>`).join('')
     : `<div class="sum"><span>الطول × الارتفاع</span><span><bdi dir="ltr">${r.lengthCm} × ${r.heightCm}</bdi> سم${r.extrasTotal ? ` · زيادة <bdi dir="ltr">${r.extrasTotal}</bdi> سم` : ''}</span></div>
+       <div class="sum"><span>خصم القطاع من العرض</span><span><bdi dir="ltr">${arDigits(r.widthDeductionCm)}</bdi> سم</span></div>
+       <div class="sum"><span>العرض بعد الخصم</span><span><bdi dir="ltr">${arDigits(r.widthAfterDeductionCm)}</bdi> سم</span></div>
        <div style="padding-top:6px">
        ${line('قايم الدرفة', arDigits(r.pieces.jambCount), arDigits(r.pieces.jambMm), 'مم')}
        ${line('عارضة الدرفة', arDigits(r.pieces.railCount), arDigits(r.pieces.railMm), 'مم')}
