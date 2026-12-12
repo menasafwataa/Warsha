@@ -61,6 +61,7 @@ import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
 import { ask, SUGGESTIONS, dataAnswer } from './assistant.js';
 import { applyWorkshopPrices, priceSourceLabel, WORKSHOP_PRICES, WORKSHOP_PRICE_LABEL, PROVISIONAL_PRICES, PROVISIONAL_LABEL } from './workshop-prices.js';
+import { applyCatalogItem, searchCatalog, catalogFacets, isWarned, isSaleOnly, hasPrice, listedLabel, notFoundList, LISTED_SOURCE } from './catalogpick.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
 import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
@@ -91,7 +92,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v160 · 2026-12-12';
+const APP_VERSION = 'v161 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -269,6 +270,21 @@ async function boot() {
       await db.saveSettings(state.settings);
       state.priceChanged = provRes.changed;
     }
+    // UPVC: سعر المتر المنشور من كتالوج Premier بدل التقديري (معلَّم بتاريخه ومصدره)
+    try {
+      const upvcKey = Object.keys(state.settings.profileSystems || {}).find((k) => /upvc/i.test(k));
+      const upvcItem = searchCatalog().find((i) => /upvc/i.test(String(i.material)) && /إطار/.test(String(i.name_ar)) && Number(i.price_per_meter) > 0);
+      if (upvcKey && upvcItem && state.settings.profileSystems[upvcKey].priceSource !== 'workshop') {
+        const catRes = applyCatalogItem(upvcItem, state.settings, { date: upvcItem.read_date });
+        if (catRes.result === 'profile') {
+          state.settings = catRes.settings;
+          const wc = state.workshops.find((x) => x.id === state.current);
+          wc.settings = state.settings;
+          await db.put('workshops', wc);
+          await db.saveSettings(state.settings);
+        }
+      }
+    } catch (err) { console.warn('upvc price', err); }
     const priceRes = applyWorkshopPrices(state.settings);
     if (priceRes.changed.length) {
       state.settings = priceRes.settings;
@@ -667,6 +683,7 @@ const routes = [
   [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
+  [/^\/settings\/catalog$/, () => viewCatalog()],
   [/^\/settings\/profile\/([^/]+)$/, (m) => viewProfileEdit(m[1])],
   [/^\/order\/([^/]+)\/agreement$/, (m) => viewAgreement(m[1])],
   [/^\/order\/([^/]+)\/warranty$/, (m) => viewWarranty(m[1])],
@@ -3805,10 +3822,89 @@ function estimatedPriceNote(order, settings) {
   const keys = [...new Set(((order && order.units) || []).map((u) => u.profileSystem).filter(Boolean))];
   const est = keys
     .map((k) => ({ key: k, p: profiles[k] }))
-    .filter((x) => x.p && (x.p.priceSource === 'estimate' || (!x.p.priceSource && x.p.source === 'estimate')));
+    .filter((x) => x.p && ['estimate', LISTED_SOURCE].includes(x.p.priceSource || (x.p.source === 'estimate' ? 'estimate' : '')));
   if (!est.length) return '';
   const names = est.map((x) => `${x.p.name || x.key}${x.p.priceAsOf ? ' (' + arDate(x.p.priceAsOf) + ')' : ''}`).join(' · ');
-  return `<p class="muted" style="font-size:12px;color:#b45309">${t('prices.estimatedNote', { n: names })}</p>`;
+  const listed = est.filter((x) => (x.p.priceSource || '') === LISTED_SOURCE);
+  const key = listed.length === est.length ? 'prices.listedNote' : 'prices.estimatedNote';
+  return `<p class="muted" style="font-size:12px;color:#b45309">${t(key, { n: names })}</p>`;
+}
+
+// كتالوج السوق: قايمة اختيار أوف لاين — كل سعر معلَّم «سعر معلن» بتاريخه ومصدره
+function viewCatalog() {
+  setHeader(t('cat.title'), '#/settings/profiles');
+  const q = state.catQuery || '';
+  const section = state.catSection || '';
+  const system = state.catSystem || '';
+  const { sections, systems } = catalogFacets();
+  const rows = searchCatalog(null, { q, section, system });
+  const shown = rows.slice(0, 60);
+  const notFound = notFoundList();
+  view().innerHTML = `
+    <div class="card">
+      <p class="note" style="margin:0 4px 8px">${t('cat.intro')}</p>
+      <input id="catQ" placeholder="${t('cat.search')}" value="${esc(q)}">
+      <div class="row" style="margin-top:8px">
+        <select id="catSection" style="flex:1"><option value="">${t('cat.allSections')}</option>
+          ${sections.map((x) => `<option value="${esc(x)}" ${x === section ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+        <select id="catSystem" style="flex:1"><option value="">${t('cat.allSystems')}</option>
+          ${systems.map((x) => `<option value="${esc(x)}" ${x === system ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:6px">${t('cat.count', { n: rows.length, total: 306 })}</div>
+    </div>
+    <div class="list">
+      ${shown.map((it) => {
+        const sale = isSaleOnly(it);
+        const warned = isWarned(it);
+        const priced = hasPrice(it);
+        const label = it.price_label || listedLabel(it.read_date);
+        return `<div class="item" style="align-items:flex-start">
+          <div class="grow">
+            <div class="name">${esc(it.name_ar || it.name_en || it.id)}${warned ? ' ⚠' : ''}</div>
+            <div class="sub">${esc(it.code || '')}${it.brand ? ' · ' + esc(it.brand) : ''}${it.unit ? ' · ' + esc(it.unit) : ''}</div>
+            <div class="sub" style="font-size:11px">${esc(label)}${it.source_name ? ' · ' + esc(it.source_name) : ''}</div>
+            ${it.note ? `<div class="sub" style="font-size:11px">${esc(it.note)}</div>` : ''}
+          </div>
+          <div class="amt">${priced ? egp(it.price) : t('cat.noPrice')}
+            ${priced ? `<div style="margin-top:6px">${sale
+              ? `<button class="btn" data-sale="${esc(it.id)}">${t('cat.asSale')}</button>`
+              : `<button class="btn" data-use="${esc(it.id)}">${t('cat.use')}</button>`}</div>` : ''}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+    ${notFound.length ? `<div class="card">
+      <h2>${t('cat.notFound')}</h2>
+      <p class="muted" style="margin:0 4px 8px">${t('cat.notFoundNote')}</p>
+      ${notFound.map((n) => `<div class="sum"><span>${esc(n.item)}</span></div><div class="muted" style="font-size:11px;margin:0 2px 8px">${esc(n.detail)}</div>`).join('')}
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  const qIn = root.querySelector('#catQ');
+  if (qIn) qIn.addEventListener('input', () => { state.catQuery = qIn.value; viewCatalog(); const n = $('#catQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } });
+  const sec = root.querySelector('#catSection');
+  if (sec) sec.addEventListener('change', () => { state.catSection = sec.value; viewCatalog(); });
+  const sys = root.querySelector('#catSystem');
+  if (sys) sys.addEventListener('change', () => { state.catSystem = sys.value; viewCatalog(); });
+  root.querySelectorAll('[data-use],[data-sale]').forEach((b) => {
+    b.onclick = async () => {
+      const id = b.dataset.use || b.dataset.sale;
+      const item = searchCatalog().find((i) => i.id === id);
+      if (!item) return;
+      const res = applyCatalogItem(item, state.settings, { date: item.read_date });
+      if (res.result === 'refused') {
+        toast(res.reason === 'user-price' ? t('cat.whyUser')
+          : res.reason === 'no-profile' ? t('cat.whyNoProfile')
+            : res.reason === 'no-price' ? t('cat.whyNoPrice') : t('cat.whyNoRate'));
+        return;
+      }
+      state.settings = res.settings;
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast(res.result === 'sale' ? t('cat.savedSale') : t('cat.savedProfile', { n: state.settings.profileSystems[res.key].name }));
+      viewCatalog();
+    };
+  });
 }
 
 function viewProfiles() {
@@ -3827,6 +3923,11 @@ function viewProfiles() {
           <div class="muted" style="font-size:11px;font-weight:400">${esc(priceSourceLabel(ps))}${ps.priceAsOf ? ' · ' + esc(arDate(ps.priceAsOf)) : ''}</div>
         </div>
       </div></a>`).join('')}
+    <div class="card">
+      <h2>${t('cat.openTitle')}</h2>
+      <p class="muted" style="margin:0 4px 8px">${t('cat.openNote')}</p>
+      <a class="btn block" href="#/settings/catalog">${t('cat.open')}</a>
+    </div>
     <div class="card">
       <h2>قطاع جديد</h2>
       <div class="field"><label>الاسم</label><input id="pName" placeholder="مثال: مكسم"></div>
