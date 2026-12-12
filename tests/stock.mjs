@@ -113,6 +113,22 @@ const unitJumbo = (w = 240, h = 120, leaves = 4, color = 'أبيض') => ({
   ok(po.note.includes('مش مستند مالي'), 'أمر الشراء ورقة طلب مش مستند مالي');
 }
 
+// ===== ٦أ. نفس السعر لما يتسجل للقطاع كله بعلامة «كل الأجزاء» (زي شاشة المورد) =====
+{
+  const rep = order([unitJumbo()]);
+  const plan = planOrder(rep, {});
+  const g = plan.rows[0];
+  const suppliers = [{ id: 's1', name: 'أ' }, { id: 's2', name: 'ب' }];
+  const prices = {
+    [`s1|${g.profileSystem}|*`]: { pricePerBar: 2000 },
+    [`s2|${g.profileSystem}|*`]: { pricePerBar: 1800 }
+  };
+  const po = purchaseOrder(plan, { suppliers, prices });
+  const line = po.orders[0].lines[0];
+  ok(line.supplierId === 's2', 'سعر «كل الأجزاء» بيتقرأ في أمر الشراء', line.supplierId);
+  ok(line.pricePerBar === 1800, 'سعر العود بيظهر على البند', String(line.pricePerBar));
+}
+
 // ===== ٦ب. سعر المورد بيتسجل لكل قطاع (مرة واحدة) =====
 {
   const rep = order([unitJumbo()]);

@@ -252,7 +252,9 @@ export function purchaseOrder(plan, { suppliers = [], prices = {}, assignment = 
     const key = `${r.profileSystem}|${r.role}`;
     // الأرخص: سعر المورد للقطاع ده لو مسجّل
     // سعر المورد للقطاع: الجزء بالجزء لو مسجّل، وإلا سعر القطاع كله
-    const priceOf = (sid) => prices[`${sid}|${key}`] || prices[`${sid}|${r.profileSystem}`] || {};
+    // السعر ممكن يكون مسجّل للجزء نفسه، أو للقطاع كله، أو للقطاع بعلامة «كل الأجزاء» (زي شاشة المورد)
+    const priceOf = (sid) => prices[`${sid}|${key}`] || prices[`${sid}|${r.profileSystem}`]
+      || prices[`${sid}|${r.profileSystem}|*`] || {};
     let chosen = assignment[key];
     if (!chosen) {
       let best = null;

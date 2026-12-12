@@ -25,6 +25,7 @@ import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES }
 import { mountDesign } from './design.js';
 import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, putPhoto, photoFile, mediaId } from './media.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
+import { compareSuppliers, cheapestSplit, pricePerMeter } from './prices.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
@@ -49,7 +50,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v70 · 2026-12-12';
+const APP_VERSION = 'v71 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -311,6 +312,7 @@ const routes = [
   [/^\/supplier\/([^/]+)$/, (m) => viewSupplier(m[1])],
   [/^\/invoices$/, () => viewInvoices()],
   [/^\/gallery$/, () => viewGallery()],
+  [/^\/prices$/, () => viewPrices()],
   [/^\/settings\/consumables$/, () => viewConsumables()],
   [/^\/orders$/, () => viewOrders()],
   [/^\/order\/new$/, () => viewEditor()],
@@ -1610,6 +1612,42 @@ function viewCollections() {
 }
 
 // ===== الموردين: حساب لكل مورد وكشف حركة =====
+// ===== مقارنة أسعار الموردين: نفس القطاع عند كل مورد، والأرخص والفرق =====
+function viewPrices() {
+  setHeader('مقارنة أسعار الموردين', '#/suppliers');
+  const S = state.settings;
+  const suppliers = state.suppliers || [];
+  const cmp = compareSuppliers({ suppliers, prices: state.supplierPrices || [], profiles: S.profileSystems || {}, settings: S });
+  const priced = cmp.filter((c) => c.pricedCount > 0);
+  const covered = new Set(priced.map((c) => c.cheapestId).filter(Boolean));
+  const cheapestCount = {};
+  for (const c of priced) if (c.cheapestId) cheapestCount[c.cheapestId] = (cheapestCount[c.cheapestId] || 0) + 1;
+  const best = Object.entries(cheapestCount).sort((a, b) => b[1] - a[1])[0];
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${arDigits(priced.length)} قطاع فيه أسعار موردين</span><span class="muted">${arDigits(suppliers.length)} مورد</span></div>
+      ${best ? `<div class="sum"><span>الأرخص في أكتر قطاعات</span><b>${esc((suppliers.find((s) => s.id === best[0]) || {}).name || '')} · ${arDigits(best[1])} قطاع</b></div>` : ''}
+      <p class="muted" style="margin-top:8px">المقارنة على سعر المتر: سعر العود ÷ طول العود، أو سعر الكيلو × وزن المتر — عشان الأسعار تبقى على نفس الأساس. الأسعار بتتسجل من شاشة المورد، والبرنامج ما بيخترعش سعر مكان اللي مش متسجل.</p>
+    </div>
+    ${priced.length ? priced.map((c) => `<div class="card">
+      <div class="sum"><span><b>${esc(c.name)}</b></span><span class="muted">${arDigits(c.pricedCount)} مورد بسعر</span></div>
+      ${c.cheapestId ? `<div class="sum"><span>الأرخص</span><b>${esc((suppliers.find((s) => s.id === c.cheapestId) || {}).name || '')} · ${egp(c.cheapestPerM)}/م</b></div>` : ''}
+      ${c.spreadPct != null ? `<div class="sum"><span>الفرق بين الأرخص والأغلى</span><span>${arDigits(c.spreadPct)}٪</span></div>` : ''}
+      <div style="margin-top:8px">
+        ${c.rows.map((r) => `<div class="sum">
+          <span>${esc(r.supplierName || 'من غير اسم')}${r.cheapest ? ' <span class="badge">الأرخص</span>' : ''}</span>
+          <span>${r.perM != null ? `${egp(r.perM)}/م${r.diffPct > 0 ? ' · +' + arDigits(r.diffPct) + '٪' : ''}` : esc(r.why || 'مش متسجل')}</span>
+        </div>`).join('')}
+      </div>
+    </div>`).join('') : `<div class="card"><p class="muted">لسه مفيش أسعار موردين. افتح المورد وسجّل سعره لكل قطاع (بالعود أو بالكيلو) — وبعدها الشاشة دي بتوريك الأرخص والفرق.</p>
+      <a class="btn block" href="#/suppliers">الموردين</a></div>`}
+    <div class="card">
+      <h2>توزيع أمر الشراء</h2>
+      <p class="muted">التوزيع على الأرخص بيتعمل جوه أمر الشغل: افتح الأمر → «الشراء والقص» → «توزيع النواقص على الأرخص»، وتقدر تطبّقه على أمر الشراء بضغطة.</p>
+    </div>
+    <div style="height:12px"></div>`;
+}
+
 function viewSuppliers() {
   setHeader('الموردين', '#/');
   const list = state.suppliers || [];
@@ -1720,6 +1758,7 @@ function viewSupplier(id) {
     <div class="card">
       <h2>أسعاره لكل قطاع</h2>
       <p class="muted">بتتسجل مرة واحدة، وأمر الشراء بيختار الأرخص تلقائي وتقدر تغيّره قبل الطباعة.</p>
+      <a class="btn block" href="#/prices" style="margin:6px 0 10px">قارن أسعاره بباقي الموردين</a>
       ${Object.entries(state.settings.profileSystems || {}).map(([k, ps]) => {
         const cur = supplierPrice(state.supplierPrices || [], s.id, k);
         return `<div class="row" style="margin-bottom:8px;align-items:flex-end">
@@ -1887,7 +1926,8 @@ const ICONS = {
   building: '<path d="M4 20V6l8-3 8 3v14"/><path d="M9 20v-5h6v5"/><path d="M8 9h2M14 9h2M8 12.5h2M14 12.5h2"/>',
   truck: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/>',
   wrench: '<path d="M15 3a5 5 0 0 0-4.6 7L4 16.4V20h3.6l6.4-6.4A5 5 0 1 0 15 3Z"/><circle cx="16.5" cy="7.5" r="1.2"/>',
-  image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10.5" r="1.6"/><path d="m4.5 17 5-5 3.5 3.5 2.5-2.5 4 4"/>'
+  image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10.5" r="1.6"/><path d="m4.5 17 5-5 3.5 3.5 2.5-2.5 4 4"/>',
+  scale: '<path d="M12 4v16M7 20h10M4 8h16"/><path d="M4 8 1.5 14h5L4 8Z"/><path d="m20 8-2.5 6h5L20 8Z"/>'
 };
 
 const icon = (name, size = 46, muted = false) => {
@@ -1914,6 +1954,7 @@ function homeItems() {
     { key: 'collections', name: 'التحصيل والفلوس', icon: 'receipt', href: '#/collections', hint: 'نقدي وانستا باي ومحفظة' },
     { key: 'suppliers', name: 'الموردين', icon: 'truck', href: '#/suppliers', hint: `${(state.suppliers || []).length} مورد` },
     { key: 'gallery', name: 'معرض الأعمال', icon: 'image', href: '#/gallery', hint: `${(state.gallery || []).length} صورة للعملاء` },
+    { key: 'prices', name: 'مقارنة أسعار الموردين', icon: 'scale', href: '#/prices', hint: 'الأرخص لكل قطاع' },
     { key: 'types', name: 'أنواع الشغل', icon: 'layers', href: '#/settings/types', hint: 'قياس وسعر وهالك' },
     { key: 'materials', name: 'الخامات والقطاعات', icon: 'cube', href: '#/settings/materials', hint: 'ألوميتال وPVC وأكريليك' },
     { key: 'consumables', name: 'المستهلكات', icon: 'bolt', href: '#/settings/consumables', hint: 'مسامير وحشو وكاوتش' },
@@ -2541,6 +2582,8 @@ function viewShop() {
       <div class="sub">${(state.deliveries || []).length} توريد · ${(state.offcuts || []).filter((o) => !o.usedBy).length} باقة قص · أمر شراء</div></div></a>
     <a class="item" href="#/gallery"><div class="grow"><div class="name">معرض الأعمال</div>
       <div class="sub">${(state.gallery || []).length} صورة · شغلك اللي بتوريه للعميل الجديد</div></div></a>
+    <a class="item" href="#/prices"><div class="grow"><div class="name">مقارنة أسعار الموردين</div>
+      <div class="sub">الأرخص لكل قطاع والفرق بالنسبة</div></div></a>
     <a class="item" href="#/suppliers"><div class="grow"><div class="name">الموردين</div>
       <div class="sub">${(state.suppliers || []).length} مورد · أرصدة وكشوف</div></div></a>
     <a class="item" href="#/settings/users"><div class="grow"><div class="name">المستخدمين والصلاحيات</div>
@@ -4301,6 +4344,12 @@ function viewStock() {
     </div>
 
     <div class="card">
+      <h2>أسعار الموردين</h2>
+      <p class="muted">سعر المتر لكل مورد لكل قطاع، والأرخص والفرق بالنسبة — من نفس أسعار شاشة المورد.</p>
+      <a class="btn block" href="#/prices">مقارنة أسعار الموردين</a>
+    </div>
+
+    <div class="card">
       <h2>رصيد المخزون (من المستندات)</h2>
       <p class="muted">الرصيد = التوريد − الصرف لأوامر الشغل. مفيش رقم مخزّن بيتعدّل في مكانه.</p>
       ${bal.length ? `<div class="sum"><span>القطاع / الجزء / اللون</span><span>وارد · صرف · باقي</span></div>
@@ -4441,7 +4490,12 @@ function viewBuy(orderId) {
   const suppliers = state.suppliers || [];
   const prices = {};
   for (const p of state.supplierPrices || []) prices[`${p.supplierId}|${p.profileSystem}|${p.role}`] = p;
-  const po = purchaseOrder(plan, { suppliers, prices });
+  // توزيع النواقص على الأرخص: أسعار الموردين المسجلة بس، ومن غير أي سعر متخترع
+  const split = cheapestSplit({
+    needs: plan.rows, suppliers, prices: state.supplierPrices || [],
+    profiles: S.profileSystems || {}, settings: S
+  });
+  const po = purchaseOrder(plan, { suppliers, prices, assignment: order.poAssignment || {} });
   const gl = glassList(report);
   const cm = cutMap(report, {
     kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm
@@ -4478,6 +4532,21 @@ function viewBuy(orderId) {
     </div>
 
     <div class="card">
+      <h2>توزيع النواقص على الأرخص</h2>
+      <p class="muted">لكل بند: المورد اللي سعر المتر عنده أقل (سعر العود ÷ طول العود، أو سعر الكيلو × وزن المتر). الأرقام من أسعارك المسجلة في شاشة المورد.</p>
+      ${split.orders.length ? split.orders.map((o) => `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
+        <div class="sum"><span>${esc(o.supplierName || 'من غير مورد')}</span><b>${arDigits(o.bars)} عود${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
+        ${o.lines.map((l) => `<div class="sum"><span>${esc(l.profileName)} · ${esc(l.roleName || l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span>
+          <span>${arDigits(l.bars)} عود · ${egp(l.perM)}/م${l.pricePerBar ? ' · ' + egp(l.pricePerBar) + ' للعود' : ''}</span></div>`).join('')}
+      </div>`).join('') : '<p class="muted">مفيش سعر مورد مسجّل للنواقص دي — سجّل أسعار الموردين وشوف الفرق.</p>'}
+      ${split.unpriced.length ? `<p class="muted">${arDigits(split.unpriced.length)} بند من غير سعر عند أي مورد: ${split.unpriced.map((r) => esc(`${r.profileName || r.profileSystem} · ${r.roleName || r.role}`)).join(' · ')}</p>` : ''}
+      ${split.total > 0 ? `<div class="sum"><span>إجمالي التوزيع</span><b>${egp(split.total)}</b></div>` : ''}
+      ${split.saving > 0 ? `<div class="sum"><span>الفرق عن الأغلى</span><b>${egp(split.saving)} · ${arDigits(split.savingPct)}٪</b></div>` : ''}
+      ${split.orders.length ? `<button class="btn block" id="applySplit" style="margin-top:10px">${Object.keys(order.poAssignment || {}).length ? 'حدّث أمر الشراء على الأرخص' : 'طبّق التوزيع على أمر الشراء'}</button>` : ''}
+      ${Object.keys(order.poAssignment || {}).length ? `<button class="btn block" id="resetSplit" style="margin-top:6px">رجّع التوزيع التلقائي</button>` : ''}
+    </div>
+
+    <div class="card">
       <h2>قايمة الزجاج</h2>
       ${gl.rows.length ? gl.rows.map((g) => `<div class="sum"><span>${esc(g.name)}</span><span>${esc(g.wCm)} × ${esc(g.hCm)} سم · ${g.qty} قطعة · ${g.areaM2} م²</span></div>`).join('') : '<p class="muted">مفيش زجاج في الأمر.</p>'}
       ${gl.totalAreaM2 ? `<div class="sum"><span>إجمالي الزجاج</span><b>${gl.totalAreaM2} م²</b></div>` : ''}
@@ -4492,6 +4561,20 @@ function viewBuy(orderId) {
     <div style="height:12px"></div>`;
 
   const root = view();
+  const applySplit = $('#applySplit', root);
+  if (applySplit) applySplit.onclick = async () => {
+    order.poAssignment = split.assignment || {};
+    await db.put('orders', order);
+    toast('أمر الشراء اتوزّع على الأرخص');
+    viewBuy(orderId);
+  };
+  const resetSplit = $('#resetSplit', root);
+  if (resetSplit) resetSplit.onclick = async () => {
+    delete order.poAssignment;
+    await db.put('orders', order);
+    toast('رجع التوزيع التلقائي');
+    viewBuy(orderId);
+  };
   $('#issueBtn', root).onclick = async () => {
     const rec = issueRecord({
       orderId, orderLabel: `${order.customer && order.customer.name ? order.customer.name + ' · ' : ''}${order.date || ''}`,
