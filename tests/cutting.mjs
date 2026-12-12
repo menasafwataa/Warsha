@@ -1,7 +1,7 @@
 // اختبارات التقطيع: الأعواد (أطوال وزوايا وهالك) والألواح (رص على اللوح).
 // بتتشغل بـ: node tests/cutting.mjs
 import { DEFAULT_SETTINGS } from '../settings.js';
-import { nest, totalWaste, pairMethod } from '../nesting.js';
+import { nest, nestItemsBy, totalWaste, pairMethod } from '../nesting.js';
 import { nestSheets, buildSheetItem } from '../sheets.js';
 import { cutList } from '../miter.js';
 import { buildItem } from '../geometry.js';
@@ -132,6 +132,38 @@ const bar = { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 };
   const cut = cutList([{ label: 'شباك', role: 'frame', netMm: 1200, count: 4, angleDeg: 45, psId: 'mac_jumbo100' }], S2);
   ok(cut.packs.length === 1 && cut.bars > 0, 'قايمة القص فيها حزمة أعواد', JSON.stringify(cut.bars));
   ok(cut.plans === undefined && cut.packs[0].plans.length > 0, 'الرسمة جوه حزمة القطاع');
+}
+
+// ===== ١٣. القص على مفتاح القطاع + اللون: الأجزاء بتتجمع على نفس الأعواد =====
+{
+  const S2 = S();
+  const items = [
+    { profileSystem: { id: 'mac_jumbo100' }, color: 'أبيض', name: 'شباك',
+      pieces: [{ role: 'sashW', lengthMm: 900, count: 2, angle: 45 }, { role: 'sashV', lengthMm: 900, count: 2, angle: 45 }] },
+    { profileSystem: { id: 'mac_jumbo100' }, color: 'أبيض', name: 'باب',
+      pieces: [{ role: 'interlock', lengthMm: 900, count: 1, angle: 45 }] }
+  ];
+  const packed = nestItemsBy(items, () => bar, {});
+  ok(packed.length === 1, 'كل الأجزاء بنفس القطاع واللون = مجموعة تقطيع واحدة', String(packed.length));
+  ok(packed[0].roles.length === 3, 'المجموعة عارفة الأجزاء التلاتة', JSON.stringify(packed[0].roles));
+  ok(packed[0].barCount === 1, '٥ قطع ٩٠ سم على عود واحد بعد التجميع', String(packed[0].barCount));
+  // اللون بيفصل: نفس القطاع بلون تاني = مجموعة لوحده
+  const twoColors = nestItemsBy([...items, { profileSystem: { id: 'mac_jumbo100' }, color: 'أسود', name: 'شباك',
+    pieces: [{ role: 'sashW', lengthMm: 900, count: 1, angle: 45 }] }], () => bar, {});
+  ok(twoColors.length === 2, 'اللون بيفصل الأعواد', String(twoColors.length));
+  // الزاويه بتتحفظ لكل قطعة جوه العود
+  const mixed = nest([{ lengthMm: 2000, count: 1, angleDeg: 45 }, { lengthMm: 2000, count: 1, angleDeg: 90 }], bar);
+  ok(mixed.plans[0].pieces.some((p) => p.angleStartDeg === 90) && mixed.plans[0].pieces.some((p) => p.angleStartDeg === 45), 'القطع بزوايا مختلفة على عود واحد، وكل قطعة محتفظة بزاويتها');
+}
+
+// ===== ١٤. أمر شغل: التجميع بيقلل الأعواد والهالك =====
+{
+  const S2 = S();
+  const q = quote([{ system: 'sliding', widthCm: 150, heightCm: 100, leaves: 2, profileSystem: 'mac_jumbo100', glass: 'سنجل 6', color: 'أبيض' }], S2);
+  ok(q.totals.bars === 3, 'شباك ١٥٠×١٠٠ = ٣ أعواد بعد التجميع', String(q.totals.bars));
+  ok(q.cut.packs.length === 1, 'قايمة القص فيها حزمة واحدة (قطاع + لون) مش حزمة لكل جزء', String(q.cut.packs.length));
+  ok(q.totals.nestWastePct < 30, 'هالك التقطيع أقل من ٣٠٪ بعد التجميع', String(q.totals.nestWastePct));
+  ok(q.detail.profiles.length === 1, 'التكلفة سطر واحد للقطاع', String(q.detail.profiles.length));
 }
 
 if (fails.length) {

@@ -64,14 +64,17 @@ export function cutList(rows, settings) {
   // الأعواد من نفس محرك التقطيع: كل قطاع بطول عوده، وكل عود بطريقة قصه وهالكه.
   const groups = new Map();
   for (const r of out) {
-    const key = `${r.psId}|${r.role}`;
+    // القص على مفتاح القطاع + اللون: الأجزاء (حلق/درفة/تشابك) بتنظيم الشغل بس،
+    // والقطع كلها بتتوزع على أعواد القطاع نفسه.
+    const key = `${r.psId}|${r.color || ''}`;
     if (!groups.has(key)) {
       const ps = (settings.profileSystems || {})[r.psId] || {};
       groups.set(key, {
-        psId: r.psId, role: r.role, label: r.label,
+        psId: r.psId, color: r.color || '', roles: new Set(),
         psName: ps.name || r.psId || '', bar: profileBar(settings, ps), pieces: []
       });
     }
+    groups.get(key).roles.add(r.role);
     groups.get(key).pieces.push({
       lengthMm: r.cutMm, count: r.count, angleDeg: r.angleDeg,
       netMm: r.netMm, label: r.label, role: r.role
@@ -86,7 +89,7 @@ export function cutList(rows, settings) {
       res = { barCount: 0, wastePct: 0, wasteMm: 0, usedMm: 0, cutMm: 0, reusableMm: 0, plans: [], error: e.message, barLengthMm: g.bar.lengthMm };
     }
     packs.push({
-      psId: g.psId, role: g.role, label: g.label, psName: g.psName,
+      psId: g.psId, color: g.color, roles: [...g.roles], psName: g.psName,
       barLengthMm: g.bar.lengthMm, error: res.error || null, ...res
     });
   }

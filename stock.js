@@ -320,17 +320,23 @@ export function cutMap(report, opts = {}) {
   const minOff = opts.minOffcutMm != null ? Number(opts.minOffcutMm) : 300;
   const bars = [];
   const packs = [];
-  for (const g of (report && report.groups) || []) {
+  // الرسمة من التوزيع المدموج اللي في التقرير (قطاع + لون)، مش توزيع تاني
+  const source = (report && report.barGroups) ? report.barGroups : (report && report.groups) || [];
+  for (const g of source) {
     const L = g.barLengthMm || 6000;
     let res;
-    try {
-      res = nest(g.pieces.map((p) => ({
-        lengthMm: p.cutMm, count: p.count, angleDeg: p.angleDeg, netMm: p.netMm, label: p.method
-      })), { lengthMm: L, kerfMm: kerf, endTrimMm: trim, minOffcutMm: minOff });
-    } catch (e) {
-      res = { barCount: 0, plans: [], wastePct: 0, wasteMm: 0, usedMm: 0, cutMm: 0, reusableMm: 0, error: e.message };
+    if (g.plans && g.plans.length) {
+      res = g;
+    } else {
+      try {
+        res = nest((g.pieces || []).map((p) => ({
+          lengthMm: p.cutMm, count: p.count, angleDeg: p.angleDeg, netMm: p.netMm, label: p.method
+        })), { lengthMm: L, kerfMm: kerf, endTrimMm: trim, minOffcutMm: minOff });
+      } catch (e) {
+        res = { barCount: 0, plans: [], wastePct: 0, wasteMm: 0, usedMm: 0, cutMm: 0, reusableMm: 0, error: e.message };
+      }
     }
-    const group = `${g.label} · ${g.roleName}${g.color ? ' · ' + g.color : ''}`;
+    const group = g.group || `${g.label} · ${g.roleName}${g.color ? ' · ' + g.color : ''}`;
     packs.push({ group, ...res });
     for (const p of res.plans || []) {
       bars.push({

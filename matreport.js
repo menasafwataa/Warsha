@@ -172,24 +172,55 @@ export function materialsReport(draft = {}, settings = {}) {
     }
   }
 
-  // تجميع المشروع: كل قطاع وجزء، وأعواده محسوبة على طول عوده هو
-  const groups = [];
+  // تجميع المشروع: القص على مفتاح القطاع + اللون — القطع من كل الأجزاء بتتوزع على أعواد
+  // القطاع نفسه (الجزء اسم للتنظيم مش قيد على القص). بعد التوزيع، كل عود بيتحسب للجزء
+  // اللي له أكبر عدد قطع عليه، عشان أمر الشراء والمخزون يفضلوا لكل جزء والإجمالي يفضل صح.
+  const mergedMap = new Map();
   for (const g of groupMap.values()) {
-    const bar = { ...(settings.bar || {}), lengthMm: g.barLengthMm };
+    const k = `${g.psId}|${g.color || ''}`;
+    if (!mergedMap.has(k)) {
+      mergedMap.set(k, { psId: g.psId, color: g.color || '', psName: g.psName, label: g.label, barLengthMm: g.barLengthMm, pieces: [], roles: new Set() });
+    }
+    const m = mergedMap.get(k);
+    for (const p of g.pieces) { m.pieces.push({ ...p, role: g.role }); m.roles.add(g.role); }
+  }
+  const barGroups = [];
+  for (const m of mergedMap.values()) {
     let res;
     try {
-      res = nest(g.pieces.map((p) => ({ lengthMm: p.cutMm, count: p.count })), {
-        lengthMm: g.barLengthMm,
+      res = nest(m.pieces.map((p) => ({ lengthMm: p.cutMm, count: p.count, angleDeg: p.angleDeg, netMm: p.netMm, role: p.role })), {
+        lengthMm: m.barLengthMm,
         kerfMm: num((settings.bar || {}).kerfMm) != null ? num(settings.bar.kerfMm) : 4,
         endTrimMm: num((settings.bar || {}).endTrimMm) != null ? num(settings.bar.endTrimMm) : 10,
         minOffcutMm: num((settings.bar || {}).minOffcutMm) != null ? num(settings.bar.minOffcutMm) : 300
       });
     } catch (e) {
-      warnings.push(`${g.label} — ${g.roleName}: ${e.message}`);
-      res = { barCount: 0, wastePct: 0, reusableMm: 0, offcutsMm: [] };
+      warnings.push(`${m.psName}${m.color ? ' · ' + m.color : ''}: ${e.message}`);
+      res = { barCount: 0, wastePct: 0, wasteMm: 0, usedMm: 0, cutMm: 0, reusableMm: 0, offcutsMm: [], plans: [] };
     }
-    void bar;
-    const meters = r2((res.barCount * g.barLengthMm) / 1000);
+    const byRole = new Map();
+    for (const plan of res.plans || []) {
+      const cnt = new Map();
+      for (const pc of plan.pieces) cnt.set(pc.role, (cnt.get(pc.role) || 0) + 1);
+      let best = null;
+      for (const [r, c] of cnt) if (!best || c > best[1]) best = [r, c];
+      if (best) byRole.set(best[0], (byRole.get(best[0]) || 0) + 1);
+    }
+    m.res = res;
+    m.byRole = byRole;
+    barGroups.push({
+      group: `${m.psName}${m.color ? ' · ' + m.color : ''}`, psId: m.psId, color: m.color,
+      roles: [...m.roles], barLengthMm: m.barLengthMm, ...res
+    });
+  }
+
+  // صفوف الأجزاء (للتقرير والمخزون وأمر الشراء): الأعواد موزّعة من التوزيع المدموج
+  const groups = [];
+  for (const g of groupMap.values()) {
+    const m = mergedMap.get(`${g.psId}|${g.color || ''}`);
+    const res = m.res;
+    const roleBars = (m.byRole.get(g.role) || 0);
+    const meters = r2((roleBars * g.barLengthMm) / 1000);
     const cost = profileCost(g, g.role, meters);
     if (cost.cost == null) for (const m of cost.missing) missing.add(`${g.label}: ${m}`);
     const packs = g.bundleBars > 0 ? Math.ceil(res.barCount / g.bundleBars) : null;
@@ -202,7 +233,7 @@ export function materialsReport(draft = {}, settings = {}) {
       visual: g.visual, widthMm: g.widthMm,
       pieces: g.pieces.map((p) => ({ ...p, method: cuttingMethod(p.angleDeg) })),
       count: g.pieces.reduce((a, p) => a + p.count, 0),
-      bars: res.barCount, meters, kg: cost.kg, cost: cost.cost,
+      bars: roleBars, meters, kg: cost.kg, cost: cost.cost,
       wastePct: res.wastePct, reusableMm: r2(res.reusableMm || 0),
       wasteMm: r2(res.wasteMm || 0), usedMm: r2(res.usedMm || 0), cutMm: r2(res.cutMm || 0),
       plans: res.plans || [],
@@ -257,7 +288,8 @@ export function materialsReport(draft = {}, settings = {}) {
   totals.materialsCost = (totals.profilesCost != null && totals.glassCost != null && totals.accessoriesCost != null)
     ? r2(totals.profilesCost + totals.glassCost + totals.accessoriesCost) : null;
 
-  return { units, groups, glass, accessories, totals, warnings: [...new Set(warnings)], missing: [...missing] };
+  totals.bars = barGroups.reduce((a, b) => a + (b.barCount || 0), 0);
+  return { units, groups, barGroups, glass, accessories, totals, warnings: [...new Set(warnings)], missing: [...missing] };
 }
 
 // ===== تصدير Excel: نفس التقرير على ورقتين =====

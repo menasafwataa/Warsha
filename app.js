@@ -2275,7 +2275,8 @@ function viewCut(orderId) {
       <p class="muted">الهالك = قص الأطراف + سماكة المنشار + البواقي اللي مش بتنفع. البواقي اللي بتنفع بتتسجل في المخزون وتنفع أمر تاني.</p>
     </div>` : `<div class="card">${sheetsSummary}</div>`}
     ${cut ? cut.packs.filter((pk) => pk.barCount > 0).map((pk) => `<div class="card">
-      <h2>${esc(pk.psName || '')} — ${esc(roleAr(pk.role))}${pk.label ? ' · ' + esc(pk.label) : ''}</h2>
+      <h2>${esc(pk.psName || '')}${pk.color ? ' · ' + esc(pk.color) : ''}</h2>
+      <div class="sum"><span>الأجزاء اللي على الأعواد دي</span><span>${esc((pk.roles || []).map(roleAr).join(' · '))}</span></div>
       <div class="sum"><span>الأعواد</span><span>${pk.barCount} × ${cmOf(pk.barLengthMm)} سم</span></div>
       <div class="sum"><span>طريقة القص</span><span>${esc([...new Set((pk.plans || []).map((x) => x.method))].join(' · ') || '—')}</span></div>
       <div class="sum"><span>هالك القطاع</span><b>${pk.wastePct}٪</b></div>

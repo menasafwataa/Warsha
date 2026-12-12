@@ -170,13 +170,15 @@ export function quote(items, settings, ctx = {}) {
     const ps = S.profileSystems[n.profileSystemId];
     const barLen = n.barLengthMm || bar.lengthMm;
     const meters = (n.barCount * barLen) / 1000;
-    // سعر المتر لو المورد بيبيع بالمتر، وإلا الوزن × سعر الكيلو — واللي مش متسجل بيتقال
-    const pc = profileCost(ps, n.role, meters);
+    // الأعواد لكل قطاع+لون: القطع من كل الأجزاء بتتوزع مع بعضها، فالجزء اسم للتنظيم.
+    // الوزن لو متسجل لكل جزء بيستخدم لو المجموعة جزء واحد، وإلا وزن القطاع العام.
+    const onlyRole = n.roles && n.roles.length === 1 ? n.roles[0] : null;
+    const pc = profileCost(ps, onlyRole, meters);
     for (const m of pc.missing) miss(`${ps.name}: ${m}`);
     aluminium += pc.cost || 0;
     profilesCost.push({
-      profileSystemId: n.profileSystemId, role: n.role,
-      name: `${roleNames[n.role] || n.role} — ${ps.name}`, color: n.color,
+      profileSystemId: n.profileSystemId, role: onlyRole, roles: n.roles || [],
+      name: `${ps.name}${n.color ? ' · ' + n.color : ''}`, color: n.color,
       bars: n.barCount, barLengthMm: barLen, meters: r2(meters), kg: pc.kg,
       cost: pc.cost == null ? null : r2(pc.cost), basis: pc.basis, wastePct: n.wastePct
     });
@@ -290,7 +292,7 @@ export function quote(items, settings, ctx = {}) {
         : (p.angle != null ? Number(p.angle) : ((S.miter && S.miter.defaultAngle) || 90));
       cutRows.push({
         label: b.name, role: p.role, netMm: p.lengthMm, count: p.count, angleDeg: angle,
-        psId, profileWidthMm: profileWidth(S.profileSystems[psId] || {}, p.role)
+        psId, color: b.color || '', profileWidthMm: profileWidth(S.profileSystems[psId] || {}, p.role)
       });
     }
   });

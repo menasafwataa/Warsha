@@ -272,17 +272,18 @@ export function nestItems(items, bar, opts = {}) {
   for (const it of items) {
     const psId = it.profileSystem.id;
     for (const p of it.pieces) {
-      const key = `${psId}|${p.role}|${it.color || ''}`;
+      const key = `${psId}|${it.color || ''}`;
       if (!groups.has(key)) {
-        groups.set(key, { profileSystemId: psId, role: p.role, color: it.color || '', pieces: [] });
+        groups.set(key, { profileSystemId: psId, color: it.color || '', pieces: [], roles: new Set() });
       }
-      groups.get(key).pieces.push({ lengthMm: p.lengthMm, count: p.count, angleDeg: p.angle, netMm: p.lengthMm });
+      groups.get(key).pieces.push({ lengthMm: p.lengthMm, count: p.count, angleDeg: p.angle, netMm: p.lengthMm, role: p.role });
+      groups.get(key).roles.add(p.role);
     }
   }
   const out = [];
   for (const g of groups.values()) {
     const res = nest(g.pieces, bar, opts);
-    out.push({ profileSystemId: g.profileSystemId, role: g.role, color: g.color, ...res });
+    out.push({ profileSystemId: g.profileSystemId, color: g.color, roles: [...g.roles], ...res });
   }
   return out;
 }
@@ -294,20 +295,24 @@ export function nestItemsBy(items, barFor, opts = {}) {
   for (const it of items) {
     const psId = it.profileSystem.id;
     for (const p of it.pieces) {
-      const key = `${psId}|${p.role}|${it.color || ''}`;
-      if (!groups.has(key)) groups.set(key, { profileSystemId: psId, role: p.role, color: it.color || '', pieces: [] });
-      groups.get(key).pieces.push({
+      // مفتاح التقطيع: القطاع + اللون. الجزء (حلق/درفة/تشابك) اسم للتنظيم، مش قيد على القص —
+      // نفس القطاع بيتشرى عود واحد، فالقطع بتتوزع مع بعضها.
+      const key = `${psId}|${it.color || ''}`;
+      if (!groups.has(key)) groups.set(key, { profileSystemId: psId, color: it.color || '', pieces: [], roles: new Set() });
+      const g = groups.get(key);
+      g.pieces.push({
         lengthMm: p.cutMm != null ? p.cutMm : p.lengthMm, count: p.count,
         angleDeg: p.angle, angleStartDeg: p.angleStart, angleEndDeg: p.angleEnd,
         netMm: p.lengthMm, role: p.role, label: it.name || ''
       });
+      g.roles.add(p.role);
     }
   }
   const out = [];
   for (const g of groups.values()) {
     const bar = barFor(g.profileSystemId);
     const res = nest(g.pieces, bar, { ...opts, defaultAngle: (opts.defaultAngle != null ? opts.defaultAngle : 90) });
-    out.push({ profileSystemId: g.profileSystemId, role: g.role, color: g.color, barLengthMm: bar.lengthMm, ...res });
+    out.push({ profileSystemId: g.profileSystemId, color: g.color, roles: [...g.roles], barLengthMm: bar.lengthMm, ...res });
   }
   return out;
 }
