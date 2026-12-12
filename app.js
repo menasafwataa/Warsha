@@ -89,7 +89,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v145 · 2026-12-12';
+const APP_VERSION = 'v146 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -681,7 +681,7 @@ function route() {
 
 // ===== قايمة الأوامر =====
 function viewOrders() {
-  setHeader('أوامر الشغل', null);
+  setHeader(t('ord.title'), null);
   const filter = state.orderFilter || 'all';
   const rows = ordersSummary(state.orders).filter((r) => {
     if (filter === 'all') return true;
@@ -693,12 +693,12 @@ function viewOrders() {
   view().innerHTML = `
     <div class="card">
       <div class="row">
-        <a class="btn primary" href="#/order/new">+ أمر شغل جديد</a>
-        <a class="btn" href="#/customers">العملاء</a>
+        <a class="btn primary" href="#/order/new">${t('ord.new')}</a>
+        <a class="btn" href="#/customers">${t('nav.customers')}</a>
       </div>
       <div class="tabs" style="margin:10px 0 0">
-        <button class="btn" data-filter="all" aria-pressed="${filter === 'all'}">الكل</button>
-        <button class="btn" data-filter="late" aria-pressed="${filter === 'late'}">متأخر</button>
+        <button class="btn" data-filter="all" aria-pressed="${filter === 'all'}">${t('ord.all')}</button>
+        <button class="btn" data-filter="late" aria-pressed="${filter === 'late'}">${t('ord.late')}</button>
         ${ORDER_STATUS.map((s) => `<button class="btn" data-filter="${s.key}" aria-pressed="${filter === s.key}">${s.name}</button>`).join('')}
       </div>
     </div>
@@ -709,11 +709,11 @@ function viewOrders() {
         return `<a class="item" href="#/order/${esc(r.id)}">
           <div class="grow">
             <div class="name">${esc(r.customerName)}</div>
-            <div class="sub">${esc(r.date)} · ${r.units} وحدة · ${r.areaM2} م² ${inv ? `· فاتورة ${inv.number}` : ''} · ${statusName(o && o.status)}${(() => { const w = warrantyState(o || {}, state.settings); return w.state === 'soon' ? ' · ⚠ الضمان قرب يخلص' : (w.state === 'expired' ? ' · الضمان خلص' : ''); })()}</div>
+            <div class="sub">${esc(r.date)} · ${t('ord.units', { n: r.units })} · ${r.areaM2} م² ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${(() => { const w = warrantyState(o || {}, state.settings); return w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : ''); })()}</div>
           </div>
           <div class="amt">${egp(r.total)}${(() => { const ds = deliveryState(r); return ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''; })()}</div>
         </a>`;
-      }).join('') : `<div class="empty">مفيش أوامر شغل في الفلتر ده.</div>`}
+      }).join('') : `<div class="empty">${t('ord.empty')}</div>`}
     </div>`;
   view().querySelectorAll('[data-filter]').forEach((b) => {
     b.onclick = () => { state.orderFilter = b.dataset.filter; viewOrders(); };
@@ -722,7 +722,7 @@ function viewOrders() {
 
 // ===== العملاء =====
 function viewCustomers() {
-  setHeader('العملاء', null);
+  setHeader(t('nav.customers'), null);
   const q = (state.custQuery || '').trim();
   const digits = (v) => String(v || '').replace(/\D/g, '');
   const list = [...state.customers]
@@ -731,8 +731,8 @@ function viewCustomers() {
     .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
   view().innerHTML = `
     <div class="card">
-      <input id="custSearch" placeholder="ابحث بالاسم أو التليفون" value="${esc(q)}" style="margin-bottom:8px">
-      <a class="btn primary block" href="#/customer/new">+ عميل جديد</a>
+      <input id="custSearch" placeholder="${t('cust.search')}" value="${esc(q)}" style="margin-bottom:8px">
+      <a class="btn primary block" href="#/customer/new">${t('cust.new')}</a>
     </div>
     <div class="list">
       ${list.length ? list.map((c) => {
@@ -741,10 +741,10 @@ function viewCustomers() {
         return `<a class="item" href="#/customer/${esc(c.id)}">
           <div class="grow">
             <div class="name">${esc(c.name)}</div>
-            <div class="sub">${esc(c.phone || 'من غير تليفون')} · ${acc.orders.length} أمر${acc.outstanding ? ` · عليه ${egp(accNet.outstanding)}` : ''}</div>
+            <div class="sub">${esc(c.phone || t('cust.noPhone'))} · ${t('cust.orders', { n: acc.orders.length })}${acc.outstanding ? t('cust.owed', { amt: egp(accNet.outstanding) }) : ''}</div>
           </div>
         </a>`;
-      }).join('') : `<div class="empty">${q ? 'مفيش عميل بالاسم أو الرقم ده' : 'مفيش عملاء لسه.'}</div>`}
+      }).join('') : `<div class="empty">${q ? t('cust.emptySearch') : t('cust.empty')}</div>`}
     </div>`;
   const si = $('#custSearch');
   if (si) {
@@ -1723,7 +1723,7 @@ function viewSettings() {
         </div>
       </div>
       <div class="card">
-        <h2>نسخة احتياطية</h2>
+        <h2>${t('home.backupTitle')}</h2>
         <p class="muted">البرنامج بيحفظ نسخة كل يوم لوحده جوه الجهاز (آخر ٧ نسخ)، وبتنزّل ملف لما تحب. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين.</p>
         <div class="sum"><span>آخر نسخة</span><span id="snapLast">—</span></div>
         <div class="row" style="margin-top:8px">
@@ -2511,14 +2511,14 @@ function setupGaps() {
 }
 
 function viewHome() {
-  setHeader('الرئيسية', null);
+  setHeader(t('nav.home'), null);
   const items = homeItems();
   const gaps = setupGaps();
   const missingPrices = items.length && state.settings && !((state.settings.pricing || {}).salePerM2 > 0);
   view().innerHTML = `
     <div class="card" style="padding:14px 14px 6px">
-      <div style="font-size:17px;font-weight:700">${esc((state.settings.workshop || {}).name || 'الورشة')}</div>
-      <div class="muted" style="font-size:13px;margin-top:2px">${esc(todayISO())}${missingPrices ? ' · سجّل أسعارك من الإعدادات عشان الأسعار تطلع' : ''}</div>
+      <div style="font-size:17px;font-weight:700">${esc((state.settings.workshop || {}).name || t('home.workshopFallback'))}</div>
+      <div class="muted" style="font-size:13px;margin-top:2px">${esc(todayISO())}${missingPrices ? t('home.missingPrices') : ''}</div>
     </div>
     ${(() => {
       const w = backupWarning(state.lastSnapshot || null, { days: 7 });
@@ -2526,12 +2526,12 @@ function viewHome() {
       return `<div class="card" style="border-color:#e0b4b4;background:#fff6f6">
         <h2>نسخة احتياطية</h2>
         <p class="muted" style="margin:0 0 8px">${esc(w.text)}</p>
-        <a class="btn block" href="#/settings">اعمل نسخة من الإعدادات</a>
+        <a class="btn block" href="#/settings">${t('home.backupCta')}</a>
       </div>`;
     })()}
     ${gaps.length ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
-      <h2>ابدأ من هنا — أسعار ناقصة</h2>
-      <p class="muted" style="margin:0 0 8px">من غير الأرقام دي التكلفة وسعر العميل هيطلعوا «مش متسجل».</p>
+      <h2>${t('home.gapsTitle')}</h2>
+      <p class="muted" style="margin:0 0 8px">${t('home.gapsBody')}</p>
       ${gaps.map((g) => `<a class="item" href="${g.href}" style="margin-bottom:6px;text-decoration:none;color:inherit">
         <div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(g.why)}</div></div>
         <div class="amt">›</div></a>`).join('')}
