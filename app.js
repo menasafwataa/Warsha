@@ -40,6 +40,7 @@ import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
 import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
 import { paintingBatch, paintingReturn, batchProgress, paintingSummary } from './painting.js';
+import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf } from './quotes.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -56,9 +57,9 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v79 · 2026-12-12';
+const APP_VERSION = 'v80 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -181,6 +182,7 @@ async function loadAll() {
   state.purchaseRequests = await pick('purchaseRequests');
   state.paintings = await pick('paintings');
   state.paintingReturns = await pick('paintingReturns');
+  state.quotes = await pick('quotes');
   state.gallery = await pick('gallery');
 }
 
@@ -334,6 +336,7 @@ const routes = [
   [/^\/order\/([^/]+)\/edit$/, (m) => viewEditor(m[1])],
   [/^\/order\/([^/]+)\/cut$/, (m) => viewCut(m[1])],
   [/^\/order\/([^/]+)\/labels$/, (m) => viewOrderLabels(m[1])],
+  [/^\/order\/([^/]+)\/quote$/, (m) => viewQuote(m[1])],
   [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
@@ -945,6 +948,7 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/warranty" style="flex:1">كارت الضمان</a>
       <a class="btn" href="#/order/${esc(o.id)}/cut" style="flex:1">قايمة القص</a>
       <a class="btn" href="#/order/${esc(o.id)}/labels" style="flex:1">ملصقات</a>
+      <a class="btn" href="#/order/${esc(o.id)}/quote" style="flex:1">عرض السعر</a>
     </div>
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">تقرير المواد الخام (نماذج ومشروع)</a>
     <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">تصميم الغرفة (٢D / ٣D)</a>
@@ -6073,5 +6077,66 @@ function viewPainting() {
       toast('الرجوع اتسجل');
       viewPainting();
     });
+  });
+}
+// ===== عرض السعر: نسخ وموافقة =====
+function viewQuote(orderId) {
+  const order = (state.orders || []).find((o) => o.id === orderId);
+  if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const versions = versionsOf(orderId, state.quotes || []);
+  const st = quoteStatus(versions);
+  const diff = st.approved && st.latest && st.stale ? diffVersions(st.approved, st.latest) : null;
+  setHeader('عرض السعر', `#/order/${orderId}`);
+  view().innerHTML = `
+    <div class="card">
+      <h2>العرض الحالي</h2>
+      <div class="sum"><span>عدد النسخ</span><span>${esc(st.count)}</span></div>
+      <div class="sum"><span>أحدث نسخة</span><span>${st.latest ? `نسخة ${esc(st.latest.version)} · ${esc(st.latest.date)}${st.latest.total != null ? ' · ' + egp(st.latest.total) : ''}` : 'مفيش'}</span></div>
+      <div class="sum"><span>النسخة المعتمدة</span><b>${st.approved ? `نسخة ${esc(st.approved.version)} · ${esc(st.approved.approved.by)} · ${esc(st.approved.approved.at)}` : 'لسه مفيش موافقة'}</b></div>
+      ${st.stale ? '<p class="muted" style="color:var(--accent)">فيه تعديل بعد الموافقة — محتاج موافقة جديدة من العميل.</p>' : ''}
+      <button class="btn primary block" id="qNew" style="margin-top:8px">اعمل نسخة عرض من الحساب الحالي</button>
+    </div>
+    ${diff ? `<div class="card">
+      <h2>اللي اتغير بعد الموافقة</h2>
+      <div class="sum"><span>الإجمالي</span><span>${egp(diff.totalFrom)} → ${egp(diff.totalTo)}</span></div>
+      <div class="sum"><span>الفرق</span><b>${diff.totalDelta > 0 ? '+' : ''}${egp(diff.totalDelta)}</b></div>
+      ${diff.added.map((it) => `<div class="sum"><span>+ ${esc(it.name)}</span><span>${it.total != null ? egp(it.total) : ''}</span></div>`).join('')}
+      ${diff.removed.map((it) => `<div class="sum"><span>− ${esc(it.name)}</span><span>${it.total != null ? egp(it.total) : ''}</span></div>`).join('')}
+      ${diff.changed.map((c) => `<div class="sum"><span>~ ${esc(c.item.name)}</span><span>${c.fields.map((f) => `${esc(f.field)}: ${esc(f.from)} → ${esc(f.to)}`).join(' · ')}</span></div>`).join('')}
+    </div>` : ''}
+    <div class="list">
+      ${versions.length ? [...versions].reverse().map((v) => `<div class="item">
+        <div class="grow"><div class="name">نسخة ${esc(v.version)} · ${esc(v.date)}</div>
+          <div class="sub">${v.total != null ? egp(v.total) : 'السعر مش متسجل'}${v.perM2 ? ` · ${egp(v.perM2)}/م²` : ''} · ${esc(v.items.length)} بند</div>
+          <div class="sub" style="font-size:12px">${v.approved ? `معتمدة: ${esc(v.approved.by)} · ${esc(v.approved.at)}${v.approved.channel ? ' · ' + esc(v.approved.channel) : ''}` : 'مش معتمدة'}</div>
+        </div>
+        ${v.approved ? '<span class="muted">✓</span>' : `<button class="btn" data-ok="${esc(v.id)}">موافقة</button>`}
+      </div>`).join('') : '<div class="empty">مفيش نسخ لسه. اعمل أول نسخة.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#qNew').onclick = async () => {
+    let computed = {};
+    try { computed = computeOrder(applyColourPrices(draftFromOrder(order), state.settings), state.settings); } catch (e) { void e; }
+    const v = quoteVersion(order, computed, { version: nextVersionNumber(versions), terms: (order.terms && order.terms.name) || '' });
+    v.workshopId = wid();
+    await db.put('quotes', v);
+    state.quotes = [...(state.quotes || []), v];
+    toast(`نسخة ${v.version} اتحفظت`);
+    viewQuote(orderId);
+  };
+  root.querySelectorAll('[data-ok]').forEach((b) => {
+    b.onclick = async () => {
+      const v = (state.quotes || []).find((q) => q.id === b.dataset.ok);
+      if (!v) return;
+      const by = prompt('مين وافق؟', (order.customer && order.customer.name) || 'العميل');
+      if (by == null) return;
+      const channel = prompt('الموافقة جت إزاي؟ (واتساب / تليفون / توقيع)', 'واتساب') || '';
+      const next = approveQuote(v, { by, channel, date: todayISO() });
+      await db.put('quotes', next);
+      state.quotes = state.quotes.map((q) => (q.id === next.id ? next : q));
+      toast('الموافقة اتسجلت');
+      viewQuote(orderId);
+    };
   });
 }
