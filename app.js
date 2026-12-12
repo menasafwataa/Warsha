@@ -82,7 +82,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v114 · 2026-12-12';
+const APP_VERSION = 'v115 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -6268,7 +6268,7 @@ function viewStageGuide(orderId, stage) {
     <div class="card">
       <h2>المرحلة</h2>
       <div class="row">
-        ${STAGE_KEYS.map((k) => `<a class="btn" href="#/order/${esc(orderId)}/guide/${k}" style="flex:1;${k === key ? 'font-weight:700' : ''}"><span style="font-size:17px;font-weight:700;letter-spacing:0.8px">${esc(STAGE_NAMES[k])}</span></a>`).join('')}
+        ${STAGE_KEYS.map((k) => `<a class="btn" href="#/order/${esc(orderId)}/guide/${k}" style="flex:1;${k === key ? 'font-weight:700' : ''}"><span style="font-size:18px;font-weight:700;letter-spacing:0.4px">${esc(STAGE_NAMES[k])}</span></a>`).join('')}
       </div>
       <p class="muted" style="font-size:12px;margin-top:8px">الخطوات والقايمة قابلة للتعديل من إعدادات الورشة، والأرقام بتيجي من الأمر نفسه.</p>
     </div>
