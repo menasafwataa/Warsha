@@ -139,3 +139,31 @@ export async function commitAssistantInvoice(orderId, decide) {
   for (const [name,value] of written) notifyWrite(name,value,false);
   return result;
 }
+
+// Backups deliberately exclude all sync credentials, ops, cursors and conflicts.
+export const BACKUP_DATA_STORES=STORES.filter(n=>!n.startsWith('sync'));
+export async function readBackupData(){
+  const db=await openDB();
+  if(!db)throw new Error('persistent-storage-required');
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(BACKUP_DATA_STORES,'readonly');
+    const reqs=BACKUP_DATA_STORES.map(n=>[n,tx.objectStore(n).getAll()]);
+    tx.oncomplete=()=>resolve(Object.fromEntries(reqs.map(([n,req])=>[n,req.result])));
+    tx.onabort=()=>reject(tx.error || new Error('backup-aborted'));
+  });
+}
+export async function mergeBackupData(stores){
+  const db=await openDB();
+  if(!db)throw new Error('persistent-storage-required');
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(BACKUP_DATA_STORES,'readwrite');
+    let failure;
+    tx.oncomplete=()=>resolve();
+    tx.onabort=()=>reject(failure || tx.error || new Error('restore-aborted'));
+    try {
+      for(const name of BACKUP_DATA_STORES){
+        for(const item of (stores[name]||[])) tx.objectStore(name).put(item);
+      }
+    }catch(e){failure=e;tx.abort();}
+  });
+}

@@ -356,3 +356,4 @@ main { overflow-x: hidden; }
 
 /* Keep design totals and controls clear when a notification appears. */
 body:has(#designPriceBar) #toast { bottom:auto; top:calc(64px + env(safe-area-inset-top)); }
+#secureBackupDialog [hidden] { display:none !important; }

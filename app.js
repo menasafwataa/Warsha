@@ -29,7 +29,7 @@ import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, 
 import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, applyImport, touchProfile } from './catalog.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
-import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
+import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES, encryptBackup, decryptBackup, isEncryptedBackup, ENCRYPTED_BACKUP_LIMIT, backupRecordsWithMedia, validatedRestoreData } from './backup.js';
 import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapshot, daysSince, needsAutoSnapshot, backupWarning } from './snapshots.js';
 import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum, hasKey } from './i18n.js';
 import { mountDesign } from './design.js';
@@ -566,6 +566,80 @@ async function restorePayload(obj) {
   return { ok: true, summary: backupSummary(obj) };
 }
 
+function encryptedBackupSheet(raw = null) {
+  if ($('#secureBackupDialog') || isLocked() || session.role!=='owner') return;
+  const active=()=>location.hash==='#/settings' && !isLocked() && session.role==='owner' && dialog.isConnected && dialog.open;
+  const dialog=document.createElement('dialog');
+  dialog.id='secureBackupDialog';dialog.className='card no-print';
+  dialog.style.cssText='width:min(92%,480px);max-height:85dvh;border:1px solid var(--line);color:var(--ink);background:var(--card)';
+  dialog.innerHTML=`<form><h2>${t(raw?'backup.restoreTitle':'backup.secureOpen')}</h2><p>${t(raw?'backup.enterHelp':'backup.secureHelp')}</p>
+    <label for="secureBackupPw">${t('backup.password')}</label><input type="password" autocomplete="off" id="secureBackupPw" required maxlength="1024" ${raw?'':'minlength="12"'}>
+    ${raw?'':`<label for="secureBackupAgain">${t('backup.repeat')}</label><input type="password" autocomplete="off" id="secureBackupAgain" required maxlength="1024" minlength="12">`}
+    <p class="muted" role="status" id="secureBackupStatus"></p>
+    <button type="submit" class="btn primary block">${t(raw?'backup.check':'backup.prepare')}</button>
+    <button type="button" class="btn primary block" id="secureBackupFile" hidden>${t('backup.saveWhere')}</button>
+    <button type="button" class="btn primary block" id="secureBackupRestore" hidden>${t('backup.apply')}</button>
+    <button type="button" class="btn block" id="secureBackupClose">${t('backup.close')}</button></form>`;
+  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  $('#secureBackupClose',dialog).onclick=()=>dialog.close();
+  const form=$('form',dialog), pw=$('#secureBackupPw',dialog), again=$('#secureBackupAgain',dialog), status=$('#secureBackupStatus',dialog);
+  const prepare=$('button[type=submit]',dialog),save=$('#secureBackupFile',dialog), restore=$('#secureBackupRestore',dialog);
+  let file, plan;
+  const reset=()=>{file=null;plan=null;save.hidden=restore.hidden=true;};
+  pw.oninput=reset;if(again)again.oninput=reset;
+  form.onsubmit=async e=>{
+    e.preventDefault();if(!active()||prepare.disabled)return;
+    reset();
+    if(again && pw.value!==again.value){status.textContent=t('backup.mismatch');return;}
+    const password=pw.value;pw.value='';if(again)again.value='';
+    prepare.disabled=pw.disabled=true;if(again)again.disabled=true;
+    status.textContent=t('backup.wait');
+    try {
+      if(raw) {
+        const payload=await decryptBackup(raw,password);
+        const data=validatedRestoreData(payload,db.BACKUP_DATA_STORES);
+        const count=Object.values(data).reduce((n,rows)=>n+rows.length,0);
+        if(!active())return;
+        plan=data;restore.hidden=false;
+        status.textContent=`${t('backup.review',{n:count})} ${payload.exportedAt?.slice(0,10)||''}`;
+      } else {
+        const payload=await backupRecordsWithMedia(await db.readBackupData());
+        const bytes=await encryptBackup(payload,password);
+        if(!active())return;
+        file=new File([bytes],`Warsha-${todayISO()}.warsha`,{type:'application/octet-stream'});
+        save.hidden=false;status.textContent=t('backup.ready');
+      }
+    }catch{status.textContent=t(raw?'backup.badPassword':'backup.prepareFailed');}
+    finally{prepare.disabled=pw.disabled=false;if(again)again.disabled=false;}
+  };
+  save.onclick=async()=>{
+    if(!file||!active())return;
+    if(navigator.canShare?.({files:[file]})&&navigator.share){
+      try{await navigator.share({files:[file]});status.textContent=t('backup.checkDestination');return;}
+      catch(e){if(e.name==='AbortError')return;}
+    }
+    const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    status.textContent=t('backup.downloaded');
+  };
+  restore.onclick=async()=>{
+    if(!plan||!active()||restore.disabled)return;
+    if(syncConfigured()){status.textContent=t('backup.restoreUnlink');return;}
+    restore.disabled=true;
+    try{await db.mergeBackupData(plan);}
+    catch{status.textContent=t('backup.restoreFailed');restore.disabled=false;return;}
+    try {
+      state.workshops=await db.getAll('workshops');
+      const selected=(await db.get('settings','current'))?.value?.workshopId;
+      const restored=state.workshops.find(w=>w.id===selected)||state.workshops.find(w=>w.id===wid())||state.workshops[0];
+      state.current=restored.id;state.settings=restored.settings;state.counters=(await db.get('settings','counters'))?.value||{invoice:0};
+      await Promise.all([loadAll(),loadDesignLog()]);
+      session={userId:null,role:'owner',name:''};dialog.close();route();toast(t('backup.restored'));
+    }catch{dialog.close();toast(t('backup.restored'));}
+  };
+  dialog.showModal();
+}
+
 /** تنزيل نسخة كملف (وتشارك من الموبايل لو المتصفح بيدعم). */
 async function downloadBackupFile(payload, { share = false } = {}) {
   const name = backupFileName((state.settings.workshop || {}).name);
@@ -861,6 +935,7 @@ function route() {
   // أي شيت مفتوح بيتشال مع تغيير الشاشة — عشان ما يفضلش شايل الشاشة
   document.querySelectorAll('.sheet').forEach((el) => el.remove());
   $('#askWorkshop')?.close();
+  $('#secureBackupDialog')?.close();
   if (assistantInvoiceDraft && location.hash!==`#/invoice/draft/${encodeURIComponent(assistantInvoiceDraft.invoice.orderId)}`) assistantInvoiceDraft=null;
   refreshEditor = null;
   const path = location.hash.replace(/^#/, '') || '/orders';
@@ -1968,12 +2043,13 @@ function viewSettings() {
           <button class="btn" type="button" id="snapNow" style="flex:1">نسخة دلوقتي</button>
           <button class="btn" type="button" id="snapShare" style="flex:1">مشاركة الملف</button>
         </div>
+        <button class="btn primary block" type="button" id="secureBackupOpen" style="margin-top:8px">${t('backup.secureOpen')}</button>
         <button class="btn block" type="button" id="backupBtn" style="margin-top:8px">تنزيل نسخة احتياطية</button>
         <div id="snapList" class="list" style="margin-top:10px"></div>
         <a class="btn block" href="#/settings/import" style="margin-top:8px">استيراد من Excel (عملاء/أصناف)</a>
         <a class="btn block" href="#/settings/danger" style="margin-top:8px">تصفير الدفتر والبدء من جديد</a>
         <label class="btn block" style="margin-top:8px;text-align:center">استرجاع من ملف
-          <input type="file" id="restoreFile" accept="application/json,.json" style="display:none">
+          <input type="file" id="restoreFile" accept="application/json,.json,.warsha" style="display:none">
         </label>
         <div id="restoreOut" class="muted" style="margin-top:8px"></div>
       </div>
@@ -2096,6 +2172,7 @@ function viewSettings() {
       toast(r.shared ? 'اتفتحت قايمة المشاركة — اختار واتساب' : 'الملف اتنزّل — ابعته من واتساب');
     } catch (err) { toast('المشاركة مش اتعملت: ' + err.message); }
   };
+  $('#secureBackupOpen', root0).onclick = () => encryptedBackupSheet();
   $('#backupBtn', root0).onclick = async () => {
     try {
       await takeSnapshot('manual');
@@ -2109,7 +2186,11 @@ function viewSettings() {
     if (!file) return;
     const out = $('#restoreOut', root0);
     try {
-      const obj = JSON.parse(await file.text());
+      e.target.value='';
+      if(file.size>ENCRYPTED_BACKUP_LIMIT)throw new Error(t('backup.fileSize'));
+      const raw=await file.arrayBuffer();
+      if(isEncryptedBackup(raw)){encryptedBackupSheet(raw);return;}
+      const obj = JSON.parse(new TextDecoder().decode(raw));
       const r = await restorePayload(obj);
       if (r.ok) { out.textContent = 'تم الاسترجاع · ' + r.summary; toast('رجعت البيانات'); }
       else if (!r.canceled) out.textContent = r.error;
