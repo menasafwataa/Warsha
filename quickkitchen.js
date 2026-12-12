@@ -241,6 +241,138 @@ const fillTotals = (t) => {
   return parts.join('');
 };
 
+/**
+ * الإدخال البسيط: سطر لكل وحدة (عرض وارتفاع)، والبرنامج يطلع الدرف والقطع.
+ * القواعد المؤكدة من الورشة:
+ *   عدد الدرف في الوحدة = ٢ لو العرض ٧٥ سم أو أكتر، وغير كده درفة واحدة.
+ *   عرض الدرفة = (عرض الوحدة − ٢٫٥) ÷ عدد الدرف، وارتفاع الدرفة = الارتفاع − ٢.
+ *   القايم = ارتفاع الدرفة، العارضة = عرض الدرفة،
+ *   الزجاج = الدرفة − ٠٫٥ سم، الكلادينج ٢ مم = الدرفة − ٠٫٢ سم.
+ *   التكلفة = مجموع مساحات الدرف × سعر المتر المربع.
+ */
+export const TWO_DOOR_MIN_CM = 75;
+
+/**
+ * يحسب مجموعة درف واحدة (قسم فوق أو تحت) ويرجّع صفوفها وقطعها وإجمالياتها.
+ * السطور الفاضية بتتجاهل، والسطر الناقص بيطلّع رسالة فيها رقمه.
+ */
+function computeSection(section, sectionIndex, fill) {
+  const wantsGlass = fill === 'glass' || fill === 'both';
+  const wantsClad = fill === 'cladding' || fill === 'both';
+  const rowsIn = Array.isArray(section.rows) ? section.rows : [];
+  const rows = [];
+  let jambMm = 0;
+  let railMm = 0;
+  let glassM2 = 0;
+  let cladM2 = 0;
+  let doorArea = 0;
+  let unitArea = 0;
+  let doorIndex = 0;
+  let filled = 0;
+  rowsIn.forEach((row, i) => {
+    const rawW = row && row.w != null ? String(row.w).trim() : '';
+    const rawH = row && row.h != null ? String(row.h).trim() : '';
+    if (!rawW && !rawH) return; // سطر فاضي — مش غلط
+    filled += 1;
+    const label = section.label ? `${section.label} — السطر ${i + 1}` : `السطر ${i + 1}`;
+    const w = toNumber(rawW);
+    const h = toNumber(rawH);
+    if (!(w > 0) || !(h > 0)) throw new Error(`${label}: اكتب العرض والارتفاع`);
+    if (w < 20 || h < 20) throw new Error(`${label}: المقاس ${w}×${h} — أصغر من ٢٠ سم`);
+    const doors = w >= TWO_DOOR_MIN_CM ? 2 : 1;
+    const doorW = r2((w - WIDTH_DEDUCTION_CM) / doors);
+    const doorH = r2(h - HEIGHT_DEDUCTION_CM);
+    if (doorW < 20) throw new Error(`${label}: عرض الدرفة طلع ${doorW} سم — أقل من ٢٠ سم`);
+    const glassW = r2(doorW - GLASS_GAP_CM);
+    const glassH = r2(doorH - GLASS_GAP_CM);
+    const cladW = r2(doorW - CLADDING_GAP_CM);
+    const cladH = r2(doorH - CLADDING_GAP_CM);
+    const pieces = [];
+    for (let d = 0; d < doors; d++) {
+      doorIndex += 1;
+      const piece = {
+        index: doorIndex, row: i + 1, of: doors, doorW, doorH,
+        jambMm: Math.round(doorH * 10), jambCount: 2,
+        railMm: Math.round(doorW * 10), railCount: 2
+      };
+      if (wantsGlass) { piece.glassWMm = Math.round(glassW * 10); piece.glassHMm = Math.round(glassH * 10); piece.glassCount = 1; }
+      if (wantsClad) { piece.cladWMm = Math.round(cladW * 10); piece.cladHMm = Math.round(cladH * 10); piece.cladCount = 1; }
+      pieces.push(piece);
+      jambMm += piece.jambMm * 2;
+      railMm += piece.railMm * 2;
+      doorArea += (doorW * doorH) / 10000;
+      if (wantsGlass) glassM2 += (glassW * glassH) / 10000;
+      if (wantsClad) cladM2 += (cladW * cladH) / 10000;
+    }
+    unitArea += (w * h) / 10000;
+    rows.push({ w, h, doors, doorW, doorH, pieces, index: i + 1 });
+  });
+  return {
+    key: section.key || `s${sectionIndex}`,
+    label: section.label || '',
+    rows,
+    doors: rows.reduce((a, r) => a + r.doors, 0),
+    totals: {
+      doors: rows.reduce((a, r) => a + r.doors, 0),
+      jambM: r2(jambMm / 1000),
+      railM: r2(railMm / 1000),
+      glassM2: r2(glassM2),
+      cladM2: r2(cladM2),
+      areaM2: r2(doorArea),
+      unitAreaM2: r2(unitArea)
+    },
+    filled
+  };
+}
+
+/**
+ * الإدخال البسيط: شكل المطبخ + قسم «فوق» وقسم «تحت»، كل قسم فيه سطر لكل وحدة (عرض وارتفاع).
+ * القواعد المؤكدة من الورشة:
+ *   عدد الدرف في الوحدة = ٢ لو العرض ٧٥ سم أو أكتر، وغير كده درفة واحدة.
+ *   عرض الدرفة = (عرض الوحدة − ٢٫٥) ÷ عدد الدرف، وارتفاع الدرفة = الارتفاع − ٢.
+ *   القايم = ارتفاع الدرفة، العارضة = عرض الدرفة،
+ *   الزجاج = الدرفة − ٠٫٥ سم، الكلادينج ٢ مم = الدرفة − ٠٫٢ سم.
+ *   التكلفة = مجموع مساحات الدرف × سعر المتر المربع.
+ */
+export function quickUnits(input = {}) {
+  const fill = fillOf(input);
+  const shapeKey = KITCHEN_SHAPES.some((x) => x.key === input.shape) ? input.shape : 'straight';
+  const sectionsIn = Array.isArray(input.sections) && input.sections.length
+    ? input.sections
+    : [{ key: 'all', label: '', rows: Array.isArray(input.rows) ? input.rows : [] }];
+  const sections = sectionsIn.map((sec, i) => computeSection(sec, i, fill));
+  const filledRows = sections.reduce((a, s) => a + s.filled, 0);
+  if (!filledRows) throw new Error('اكتب مقاس درفة واحدة على الأقل');
+
+  const totals = { doors: 0, jambM: 0, railM: 0, glassM2: 0, cladM2: 0, areaM2: 0, unitAreaM2: 0 };
+  let doorArea = 0;
+  for (const s of sections) {
+    totals.doors += s.totals.doors;
+    totals.jambM = r2(totals.jambM + s.totals.jambM);
+    totals.railM = r2(totals.railM + s.totals.railM);
+    totals.glassM2 = r2(totals.glassM2 + s.totals.glassM2);
+    totals.cladM2 = r2(totals.cladM2 + s.totals.cladM2);
+    totals.areaM2 = r2(totals.areaM2 + s.totals.areaM2);
+    totals.unitAreaM2 = r2(totals.unitAreaM2 + s.totals.unitAreaM2);
+    for (const row of s.rows) for (const p of row.pieces) doorArea += (p.doorW * p.doorH) / 10000;
+  }
+
+  const price = toNumber(input.pricePerM2);
+  const pricePerM2 = price > 0 ? price : null;
+  return {
+    mode: 'simple',
+    fill, fillLabel: fillLabel(fill),
+    shape: shapeKey, shapeLabel: shapeLabel(shapeKey),
+    sections,
+    rows: sections[0].rows,
+    doors: totals.doors,
+    totals,
+    pricePerM2,
+    cost: pricePerM2 ? r2(doorArea * pricePerM2) : null,
+    warnings: pricePerM2 ? [] : ['سعر المتر المربع مش متسجل — التكلفة مش محسوبة.']
+  };
+}
+
 /** نص جاهز للواتساب لأي وضع. */
 export function quickText(r, opts = {}) {
   if (!r) return '';
