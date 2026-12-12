@@ -1,0 +1,73 @@
+// المساعد: بحث في شرح البرنامج بيشتغل أوف لاين.
+//
+// مفيش أي خدمة بره ولا إنترنت: المساعد بيدوّر في نفس نصوص الشرح المحفوظة في البرنامج
+// (help.js) وبيرجّع أقرب الأقسام والخطوات اللي بتجاوب على السؤال. لو مالقاش حاجة،
+// بيقول «مالقيتش» بدل ما يخترع إجابة.
+
+// كلمات بتتكرر في كل سؤال ومش بتفرق حاجة في البحث
+const STOP = new Set([
+  'ازاي', 'إزاي', 'ايه', 'إيه', 'هو', 'هي', 'من', 'في', 'على', 'عن', 'مع', 'ولا', 'او', 'أو',
+  'و', 'ال', 'بس', 'لو', 'اني', 'إني', 'انا', 'أنا', 'اعمل', 'أعمل', 'بعمل', 'بيتعمل', 'ازاى',
+  'إزاى', 'كام', 'فين', 'ليه', 'هل', 'يكون', 'يبقى', 'بيكون', 'عشان', 'علشان', 'ده', 'دي', 'دى'
+]);
+
+/** توحيد الحروف: نشيل التشكيل ونوحّد الألف والياء والتاء المربوطة والهمزات. */
+export function normalizeAr(text) {
+  return String(text || '')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')   // تشكيل وتطويل
+    .replace(/[إأآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[^\u0621-\u064Aa-zA-Z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** كلمات البحث بعد التوحيد وشيل كلمات الحشو. */
+export function tokens(text) {
+  return normalizeAr(text)
+    .split(' ')
+    .map((w) => w.replace(/^(ال)/, ''))
+    .filter((w) => w.length > 1 && !STOP.has(w));
+}
+
+const scoreText = (words, hay) => words.reduce((n, w) => (hay.includes(w) ? n + 1 : n), 0);
+
+/**
+ * يبحث في أدلة الشرح ويرجّع أقرب الأقسام.
+ * guides: [{ key, name, steps: [..] }]
+ * بيرجّع [{ key, name, score, steps: [الخطوات المطابقة] }]
+ */
+export function ask(question, guides = [], opts = {}) {
+  const limit = opts.limit || 3;
+  const words = tokens(question);
+  if (!words.length) return [];
+  const out = [];
+  for (const g of guides || []) {
+    const nameHay = normalizeAr(g.name);
+    const stepHays = (g.steps || []).map((s) => ({ text: s, hay: normalizeAr(s) }));
+    let score = scoreText(words, nameHay) * 3;
+    const hits = [];
+    for (const st of stepHays) {
+      const n = scoreText(words, st.hay);
+      if (n) { score += n; hits.push({ text: st.text, n }); }
+    }
+    if (score > 0) {
+      hits.sort((a, b) => b.n - a.n);
+      out.push({ key: g.key, name: g.name, score, steps: hits.slice(0, opts.steps || 2).map((h) => h.text) });
+    }
+  }
+  out.sort((a, b) => b.score - a.score);
+  return out.slice(0, limit);
+}
+
+/** أسئلة جاهزة تظهر تحت خانة البحث. */
+export const SUGGESTIONS = [
+  'إزاي أعمل أمر شغل جديد؟',
+  'أسعار القطاعات بتتسجل فين؟',
+  'إزاي آخد نسخة احتياطية؟',
+  'الخزنة بتحسب الفلوس منين؟'
+];

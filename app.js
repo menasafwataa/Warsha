@@ -59,6 +59,7 @@ import { planDepositMigration, applyDepositMigration, migrationLogEntry, addActi
 import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
+import { ask, SUGGESTIONS } from './assistant.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
 import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
@@ -89,7 +90,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v148 · 2026-12-12';
+const APP_VERSION = 'v149 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -7199,12 +7200,18 @@ function viewExport() {
 }
 // ===== المساعدة =====
 function viewHelp() {
-  setHeader('المساعدة', '#/');
+  setHeader(t('help.title'), '#/');
   const guides = guidesWithVideos(state.settings);
   view().innerHTML = `
     <div class="card">
-      <h2>شرح كل شاشة</h2>
-      <p class="muted">الشرح مكتوب وبيشتغل من غير نت. الفيديو بيشتغل لما يكون فيه نت.</p>
+      <h2>${t('asst.title')}</h2>
+      <p class="muted" style="margin:0 0 8px">${t('asst.sub')}</p>
+      <input id="asstQ" placeholder="${t('asst.placeholder')}" value="${esc(state.asstQuery || '')}">
+      <div id="asstOut" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>${t('help.title')}</h2>
+      <p class="muted">${t('help.sub')}</p>
     </div>
     ${guides.map((g) => `<div class="card" data-guide="${esc(g.key)}">
       <h2>${esc(g.name)}</h2>
@@ -7215,6 +7222,35 @@ function viewHelp() {
     </div>`).join('')}
     <div style="height:12px"></div>`;
   const root = view();
+  const qIn = root.querySelector('#asstQ');
+  const paint = () => {
+    const box = root.querySelector('#asstOut');
+    if (!box) return;
+    const q = String(state.asstQuery || '').trim();
+    if (!q) {
+      box.innerHTML = SUGGESTIONS.map((x) => `<button class="btn block" data-ask="${esc(x)}" style="margin-bottom:6px;text-align:start">${esc(x)}</button>`).join('');
+      box.querySelectorAll('[data-ask]').forEach((b) => { b.onclick = () => { state.asstQuery = b.dataset.ask; if (qIn) qIn.value = state.asstQuery; paint(); }; });
+      return;
+    }
+    const hits = ask(q, guides);
+    if (!hits.length) { box.innerHTML = `<div class="empty">${t('asst.noMatch')}</div>`; return; }
+    box.innerHTML = hits.map((h) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+      <div class="name" style="font-weight:700">${esc(h.name)}</div>
+      ${h.steps.map((st) => `<div class="sub" style="font-size:12px;margin-top:2px">• ${esc(st)}</div>`).join('')}
+      <a class="btn" href="#" data-goto="${esc(h.key)}" style="margin-top:6px">${t('asst.open')}</a>
+    </div>`).join('');
+    box.querySelectorAll('[data-goto]').forEach((b) => {
+      b.onclick = (e) => {
+        e.preventDefault();
+        const card = root.querySelector(`[data-guide="${b.dataset.goto}"]`);
+        if (card) card.scrollIntoView({ block: 'start' });
+      };
+    });
+  };
+  if (qIn) {
+    qIn.addEventListener('input', () => { state.asstQuery = qIn.value; paint(); });
+  }
+  paint();
   root.querySelectorAll('[data-savevid]').forEach((b) => {
     b.onclick = async () => {
       const key = b.dataset.savevid;
