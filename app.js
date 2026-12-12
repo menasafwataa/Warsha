@@ -28,6 +28,7 @@ import { mountDesign } from './design.js';
 import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, photoUrl, putPhoto, photoFile, mediaId } from './media.js';
 import { attachOrderPhoto, listOrderPhotos, groupByOpening, deleteOrderPhoto } from './openingphotos.js';
 import { snapshotOf, diffSnapshots, summarize as summarizeDesign, addRevision, revisionsOf, revisionById, shouldLog } from './designlog.js';
+import { STAGE_KEYS, STAGE_NAMES, guideFor, guideRows } from './stageguide.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, pricePerMeter } from './prices.js';
 import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems } from './accessories.js';
@@ -80,7 +81,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v108 · 2026-12-12';
+const APP_VERSION = 'v109 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -505,6 +506,7 @@ const routes = [
   [/^\/order\/([^/]+)\/edit$/, (m) => viewEditor(m[1])],
   [/^\/order\/([^/]+)\/cut$/, (m) => viewCut(m[1])],
   [/^\/order\/([^/]+)\/labels$/, (m) => viewOrderLabels(m[1])],
+  [/^\/order\/([^/]+)\/guide(?:\/([a-z]+))?$/, (m) => viewStageGuide(m[1], m[2] || 'cut')],
   [/^\/order\/([^/]+)\/quote$/, (m) => viewQuote(m[1])],
   [/^\/order\/([^/]+)\/alternatives$/, (m) => viewAlternatives(m[1])],
   [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
@@ -1178,6 +1180,7 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/alternatives" style="flex:1">بدائل</a>
       <a class="btn" href="#/order/${esc(o.id)}/print/quote" style="flex:1">عرض مطبوع</a>
       <a class="btn" href="#/order/${esc(o.id)}/print/workorder" style="flex:1">أمر تشغيل</a>
+      <a class="btn" href="#/order/${esc(o.id)}/guide/cut" style="flex:1">ورقة تعليمات</a>
     </div>
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">تقرير المواد الخام (نماذج ومشروع)</a>
     <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">تصميم الغرفة (٢D / ٣D)</a>
@@ -6206,6 +6209,49 @@ function viewColours() {
     viewColours();
   };
 }
+// ===== ورقة تعليمات لكل مرحلة =====
+function viewStageGuide(orderId, stage) {
+  const order = (state.orders || []).find((o) => o.id === orderId);
+  if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const key = STAGE_KEYS.includes(stage) ? stage : 'cut';
+  setHeader(`ورقة تعليمات — ${STAGE_NAMES[key]}`, `#/order/${orderId}`);
+  const guide = guideFor(key, { guides: (state.settings || {}).stageGuides || null, order, units: order.units || [] });
+  const doc = printDocument({
+    kind: 'workorder',
+    settings: state.settings,
+    lang: state.docLang || getLang(),
+    title: guide.title,
+    meta: [
+      { label: 'الأمر', value: guide.orderLabel },
+      { label: 'العميل', value: guide.customer },
+      { label: 'المرحلة', value: guide.stageName },
+      { label: 'التاريخ', value: todayISO() }
+    ],
+    head: ['المرحلة', 'النوع', 'البند', 'تم', 'ملاحظة'],
+    rows: guideRows(guide),
+    note: `عدد الوحدات: ${guide.units.length}. الصنايعي بيوقّع بعد ما يخلص التأكيدات: ______________  ·  المسؤول: ______________`
+  });
+  view().innerHTML = `
+    <div class="card">
+      <h2>المرحلة</h2>
+      <div class="row">
+        ${STAGE_KEYS.map((k) => `<a class="btn" href="#/order/${esc(orderId)}/guide/${k}" style="flex:1;${k === key ? 'font-weight:700' : ''}">${esc(STAGE_NAMES[k])}</a>`).join('')}
+      </div>
+      <p class="muted" style="font-size:12px;margin-top:8px">الخطوات والقايمة قابلة للتعديل من إعدادات الورشة، والأرقام بتيجي من الأمر نفسه.</p>
+    </div>
+    ${guide.units.length ? `<div class="card">
+      <h2>الوحدات في الورقة</h2>
+      ${guide.units.map((u) => `<div class="sum"><span>وحدة ${esc(u.no)}${u.system ? ' · ' + esc(u.system) : ''}${u.color ? ' · ' + esc(u.color) : ''}</span><span>${esc(u.size)}${u.leaves ? ' · ' + esc(u.leaves) + ' درفة' : ''}</span></div>`).join('')}
+    </div>` : ''}
+    <div class="card">
+      <h2>معاينة الورقة</h2>
+      <div style="border:1px solid #ddd;border-radius:8px;padding:10px;background:#fff">${doc.html}</div>
+    </div>
+    <button class="btn primary block" id="doPrintGuide">اطبع الورقة</button>
+    <div style="height:12px"></div>`;
+  view().querySelector('#doPrintGuide').onclick = () => openPrintDoc(doc);
+}
+
 // ===== ملصقات الوحدات + قايمة القص المرقّمة =====
 function viewOrderLabels(orderId) {
   const order = (state.orders || []).find((o) => o.id === orderId);
