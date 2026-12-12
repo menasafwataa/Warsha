@@ -1,6 +1,8 @@
 // كشف حساب العميل: كل حركة بالترتيب ورصيد جاري بعد كل سطر.
 // المصادر: رصيد افتتاحي + فواتير − مدفوعات − مرتجعات. مفيش رقم بيتحسب من غير مستنده.
 
+import { egp } from './model.js';
+
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 /**
@@ -57,12 +59,12 @@ export function statementText(customer = {}, statement = {}, workshop = '') {
   const lines = [];
   lines.push(`كشف حساب — ${customer.name || ''}`.trim());
   if (workshop) lines.push(workshop);
-  if (statement.opening) lines.push(`رصيد افتتاحي: ${statement.opening}`);
+  if (statement.opening) lines.push(`رصيد افتتاحي: ${egp(statement.opening)}`);
   for (const r of statement.rows) {
     if (r.kind === 'opening') continue;
-    const amount = r.debit ? `+${r.debit}` : `-${r.credit}`;
-    lines.push(`${r.date || ''} · ${r.label} · ${amount} · الباقي ${r.balance}`);
+    const amount = r.debit ? egp(r.debit) : egp(-(r.credit || 0));
+    lines.push(`${r.date || ''} · ${r.label} · ${amount} · الباقي ${egp(r.balance)}`);
   }
-  lines.push(`الإجمالي المستحق: ${statement.closing}`);
+  lines.push(`الإجمالي المستحق: ${egp(statement.closing)}`);
   return lines.join('\n');
 }

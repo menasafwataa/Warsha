@@ -1,8 +1,7 @@
 // فيديو قصير للوحدة: بيلف المجسم وبيرسم بياناته، وبيتسجل من نفس الـcanvas على الجهاز.
 // مفيش سيرفر ومفيش رفع: MediaRecorder بيسجل الـcanvas stream، والملف بيتشارك على واتساب.
 import { render3d, depthOf } from './view3d.js';
-
-const egp = (n) => new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0)) + ' ج';
+import { egp } from './model.js';
 
 function pickMime() {
   const list = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];

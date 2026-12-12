@@ -1,7 +1,6 @@
 // صورة الفاتورة للمشاركة على واتساب: بترسم على canvas على الجهاز، مفيش سيرفر ومفيش نت.
 import { sceneImage } from './scene3d.js';
-
-const egp = (n) => new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0)) + ' ج';
+import { egp } from './model.js';
 
 export function buildShareCanvas(data, settings) {
   const W = 760;

@@ -82,7 +82,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v116 · 2026-12-12';
+const APP_VERSION = 'v117 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -2150,7 +2150,7 @@ function viewSupplier(id) {
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>عليه</span><b>${egp(stNet.balance)}</b></div>
-      ${retEff.credit ? `<div class="sum"><span>مرتجعات آجلة</span><span>− ${egp(retEff.credit)}</span></div>` : ''}
+      ${retEff.credit ? `<div class="sum"><span>مرتجعات آجلة</span><span>${egp(-retEff.credit)}</span></div>` : ''}
       ${retEff.cash ? `<div class="sum"><span>مرتجعات نقدية (اتردّت)</span><span>${egp(retEff.cash)}</span></div>` : ''}
       <div class="sum"><span>مشتريات</span><span>${egp(st.purchases)}</span></div>
       <div class="sum"><span>مدفوع</span><span>${egp(st.paid)}</span></div>
@@ -3130,7 +3130,7 @@ function viewWorker(id) {
       <h2>كشف الحساب</h2>
       ${st.lines.length ? st.lines.map((l) => `<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)">
         <span>${esc(l.date)} · ${l.label}<br><span class="muted">${esc(l.note || '')}</span></span>
-        <b>${l.delta > 0 ? '+' : '−'}${egp(Math.abs(l.delta))}</b></div>`).join('')
+        <b>${egp(l.delta)}</b></div>`).join('')
         : '<div class="muted">مفيش حركة لسه</div>'}
     </div>
     <button class="btn block" id="printSt">طباعة كشف الحساب</button>`;
@@ -5585,7 +5585,7 @@ function viewTreasury() {
         <div class="field"><label>ملاحظة</label><input name="note"></div>
         <button class="btn block" type="submit">سجّل التسوية</button>
       </form>
-      ${(state.reconciliations || []).slice(-5).reverse().map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.note || 'جرد')}</span><span>${r.difference === 0 ? 'مطابق' : (r.difference > 0 ? '+' : '−') + egp(Math.abs(r.difference))}</span></div>`).join('')}
+      ${(state.reconciliations || []).slice(-5).reverse().map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.note || 'جرد')}</span><span>${r.difference === 0 ? 'مطابق' : egp(r.difference)}</span></div>`).join('')}
     </div>
 
     <div class="card">
@@ -5671,7 +5671,7 @@ function viewCustomerStatement(id) {
       <h2>الحركة</h2>
       ${st.rows.length ? st.rows.map((r) => `<div class="sum" style="align-items:flex-start">
         <span>${esc(r.date || '—')} · ${esc(r.label)}</span>
-        <span>${r.debit ? '+' + egp(r.debit) : '−' + egp(r.credit)} · <b>${egp(r.balance)}</b></span>
+        <span>${r.debit ? egp(r.debit) : egp(-(r.credit || 0))} · <b>${egp(r.balance)}</b></span>
       </div>`).join('') : '<p class="muted">مفيش حركة على العميل ده.</p>'}
     </div>
     <div style="height:12px"></div>`;
@@ -5718,11 +5718,11 @@ function viewReports() {
     <div class="card">
       <h2>مبيعات وأرباح</h2>
       <div class="sum"><span>المبيعات</span><b>${egp(r.sales)}</b></div>
-      <div class="sum"><span>مرتجعات</span><span>− ${egp(r.saleReturns)}</span></div>
+      <div class="sum"><span>مرتجعات</span><span>${egp(-r.saleReturns)}</span></div>
       <div class="sum"><span>صافي المبيعات</span><b>${egp(r.netSales)}</b></div>
       <div class="sum"><span>التكلفة</span><span>${egp(r.cost)}</span></div>
       <div class="sum"><span>الربح الإجمالي</span><b>${egp(r.gross)}${r.marginPct != null ? ' · ' + pctLabel(r.marginPct) : ''}</b></div>
-      <div class="sum"><span>مصاريف الورشة</span><span>− ${egp(r.expenses)}</span></div>
+      <div class="sum"><span>مصاريف الورشة</span><span>${egp(-r.expenses)}</span></div>
       <div class="sum"><span>الربح الصافي</span><b>${egp(r.net)}</b></div>
       <div class="muted" style="font-size:12px">${r.counts.invoices} فاتورة · ${r.counts.orders} أمر · ${r.counts.expenses} مصروف${r.missingCost ? ` · ${r.missingCost} أمر من غير تكلفة مسجلة` : ''}</div>
     </div>

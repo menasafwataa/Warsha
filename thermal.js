@@ -4,9 +4,7 @@
 // لو الجهاز أو المتصفح مابيدعمش Web Bluetooth، بنقول للمستخدم يطبع من الطباعة العادية.
 
 const WIDTHS = { 58: 384, 80: 576 };
-const egp = (n) => new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0));
-
-import { arDate } from './model.js';
+import { arDate, egpDigits as egp } from './model.js';
 
 export function receiptCanvas(inv, settings, dots = 576) {
   const pad = Math.round(dots * 0.04);

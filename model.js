@@ -45,13 +45,25 @@ export function arDays(n) {
 export const uid = (prefix = 'id') =>
   `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
+// ===== عرض الأرقام: مكان واحد لكل شاشة وورق وطباعة =====
+// فاصل الآلاف العربي (٬) بيتلخبط مع النقط في بعض الخطوط — بنستخدم فاصلة عادية.
+const arNumber = (n) => new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 })
+  .format(Math.round(Math.abs(Number(n) || 0))).replace(/\u066C/g, ',');
+
+/**
+ * السالب بين قوسين: علامة الطرح لو اتكتبت قبل رقم عربي بتطلع في آخر الرقم
+ * («٨٦٠-») وبتتقري غلط، والقوسين عُرف محاسبي ومقروء في العربي والإنجليزي وعلى الورق.
+ * الصفر بيتعرض «٠» من غير أي علامة.
+ */
+export const egpDigits = (n) => {
+  const v = Number(n) || 0;
+  const s = arNumber(v);
+  return v < 0 ? `(${s})` : s;
+};
+
 export const egp = (n) => {
   const v = Number(n) || 0;
-  // فاصل الآلاف العربي (٬) بيتلخبط مع النقط في بعض الخطوط — بنستخدم فاصلة عادية
-  const s = new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 }).format(Math.round(Math.abs(v))).replace(/\u066C/g, ',');
-  // السالب بين قوسين: علامة الطرح في نص عربي بتطلع في آخر الرقم وبتتقري غلط،
-  // والقوسين عُرف محاسبي ومقروء في العربي والإنجليزي وعلى الورق المطبوع.
-  return v < 0 ? `(${s} ج)` : `${s} ج`;
+  return v < 0 ? `(${arNumber(v)} ج)` : `${arNumber(v)} ج`;
 };
 
 /** نسبة مئوية آمنة في الاتجاه: السالب بين قوسين، والأرقام عربية زي باقي الشاشة. */
