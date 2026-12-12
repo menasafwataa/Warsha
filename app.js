@@ -32,7 +32,9 @@ import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES, encryptBackup, decryptBackup, isEncryptedBackup, ENCRYPTED_BACKUP_LIMIT, backupRecordsWithMedia, validatedRestoreData } from './backup.js';
 import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapshot, daysSince, needsAutoSnapshot, backupWarning } from './snapshots.js';
 import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum, hasKey } from './i18n.js';
-import { mountDesign } from './design.js';
+let designModule;
+let disposeDesign;
+const loadDesignModule=()=>designModule ||= import('./design.js').catch(err=>{designModule=null;throw err;});
 import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, photoUrl, putPhoto, photoFile, mediaId } from './media.js';
 import { attachOrderPhoto, listOrderPhotos, groupByOpening, deleteOrderPhoto } from './openingphotos.js';
 import { snapshotOf, diffSnapshots, summarize as summarizeDesign, addRevision, revisionsOf, revisionById, shouldLog } from './designlog.js';
@@ -418,7 +420,8 @@ async function boot() {
   applyNavLabels();
   if (location.hash.replace(/^#/, '') === '') location.hash = '#/';
   route();
-  autoSnapshot();
+  const afterPaint=window.requestIdleCallback || (fn=>setTimeout(fn,350));
+  afterPaint(()=>{autoSnapshot();loadDesignModule().catch(()=>{});});
   loadDesignLog();
   loadLeads();
   installViewLocalizer(view());
@@ -666,38 +669,9 @@ async function downloadBackupFile(payload, { share = false } = {}) {
 const inWs = (r) => (r.workshopId || (state.workshops[0] && state.workshops[0].id)) === wid();
 
 async function loadAll() {
-  const pick = async (store) => (await db.getAll(store)).filter(inWs);
-  state.customers = await pick('customers');
-  state.orders = await pick('orders');
-  state.invoices = await pick('invoices');
-  state.workers = await pick('workers');
-  state.wages = await pick('wages');
-  state.attendance = await pick('attendance');
-  state.expenses = await pick('expenses');
-  state.maintenance = await pick('maintenance');
-  state.payments = await pick('payments');
-  state.suppliers = await pick('suppliers');
-  state.supplierMoves = await pick('supplierMoves');
-  state.deliveries = await pick('deliveries');
-  state.issues = await pick('issues');
-  state.offcuts = await pick('offcuts');
-  state.supplierPrices = await pick('supplierPrices');
-  state.returns = await pick('returns');
-  state.purchases = await pick('purchases');
-  state.transfers = await pick('transfers');
-  state.reconciliations = await pick('reconciliations');
-  state.counts = await pick('counts');
-  state.adjustments = await pick('adjustments');
-  state.purchaseRequests = await pick('purchaseRequests');
-  state.paintings = await pick('paintings');
-  state.paintingReturns = await pick('paintingReturns');
-  state.quotes = await pick('quotes');
-  state.measurements = await pick('measurements');
-  state.scans = await pick('scans');
-  state.remakes = await pick('remakes');
-  state.gallery = await pick('gallery');
-  state.warehouses = await pick('warehouses');
-  state.stockTransfers = await pick('stockTransfers');
+  const names=['customers', 'orders', 'invoices', 'workers', 'wages', 'attendance', 'expenses', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'scans', 'remakes', 'gallery', 'warehouses', 'stockTransfers'];
+  const values=await Promise.all(names.map(name=>db.getAll(name)));
+  names.forEach((name,i)=>{state[name]=values[i].filter(inWs);});
 }
 
 async function switchWorkshop(id) {
@@ -936,6 +910,7 @@ function route() {
   document.querySelectorAll('.sheet').forEach((el) => el.remove());
   $('#askWorkshop')?.close();
   $('#secureBackupDialog')?.close();
+  if (disposeDesign) {disposeDesign();disposeDesign=null;}
   if (assistantInvoiceDraft && location.hash!==`#/invoice/draft/${encodeURIComponent(assistantInvoiceDraft.invoice.orderId)}`) assistantInvoiceDraft=null;
   refreshEditor = null;
   const path = location.hash.replace(/^#/, '') || '/orders';
@@ -5573,7 +5548,7 @@ const assistantDesignSteps=[
       ['اختار المقبض المتسجل أو مدمج في القطاع لو ده اللي اخترته. لو مش موجود، سيبه.','#designPart-handle'],
       ['راجع كل التعديلات على الرسم. لسه مفيش حاجة اتحفظت. لو كده تمام، اضغط تأكيد حفظ التصميم.','#designStage']
     ];
-function viewDesign(orderId, guided = false) {
+async function viewDesign(orderId, guided = false) {
   const savedOrder = state.orders.find((o) => o.id === orderId);
   const order = guided && savedOrder ? structuredClone(savedOrder) : savedOrder;
   if (!order) { location.hash = '#/orders'; return; }
@@ -5681,6 +5656,9 @@ function viewDesign(orderId, guided = false) {
       priceLocked:q.priceLocked || total == null, missingPrices:q.missingPrices,
       lines:q.lines, extraLines:q.extras, costTotal:q.cost?.total || 0 });
   }
+  let mountDesign;
+  try { ({mountDesign}=await loadDesignModule()); } catch {if(stage.isConnected)toast('التصميم ما فتحش. جرّب تاني.');return;}
+  if(!stage.isConnected||guidePath!==location.hash)return;
   const api = mountDesign(root, {
     order,
     settings: guided ? structuredClone(state.settings) : state.settings,
@@ -5705,8 +5683,9 @@ function viewDesign(orderId, guided = false) {
     onSelect: () => syncSel(),
     onSceneTap: (spot) => { editing3d = false; syncSel(); paintMenu(spot); }
   });
+  disposeDesign=()=>api.destroy();
   // صور الألوان بقت خامة في الـ3D: بنجيبها من الجهاز وندفعها للمشهد بعد ما يتركب
-  loadDesignPhotos(order).then((photos) => { try { api.setPhotos(photos); } catch (e) { void e; } }).catch(() => {});
+  loadDesignPhotos(order).then((photos) => { if(!stage.isConnected)return;try { if(Object.keys(photos).length)api.setPhotos(photos); } catch (e) { void e; } }).catch(() => {});
 
   function paintMenu(spot, chooseType = false) {
     menu.hidden = false;
