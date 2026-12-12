@@ -25,6 +25,8 @@ import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES }
 import { mountDesign } from './design.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
+import { buildItem } from './geometry.js';
+import { kitchenFittings, fittingsOf, FITTING_FIELDS } from './fittings.js';
 import {
   deliveryRecord, issueRecord, offcutRecord, stockBalances, planOrder, purchaseOrder,
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
@@ -32,7 +34,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v55 · 2026-12-12';
+const APP_VERSION = 'v56 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -562,6 +564,34 @@ function viewEditor(orderId) {
     </div>`;
   };
 
+  // حشو الضلفة وركوبها على القائم: أرقام المطبخ، بتتعدّل هنا وبتتسجل على نوع الشغل كله
+  const fittingsHtml = (u) => {
+    const ps = MS().profileSystems[u.profileSystem] || {};
+    const f = fittingsOf(MS(), u.system);
+    const leaves = Number(u.leaves) || 1;
+    let leaf = null;
+    try {
+      const built = buildItem({ ...unitInput(u), leaves }, MS());
+      leaf = built.leaves && built.leaves[0];
+    } catch (e) { leaf = null; }
+    const k = kitchenFittings(MS(), { widthCm: Number(u.widthCm), heightCm: Number(u.heightCm), leaves }, leaf, u.system);
+    void ps;
+    return `<div class="muted" style="font-size:12px;margin:6px 2px">
+      <b>حشو الضلفة وركوبها على القائم:</b>
+      <div style="margin-top:4px">الحشو ${k.panelW != null ? `= ${esc(String(k.panelW))} × ${esc(String(k.panelH))} سم` : 'مش متسجل'} · الفتحة ${k.openingW != null ? esc(String(k.openingW)) + ' سم' : 'مش متسجل'} · خلوص ${k.gapMm != null ? esc(String(k.gapMm)) + ' مم' : '—'}</div>
+      <div>المصدر: ${esc(k.sourceLabel)}</div>
+      ${k.missing.length ? `<div style="color:#a35">ناقص: ${k.missing.map((m) => esc(m)).join(' · ')}</div>` : ''}
+      ${k.notes.length ? `<div>${k.notes.map((n) => esc(n)).join(' · ')}</div>` : ''}
+      <details style="margin-top:4px"><summary>تعديل أرقام الحشو</summary>
+        ${FITTING_FIELDS.map((fld) => `<div class="row" style="margin:6px 0;align-items:flex-end">
+          <div style="flex:1.4"><label>${esc(fld.name)}</label></div>
+          <div style="width:90px"><input data-fit="${fld.key}" type="number" inputmode="decimal" value="${f[fld.key] != null ? esc(f[fld.key]) : ''}" placeholder="—"></div>
+        </div>`).join('')}
+        <div class="muted" style="font-size:12px">الأرقام دي على نوع الشغل كله (كل وحدات المطبخ)، وبتتسجل مصدرها «عرف ورش».</div>
+      </details>
+    </div>`;
+  };
+
   const unitCard = (u) => {
     const def = MS().systems[u.system] || {};
     const sheets = def.calc === 'sheets';
@@ -586,6 +616,7 @@ function viewEditor(orderId) {
           </select>
         </div>
         <div class="eq" id="eq-${esc(u.id)}">${equationHtml(u)}</div>
+        ${u.system === 'kitchen' ? `<div id="fit-${esc(u.id)}">${fittingsHtml(u)}</div>` : ''}
         ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
           <input data-unit="${esc(u.id)}" data-field="leaves" type="number" inputmode="numeric" min="1" max="24" value="${esc(u.leaves == null ? 1 : u.leaves)}">
           <div class="muted" style="font-size:12px">الجدول الموثق فيه ${esc(documentedLeaves(u.profileSystem, u.system))} — أي عدد تاني بيتحسب «تقدير محسوب» ومكتوب كده على الشاشة.</div></div>` : ''}
@@ -716,8 +747,20 @@ function viewEditor(orderId) {
       location.hash = '#/settings';
     }
   });
-  root.addEventListener('change', (e) => {
+  root.addEventListener('change', async (e) => {
     const t = e.target;
+    // أرقام حشو المطبخ: بتتحفظ على نوع الشغل كله وبإعادة رسم فورية
+    if (t.dataset && t.dataset.fit) {
+      const def = (MS().systems || {})[draft.units[0] && draft.units[0].system] || {};
+      const type = (draft.units.find((x) => (x.system === 'kitchen')) || {}).system || 'kitchen';
+      const sysDef = (MS().systems || {})[type] || def;
+      sysDef.fittings = { ...(sysDef.fittings || {}), [t.dataset.fit]: pnum(t.value), source: 'practice', sourceLabel: 'عرف ورش — مفيش جدول منشور للمطبخ' };
+      await saveWorkshop();
+      await db.saveSettings(MS());
+      renderUnits(); refresh();
+      toast('اتحفظ رقم الحشو');
+      return;
+    }
     // القطاع بيتغير → قايمة ألوانه بتتغير معاه
     if (t.dataset && t.dataset.unit && t.dataset.field === 'profileSystem') {
       syncFromDom(); renderUnits(); refresh(); return;

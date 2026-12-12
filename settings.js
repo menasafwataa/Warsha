@@ -416,6 +416,18 @@ export const DEFAULT_SETTINGS = {
     },
     kitchen: {
       name: 'وحدة مطبخ', measure: 'الوحدة', pricePerM2: 0,
+      // تفاصيل حشو الضلفة وركوبها على القائم. مفيش جدول منشور للمطبخ عند أي مصنّع،
+      // فالأرقام دي «عرف ورش» وبتتعدّل من الشاشة، وكل رقم مكتوب جنبه مصدره.
+      fittings: {
+        source: 'practice',
+        sourceLabel: 'عرف ورش — مفيش جدول منشور للمطبخ',
+        infillOuterMm: 6,   // حشو الضلفة الخارجي: الحشو = الضلفة − ٢ × ٦ مم
+        infillInnerMm: 2,   // خلوص الباكته بين الضلفتين
+        shelfMm: 18,        // سُمك لوح الرف
+        floorMm: 18,        // سُمك قاع الوحدة
+        leafOnPostMm: 17,   // ركوب الضلفة على القائم
+        hingeCupMm: 35      // قطر كوب المفصلة
+      },
       leaves: {
         sashW: { base: 'W', offset: -2, div: 'leaves' },
         sashH: { base: 'H', offset: -2 },
