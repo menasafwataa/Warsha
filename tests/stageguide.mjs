@@ -42,5 +42,8 @@ ok('other stages default', guideFor('qc', { guides }).steps[0] === DEFAULT_GUIDE
 ok('empty steps ignored', setGuide({}, 'cut', { steps: ['', '  '] }).cut.steps.length === 0);
 ok('falls back when empty', guideFor('cut', { guides: setGuide({}, 'cut', { steps: [''] }) }).steps.length === DEFAULT_GUIDES.cut.steps.length);
 
+// الوحدات بتوصل زي ما هي؛ عرض اسم النوع مسؤولية الشاشة (systemName)
+ok('units passed through', guideFor('cut', { order, units }).units.length === units.length);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

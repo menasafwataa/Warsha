@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // الترجمة: كل مفتاح موجود في اللغتين، والأرقام والاتجاه بيتغيروا مع اللغة.
 import { t, setLang, getLang, langDir, isRTL, fmtNum, fmtMoney, fmtDate, dictionary, langCodes, hasKey, langInfo } from '../i18n.js';
 
@@ -47,6 +48,21 @@ ok('bad date', fmtDate('nonsense') === 'nonsense');
 ok('lang codes', langCodes().join(',') === 'ar,en');
 ok('lang info locale', langInfo('ar').locale === 'ar-EG');
 ok('getLang', getLang() === 'ar');
+
+// أسماء الأنواع موجودة في القاموس في اللغتين
+for (const code of ['ar','en']) {
+  for (const k of ['sliding','casement','door','kitchen','screen','fixed','leaf_part','frame_part']) {
+    ok(`sys.${k} in ${code}`, hasKey('sys.'+k, code));
+  }
+}
+ok('sys name arabic', t('sys.sliding','','ar') === 'شباك سحّاب');
+ok('sys name english', t('sys.kitchen','','en') === 'Kitchen unit');
+
+// مفيش اسم نوع بيتطبع بالمفتاح الإنجليزي في الكود
+const appSrc = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+ok('no raw unit.system render', !/esc\(u\.system\)|esc\(unit\.system\)/.test(appSrc));
+ok('systemName helper used', /function systemName\(/.test(appSrc));
+ok('guide units named via dictionary', /systemName: systemName\(u\.system\)/.test(appSrc));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

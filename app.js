@@ -23,7 +23,7 @@ import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, 
 import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
 import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapshot, daysSince, needsAutoSnapshot, backupWarning } from './snapshots.js';
-import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum } from './i18n.js';
+import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum, hasKey } from './i18n.js';
 import { mountDesign } from './design.js';
 import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, photoUrl, putPhoto, photoFile, mediaId } from './media.js';
 import { attachOrderPhoto, listOrderPhotos, groupByOpening, deleteOrderPhoto } from './openingphotos.js';
@@ -82,7 +82,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v111 · 2026-12-12';
+const APP_VERSION = 'v112 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -114,6 +114,15 @@ const statusName = (k) => (ORDER_STATUS.find((s) => s.key === k) || ORDER_STATUS
 // يفضل تعليم «ده من الكتالوج» شغال
 const BUNDLED_PROFILES = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.profileSystems || {}));
 
+// اسم نوع الشغل للعرض: القاموس الأول (بيتغير مع اللغة)، وبعده الاسم اللي في الإعدادات،
+// وبعده المفتاح نفسه. مفيش اسم نوع بيتطبع بالمفتاح الإنجليزي على الشاشة أو الورقة.
+function systemName(key) {
+  if (!key) return '';
+  const k = String(key);
+  const dk = 'sys.' + k;
+  if (hasKey(dk)) return t(dk);
+  return ((state.settings.systems || {})[k] || {}).name || k;
+}
 function esc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -6238,7 +6247,7 @@ function viewStageGuide(orderId, stage) {
   const key = STAGE_KEYS.includes(stage) ? stage : 'cut';
   setHeader(`ورقة تعليمات — ${STAGE_NAMES[key]}`, `#/order/${orderId}`);
   // أسماء الأنظمة بالعربي في الورقة (زي باقي المستندات)
-  const guideUnits = (order.units || []).map((u) => ({ ...u, system: ((state.settings.systems || {})[u.system] || {}).name || u.system }));
+  const guideUnits = (order.units || []).map((u) => ({ ...u, systemName: systemName(u.system) }));
   const guide = guideFor(key, { guides: (state.settings || {}).stageGuides || null, order, units: guideUnits });
   const doc = printDocument({
     kind: 'workorder',
@@ -6259,13 +6268,13 @@ function viewStageGuide(orderId, stage) {
     <div class="card">
       <h2>المرحلة</h2>
       <div class="row">
-        ${STAGE_KEYS.map((k) => `<a class="btn" href="#/order/${esc(orderId)}/guide/${k}" style="flex:1;${k === key ? 'font-weight:700' : ''}">${esc(STAGE_NAMES[k])}</a>`).join('')}
+        ${STAGE_KEYS.map((k) => `<a class="btn" href="#/order/${esc(orderId)}/guide/${k}" style="flex:1;${k === key ? 'font-weight:700' : ''}"><span style="font-size:15px">${esc(STAGE_NAMES[k])}</span></a>`).join('')}
       </div>
       <p class="muted" style="font-size:12px;margin-top:8px">الخطوات والقايمة قابلة للتعديل من إعدادات الورشة، والأرقام بتيجي من الأمر نفسه.</p>
     </div>
     ${guide.units.length ? `<div class="card">
       <h2>الوحدات في الورقة</h2>
-      ${guide.units.map((u) => `<div class="sum"><span>وحدة ${esc(u.no)}${u.system ? ' · ' + esc(u.system) : ''}${u.color ? ' · ' + esc(u.color) : ''}</span><span>${esc(u.size)}${u.leaves ? ' · ' + esc(u.leaves) + ' درفة' : ''}</span></div>`).join('')}
+      ${guide.units.map((u) => `<div class="sum"><span>وحدة ${esc(u.no)}${u.systemName ? ' · ' + esc(u.systemName) : ''}${u.color ? ' · ' + esc(u.color) : ''}</span><span>${esc(u.size)}${u.leaves ? ' · ' + esc(u.leaves) + ' درفة' : ''}</span></div>`).join('')}
     </div>` : ''}
     <div class="card">
       <h2>معاينة الورقة</h2>
@@ -7759,7 +7768,7 @@ function viewPrintDoc(orderId, kind) {
     });
   } else {
     const src = approved || st.latest;
-    const items = (src && src.items) || units.map((u) => ({ name: u.name || ((S.systems || {})[u.system] || {}).name || u.system, wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null }));
+    const items = (src && src.items) || units.map((u) => ({ name: u.name || systemName(u.system), wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null }));
     doc = printDocument({
       kind: 'quote',
       settings: S,
