@@ -1,4 +1,4 @@
-import { INTEGRATED_HANDLE, designParts, partPrice } from './designparts.js';
+import { INTEGRATED_HANDLE, designParts, partPrice, isApplianceGap, GAP_NAMES } from './designparts.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel } from './model.js';
@@ -5478,6 +5478,7 @@ function viewDesign(orderId) {
         <div style="flex:1"><label>العرض سم</label><input id="selW" type="number" inputmode="decimal"></div>
         <div style="flex:1"><label>الارتفاع سم</label><input id="selH" type="number" inputmode="decimal"></div>
       </div>
+      <p id="designGapNote" class="muted" hidden>${t('touch3.gapNote')}</p>
       <div id="designUnitParts" style="margin-top:8px"></div>
       <div id="designQuickSizes" style="margin-top:8px">
         <div class="muted">${t('touch3.quickWidths')}</div>
@@ -5528,8 +5529,8 @@ function viewDesign(orderId) {
     <button class="btn block" id="storeVideo" style="margin-top:8px">فيديو المتجر (٤٠ ثانية · 1080×720)</button>
     <button class="btn block" id="storeCover" style="margin-top:8px">غلاف المتجر (١٢٨٠×٧٢٠)</button>
     <div style="height:68px"></div>
-    <div id="designPriceBar" style="position:fixed;z-index:4;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));inset-inline:0;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -3px 12px #0001">
-      <div style="margin:auto;max-width:750px;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px" role="status"><span id="designPriceLabel">${t('touch3.price')}</span><b id="designPriceAmount"></b></div>
+    <div id="designPriceBar" class="no-print" style="position:fixed;z-index:4;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));inset-inline:0;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -3px 12px #0001">
+      <div style="margin:auto;max-width:750px;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px" role="status"><div><span id="designPriceLabel">${t('touch3.price')}</span><div class="muted">${t('touch3.pricePrivate')}</div></div><b id="designPriceAmount" style="font-size:20px;white-space:nowrap"></b></div>
     </div>`;
 
   const root = view();
@@ -5613,7 +5614,7 @@ function viewDesign(orderId) {
     const amount = locked ? state.invoices.find(i => i.id === order.invoiceId)?.total : draft?.total;
     const available = locked ? Number.isFinite(amount) : draft && !draft.error && !draft.problems.length && draft.lines.length && Number.isFinite(amount);
     $('#designPriceLabel', root).textContent = t(locked ? 'touch3.invoicePrice' : 'touch3.price');
-    $('#designPriceAmount', root).textContent = available ? egp(amount) : t('touch3.priceMissing');
+    $('#designPriceAmount', root).textContent = available ? new Intl.NumberFormat(getLang() === 'ar' ? 'ar-EG' : 'en-EG', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount) + ' ' + (getLang() === 'ar' ? 'ج' : 'EGP') : t('touch3.priceMissing');
   }
   paintDesignPrice();
 
@@ -5627,9 +5628,11 @@ function viewDesign(orderId) {
     if (!u) { card.hidden = colors.hidden = true; return; }
     const direct = api.mode === '3d' && api.webgl3d;
     card.hidden = direct && !editing3d;
-    colors.hidden = !direct || !editing3d;
+    colors.hidden = !direct || !editing3d || isApplianceGap(u);
     $('#delUnit', root).style.display = direct ? 'none' : '';
-    const typeName = ((state.settings.systems || {})[u.system] || {}).name || u.system;
+    const gap = isApplianceGap(u);
+    $('#designGapNote', root).hidden = !gap;
+    const typeName = gap ? GAP_NAMES[u.kind] || t('touch3.gap') : (((state.settings.systems || {})[u.system] || {}).name || u.system);
     $('#selName', root).textContent = `${typeName}${u.leaves > 1 ? ' ' + u.leaves + ' درفة' : ''} · ${u.widthCm} × ${u.heightCm} سم`;
     $('#selW', root).value = u.widthCm;
     $('#selH', root).value = u.heightCm;
@@ -5640,7 +5643,7 @@ function viewDesign(orderId) {
     const openSel = $('#selOpen', root);
     if (openSel) openSel.value = u.opensFrom || 'right';
     const partFields = $('#designUnitParts', root);
-    const choices = [['handle', 'handleChoice'], ...(u.system === 'kitchen' ? [['panel', 'panelId']] : [])];
+    const choices = gap ? [] : [['handle', 'handleChoice'], ...(u.system === 'kitchen' ? [['panel', 'panelId']] : [])];
     partFields.innerHTML = choices.map(([type, key]) => {
       const list = designParts(state.settings, type), current = u[key] || '';
       return `<div style="margin:8px 0"><label for="designPart-${type}">${t('touch3.part.' + type)}</label>

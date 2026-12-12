@@ -1,4 +1,4 @@
-import { INTEGRATED_HANDLE, selectedPart } from './designparts.js';
+import { INTEGRATED_HANDLE, selectedPart, isApplianceGap } from './designparts.js';
 // مطبخ 3D حقيقي: Three.js محلي جوه الريبو، من غير نت. المقاسات داخلة بالسنتيمتر.
 // الموديل: كل وحدة ليها حيطة (wall) ودور (tier: base / wall_low / wall_high / tall).
 import * as THREE from './vendor/three.module.js';
@@ -237,6 +237,25 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
       const color = unitHex(u, panelHex);
       const bodyMat = isAppliance ? appMat : surfMat(u.color, color, { metalness: 0.35, roughness: 0.5 });
       const y0 = T.y0;
+
+      if (isApplianceGap(u)) {
+        // فراغ شفاف وحدوده واضحة. الارتفاع الناقص في بعض الموديلات للمعاينة فقط لحد ما يتقاس.
+        const gapHeight = num(u.heightCm) || T.h;
+        const regular = u.kind === 'hood_regular';
+        const reserveDepth = regular ? 6 : depth;
+        const gap = place(along + w / 2, reserveDepth / 2, y0 + gapHeight / 2, w, gapHeight, reserveDepth,
+          new THREE.MeshBasicMaterial({ color: '#28a9af', transparent: true, opacity: 0.14, depthWrite: false }));
+        gap.castShadow = false;
+        const wire = new THREE.LineSegments(new THREE.EdgesGeometry(gap.geometry), new THREE.LineDashedMaterial({ color: '#12676e', dashSize: .07, gapSize: .04 }));
+        wire.computeLineDistances(); gap.add(wire);
+        if (regular) {
+          const ring = new THREE.Mesh(new THREE.RingGeometry(w * .0032, w * .0035, 32), new THREE.MeshBasicMaterial({ color: '#12676e', side: THREE.DoubleSide }));
+          ring.rotation.y = UNIT_ROT[it.wallIndex] || 0;
+          ring.position.set((origin.x + dx * (along + w / 2) + nx * (reserveDepth+1)) * M, (y0 + gapHeight / 2) * M, (origin.z + dz * (along + w / 2) + nz * (reserveDepth+1)) * M);
+          root.add(ring);
+        }
+        continue;
+      }
 
       // وحدة مش مستطيلة: الجسم نفسه بيتعمل بشكلها (قوس / دائري / بوليجون)
       const shp = unitShapeOf(u);
@@ -491,7 +510,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   // سطح واحد فوق صف الوحدات الأرضية في كل حيطة
   for (let wi = 0; wi < 4; wi++) {
     // الرخا بيتقطع على الوحدات المستطيلة بس — الوحدة المقوّسة أو الحره مش بيسند عليها رخام
-    const bases = plan.filter((x) => !x.opening && x.wallIndex === wi && x.tier === 'base' && unitShapeOf(x.unit).type === 'rect')
+    const bases = plan.filter((x) => !x.opening && !isApplianceGap(x.unit) && x.wallIndex === wi && x.tier === 'base' && unitShapeOf(x.unit).type === 'rect')
       .sort((a, b) => num(a.along) - num(b.along));
     if (!bases.length) continue;
     const wd = WALL_DIRS[wi];

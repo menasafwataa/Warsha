@@ -1,3 +1,4 @@
+import { isApplianceGap, isGreaseHood } from './designparts.js';
 // توزيع الوحدات على حيطة الغرفة — مصدر واحد للـ٢D والـ٣D.
 // القاعدة: كل وحدة بتاخد مكانها على الحيطة بالترتيب من أول الحيطة، والدور بيحدد
 // ارتفاعها بس. الوحدات الأرضية والدواليب بيتزحموا على صف الأرض، والمعلقة على صف
@@ -43,7 +44,7 @@ const OPENING_WORDS = /شباك|شبّاك|باب|فتحة|سحّاب|سحاب|w
 
 /** هل السجل ده فتحة في الحيطة (شباك/باب) مش خزانة؟ */
 export function isOpeningUnit(u) {
-  if (!u) return false;
+  if (!u || isApplianceGap(u)) return false;
   const sys = String(u.system || '').toLowerCase().trim();
   if (sys === 'kitchen' || sys === 'wardrobe') return false;
   if (sys) return true;                 // أي نظام شبابيك/أبواب = فتحة في الحيطة مش خزانة
@@ -145,14 +146,31 @@ export function layoutUnits(units = [], room = {}) {
     items.push({ unit: u, wallIndex, opening: false, tier, along, width, depth: planDepthCm(u, tier) });
   }
 
+  // شفاط الدهون يحجز جزءًا من صف الوحدات العلوية، ويرتبط بأقرب بوتاجاز في نفس الحيطة.
+  const fixedHoods = new Set();
+  const hoodSpans = [[], [], [], []];
+  for (const hood of units.filter(u => isApplianceGap(u) && isGreaseHood(u))) {
+    const wallIndex = wallIndexOf(hood);
+    const stoves = items.filter(it => it.wallIndex === wallIndex && it.unit.kind === 'hob');
+    if (!stoves.length) continue;
+    const selected = stoves.find(it => it.unit.id === hood.applianceAnchorId) || stoves.reduce((a,b) => Math.abs(a.along - (hood.anchorCm || 0)) <= Math.abs(b.along - (hood.anchorCm || 0)) ? a : b);
+    const width = Math.max(1, num(hood.widthCm));
+    const along = Math.max(0, selected.along + (selected.width - width) / 2);
+    const tier = tierOfUnit(hood);
+    hoodSpans[wallIndex].push({ start: along, end: along + width });
+    ends[wallIndex][1] = Math.max(ends[wallIndex][1], along + width);
+    fixedHoods.add(hood.id);
+    items.push({ unit: hood, wallIndex, opening: false, tier, along, width, depth: planDepthCm(hood, tier) });
+  }
+
   // ٣) المعلقة: صف فوق، بتبدأ من أول الحيطة وتعدّي الدواليب والفتحات
   for (const u of units) {
     if (isOpeningUnit(u)) continue;
     const tier = tierOfUnit(u);
-    if (tier !== 'wall_low' && tier !== 'wall_high') continue;
+    if (fixedHoods.has(u.id) || (tier !== 'wall_low' && tier !== 'wall_high')) continue;
     const wallIndex = wallIndexOf(u);
     const width = Math.max(1, num(u.widthCm) || 60);
-    const along = nextFree(rows[wallIndex].wall, width, blocked[wallIndex].concat(tallSpans[wallIndex]));
+    const along = nextFree(rows[wallIndex].wall, width, blocked[wallIndex].concat(tallSpans[wallIndex], hoodSpans[wallIndex]));
     rows[wallIndex].wall = along + width;
     ends[wallIndex][1] = Math.max(ends[wallIndex][1], along + width);
     items.push({ unit: u, wallIndex, opening: false, tier, along, width, depth: planDepthCm(u, tier) });

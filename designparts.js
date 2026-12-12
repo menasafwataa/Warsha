@@ -16,3 +16,8 @@ export function handleAccessories(rows, choice) {
 export function partPrice(value) {
   return value != null && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
 }
+
+// أجهزة المطبخ دي مكان محجوز في التصميم، مش تصنيع أو بيع جهاز.
+export const isApplianceGap = u => !!u && (u.applianceGap === true || (u.system === 'kitchen' && ['hood','hood_grease','hood_regular','hob','fridge','washer','microwave','oven','dishwasher'].includes(u.kind)));
+export const isGreaseHood = u => u?.kind === 'hood_grease' || u?.kind === 'hood';
+export const GAP_NAMES = { hood: 'مكان شفاط دهون', hood_grease: 'مكان شفاط دهون', hood_regular: 'مكان شفاط عادي', hob: 'مكان البوتاجاز', fridge: 'مكان الثلاجة', washer: 'مكان الغسالة', microwave: 'مكان المايكروويف', oven: 'مكان الفرن', dishwasher: 'مكان غسالة الأطباق' };

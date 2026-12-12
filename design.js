@@ -1,3 +1,4 @@
+import { GAP_NAMES, isApplianceGap, isGreaseHood } from './designparts.js';
 // وضع التصميم: رسم الغرفة بالوحدات على كانفس واحد، ٢D و٣D، بالسنتيمتر.
 // الوحدة اللي بتتحط هنا هي نفس سجل الوحدة في أمر الشغل — نفس المقاس ونفس النوع —
 // فالتخصيم وقايمة القص والفاتورة بيقروا منها على طول، مفيش نسخة تانية للشغل.
@@ -98,6 +99,7 @@ function shortLabel(item, labelOf) {
     hood: 'شفاط', oven: 'فرن', corner: 'زاوية', cupboard: 'دولاب', dressing: 'دريسنج', niche: 'نيش', trolley: 'ترولي', door: 'وحدة', drawers: 'أدراج' };
   if (map[kind]) return item.tier === 'wall_low' || item.tier === 'wall_high' ? `معلقة` : map[kind];
   if (item.system === 'kitchen') return 'وحدة';
+  if (isApplianceGap(item)) return GAP_NAMES[item.kind] || 'مكان جهاز';
   return arabicName(labelOf ? labelOf(item) : (item.name || item.system), item.system);
 }
 
@@ -623,7 +625,7 @@ export function mountDesign(root, opts) {
   }
 
   function paintTypes() {
-    typeRow.innerHTML = unitTypes().map((t) => `<button class="btn" data-type="${t.key}" draggable="true" style="flex:0 0 auto;white-space:nowrap">${t.name}<span class="muted" style="font-size:11px"> ${t.widthCm}×${t.heightCm}</span></button>`).join('');
+    typeRow.innerHTML = unitTypes().map((t) => `<button class="btn" data-type="${t.key}" draggable="true" style="flex:0 0 auto;white-space:nowrap">${t.name}<span class="muted" style="font-size:11px"> ${t.widthCm}${t.heightCm ? '×' + t.heightCm : ' سم عرض'}</span></button>`).join('');
     wallRow.innerHTML = WALL_NAMES.map((n, i) => `<button class="btn" data-wall="${i}" aria-pressed="${i === curWall}" style="min-width:auto;padding:6px 10px;font-size:12px">${n}</button>`).join('');
   }
   paintTypes();
@@ -640,6 +642,7 @@ export function mountDesign(root, opts) {
       id: `k_${Date.now().toString(36)}${Math.floor(Math.random() * 900 + 100)}`,
       system: 'kitchen',
       kind: t.kind,
+      ...(t.source ? { sizeSource: t.source } : {}),
       widthCm: t.widthCm,
       heightCm: t.heightCm,
       tier: t.tier,
@@ -651,6 +654,16 @@ export function mountDesign(root, opts) {
       createdAt: new Date().toISOString()
     };
     order.units = order.units || [];
+    if (isApplianceGap(u)) u.applianceGap = true;
+    if (isGreaseHood(u)) {
+      const stoves = layoutUnits(order.units, room).items.filter(p => p.unit.kind === 'hob');
+      const same = stoves.filter(p => p.wallIndex === curWall);
+      const candidates = same.length ? same : stoves.length === 1 ? stoves : [];
+      const target = Number.isFinite(atAlong) ? atAlong : 0;
+      const stove = candidates.sort((a,b) => Math.abs(a.along + a.width / 2 - target) - Math.abs(b.along + b.width / 2 - target))[0];
+      if (stove) { curWall = stove.wallIndex; u.wall = curWall + 1; u.applianceAnchorId = stove.unit.id; }
+      if (Number.isFinite(atAlong)) u.anchorCm = atAlong;
+    }
     order.units.push(u);
     if (Number.isFinite(atAlong)) {
       // الوحدة تتحط مكان ما اترمت على الحيطة مش في الآخر
@@ -1049,7 +1062,7 @@ export function mountDesign(root, opts) {
   render();
   window.addEventListener('resize', render);
 
-  /** كارت البداية: أمر الشغل والسعر وقايمة القص، بتظهر سطر ورا سطر. */
+  /** كارت البداية: أمر الشغل والمقاسات وقايمة القص، بتظهر سطر ورا سطر. */
   function drawTitleCard(c2, W, H, elapsed, total) {
     const fade = Math.min(1, Math.max(0, (total - elapsed) / 0.6));
     c2.save();
@@ -1257,12 +1270,14 @@ export function mountDesign(root, opts) {
         return out;
       }
       if (kitchen && kitchen.supported) {
+        kitchen.render(yawDeg, { pitch: 4 });
         const gl = glCanvas;
         const px2 = Math.min(px, 1600);
         const out3 = document.createElement('canvas');
         const r3 = gl.width / gl.height;
         out3.width = px2; out3.height = Math.round(px2 / (r3 || 1));
         out3.getContext('2d').drawImage(gl, 0, 0, out3.width, out3.height);
+        render();
         return out3;
       }
       const dims = [`${Math.round(room.widthCm)}×${Math.round(room.depthCm)}×${Math.round(room.heightCm)} سم`];

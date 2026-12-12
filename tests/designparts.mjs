@@ -21,3 +21,20 @@ assert(Math.abs(chosen.total-(base.total+Math.round(100*p.qty*100)/100+200))<0.0
 S.kitchen.panels[0].sale=null;
 assert.equal(calc({...u,panelId:'p'}).total,null);
 console.log('PASS: inline handle is free (including manual quantities); 4 bought handles; panel uses calculated area instead of glass and blocks an unknown sale price');
+
+const cabinet = {...u,id:'cabinet',widthCm:60,count:1,tier:'base'};
+const stove = { id:'stove', system:'kitchen', kind:'hob', widthCm:60, heightCm:85, wall:1, tier:'base' };
+const hood = { id:'hood', system:'kitchen', kind:'hood_grease', widthCm:90, heightCm:35, wall:1, applianceAnchorId:'stove', tier:'wall_low' };
+const fan = { id:'fan', system:'kitchen', kind:'hood_regular', widthCm:30, heightCm:30, wall:2, tier:'wall_high' };
+const upper = {...cabinet,id:'upper',tier:'wall_low'};
+const evaluate=units=>computeOrder({units,pricePerM2:1000},S);
+const without=evaluate([cabinet,upper]);
+const withGaps=evaluate([cabinet,stove,upper,hood,fan]);
+assert.equal(withGaps.total,without.total);
+assert.equal(withGaps.lines.length,2);
+assert.deepEqual(withGaps.cut,without.cut);
+const {layoutUnits}=await import('../layout.js');
+const placed=layoutUnits([cabinet,stove,upper,hood,fan],{widthCm:400,depthCm:350}).items;
+assert.equal(placed.find(i=>i.unit.id==='hood').along+45,placed.find(i=>i.unit.id==='stove').along+30);
+assert(placed.find(i=>i.unit.id==='upper').along>=placed.find(i=>i.unit.id==='hood').along+90);
+console.log('PASS: appliance spaces have neither sale nor cutting line; 90 cm hood aligned above stove and upper cabinet clears gap');

@@ -1,3 +1,4 @@
+import { isApplianceGap } from './designparts.js';
 // طبقة المنطق: بتحوّل اللي الورشة بتدخله على الشاشة إلى حساب من غير أي DOM.
 // كل الحساب في src/، وهنا بس التجميع والتحقق — عشان الشاشات تبقى رقيقة وتتختبر لوحدها.
 
@@ -219,8 +220,9 @@ export function orderChecklist(draft, computed) {
     out.push({ key: 'customer', label: 'العميل', fix: 'customer' });
   }
   const units = d.units || [];
-  if (!units.length) out.push({ key: 'units', label: 'مفيش وحدة', fix: 'addUnit' });
+  if (!units.some(u => !isApplianceGap(u))) out.push({ key: 'units', label: 'مفيش وحدة', fix: 'addUnit' });
   units.forEach((u, i) => {
+    if (isApplianceGap(u)) return;
     const st = unitSizeState(u);
     if (st === 'ok') return;
     const n = units.length > 1 ? ' ' + (i + 1) : '';
@@ -245,7 +247,7 @@ export function unitProblem(u) {
  * الوحدات الناقصة بتتخطى وبتتعدّ، مش بتوقف الحساب.
  */
 export function computeOrder(draft, settings) {
-  const units = draft.units || [];
+  const units = (draft.units || []).filter(u => !isApplianceGap(u));
   const usable = [];
   const problems = [];
   for (const u of units) {
