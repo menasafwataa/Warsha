@@ -47,6 +47,7 @@ import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpening
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
+import { PROD_STAGES, stageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -65,7 +66,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v87 · 2026-12-12';
+const APP_VERSION = 'v88 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -328,6 +329,7 @@ const routes = [
   [/^\/$/, () => viewHome()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
+  [/^\/production$/, () => viewProduction()],
   [/^\/installs$/, () => viewInstalls()],
   [/^\/painting$/, () => viewPainting()],
   [/^\/glass$/, () => viewGlassOrder()],
@@ -2637,6 +2639,8 @@ function viewShop() {
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
     <a class="item" href="#/glass"><div class="grow"><div class="name">طلب الزجاج</div>
       <div class="sub">تجميع زجاج كل الأوامر المفتوحة في طلب واحد</div></div></a>
+    <a class="item" href="#/production"><div class="grow"><div class="name">الإنتاج والجدولة</div>
+      <div class="sub">وعد العميل · مراحل · بنشات · مين هيتأخر</div></div></a>
     <a class="item" href="#/painting"><div class="grow"><div class="name">الدهان</div>
       <div class="sub">${(state.paintings || []).filter((b) => !(b.done)).length} دفعة · مرسل ورجوع وتكلفة</div></div></a>
     <a class="item" href="#/installs"><div class="grow"><div class="name">التسليم والتركيب</div>
@@ -6447,6 +6451,87 @@ function bindNewProfiles() {
       await db.saveSettings(state.settings);
       toast('النظام اتضاف');
       viewProfiles();
+    };
+  });
+}
+// ===== الإنتاج: وعد، مراحل، بنشات، وتقرير اللي هيتأخر =====
+function viewProduction() {
+  setHeader('الإنتاج', '#/shop');
+  const S = state.settings;
+  const orders = state.orders || [];
+  const benches = (S.benches && S.benches.length ? S.benches : [{ id: 'b1', name: 'بنش ١', perDay: 2 }]);
+  const plan = benchPlan(orders, benches, { today: todayISO() });
+  const risk = deliveryRisk(orders, plan, { today: todayISO() });
+  const open = openForProduction(orders);
+  view().innerHTML = `
+    <div class="card">
+      <h2>حالة الإنتاج</h2>
+      <div class="sum"><span>أوامر مفتوحة</span><b>${esc(risk.totals.all - risk.totals.done)}</b></div>
+      <div class="sum"><span>متأخر</span><b style="color:var(--accent)">${esc(risk.totals.late)}</b></div>
+      <div class="sum"><span>في الخطر</span><span>${esc(risk.totals.atRisk)}</span></div>
+      <div class="sum"><span>مظبوط</span><span>${esc(risk.totals.onTrack)}</span></div>
+      <div class="sum"><span>من غير وعد</span><span>${esc(risk.totals.noDue)}</span></div>
+      <p class="muted" style="font-size:12px">الوعد = التاريخ اللي وعدت بيه العميل. «في الخطر» يعني الخطة بتحسب إن الأمر هيخلص بعد الوعد.</p>
+    </div>
+    ${risk.late.length ? `<div class="card" style="border:1px solid #e0b4b4">
+      <h2>فات وعده (${risk.late.length})</h2>
+      ${risk.late.map((r) => `<div class="sum"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span><span>وعد ${esc(r.dueDate)} · ${esc(r.doneCount)}/4 مراحل</span></div>`).join('')}
+    </div>` : ''}
+    <div class="card">
+      <h2>خطة البنشات</h2>
+      <p class="muted">الترتيب بالأقرب وعد. الطاقة اليومية لكل بنش رقم في الإعدادات.</p>
+      ${plan.days.length ? plan.days.map((d) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
+        <div class="sum"><span><b>${esc(d.date)}</b></span><span>${d.items.length} أمر</span></div>
+        ${d.items.map((it) => `<div class="sum" style="font-size:13px"><span>${esc(it.label)} · ${esc((benches.find((b) => b.id === it.bench) || {}).name || it.bench)}</span><span>${it.dueDate ? 'وعد ' + esc(it.dueDate) : 'من غير وعد'}</span></div>`).join('')}
+      </div>`).join('') : '<p class="muted">مفيش أوامر مفتوحة.</p>'}
+    </div>
+    <div class="list">
+      ${open.length ? open.map((o) => {
+        const p = productionOf(o);
+        const r = risk.rows.find((x) => x.orderId === o.id) || {};
+        return `<div class="item">
+          <div class="grow"><div class="name">${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
+            <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · وعد ' + esc(p.dueDate) : ''} · ${esc(p.doneCount)}/4</div>
+            <div class="row" style="margin-top:6px">
+              <div style="flex:1"><input type="date" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
+              <div style="flex:1"><select data-bench="${esc(o.id)}"><option value="">بنش</option>
+                ${benches.map((b) => `<option value="${esc(b.id)}" ${p.bench === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>
+              <button class="btn" data-save="${esc(o.id)}">حفظ</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            ${p.nextStage ? `<button class="btn" data-stage="${esc(o.id)}|${esc(p.nextStage)}">خلص ${esc(stageName(p.nextStage))}</button>` : ''}
+            ${PROD_STAGES.map((s) => `<span class="muted" style="font-size:11px">${esc(s.name)}: ${p.stages[s.key] ? '✓' : '—'}</span>`).join('')}
+          </div>
+        </div>`;
+      }).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const saveOrder = async (next) => {
+    await db.put('orders', next);
+    state.orders = state.orders.map((x) => (x.id === next.id ? next : x));
+  };
+  root.querySelectorAll('[data-save]').forEach((b) => {
+    b.onclick = async () => {
+      const id = b.dataset.save;
+      const o = state.orders.find((x) => x.id === id);
+      if (!o) return;
+      const due = root.querySelector(`[data-due="${id}"]`).value;
+      const bench = root.querySelector(`[data-bench="${id}"]`).value;
+      await saveOrder(setBench(setDueDate(o, due), bench));
+      toast('اتحفظ');
+      viewProduction();
+    };
+  });
+  root.querySelectorAll('[data-stage]').forEach((b) => {
+    b.onclick = async () => {
+      const [id, stage] = b.dataset.stage.split('|');
+      const o = state.orders.find((x) => x.id === id);
+      if (!o) return;
+      await saveOrder(markStage(o, stage, { at: todayISO() }));
+      toast(`${stageName(stage)} خلص`);
+      viewProduction();
     };
   });
 }
