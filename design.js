@@ -430,15 +430,30 @@ export function mountDesign(root, opts) {
 
   // ===== شريط الأنواع: دوسة واحدة تضيف وحدة على الحيطة =====
   const DEFAULT_TYPES = [
-    { key: 'fridge',  name: 'ثلاجة',   kind: 'fridge',  widthCm: 70, heightCm: 180, tier: 'tall' },
-    { key: 'washer',  name: 'غسالة',   kind: 'washer',  widthCm: 60, heightCm: 85,  tier: 'base' },
-    { key: 'hob',     name: 'بوتاجاز', kind: 'hob',     widthCm: 60, heightCm: 85,  tier: 'base' },
-    { key: 'sink',    name: 'حوض',     kind: 'sink',    widthCm: 80, heightCm: 85,  tier: 'base' },
-    { key: 'rack',    name: 'مطبقية',  kind: 'rack',    widthCm: 60, heightCm: 70,  tier: 'wall_low' },
-    { key: 'unit60',  name: 'وحدة ٦٠', kind: 'door',    widthCm: 60, heightCm: 85,  tier: 'base' },
-    { key: 'unit90',  name: 'وحدة ٩٠', kind: 'door',    widthCm: 90, heightCm: 85,  tier: 'base' },
-    { key: 'wall60',  name: 'معلقة ٦٠', kind: 'door',   widthCm: 60, heightCm: 70,  tier: 'wall_low' },
-    { key: 'tall60',  name: 'دولاب ٦٠', kind: 'cupboard', widthCm: 60, heightCm: 200, tier: 'tall' }
+    // أجهزة
+    { key: 'fridge',   name: 'ثلاجة',    kind: 'fridge',   widthCm: 70, heightCm: 180, tier: 'tall' },
+    { key: 'washer',   name: 'غسالة',    kind: 'washer',   widthCm: 60, heightCm: 85,  tier: 'base' },
+    { key: 'hob',      name: 'بوتاجاز',  kind: 'hob',      widthCm: 60, heightCm: 85,  tier: 'base' },
+    { key: 'sink',     name: 'حوض',      kind: 'sink',     widthCm: 80, heightCm: 85,  tier: 'base' },
+    { key: 'oven',     name: 'فرن',      kind: 'oven',     widthCm: 60, heightCm: 85,  tier: 'base' },
+    { key: 'hood',     name: 'شفاط',     kind: 'hood',     widthCm: 60, heightCm: 70,  tier: 'wall_low' },
+    { key: 'micro',    name: 'مايكروويف', kind: 'microwave', widthCm: 60, heightCm: 45, tier: 'wall_low' },
+    // وحدات أرضية
+    { key: 'unit60',   name: 'وحدة ٦٠',  kind: 'door',     widthCm: 60, heightCm: 85,  tier: 'base' },
+    { key: 'unit90',   name: 'وحدة ٩٠',  kind: 'door',     widthCm: 90, heightCm: 85,  tier: 'base' },
+    { key: 'unit120',  name: 'وحدة ١٢٠', kind: 'door',     widthCm: 120, heightCm: 85, tier: 'base' },
+    { key: 'drawers',  name: 'أدراج',    kind: 'drawers',  widthCm: 60, heightCm: 85,  tier: 'base' },
+    { key: 'corner',   name: 'زاوية',    kind: 'corner',   widthCm: 90, heightCm: 85,  tier: 'base' },
+    { key: 'trolley',  name: 'ترولي',    kind: 'trolley',  widthCm: 60, heightCm: 85,  tier: 'base' },
+    // معلقة
+    { key: 'wall60',   name: 'معلقة ٦٠', kind: 'door',     widthCm: 60, heightCm: 70,  tier: 'wall_low' },
+    { key: 'wall90',   name: 'معلقة ٩٠', kind: 'door',     widthCm: 90, heightCm: 70,  tier: 'wall_low' },
+    { key: 'rack',     name: 'مطبقية',   kind: 'rack',     widthCm: 60, heightCm: 70,  tier: 'wall_low' },
+    { key: 'shelves',  name: 'رفوف',     kind: 'shelves',  widthCm: 90, heightCm: 70,  tier: 'wall_low' },
+    { key: 'niche',    name: 'نيش',      kind: 'niche',    widthCm: 60, heightCm: 60,  tier: 'wall_high' },
+    // دواليب
+    { key: 'tall60',   name: 'دولاب ٦٠', kind: 'cupboard', widthCm: 60, heightCm: 200, tier: 'tall' },
+    { key: 'tall90',   name: 'دولاب ٩٠', kind: 'cupboard', widthCm: 90, heightCm: 200, tier: 'tall' }
   ];
   const K = (opts.settings && opts.settings.kitchen) || {};
   const unitTypes = () => {

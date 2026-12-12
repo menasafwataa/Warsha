@@ -39,7 +39,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.02;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
@@ -54,15 +54,15 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   const topHex = K.topColor || '#26282b';
   const glassHex = K.glassColor || '#cfe3ea';
 
-  const panelMat = mat(panelHex, { roughness: 0.42, metalness: 0.05 });
+  const panelMat = mat(panelHex, { roughness: 0.36, metalness: 0.04, extra: { envMapIntensity: 1.1 } });
   const topMat = mat(topHex, { metalness: 0.15, roughness: 0.22, extra: { envMapIntensity: 0.9 } });
   const plinthMat = mat('#1d1e20', { roughness: 0.8 });
-  const handleMat = mat('#b9bec4', { metalness: 0.9, roughness: 0.2 });
+  const handleMat = mat('#c9ced3', { metalness: 1.0, roughness: 0.14 });
   const appMat = mat('#b7bcc1', { metalness: 0.85, roughness: 0.32 });
   const steelMat = mat('#aab1b6', { metalness: 0.9, roughness: 0.25 });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(glassHex), metalness: 0, roughness: 0.05, transparent: true,
-    opacity: 0.22, envMapIntensity: 1.2, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide
+    color: new THREE.Color(glassHex), metalness: 0, roughness: 0.04, transparent: true,
+    opacity: 0.18, envMapIntensity: 1.5, clearcoat: 1, clearcoatRoughness: 0.02, side: THREE.DoubleSide
   });
 
   const root = new THREE.Group();
@@ -386,7 +386,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
 
   // أرضية بمقاس الغرفة وحيطانها، والفتحات بتتقص من الحيطة نفسها
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW * M, RD * M),
-    new THREE.MeshStandardMaterial({ color: new THREE.Color('#cfc9bf'), roughness: 0.8 }));
+    new THREE.MeshStandardMaterial({ color: new THREE.Color('#c3bcb1'), roughness: 0.75 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set((RW / 2) * M, 0, (RD / 2) * M); floor.receiveShadow = true;
   scene.add(floor);
 
@@ -402,7 +402,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     openings[wi].push({ along: num(op.offsetCm), width: num(op.widthCm), heightCm: num(op.heightCm) || 120, sillCm: num(op.sillCm) || (op.kind === 'door' ? 0 : 90), unit: null });
   }
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(room.wallColor || '#e6e2da'), roughness: 0.95, side: THREE.DoubleSide });
+  const wallMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(room.wallColor || '#ddd8cf'), roughness: 0.95, side: THREE.DoubleSide });
   const WALL_ROT = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
   const WALL_POS = [[0, 0], [RW * M, 0], [RW * M, RD * M], [0, RD * M]];
   const drawnWalls = [];
@@ -465,14 +465,16 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     }
   }
 
-  const hemi = new THREE.HemisphereLight(0xeaf2ff, 0xa89f92, 1.15); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff4e2, 3.4);
+  const hemi = new THREE.HemisphereLight(0xe6efff, 0x8d8478, 0.62); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff2dc, 3.1);
   sun.position.set(-2.5, 4.3, 1.5); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -2;
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(0xdfe9f5, 1.0); fill.position.set(4.5, 2.2, 3); scene.add(fill);
+  const fill = new THREE.DirectionalLight(0xdce8f7, 0.75); fill.position.set(4.5, 2.2, 3); scene.add(fill);
+  // نور أمامي خفيف عشان وش الوحدات ميبقاش غامق
+  const front = new THREE.DirectionalLight(0xfff6ea, 0.42); front.position.set(0.6, 1.9, 5.5); scene.add(front);
   root.traverse((o) => { if (o.isMesh && o.material && 'envMap' in o.material) { o.material.envMap = env; o.material.envMapIntensity = 0.8; } });
 
   const bbox = new THREE.Box3().setFromObject(root);
