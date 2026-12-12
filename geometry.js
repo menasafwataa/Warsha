@@ -1,3 +1,4 @@
+import { handleAccessories } from './designparts.js';
 // محرك عام: بيقرا نوع الشغل من الإعدادات ويطلع قائمة القص والزجاج.
 // مفيش أنواع مثبتة في الكود — أي نوع (درابزين، ساتر، كلادينج...) بيتوصف في settings.systems.
 // كل الحساب داخليًا بالمليمتر، والمدخلات والمخرجات بالسنتيمتر زي ما الصنايعي بيقيس.
@@ -280,7 +281,7 @@ export function buildItem(input, settings) {
     glassPanels,
     glassAreaM2: mul(glassAreaM2),
     glassWeightKg: mul(glassWeightKg),
-    accessories: mergeAcc(acc),
+    accessories: mergeAcc(handleAccessories(acc, input.handleChoice)),
     warnings
   };
 }

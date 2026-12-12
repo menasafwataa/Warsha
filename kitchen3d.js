@@ -1,3 +1,4 @@
+import { INTEGRATED_HANDLE, selectedPart } from './designparts.js';
 // مطبخ 3D حقيقي: Three.js محلي جوه الريبو، من غير نت. المقاسات داخلة بالسنتيمتر.
 // الموديل: كل وحدة ليها حيطة (wall) ودور (tier: base / wall_low / wall_high / tall).
 import * as THREE from './vendor/three.module.js';
@@ -154,7 +155,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   };
 
   // واجهة ضلفة/درج — كل الأبعاد بالمتر هنا
-  const doorFront = (cx, cy, cz, w, h, colorName, glass, axisZ, chosenHex) => {
+  const doorFront = (cx, cy, cz, w, h, colorName, glass, axisZ, chosenHex, unit) => {
     const f = Math.min(0.045, w / 4, h / 4);
     const color = chosenHex || hexOf(colorName, panelHex);
     const pMat = surfMat(colorName, color, { metalness: 0.7, roughness: 0.35 });
@@ -166,13 +167,23 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     rail(-w / 2 + f / 2, 0, f, h - 2 * f);
     rail(w / 2 - f / 2, 0, f, h - 2 * f);
     const iw = Math.max(0.004, w - 2 * f), ih = Math.max(0.004, h - 2 * f);
-    const infill = glass ? glassMat : pMat;
+    const panel = selectedPart(materialSettings, 'panel', unit?.panelId);
+    const infill = panel ? mat(hexOf(panel.hex, panelHex), { metalness: 0.12, roughness: 0.55 }) : glass ? glassMat : pMat;
     if (axisZ) box(0.008, ih, iw, infill, cx, cy, cz + 0.006);
     else box(iw, ih, 0.008, infill, cx, cy, cz + 0.006);
     // مقبض بارز
+    if (unit?.handleChoice === INTEGRATED_HANDLE) return;
+    const handle = selectedPart(materialSettings, 'handle', unit?.handleChoice);
+    const finish = handle ? mat(hexOf(handle.hex, '#c9ced3'), { metalness: 0.65, roughness: 0.35 }) : handleMat;
     const hl = Math.min(0.26, w * 0.55);
-    if (axisZ) box(0.026, 0.014, hl, handleMat, cx + 0.028, cy + h / 2 - 0.06, cz);
-    else box(hl, 0.014, 0.026, handleMat, cx, cy + h / 2 - 0.06, cz + 0.028);
+    if (handle?.look === 'round') {
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.017, 16, 10), finish);
+      knob.position.set(cx + (axisZ ? .028 : 0), cy + h / 2 - .06, cz + (axisZ ? 0 : .028));
+      root.add(knob);
+      return;
+    }
+    if (axisZ) box(0.026, 0.014, hl, finish, cx + 0.028, cy + h / 2 - 0.06, cz);
+    else box(hl, 0.014, 0.026, finish, cx, cy + h / 2 - 0.06, cz + 0.028);
   };
 
   // توزيع الوحدات: نفس توزيع الـ٢D من layout.js — حيطة ودور ومكان على الحيطة
@@ -246,7 +257,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
             // مليونات صليبية جوه الشباك المدوّر
             faceBox(w / 2, y0 + h / 2, 0.8, w * 0.9, 1.6, 1.2, handleMat);
             faceBox(w / 2, y0 + h / 2, 0.8, 1.6, h * 0.9, 1.2, handleMat);
-          } else {
+          } else if (u.handleChoice !== INTEGRATED_HANDLE) {
             const barH = Math.min(22, Math.max(8, (h - Math.min(shp.rise, w / 2)) * 0.35));
             faceBox(w - 7, y0 + (h - barH) / 2 - 2, 0.9, 1.8, barH, 2.2, handleMat);
           }
@@ -342,7 +353,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
         const faceZ = depth + 0.6;
         const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
         const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
-        doorFront(cx * M, (y0 + h / 2) * M, cz * M, (w - 2) * M, (h - 1) * M, u.color, false, dz !== 0, color);
+        doorFront(cx * M, (y0 + h / 2) * M, cz * M, (w - 2) * M, (h - 1) * M, u.color, false, dz !== 0, color, u);
       } else if (isCupboard) {
         const leaves = Math.max(1, Math.min(4, num(u.leaves) || 2));
         const lw = (w - 0.3 * (leaves + 1)) / leaves;
@@ -350,7 +361,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
           const a = along + 0.3 + lw / 2 + k * (lw + 0.3);
           const cx = origin.x + dx * a + nx * (depth + 0.6);
           const cz = origin.z + dz * a + nz * (depth + 0.6);
-          doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, u.color, false, dz !== 0, color);
+          doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, u.color, false, dz !== 0, color, u);
         }
       } else if (isTrolley) {
         // ترولي: وحدة متحركة بعجل
@@ -368,7 +379,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
         const dh = (h - 0.6 * (drawers + 1)) / drawers;
         for (let k = 0; k < drawers; k++) {
           const cy = y0 + 8 + 0.3 + dh / 2 + k * (dh + 0.3);
-          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, u.color, false, dz !== 0, color);
+          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, u.color, false, dz !== 0, color, u);
         }
       } else if (isNiche) {
         // نيش: فتحة من غير ضلف، وبيرفوف لو مطلوب
@@ -393,7 +404,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
         for (let k = 0; k < 2; k++) {
           const cy = y0 + h * (0.12 + k * 0.14);
           const dh = h * 0.11;
-          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, u.color, false, dz !== 0, color);
+          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, u.color, false, dz !== 0, color, u);
         }
         for (let k = 0; k < 2; k++) place(along + w / 2, depth / 2 + 1, y0 + h * (0.34 + k * 0.1), w - 1, 1.6, depth - 2, panelMat);
       } else if (isRack) {
@@ -413,7 +424,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
             const cy = y0 + 0.3 + dh / 2 + k * (dh + 0.3);
             const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
             const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
-            doorFront(cx * M, cy * M, cz * M, (w - 0.6) * M, dh * M, u.color, false, dz !== 0, color);
+            doorFront(cx * M, cy * M, cz * M, (w - 0.6) * M, dh * M, u.color, false, dz !== 0, color, u);
           }
         } else {
           const lw = (w - 0.3 * (leaves + 1)) / leaves;
@@ -421,7 +432,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
             const a = along + 0.3 + lw / 2 + k * (lw + 0.3);
             const cx = origin.x + dx * a + nx * faceZ;
             const cz = origin.z + dz * a + nz * faceZ;
-            doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, u.color, glass, dz !== 0, color);
+            doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, u.color, glass, dz !== 0, color, u);
           }
         }
         if (isHob) {

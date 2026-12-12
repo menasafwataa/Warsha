@@ -844,7 +844,7 @@ export function mountDesign(root, opts) {
   }
   let yawDeg = -48;
   const kitchenOf = () => {
-    const key = JSON.stringify([order.units || [], room]);
+    const key = JSON.stringify([order.units || [], room, opts.settings?.kitchen]);
     if (kitchen && sceneKey === key) return kitchen;
     if (kitchen) reset3d();
     sceneKey = key;

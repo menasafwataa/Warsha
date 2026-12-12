@@ -1,3 +1,4 @@
+import { INTEGRATED_HANDLE, designParts, partPrice } from './designparts.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel } from './model.js';
@@ -5477,6 +5478,7 @@ function viewDesign(orderId) {
         <div style="flex:1"><label>العرض سم</label><input id="selW" type="number" inputmode="decimal"></div>
         <div style="flex:1"><label>الارتفاع سم</label><input id="selH" type="number" inputmode="decimal"></div>
       </div>
+      <div id="designUnitParts" style="margin-top:8px"></div>
       <div id="designQuickSizes" style="margin-top:8px">
         <div class="muted">${t('touch3.quickWidths')}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${[60, 70, 80, 90, 100].map(w => `<button type="button" class="btn" data-design-width="${w}" aria-pressed="false" style="min-width:48px;min-height:44px">${arDigits(w)}</button>`).join('')}</div>
@@ -5536,17 +5538,27 @@ function viewDesign(orderId) {
   const photoKey = `design-room-photo:${wid()}:${order.id}`;
   const menu = $('#designTapMenu', root);
   const stage = $('#designStage', root);
+  function refreshOrderAmounts() {
+    if (order.invoiceId) return;
+    const q = computeOrder(order, state.settings);
+    const total = q.error || q.problems.length ? null : q.total;
+    Object.assign(order, { areaM2:q.areaM2, itemsTotal:q.itemsTotal, extrasTotal:q.extrasTotal, total,
+      priceLocked:q.priceLocked || total == null, missingPrices:q.missingPrices,
+      lines:q.lines, extraLines:q.extras, costTotal:q.cost?.total || 0 });
+  }
   const api = mountDesign(root, {
     order,
     settings: state.settings,
     labelOf: (u) => ((state.settings.systems || {})[u.system] || {}).name || u.system,
     onChange: async (design) => {
       order.design = design;
+      refreshOrderAmounts();
       try { await db.put('orders', order); } catch (e) { void e; }
       syncSel();
     },
     // الوحدات اللي بتتضاف من شريط الأنواع بتتحفظ في أمر الشغل نفسه
     onUnitsChange: async () => {
+      refreshOrderAmounts();
       try { await db.put('orders', order); } catch (e) { void e; }
       syncSel();
     },
@@ -5627,6 +5639,18 @@ function viewDesign(orderId) {
     if (kindSel) kindSel.value = u.kind || 'door';
     const openSel = $('#selOpen', root);
     if (openSel) openSel.value = u.opensFrom || 'right';
+    const partFields = $('#designUnitParts', root);
+    const choices = [['handle', 'handleChoice'], ...(u.system === 'kitchen' ? [['panel', 'panelId']] : [])];
+    partFields.innerHTML = choices.map(([type, key]) => {
+      const list = designParts(state.settings, type), current = u[key] || '';
+      return `<div style="margin:8px 0"><label for="designPart-${type}">${t('touch3.part.' + type)}</label>
+        <div style="display:flex;gap:6px"><select id="designPart-${type}" data-design-part="${key}">
+          <option value="">${t('touch3.part.current')}</option>
+          ${type === 'handle' ? `<option value="${INTEGRATED_HANDLE}" ${current === INTEGRATED_HANDLE ? 'selected' : ''}>${t('touch3.part.integrated')}</option>` : ''}
+          ${current && current !== INTEGRATED_HANDLE && !list.some(p => p.id === current) ? `<option selected value="${esc(current)}">${t('touch3.part.unavailable')}</option>` : ''}
+          ${list.map(p => `<option value="${esc(p.id)}" ${current === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+        </select><button class="btn" type="button" data-new-design-part="${type}" style="flex:0 0 auto">${t('touch3.part.add')}</button></div></div>`;
+    }).join('');
     const options = finishesOf(settingsForMaterial(state.settings, order.material || 'aluminium'), u.profileSystem);
     const palette = options.length ? options : BUNDLED_FINISHES;
     colors.innerHTML = `<div class="muted">${t('touch3.colors')}</div><div class="chips colorchips" style="margin-top:4px">${palette.map(f => {
@@ -5742,6 +5766,7 @@ function viewDesign(orderId) {
     const u = (order.units || []).find((x) => x.id === sel.unitId);
     if (!u) return;
     u[field] = value;
+    refreshOrderAmounts();
     try { await db.put('orders', order); } catch (e) { void e; }
     api.render();
     syncSel();
@@ -5749,6 +5774,50 @@ function viewDesign(orderId) {
   $('#designColors', root).onclick = ev => {
     const b = ev.target.closest('[data-design-color]');
     if (b) saveUnitField('color', b.dataset.designColor);
+  };
+  const partPicker = $('#designUnitParts', root);
+  partPicker.onchange = ev => {
+    if (ev.target.dataset.designPart) saveUnitField(ev.target.dataset.designPart, ev.target.value);
+  };
+  partPicker.onclick = ev => {
+    const type = ev.target.closest('[data-new-design-part]')?.dataset.newDesignPart;
+    if (!type) return;
+    const unitId = api.selection?.unitId;
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    sheet.innerHTML = `<form class="sheetbox">
+      <h2>${t('touch3.part.new.' + type)}</h2>
+      <div class="field"><label for="dpName">${t('touch3.part.name')}</label><input id="dpName" name="name" maxlength="80" required></div>
+      <div class="field"><label for="dpColor">${t('touch3.colors')}</label><input id="dpColor" name="color" type="color" value="#b0b5b9"></div>
+      ${type === 'handle' ? `<div class="field"><label for="dpLook">${t('touch3.part.look')}</label><select id="dpLook" name="look"><option value="bar">${t('touch3.part.bar')}</option><option value="round">${t('touch3.part.round')}</option></select></div>` : ''}
+      <div class="field"><label for="dpCost">${t('touch3.part.cost.' + type)}</label><input id="dpCost" name="cost" inputmode="decimal" data-keep-latin></div>
+      <div class="field"><label for="dpSale">${t('touch3.part.sale.' + type)}</label><input id="dpSale" name="sale" inputmode="decimal" data-keep-latin></div>
+      <p class="muted" id="dpError" role="status">${t('touch3.part.priceNote')}</p>
+      <div class="row"><button class="btn primary" type="submit">${t('sync.save')}</button><button class="btn" type="button" id="dpClose">${t('touch3.close')}</button></div>
+    </form>`;
+    document.body.appendChild(sheet);
+    sheet.querySelector('#dpClose').onclick = () => sheet.remove();
+    sheet.querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      const name = sheet.querySelector('#dpName').value.trim();
+      const rawCost = sheet.querySelector('#dpCost').value.trim(), rawSale = sheet.querySelector('#dpSale').value.trim();
+      const asPrice = v => v ? partPrice(v.replace(/[٠-٩]/g,d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.')) : null;
+      const cost = asPrice(rawCost), sale = asPrice(rawSale);
+      if (!name || (rawCost && cost == null) || (rawSale && sale == null) || designParts(state.settings,type).some(p => p.name === name)) {
+        sheet.querySelector('#dpError').textContent = t('touch3.part.invalid'); return;
+      }
+      const button = sheet.querySelector('[type="submit"]'); button.disabled = true;
+      const item = { id: uid(type), name, hex: sheet.querySelector('#dpColor').value, look: sheet.querySelector('#dpLook')?.value || '', cost, sale };
+      const group = type === 'panel' ? 'panels' : 'handles';
+      const previous = state.settings.kitchen;
+      state.settings.kitchen = { ...previous, [group]: [...designParts(state.settings, type), item] };
+      try {
+        await saveWorkshop();
+        sheet.remove();
+        if (stage.isConnected && api.selection?.unitId === unitId) await saveUnitField(type === 'panel' ? 'panelId' : 'handleChoice', item.id);
+        else if (stage.isConnected) syncSel();
+      } catch { state.settings.kitchen = previous; button.disabled = false; sheet.querySelector('#dpError').textContent = t('touch3.part.failed'); }
+    };
   };
   $('#selTier', root).onchange = () => saveUnitField('tier', $('#selTier', root).value);
   $('#selKind', root).onchange = () => saveUnitField('kind', $('#selKind', root).value);

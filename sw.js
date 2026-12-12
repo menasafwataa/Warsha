@@ -12,7 +12,7 @@ const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './db.js', './model.js', './invoice.js', './media.js', './gallery.js', './prices.js', './accessories.js',
   './scene3d.js', './share.js', './thermal.js', './video.js', './design.js', './view3d.js',
-  './cost.js', './geometry.js', './nesting.js', './sheets.js', './settings.js',
+  './cost.js', './designparts.js', './finishes.js', './geometry.js', './nesting.js', './sheets.js', './settings.js',
   './workers.js', './attendance.js', './overheads.js', './materials.js', './miter.js', './payments.js',
   './profiles.js', './matreport.js', './xlsx.js', './room.js', './calibrate.js', './backup.js', './consumables.js', './deductions.js', './catalog.js', './stock.js', './takeoff.js', './fittings.js', './returns.js', './purchases.js', './treasury.js', './inventory.js', './statement.js', './reports.js', './access.js', './payroll.js', './suppliersearch.js', './offcuts.js', './reservations.js', './purchaseorders.js', './colours.js', './labels.js', './aging.js', './install.js', './painting.js', './quotes.js', './glassorders.js', './dataadmin.js', './measurements.js', './export.js', './help.js', './newprofiles.js', './production.js', './bench.js', './remake.js', './reps.js', './alternatives.js', './importing.js', './dashboard.js', './arcs.js', './waste.js', './units.js', './shapeadjust.js', './hlc.js', './sync.js', './synclocal.js', './snapshots.js', './i18n.js', './openingphotos.js', './designlog.js', './branding.js', './kitchen3d.js', './layout.js', './wizard.js', './vendor/three.module.js', './vendor/RoomEnvironment.js',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png', './stageguide.js', './pipeline.js',
