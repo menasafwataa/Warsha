@@ -38,3 +38,14 @@ const placed=layoutUnits([cabinet,stove,upper,hood,fan],{widthCm:400,depthCm:350
 assert.equal(placed.find(i=>i.unit.id==='hood').along+45,placed.find(i=>i.unit.id==='stove').along+30);
 assert(placed.find(i=>i.unit.id==='upper').along>=placed.find(i=>i.unit.id==='hood').along+90);
 console.log('PASS: appliance spaces have neither sale nor cutting line; 90 cm hood aligned above stove and upper cabinet clears gap');
+
+const {catalogueParts}=await import('../designparts.js');
+const {default:catalogue}=await import('../design-catalogue.js');
+assert.equal(catalogueParts(catalogue,'profile').filter(r=>r.code?.startsWith('RAL ')).length,16);
+assert.equal(catalogueParts(catalogue,'panel').filter(r=>r.brand==='City Wood').length,65);
+assert.equal(catalogueParts(catalogue,'cladding').filter(r=>r.brand==='Megabond').length,64);
+assert.equal(catalogueParts(catalogue,'cladding').filter(r=>r.brand==='Wellbond').length,40);
+assert.equal(catalogueParts(catalogue,'cladding').filter(r=>r.unverified).length,2);
+assert.equal(catalogueParts(catalogue,'handle').length,13);
+assert(catalogueParts(catalogue,'handle').some(r=>r.integrated));
+console.log('PASS: source catalogue counts and ambiguous Wellbond codes');

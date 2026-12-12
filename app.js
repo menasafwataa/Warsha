@@ -1,4 +1,5 @@
-import { INTEGRATED_HANDLE, designParts, partPrice, isApplianceGap, GAP_NAMES } from './designparts.js';
+import designCatalogue from './design-catalogue.js';
+import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceGap, GAP_NAMES } from './designparts.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel } from './model.js';
@@ -126,7 +127,8 @@ function localizeDigits(root) {
       const el = node.parentElement;
       if (!el || NO_LOCALIZE.has(el.tagName) || el.closest('[data-latin]') || el.closest('svg')) continue;
       // التليفونات وأكواد الأصناف والباركود بتفضل لاتيني: بتتطلب وبتتنسخ
-      node.nodeValue = arDigitsKeepingPhones(arDatesInText(text));
+      const localized = arDigitsKeepingPhones(arDatesInText(text));
+      if (localized !== text) node.nodeValue = localized;
     } catch (e) { void e; }
   }
 }
@@ -5643,7 +5645,7 @@ function viewDesign(orderId) {
     const openSel = $('#selOpen', root);
     if (openSel) openSel.value = u.opensFrom || 'right';
     const partFields = $('#designUnitParts', root);
-    const choices = gap ? [] : [['handle', 'handleChoice'], ...(u.system === 'kitchen' ? [['panel', 'panelId']] : [])];
+    const choices = gap ? [] : [['profile', 'profileFinishId'], ['handle', 'handleChoice'], ...(u.system === 'kitchen' ? [['panel', 'panelId'], ['cladding','claddingId']] : ['cladding','facade','screen'].includes(u.system) ? [['cladding','claddingId']] : [])];
     partFields.innerHTML = choices.map(([type, key]) => {
       const list = designParts(state.settings, type), current = u[key] || '';
       return `<div style="margin:8px 0"><label for="designPart-${type}">${t('touch3.part.' + type)}</label>
@@ -5651,7 +5653,7 @@ function viewDesign(orderId) {
           <option value="">${t('touch3.part.current')}</option>
           ${type === 'handle' ? `<option value="${INTEGRATED_HANDLE}" ${current === INTEGRATED_HANDLE ? 'selected' : ''}>${t('touch3.part.integrated')}</option>` : ''}
           ${current && current !== INTEGRATED_HANDLE && !list.some(p => p.id === current) ? `<option selected value="${esc(current)}">${t('touch3.part.unavailable')}</option>` : ''}
-          ${list.map(p => `<option value="${esc(p.id)}" ${current === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+          ${list.map(p => `<option value="${esc(p.id)}" ${current === p.id ? 'selected' : ''}>${esc([p.brand,p.code,p.name].filter(Boolean).join(' · '))}${p.unverified ? ' · ' + t('touch3.part.unverified') : ''}</option>`).join('')}
         </select><button class="btn" type="button" data-new-design-part="${type}" style="flex:0 0 auto">${t('touch3.part.add')}</button></div></div>`;
     }).join('');
     const options = finishesOf(settingsForMaterial(state.settings, order.material || 'aluminium'), u.profileSystem);
@@ -5769,6 +5771,13 @@ function viewDesign(orderId) {
     const u = (order.units || []).find((x) => x.id === sel.unitId);
     if (!u) return;
     u[field] = value;
+    if (value && field === 'panelId') u.claddingId = '';
+    if (value && field === 'claddingId') u.panelId = '';
+    if (value && field === 'color') u.profileFinishId = '';
+    if (value && field === 'profileFinishId') {
+      const chosen = designParts(state.settings,'profile').find(p=>p.id===value);
+      if (chosen) u.color = [chosen.brand,chosen.code,chosen.name].filter(Boolean).join(' · ');
+    }
     refreshOrderAmounts();
     try { await db.put('orders', order); } catch (e) { void e; }
     api.render();
@@ -5786,10 +5795,15 @@ function viewDesign(orderId) {
     const type = ev.target.closest('[data-new-design-part]')?.dataset.newDesignPart;
     if (!type) return;
     const unitId = api.selection?.unitId;
+    const list = catalogueParts(designCatalogue,type).filter(r=>!r.integrated);
+    const groups = {panel:'panels',handle:'handles',profile:'profileFinishes',cladding:'claddingFinishes'};
+    const fields = {panel:'panelId',handle:'handleChoice',profile:'profileFinishId',cladding:'claddingId'};
     const sheet = document.createElement('div');
     sheet.className = 'sheet';
     sheet.innerHTML = `<form class="sheetbox">
       <h2>${t('touch3.part.new.' + type)}</h2>
+      <div class="field"><label for="dpCatalog">${t('touch3.part.catalog')}</label><input id="dpSearch" placeholder="${t('touch3.part.search')}"><select id="dpCatalog" data-latin></select><div id="dpSource" class="muted"></div></div>
+      <div class="row"><div><label for="dpBrand">${t('touch3.part.brand')}</label><input id="dpBrand" maxlength="60"></div><div><label for="dpCode">${t('touch3.part.code')}</label><input id="dpCode" maxlength="40" data-keep-latin></div></div>
       <div class="field"><label for="dpName">${t('touch3.part.name')}</label><input id="dpName" name="name" maxlength="80" required></div>
       <div class="field"><label for="dpColor">${t('touch3.colors')}</label><input id="dpColor" name="color" type="color" value="#b0b5b9"></div>
       ${type === 'handle' ? `<div class="field"><label for="dpLook">${t('touch3.part.look')}</label><select id="dpLook" name="look"><option value="bar">${t('touch3.part.bar')}</option><option value="round">${t('touch3.part.round')}</option></select></div>` : ''}
@@ -5800,24 +5814,40 @@ function viewDesign(orderId) {
     </form>`;
     document.body.appendChild(sheet);
     sheet.querySelector('#dpClose').onclick = () => sheet.remove();
+    const listBox = sheet.querySelector('#dpCatalog'), search = sheet.querySelector('#dpSearch');
+    const paintCatalogue = () => {
+      const q = search.value.trim().toLowerCase();
+      listBox.innerHTML = `<option value="">${t('touch3.part.own')}</option>` + list.map((r,i)=>({r,i})).filter(({r})=>!q || [r.name,r.code,r.brand,r.family].join(' ').toLowerCase().includes(q)).map(({r,i})=>`<option value="${i}">${esc([r.brand,r.code,r.name].filter(Boolean).join(' · '))}${r.unverified ? ' · ' + t('touch3.part.unverified') : ''}</option>`).join('');
+    };
+    let source = null;
+    paintCatalogue();
+    search.oninput = paintCatalogue;
+    listBox.onchange = () => {
+      source = listBox.value === '' ? null : list[Number(listBox.value)];
+      sheet.querySelector('#dpName').value = source?.name || '';
+      sheet.querySelector('#dpBrand').value = source?.brand || '';
+      sheet.querySelector('#dpCode').value = source?.code || '';
+      const link = source?.source && /^https:\/\//.test(source.source) ? `<a href="${esc(source.source)}" target="_blank" rel="noopener noreferrer">${t('touch3.part.source')}</a>` : '';
+      sheet.querySelector('#dpSource').innerHTML = `${source?.unverified ? t('touch3.part.unverified') + ': ' : ''}${esc(source?.note || '')} ${link}`;
+    };
     sheet.querySelector('form').onsubmit = async e => {
       e.preventDefault();
       const name = sheet.querySelector('#dpName').value.trim();
       const rawCost = sheet.querySelector('#dpCost').value.trim(), rawSale = sheet.querySelector('#dpSale').value.trim();
       const asPrice = v => v ? partPrice(v.replace(/[٠-٩]/g,d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.')) : null;
       const cost = asPrice(rawCost), sale = asPrice(rawSale);
-      if (!name || (rawCost && cost == null) || (rawSale && sale == null) || designParts(state.settings,type).some(p => p.name === name)) {
+      if (!name || (rawCost && cost == null) || (rawSale && sale == null) || designParts(state.settings,type).some(p => p.name === name && (p.brand || '') === sheet.querySelector('#dpBrand').value.trim() && (p.code || '') === sheet.querySelector('#dpCode').value.trim())) {
         sheet.querySelector('#dpError').textContent = t('touch3.part.invalid'); return;
       }
       const button = sheet.querySelector('[type="submit"]'); button.disabled = true;
-      const item = { id: uid(type), name, hex: sheet.querySelector('#dpColor').value, look: sheet.querySelector('#dpLook')?.value || '', cost, sale };
-      const group = type === 'panel' ? 'panels' : 'handles';
+      const item = { id: uid(type), name, brand:sheet.querySelector('#dpBrand').value.trim(), code:sheet.querySelector('#dpCode').value.trim(), source:source?.source || '', unverified:!!source?.unverified, hex: sheet.querySelector('#dpColor').value, look: sheet.querySelector('#dpLook')?.value || '', cost, sale };
+      const group = groups[type];
       const previous = state.settings.kitchen;
       state.settings.kitchen = { ...previous, [group]: [...designParts(state.settings, type), item] };
       try {
         await saveWorkshop();
         sheet.remove();
-        if (stage.isConnected && api.selection?.unitId === unitId) await saveUnitField(type === 'panel' ? 'panelId' : 'handleChoice', item.id);
+        if (stage.isConnected && api.selection?.unitId === unitId) await saveUnitField(fields[type], item.id);
         else if (stage.isConnected) syncSel();
       } catch { state.settings.kitchen = previous; button.disabled = false; sheet.querySelector('#dpError').textContent = t('touch3.part.failed'); }
     };

@@ -182,6 +182,8 @@ export function unitInput(u) {
     color: u.color || 'أبيض', glass: u.glass || 'سنجل 6',
     profileSystem: u.profileSystem
   };
+  if (u.profileFinishId) out.profileFinishId = String(u.profileFinishId);
+  if (u.claddingId) out.claddingId = String(u.claddingId);
   if (u.panelId) out.panelId = String(u.panelId);
   if (u.handleChoice) out.handleChoice = String(u.handleChoice);
   if (u.leaves != null) out.leaves = Number(u.leaves);

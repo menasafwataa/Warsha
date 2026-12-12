@@ -221,9 +221,11 @@ export function quote(items, settings, ctx = {}) {
       choiceSales[i].amount += r2(qty * (salePrice || 0));
       partLines.push({ type, id, name: part.name, qty, unit, cost });
     };
-    if (it.panelId && b.system === 'kitchen' && b.glassPanels?.length) {
+    if (it.profileFinishId) addPart('profile', it.profileFinishId, b.billableM2, 'م²');
+    if (it.claddingId && b.kind === 'sheets') addPart('cladding', it.claddingId, b.billableM2, 'م²');
+    if ((it.panelId || it.claddingId) && b.system === 'kitchen' && b.glassPanels?.length) {
       const area = b.glassPanels.reduce((sum, p) => sum + p.wCm * p.hCm * p.count * (p.areaScale || 1) / 10000, 0);
-      addPart('panel', it.panelId, area, 'م²');
+      addPart(it.claddingId ? 'cladding' : 'panel', it.claddingId || it.panelId, area, 'م²');
       // نفس مقاسات الحشو الحالية، من غير حساب زجاج أو كاوتش زجاج على اللوح.
       b.panelPieces = b.glassPanels;
       b.glassPanels = [];
@@ -234,7 +236,10 @@ export function quote(items, settings, ctx = {}) {
       if (leaves) addPart('handle', it.handleChoice, leaves * b.count, 'قطعة');
     }
   });
-  sheetsCost += partLines.filter(p => p.type === 'panel').reduce((sum, p) => sum + p.cost, 0);
+  sheetsCost += partLines.filter(p => p.type === 'panel' || p.type === 'cladding').reduce((sum, p) => sum + p.cost, 0);
+
+  const profileFinishCosts = partLines.filter(p => p.type === 'profile').reduce((sum,p)=>sum+p.cost,0);
+  aluminium += profileFinishCosts;
 
   // ===== زجاج =====
   let glass = 0;

@@ -95,6 +95,8 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   const materialSettings = settingsForMaterial(settings, order.material || 'aluminium');
   const unitHex = (u, fallback) => {
     if (!u?.color) return fallback;
+    const custom = selectedPart(materialSettings,'profile',u.profileFinishId) || (u.system !== 'kitchen' ? selectedPart(materialSettings,'cladding',u.claddingId) : null);
+    if (/^#[0-9a-f]{6}$/i.test(custom?.hex || '')) return custom.hex;
     const options = finishesOf(materialSettings, u.profileSystem);
     const f = (options.length ? options : BUNDLED_FINISHES).find(f => f.name === u.color);
     return /^#[0-9a-f]{6}$/i.test(f?.hex || '') ? f.hex : hexOf(u.color, fallback);
@@ -167,7 +169,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     rail(-w / 2 + f / 2, 0, f, h - 2 * f);
     rail(w / 2 - f / 2, 0, f, h - 2 * f);
     const iw = Math.max(0.004, w - 2 * f), ih = Math.max(0.004, h - 2 * f);
-    const panel = selectedPart(materialSettings, 'panel', unit?.panelId);
+    const panel = selectedPart(materialSettings, 'panel', unit?.panelId) || selectedPart(materialSettings,'cladding',unit?.claddingId);
     const infill = panel ? mat(hexOf(panel.hex, panelHex), { metalness: 0.12, roughness: 0.55 }) : glass ? glassMat : pMat;
     if (axisZ) box(0.008, ih, iw, infill, cx, cy, cz + 0.006);
     else box(iw, ih, 0.008, infill, cx, cy, cz + 0.006);
