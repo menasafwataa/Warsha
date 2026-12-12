@@ -28,6 +28,7 @@ import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
 import { monthPayroll, monthsWithWork } from './payroll.js';
 import { filterSuppliers, supplierCategories } from './suppliersearch.js';
+import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -46,7 +47,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v67 · 2026-12-12';
+const APP_VERSION = 'v68 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1207,6 +1208,7 @@ function viewSettings() {
         <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="number" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
         <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="number" inputmode="decimal" value="${esc(s.pricing.wastePct != null ? s.pricing.wastePct : 10)}"></div>
         <div class="field"><label>سماحية القص لكل طرف (سم)</label><input name="trimCm" type="number" inputmode="decimal" value="${esc((s.cut || {}).trimPerSideCm != null ? s.cut.trimPerSideCm : 5)}"></div>
+        <div class="field"><label>أقل طول باقة يتسجل (سم)</label><input name="minOffcutCm" type="number" inputmode="decimal" value="${esc(Math.round(minOffcutMm(s) / 10))}"></div>
         <p class="muted" style="margin:0 4px">كل قطعة بتتقص أطول من الصافي بـ ٥ سم من كل طرف (المجموع ١٠ سم) — بتظهر في قايمة القص كـ«طول القص».</p>
         <p class="muted" style="margin:0 4px">الهالك بيتحسب على كمية القطاعات في التكلفة (الكمية + النسبة). مش بيتحسب على الزجاج ولا الإكسسوار.</p>
       </div>
@@ -4046,6 +4048,7 @@ function viewStock() {
   const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
   const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
   const freeOffcuts = (state.offcuts || []).filter((o) => !o.usedBy);
+  const os = offcutStats(state.offcuts || [], S);
   view().innerHTML = `
     <div class="card">
       <h2>توريد جديد</h2>
@@ -4120,16 +4123,33 @@ function viewStock() {
     </div>
 
     <div class="card">
-      <h2>بواقي القص الصالحة</h2>
-      <p class="muted">كل باقة باقية من أمر شغل، بتنفع لأمر تاني بنفس القطاع والجزء واللون.</p>
+      <h2>بواقي القص (البواكي)</h2>
+      <p class="muted">كل باقة باقية من أمر شغل بتنفع لأمر تاني بنفس القطاع والجزء واللون، وبتتعرض الأول في أمر الشراء قبل أي عود جديد. الباقة اللي أقل من الحد ما تتسجلش.</p>
+      <div class="field"><label>أقل طول باقة يتسجل (سم)</label>
+        <input id="offMin" type="number" inputmode="decimal" value="${Math.round(minOffcutMm(S) / 10)}">
+        <div class="muted" style="font-size:12px">الافتراضي ٥٠ سم — رقم في إعداداتك، مش مثبت في البرنامج.</div></div>
+      <div class="sum"><span>باقات متاحة</span><b>${esc(os.free)}</b></div>
+      <div class="sum"><span>إجمالي أطوالها</span><span>${Math.round(os.totalMm / 10)} سم</span></div>
+      <div class="sum"><span>اتستخدمت قبل كده</span><span>${esc(os.used)}</span></div>
       ${freeOffcuts.length ? freeOffcuts
         .sort((a, b) => b.lengthMm - a.lengthMm)
-        .map((o) => `<div class="sum"><span>${esc((S.profileSystems[o.profileSystem] || {}).name || o.profileSystem)} · ${esc(o.role)}${o.color ? ' · ' + esc(o.color) : ''}</span><span>${Math.round(o.lengthMm / 10)} سم</span></div>`).join('')
-        : '<p class="muted">مفيش بواقي مسجلة.</p>'}
+        .map((o) => `<div class="sum"><span>${esc((S.profileSystems[o.profileSystem] || {}).name || o.profileSystem)} · ${esc(o.role)}${o.color ? ' · ' + esc(o.color) : ''}<br><span class="muted" style="font-size:12px">${o.orderId ? 'من أمر ' + esc(String(o.orderId).slice(-6)) + ' · ' : ''}${esc(o.date || '')}</span></span><span>${Math.round(o.lengthMm / 10)} سم</span></div>`).join('')
+        : '<p class="muted">مفيش بواقي متاحة.</p>'}
+      ${(state.offcuts || []).filter((o) => o.usedBy).length ? `<p class="muted" style="font-size:12px">فيه ${(state.offcuts || []).filter((o) => o.usedBy).length} باقة اتستخدمت في أوامر تانية.</p>` : ''}
     </div>
     <div style="height:12px"></div>`;
 
   const root = view();
+  const offMinEl = $('#offMin', root);
+  if (offMinEl) offMinEl.onchange = async () => {
+    const cm = Number(offMinEl.value);
+    S.cut = S.cut || {};
+    S.cut.minOffcutMm = cm > 0 ? Math.round(cm * 10) : 500;
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast(`أقل باقة ${Math.round(S.cut.minOffcutMm / 10)} سم`);
+    viewStock();
+  };
   const cntForm = $('#cntf', root);
   if (cntForm) cntForm.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -4267,20 +4287,28 @@ function viewBuy(orderId) {
     rec.workshopId = wid();
     await db.put('issues', rec);
     state.issues = [...(state.issues || []).filter((i) => i.orderId !== orderId), rec];
-    toast('اتصرف من المخزون');
+    // البواكي اللي الخطة حسبتها بتتعلّم مستخدمة بالأمر ده، فما تتعرضش لأمر تاني
+    const usedIds = (plan.rows || []).flatMap((r) => r.offcutIds || []);
+    if (usedIds.length) {
+      const before = new Map((state.offcuts || []).map((o) => [o.id, o]));
+      const after = markOffcutsUsed(state.offcuts || [], usedIds, orderId, todayISO());
+      for (const o of after) {
+        if (before.get(o.id) !== o) await db.put('offcuts', o);
+      }
+      state.offcuts = after;
+    }
+    toast(usedIds.length ? `اتصرف من المخزون · اتستخدم ${usedIds.length} باقة` : 'اتصرف من المخزون');
     viewBuy(orderId);
   };
   $('#offcutBtn', root).onclick = async () => {
-    const made = [];
-    for (const b of cm.bars) {
-      if (b.offcutUsableMm < ((S.bar || {}).minOffcutMm || 300)) continue;
-      const g = report.groups.find((x) => `${x.label} · ${x.roleName}${x.color ? ' · ' + x.color : ''}` === b.group);
-      if (!g) continue;
-      const rec = offcutRecord({ profileSystem: g.profileSystem || g.psId, role: g.role, color: g.color, lengthMm: b.offcutUsableMm, orderId, date: todayISO() });
+    const drafts = offcutsToRecord(cm.bars, report.groups, S, { orderId, date: todayISO() });
+    const made = drafts.map((d) => {
+      const rec = offcutRecord({ profileSystem: d.profileSystem, role: d.role, color: d.color, lengthMm: d.lengthMm, orderId, date: todayISO() });
+      rec.barLengthMm = d.barLengthMm;
       rec.workshopId = wid();
-      made.push(rec);
-    }
-    if (!made.length) { toast('مفيش بواقي صالحة في الأمر ده'); return; }
+      return rec;
+    });
+    if (!made.length) { toast(`مفيش بواقي ≥ ${Math.round(minOffcutMm(S) / 10)} سم في الأمر ده`); return; }
     for (const r of made) await db.put('offcuts', r);
     state.offcuts = [...(state.offcuts || []), ...made];
     toast(`اتسجل ${made.length} باقة`);
