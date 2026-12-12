@@ -83,11 +83,45 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v120 · 2026-12-12';
+const APP_VERSION = 'v121 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
+
+// ===== الأرقام في الواجهة: كل رقم معروض عربي، واللي بيتكتب في الخانة بيفضل زي ما هو =====
+// مكان واحد بيمشي عليه كل شاشة وكل شيت وكل رسالة، فمستحيل شاشة تطلع أرقام إنجليزي وسط عربي.
+const NO_LOCALIZE = new Set(['INPUT', 'TEXTAREA', 'SCRIPT', 'STYLE']);
+function localizeDigits(root) {
+  if (!root || getLang() !== 'ar') return;
+  const doc = root.ownerDocument || document;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const text = node.nodeValue || '';
+    if (!/[0-9]/.test(text)) continue;
+    const el = node.parentElement;
+    if (!el || NO_LOCALIZE.has(el.tagName) || el.closest('[data-latin]')) continue;
+    node.nodeValue = arDigits(text);
+  }
+}
+/** يشتغل على أي حاجة بتتحط في الصفحة بعد كده (شيت، رسالة، إعادة رسم) */
+function watchDigits() {
+  const obs = new MutationObserver((muts) => {
+    for (const m of muts) {
+      if (m.type === 'characterData') {
+        if (m.target.parentElement) localizeDigits(m.target.parentElement);
+        continue;
+      }
+      for (const n of m.addedNodes) {
+        if (n.nodeType === 1) localizeDigits(n);
+        else if (n.nodeType === 3 && n.parentElement) localizeDigits(n.parentElement);
+      }
+    }
+  });
+  obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
 
 // أنواع الوحدات والأدوار في شاشة التصميم (نفس مفاتيح kitchen3d.js)
 const KITCHEN_TIERS = [
@@ -182,6 +216,8 @@ async function boot() {
   autoSnapshot();
   loadDesignLog();
   loadLeads();
+  localizeDigits(document.body);
+  watchDigits();
   window.addEventListener('hashchange', route);
   if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
   netDot();
@@ -1036,7 +1072,7 @@ function viewEditor(orderId) {
     if (c.error) msgs.unshift(c.error);
     if (c.priceLocked && (c.missingPrices || []).length) msgs.push('ناقص تسجيل: ' + c.missingPrices.join(' · '));
     else if (c.priceLocked) msgs.push('فيه بند سعره مش متسجل — سجّله في الإعدادات قبل ما تصدر سعر.');
-    if (bad) msgs.unshift('فيه خانة فيها رقم مش مقروء — اكتبه بأرقام إنجليزي (0-9)');
+    if (bad) msgs.unshift('فيه خانة فيها رقم مش مقروء — اكتب الرقم لوحده من غير حروف');
     if (msgs.length) { w.hidden = false; w.textContent = msgs.join(' · '); } else { w.hidden = true; }
     drawNeed(c);
     return c;
@@ -4918,7 +4954,7 @@ async function shareText(title, text) {
 function printPaper(title, text) {
   const w = window.open('', '_blank');
   if (!w) { toast('المتصفح منع فتح نافذة الطبع'); return; }
-  w.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:13px;white-space:pre-wrap">${esc(title)}\n\n${esc(text)}</pre>`);
+  w.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:13px;white-space:pre-wrap">${esc(title)}\n\n${esc(arDigits(text))}</pre>`);
   w.document.close(); w.focus(); w.print();
 }
 // ===== المخزون والمشتريات: توريد، رصيد من المستندات، بواقي قص =====
@@ -7006,7 +7042,7 @@ function viewProduction() {
     </div>
     ${risk.late.length ? `<div class="card" style="border:1px solid #e0b4b4">
       <h2>فات وعده (${risk.late.length})</h2>
-      ${risk.late.map((r) => `<div class="sum"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span><span>وعد ${esc(r.dueDate)} · ${esc(r.doneCount)}/4 مراحل</span></div>`).join('')}
+      ${risk.late.map((r) => `<div class="sum"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span><span>وعد ${esc(r.dueDate)} · ${esc(r.doneCount)} من ٤ مراحل</span></div>`).join('')}
     </div>` : ''}
     <div class="card">
       <h2>خطة البنشات</h2>

@@ -1,7 +1,7 @@
 // فيديو قصير للوحدة: بيلف المجسم وبيرسم بياناته، وبيتسجل من نفس الـcanvas على الجهاز.
 // مفيش سيرفر ومفيش رفع: MediaRecorder بيسجل الـcanvas stream، والملف بيتشارك على واتساب.
 import { render3d, depthOf } from './view3d.js';
-import { egp } from './model.js';
+import { egp, arDigits } from './model.js';
 
 function pickMime() {
   const list = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
@@ -10,6 +10,13 @@ function pickMime() {
   }
   return null;
 }
+
+/** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
+const digitsOn = (ctx) => {
+  const raw = ctx.fillText.bind(ctx);
+  ctx.fillText = (text, x, y, maxWidth) => raw(arDigits(text), x, y, maxWidth);
+  return ctx;
+};
 
 export const videoSupported = () => !!(window.MediaRecorder && pickMime());
 
@@ -39,7 +46,7 @@ export async function recordUnitVideo(unit, settings, opts = {}) {
   const H = Math.round(W * 0.75);
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d');
+  const ctx = digitsOn(canvas.getContext('2d'));
   if (!(Number(unit.widthCm) > 0) || !(Number(unit.heightCm) > 0)) throw new Error('الوحدة من غير مقاسات');
   const scene = unitScene(unit, settings);
 

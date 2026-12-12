@@ -1,12 +1,19 @@
 // صورة الفاتورة للمشاركة على واتساب: بترسم على canvas على الجهاز، مفيش سيرفر ومفيش نت.
 import { sceneImage } from './scene3d.js';
-import { egp } from './model.js';
+import { egp, arDigits } from './model.js';
+
+/** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
+const digitsOn = (ctx) => {
+  const raw = ctx.fillText.bind(ctx);
+  ctx.fillText = (text, x, y, maxWidth) => raw(arDigits(text), x, y, maxWidth);
+  return ctx;
+};
 
 export function buildShareCanvas(data, settings) {
   const W = 760;
   const pad = 34;
   const cv = document.createElement('canvas');
-  const ctx = cv.getContext('2d');
+  const ctx = digitsOn(cv.getContext('2d'));
   const font = (px, bold) => `${bold ? '700 ' : ''}${px}px "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif`;
   ctx.direction = 'rtl';
   ctx.textAlign = 'right';
@@ -92,7 +99,7 @@ export function buildShareCanvas(data, settings) {
 }
 
 async function ready(cv) {
-  const ctx = cv.getContext('2d');
+  const ctx = digitsOn(cv.getContext('2d'));
   if (ctx.__sceneImg) {
     const img = ctx.__sceneImg;
     if (!img.complete) await new Promise((r) => { img.onload = r; img.onerror = r; });

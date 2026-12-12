@@ -4,7 +4,14 @@
 // لو الجهاز أو المتصفح مابيدعمش Web Bluetooth، بنقول للمستخدم يطبع من الطباعة العادية.
 
 const WIDTHS = { 58: 384, 80: 576 };
-import { arDate, egpDigits as egp } from './model.js';
+import { arDate, arDigits, egpDigits as egp } from './model.js';
+
+/** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
+const digitsOn = (ctx) => {
+  const raw = ctx.fillText.bind(ctx);
+  ctx.fillText = (text, x, y, maxWidth) => raw(arDigits(text), x, y, maxWidth);
+  return ctx;
+};
 
 export function receiptCanvas(inv, settings, dots = 576) {
   const pad = Math.round(dots * 0.04);
@@ -13,7 +20,7 @@ export function receiptCanvas(inv, settings, dots = 576) {
   const h = 60 + rows * 26 + 190;
   const cv = document.createElement('canvas');
   cv.width = dots; cv.height = h;
-  const ctx = cv.getContext('2d');
+  const ctx = digitsOn(cv.getContext('2d'));
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, dots, h);
   ctx.fillStyle = '#000'; ctx.direction = 'rtl'; ctx.textAlign = 'right';
   let y = 26;

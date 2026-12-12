@@ -1,7 +1,7 @@
 // كشف حساب العميل: كل حركة بالترتيب ورصيد جاري بعد كل سطر.
 // المصادر: رصيد افتتاحي + فواتير − مدفوعات − مرتجعات. مفيش رقم بيتحسب من غير مستنده.
 
-import { egp } from './model.js';
+import { egp, arDigits } from './model.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -66,5 +66,6 @@ export function statementText(customer = {}, statement = {}, workshop = '') {
     lines.push(`${r.date || ''} · ${r.label} · ${amount} · الباقي ${egp(r.balance)}`);
   }
   lines.push(`الإجمالي المستحق: ${egp(statement.closing)}`);
-  return lines.join('\n');
+  // النص اللي بيروح للعميل بأرقام عربية زي الشاشة والورق
+  return arDigits(lines.join('\n'));
 }
