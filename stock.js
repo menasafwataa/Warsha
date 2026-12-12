@@ -9,6 +9,8 @@
 //
 // أمر الشراء = النواقص = المطلوب من أمر الشغل − (المخزون + بواقي القص الصالحة).
 
+import { nest, totalWaste } from './nesting.js';
+
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const r1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
 const uid = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -200,18 +202,12 @@ export function planOrder(report, { deliveries = [], issues = [], offcuts = [], 
     const { used, rest } = consumeOffcuts(pieces, pool, { kerfMm });
     // الأعواد المطلوبة بعد بواقي القص: نفس توزيع البرنامج على العود
     const barLen = g.barLengthMm || 6000;
+    // نفس محرك التقطيع بتاع البرنامج — مفيش توزيع تاني بيتحسب هنا
     let bars = 0;
     if (rest.length) {
-      const packed = [];
-      for (const p of [...rest].sort((a, b) => b.lengthMm - a.lengthMm)) {
-        let placed = false;
-        for (const b of packed) {
-          const free = barLen - endTrimMm - b.used;
-          if (p.lengthMm + (b.items.length ? kerfMm : 0) <= free) { b.used += p.lengthMm + (b.items.length ? kerfMm : 0); b.items.push(p); placed = true; break; }
-        }
-        if (!placed) packed.push({ items: [p], used: p.lengthMm });
-      }
-      bars = packed.length;
+      bars = nest(rest.map((p) => ({ lengthMm: p.lengthMm })), {
+        lengthMm: barLen, kerfMm, endTrimMm, minOffcutMm: 0
+      }).barCount;
     }
     const s = stock.get(key) || { barsLeft: 0 };
     const fromStock = Math.max(0, Math.min(bars, s.barsLeft));
@@ -308,35 +304,38 @@ export function glassList(report) {
   };
 }
 
-/** خريطة القص: كل عود وفيه إيه، من نفس توزيع البرنامج. */
-export function cutMap(report) {
+/** خريطة القص: كل عود وفيه إيه، من نفس محرك التقطيع اللي بيحسب الأعواد والهالك. */
+export function cutMap(report, opts = {}) {
+  const kerf = opts.kerfMm != null ? Number(opts.kerfMm) : 4;
+  const trim = opts.endTrimMm != null ? Number(opts.endTrimMm) : 10;
+  const minOff = opts.minOffcutMm != null ? Number(opts.minOffcutMm) : 300;
   const bars = [];
+  const packs = [];
   for (const g of (report && report.groups) || []) {
-    const pieces = [];
-    for (const p of g.pieces) for (let i = 0; i < p.count; i++) pieces.push({ lengthMm: p.cutMm, netMm: p.netMm });
     const L = g.barLengthMm || 6000;
-    const trim = 10;
-    const kerf = 4;
-    const packed = [];
-    for (const p of pieces.sort((a, b) => b.lengthMm - a.lengthMm)) {
-      let placed = false;
-      for (const b of packed) {
-        const free = L - trim - b.used;
-        if (p.lengthMm + (b.items.length ? kerf : 0) <= free) { b.used += p.lengthMm + (b.items.length ? kerf : 0); b.items.push(p); placed = true; break; }
-      }
-      if (!placed) packed.push({ items: [p], used: p.lengthMm });
+    let res;
+    try {
+      res = nest(g.pieces.map((p) => ({
+        lengthMm: p.cutMm, count: p.count, angleDeg: p.angleDeg, netMm: p.netMm, label: p.method
+      })), { lengthMm: L, kerfMm: kerf, endTrimMm: trim, minOffcutMm: minOff });
+    } catch (e) {
+      res = { barCount: 0, plans: [], wastePct: 0, wasteMm: 0, usedMm: 0, cutMm: 0, reusableMm: 0, error: e.message };
     }
-    packed.forEach((b, i) => {
+    const group = `${g.label} · ${g.roleName}${g.color ? ' · ' + g.color : ''}`;
+    packs.push({ group, ...res });
+    for (const p of res.plans || []) {
       bars.push({
-        group: `${g.label} · ${g.roleName}${g.color ? ' · ' + g.color : ''}`,
-        barLengthMm: L, index: i + 1,
-        pieces: b.items.map((p) => p.lengthMm),
-        wasteMm: Math.round(L - trim - b.used),
-        offcutUsableMm: L - trim - b.used
+        group, barLengthMm: L, index: p.index,
+        pieces: p.pieces.map((x) => x.lengthMm),
+        method: p.method,
+        wasteMm: p.wasteMm, wastePct: p.wastePct,
+        offcutUsableMm: p.reusable ? p.offcutMm : 0,
+        plan: p
       });
-    });
+    }
   }
-  return { bars, count: bars.length };
+  const tot = totalWaste(packs);
+  return { bars, count: bars.length, wastePct: tot.wastePct, wasteMm: tot.wasteMm, packs };
 }
 
 /** إجمالي المطلوب لكل قطاع/جزء/لون من أمر شغل — للصرف من المخزون. */

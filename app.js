@@ -2022,37 +2022,110 @@ function cutListOf(order) {
   return computed.cut || null;
 }
 
+// ===== رسمة التقطيع: كل عود بأعمدة ملوّنة بطول كل قطعة، والفراغ والباقي =====
+// اللون بيتكرر مع نفس الطول، فالقطعة اللي ليها توأم على نفس العود بتبان بنفس اللون.
+const CUT_COLORS = ['#2f7d7a', '#c98b3a', '#6a8fbf', '#a86b8f', '#7d9a52', '#c25f4d', '#8a7fb5', '#4f8a8b', '#b08968', '#5b7c99'];
+const cmOf = (mm) => Math.round(Number(mm) / 10);
+
+function barDiagram(plan) {
+  const L = Number(plan.barLengthMm) || 1;
+  const byLen = new Map();
+  const parts = [];
+  const trimPct = ((Number(plan.trimMm) || 0) / L) * 100;
+  if (trimPct > 0) parts.push(`<span class="bar-seg trim" style="flex:0 0 ${trimPct}%" title="قص الطرف"></span>`);
+  const n = plan.pieces.length;
+  const perKerf = n > 1 ? (Number(plan.kerfMm) || 0) / (n - 1) : 0;
+  plan.pieces.forEach((p, i) => {
+    if (!byLen.has(p.lengthMm)) byLen.set(p.lengthMm, byLen.size % CUT_COLORS.length);
+    const pct = (p.lengthMm / L) * 100;
+    parts.push(`<span class="bar-seg" style="flex:0 0 ${pct}%;background:${CUT_COLORS[byLen.get(p.lengthMm)]}" title="${cmOf(p.lengthMm)} سم">${pct > 6 ? cmOf(p.lengthMm) : ''}</span>`);
+    if (i < n - 1 && perKerf > 0) parts.push(`<span class="bar-kerf" style="flex:0 0 ${(perKerf / L) * 100}%"></span>`);
+  });
+  const offPct = ((Number(plan.offcutMm) || 0) / L) * 100;
+  if (offPct > 0) {
+    parts.push(`<span class="bar-seg off${plan.reusable ? ' use' : ''}" style="flex:0 0 ${offPct}%" title="باقي ${cmOf(plan.offcutMm)} سم">${offPct > 6 ? cmOf(plan.offcutMm) : ''}</span>`);
+  }
+  return `<div class="bar-strip" dir="ltr">${parts.join('')}</div>`;
+}
+
+function barRow(plan) {
+  return `<div class="bar-row">
+    <div class="bar-meta"><span>عود ${esc(plan.index)}</span>
+      <span class="muted">${esc(plan.method)} · ${plan.pieces.length} قطعة · هالك ${plan.wastePct}٪${plan.reusable ? ' · باقي ينفع' : ''}</span></div>
+    ${barDiagram(plan)}
+  </div>`;
+}
+
+// رسمة اللوح: كل قطعة بمقاسها في مكانها، والباقي هو الهالك
+function sheetDiagram(plan) {
+  const W = Number(plan.sheetW) || 1;
+  const H = Number(plan.sheetH) || 1;
+  return `<div class="sheet-map" dir="ltr">
+    ${plan.sheets.map((sh) => `<div class="sheet-box" style="aspect-ratio:${W} / ${H}">
+      ${sh.pieces.map((p) => `<span class="sheet-piece" style="left:${(p.x / W) * 100}%;top:${(p.y / H) * 100}%;width:${(p.wMm / W) * 100}%;height:${(p.hMm / H) * 100}%">${cmOf(p.wMm)}×${cmOf(p.hMm)}</span>`).join('')}
+      <span class="sheet-tag">لوح ${esc(sh.index)} · هالك ${sh.wastePct}٪</span>
+    </div>`).join('')}
+  </div>`;
+}
+
 function viewCut(orderId) {
   const order = state.orders.find((o) => o.id === orderId);
   if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
-  const cut = cutListOf(order);
+  const computed = computeOrder(draftFromOrder(order), state.settings);
+  const cut = computed.cut || null;
+  const sheetItems = (computed.items || []).filter((it) => it.kind === 'sheets' && it.sheetPlan);
   setHeader('قايمة القص', `#/order/${orderId}`);
-  if (!cut) {
+  if (!cut && !sheetItems.length) {
     view().innerHTML = `<div class="card"><p>مفيش قطع في الأمر ده — ضيف وحدة بمقاس أول.</p></div>`;
     return;
   }
-  const text = [
+  const text = cut ? [
     `قايمة القص — ${(order.customer || {}).name || ''} — ${order.date}`,
     ...cut.rows.map((r) => `${r.label} ${roleAr(r.role)} | صافي ${r.netMm} مم | زاوية ${r.angleDeg}° | طول القص ${r.cutMm} مم | عدد ${r.count}`),
-    `إجمالي القص ${cut.totalCutM} م (صافي ${cut.totalNetM} م، بدلات ${cut.allowanceM} م) — ${cut.bars} عود ${cut.barLengthMm} مم`
-  ].join('\n');
+    `إجمالي القص ${cut.totalCutM} م (صافي ${cut.totalNetM} م، بدلات ${cut.allowanceM} م) — ${cut.bars} عود`,
+    `الهالك ${cut.wastePct}٪ (${cmOf(cut.wasteMm)} سم قطاعات) — بواقي تنفع ${cmOf(cut.reusableMm)} سم`
+  ].join('\n') : '';
+  const sheetsSummary = sheetItems.length
+    ? `<div class="sum"><span>ألواح</span><b>${sheetItems.reduce((a, s) => a + s.sheets, 0)} لوح</b></div>`
+    : '';
   view().innerHTML = `
-    <div class="card">
+    ${cut ? `<div class="card">
       <div class="sum"><span>إجمالي القص</span><b>${cut.totalCutM} م</b></div>
       <div class="sum"><span>صافي</span><span>${cut.totalNetM} م</span></div>
       <div class="sum"><span>بدلات الزاويه</span><span>${cut.allowanceM} م</span></div>
-      <div class="sum"><span>أعواد</span><span>${cut.bars} × ${cut.barLengthMm} مم</span></div>
-    </div>
-    <div class="card">
+      <div class="sum"><span>أعواد</span><span>${cut.bars} عود</span></div>
+      <div class="sum"><span>الهالك</span><b>${cut.wastePct}٪</b></div>
+      <div class="sum"><span>بواقي تنفع تاني</span><span>${cmOf(cut.reusableMm)} سم</span></div>
+      ${sheetsSummary}
+      <p class="muted">الهالك = قص الأطراف + سماكة المنشار + البواقي اللي مش بتنفع. البواقي اللي بتنفع بتتسجل في المخزون وتنفع أمر تاني.</p>
+    </div>` : `<div class="card">${sheetsSummary}</div>`}
+    ${cut ? cut.packs.filter((pk) => pk.barCount > 0).map((pk) => `<div class="card">
+      <h2>${esc(pk.psName || '')} — ${esc(roleAr(pk.role))}${pk.label ? ' · ' + esc(pk.label) : ''}</h2>
+      <div class="sum"><span>الأعواد</span><span>${pk.barCount} × ${cmOf(pk.barLengthMm)} سم</span></div>
+      <div class="sum"><span>طريقة القص</span><span>${esc([...new Set((pk.plans || []).map((x) => x.method))].join(' · ') || '—')}</span></div>
+      <div class="sum"><span>هالك القطاع</span><b>${pk.wastePct}٪</b></div>
+      ${(pk.plans || []).map((pl) => barRow(pl)).join('')}
+    </div>`).join('') : ''}
+    ${sheetItems.map((it) => `<div class="card">
+      <h2>${esc(it.name)} — ${esc(it.materialName)}</h2>
+      <div class="sum"><span>مقاس الوحدة</span><span>${it.sheetPlan.pieceWCm} × ${it.sheetPlan.pieceHCm} سم</span></div>
+      <div class="sum"><span>القطع</span><span>${it.pieceCount} قطعة</span></div>
+      <div class="sum"><span>الألواح</span><b>${it.sheets} × ${cmOf(it.sheetPlan.sheetW)} × ${cmOf(it.sheetPlan.sheetH)} سم</b></div>
+      <div class="sum"><span>هالك التقطيع</span><b>${it.sheetPlan.wastePct}٪</b></div>
+      ${it.sheetPlan.wastePct > 0 ? sheetDiagram(it.sheetPlan) : ''}
+    </div>`).join('')}
+    ${cut ? `<div class="card">
+      <h2>القطع بالطول والزاوية</h2>
       ${cut.rows.map((r) => `<div class="item" style="margin-bottom:6px">
         <div class="grow"><div class="name">${esc(r.label)} — ${esc(roleAr(r.role))}</div>
         <div class="sub">صافي ${r.netMm} مم · طول القص ${r.cutMm} مم (زاوية ${r.angleDeg}° + سماحية ${r.trimMm || 0} مم لكل طرف) · عدد ${r.count}</div></div>
         <div class="amt">${r.cutMm} مم</div></div>`).join('')}
-    </div>
-    <button class="btn block" id="printCut">طبع</button>
+    </div>` : ''}
+    ${cut ? `<button class="btn block" id="printCut">طبع</button>
     <button class="btn primary block" id="xlsxCut" style="margin-top:8px">تصدير Excel</button>
-    <button class="btn block" id="shareCut" style="margin-top:8px">تشير على واتساب</button>`;
+    <button class="btn block" id="shareCut" style="margin-top:8px">تشير على واتساب</button>` : ''}`;
   const root = view();
+  if (!cut) return;
   $('#printCut', root).onclick = () => {
     const w = window.open('', '_blank');
     if (!w) { toast('المتصفح منع فتح نافذة الطبع'); return; }
@@ -2064,7 +2137,15 @@ function viewCut(orderId) {
     rows: [['البند', 'الجزء', 'صافي مم', 'زاوية', 'بدل مم', 'القص مم', 'العدد'],
       ...cut.rows.map((r) => [r.label, roleAr(r.role), r.netMm, r.angleDeg, r.allowanceMm, r.cutMm, r.count]),
       [],
-      ['الإجمالي', '', cut.totalNetM, '', cut.allowanceM, cut.totalCutM, cut.bars + ' عود']]
+      ['الإجمالي', '', cut.totalNetM, '', cut.allowanceM, cut.totalCutM, cut.bars + ' عود']],
+    ...(cut.packs.length ? [{
+      name: 'الأعواد',
+      rows: [['القطاع', 'الجزء', 'عود', 'طريقة القص', 'القطع (سم)', 'باقي (سم)', 'هالك ٪'],
+        ...cut.packs.flatMap((pk) => (pk.plans || []).map((pl) => [
+          pk.psName || '', roleAr(pk.role), pl.index, pl.method,
+          pl.pieces.map((x) => cmOf(x.lengthMm)).join(' · '), cmOf(pl.offcutMm), pl.wastePct
+        ]))],
+    }] : [])
   }]);
   $('#shareCut', root).onclick = async () => {
     try {
@@ -2878,6 +2959,7 @@ function viewMaterialsReport(orderId) {
     <div class="sum"><span>الوحدات</span><b>${report.totals.units}</b></div>
     <div class="sum"><span>القطع</span><span>${report.totals.pieces}</span></div>
     <div class="sum"><span>الأعواد</span><span>${report.totals.bars}</span></div>
+    <div class="sum"><span>الهالك</span><span>${report.totals.wastePct}٪</span></div>
     <div class="sum"><span>الأمتار</span><span>${report.totals.meters} م</span></div>
     <div class="sum"><span>الكيلو</span><span>${report.totals.kg}</span></div>
     <div class="sum"><span>تكلفة المواد</span><b>${report.totals.materialsCost != null ? egp(report.totals.materialsCost) : 'مش متسجل'}</b></div>
@@ -4016,7 +4098,9 @@ function viewBuy(orderId) {
   for (const p of state.supplierPrices || []) prices[`${p.supplierId}|${p.profileSystem}|${p.role}`] = p;
   const po = purchaseOrder(plan, { suppliers, prices });
   const gl = glassList(report);
-  const cm = cutMap(report);
+  const cm = cutMap(report, {
+    kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm
+  });
   const issued = (state.issues || []).find((i) => i.orderId === orderId);
   view().innerHTML = `
     <div class="card">
@@ -4055,9 +4139,10 @@ function viewBuy(orderId) {
     </div>
 
     <div class="card">
-      <h2>خريطة القص (${cm.count} عود)</h2>
-      ${cm.bars.slice(0, 60).map((b) => `<div class="sum"><span>${esc(b.group)} · عود ${b.index}</span><span>${b.pieces.map((p) => Math.round(p / 10)).join(' · ')} سم${b.offcutUsableMm >= 30 ? ' · باقي ' + Math.round(b.offcutUsableMm / 10) + ' سم' : ''}</span></div>`).join('')}
+      <h2>خريطة القص (${cm.count} عود · هالك ${cm.wastePct}٪)</h2>
+      ${cm.bars.slice(0, 60).map((b) => `<div class="sum"><span>${esc(b.group)} · عود ${b.index} · ${esc(b.method || '')}</span><span>${b.pieces.map((p) => Math.round(p / 10)).join(' · ')} سم · هالك ${b.wastePct}٪${b.offcutUsableMm >= 30 ? ' · باقي ' + Math.round(b.offcutUsableMm / 10) + ' سم' : ''}</span></div>`).join('')}
       ${cm.count > 60 ? `<p class="muted">وفيه ${cm.count - 60} عود كمان — بتطلع في الطباعة كاملة.</p>` : ''}
+      <a class="btn block" href="#/order/${esc(orderId)}/cut" style="margin-top:8px">الرسمة الكاملة في قايمة القص</a>
     </div>
     <div style="height:12px"></div>`;
 

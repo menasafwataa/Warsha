@@ -2,6 +2,9 @@
 // الزاويه ٩٠ = قص مستقيم (بدل صفر). ٤٥ = نص عرض القطاع. ٢٢٫٥ = عرض القطاع × tan(٢٢٫٥).
 // الزاويه وعرض القطاع وحسبة البدل كلها من الإعدادات (miter)، مفيش أرقام في الكود.
 
+import { nest, totalWaste } from './nesting.js';
+import { profileBar } from './profiles.js';
+
 const r2 = (n) => Math.round(n * 100) / 100;
 
 /** الزاويه في القايمة؟ بترجع تعريف الزاويه من الإعدادات أو خطأ. */
@@ -40,23 +43,61 @@ export function cutLengthMm(settings, netMm, profileWidthMm, angleDeg) {
  * ومجموع الأمتار المطلوبة والهالك — تتطبع أو تتشير للورشة.
  */
 export function cutList(rows, settings) {
-  const bar = settings.bar || { lengthMm: 6000 };
+  const defAngle = (settings.miter && settings.miter.defaultAngle) || 90;
   const out = [];
   for (const row of rows) {
-    const angle = row.angleDeg != null ? row.angleDeg : ((settings.miter && settings.miter.defaultAngle) || 90);
+    const angle = row.angleDeg != null ? row.angleDeg : defAngle;
     const width = row.profileWidthMm != null ? row.profileWidthMm
       : ((settings.miter && settings.miter.profileWidthMm) || 0);
     const net = Number(row.netMm);
     const cut = cutLengthMm(settings, net, width, angle);
     out.push({
       label: row.label || '', role: row.role || '', profileSystem: row.profileSystem || '',
-      netMm: r2(net), angleDeg: Number(angle), profileWidthMm: r2(width),
+      psId: row.psId || '', netMm: r2(net), angleDeg: Number(angle), profileWidthMm: r2(width),
       allowanceMm: r2(cut - net), trimMm: trimAllowanceMm(settings), cutMm: cut,
       count: Number(row.count) || 1
     });
   }
   const totalCutM = r2(out.reduce((a, r) => a + (r.cutMm * r.count) / 1000, 0));
   const totalNetM = r2(out.reduce((a, r) => a + (r.netMm * r.count) / 1000, 0));
-  const bars = bar.lengthMm > 0 ? Math.ceil((totalCutM * 1000) / bar.lengthMm) : 0;
-  return { rows: out, totalCutM, totalNetM, allowanceM: r2(totalCutM - totalNetM), bars, barLengthMm: bar.lengthMm };
+
+  // الأعواد من نفس محرك التقطيع: كل قطاع بطول عوده، وكل عود بطريقة قصه وهالكه.
+  const groups = new Map();
+  for (const r of out) {
+    const key = `${r.psId}|${r.role}`;
+    if (!groups.has(key)) {
+      const ps = (settings.profileSystems || {})[r.psId] || {};
+      groups.set(key, {
+        psId: r.psId, role: r.role, label: r.label,
+        psName: ps.name || r.psId || '', bar: profileBar(settings, ps), pieces: []
+      });
+    }
+    groups.get(key).pieces.push({
+      lengthMm: r.cutMm, count: r.count, angleDeg: r.angleDeg,
+      netMm: r.netMm, label: r.label, role: r.role
+    });
+  }
+  const packs = [];
+  for (const g of groups.values()) {
+    let res;
+    try {
+      res = nest(g.pieces, g.bar, { defaultAngle: defAngle });
+    } catch (e) {
+      res = { barCount: 0, wastePct: 0, wasteMm: 0, usedMm: 0, cutMm: 0, reusableMm: 0, plans: [], error: e.message, barLengthMm: g.bar.lengthMm };
+    }
+    packs.push({
+      psId: g.psId, role: g.role, label: g.label, psName: g.psName,
+      barLengthMm: g.bar.lengthMm, error: res.error || null, ...res
+    });
+  }
+  const tot = totalWaste(packs);
+  return {
+    rows: out, totalCutM, totalNetM, allowanceM: r2(totalCutM - totalNetM),
+    bars: tot.bars,
+    barLengthMm: (packs[0] && packs[0].barLengthMm) || (settings.bar || {}).lengthMm || 6000,
+    wastePct: tot.wastePct, wasteMm: tot.wasteMm, reusableMm: tot.reusableMm, usedMm: tot.usedMm,
+    meters: tot.meters,
+    setups: packs.reduce((a, p) => a + (p.setups || 0), 0),
+    packs
+  };
 }

@@ -1,10 +1,10 @@
 // من البنود إلى تكلفة حقيقية وسعر للعميل.
 // بندين: شغل قطع (ألمنيوم + زجاج) وشغل ألواح (كلادينج/واجهات). الاتنين بيتحسبوا مع بعض في نفس أمر الشغل.
 
-import { cutList } from './miter.js';
+import { cutList, cutLengthMm } from './miter.js';
 import { buildItem, rubberMeters } from './geometry.js';
-import { nestItemsBy } from './nesting.js';
-import { profileBar, profileCost } from './profiles.js';
+import { nestItemsBy, totalWaste } from './nesting.js';
+import { profileBar, profileCost, profileWidth } from './profiles.js';
 import { buildSheetItem } from './sheets.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -142,7 +142,25 @@ export function quote(items, settings, ctx = {}) {
 
   // ===== ألمنيوم: الأعواد كاملة، وطول العود بيجي من القطاع نفسه لو متسجل =====
   const piecesItems = built.filter((b) => b.kind === 'pieces');
-  const nesting = nestItemsBy(piecesItems, (psId) => profileBar(S, S.profileSystems[psId] || {}));
+  // القطع بتتوزع على الأعواد بطول القص (صافي + بدل الزاويه + سماحية القص)،
+  // عشان الأعواد اللي بتتشرى تكفي القطع اللي هتتقص فعلًا.
+  const defAngle = (S.miter && S.miter.defaultAngle) || 90;
+  const angleOf = (i, p) => {
+    const unitAngle = items[i] && items[i].cutAngle != null ? Number(items[i].cutAngle) : null;
+    return unitAngle != null ? unitAngle : (p.angle != null ? Number(p.angle) : defAngle);
+  };
+  const packItems = piecesItems.map((b) => {
+    const i = built.indexOf(b);
+    const ps = S.profileSystems[b.profileSystem.id] || {};
+    return {
+      ...b,
+      pieces: (b.pieces || []).map((p) => {
+        const angle = angleOf(i, p);
+        return { ...p, angle, cutMm: cutLengthMm(S, p.lengthMm, profileWidth(ps, p.role), angle) };
+      })
+    };
+  });
+  const nesting = nestItemsBy(packItems, (psId) => profileBar(S, S.profileSystems[psId] || {}), { defaultAngle: defAngle });
   let aluminium = 0;
   const profilesCost = [];
   const missing = [];
@@ -248,8 +266,12 @@ export function quote(items, settings, ctx = {}) {
   const wages = (ctx.order && ctx.order.wages) || [];
   const wagesTotal = r2(wages.reduce((a, w) => a + (Number(w.amount) || 0), 0));
 
-  // ===== الهالك: نسبة من الورشة على القطاعات بس (مش على الزجاج ولا الإكسسوار) =====
-  const wastePct = Number((S.pricing || {}).wastePct != null ? S.pricing.wastePct : 10);
+  // ===== الهالك: على القطاعات بس (مش على الزجاج ولا الإكسسوار) =====
+  // الهالك الحقيقي من التقطيع (أطراف + منشار + بواقي مش بتنفع)، والورشة تقدر تحط حد أدنى
+  // من الإعدادات. اللي بيتحسب هو الأعلى: الشغل اللي هالكه أكتر من العادة مش بيتحسب على إنه قليل.
+  const nestTotals = totalWaste(nesting);
+  const settingPct = Number((S.pricing || {}).wastePct != null ? S.pricing.wastePct : 0);
+  const wastePct = Math.max(settingPct, nestTotals.wastePct);
   const waste = wastePct > 0 ? r2(aluminium * wastePct / 100) : 0;
   aluminium = r2(aluminium + waste);
 
@@ -262,10 +284,14 @@ export function quote(items, settings, ctx = {}) {
   built.forEach((b, i) => {
     // الزاويه بتاعة القطعة نفسها (الحلق ٤٥، القص المستقيم ٩٠)، وإلا الزاويه اللي الوحدة حددتها
     const unitAngle = items[i] && items[i].cutAngle != null ? Number(items[i].cutAngle) : null;
+    const psId = b.profileSystem && b.profileSystem.id;
     for (const p of b.pieces || []) {
       const angle = unitAngle != null ? unitAngle
         : (p.angle != null ? Number(p.angle) : ((S.miter && S.miter.defaultAngle) || 90));
-      cutRows.push({ label: b.name, role: p.role, netMm: p.lengthMm, count: p.count, angleDeg: angle });
+      cutRows.push({
+        label: b.name, role: p.role, netMm: p.lengthMm, count: p.count, angleDeg: angle,
+        psId, profileWidthMm: profileWidth(S.profileSystems[psId] || {}, p.role)
+      });
     }
   });
   const cut = cutRows.length ? cutList(cutRows, S) : null;
@@ -332,7 +358,11 @@ export function quote(items, settings, ctx = {}) {
     billableM2: r2(billableM2),
     cost: {
       aluminium: r2(aluminium),
-      waste: { pct: wastePct, amount: waste },
+      waste: {
+        pct: wastePct, amount: waste, settingPct, nestPct: nestTotals.wastePct,
+        source: nestTotals.wastePct > settingPct ? 'تقطيع' : 'إعداد',
+        wasteMm: nestTotals.wasteMm, reusableMm: nestTotals.reusableMm
+      },
       sheets: r2(sheetsCost),
       glass: r2(glass),
       accessories: r2(accessories),
@@ -364,6 +394,7 @@ export function quote(items, settings, ctx = {}) {
     },
     totals: {
       bars: nesting.reduce((a, n) => a + n.barCount, 0),
+      wastePct: wastePct, nestWastePct: nestTotals.wastePct, wasteAmount: waste,
       sheets: sheetItems.reduce((a, s) => a + s.sheets, 0),
       glassPanels: glassLines.reduce((a, g) => a + g.qty, 0),
       glassAreaM2: r2(glassLines.reduce((a, g) => a + g.areaM2, 0)),

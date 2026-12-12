@@ -7,7 +7,8 @@
 // مفيش سعر بيتخترع هنا: اللي مش متسجل بيطلع «مش متسجل» وبيتقال في آخر التقرير.
 
 import { buildAny } from './cost.js';
-import { nest } from './nesting.js';
+import { nest, totalWaste } from './nesting.js';
+import { cutLengthMm } from './miter.js';
 import { profileWidth, profileBar, profileCost, profileLabel, materialName, num } from './profiles.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -81,7 +82,10 @@ export function materialsReport(draft = {}, settings = {}) {
       units.push({
         id: u.id, name: built.name, size: `${u.widthCm} × ${u.heightCm}`, count: Number(u.count) || 1,
         areaM2: r2(built.netAreaM2 || built.areaM2 || 0), kind: 'sheets', groups: [],
-        sheets: { material: built.materialName, sheets: built.sheets, wastePct: built.wastePct }
+        sheets: {
+          material: built.materialName, sheets: built.sheets, wastePct: built.wastePct,
+          nestWastePct: built.nestWastePct, plan: built.sheetPlan || null
+        }
       });
       continue;
     }
@@ -96,8 +100,9 @@ export function materialsReport(draft = {}, settings = {}) {
     for (const p of built.pieces) {
       const angle = angleKey(p.angle);
       const w = profileWidth(ps, p.role);
-      const allow = angleAllowanceMm(w, angle);
-      const cutMm = r2(p.lengthMm + 2 * allow);
+      // نفس طول القص اللي في قايمة القص (بدل الزاويه + سماحية القص) عشان الأرقام تتفق
+      const cutMm = cutLengthMm(settings, p.lengthMm, w, angle);
+      const allow = r2(cutMm - p.lengthMm);
       const key = p.role;
       if (!perRole.has(key)) perRole.set(key, []);
       perRole.get(key).push({ role: p.role, netMm: r2(p.lengthMm), cutMm, angleDeg: angle, allowanceMm: allow, count: p.count });
@@ -199,6 +204,8 @@ export function materialsReport(draft = {}, settings = {}) {
       count: g.pieces.reduce((a, p) => a + p.count, 0),
       bars: res.barCount, meters, kg: cost.kg, cost: cost.cost,
       wastePct: res.wastePct, reusableMm: r2(res.reusableMm || 0),
+      wasteMm: r2(res.wasteMm || 0), usedMm: r2(res.usedMm || 0), cutMm: r2(res.cutMm || 0),
+      plans: res.plans || [],
       method: methodOf(g.pieces),
       oversize: g.pieces.filter((p) => p.cutMm > g.barLengthMm - 10).length,
       pricePerM: g.pricePerM, pricePerKg: g.pricePerKg
@@ -229,12 +236,17 @@ export function materialsReport(draft = {}, settings = {}) {
   }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
 
   const bars = groups.reduce((a, g) => a + g.bars, 0);
+  const waste = totalWaste(groups.map((g) => ({
+    wasteMm: g.wasteMm, usedMm: g.usedMm, cutMm: g.cutMm, reusableMm: g.reusableMm, barCount: g.bars
+  })));
   const kg = groups.reduce((a, g) => a + (g.kg || 0), 0);
   const costKnown = groups.every((g) => g.cost != null);
   const totals = {
     units: units.length,
     pieces: groups.reduce((a, g) => a + g.count, 0),
     bars,
+    wastePct: waste.wastePct, wasteMm: waste.wasteMm, reusableMm: waste.reusableMm,
+    sheets: units.reduce((a, u) => a + (u.kind === 'sheets' ? (u.sheets.sheets || 0) : 0), 0),
     meters: r2(groups.reduce((a, g) => a + g.meters, 0)),
     kg: r2(kg),
     profilesCost: costKnown ? r2(groups.reduce((a, g) => a + g.cost, 0)) : null,
