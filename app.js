@@ -88,7 +88,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v141 · 2026-12-12';
+const APP_VERSION = 'v142 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -106,12 +106,29 @@ function localizeDigits(root) {
   for (const node of nodes) {
     const text = node.nodeValue || '';
     if (!/[0-9]/.test(text)) continue;
-    const el = node.parentElement;
-    if (!el || NO_LOCALIZE.has(el.tagName) || el.closest('[data-latin]') || el.closest('svg')) continue;
-    // التليفونات وأكواد الأصناف والباركود بتفضل لاتيني: بتتطلب وبتتنسخ
-    node.nodeValue = arDigitsKeepingPhones(arDatesInText(text));
+    try {
+      const el = node.parentElement;
+      if (!el || NO_LOCALIZE.has(el.tagName) || el.closest('[data-latin]') || el.closest('svg')) continue;
+      // التليفونات وأكواد الأصناف والباركود بتفضل لاتيني: بتتطلب وبتتنسخ
+      node.nodeValue = arDigitsKeepingPhones(arDatesInText(text));
+    } catch (e) { void e; }
   }
 }
+/**
+ * مفتاح الأمان: أي شاشة بتحط HTML في #view بيعدي على تحويل الأرقام فورًا،
+ * فمفيش شاشة جديدة تقدر تطبع رقم إنجليزي وتنسى تنادي الدالة.
+ */
+function installViewLocalizer(el) {
+  const desc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  if (!desc || !el || el.dataset.localizerOn) return;
+  Object.defineProperty(el, 'innerHTML', {
+    configurable: true,
+    get() { return desc.get.call(el); },
+    set(v) { desc.set.call(el, v); localizeDigits(el); }
+  });
+  el.dataset.localizerOn = '1';
+}
+
 /** يشتغل على أي حاجة بتتحط في الصفحة بعد كده (شيت، رسالة، إعادة رسم) */
 function watchDigits() {
   const obs = new MutationObserver((muts) => {
@@ -222,6 +239,7 @@ async function boot() {
   autoSnapshot();
   loadDesignLog();
   loadLeads();
+  installViewLocalizer(view());
   localizeDigits(document.body);
   watchDigits();
   window.addEventListener('hashchange', route);
@@ -5109,7 +5127,7 @@ function viewStock() {
       return `<div class="card">
         <h2>${t('wh.title')}</h2>
         <p class="muted" style="margin:0 0 8px;font-size:12px">${t('wh.sub')}</p>
-        ${per.map((x) => `<div class="sum"><span>${esc(x.w.name)}${x.w.id === MAIN_WAREHOUSE_ID ? ' · ' + t('wh.main') : ''}</span><b>${t('wh.count', { n: x.bars, k: x.kinds })}</b></div>`).join('')}
+        ${per.map((x) => `<div class="sum"><span>${esc(x.w.name)}${x.w.id === MAIN_WAREHOUSE_ID ? ' · ' + t('wh.main') : ''}</span><b>${arDigits(t('wh.count', { n: x.bars, k: x.kinds }))}</b></div>`).join('')}
         <div class="row" style="margin-top:8px">
           <input id="whName" placeholder="${t('wh.newName')}" style="flex:1">
           <button class="btn" id="whAdd">${t('wh.add')}</button>

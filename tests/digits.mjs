@@ -87,6 +87,13 @@ ok(/watchDigits\(\)/.test(app) && /new MutationObserver/.test(app), 'مراقب 
 ok(/localizeDigits\(document\.body\)/.test(app), 'بيتظبط على الصفحة أول ما تفتح');
 ok(/NO_LOCALIZE[\s\S]{0,80}INPUT/.test(app), 'الخانات اللي بيكتب فيها المستخدم مش بتتحول');
 ok(/arDigitsKeepingPhones\(arDatesInText\(text\)\)/.test(app), 'الورق المطبوع بيعدي على نفس القاعدة');
+// أي شاشة بتحط HTML في #view بتتحول فورًا — مفيش كارت جديد ينسى الدالة
+ok(/function installViewLocalizer/.test(app), 'مفتاح التحويل على #view موجود');
+ok(/installViewLocalizer\(view\(\)\)/.test(app), 'المفتاح مركّب على #view قبل أول رسم');
+ok(/set\(v\) \{ desc\.set\.call\(el, v\); localizeDigits\(el\); \}/.test(app), 'التحويل بيحصل مع كل كتابة HTML');
+ok(/catch \(e\) \{ void e; \}/.test(app.slice(app.indexOf('function localizeDigits'), app.indexOf('function localizeDigits') + 900)), 'عنصر باظ مايوقفش تحويل الباقي');
+// كارت المستودعات بيطبع الأرقام من الدالة
+ok(/arDigits\(t\('wh\.count'/.test(app), 'كارت المستودعات بيعدي على arDigits');
 ok(/node\.nodeValue = arDigitsKeepingPhones\(arDatesInText\(text\)\)/.test(app), 'الشاشة بتحوّل التاريخ والأرقام مع بعض');
 
 // ===== ٤. الطباعة الحرارية والصور والواتساب على نفس القاعدة =====
