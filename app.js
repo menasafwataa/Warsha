@@ -13,6 +13,7 @@ import { drawUnit } from './scene3d.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
+import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, transferProblems, transferBars, MAIN_WAREHOUSE_ID } from './warehouses.js';
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
@@ -87,7 +88,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v140 · 2026-12-12';
+const APP_VERSION = 'v141 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -416,6 +417,8 @@ async function loadAll() {
   state.scans = await pick('scans');
   state.remakes = await pick('remakes');
   state.gallery = await pick('gallery');
+  state.warehouses = await pick('warehouses');
+  state.stockTransfers = await pick('stockTransfers');
 }
 
 async function switchWorkshop(id) {
@@ -5093,6 +5096,42 @@ function viewStock() {
     </div>`;
     })()}
 
+    ${(() => {
+      const whs = warehousesOf(state.warehouses || [], wid());
+      const allDocs = {
+        deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+        returns: state.returns || [], adjustments: state.adjustments || [], stockTransfers: state.stockTransfers || []
+      };
+      const per = whs.map((w) => {
+        const b = stockBalances({ ...allDocs, warehouseId: w.id });
+        return { w, bars: b.reduce((a, x) => a + (Number(x.barsLeft) || 0), 0), kinds: b.filter((x) => x.barsLeft).length };
+      });
+      return `<div class="card">
+        <h2>${t('wh.title')}</h2>
+        <p class="muted" style="margin:0 0 8px;font-size:12px">${t('wh.sub')}</p>
+        ${per.map((x) => `<div class="sum"><span>${esc(x.w.name)}${x.w.id === MAIN_WAREHOUSE_ID ? ' · ' + t('wh.main') : ''}</span><b>${t('wh.count', { n: x.bars, k: x.kinds })}</b></div>`).join('')}
+        <div class="row" style="margin-top:8px">
+          <input id="whName" placeholder="${t('wh.newName')}" style="flex:1">
+          <button class="btn" id="whAdd">${t('wh.add')}</button>
+        </div>
+        ${whs.length > 1 ? `<div class="field" style="margin-top:12px"><label>${t('wh.transfer')}</label>
+          <div class="row">
+            <select id="wtFrom" style="flex:1">${whs.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('')}</select>
+            <select id="wtTo" style="flex:1">${whs.map((w) => `<option value="${esc(w.id)}" ${w.id !== MAIN_WAREHOUSE_ID ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
+          </div>
+          <div class="row" style="margin-top:6px">
+            <select id="wtPs" style="flex:1">${Object.entries(S.profileSystems || {}).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name || k)}</option>`).join('')}</select>
+            <select id="wtRole" style="width:110px">${roles.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select>
+          </div>
+          <div class="row" style="margin-top:6px">
+            <input id="wtColor" placeholder="${t('wh.color')}" style="flex:1">
+            <input id="wtBars" type="number" inputmode="decimal" placeholder="${t('wh.bars')}" style="width:90px">
+          </div>
+          <button class="btn block" id="wtSave" style="margin-top:8px">${t('wh.transferSave')}</button>
+        </div>` : `<p class="muted" style="font-size:12px">${t('wh.oneOnly')}</p>`}
+      </div>`;
+    })()}
+
     <div class="card">
       <h2>تحت الحد الأدنى</h2>
       ${(() => {
@@ -5168,6 +5207,42 @@ function viewStock() {
     toast(adj.length ? `اتسجل ${adj.length} تسوية` : 'الجرد مطابق — مفيش تسوية');
     viewStock();
   });
+  const whAdd = root.querySelector('#whAdd');
+  if (whAdd) whAdd.onclick = async () => {
+    const name = (root.querySelector('#whName') || {}).value || '';
+    if (!name.trim()) { toast(t('wh.needName')); return; }
+    const rec = warehouseRecord({ name, workshopId: wid() });
+    await db.put('warehouses', rec);
+    state.warehouses = [...(state.warehouses || []), rec];
+    toast(t('wh.added'));
+    viewStock();
+  };
+  const wtSave = root.querySelector('#wtSave');
+  if (wtSave) wtSave.onclick = async () => {
+    const doc = stockTransferRecord({
+      fromId: (root.querySelector('#wtFrom') || {}).value,
+      toId: (root.querySelector('#wtTo') || {}).value,
+      date: todayISO(),
+      lines: [{
+        profileSystem: (root.querySelector('#wtPs') || {}).value,
+        role: (root.querySelector('#wtRole') || {}).value,
+        color: (root.querySelector('#wtColor') || {}).value || '',
+        bars: Number((root.querySelector('#wtBars') || {}).value) || 0
+      }]
+    });
+    const problems = transferProblems(doc);
+    if (problems.length) { toast(t('wh.p.' + problems[0])); return; }
+    // مينفعش نحول أكتر من اللي في المستودع المصدر
+    const src = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [], stockTransfers: state.stockTransfers || [], warehouseId: doc.fromId });
+    const line = doc.lines[0];
+    const have = (src.find((x) => x.profileSystem === line.profileSystem && x.role === line.role && (x.color || '') === (line.color || '')) || {}).barsLeft || 0;
+    if (line.bars > have) { toast(t('wh.notEnough', { n: have })); return; }
+    doc.workshopId = wid();
+    await db.put('stockTransfers', doc);
+    state.stockTransfers = [...(state.stockTransfers || []), doc];
+    toast(t('wh.moved', { n: transferBars(doc) }));
+    viewStock();
+  };
   root.querySelectorAll('[data-cost]').forEach((b) => {
     b.onclick = async () => {
       S.stockCostMethod = b.dataset.cost === 'lifo' ? 'lifo' : 'fifo';
@@ -5190,6 +5265,8 @@ function viewStock() {
     });
     if (!(rec.bars > 0)) { toast('اكتب عدد الأعواد'); return; }
     rec.workshopId = wid();
+    // التوريد بينزل على المستودع الرئيسي للفرع (التحويل بينقل بين المستودعات بعد كده)
+    rec.warehouseId = (f.get('warehouseId') || '') || MAIN_WAREHOUSE_ID;
     await db.put('deliveries', rec);
     state.deliveries = [...(state.deliveries || []), rec];
     // الفاتورة بتتسجل على المورد: آجل = علينا، نقدي = علينا ودفعناه

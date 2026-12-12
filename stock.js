@@ -10,6 +10,7 @@
 // أمر الشراء = النواقص = المطلوب من أمر الشغل − (المخزون + بواقي القص الصالحة).
 
 import { nest, totalWaste } from './nesting.js';
+import { MAIN_WAREHOUSE_ID } from './warehouses.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const r1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
@@ -117,7 +118,10 @@ export function actualWeight(deliveries = [], profileSystem, role) {
  * رصيد المخزون من المستندات: توريد − صرف، لكل قطاع/جزء/لون.
  * الأعواد بتتحسب بالعدد، والكيلو بالوزن المسجّل على المستند.
  */
-export function stockBalances({ deliveries = [], issues = [], offcuts = [], returns = [], adjustments = [] } = {}) {
+export function stockBalances({ deliveries = [], issues = [], offcuts = [], returns = [], adjustments = [], stockTransfers = [], warehouseId = null } = {}) {
+  // فلتر مستودع: لو اتحدد، بنحسب اللي فيه بس (المستندات القديمة اللي مالهاش مستودع بتتحسب على المستودع الرئيسي)
+  const whOf = (doc) => doc.warehouseId || MAIN_WAREHOUSE_ID;
+  const inScope = (doc) => !warehouseId || whOf(doc) === warehouseId;
   const map = new Map();
   const row = (g) => {
     const k = keyOf(g);
@@ -132,12 +136,14 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
   };
   for (const d of deliveries) {
     if (d.kind && d.kind !== 'delivery') continue;
+    if (!inScope(d)) continue;
     const r = row(d);
     r.barsIn += Number(d.bars) || 0;
     r.kgIn = r2(r.kgIn + (Number(d.totalKg) || 0));
     if (!r.lastDelivery || String(d.date) > String(r.lastDelivery)) r.lastDelivery = d.date;
   }
   for (const it of issues) {
+    if (!inScope(it)) continue;
     for (const l of it.lines || []) {
       const r = row(l);
       r.barsOut += Number(l.bars) || 0;
@@ -146,6 +152,7 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
   }
   // المرتجعات: مرتجع شراء بيطلّع أعواد، ومرتجع بيع بيفكّ الوحدة بيرجّع أعواد
   for (const ret of returns) {
+    if (!inScope(ret)) continue;
     if (ret.kind === 'purchase') {
       for (const l of ret.lines || []) {
         const rr = row(l);
@@ -160,12 +167,23 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
   }
   // تسويات الجرد: زيادة أو نقص موقّع من مستند الجرد
   for (const a of adjustments) {
+    if (!inScope(a)) continue;
     const rr = row(a);
     const bars = Number(a.bars) || 0;
     if (bars > 0) rr.barsIn += bars;
     else if (bars < 0) rr.barsOut += -bars;
   }
+  // تحويل بين مستودعين: بيطلع من المصدر ويدخل للوجهة، والاتنين بنفس القطاع والجزء واللون
+  for (const t of stockTransfers) {
+    for (const l of t.lines || []) {
+      const bars = Number(l.bars) || 0;
+      if (!(bars > 0)) continue;
+      if (!warehouseId || warehouseId === t.fromId) row(l).barsOut += bars;
+      if (!warehouseId || warehouseId === t.toId) row(l).barsIn += bars;
+    }
+  }
   for (const o of offcuts) {
+    if (!inScope(o)) continue;
     const r = row(o);
     if (o.usedBy) { r.offcutsUsed += 1; }
     else { r.offcutsIn += 1; r.offcutMmLeft += Number(o.lengthMm) || 0; }
