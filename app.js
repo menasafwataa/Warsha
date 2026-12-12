@@ -25,7 +25,7 @@ import { methods, methodName, defaultMethod, collectionsByMethod, collectionReco
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
-import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, CONFLICTS, byId as deductionById, deductionFor, bySystem } from './deductions.js';
+import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, CONFLICTS, byId as deductionById, deductionFor, bySystem, quickCut } from './deductions.js';
 import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, applyImport, touchProfile } from './catalog.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
@@ -98,7 +98,7 @@ import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
 } from './returns.js';
-import { buildItem } from './geometry.js';
+import { buildItem,evalLen } from './geometry.js';
 import { kitchenFittings, fittingsOf, FITTING_FIELDS } from './fittings.js';
 import {
   deliveryRecord, issueRecord, offcutRecord, stockBalances, planOrder, purchaseOrder,
@@ -845,6 +845,7 @@ const routes = [
   [/^\/order\/([^/]+)\/design\/guide$/, (m) => viewDesign(m[1], true)],
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
+  [/^\/settings\/deduction-compare$/, () => viewDeductionCompare()],
   [/^\/settings\/catalog$/, () => viewCatalog()],
   [/^\/settings\/costs$/, () => viewCosts()],
   [/^\/settings\/tax$/, () => viewTaxSettings()],
@@ -1216,19 +1217,21 @@ function viewEditor(orderId) {
     const ps = MS().profileSystems[u.profileSystem] || {};
     const leaves = u.leaves || 1;
     const lines = equationLines(ps, u.system, leaves);
-    if (!lines.length) return '';
+    if (!lines.length && !MS().systems[u.system]?.leaves) return '';
     const lib = deductionFor(ps, u.system);
     const rs = ruleSetSource(ps, u.system, leaves);
     const src = rs && rs.label ? rs.label : equationSource(ps, lib);
-    const sysName = (lib && (lib.systemName || lib.name)) || ps.name || '';
-    const kind = rs && rs.source ? rs.source : (lib ? lib.source : null);
+    const sysName = ps.name || (lib && (lib.systemName || lib.name)) || '';
+    const practice=['kitchen','sliding_door'].includes(u.system)||u.profileSystem==='mena_custom';
+    const kind = practice?'practice':rs?.source || null;
     const chip = kind === 'practice' ? 'عرف ورش' : kind === 'workshop' ? 'مخصص للورشة'
       : kind === 'estimate' ? 'تقدير محسوب' : (kind && SOURCES[kind] ? SOURCES[kind].label : '');
     return `<div class="muted" style="font-size:12px;margin:6px 2px">
       <b>التخصيم المستخدم (${esc(String(leaves))} درفة):</b>${chip ? ` <span style="background:#eef4f3;border-radius:6px;padding:1px 6px">${esc(chip)}</span>` : ''}
       <div style="margin-top:2px">النظام: ${esc(sysName)}</div>
       ${lines.map((l) => `<div>• ${esc(l.text)}</div>`).join('')}
-      <div style="margin-top:2px">المصدر: ${esc(src)}</div>
+      <div style="margin-top:2px">المصدر: ${esc(practice&&!rs?.label?'عرف ورش — مش متسجل':src)}</div>
+      ${lines.some(l=>l.missing)?`<a href="#/settings/profile/${esc(u.profileSystem)}" class="btn">${t('ded.enter')}</a>`:''}
       <div>${esc(basisNote({ basis: ps.basis || (lib && lib.basis) || 'frame', frameGrowMm: ps.frameGrowMm || (lib && lib.frameGrowMm) || 0 }))}</div>
     </div>`;
   };
@@ -1262,9 +1265,12 @@ function viewEditor(orderId) {
   };
 
   const unitCard = (u) => {
+    u.enteredDeductionBasis ||= MS().profileSystems[u.profileSystem]?.basis||'frame';
     const def = MS().systems[u.system] || {};
     const sheets = def.calc === 'sheets';
-    const systems = Object.entries(MS().systems);
+    const systems = Object.entries(MS().systems).filter(([,d])=>!d.referenceOnly);
+    const profile=MS().profileSystems[u.profileSystem]||{};
+    const isOpening=profile.basis==='opening';
     return `<div class="unit" data-card="${esc(u.id)}">
       <div class="unit-head">
         <select data-unit="${esc(u.id)}" data-field="system">
@@ -1280,22 +1286,24 @@ function viewEditor(orderId) {
       </div>
       <div class="row" data-shots="${esc(u.id)}" style="gap:6px;flex-wrap:wrap;margin-top:6px"></div>
       <div class="row">
-        <div><label>العرض سم</label><input data-unit="${esc(u.id)}" data-field="widthCm" type="number" inputmode="decimal" value="${esc(u.widthCm)}"></div>
-        <div><label>الارتفاع سم</label><input data-unit="${esc(u.id)}" data-field="heightCm" type="number" inputmode="decimal" value="${esc(u.heightCm)}"></div>
+        <div><label>${t(isOpening?'ded.openingWidth':'ded.frameWidth')}</label><input data-unit="${esc(u.id)}" data-field="widthCm" type="number" inputmode="decimal" value="${esc(u.widthCm)}"></div>
+        <div><label>${t(isOpening?'ded.openingHeight':'ded.frameHeight')}</label><input data-unit="${esc(u.id)}" data-field="heightCm" type="number" inputmode="decimal" value="${esc(u.heightCm)}"></div>
         <div><label>العدد</label><input data-unit="${esc(u.id)}" data-field="count" type="number" inputmode="numeric" value="${esc(u.count)}"></div>
       </div>
-      <details>
+      ${isOpening&&/^katra/.test(u.profileSystem||'')?`<div class="field"><label>${t('ded.weld')}</label><input type="number" inputmode="decimal" data-unit="${esc(u.id)}" data-field="weldAllowanceMm" value="${esc(u.weldAllowanceMm??'')}"></div>`:''}
+      ${profile.rules?.[u.system]?.[u.leaves]?.glassH?.base==='H1'?`<div class="field"><label>${t('ded.h1')}</label><input type="number" inputmode="decimal" data-unit="${esc(u.id)}" data-field="deductionH1Mm" value="${esc(u.deductionH1Mm??'')}"></div>`:''}
+        <div class="eq" id="eq-${esc(u.id)}">${equationHtml(u)}</div>
+      <details ${u.deductionDetailsOpen?'open':''} data-deduction-details>
         <summary>القطاع والزجاج واللون${u.leaves ? ' والدرف' : ''}</summary>
         <div class="field"><label>القطاع</label>
           <select data-unit="${esc(u.id)}" data-field="profileSystem">
             ${Object.entries(MS().profileSystems).map(([k, p]) => `<option value="${esc(k)}" ${k === u.profileSystem ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
           </select>
         </div>
-        <div class="eq" id="eq-${esc(u.id)}">${equationHtml(u)}</div>
         ${u.system === 'kitchen' ? `<div id="fit-${esc(u.id)}">${fittingsHtml(u)}</div>` : ''}
         ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
           <input data-unit="${esc(u.id)}" data-field="leaves" type="number" inputmode="numeric" min="1" max="24" value="${esc(u.leaves == null ? 1 : u.leaves)}">
-          <div class="muted" style="font-size:12px">الجدول الموثق فيه ${esc(documentedLeaves(u.profileSystem, u.system))} — أي عدد تاني بيتحسب «تقدير محسوب» ومكتوب كده على الشاشة.</div></div>` : ''}
+          <div class="muted" style="font-size:12px">الجدول الموثق فيه ${esc(documentedLeaves(u.profileSystem, u.system))} — ${t(profile.strictDeductions?'ded.strictCount':'ded.otherCount')}</div></div>` : ''}
         <div class="field"><label>الزجاج</label>
           <select data-unit="${esc(u.id)}" data-field="glass">
             ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}${Number(g.pricePerM2) > 0 ? ' · ' + egp(g.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
@@ -1479,7 +1487,15 @@ function viewEditor(orderId) {
     }
     // القطاع بيتغير → قايمة ألوانه بتتغير معاه
     if (tot.dataset && tot.dataset.unit && tot.dataset.field === 'profileSystem') {
-      syncFromDom(); renderUnits(); refresh(); return;
+      syncFromDom();
+      const edited=draft.units.find(u=>u.id===tot.dataset.unit);
+      if(edited){
+        edited.deductionDetailsOpen=true;edited.deductionH1Mm='';edited.weldAllowanceMm='';
+        const basis=MS().profileSystems[edited.profileSystem]?.basis||'frame';
+        if(edited.enteredDeductionBasis && edited.enteredDeductionBasis!==basis){edited.widthCm='';edited.heightCm='';toast(t('ded.basisChanged'));}
+        edited.enteredDeductionBasis=basis;
+      }
+      renderUnits(); refresh(); return;
     }
     // أي خانة: بعض الكيبوردات بتبعت change بس من غير input — بنحسب من نفس المكان
     if (tot.dataset && (tot.dataset.unit || tot.dataset.extra != null || tot.dataset.draft)) refresh();
@@ -1520,8 +1536,10 @@ function viewEditor(orderId) {
     if (tot.dataset.unit && tot.dataset.field === 'system') {
       const u = draft.units.find((x) => x.id === tot.dataset.unit);
       if (u) {
-        const fresh = defaultUnit(state.settings, tot.value);
-        Object.assign(u, fresh, { widthCm: u.widthCm, heightCm: u.heightCm, count: u.count });
+        const fresh = defaultUnit(MS(), tot.value);
+        const basis=MS().profileSystems[fresh.profileSystem]?.basis||'frame';
+        const same=u.enteredDeductionBasis===basis;
+        Object.assign(u,fresh,{id:u.id,widthCm:same?u.widthCm:'',heightCm:same?u.heightCm:'',count:u.count,enteredDeductionBasis:basis,deductionH1Mm:'',weldAllowanceMm:''});
         renderUnits(); refresh();
       }
     }
@@ -1529,7 +1547,7 @@ function viewEditor(orderId) {
 
   root.addEventListener('click', (e) => {
     const tot = e.target.closest('button');
-    if (!t) return;
+    if (!tot) return;
     // شيب اللون: بيختار نفس اللون في القايمة وبيرسم من جديد
     if (tot.dataset.colorpick) {
       const u = draft.units.find((x) => x.id === tot.dataset.colorunit);
@@ -1537,7 +1555,7 @@ function viewEditor(orderId) {
       if (u) { u.color = tot.dataset.colorpick; if (sel) sel.value = tot.dataset.colorpick; renderUnits(); refresh(); }
       return;
     }
-    if (tot.id === 'addUnit') { draft.units.push(defaultUnit(state.settings)); renderUnits(); refresh(); }
+    if (tot.id === 'addUnit') { draft.units.push(defaultUnit(MS())); renderUnits(); refresh(); }
     if (tot.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
     if (tot.dataset.del) { draft.units = draft.units.filter((u) => u.id !== tot.dataset.del); renderUnits(); refresh(); }
     if (tot.dataset.delx != null) { draft.extras.splice(Number(tot.dataset.delx), 1); renderExtras(); refresh(); }
@@ -1561,7 +1579,7 @@ async function saveDraft(existing) {
   if (!db.isPersistent() && !confirm('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) return;
   if (!draft.customerId) { toast('اختار العميل الأول'); return; }
   const c = refreshEditor ? refreshEditor() : computeOrder(draft, state.settings);
-  if (!c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
+  if (c.error || !c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
   const rec = orderRecord({ ...draft, id: existing ? existing.id : null, status: existing ? existing.status : 'new' }, c);
   rec.workshopId = wid();
   // نسخة الرسم: نسجّل الإصدار قبل الحفظ لو التصميم اتغير فعلًا
@@ -4529,8 +4547,37 @@ function viewCatalog() {
   });
 }
 
+const deductionTypeLabels={sliding:'شباك سحّاب',casement:'شباك مفصلي',door:'باب مفصلي',sliding_door:'باب سحّاب',kitchen:'درفة مطبخ'};
+function deductionSelector(){
+  const S=state.settings;
+  const types=[...Object.entries(deductionTypeLabels).map(([type,label])=>['aluminium',type,label]),['pvc','sliding','UPVC · شباك سحّاب'],['pvc','casement','UPVC · شباك مفصلي']];
+  return `<div class="card" id="deductionPreferences"><h2>${t('ded.title')}</h2><p class="muted">${t('ded.note')}</p>
+    ${types.map(([material,type,label])=>{
+      const M=settingsForMaterial(S,material), all=Object.entries(M.profileSystems||{});
+      const current=M.defaultProfileSystemByType?.[type]||M.defaultProfileSystem||'';
+      const items=all.filter(([id,p])=>id===current||p.rules?.[type]);
+      return `<label for="ded-${material}-${type}">${esc(label)}</label><select id="ded-${material}-${type}" data-material="${material}" data-default-ded="${type}" style="margin-bottom:8px">${items.map(([id,p])=>`<option value="${esc(id)}" ${id===current?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
+    }).join('')}
+    <button type="button" class="btn primary block" id="saveDeductionDefaults">${t('ded.save')}</button>
+    <a class="btn block" style="margin-top:8px" href="#/settings/deduction-compare">${t('ded.compare')}</a></div>`;
+}
+function viewDeductionCompare(){
+  setHeader(t('ded.compare'),'#/settings/profiles');
+  const S=state.settings;
+  const sample=[['جامبو ١٠٠','jumbo100',2],['تانجو ٦٠','tango60',2],['سوناتا ٤٥ (مفصلي)','sonata45',2],['Aluminco SL200','aluminco_sl200',2],['Aluminco SL2700','aluminco_sl2700',4],['كاترا برو Red S120','katrapro',2],['كاترا برو Red C70 (مفصلي)','katra_c70',2],['PS كبير','ps_large',2],['سوناتا ٤٥ (محوري أفقي)','sonata45_pivot_h',1],['سوناتا ٤٥ (محوري رأسي)','sonata45_pivot_v',1]];
+  const number=n=>n==null?t('ded.blank'):arDigits(String(Math.round(n*10)/10).replace('.', '٫'));
+  const pair=(w,h)=>[number(w),number(h)];
+  const sampleRows=sample.map(([name,id,n])=>{const r=quickCut(id,n,1200,1200);return [name,n,pair(r.sashW,r.sashH),pair(r.glassW,r.glassH),r.basis];});
+  let custom;
+  try {custom=buildItem({system:'sliding',widthCm:120,heightCm:120,leaves:2,profileSystem:'mena_custom'},S);}catch{}
+  const rule=S.profileSystems.mena_custom?.rules?.sliding?.[2];
+  if(custom&&rule?.glassW&&rule?.glassH){const vals={W:120,H:120};vals.sashW=evalLen(rule.sashW,vals,2);vals.sashH=evalLen(rule.sashH,vals,2);
+     sampleRows.unshift([S.profileSystems.mena_custom.name,2,pair(vals.sashW*10,vals.sashH*10),pair(evalLen(rule.glassW,vals,2)*10,evalLen(rule.glassH,vals,2)*10),'frame']);}
+  view().innerHTML=`<div class="card"><h2>${t('ded.sample')}</h2><p class="muted">${t('ded.compareNote')}</p>${sampleRows.map(([name,n,sash,glass,basis])=>`<div class="sum" style="gap:12px;align-items:flex-start"><b>${esc(name)}</b><div><span>${arDigits(n)} درفة · ${t(basis==='opening'?'ded.opening':'ded.frame')}</span><br>${t('ded.sash')}: ${t('ded.width')} ${esc(sash[0])} · ${t('ded.height')} ${esc(sash[1])}<br>${t('ded.glass')}: ${t('ded.width')} ${esc(glass[0])} · ${t('ded.height')} ${esc(glass[1])}</div></div>`).join('')}<p class="muted">${t('ded.beadNote')}</p><a class="btn block" href="#/settings/profile/mac_sonata45">${t('ded.pivot')}</a></div>`;
+}
+
 function viewProfiles() {
-  const list = profileList(state.settings);
+  const list = [...profileList(state.settings),...Object.entries(state.settings.materials?.pvc?.profileSystems||{}).filter(([id])=>id.startsWith('katra_')&&!state.settings.profileSystems[id]).map(([id,p])=>({...p,id}))];
   setHeader('القطاعات والتخصيم', '#/settings');
   // إشعار الدمج الظاهر: «مكسم» بقى Maxim، وعدد المستندات القديمة اللي لسه باسمه
   const mergeRefs = countRefs({ orders: state.orders || [], deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
@@ -4540,6 +4587,7 @@ function viewProfiles() {
     : '';
   view().innerHTML = `
     ${mergedLine}
+    ${deductionSelector()}
     <p class="note" style="margin:0 4px 10px">أي قطاع بيتضاف من هنا أو بلزق قايمة أسعار، وبيدخل التخصيم وتقرير المواد على طول.</p>
     ${list.map((ps) => `<a class="card" href="#/settings/profile/${esc(ps.id)}" style="display:block;margin-bottom:8px;text-decoration:none;color:inherit">
       <div class="prow">
@@ -4612,6 +4660,20 @@ function viewProfiles() {
 
   const root = view();
   const save = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
+  $('#saveDeductionDefaults',root).onclick=async()=>{
+    if(!confirm(t('ded.confirmDefault')))return;
+    const next={...state.settings.defaultProfileSystemByType};
+    for(const el of root.querySelectorAll('[data-default-ded]')){
+      const key=el.dataset.defaultDed,id=el.value;
+      if(!id)continue;
+      const target=el.dataset.material==='pvc';
+      if(target){
+        const mat=state.settings.materials.pvc;
+        mat.defaultProfileSystemByType={...(mat.defaultProfileSystemByType||{}),[key]:id};
+      }else next[key]=id;
+    }
+    state.settings.defaultProfileSystemByType=next;await save();toast(t('ded.saved'));viewProfiles();
+  };
   $('#addProfile', root).onclick = async () => {
     const name = ($('#pName', root).value || '').trim();
     if (!name) { toast('اسم القطاع مطلوب'); return; }
@@ -4689,34 +4751,34 @@ function viewProfiles() {
 
 function viewProfileEdit(id) {
   const id0 = id;
-  const ps = (state.settings.profileSystems || {})[id];
+  const ps = state.settings.materials?.pvc?.profileSystems?.[id] || state.settings.profileSystems?.[id];
   if (!ps) { location.hash = '#/settings/profiles'; return; }
   setHeader(ps.name, '#/settings/profiles');
   const w = ps.weights || {};
   const lib = deductionFor(ps, (ps.suits || [])[0]);
   const sysEntries = ps.deductionId ? bySystem(ps.deductionId) : [];
-  const typeName = (t) => ((state.settings.systems || {})[t] || {}).name || t;
+  const typeName = (t) => ((state.settings.systems || {})[t] || DEFAULT_SETTINGS.systems[t] || {}).name || t;
   const RULE_TARGETS = [['sashW', 'عرض الضرفة'], ['sashH', 'ارتفاع الضرفة'], ['glassW', 'عرض الزجاج'], ['glassH', 'ارتفاع الزجاج']];
-  const BASE_OPTS = [['W', 'العرض'], ['H', 'الارتفاع'], ['sashW', 'عرض الضرفة'], ['sashH', 'ارتفاع الضرفة']];
+  const BASE_OPTS = [['W', 'العرض'], ['H', 'الارتفاع'], ['sashW', 'عرض الضرفة'], ['sashH', 'ارتفاع الضرفة'], ['H1','H1']];
   const mmOf = (cm) => (cm == null || cm === '' ? '' : Math.round(Number(cm) * 100) / 10);
   // كل مجموعة تخصيم (نوع + عدد درف) بتظهر بأرقامها بالمليمتر، وأي تعديل بيسجّل مصدره «مخصص للورشة»
-  const ruleBox = (t, lk, r) => `<div style="border:1px solid #e6eceb;border-radius:10px;padding:8px;margin:6px 0">
+  const ruleBox = (kind, lk, r) => `<div style="border:1px solid #e6eceb;border-radius:10px;padding:8px;margin:6px 0">
       <div class="sum"><span>${lk === 'n' ? 'كل عدد درف' : esc(String(lk)) + ' درفة'}</span>
         <span class="muted" style="font-size:12px">${esc(SOURCES[r.source] ? SOURCES[r.source].label : 'مخصص للورشة')}</span></div>
       ${RULE_TARGETS.map(([k, label]) => {
-        const spec = r[k];
-        if (!spec) return `<div class="muted" style="font-size:12px;padding:2px">${esc(label)}: مش متسجل</div>`;
+        const raw=r[k];
+        const spec=raw && !raw.estimated ? raw : {};
         return `<div class="row" style="margin-bottom:6px;align-items:flex-end">
           <div style="flex:1.3"><label>${esc(label)}</label>
-            <select data-rb="${esc(t)}|${esc(String(lk))}|${k}">${BASE_OPTS.map(([b, n]) => `<option value="${b}" ${spec.base === b ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-          <div style="width:78px"><label>إزاحة مم</label><input data-ro="${esc(t)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${esc(mmOf(spec.offset))}" placeholder="0"></div>
-          <div style="width:58px"><label>÷</label><input data-rd="${esc(t)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.div && spec.div !== 'leaves' ? esc(spec.div) : ''}" placeholder="—"></div>
-          <div style="width:58px"><label>+قبل</label><input data-rp="${esc(t)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.preAdd ? esc(mmOf(spec.preAdd)) : ''}" placeholder="—"></div>
-          <div style="width:58px"><label>−بعد</label><input data-rq="${esc(t)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.postAdd ? esc(mmOf(spec.postAdd)) : ''}" placeholder="—"></div>
+            <select data-rb="${esc(kind)}|${esc(String(lk))}|${k}">${BASE_OPTS.map(([b, n]) => `<option value="${b}" ${spec.base === b ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+          <div style="width:78px"><label>إزاحة مم</label><input data-ro="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${esc(mmOf(spec.offset ?? (raw&&!raw.estimated?0:null)))}" placeholder="${t('ded.blank')}"></div>
+          <div style="width:58px"><label>÷</label><input data-rd="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.div ? esc(spec.div) : ''}" placeholder="—"></div>
+          <div style="width:58px"><label>+قبل</label><input data-rp="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.preAdd ? esc(mmOf(spec.preAdd)) : ''}" placeholder="—"></div>
+          <div style="width:58px"><label>−بعد</label><input data-rq="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.postAdd ? esc(mmOf(spec.postAdd)) : ''}" placeholder="—"></div>
         </div>`;
       }).join('')}
       <div class="field" style="margin-top:2px"><label>مصدر المجموعة (بيتكتب على شاشة الوحدة)</label>
-        <input data-rs="${esc(t)}|${esc(String(lk))}" value="${esc(r.sourceLabel || '')}" placeholder="مثال: كتالوج الجامبو ١٠٠ ص.١٢"></div>
+        <input data-rs="${esc(kind)}|${esc(String(lk))}" value="${esc(r.sourceLabel || '')}" placeholder="مثال: كتالوج الجامبو ١٠٠ ص.١٢"></div>
     </div>`;
   const deductionCard = `
     <div class="card">
@@ -4726,9 +4788,10 @@ function viewProfileEdit(id) {
         ${sysEntries.map((d) => `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
           <div class="sum"><span>${esc(typeName(systemKeyFor(d.id)))}</span><b>${esc((SOURCES[d.source] || {}).label || '')}</b></div>
           <div class="muted" style="font-size:12px;margin-bottom:6px">${esc(d.sourceLabel || '')}</div>
+          ${d.parts?.map(([code,role,formula,count])=>`<div class="sum"><span><bdi dir="ltr" data-latin>${esc(code)}</bdi> ${esc(role)}</span><span>${esc(formula)} · ${esc(count)}</span></div>`).join('')||''}
           ${tableRows(d.id).map((r) => `<div class="sum"><span>${r.leaves} درفة</span><span>درفة ${esc(r.sashW)} × ${esc(r.sashH)} · زجاج ${esc(r.glassW)} × ${esc(r.glassH)}</span></div>`).join('')}
           ${(d.notes || []).length ? `<div class="muted" style="font-size:12px;margin-top:4px">${esc(d.notes[0])}</div>` : ''}
-          <button type="button" class="btn block" data-applyded="${esc(d.id)}" style="margin-top:8px">استخدم الجدول ده على ${esc(typeName(systemKeyFor(d.id)))}</button>
+          ${d.parts?'':`<button type="button" class="btn block" data-applyded="${esc(d.id)}" style="margin-top:8px">استخدم الجدول ده على ${esc(typeName(systemKeyFor(d.id)))}</button>`}
         </div>`).join('')}`
       : `<div class="muted" style="margin:0 4px 8px">القطاع ده مش مربوط بجدول منشور — أرقامه <b>مخصصة للورشة</b> أو عرف ورش.</div>
          <button type="button" class="btn block" id="goCalibrate" style="margin-bottom:10px">معايرة على وحدة جاهزة</button>
@@ -4893,18 +4956,13 @@ function viewProfileEdit(id) {
   const applyEntry = async (id) => {
     const entry = deductionById(id);
     const sys = systemKeyFor(id);
-    if (!entry || !sys) { toast('الجدول مش مربوط بنوع شغل'); return; }
+    if (!entry || !sys || entry.parts || (ps.deductionId && ps.deductionId!==(entry.system||id))) { toast(t('ded.wrongProfile')); return; }
+    if(!confirm(t('ded.confirmTable')))return;
     ps.rules = ps.rules || {};
     ps.rules[sys] = ps.rules[sys] || {};
     for (const n of Object.keys(entry.tables)) {
       const r = toRules(id, Number(n));
       if (!r) continue;
-      if (!r.glassW || !r.glassH) {
-        // الجدول مش مطبوع فيه الزجاج: بيتسجل تقدير، ومنسوب لصاحبه على الشاشة
-        r.glassW = r.glassW || { base: 'sashW', offset: -1.5, estimated: true };
-        r.glassH = r.glassH || { base: 'sashH', offset: -1.9, estimated: true };
-        r.glassNote = (entry.notes && entry.notes[0]) || 'الزجاج مش مطبوع في الجدول — تقدير';
-      }
       r.source = entry.source;
       r.sourceLabel = entry.sourceLabel;
       ps.rules[sys][n] = r;
@@ -4913,6 +4971,7 @@ function viewProfileEdit(id) {
     ps.basis = entry.basis || 'frame';
     ps.frameGrowMm = entry.frameGrowMm || 0;
     ps.verified = entry.source === 'official';
+    if(entry.source==='official')ps.strictDeductions=true;
     await saveWorkshop();
     await db.saveSettings(state.settings);
     toast(`اتطبق ${entry.name}`);
@@ -4945,7 +5004,8 @@ function viewProfileEdit(id) {
         spec[k] = {
           base: b.value, offset: (off || 0) / 10,
           ...(div ? { div } : {}), ...(pre ? { preAdd: pre / 10 } : {}), ...(post ? { postAdd: post / 10 } : {}),
-          ...(oldSet[k] && oldSet[k].estimated ? { estimated: true } : {})
+          ...(oldSet[k] && oldSet[k].perJoint ? {perJoint:oldSet[k].perJoint} : {}),
+          ...(oldSet[k] && oldSet[k].addPerLeaf ? {addPerLeaf:oldSet[k].addPerLeaf} : {})
         };
       }
       sets.push([t, lk, spec, el.value.trim(), oldSet]);
@@ -4953,11 +5013,11 @@ function viewProfileEdit(id) {
     if (!sets.length) { toast('مفيش أرقام تتحفظ'); return; }
     for (const [t, lk, spec, label, oldSet] of sets) {
       ps.rules[t] = ps.rules[t] || {};
-      const sameLabel = label && label === (oldSet.sourceLabel || '');
+      const sameLabel = label && label === oldSet.sourceLabel && ['sashW','sashH','glassW','glassH'].every(k=>{const a=spec[k],b=oldSet[k];return !a&&!b || a&&b&&a.base===b.base&&(a.offset||0)===(b.offset||0)&&(a.div||1)===(b.div||1)&&(a.preAdd||0)===(b.preAdd||0)&&(a.postAdd||0)===(b.postAdd||0);});
       ps.rules[t][lk] = {
         ...spec,
         source: sameLabel && oldSet.source ? oldSet.source : 'workshop',
-        sourceLabel: label || 'مخصص للورشة',
+        sourceLabel:sameLabel?label:((label && label!==oldSet.sourceLabel)?label:'عرف ورش — من أرقام الورشة'),
         ...(oldSet.glassNote && !sameLabel ? { glassNote: oldSet.glassNote } : {})
       };
     }
@@ -4972,14 +5032,14 @@ function viewProfileEdit(id) {
   root.querySelectorAll('[data-addleaves]').forEach((b) => {
     b.onclick = async () => {
       const tot = b.dataset.addleaves;
-      const box = root.querySelector('#newLeaves_' + t);
+      const box = root.querySelector('#newLeaves_' + tot);
       const n = String(Math.round(Number(box && box.value)));
       if (!(Number(n) > 0)) { toast('اكتب عدد الدرف'); return; }
-      const byLeaves = (ps.rules || {})[t] || {};
-      const first = byLeaves[Object.keys(byLeaves)[0]];
-      if (!first) { toast('مفيش مجموعة تتنسخ'); return; }
-      ps.rules[t] = byLeaves;
-      ps.rules[t][n] = { ...JSON.parse(JSON.stringify(first)), source: 'workshop', sourceLabel: 'مخصص للورشة' };
+      const byLeaves = (ps.rules || {})[tot] || {};
+      if (byLeaves[n]) {toast(t('ded.existing'));return;}
+      const first={};
+      ps.rules[tot] = byLeaves;
+      ps.rules[tot][n] = { ...JSON.parse(JSON.stringify(first)), source: 'workshop', sourceLabel: 'مخصص للورشة' };
       await saveWorkshop();
       await db.saveSettings(state.settings);
       viewProfileEdit(id);
@@ -5212,41 +5272,27 @@ function applyMenaSashRule(settings) {
  * - الافتراضي لكل نوع شغل بقى نظام MAC (مرة واحدة؛ بعد كده اختيار الورشة هو اللي يمشي).
  */
 function applyDocumentedDefaults(settings) {
-  if (!settings) return false;
-  settings.migrations = settings.migrations || {};
-  if (settings.migrations.documentedSystems) return false;
-  settings.migrations.documentedSystems = 1;
-  const defPs = ((DEFAULT_SETTINGS.profileSystems || {}).ps_small || {});
-  const ps = (settings.profileSystems || {}).ps_small;
-  const custom = (settings.profileSystems || {}).mena_custom;
-  if (ps && ps.rules) {
-    // اللي الورشة كانت شغالة بيه (تعديلات مينا) يتحفظ في النظام المخصص
-    if (custom) {
-      custom.rules = custom.rules || {};
-      for (const [type, byLeaves] of Object.entries(ps.rules)) {
-        for (const [leaves, cur] of Object.entries(byLeaves || {})) {
-          if (!cur || typeof cur !== 'object') continue;
-          const std = ((defPs.rules || {})[type] || {})[leaves];
-          const differs = !std || JSON.stringify([cur.sashW, cur.sashH]) !== JSON.stringify([std.sashW, std.sashH]);
-          if (!differs) continue;
-          custom.rules[type] = custom.rules[type] || {};
-          custom.rules[type][leaves] = JSON.parse(JSON.stringify(cur));
-        }
-      }
-    }
-    // و PS صغير يرجع للجدول المجتمعي زي ما هو مطبوع
-    for (const [type, byLeaves] of Object.entries(defPs.rules || {})) {
-      ps.rules[type] = ps.rules[type] || {};
-      for (const [leaves, std] of Object.entries(byLeaves)) {
-        ps.rules[type][leaves] = JSON.parse(JSON.stringify(std));
-      }
-    }
+  if(!settings)return false;
+  const D=DEFAULT_SETTINGS;
+  const old=settings.migrations?.documentedSystems;
+  if(settings.migrations?.profileBasisV2)return false;
+  settings.migrations={...(settings.migrations||{}),profileBasisV2:1};
+  settings.profileSystems ||= {};
+  if(!old && settings.profileSystems.ps_small?.rules && !settings.profileSystems.mena_custom){
+    settings.profileSystems.mena_custom={...structuredClone(D.profileSystems.mena_custom),rules:structuredClone(settings.profileSystems.ps_small.rules)};
   }
-  // النظام الافتراضي: MAC
-  settings.defaultProfileSystemByType = { ...(settings.defaultProfileSystemByType || {}) };
-  for (const [type, id] of Object.entries(DEFAULT_SETTINGS.defaultProfileSystemByType || {})) {
-    settings.defaultProfileSystemByType[type] = id;
-  }
+  const custom=settings.profileSystems.mena_custom;
+  if(custom){custom.name=custom.name==='نظام مينا — مخصص للورشة'?D.profileSystems.mena_custom.name:custom.name;
+    custom.rules ||= {};custom.rules.sliding_door ||= structuredClone(D.profileSystems.mena_custom.rules.sliding_door);}
+  settings.materials ||= {};settings.materials.pvc ||= structuredClone(D.materials.pvc);
+  const profiles=settings.materials.pvc.profileSystems;
+  if(profiles){for(const id of ['katra_s120','katra_c70']){
+    profiles[id] ||= structuredClone(D.materials.pvc.profileSystems[id]);
+    profiles[id].frameGrowMm=116;profiles[id].strictDeductions=true;
+  }}
+  for(const id of ['katra_s120','katra_c70'])if(settings.profileSystems[id]){settings.profileSystems[id].strictDeductions=true;settings.profileSystems[id].frameGrowMm=116;}
+  // Leave all saved orders and all recorded profile choices alone.
+  settings.defaultProfileSystemByType={...D.defaultProfileSystemByType,...settings.defaultProfileSystemByType};
   return true;
 }
 

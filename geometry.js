@@ -62,6 +62,11 @@ export function rulesFor(typeDef, ps, type, leaves) {
   const set = (ps.rules || {})[type];
   const key = String(leaves);
   const own = set && (set[key] || set.n);
+  const strict = ps.basis==='opening' || ps.strictDeductions || type==='kitchen' || type==='sliding_door' || (type==='door' && ps.id==='mac_sonata45') || ps.id==='ps_large';
+  if(strict){
+    const measured = field=>own?.[field] && !own[field].estimated ? own[field] : null;
+    return {rules:{...typeDef.leaves,sashW:measured('sashW'),sashH:measured('sashH'),glass:{...(typeDef.leaves?.glass||{}),w:measured('glassW'),h:measured('glassH')}},strict,source:own?.source,sourceLabel:own?.sourceLabel};
+  }
   const base = typeDef.leaves || {};
   if (!own && set) {
     // العدد ده مش مطبوع: بنحسبه من أقرب عدد مطبوع وبنعلّمه تقدير محسوب
@@ -116,6 +121,7 @@ export function buildItem(input, settings) {
   if (type === 'part') type = input.part === 'حلق' ? 'frame_part' : 'leaf_part';
   const def = (S.systems || {})[type];
   if (!def) throw new Error(`نوع شغل غير معروف: ${type}`);
+  if(def.referenceOnly)throw new Error('شباك محوري: القطع مش متاحة آليًا. راجع جدول الكتالوج قبل القص.');
 
   const ps = pickProfileSystem({ ...input, system: type }, S);
   const offType = ps.suits && !ps.suits.includes(type === 'leaf_part' || type === 'frame_part' ? 'casement' : type);
@@ -143,7 +149,10 @@ export function buildItem(input, settings) {
   const warnings = [];
   // أساس الخصم: «من الحلق» الحلق على المقاس الكامل، و«من الفتحة» الحلق = الفتحة + زيادة مطبوعة
   const growCm = ps.basis === 'opening' ? (Number(ps.frameGrowMm) || 0) / MM_PER_CM : 0;
-  const vars = { W: W + growCm, H: H + growCm, joints: leaves - 1 };
+  const katra=ps.basis==='opening' && /^katra/.test(ps.id||'');
+  const welding=katra && input.weldAllowanceMm!=='' && input.weldAllowanceMm!=null ? Number(input.weldAllowanceMm) : null;
+  if(katra && (!Number.isFinite(welding)||welding<0))throw new Error('كاترا برو: سجّل إجمالي بدل لحام الماكينة لكل قطعة بالمليمتر، من غير تخمين.');
+  const vars = { W, H, H1: Number(input.deductionH1Mm)>0 ? Number(input.deductionH1Mm)/10 : undefined, joints: leaves - 1 };
 
   if (offType) warnings.push(`القطاع ${ps.name} مش متعارف عليه في ${def.name} — راجع الاستخدام قبل التنفيذ`);
 
@@ -157,7 +166,7 @@ export function buildItem(input, settings) {
       warnings.push(`القطاع ${ps.name} مالوش وزن مسجل للجزء: ${role} — التكلفة هتفضل مش متسجلة لحد ما تسجله`);
     }
     if (!(lengthCm > 0)) throw new Error(`طول قطعة غير صحيح (${role})`);
-    pieces.push({ role, lengthMm: toMm(lengthCm), count, angle });
+    pieces.push({ role, lengthMm: toMm(lengthCm) + (katra?Math.round(welding):0), count, angle });
   };
   const addGlass = (wCm, hCm, count = 1, key = glassKey) => {
     if (count <= 0) return;
@@ -177,11 +186,11 @@ export function buildItem(input, settings) {
     const role = frame.role || 'frame';
     const angle = frame.angle == null ? 45 : frame.angle;
     if (frame.sides === 'all') {
-      addPiece(role, vars.W, 2, angle);
-      addPiece(role, vars.H, 2, angle);
+      addPiece(role, W + growCm, 2, angle);
+      addPiece(role, H + growCm, 2, angle);
     } else if (frame.sides === 'top') {
-      addPiece(role, vars.H, 2, angle);
-      addPiece(role, vars.W, 1, angle);
+      addPiece(role, H + growCm, 2, angle);
+      addPiece(role, W + growCm, 1, angle);
     } else {
       throw new Error(`نوع الحلق غير معروف: ${frame.sides}`);
     }
@@ -212,7 +221,9 @@ export function buildItem(input, settings) {
 
   // ٣) الدرف
   if (def.leaves) {
-    const { rules, estimated, fallback, glassNote, derived } = rulesFor(def, ps, type, leaves);
+    const { rules, estimated, fallback, glassNote, derived, strict } = rulesFor(def, ps, type, leaves);
+    if(strict && (!rules.sashW || !rules.sashH || !rules.glass?.w || !rules.glass?.h))throw new Error(`${ps.name}: التخصيم مش متسجل للنوع وعدد الدرف ده. سجّل المقاسات قبل القص.`);
+    if(strict && rules.glass?.h?.base==='H1' && !Number.isFinite(vars.H1))throw new Error(`${ps.name}: سجّل H1 من الكتالوج قبل قص الزجاج.`);
     const sashW = evalLen(rules.sashW, vars, leaves);
     const sashH = evalLen(rules.sashH, vars, leaves);
     if (sashW <= 0 || sashH <= 0) throw new Error('التخصيم أكبر من المقاس — راجع المقاس أو التخصيم');

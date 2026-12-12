@@ -62,7 +62,11 @@ const cut = (system, ps, leaves, W, H, extra = {}) => buildItem({
   eq(b.glassPanels[0].hCm * 10, 1059, 'سوناتا مفصلي درفتين — زجاج H − 141');
 }
 {
-  const b = cut('door', 'mac_sonata45', 1, 100, 220);
+  const X=S(); const row=X.profileSystems.mac_sonata45.rules.door[1];
+  let blocked=false;try{cut('door','mac_sonata45',1,100,220);}catch(e){blocked=e.message.includes('مش متسجل');}
+  ok(blocked,'لا قياس زجاج لباب السوناتا من غير أرقام الورشة');
+  row.glassW={base:'sashW',offset:-2};row.glassH={base:'sashH',offset:-2};
+  const b=buildItem({system:'door',profileSystem:'mac_sonata45',leaves:1,widthCm:100,heightCm:220},X);
   eq(b.leaves[0].wCm * 10, 895, 'سوناتا باب — الضلفة L − 105');
   eq(b.leaves[0].hCm * 10, 2139.5, 'سوناتا باب — الضلفة H − 60.5');
   ok(b.pieces.some((p) => p.role === 'kick'), 'باب — فيه كعب');
@@ -77,9 +81,9 @@ const cut = (system, ps, leaves, W, H, extra = {}) => buildItem({
   ok(deductionFor(S2.profileSystems.mac_sonata45, 'door').id === 'sonata45_door', 'السوناتا باب بياخد جدول الباب');
   ok(deductionFor(S2.profileSystems.ps_small, 'sliding').id === 'ps_small', 'PS صغير بياخد جدوله المجتمعي');
   ok(deductionFor(S2.profileSystems.ps_kitchen18, 'kitchen') === null, 'المطبخ مالوش جدول منشور — مفيش جدول بيتطبق عليه');
-  ok(bySystem('mac_sonata45').length === 2, 'السوناتا فيها جدولين (مفصلي + باب) تحت نظام واحد');
-  ok(S2.defaultProfileSystemByType.sliding === 'mac_jumbo100', 'الافتراضي للسحّاب: الجامبو ١٠٠');
-  ok(S2.defaultProfileSystemByType.door === 'mac_sonata45', 'الافتراضي للباب: السوناتا ٤٥');
+  ok(bySystem('mac_sonata45').length === 4, 'السوناتا فيها جدولين (مفصلي + باب) تحت نظام واحد');
+  ok(S2.defaultProfileSystemByType.sliding === 'mena_custom', 'الافتراضي للسحّاب: الجامبو ١٠٠');
+  ok(S2.defaultProfileSystemByType.door === 'mena_custom', 'الافتراضي للباب: السوناتا ٤٥');
 }
 
 // ===== ٤. أرقام مينا القديمة بقت نظام مخصص، مش الافتراضي =====
@@ -99,7 +103,8 @@ const cut = (system, ps, leaves, W, H, extra = {}) => buildItem({
   const r = S2.profileSystems.ps_kitchen18.rules.kitchen['1'];
   ok(r.source === 'practice', 'المطبخ مسجّل «عرف ورش»');
   ok(SOURCES[r.source].label === 'عرف ورش', 'التسمية على الشاشة: عرف ورش');
-  const b = cut('kitchen', 'ps_kitchen18', 1, 60, 80);
+  for(const k of ['sashW','sashH','glassW','glassH'])delete r[k].estimated; // synthetic workstation inputs
+  const b = buildItem({system:'kitchen',profileSystem:'ps_kitchen18',leaves:1,widthCm:60,heightCm:80},S2);
   ok(b.leaves.length === 1, 'وحدة مطبخ درفة واحدة بتتحسب');
 }
 

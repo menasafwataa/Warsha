@@ -182,6 +182,8 @@ export function unitInput(u) {
     color: u.color || 'أبيض', glass: u.glass || 'سنجل 6',
     profileSystem: u.profileSystem
   };
+  if (u.weldAllowanceMm!=='' && u.weldAllowanceMm!=null)out.weldAllowanceMm=Number(u.weldAllowanceMm);
+  if (Number(u.deductionH1Mm)>0) out.deductionH1Mm=Number(u.deductionH1Mm);
   if (u.profileFinishId) out.profileFinishId = String(u.profileFinishId);
   if (u.claddingId) out.claddingId = String(u.claddingId);
   if (u.panelId) out.panelId = String(u.panelId);

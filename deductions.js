@@ -56,12 +56,9 @@ export const DEDUCTIONS = [
     codes: { frame: 'TG 6028', sash: 'TG 6040', track: 'TG 6050', clip: 'SH 8081', joint: 'SH 8087' },
     weights: { 'TG 6013': 1.320, 'TG 6019.3': 1.683, 'TG 6025.2': 1.720, 'TG 6024': 1.550, 'TG 6025': 1.634, 'TG 6036.2': 1.623, 'TG 6037.2': 1.717, 'TG 6037.3': 1.718, 'TG 6091': 0.103 },
     tables: {
-      2: { sashW: { base: 'W', offset: -10, div: 2 }, sashH: { base: 'H', offset: -74 }, glassW: { base: 'W', offset: -220, div: 2 }, glassH: { base: 'H', offset: -179 }, glassMm: '4–6' },
-      3: { sashW: { base: 'W', offset: -15, div: 3 }, sashH: { base: 'H', offset: -74 }, glassW: { base: 'W', offset: -330, div: 3 }, glassH: { base: 'H', offset: -179 }, glassMm: '4–6' },
-      4: { sashW: { base: 'W', offset: 50, div: 4 }, sashH: { base: 'H', offset: -74 }, glassW: { base: 'W', offset: -371, div: 4 }, glassH: { base: 'H', offset: -179 }, glassMm: '4–6' },
-      6: { sashW: { base: 'W', offset: 178, div: 6 }, sashH: { base: 'H', offset: -74 }, glassW: { base: 'W', offset: -452, div: 6 }, glassH: { base: 'H', offset: -179 }, glassMm: '4–6' }
+      2: { sashW:{base:'W',offset:-10,div:2}, sashH:{base:'H',offset:-74}, glassW:{base:'W',offset:-220,div:2}, glassH:{base:'H1',offset:-179}, glassMm:'4–6' }
     },
-    notes: ['مع ٣ سكك، جدول الزجاج بيستخدم H1/H2 − 108.5 بدل H − 179.']
+    notes:['ارتفاع الزجاج = H1 − 179. سجّل H1 من نفس رسم الكتالوج؛ مش ارتفاع الحلق H تلقائيًا.']
   }),
   // ===== السوناتا ٤٥ — MAC — رسمي (ص.47–57) =====
   T({
@@ -93,24 +90,29 @@ export const DEDUCTIONS = [
     notes: ['الزجاج مش مطبوع في جدول الباب — بيتسجل من معايرة الورشة أو من مصنّع الزجاج.',
             'سواس وجلسة الباب = L − 219، والباكته = L − 229 (ص.٥٧) — قطع طول، مش تخصيم ضلفة.']
   }),
-  // ===== كاترا برو (UPVC) — رسمي (دليل 2025-07-27) =====
-  T({
-    id: 'katrapro', system: 'katrapro', systemName: 'كاترا برو (UPVC)',
-    name: 'كاترا برو (UPVC)', vendor: 'تطوير', kind: 'upvc', source: 'official',
-    basis: 'opening', frameGrowMm: 116,
-    sourceLabel: 'دليل تخصيمات كاترا برو 2025-07-27',
-    sourceUrl: 'http://katrapro.com/wp-content/uploads/2025/07/تخصيمات_كاترا-برو_معتمد-1-_1-8-2025.pdf',
-    codes: { frame: 'Red S120', sash: 'Red S120', casement: 'Red C70' },
-    weights: {},
-    tables: {
-      2: { sashW: { base: 'W', offset: 14, div: 2 }, sashH: { base: 'H', offset: -72 }, glassW: { base: 'sashW', offset: 0 }, glassH: { base: 'sashH', offset: 0 }, glassMm: '—' },
-      4: { sashW: { base: 'W', offset: 92, div: 4 }, sashH: { base: 'H', offset: -72 }, glassW: { base: 'sashW', offset: 0 }, glassH: { base: 'sashH', offset: 0 }, glassMm: '—' }
-    },
-    // الحلق +116 = 2 × 58 (وش الحلق من كل ناحية) — استنتاج حسابي من الأرقام المطبوعة
-    frameGrow: 116,
-    weldingAllowance: true,
-    notes: ['كل المقاسات بدون قيمة اللحام — لازم تتضاف قيمة لحام ماكينة الورشة من الإعدادات.', 'فراغ البوكلي بين ضلفتين = ٨ مم.']
-  }),
+  T({id:'sonata45_pivot_h',system:'mac_sonata45',name:'سوناتا ٤٥ · محوري أفقي',kind:'pivot_h',source:'official',basis:'frame',
+    sourceLabel:'كتالوج السوناتا ٤٥ ص.٥٣',sourceUrl:'http://www.mediafire.com/file/25sbdd8b6q06jkp/Sonata_45_Catalogue.pdf',
+    tables:{1:{sashW:{base:'W',offset:-102},sashH:{base:'H',offset:-102},glassW:{base:'W',offset:-258},glassH:{base:'H',offset:-258},glassMm:'4–6'}},
+    parts:[['SH 4513','حلق','L + 60 / H + 60','2 / 2'],['SH 4545','درفة محوري','L − 42 / H1 − 21 / H2 − 21','2 / 2 / 2'],['SH 4547','درفة','L − 102 / H − 102','2 / 2'],['SH 4561','باكته','L − 248 / H − 286','2 / 2']],notes:['أبعاد H1 وH2 منفصلة حسب الرسم. جدول مرجعي للقطع؛ لا يطلع قايمة قص آلية للقطع غير المربوطة بعد.']}),
+  T({id:'sonata45_pivot_v',system:'mac_sonata45',name:'سوناتا ٤٥ · محوري رأسي',kind:'pivot_v',source:'official',basis:'frame',
+    sourceLabel:'كتالوج السوناتا ٤٥ ص.٥٥',sourceUrl:'http://www.mediafire.com/file/25sbdd8b6q06jkp/Sonata_45_Catalogue.pdf',
+    tables:{1:{sashW:{base:'W',offset:-102},sashH:{base:'H',offset:-102},glassW:{base:'W',offset:-205},glassH:{base:'H',offset:-205},glassMm:'4–6'}},
+    parts:[['SH 4510','حلق','L / H','2 / 2'],['SH 4544','درفة محوري','L1 − 21 / L2 − 21 / L − 42','2 / 2 / 2'],['SH 4551','درفة','L − 102 / H − 102','2 / 2'],['SH 4561','باكته','L − 195 / H − 233','2 / 2']],notes:['أبعاد L1 وL2 منفصلة حسب الرسم. جدول مرجعي للقطع؛ لا يطلع قايمة قص آلية للقطع غير المربوطة بعد.']}),
+  T({id:'aluminco_sl200',system:'aluminco_sl200',name:'Aluminco SL200',kind:'sliding',source:'official',basis:'frame',
+    sourceLabel:'Aluminco SL200 · Cutting Calculations ص. 119–120', sourceUrl:'https://inexdoors.com/wp-content/uploads/2023/05/Aluminco-SL200-TechCatalogue-EN-GR.pdf',
+    tables:{2:{sashW:{base:'W',offset:29,div:2},sashH:{base:'H',offset:-52},glassW:null,glassH:null}}}),
+  T({id:'aluminco_sl2700',system:'aluminco_sl2700',name:'Aluminco SL2700',kind:'sliding',source:'official',basis:'frame',
+    sourceLabel:'Aluminco SL2700 · Quadruple Overlapping, Meeting Stile', sourceUrl:'https://aluminco.com/wp-content/uploads/2023/07/2023-04-SL2700-Cutting-Calculations-Meeting-Stile.pdf',
+    tables:{4:{sashW:{base:'W',div:4,postAdd:-19},sashH:{base:'H',offset:-71.5},glassW:null,glassH:null}},
+    bead:{w:{base:'W',div:4,postAdd:-113},h:{base:'H',offset:-247}},notes:['المطبوع (W ÷ 4) − 113 و H − 247 للباكته، مش للوح الزجاج. الزجاج مش متسجل.'] }),
+  T({id:'katrapro',system:'katra_s120',name:'كاترا برو Red S120 (UPVC)',kind:'sliding',source:'official',basis:'opening',frameGrowMm:116,
+    sourceLabel:'دليل تخصيمات كاترا برو 2025-07-27 · Red S120', sourceUrl:'http://katrapro.com/wp-content/uploads/2025/07/تخصيمات_كاترا-برو_معتمد-1-_1-8-2025.pdf',
+    tables:{2:{sashW:{base:'W',offset:14,div:2},sashH:{base:'H',offset:-72},glassW:null,glassH:null},4:{sashW:{base:'W',offset:92,div:4},sashH:{base:'H',offset:-72},glassW:null,glassH:null}},
+    notes:['مقاسات الكتالوج من غير بدل لحام. سجّل بدل ماكينة الورشة قبل القص.']}),
+  T({id:'katra_c70',system:'katra_c70',name:'كاترا برو Red C70 (UPVC)',kind:'casement',source:'official',basis:'opening',frameGrowMm:116,
+    sourceLabel:'دليل تخصيمات كاترا برو 2025-07-27 · Red C70', sourceUrl:'http://katrapro.com/wp-content/uploads/2025/07/تخصيمات_كاترا-برو_معتمد-1-_1-8-2025.pdf',
+    tables:{2:{sashW:{base:'W',offset:-60,div:2},sashH:{base:'H',offset:-52},glassW:null,glassH:null}},
+    notes:['مقاسات الكتالوج من غير بدل لحام. سجّل بدل ماكينة الورشة قبل القص.']}),
   // ===== PS صغير/كبير — مجتمعي =====
   T({
     id: 'ps_small', system: 'ps_small', name: 'PS صغير (جرار)', vendor: 'كاليبريوم', kind: 'sliding', source: 'community',
@@ -176,10 +178,7 @@ export function tableFor(id, leaves = 1) {
   const d = byId(id);
   if (!d) return null;
   const n = Math.max(1, Math.round(Number(leaves) || 1));
-  if (d.tables[n]) return d.tables[n];
-  const keys = Object.keys(d.tables).map(Number).sort((a, b) => a - b);
-  const near = keys.reduce((best, k) => (Math.abs(k - n) < Math.abs(best - n) ? k : best), keys[0]);
-  return d.tables[near];
+  return d.tables[n] || null;
 }
 
 /**
@@ -193,7 +192,7 @@ export function toRules(id, leaves = 1) {
   const conv = (spec) => (spec
     ? {
       base: spec.base, offset: Number(((Number(spec.offset) || 0) / 10).toFixed(3)),
-      ...(spec.div ? { div: spec.div } : {}), ...(spec.preAdd ? { preAdd: spec.preAdd } : {})
+      ...(spec.div ? { div: spec.div } : {}), ...(spec.preAdd ? { preAdd: spec.preAdd/10 } : {}), ...(spec.postAdd ? { postAdd: spec.postAdd/10 } : {})
     }
     : null);
   const rules = {
@@ -207,19 +206,12 @@ export function toRules(id, leaves = 1) {
 }
 
 /** تقدير سريع للضلفة والزجاج — للاختبار وللمقارنة مع الحساب الكامل. */
-export function quickCut(id, leaves, W, H) {
-  const t = tableFor(id, leaves);
-  if (!t) return null;
-  const v = (spec, base) => {
-    if (!spec) return null;
-    const b = spec.base === 'W' ? W : spec.base === 'H' ? H : base;
-    return Math.round(((b + (Number(spec.offset) || 0)) / (spec.div || 1)) * 10) / 10;
-  };
-  return {
-    sashW: v(t.sashW, W), sashH: v(t.sashH, H),
-    glassW: v(t.glassW, W), glassH: v(t.glassH, H),
-    source: byId(id).source
-  };
+export function quickCut(id,leaves,W,H,H1){
+  const t=tableFor(id,leaves), d=byId(id);if(!t)return null;
+  const vars={W,H,H1};
+  const v=spec=>spec&&Number.isFinite(vars[spec.base]) ? Math.round(((vars[spec.base]+(spec.offset||0)+(spec.preAdd||0))/(spec.div||1)+(spec.postAdd||0))*10)/10 : null;
+  vars.sashW=v(t.sashW);vars.sashH=v(t.sashH);
+  return {sashW:vars.sashW,sashH:vars.sashH,glassW:v(t.glassW),glassH:v(t.glassH),source:d.source,basis:d.basis||'frame'};
 }
 
 /** كل الأرقام لازم تكون مليمتر منطقي — أي رقم أقل من ١٠ أو أكبر من ١٠٠٠ بيبقى شبهة غلط ×١٠. */
@@ -239,7 +231,7 @@ export function sanityCheck() {
 }
 
 const systemOf = (d) => d.system || d.id;
-const KIND_OF_TYPE = { door: 'door', casement: 'casement', sliding: 'sliding', kitchen: 'kitchen', upvc: 'upvc' };
+const KIND_OF_TYPE = { pivot_h:'pivot_h',pivot_v:'pivot_v',door: 'door', casement: 'casement', sliding: 'sliding', kitchen: 'kitchen', upvc: 'upvc' };
 
 /** كل جداول نظام قطاعات واحد (الجامبو والسوناتا باب ومفصلي كلهم تحت نظام MAC). */
 export function bySystem(systemId) {
@@ -256,7 +248,7 @@ export function deductionFor(ps = {}, type = null) {
     const list = bySystem(sys);
     if (list.length) {
       const kind = KIND_OF_TYPE[type];
-      const hit = list.find((d) => d.kind === kind) || (list.length === 1 ? list[0] : null);
+      const hit = list.find((d) => d.kind === kind) || (!type && list.length === 1 ? list[0] : null);
       if (hit) return hit;
     }
   }
@@ -268,7 +260,8 @@ const HINTS = [
   [/جامبو|jumbo/i, 'jumbo100'],
   [/تانجو|tango/i, 'tango60'],
   [/سوناتا|sonata/i, 'sonata45'],
-  [/كاترا|katra|upvc/i, 'katrapro'],
+  [/SL\s*2700/i,'aluminco_sl2700'], [/SL\s*200\b/i,'aluminco_sl200'],
+  [/كاترا.*C70|katra.*C70/i,'katra_c70'], [/كاترا|katra/i,'katrapro'],
   [/ps\s*صغير|صغير/i, 'ps_small'],
   [/ps\s*كبير|كبير/i, 'ps_large'],
   [/سعد/i, 'saad'],
@@ -277,7 +270,7 @@ const HINTS = [
 
 export function matchByProfile(ps = {}, type = null) {
   const text = `${ps.name || ''} ${ps.code || ''} ${ps.vendor || ''}`;
-  if (ps.deductionId && byId(ps.deductionId)) return byId(ps.deductionId);
+  if (ps.deductionId && byId(ps.deductionId)) {const d=byId(ps.deductionId);return type && KIND_OF_TYPE[type]!==d.kind ? null : d;}
   const kind = KIND_OF_TYPE[type];
   let hit = null;
   for (const [re, id] of HINTS) if (re.test(text)) { hit = byId(id); break; }
@@ -285,13 +278,14 @@ export function matchByProfile(ps = {}, type = null) {
     const group = bySystem(systemOf(hit)).filter((d) => d.kind === kind);
     if (group.length) return group[0];
   }
-  return hit;
+  return kind && hit?.kind!==kind ? null : hit;
 }
 
 /** نوع الشغل اللي الجدول بيتطبق عليه في محرك الحساب. */
 export function systemKeyFor(deductionId) {
   const d = byId(deductionId);
   if (!d) return null;
+  if (d.kind === 'pivot_h' || d.kind === 'pivot_v') return d.kind;
   if (d.kind === 'door') return 'door';
   if (d.kind === 'casement') return 'casement';
   if (d.kind === 'upvc') return 'sliding';
@@ -303,7 +297,7 @@ export function tableRows(id) {
   const d = byId(id);
   if (!d) return [];
   return Object.entries(d.tables).map(([n, t]) => ({
-    leaves: Number(n),
+    leaves: Number(n), basis: d.basis || 'frame',
     sashW: fmtSpec(t.sashW, 'L'),
     sashH: fmtSpec(t.sashH, 'H'),
     glassW: fmtSpec(t.glassW, 'L'),
@@ -312,9 +306,20 @@ export function tableRows(id) {
 }
 
 function fmtSpec(spec, base) {
-  if (!spec) return '—';
+  if (!spec) return 'مش متسجل';
   const b = spec.base === 'W' ? base : spec.base === 'H' ? 'H' : spec.base === 'sashW' ? 'ضلفة' : spec.base === 'sashH' ? 'ارتفاع الضلفة' : spec.base;
   const off = Number(spec.offset) || 0;
   const core = off === 0 ? b : off > 0 ? `${b} + ${off}` : `${b} − ${Math.abs(off)}`;
-  return spec.div ? `(${core}) / ${spec.div}` : core;
+  const scaled=spec.div ? `(${core}) / ${spec.div}` : core;
+  return spec.postAdd ? `${scaled} ${spec.postAdd<0?'−':'+'} ${Math.abs(spec.postAdd)}` : scaled;
+}
+
+
+export function catalogueProfile(id){
+  const d=byId(id);if(!d)return null;
+  const rules=Object.fromEntries(Object.keys(d.tables).map(n=>[n,{...toRules(id,Number(n)),source:d.source,sourceLabel:d.sourceLabel}]));
+  return {name:d.name,deductionId:d.system,source:'published',sourceUrl:d.sourceUrl,sourceLabel:d.sourceLabel,
+    vendor:d.vendor||d.name.split(' ')[0],material:d.basis==='opening'?'pvc':'aluminium',suits:[d.kind],
+    basis:d.basis,frameGrowMm:d.frameGrowMm||0,strictDeductions:true,weights:{},weightsSource:'unset',pricePerKg:null,
+    rules:{[d.kind]:rules}};
 }

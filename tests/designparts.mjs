@@ -3,6 +3,7 @@ import { computeOrder, defaultUnit, unitInput } from '../model.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 import { quote } from '../cost.js';
 const S=structuredClone(DEFAULT_SETTINGS);
+for(const key of ['sashW','sashH','glassW','glassH'])delete S.profileSystems.ps_kitchen18.rules.kitchen[2][key].estimated; // explicitly entered in this synthetic workshop
 S.kitchen={...S.kitchen, panels:[{id:'p',name:'Test panel',cost:40,sale:100}], handles:[{id:'h',name:'Test handle',cost:20,sale:50}]};
 const u={...defaultUnit(S,'kitchen'),widthCm:100,heightCm:100,leaves:2,count:2};
 const calc=unit=>computeOrder({pricePerM2:1000,units:[unit]},S);

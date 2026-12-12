@@ -1,3 +1,4 @@
+import { catalogueProfile } from './deductions.js';
 // إعدادات الورشة: القطاعات والتخصيمات والأسعار. كل ورشة تعدّل اللي عندها.
 //
 // كل قطاع (PS صغير، PS كبير، تانجو، جامبو) ليه تخصيماته هو لكل عدد درف، ووزن المتر لكل جزء،
@@ -27,8 +28,8 @@ export const DEFAULT_SETTINGS = {
   // الافتراضي: نظام MAC لأنه الوحيد اللي له جداول تخصيم رسمية كاملة (جامبو ١٠٠ للسحّاب،
   // سوناتا ٤٥ للمفصلي والأبواب). أي ورشة تغيّر النظام من القطاع جوه أمر الشغل.
   defaultProfileSystemByType: {
-    sliding: 'mac_jumbo100', casement: 'mac_sonata45', kitchen: 'ps_kitchen18', screen: 'ps_small',
-    fixed: 'ps_small', leaf_part: 'ps_small', frame_part: 'ps_small', door: 'mac_sonata45',
+    sliding: 'mena_custom', sliding_door:'mena_custom', casement: 'mena_custom', kitchen: 'ps_kitchen18', screen: 'ps_small',
+    fixed: 'ps_small', leaf_part: 'ps_small', frame_part: 'ps_small', door: 'mena_custom',
     cladding: 'ps_small', facade: 'ps_small'
   },
 
@@ -59,7 +60,11 @@ export const DEFAULT_SETTINGS = {
     // ===== نظام MAC — الجداول الرسمية الوحيدة الكاملة (المصدر الافتراضي) =====
     // الأرقام دي مطبوعة في الكتالوج نفسه، والخصم من الحلق (L و H = مقاس الحلق،
     // والحلق مقصوص على المقاس الكامل — الكتالوج مش بيطبع فراغ تثبيت).
+    mac_tango60:catalogueProfile('tango60'),
+    aluminco_sl200:catalogueProfile('aluminco_sl200'),
+    aluminco_sl2700:catalogueProfile('aluminco_sl2700'),
     mac_jumbo100: {
+      strictDeductions:true,
       name: 'جامبو ١٠٠ — MAC',
       vendor: 'MAC', code: 'J 1028', material: 'aluminium', widthMm: 100,
       source: 'published', deductionId: 'mac_jumbo100',
@@ -90,6 +95,7 @@ export const DEFAULT_SETTINGS = {
     },
 
     mac_sonata45: {
+      strictDeductions:true,
       name: 'سوناتا ٤٥ — MAC',
       vendor: 'MAC', code: 'SH 4515', material: 'aluminium', widthMm: 45,
       source: 'published', deductionId: 'mac_sonata45',
@@ -114,14 +120,14 @@ export const DEFAULT_SETTINGS = {
         door: {
           1: { source: 'official', sourceLabel: 'كتالوج السوناتا ٤٥ ص.٥٧ (جدول الباب) — L − 105 · H − 60.5',
                sashW: { base: 'W', offset: -10.5 }, sashH: { base: 'H', offset: -6.05 },
-               glassW: { base: 'sashW', offset: -1.5, estimated: true }, glassH: { base: 'sashH', offset: -1.9, estimated: true } }
+               glassW: null, glassH: null }
         }
       }
     },
 
     // أرقام مينا القديمة — نظام مخصص باسمه، مش الافتراضي اللي بيمشي على الكل.
     mena_custom: {
-      name: 'نظام مينا — مخصص للورشة',
+      name: 'PS الورشة — عرف ورش',
       vendor: '', code: '', material: 'aluminium', widthMm: 40,
       source: 'workshop',
       pricePerKg: 210, pricePerM: null, weightPerM: null,
@@ -134,6 +140,7 @@ export const DEFAULT_SETTINGS = {
       note: 'أرقام مينا اللي كان بيشتغل بيها قبل الجدول الموثق — موجودة كنظام لوحده ومش بتتحط على أي ورشة غير باختيارها.',
       suits: ['sliding', 'casement', 'kitchen', 'fixed', 'leaf_part', 'frame_part'],
       rules: {
+        sliding_door:{n:{source:'practice',sourceLabel:'عرف ورش — مش متسجل؛ سجّل الأرقام من قياس الورشة'}},
         sliding: {
           2: { source: 'workshop', sourceLabel: 'من مينا — عرض الضرفة = (العرض ÷ ٢) − ٦ مم',
                sashW: { base: 'W', div: 2, postAdd: -0.6 }, sashH: { base: 'H', offset: -6.6 },
@@ -193,6 +200,7 @@ export const DEFAULT_SETTINGS = {
     },
 
     ps_large: {
+      strictDeductions:true,
       name: 'PS كبير (9600)',
       vendor: 'PS',
       source: 'published', deductionId: 'ps_large',
@@ -206,15 +214,15 @@ export const DEFAULT_SETTINGS = {
         // أرقام تقديرية لحد ما تتظبط على وحدة عيّنة من الورشة.
         casement: {
           1: { sashW: { base: 'W', offset: -12, estimated: true }, sashH: { base: 'H', offset: -12, estimated: true },
-               glassW: { base: 'sashW', offset: -11, estimated: true }, glassH: { base: 'sashH', offset: -11, estimated: true } },
+               glassW:null, glassH:null },
           2: { sashW: { base: 'W', offset: -11, div: 2, estimated: true }, sashH: { base: 'H', offset: -11, estimated: true },
-               glassW: { base: 'sashW', offset: -11, estimated: true }, glassH: { base: 'sashH', offset: -11, estimated: true } }
+               glassW:null, glassH:null }
         },
         sliding: {
           2: { sashW: { base: 'W', offset: -2, div: 2 }, sashH: { base: 'H', offset: -9.5 },
-               glassW: { base: 'sashW', offset: -11, estimated: true }, glassH: { base: 'sashH', offset: -11, estimated: true } },
+               glassW:null, glassH:null },
           4: { sashW: { base: 'W', offset: 2.5, div: 4 }, sashH: { base: 'H', offset: -9.5 },
-               glassW: { base: 'sashW', offset: -11, estimated: true }, glassH: { base: 'sashH', offset: -11, estimated: true } }
+               glassW:null, glassH:null }
         }
       }
     },
@@ -423,6 +431,13 @@ export const DEFAULT_SETTINGS = {
         glass: { w: { base: 'sashW', offset: -15 }, h: { base: 'sashH', offset: -19 }, count: 1 },
         accessories: [{ key: 'كالون', qty: 1 }, { key: 'مقبض', qty: 1 }, { key: 'مفصلات', qty: 'hinges' }]
       }
+    },
+    pivot_h: {name:'سوناتا ٤٥ · شباك محوري أفقي',measure:'الحلق',referenceOnly:true},
+    pivot_v: {name:'سوناتا ٤٥ · شباك محوري رأسي',measure:'الحلق',referenceOnly:true},
+    sliding_door: {
+      name:'باب سحّاب',measure:'الحلق',pricePerM2:0,
+      frame:{sides:'all',role:'frame',angle:45},
+      leaves:{pieces:[{role:'sash',from:'sashW',count:2},{role:'sash',from:'sashH',count:2}],glass:{count:1}}
     },
     kitchen: {
       name: 'وحدة مطبخ', measure: 'الوحدة', pricePerM2: 0,
@@ -780,6 +795,8 @@ export const DEFAULT_SETTINGS = {
       name: 'PVC', pricePerKg: 95, salePerM2: 0, estimated: true,
       defaultProfileSystem: 'pvc60',
       profileSystems: {
+        katra_s120:catalogueProfile('katrapro'),
+        katra_c70:catalogueProfile('katra_c70'),
         pvc60: {
           name: 'PVC ٦٠', vendor: '', source: 'estimate', pricePerKg: 95, weightsSource: 'estimate',
           weights: { frame: 0.95, sash: 0.75, interlock: 0.80, kick: 1.00, screen: 0.50 },
