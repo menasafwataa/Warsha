@@ -5,7 +5,7 @@ const DB_NAME = 'sanaie-alumetal';
 const VERSION = 11;
 // media = صور الألوان وصور المعرض (Blob لوحده عشان النسخة الاحتياطية تفضل صغيرة)
 // gallery = سطور معرض الأعمال (بيانات الصورة: العميل والتاريخ والمقاسات)
-const STORES = ['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'media', 'gallery'];
+const STORES = ['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'media', 'gallery'];
 
 let dbPromise = null;
 let memory = null;
@@ -15,7 +15,7 @@ export const isPersistent = () => !memory;
 export const persistenceInfo = () => ({ persistent: !memory, reason: failReason });
 
 function mem() {
-  if (!memory) memory = Object.fromEntries(['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'media', 'gallery'].map((n) => [n, new Map()]));
+  if (!memory) memory = Object.fromEntries(['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'media', 'gallery'].map((n) => [n, new Map()]));
   return memory;
 }
 

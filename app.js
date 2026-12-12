@@ -34,6 +34,7 @@ import { monthPayroll, monthsWithWork } from './payroll.js';
 import { filterSuppliers, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
 import { allocateReservations } from './reservations.js';
+import { purchaseRequest, poProgress, receiveInto, poSummary } from './purchaseorders.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -50,9 +51,9 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v73 · 2026-12-12';
+const APP_VERSION = 'v74 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -172,6 +173,7 @@ async function loadAll() {
   state.reconciliations = await pick('reconciliations');
   state.counts = await pick('counts');
   state.adjustments = await pick('adjustments');
+  state.purchaseRequests = await pick('purchaseRequests');
   state.gallery = await pick('gallery');
 }
 
@@ -342,6 +344,9 @@ const routes = [
   [/^\/settings\/material\/([^/]+)$/, (m) => viewMaterialEdit(m[1])],
   [/^\/stock$/, () => viewStock()],
   [/^\/reservations$/, () => viewReservations()],
+  [/^\/requests$/, () => viewRequests()],
+  [/^\/request\/new$/, () => viewRequestNew()],
+  [/^\/request\/([^/]+)$/, (m) => viewRequest(m[1])],
   [/^\/reports$/, () => viewReports()],
   [/^\/treasury$/, () => viewTreasury()],
   [/^\/purchases$/, () => viewPurchases()],
@@ -2585,6 +2590,8 @@ function viewShop() {
       <div class="sub">أرصدة وحركة · تحويل وتسوية</div></div></a>
     <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
+    <a class="item" href="#/requests"><div class="grow"><div class="name">طلبيات المشتريات</div>
+      <div class="sub">${(state.purchaseRequests || []).length} طلبية · استلام الوارد بيدخل المخزون</div></div></a>
     <a class="item" href="#/reservations"><div class="grow"><div class="name">المتاح والمحجوز</div>
       <div class="sub">توزيع المخزون على الأوامر · مين جاهز ومين ناقص</div></div></a>
     <a class="item" href="#/stock"><div class="grow"><div class="name">المخزون والمشتريات</div>
@@ -5538,4 +5545,165 @@ function viewReservations() {
       </div>`).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
     </div>
     <div style="height:12px"></div>`;
+}
+// ===== طلبيات المشتريات =====
+function viewRequests() {
+  setHeader('طلبيات المشتريات', '#/stock');
+  const sum = poSummary(state.purchaseRequests || [], state.deliveries || []);
+  view().innerHTML = `
+    <div class="card">
+      <h2>الطلبيات</h2>
+      <p class="muted">الطلبية مستند للمورد. لما البضاعة توصل بتسجّل استلام، والاستلام بيعمل توريد بيدخل المخزون — الرصيد مايتكتبش بإيد.</p>
+      <div class="sum"><span>مفتوحة (لسه فيها متبقي)</span><b>${esc(sum.open)}</b></div>
+      <div class="sum"><span>مطلوب</span><span>${esc(sum.totals.ordered)} عود</span></div>
+      <div class="sum"><span>مستلم</span><span>${esc(sum.totals.received)} عود</span></div>
+      <div class="sum"><span>متبقي</span><span>${esc(sum.totals.remaining)} عود</span></div>
+      <a class="btn primary block" href="#/request/new" style="margin-top:10px">+ طلبية جديدة</a>
+    </div>
+    <div class="list">
+      ${sum.rows.length ? sum.rows.map(({ po, statusName, ordered, received, remaining, amount }) => `<a class="item" href="#/request/${esc(po.id)}">
+        <div class="grow"><div class="name">${esc((state.suppliers || []).find((s) => s.id === po.supplierId) ? state.suppliers.find((s) => s.id === po.supplierId).name : 'من غير مورد')}</div>
+          <div class="sub">${esc(po.date)} · ${esc(statusName)} · ${esc(received)}/${esc(ordered)} عود${remaining ? ` · متبقي ${esc(remaining)}` : ''}${amount ? ' · ' + egp(amount) : ''}</div></div>
+        <div class="amt">›</div></a>`).join('') : '<div class="empty">مفيش طلبيات لسه.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+}
+
+function viewRequestNew() {
+  setHeader('طلبية جديدة', '#/requests');
+  const S = state.settings;
+  const psList = Object.entries(S.profileSystems || {});
+  const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
+  const draft = state.poDraft || (state.poDraft = { supplierId: '', date: todayISO(), lines: [], note: '' });
+  const rows = draft.lines.map((l, i) => `<div class="sum" data-line="${i}">
+    <span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc((roles.find((r) => r[0] === l.role) || [0, l.role])[1])}${l.color ? ' · ' + esc(l.color) : ''}</span>
+    <span>${esc(l.bars)} عود${l.pricePerBar ? ' · ' + egp(l.pricePerBar) : ' · السعر مش متسجل'} <button class="btn" data-del="${i}" style="margin-inline-start:6px">حذف</button></span>
+  </div>`).join('');
+  view().innerHTML = `
+    <div class="card">
+      <div class="row">
+        <div style="flex:1"><label>المورد</label><select id="poSup">
+          <option value="">— من غير مورد —</option>
+          ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}" ${draft.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+        </select></div>
+        <div style="width:140px"><label>التاريخ</label><input id="poDate" type="date" value="${esc(draft.date)}"></div>
+      </div>
+      <div class="field"><label>ملاحظة</label><input id="poNote" value="${esc(draft.note)}" placeholder="مثال: تسليم يوم الأحد"></div>
+    </div>
+    <div class="card">
+      <h2>بند جديد</h2>
+      <div class="row">
+        <div style="flex:1.3"><label>القطاع</label><select id="poPs">${psList.map(([k, d]) => `<option value="${esc(k)}">${esc(d.name || k)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>الجزء</label><select id="poRole">${roles.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>اللون</label><input id="poColor" placeholder="أبيض"></div>
+        <div style="width:90px"><label>عدد الأعواد</label><input id="poBars" type="number" inputmode="numeric" value="1"></div>
+        <div style="width:110px"><label>سعر العود</label><input id="poPrice" type="number" inputmode="decimal" placeholder="مش متسجل"></div>
+      </div>
+      <button class="btn block" id="poAdd" style="margin-top:8px">+ أضف للطلبية</button>
+    </div>
+    <div class="card">
+      <h2>بنود الطلبية (${draft.lines.length})</h2>
+      ${rows || '<p class="muted">لسه مفيش بنود.</p>'}
+    </div>
+    <button class="btn primary block" id="poSave" ${draft.lines.length ? '' : 'disabled'}>حفظ الطلبية</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#poAdd').onclick = () => {
+    const bars = Number(root.querySelector('#poBars').value);
+    if (!(bars > 0)) { toast('عدد الأعواد لازم يكون أكبر من صفر'); return; }
+    const price = root.querySelector('#poPrice').value;
+    draft.lines = [...draft.lines, {
+      profileSystem: root.querySelector('#poPs').value,
+      role: root.querySelector('#poRole').value,
+      color: root.querySelector('#poColor').value.trim(),
+      bars, barLengthMm: 6000, pricePerBar: price === '' ? null : Number(price)
+    }];
+    viewRequestNew();
+  };
+  root.querySelectorAll('[data-del]').forEach((b) => {
+    b.onclick = () => { draft.lines = draft.lines.filter((_, i) => i !== Number(b.dataset.del)); viewRequestNew(); };
+  });
+  const save = root.querySelector('#poSave');
+  if (save) save.onclick = async () => {
+    const po = purchaseRequest({
+      supplierId: root.querySelector('#poSup').value || null,
+      date: root.querySelector('#poDate').value || todayISO(),
+      note: root.querySelector('#poNote').value,
+      lines: draft.lines
+    });
+    po.workshopId = wid();
+    await db.put('purchaseRequests', po);
+    state.purchaseRequests = [...(state.purchaseRequests || []), po];
+    state.poDraft = null;
+    toast('الطلبية اتحفظت');
+    location.hash = `#/request/${po.id}`;
+  };
+}
+
+function viewRequest(id) {
+  const po = (state.purchaseRequests || []).find((p) => p.id === id);
+  if (!po) { toast('الطلبية مش موجودة'); location.hash = '#/requests'; return; }
+  const prog = poProgress(po, state.deliveries || []);
+  const sup = (state.suppliers || []).find((s) => s.id === po.supplierId);
+  setHeader('طلبية', '#/requests');
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>المورد</span><span>${esc(sup ? sup.name : 'من غير مورد')}</span></div>
+      <div class="sum"><span>التاريخ</span><span>${esc(po.date)}</span></div>
+      <div class="sum"><span>الحالة</span><b>${esc(prog.statusName)}</b></div>
+      <div class="sum"><span>مستلم من مطلوب</span><span>${esc(prog.received)} من ${esc(prog.ordered)} عود</span></div>
+      ${prog.amount ? `<div class="sum"><span>المبلغ</span><span>${egp(prog.amount)}</span></div>` : '<div class="sum"><span>المبلغ</span><span>السعر مش متسجل</span></div>'}
+      ${po.note ? `<p class="muted">${esc(po.note)}</p>` : ''}
+      ${po.status === 'draft' ? '<button class="btn block" id="poSend" style="margin-top:8px">علّمها مرسلة للمورد</button>' : ''}
+    </div>
+    <div class="card">
+      <h2>البنود</h2>
+      ${prog.lines.map((l) => `<div class="sum"><span>${esc((state.settings.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span>
+        <span>${esc(l.received)}/${esc(l.bars)}${l.remaining ? ` · متبقي ${esc(l.remaining)}` : ' · كامل'}</span></div>`).join('')}
+    </div>
+    ${prog.remaining > 0 ? `<div class="card">
+      <h2>استلام وارد</h2>
+      <p class="muted">اكتب اللي وصل فعلًا. كل استلام بيعمل مستند توريد بيدخل المخزون بنفس القطاع واللون.</p>
+      <form id="rcv">
+        ${prog.lines.filter((l) => l.remaining > 0).map((l, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
+          <div style="flex:2"><label>${esc((state.settings.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)}${l.color ? ' · ' + esc(l.color) : ''}</label>
+            <div class="muted" style="font-size:12px">متبقي ${esc(l.remaining)}</div></div>
+          <div style="width:80px"><label>وصل</label><input data-bars="${i}" type="number" inputmode="numeric" value="0"></div>
+          <div style="width:90px"><label>كجم</label><input data-kg="${i}" type="number" inputmode="decimal" placeholder="—"></div>
+        </div>`).join('')}
+        <button class="btn primary block" type="submit">سجّل الاستلام</button>
+      </form>
+    </div>` : ''}
+    <button class="btn block" id="poPrint">طباعة الطلبية</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const send = root.querySelector('#poSend');
+  if (send) send.onclick = async () => {
+    po.status = 'sent';
+    await db.put('purchaseRequests', po);
+    toast('اتعلّمت مرسلة');
+    viewRequest(id);
+  };
+  const rcv = root.querySelector('#rcv');
+  if (rcv) rcv.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const open = prog.lines.filter((l) => l.remaining > 0);
+    const arrived = open.map((l, i) => ({
+      ...l,
+      bars: Number(root.querySelector(`[data-bars="${i}"]`).value) || 0,
+      totalKg: root.querySelector(`[data-kg="${i}"]`).value === '' ? null : Number(root.querySelector(`[data-kg="${i}"]`).value)
+    })).filter((l) => l.bars > 0);
+    if (!arrived.length) { toast('مفيش كميات اتكتبت'); return; }
+    const made = receiveInto(po, arrived, { deliveries: state.deliveries || [], date: todayISO() });
+    for (const d of made) { d.workshopId = wid(); await db.put('deliveries', d); }
+    state.deliveries = [...(state.deliveries || []), ...made];
+    const after = poProgress(po, state.deliveries);
+    po.status = after.remaining > 0 ? 'partial' : 'received';
+    await db.put('purchaseRequests', po);
+    toast(`اتسجل توريد ${made.reduce((a, d) => a + d.bars, 0)} عود`);
+    viewRequest(id);
+  });
+  root.querySelector('#poPrint').onclick = () => window.print();
 }
