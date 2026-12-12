@@ -40,7 +40,7 @@ import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
 import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
 import { paintingBatch, paintingReturn, batchProgress, paintingSummary } from './painting.js';
-import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf } from './quotes.js';
+import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf, draftFromQuote, quoteUsedInOrder } from './quotes.js';
 import { glassOrderFor } from './glassorders.js';
 import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupName, RESET_WORD, CUSTOMER_DELETE_WORD, RESET_STORES } from './dataadmin.js';
 import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
@@ -56,6 +56,7 @@ import { previewImport, importCustomers, importItems, reconcileReport } from './
 import { dashboardData } from './dashboard.js';
 import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit } from './arcs.js';
 import { wasteReport, wasteFromCut } from './waste.js';
+import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -74,7 +75,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v96 · 2026-12-12';
+const APP_VERSION = 'v97 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1300,6 +1301,22 @@ function viewSettings() {
         <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="number" inputmode="decimal" value="${esc(s.pricing.wastePct != null ? s.pricing.wastePct : 10)}"></div>
         <div class="field"><label>سماحية القص لكل طرف (سم)</label><input name="trimCm" type="number" inputmode="decimal" value="${esc((s.cut || {}).trimPerSideCm != null ? s.cut.trimPerSideCm : 5)}"></div>
         <div class="field"><label>أقل طول باقة يتسجل (سم)</label><input name="minOffcutCm" type="number" inputmode="decimal" value="${esc(Math.round(minOffcutMm(s) / 10))}"></div>
+        <div class="field"><label>وحدة العرض</label><select name="unitDisplay">
+          ${UNITS.map((u) => `<option value="${esc(u.key)}" ${unitOf(s).key === u.key ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
+        </select></div>
+        <div class="row">
+          <div style="flex:1"><label>أقل عرض ضلفة (مم)</label><input name="limMinSashW" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minSashWidthMm) || '')}" placeholder="مش متسجل"></div>
+          <div style="flex:1"><label>أكبر عرض ضلفة (مم)</label><input name="limMaxSashW" type="number" inputmode="decimal" value="${esc(((s.limits || {}).maxSashWidthMm) || '')}" placeholder="مش متسجل"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>أقل ارتفاع ضلفة (مم)</label><input name="limMinSashH" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minSashHeightMm) || '')}" placeholder="مش متسجل"></div>
+          <div style="flex:1"><label>أكبر ارتفاع ضلفة (مم)</label><input name="limMaxSashH" type="number" inputmode="decimal" value="${esc(((s.limits || {}).maxSashHeightMm) || '')}" placeholder="مش متسجل"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>أقصى عدد ضلف</label><input name="limMaxLeaves" type="number" inputmode="numeric" value="${esc(((s.limits || {}).maxLeaves) || '')}" placeholder="مش متسجل"></div>
+          <div style="flex:1"><label>أقل عرض حلق (مم)</label><input name="limMinFrame" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minFrameMm) || '')}" placeholder="مش متسجل"></div>
+        </div>
+        <p class="muted" style="margin:0 4px">الحدود دي بتحذّر قبل القص على مقاس مش منطقي. سيبها فاضية لو مش عايز تحذير.</p>
         <p class="muted" style="margin:0 4px">كل قطعة بتتقص أطول من الصافي بـ ٥ سم من كل طرف (المجموع ١٠ سم) — بتظهر في قايمة القص كـ«طول القص».</p>
         <p class="muted" style="margin:0 4px">الهالك بيتحسب على كمية القطاعات في التكلفة (الكمية + النسبة). مش بيتحسب على الزجاج ولا الإكسسوار.</p>
       </div>
@@ -1482,6 +1499,14 @@ function viewSettings() {
     s.pricing.suggestedMarginPct = Number(f.get('margin')) || 0;
     s.pricing.wastePct = f.get('wastePct') === '' || f.get('wastePct') == null ? 10 : Math.max(0, Number(f.get('wastePct')) || 0);
     s.cut = { ...(s.cut || {}), trimPerSideCm: f.get('trimCm') === '' || f.get('trimCm') == null ? 5 : Math.max(0, Number(f.get('trimCm')) || 0) };
+    // وحدة العرض وحدود المقاسات — أرقام في الإعدادات، وفاضية = مش مسجلة
+    s.units = { ...(s.units || {}), display: String(f.get('unitDisplay') || 'cm') };
+    const limNum = (k) => { const v = f.get(k); return v === '' || v == null ? null : Number(v); };
+    s.limits = {
+      minSashWidthMm: limNum('limMinSashW'), maxSashWidthMm: limNum('limMaxSashW'),
+      minSashHeightMm: limNum('limMinSashH'), maxSashHeightMm: limNum('limMaxSashH'),
+      maxLeaves: limNum('limMaxLeaves'), minFrameMm: limNum('limMinFrame')
+    };
     s.pricing.marginPct = Number(f.get('marginPct')) || 0;
     s.pricing.marginAmount = Number(f.get('marginAmount')) || 0;
     s.pricing.autoPrice = !!f.get('autoPrice');
@@ -6169,6 +6194,8 @@ function viewQuote(orderId) {
       <div class="sum"><span>النسخة المعتمدة</span><b>${st.approved ? `نسخة ${esc(st.approved.version)} · ${esc(st.approved.approved.by)} · ${esc(st.approved.approved.at)}` : 'لسه مفيش موافقة'}</b></div>
       ${st.stale ? '<p class="muted" style="color:var(--accent)">فيه تعديل بعد الموافقة — محتاج موافقة جديدة من العميل.</p>' : ''}
       <button class="btn primary block" id="qNew" style="margin-top:8px">اعمل نسخة عرض من الحساب الحالي</button>
+      ${st.approved && !quoteUsedInOrder(st.approved, state.orders || []) ? '<button class="btn block" id="qToOrder" style="margin-top:8px">اعمل أمر شغل من العرض المعتمد</button>' : ''}
+      ${st.approved && quoteUsedInOrder(st.approved, state.orders || []) ? '<p class="muted" style="font-size:12px">العرض ده اتعمل منه أمر شغل خلاص.</p>' : ''}
     </div>
     ${diff ? `<div class="card">
       <h2>اللي اتغير بعد الموافقة</h2>
@@ -6198,6 +6225,14 @@ function viewQuote(orderId) {
     state.quotes = [...(state.quotes || []), v];
     toast(`نسخة ${v.version} اتحفظت`);
     viewQuote(orderId);
+  };
+  const toOrder = root.querySelector('#qToOrder');
+  if (toOrder) toOrder.onclick = async () => {
+    const q = st.approved;
+    if (!q) return;
+    if (!confirm(`أمر شغل جديد من عرض نسخة ${q.version}؟`)) return;
+    state.draft = draftFromQuote(q, state.settings, { customerId: order.customerId });
+    location.hash = '#/order/new';
   };
   root.querySelectorAll('[data-ok]').forEach((b) => {
     b.onclick = async () => {

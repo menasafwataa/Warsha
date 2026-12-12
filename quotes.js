@@ -107,3 +107,47 @@ export function diffVersions(a = {}, b = {}) {
 export function versionsOf(orderId, versions = []) {
   return versions.filter((v) => v.orderId === orderId).sort((a, b) => num(a.version) - num(b.version));
 }
+
+/**
+ * أمر شغل من عرض معتمد: بيملأ الوحدات من بنود النسخة، وبياخد سعر المتر من العرض.
+ * مفيش إعادة كتابة: البنود هي بنود النسخة المعتمدة، وسعر المتر هو سعرها.
+ * بيرجّع مسودة أمر (draft) جاهزة للحفظ، والشاشة هي اللي بتحفظ.
+ */
+export function draftFromQuote(quote = {}, settings = {}, opts = {}) {
+  const items = quote.items || [];
+  const units = items.map((it, i) => {
+    const system = it.system || opts.system || (settings.defaultProfileSystemByType || {}).sliding || 'sliding';
+    const def = (settings.systems || {})[system] || {};
+    return {
+      id: `u-q-${i + 1}`,
+      system,
+      widthCm: it.wCm != null ? it.wCm : '',
+      heightCm: it.hCm != null ? it.hCm : '',
+      count: it.qty != null ? it.qty : 1,
+      profileSystem: it.profileSystem || opts.profileSystem || settings.defaultProfileSystem,
+      color: it.colour || it.color || 'أبيض',
+      glass: it.glass || 'سنجل 6',
+      name: it.name || '',
+      leaves: def.leavesCount != null ? def.leavesCount : (def.leaves || 2)
+    };
+  });
+  return {
+    id: null,
+    date: opts.date || new Date().toISOString().slice(0, 10),
+    customerId: quote.customerId || opts.customerId || null,
+    customer: {},
+    units,
+    extras: [],
+    pricePerM2: quote.perM2 != null ? quote.perM2 : '',
+    priceByType: {},
+    deposit: '',
+    note: `من عرض سعر نسخة ${quote.version}${quote.date ? ' · ' + quote.date : ''}`,
+    fromQuoteId: quote.id || null,
+    fromQuoteVersion: quote.version || null
+  };
+}
+
+/** هل العرض ده اتعمل منه أمر شغل خلاص؟ */
+export function quoteUsedInOrder(quote = {}, orders = []) {
+  return orders.find((o) => o.fromQuoteId && o.fromQuoteId === quote.id) || null;
+}

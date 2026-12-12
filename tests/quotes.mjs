@@ -101,3 +101,24 @@ t('النسخ مرتبة بالرقم', () => {
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (عروض السعر)`);
+
+// ===== أمر شغل من العرض =====
+import { draftFromQuote, quoteUsedInOrder } from '../quotes.js';
+
+t('مسودة أمر من عرض معتمد', () => {
+  const q = quoteVersion({ id: 'o1', customerId: 'c1' }, computed, { version: 2, date: '2026-12-12' });
+  q.perM2 = 500;
+  const d = draftFromQuote(q, { profileSystems: { mac: {} }, defaultProfileSystem: 'mac', systems: { sliding: { leaves: 2 } } });
+  assert.equal(d.units.length, 2);
+  assert.equal(d.units[0].widthCm, 200);
+  assert.equal(d.units[0].count, 1);
+  assert.equal(d.pricePerM2, 500);
+  assert.equal(d.fromQuoteId, q.id);
+  assert.match(d.note, /نسخة 2/);
+});
+
+t('العرض اللي اتعمل منه أمر مايتعملش تاني', () => {
+  const q = quoteVersion({ id: 'o1' }, computed, { version: 1 });
+  assert.equal(quoteUsedInOrder(q, []), null);
+  assert.equal(quoteUsedInOrder(q, [{ id: 'o9', fromQuoteId: q.id }]).id, 'o9');
+});
