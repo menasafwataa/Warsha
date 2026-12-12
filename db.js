@@ -2,7 +2,9 @@
 // لو المتصفح رافض التخزين (وضع خاص، مساحة مقفولة، متصفح قديم)، بنكمل في الذاكرة
 // والتطبيق بيقول للمستخدم إن البيانات مش هتتحفظ — أحسن من إنه يعلّق أو يضيّع الشغل في صمت.
 const DB_NAME = 'sanaie-alumetal';
-const VERSION = 11;
+// ١٢: إضافة مخازن scans و remakes — من غير رفع الرقم الأجهزة القديمة بتفضل ناقصاها
+// والتطبيق بيقف عند أول قراءة. أي مخزن جديد لازم يرفع الرقم معاه.
+const VERSION = 12;
 // media = صور الألوان وصور المعرض (Blob لوحده عشان النسخة الاحتياطية تفضل صغيرة)
 // gallery = سطور معرض الأعمال (بيانات الصورة: العميل والتاريخ والمقاسات)
 const STORES = ['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'scans', 'remakes', 'media', 'gallery'];
