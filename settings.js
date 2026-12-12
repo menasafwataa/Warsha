@@ -122,6 +122,35 @@ export const DEFAULT_SETTINGS = {
     },
 
     // أرقام مينا القديمة — نظام مخصص باسمه، مش الافتراضي اللي بيمشي على الكل.
+    // المونيا ٢٫٥ — قطاع مطبخ بأرقام الورشة نفسها (مينا، ديسمبر ٢٠٢٦)، مش «عرف ورش»:
+    // الضلفة = الوحدة − ٢ سم، الضلف = ٢ للوحدة ٧٥ فأكبر و١ لما دون كده،
+    // ولو ضلفتين كل ضلفة = (العرض − ٢) ÷ ٢، والزجاج = الضلفة − ٠٫٥ سم.
+    // الأرقام مسجلة «مؤكدة من الورشة» عشان محرك القص ما يرفضش يطلع قايمة المطبخ.
+    monia25: {
+      name: 'المونيا ٢٫٥ — مطبخ',
+      vendor: 'المونيا',
+      source: 'workshop', strictDeductions: true,
+      material: 'aluminium', widthMm: 25,
+      pricePerKg: 250, pricePerM: null, weightPerM: null,
+      priceSource: 'workshop', priceSourceLabel: 'أرقام الورشة', priceAsOf: '2026-12-12',
+      weights: {}, weightsSource: 'unset',
+      weightsNote: 'وزن المتر مش مسجل — التكلفة هتفضل ناقصة لحد ما يتسجل من المورد.',
+      barLengthMm: 6000, bundleBars: null,
+      visual: { frameMm: 25, sashMm: 25, depthMm: 25 },
+      note: 'أرقام خصم المطبخ مؤكدة من الورشة (مينا، ديسمبر ٢٠٢٦) — تعدّلها من شاشة القطاع لو اتغيرت.',
+      suits: ['kitchen'],
+      rules: {
+        kitchen: {
+          1: { source: 'workshop', sourceLabel: 'مؤكد من الورشة — ديسمبر ٢٠٢٦',
+               sashW: { base: 'W', offset: -2 }, sashH: { base: 'H', offset: -2 },
+               glassW: { base: 'sashW', offset: -0.5 }, glassH: { base: 'sashH', offset: -0.5 } },
+          2: { source: 'workshop', sourceLabel: 'مؤكد من الورشة — ديسمبر ٢٠٢٦',
+               sashW: { base: 'W', offset: -2, div: 2 }, sashH: { base: 'H', offset: -2 },
+               glassW: { base: 'sashW', offset: -0.5 }, glassH: { base: 'sashH', offset: -0.5 } }
+        }
+      }
+    },
+
     mena_custom: {
       name: 'PS الورشة — عرف ورش',
       vendor: '', code: '', material: 'aluminium', widthMm: 40,
@@ -676,7 +705,7 @@ export const DEFAULT_SETTINGS = {
   // salePerM2 هنا هو سعر الورشة العام (آخر حل)، وpricePerM2 جوه كل نوع هو سعره الافتراضي.
   // marginMode: 'pct' نسبة من التكلفة، 'amount' مبلغ ثابت على الأمر
   // autoPrice: لو مفيش سعر متر متسجل، البرنامج يحسب سعر العميل = التكلفة + الهامش
-  pricing: { mode: 'per_m2', salePerM2: 0, suggestedMarginPct: 30, marginMode: 'pct', marginPct: 30, marginAmount: 0, autoPrice: false, wastePct: 10 },
+  pricing: { mode: 'per_m2', salePerM2: 0, suggestedMarginPct: 30, marginMode: 'pct', marginPct: 30, marginAmount: 0, autoPrice: false, wastePct: 10, kitchenPerM2: 5500 },
   // سماحية القص لكل طرف بالمليمتر. الصفر هو الصح: جداول التخصيم بتدي مقاس القطعة النهائي،
   // وسماكة المنشار وقص الأطراف بيتحسبوا لوحدهم في التقطيع (bar.kerfMm و bar.endTrimMm).
   // النطاق المنشور ٠–٥ مم، والورشة تعدّله.

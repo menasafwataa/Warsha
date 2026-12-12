@@ -1,0 +1,146 @@
+// اختبارات المطبخ السريع: الطول + عرض الضلفة + الارتفاع → عدد الضلف والقطع والتكلفة.
+// بتتشغل بـ: node tests/quickkitchen.mjs
+import { parseWidths, quickRun, quickDoors, quickText, DEFAULT_KITCHEN_PER_M2 } from '../quickkitchen.js';
+import { DEFAULT_SETTINGS } from '../settings.js';
+
+let pass = 0;
+const fails = [];
+const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };
+const eq = (a, b, n) => ok(Math.abs(Number(a) - Number(b)) < 0.001, n, `متوقع ${b}، طلع ${a}`);
+
+// ===== ١) قراءة الوحدات الزيادة =====
+{
+  ok(JSON.stringify(parseWidths('50 75، 70')) === JSON.stringify([50, 75, 70]), 'فواصل مختلفة');
+  ok(JSON.stringify(parseWidths('٥٠ ٧٥')) === JSON.stringify([50, 75]), 'أرقام عربية');
+  ok(parseWidths('').length === 0, 'فاضي = مفيش زيادات');
+}
+
+// ===== ٢) المثال اللي مينا قاله: ٣٨٥ ÷ ٥٠ ← ٨ ضلف، والضلفة ٤٨٫١ =====
+{
+  const r = quickRun({ lengthCm: 385, doorWidthCm: 50, heightCm: 70, pricePerM2: 5500 });
+  eq(r.doors, 8, 'عدد الضلف ٨');
+  eq(r.doorW, 48.13, 'عرض الضلفة الفعلي ٤٨٫١٢٥');
+  eq(r.doorH, 68, 'القايم = ٧٠ − ٢');
+  eq(r.glassW, 47.63, 'الزجاج = الضلفة − ٠٫٥');
+  eq(r.glassH, 67.5, 'ارتفاع الزجاج = ٦٨ − ٠٫٥');
+  eq(r.pieces.jambMm, 680, 'القايم بالمليمتر');
+  eq(r.pieces.jambCount, 16, 'قايمين لكل ضلفة');
+  eq(r.pieces.railMm, 481, 'العارضة = عرض الضلفة بالمليمتر');
+  eq(r.pieces.railCount, 16, 'عارضتين لكل ضلفة');
+  eq(r.areaM2, 2.7, 'المساحة للعرض = ٢٫٧');
+  eq(r.cost, 14822.5, 'التكلفة = المساحة × ٥٥٠٠');
+}
+
+// ===== ٢ب) أرقام عربية من لوحة المفاتيح =====
+{
+  const r = quickRun({ lengthCm: '٣٨٥', doorWidthCm: '٥٠', heightCm: '٧٠', pricePerM2: '٥٥٠٠' });
+  eq(r.doors, 8, 'أرقام عربية: ٨ ضلف');
+  eq(r.doorW, 48.13, 'أرقام عربية: عرض الضلفة');
+  eq(r.cost, 14822.5, 'أرقام عربية: التكلفة');
+}
+
+// ===== ٣) وحدات زيادة في الوسط: الباقي بس هو اللي بيتقسم =====
+{
+  const r = quickRun({ lengthCm: 385, doorWidthCm: 50, heightCm: 70, extras: [70, 45], pricePerM2: 5500 });
+  eq(r.extrasTotal, 115, 'مجموع الزيادة ١١٥');
+  eq(r.usableCm, 270, 'الباقي للضلف ٢٧٠');
+  eq(r.doors, 6, '٢٧٠ ÷ ٥٠ ← ٦ ضلف');
+  eq(r.doorW, 45, 'كل ضلفة ٤٥');
+}
+
+// ===== ٤) التقريب للأعلى: ٣٨٦ ÷ ٥٠ = ٧٫٧٢ ← ٨ =====
+{
+  const r = quickRun({ lengthCm: 386, doorWidthCm: 50, heightCm: 70 });
+  eq(r.doors, 8, 'التقريب للأعلى');
+  eq(r.doorW, 48.25, 'عرض الضلفة = ٣٨٦ ÷ ٨');
+}
+
+// ===== ٥) الطول أقل من عرض ضلفة = ضلفة واحدة =====
+{
+  const r = quickRun({ lengthCm: 45, doorWidthCm: 50, heightCm: 70 });
+  eq(r.doors, 1, 'ضلفة واحدة');
+  eq(r.doorW, 45, 'عرض الضلفة = الطول');
+}
+
+// ===== ٦) السفلي ٩٠ سم =====
+{
+  const r = quickRun({ lengthCm: 210, doorWidthCm: 50, heightCm: 90, pricePerM2: 5500 });
+  eq(r.doors, 5, '٢١٠ ÷ ٥٠ ← ٥ ضلف');
+  eq(r.doorW, 42, 'كل ضلفة ٤٢');
+  eq(r.doorH, 88, 'القايم ٨٨');
+  eq(r.areaM2, 1.89, 'المساحة ١٫٨٩');
+  eq(r.cost, 10395, 'التكلفة ١٠٬٣٩٥');
+}
+
+// ===== ٧) الأرقام اللي بتتعرض قبل الحفظ موجودة =====
+{
+  const r = quickRun({ lengthCm: 385, doorWidthCm: 50, heightCm: 70, pricePerM2: 5500 });
+  ok(r.doors === 8 && r.doorW === 48.13, 'عدد الضلف وعرض الضلفة ظاهرين في النتيجة');
+  const t = quickText(r);
+  ok(t.includes('8') && t.includes('48.13'), 'النص فيه الأرقام المحسوبة', t);
+  ok(t.includes('680') && t.includes('481'), 'النص فيه القطع', t);
+  ok(t.includes('14,823') || t.includes('14823'), 'النص فيه التكلفة', t);
+}
+
+// ===== ٨) من غير سعر = مفيش تكلفة مخترعة =====
+{
+  const r = quickRun({ lengthCm: 385, doorWidthCm: 50, heightCm: 70 });
+  ok(r.cost === null, 'مفيش سعر = مفيش تكلفة');
+  ok(r.warnings.some((w) => w.includes('سعر المتر')), 'تنبيه السعر');
+}
+
+// ===== ٩) مدخلات ناقصة = رسالة واضحة =====
+{
+  let msg = '';
+  try { quickRun({ lengthCm: 0, doorWidthCm: 50, heightCm: 70 }); } catch (e) { msg = e.message; }
+  ok(msg.includes('الطول'), 'رسالة الطول', msg);
+  msg = '';
+  try { quickRun({ lengthCm: 100, doorWidthCm: 50, heightCm: 70, extras: [120] }); } catch (e) { msg = e.message; }
+  ok(msg.includes('أكبر من الطول'), 'الزيادة أكبر من الطول', msg);
+}
+
+// ===== ١٠) قطاع المونيا ٢٫٥ موجود وأرقامه مؤكدة =====
+{
+  const ps = DEFAULT_SETTINGS.profileSystems.monia25;
+  ok(!!ps, 'قطاع المونيا ٢٫٥ موجود');
+  eq(ps.rules.kitchen['1'].sashW.offset, -2, 'الضلفة = العرض − ٢');
+  eq(ps.rules.kitchen['1'].glassW.offset, -0.5, 'الزجاج = الضلفة − ٠٫٥');
+  ok(!ps.rules.kitchen['1'].sashW.estimated, 'مش معلّم تقديري');
+  ok(ps.source === 'workshop', 'مصدره الورشة');
+  eq(DEFAULT_SETTINGS.pricing.kitchenPerM2, 5500, 'سعر متر المطبخ ٥٥٠٠');
+  eq(DEFAULT_KITCHEN_PER_M2, 5500, 'الافتراضي في المحرك ٥٥٠٠');
+}
+
+
+// ===== ١١) قايمة درف: كل سطر درفة =====
+{
+  const r = quickDoors({ doorsText: '48 68\n45 88', pricePerM2: '5500' });
+  eq(r.doors, 2, 'عدد الدرف = عدد السطور');
+  eq(r.pieces[0].jambMm, 680, 'قايم الدرفة الأولى = ارتفاعها');
+  eq(r.pieces[0].railMm, 480, 'عارضة الدرفة الأولى = عرضها');
+  eq(r.pieces[0].glassWMm, 475, 'زجاج ٤٨ − ٠٫٥');
+  eq(r.pieces[0].glassHMm, 675, 'زجاج ٦٨ − ٠٫٥');
+  eq(r.pieces[1].jambMm, 880, 'قايم الدرفة التانية');
+  eq(r.totals.jambM, 3.12, 'قايم: (٦٨٠ + ٨٨٠) × ٢');
+  eq(r.totals.railM, 1.86, 'عارضة: (٤٨٠ + ٤٥٠) × ٢');
+  eq(r.totals.areaM2, 0.72, 'مساحة الدرف ٠٫٧٢ م²');
+  eq(r.cost, 3973.2, 'التكلفة على المساحة الخام ٠٫٧٢٢٤ × ٥٥٠٠');
+}
+
+// ===== ١٢) قايمة درف بأرقام عربية وفواصل مختلطة =====
+{
+  const r = quickDoors({ doorsText: '٤٨ × ٦٨\n45,88', pricePerM2: '٥٬٥٠٠' });
+  eq(r.doors, 2, 'سطرين = درفتين');
+  eq(r.pricePerM2, 5500, 'السعر بأرقام عربية');
+  eq(r.cost, 3973.2, 'التكلفة');
+}
+
+// ===== ١٣) سطر ناقص = رسالة فيها رقم السطر =====
+{
+  let msg = '';
+  try { quickDoors({ doorsText: '48 68\n45' }); } catch (e) { msg = e.message; }
+  ok(msg.includes('2'), 'الرسالة بتقول السطر الغلط', msg);
+}
+
+console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);
+if (fails.length) process.exit(1);
