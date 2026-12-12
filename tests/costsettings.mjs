@@ -1,5 +1,8 @@
 // إعدادات التكلفة: أجور منشورة بمداها، نسب ورشة افتراضيها صفر، والشفافية.
-import { WAGE_KINDS, MIN_WAGE_SCHEDULE, minWageFor, wageWarning, OVERHEAD_KINDS, overheadRates, overheadTotal, scrapSuggestion, costFlags, DEFAULT_WORK_DAYS } from '../costsettings.js';
+import { WAGE_KINDS, MIN_WAGE_SCHEDULE, minWageFor, wageWarning, OVERHEAD_KINDS, overheadRates, overheadTotal, scrapSuggestion, costFlags, DEFAULT_WORK_DAYS, fabricationRate, suggestedLabour } from '../costsettings.js';
+import { DEFAULT_SETTINGS } from '../settings.js';
+import { computeOrder, emptyDraft, defaultUnit } from '../model.js';
+import { readFileSync } from 'node:fs';
 
 let pass = 0;
 const fails = [];
@@ -57,6 +60,54 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   const half = costFlags({ costs: { wages: { alu_tech: 650 } } });
   ok(half.estimated && half.reasons.includes('overheads'), 'ناقص النسب بس');
 }
+
+// ٦) أجر اليوم بيمشي على تكلفة أمر جديد (عبر مصنعية المتر، بالحساب الظاهر)
+{
+  const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  S.pricing.salePerM2 = 2500;
+  const order = {
+    ...emptyDraft(null, 'aluminium'),
+    customer: { name: 'عميل تجربة' },
+    units: [{ ...defaultUnit(S, 'sliding'), widthCm: 150, heightCm: 100, count: 1, leaves: 2, profileSystem: 'mac_jumbo100' }]
+  };
+  const before = computeOrder(order, S).cost.total;
+  const low = suggestedLabour({ costs: { wages: { alu_tech: 650 }, m2PerDay: 13 } });
+  ok(low.fabricationPerM2 === 50, '٦٥٠ ÷ ١٣ = ٥٠ ج/م²', String(low.fabricationPerM2));
+  const S2 = JSON.parse(JSON.stringify(S));
+  S2.labour = { ...(S2.labour || {}), fabricationPerM2: low.fabricationPerM2 };
+  const after = computeOrder(order, S2).cost.total;
+  ok(after !== before, 'التكلفة اتغيرت بالمصنعية الجديدة', `${before} → ${after}`);
+  const higher = suggestedLabour({ costs: { wages: { alu_tech: 800 }, m2PerDay: 13 } });
+  const S3 = JSON.parse(JSON.stringify(S));
+  S3.labour = { ...(S3.labour || {}), fabricationPerM2: higher.fabricationPerM2 };
+  ok(computeOrder(order, S3).cost.total > after, 'أجر أعلى = تكلفة أعلى', `${after} → ${computeOrder(order, S3).cost.total}`);
+  ok(suggestedLabour({ costs: { wages: { alu_tech: 650 } } }).ready === false, 'من غير م²/يوم مفيش اقتراح');
+}
+
+// ٧) النسب الصفرية مابتغيّرش التكلفة
+{
+  const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  S.pricing.salePerM2 = 2500;
+  const order = { ...emptyDraft(null, 'aluminium'), customer: { name: 'ع' }, units: [{ ...defaultUnit(S, 'sliding'), widthCm: 150, heightCm: 100, count: 1, leaves: 2, profileSystem: 'mac_jumbo100' }] };
+  const a = computeOrder(order, S).cost.total;
+  const S0 = JSON.parse(JSON.stringify(S));
+  S0.costs = { overheads: {} };
+  ok(overheadTotal(S0) === 0, 'النسب صفر');
+  ok(computeOrder(order, S0).cost.total === a, 'التكلفة زي ما هي بالنسب الصفرية');
+}
+
+// ٨) كارت الربح بيوري علامة التقدير
+{
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const i = app.indexOf('function profitCard(');
+  const j = app.indexOf('\nfunction ', i + 10);
+  const body = app.slice(i, j);
+  ok(body.includes('costFlags('), 'كارت الربح بيستخدم فحص التقدير');
+  ok(body.includes("t('cost2.profitFlag'"), 'وفيه سطر بيقول التكلفة فيها أرقام تقديرية');
+  ok(body.includes("href=\"#/settings/costs\""), 'وفيه زرار يوديه على إعدادات التكلفة');
+  ok(costFlags({}).estimated === true, 'من غير إعدادات = تقديري');
+}
+
 
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);

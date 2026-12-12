@@ -49,9 +49,30 @@ export const OVERHEAD_KINDS = [
   { key: 'scrap', name: 'هالك', examplePct: null, exampleNote: 'بيتحسب من بواقي القص الفعلية، مش نسبة ثابتة' }
 ];
 
+/**
+ * من أجر اليوم لمصنعية المتر المربع: أجر اليوم ÷ عدد الأمتار اللي الصنايعي يخلّصها في اليوم.
+ * الرقمين الاتنين ظاهرين وقابلين للتعديل — مفيش تحويل مخفي.
+ */
+export function fabricationRate(opts = {}) {
+  const daily = Number(opts.daily) || 0;
+  const m2 = Number(opts.m2PerDay) || 0;
+  if (!(daily > 0) || !(m2 > 0)) return null;
+  return Math.round((daily / m2) * 100) / 100;
+}
+
+/** مصنعية مقترحة من أجر الصنايعي + إنتاجية اليوم (م²/يوم). */
+export function suggestedLabour(settings = {}, opts = {}) {
+  const costs = settings.costs || {};
+  const wages = costs.wages || {};
+  const daily = Number(wages.alu_tech) || 0;
+  const m2PerDay = Number(costs.m2PerDay) || 0;
+  const rate = fabricationRate({ daily, m2PerDay });
+  return { daily, m2PerDay, fabricationPerM2: rate, ready: rate != null };
+}
+
 /** نسب الورشة المسجّلة فعلًا (الصفر = مش متسجل). */
 export function overheadRates(settings = {}) {
-  const src = (settings && settings.overheads) || {};
+  const src = (settings && ((settings.costs || {}).overheads || settings.overheads)) || {};
   return OVERHEAD_KINDS.map((k) => ({
     ...k,
     pct: Number(src[k.key]) > 0 ? Number(src[k.key]) : 0,

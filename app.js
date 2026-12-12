@@ -64,6 +64,7 @@ import { applyWorkshopPrices, priceSourceLabel, WORKSHOP_PRICES, WORKSHOP_PRICE_
 import { applyCatalogItem, searchCatalog, catalogFacets, isWarned, isSaleOnly, hasPrice, listedLabel, notFoundList, LISTED_SOURCE, catalogDisplay } from './catalogpick.js';
 import { LASER_PROFILES, LASER_STATUS, bluetoothSupported, parseReading, readingForField, readingNote } from './laser.js';
 import { countRefs, movedTotal, PROFILE_MERGES, findProfileKey } from './profilemerge.js';
+import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS } from './costsettings.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
 import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
@@ -94,7 +95,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v168 · 2026-12-12';
+const APP_VERSION = 'v169 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -774,6 +775,7 @@ const routes = [
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
   [/^\/settings\/catalog$/, () => viewCatalog()],
+  [/^\/settings\/costs$/, () => viewCosts()],
   [/^\/settings\/profile\/([^/]+)$/, (m) => viewProfileEdit(m[1])],
   [/^\/order\/([^/]+)\/agreement$/, (m) => viewAgreement(m[1])],
   [/^\/order\/([^/]+)\/warranty$/, (m) => viewWarranty(m[1])],
@@ -3920,6 +3922,116 @@ function estimatedPriceNote(order, settings) {
   return `<p class="muted" style="font-size:12px;color:#b45309">${t(key, { n: names })}</p>`;
 }
 
+// إعدادات التكلفة: أجور منشورة بمداها، ونسب ورشة افتراضيها صفر (مش متسجل)
+function viewCosts() {
+  setHeader(t('cost2.title'), '#/settings');
+  const S = state.settings;
+  const costs = S.costs || {};
+  const wages = costs.wages || {};
+  const m2PerDay = costs.m2PerDay || '';
+  const rates = overheadRates(S);
+  const sug = suggestedLabour(S);
+  const scrap = scrapSuggestion(state.deliveries || [], state.offcuts || []);
+  const flags = costFlags(S);
+  const warns = WAGE_KINDS.map((w) => ({ w, warn: wageWarning(wages[w.key] || 0, { days: DEFAULT_WORK_DAYS, date: todayISO() }) }));
+  view().innerHTML = `
+    <div class="card">
+      <p class="note" style="margin:0 4px 8px">${t('cost2.intro')}</p>
+      ${flags.estimated ? `<p class="muted" style="font-size:12px;color:#b45309">${t('cost2.flag')}</p>` : ''}
+    </div>
+    <div class="card">
+      <h2>${t('cost2.wages')}</h2>
+      ${warns.map(({ w, warn }) => `<div class="field">
+        <label>${esc(w.name)} — ${t('cost2.perDay')}</label>
+        <div class="row">
+          <input data-wage="${esc(w.key)}" type="number" inputmode="decimal" value="${wages[w.key] != null ? esc(wages[w.key]) : ''}" placeholder="${t('cost2.notRecorded')}" style="flex:1">
+          <button class="btn" data-pub="${esc(w.key)}">${t('cost2.usePublished', { p: egp(w.published) })}</button>
+        </div>
+        <div class="muted" style="font-size:11px">${t('cost2.range', { a: egp(w.min), b: egp(w.max) })} · ${esc(w.source)}</div>
+        ${warn.below ? `<div class="muted" style="font-size:11px;color:var(--accent,#c00)">${t('cost2.belowFloor', { m: egp(warn.monthly), f: egp(warn.floor) })}</div>` : ''}
+      </div>`).join('')}
+      <div class="field"><label>${t('cost2.m2PerDay')}</label>
+        <input id="m2PerDay" type="number" inputmode="decimal" value="${esc(m2PerDay)}" placeholder="${t('cost2.m2PerDayHint')}">
+        <div class="muted" style="font-size:11px">${t('cost2.m2PerDayNote')}</div>
+      </div>
+      <div class="sum"><span>${t('cost2.suggestedFab')}</span><b>${sug.ready ? egp(sug.fabricationPerM2) + '/م²' : t('cost2.notRecorded')}</b></div>
+      ${sug.ready ? `<button class="btn block" id="applyFab" style="margin-top:8px">${t('cost2.applyFab', { p: egp(sug.fabricationPerM2) })}</button>` : ''}
+    </div>
+    <div class="card">
+      <h2>${t('cost2.overheads')}</h2>
+      <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('cost2.overheadsNote')}</p>
+      ${rates.map((r) => `<div class="field">
+        <label>${t('cost2.overheadLabel', { n: esc(r.name) })}</label>
+        <input data-oh="${esc(r.key)}" type="number" inputmode="decimal" value="${r.pct > 0 ? esc(r.pct) : ''}" placeholder="${t('cost2.notRecorded')}">
+        <div class="muted" style="font-size:11px">${esc(r.exampleNote)}${r.examplePct ? ' · ' + t('cost2.examplePct', { p: r.examplePct }) : ''}</div>
+      </div>`).join('')}
+      <div class="sum"><span>${t('cost2.overheadTotal')}</span><b>${t('cost2.pctValue', { p: overheadTotal(S) })}</b></div>
+    </div>
+    <div class="card">
+      <h2>${t('cost2.scrap')}</h2>
+      <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('cost2.scrapNote')}</p>
+      <div class="sum"><span>${t('cost2.scrapNow')}</span><b>${scrap.pct == null ? t('cost2.notRecorded') : scrap.pct + '٪'}</b></div>
+      ${scrap.pct != null ? `<button class="btn block" id="applyScrap" style="margin-top:8px">${t('cost2.applyScrap', { p: scrap.pct })}</button>` : ''}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const save = async () => {
+    S.costs = S.costs || {};
+    S.costs.wages = S.costs.wages || {};
+    S.costs.overheads = S.costs.overheads || {};
+    S.costs.m2PerDay = Number(m2PerDay) || null;
+    await saveWorkshop();
+    await db.saveSettings(S);
+  };
+  root.querySelectorAll('[data-wage]').forEach((inp) => {
+    inp.addEventListener('change', async () => {
+      S.costs = S.costs || {};
+      S.costs.wages = S.costs.wages || {};
+      S.costs.wages[inp.dataset.wage] = Number(inp.value) || null;
+      await save();
+      viewCosts();
+    });
+  });
+  root.querySelectorAll('[data-pub]').forEach((b) => {
+    b.onclick = async () => {
+      const w = WAGE_KINDS.find((x) => x.key === b.dataset.pub);
+      S.costs = S.costs || {};
+      S.costs.wages = S.costs.wages || {};
+      S.costs.wages[w.key] = w.published;
+      await save();
+      toast(t('cost2.saved'));
+      viewCosts();
+    };
+  });
+  root.querySelectorAll('[data-oh]').forEach((inp) => {
+    inp.addEventListener('change', async () => {
+      S.costs = S.costs || {};
+      S.costs.overheads = S.costs.overheads || {};
+      S.costs.overheads[inp.dataset.oh] = Number(inp.value) || 0;
+      await save();
+      viewCosts();
+    });
+  });
+  const m2 = root.querySelector('#m2PerDay');
+  if (m2) m2.addEventListener('change', async () => { S.costs = S.costs || {}; S.costs.m2PerDay = Number(m2.value) || null; await save(); viewCosts(); });
+  const applyFab = root.querySelector('#applyFab');
+  if (applyFab) applyFab.onclick = async () => {
+    S.labour = S.labour || {};
+    S.labour.fabricationPerM2 = sug.fabricationPerM2;
+    await save();
+    toast(t('cost2.appliedFab'));
+    viewCosts();
+  };
+  const applyScrap = root.querySelector('#applyScrap');
+  if (applyScrap) applyScrap.onclick = async () => {
+    S.pricing = S.pricing || {};
+    S.pricing.wastePct = scrap.pct;
+    await save();
+    toast(t('cost2.appliedScrap'));
+    viewCosts();
+  };
+}
+
 // كتالوج السوق: قايمة اختيار أوف لاين — كل سعر معلَّم «سعر معلن» بتاريخه ومصدره
 function viewCatalog() {
   setHeader(t('cat.title'), '#/settings/profiles');
@@ -4027,6 +4139,11 @@ function viewProfiles() {
           <div class="muted" style="font-size:11px;font-weight:400">${esc(priceSourceLabel(ps))}${ps.priceAsOf ? ' · ' + esc(arDate(ps.priceAsOf)) : ''}</div>
         </div>
       </div></a>`).join('')}
+    <div class="card">
+      <h2>${t('cost2.title')}</h2>
+      <p class="muted" style="margin:0 4px 8px">${t('cost2.openNote')}</p>
+      <a class="btn block" href="#/settings/costs">${t('cost2.open')}</a>
+    </div>
     <div class="card">
       <h2>${t('laser.title')}</h2>
       <p class="muted" style="margin:0 4px 8px">${bluetoothSupported() ? t('laser.supported') : t('laser.unsupported')}</p>
@@ -4773,6 +4890,7 @@ function profitCard(o) {
     </div>
     ${Math.abs(c.total - cost) > 1 ? `<p class="muted" style="font-size:12px">${t('profit.drift', { a: egp(cost), b: egp(c.total) })}</p>` : ''}` : ''}
     ${estimatedPriceNote(o, state.settings)}
+    ${(() => { const f = costFlags(state.settings); return f.estimated ? `<p class="muted" style="font-size:12px;color:#b45309">${t('cost2.profitFlag', { r: f.reasons.map((x) => x === 'wages' ? t('cost2.wages') : t('cost2.overheads')).join(' + ') })} <a href="#/settings/costs">${t('cost2.open')}</a></p>` : ''; })()}
     <div class="sum"><span>سعر العميل</span><b>${sale == null ? t('common.notRecorded') : egp(sale)}</b></div>
     <div class="sum"><span>${profit != null && profit < 0 ? t('profit.loss') : t('profit.profit')}</span><b style="color:${profit != null && profit < 0 ? 'var(--accent)' : 'var(--ok)'}">${profitText}</b></div>
     ${profit != null && profit < 0 ? `<p class="muted" style="color:var(--accent)">${t('profit.below')}</p>` : ''}
