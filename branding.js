@@ -66,7 +66,7 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
   const logo = h.logo ? `<img src="${esc(h.logo)}" alt="logo" style="height:${big ? 64 : 40}px;object-fit:contain">` : '';
   const metaHtml = meta.filter((m) => m && m.value != null && m.value !== '').map((m) => `<div style="font-size:12px">${esc(m.label)}: <b>${esc(m.value)}</b></div>`).join('');
   const headHtml = head.length ? `<tr>${head.map((c) => `<th style="text-align:right;padding:6px 4px;border-bottom:2px solid #333;font-size:12px">${esc(c)}</th>`).join('')}</tr>` : '';
-  const rowsHtml = rows.map((r, i) => `<tr style="background:${i % 2 ? '#fafafa' : '#fff'}">${(r.cells || r).map((c) => `<td style="padding:5px 4px;border-bottom:1px solid #ddd;font-size:12px">${esc(c)}</td>`).join('')}</tr>`).join('');
+  const rowsHtml = rows.map((r, i) => `<tr style="background:${i % 2 ? '#fafafa' : '#fff'}">${(r.cells || r).map((c, ci) => `<td data-label="${esc(head[ci] || '')}" style="padding:5px 4px;border-bottom:1px solid #ddd;font-size:12px">${esc(c)}</td>`).join('')}</tr>`).join('');
   const totalsHtml = totals.filter((t) => t && t.value != null).map((t) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid #ddd;font-size:13px"><span>${esc(t.label)}</span><b>${esc(t.value)}</b></div>`).join('');
   const dir = lang === 'en' ? 'ltr' : 'rtl';
   const html = `<div class="doc-print" dir="${dir}" style="font-family:inherit;color:#111;max-width:190mm;margin:0 auto">

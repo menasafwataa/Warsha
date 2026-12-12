@@ -33,7 +33,7 @@ export function receiptCanvas(inv, settings, dots = 576) {
   ctx.fillRect(pad, y, dots - 2 * pad, 1); y += 18;
   ctx.font = font(15);
   for (const l of inv.lines || []) {
-    ctx.fillText(`${l.name}${l.count > 1 ? '×' + l.count : ''} ${l.size}`, dots - pad, y);
+    ctx.fillText(`${l.name} ${l.size}${l.count > 1 ? ' · عدد ' + l.count : ''}`, dots - pad, y);
     ctx.fillText(egp(l.total), pad, y);
     y += 24;
   }

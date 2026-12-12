@@ -66,7 +66,7 @@ export function buildShareCanvas(data, settings) {
   ctx.font = font(16);
   for (const l of lines) {
     ctx.fillStyle = '#16302f';
-    ctx.fillText(`${l.name}${l.count > 1 ? ' ×' + l.count : ''}`, cols[0], y);
+    ctx.fillText(`${l.name}`, cols[0], y);
     ctx.fillStyle = '#5b6f6e';
     ctx.fillText(l.size || '', cols[1], y);
     ctx.fillText(String(l.areaM2 != null ? l.areaM2 : ''), cols[2], y);
