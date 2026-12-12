@@ -85,7 +85,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v127 · 2026-12-12';
+const APP_VERSION = 'v128 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -132,7 +132,7 @@ const KITCHEN_TIERS = [
   { key: 'wall_high', name: 'معلقة فوق' }, { key: 'tall', name: 'دولاب' }
 ];
 const KITCHEN_KINDS = [
-  { key: 'door', name: 'ضلف' }, { key: 'drawers', name: 'أدراج' }, { key: 'sink', name: 'حوض' },
+  { key: 'door', name: 'درف' }, { key: 'drawers', name: 'أدراج' }, { key: 'sink', name: 'حوض' },
   { key: 'rack', name: 'مطبقية' }, { key: 'shelves', name: 'رفوف مكشوفة' }, { key: 'fridge', name: 'ثلاجة' },
   { key: 'washer', name: 'غسالة' }, { key: 'microwave', name: 'مايكروويف' }, { key: 'hob', name: 'بوتاجاز/مسطح' },
   { key: 'hood', name: 'شفاط' }, { key: 'oven', name: 'فرن مبني' }, { key: 'corner', name: 'وحدة زاوية' },
@@ -884,7 +884,7 @@ function viewEditor(orderId) {
     </div>`;
   };
 
-  // حشو الضلفة وركوبها على القائم: أرقام المطبخ، بتتعدّل هنا وبتتسجل على نوع الشغل كله
+  // حشو الدرفة وركوبها على القائم: أرقام المطبخ، بتتعدّل هنا وبتتسجل على نوع الشغل كله
   const fittingsHtml = (u) => {
     const ps = MS().profileSystems[u.profileSystem] || {};
     const f = fittingsOf(MS(), u.system);
@@ -897,7 +897,7 @@ function viewEditor(orderId) {
     const k = kitchenFittings(MS(), { widthCm: Number(u.widthCm), heightCm: Number(u.heightCm), leaves }, leaf, u.system);
     void ps;
     return `<div class="muted" style="font-size:12px;margin:6px 2px">
-      <b>حشو الضلفة وركوبها على القائم:</b>
+      <b>حشو الدرفة وركوبها على القائم:</b>
       <div style="margin-top:4px">الحشو ${k.panelW != null ? `= ${esc(String(k.panelW))} × ${esc(String(k.panelH))} سم` : 'مش متسجل'} · الفتحة ${k.openingW != null ? esc(String(k.openingW)) + ' سم' : 'مش متسجل'} · خلوص ${k.gapMm != null ? esc(String(k.gapMm)) + ' مم' : '—'}</div>
       <div>المصدر: ${esc(k.sourceLabel)}</div>
       ${k.missing.length ? `<div style="color:#a35">ناقص: ${k.missing.map((m) => esc(m)).join(' · ')}</div>` : ''}
@@ -1280,7 +1280,7 @@ function viewOrder(id) {
       const t = orderTakeoff(o, state.settings);
       return `<div class="card">
         <h2>حصر الأمر</h2>
-        <div class="sum"><span>الضلف</span><b>${t.leaves}</b></div>
+        <div class="sum"><span>الدرف</span><b>${t.leaves}</b></div>
         <div class="sum"><span>الأدراج</span><b>${t.drawers}</b></div>
         <div class="sum"><span>الرخامة / السطح</span><b>${t.marbleM} م</b></div>
         <div class="sum"><span>الأجهزة</span><b>${t.appliances}</b></div>
@@ -1612,15 +1612,15 @@ function viewSettings() {
           ${UNITS.map((u) => `<option value="${esc(u.key)}" ${unitOf(s).key === u.key ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
         </select></div>
         <div class="row">
-          <div style="flex:1"><label>أقل عرض ضلفة (مم)</label><input name="limMinSashW" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minSashWidthMm) || '')}"></div>
-          <div style="flex:1"><label>أكبر عرض ضلفة (مم)</label><input name="limMaxSashW" type="number" inputmode="decimal" value="${esc(((s.limits || {}).maxSashWidthMm) || '')}"></div>
+          <div style="flex:1"><label>أقل عرض درفة (مم)</label><input name="limMinSashW" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minSashWidthMm) || '')}"></div>
+          <div style="flex:1"><label>أكبر عرض درفة (مم)</label><input name="limMaxSashW" type="number" inputmode="decimal" value="${esc(((s.limits || {}).maxSashWidthMm) || '')}"></div>
         </div>
         <div class="row">
-          <div style="flex:1"><label>أقل ارتفاع ضلفة (مم)</label><input name="limMinSashH" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minSashHeightMm) || '')}"></div>
-          <div style="flex:1"><label>أكبر ارتفاع ضلفة (مم)</label><input name="limMaxSashH" type="number" inputmode="decimal" value="${esc(((s.limits || {}).maxSashHeightMm) || '')}"></div>
+          <div style="flex:1"><label>أقل ارتفاع درفة (مم)</label><input name="limMinSashH" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minSashHeightMm) || '')}"></div>
+          <div style="flex:1"><label>أكبر ارتفاع درفة (مم)</label><input name="limMaxSashH" type="number" inputmode="decimal" value="${esc(((s.limits || {}).maxSashHeightMm) || '')}"></div>
         </div>
         <div class="row">
-          <div style="flex:1"><label>أقصى عدد ضلف</label><input name="limMaxLeaves" type="number" inputmode="numeric" value="${esc(((s.limits || {}).maxLeaves) || '')}"></div>
+          <div style="flex:1"><label>أقصى عدد درف</label><input name="limMaxLeaves" type="number" inputmode="numeric" value="${esc(((s.limits || {}).maxLeaves) || '')}"></div>
           <div style="flex:1"><label>أقل عرض حلق (مم)</label><input name="limMinFrame" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minFrameMm) || '')}"></div>
         </div>
         <p class="muted" style="margin:0 4px">الحدود دي بتحذّر قبل القص على مقاس مش منطقي. سيبها فاضية لو مش عايز تحذير.</p>
@@ -3850,7 +3850,7 @@ function viewProfileEdit(id) {
         ${sysEntries.map((d) => `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
           <div class="sum"><span>${esc(typeName(systemKeyFor(d.id)))}</span><b>${esc((SOURCES[d.source] || {}).label || '')}</b></div>
           <div class="muted" style="font-size:12px;margin-bottom:6px">${esc(d.sourceLabel || '')}</div>
-          ${tableRows(d.id).map((r) => `<div class="sum"><span>${r.leaves} درفة</span><span>ضلفة ${esc(r.sashW)} × ${esc(r.sashH)} · زجاج ${esc(r.glassW)} × ${esc(r.glassH)}</span></div>`).join('')}
+          ${tableRows(d.id).map((r) => `<div class="sum"><span>${r.leaves} درفة</span><span>درفة ${esc(r.sashW)} × ${esc(r.sashH)} · زجاج ${esc(r.glassW)} × ${esc(r.glassH)}</span></div>`).join('')}
           ${(d.notes || []).length ? `<div class="muted" style="font-size:12px;margin-top:4px">${esc(d.notes[0])}</div>` : ''}
           <button type="button" class="btn block" data-applyded="${esc(d.id)}" style="margin-top:8px">استخدم الجدول ده على ${esc(typeName(systemKeyFor(d.id)))}</button>
         </div>`).join('')}`
@@ -7253,7 +7253,7 @@ function viewRemakes() {
         ${orders.slice(0, 60).map((o) => `<option value="${esc(o.id)}" ${draft.orderId === o.id ? 'selected' : ''}>${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</option>`).join('')}
       </select></div>
       <div class="row">
-        <div style="flex:2"><label>القطعة</label><input id="rmName" placeholder="ضلفة شباك"></div>
+        <div style="flex:2"><label>القطعة</label><input id="rmName" placeholder="درفة شباك"></div>
         <div style="width:80px"><label>عرض</label><input id="rmW" type="number" inputmode="decimal"></div>
         <div style="width:80px"><label>ارتفاع</label><input id="rmH" type="number" inputmode="decimal"></div>
       </div>

@@ -63,7 +63,7 @@ export function basisNote(profile) {
   if (!profile) return '';
   if (profile.basis === 'opening') {
     const grow = Number(profile.frameGrowMm) || 0;
-    return `الخصم من الفتحة — الحلق = الفتحة + ${arDigits(String(grow))} مم، والضلفة بتتحسب من الحلق`;
+    return `الخصم من الفتحة — الحلق = الفتحة + ${arDigits(String(grow))} مم، والدرفة بتتحسب من الحلق`;
   }
   return 'الخصم من الحلق — الحلق مقصوص على المقاس الكامل (مفيش فراغ تثبيت مطبوع)';
 }

@@ -7,7 +7,7 @@
 // التحذيرات: البرنامج بينبّه على مقاس مش منطقي قبل القص، بحدود أرقام في الإعدادات
 // (settings.limits) — مش حدود من عندنا:
 //   minSashWidthMm / maxSashWidthMm / minSashHeightMm / maxSashHeightMm
-//   maxLeaves — أقصى عدد ضلف في وحدة واحدة
+//   maxLeaves — أقصى عدد درف في وحدة واحدة
 //   minFrameMm — أقل عرض حلق منطقي
 // لو الحد مش مسجل، التحذير بيقول «الحد مش متسجل» ومبيديّش حكم.
 
@@ -62,12 +62,12 @@ export function checkUnit(unit = {}, settings = {}) {
       checks.push({ rule, label: `${label} ماشي`, value: num(value), pass: true, known: true });
     }
   };
-  add('sashW', unit.sashWMm, lim.minSashWidthMm, lim.maxSashWidthMm, 'عرض الضلفة');
-  add('sashH', unit.sashHMm, lim.minSashHeightMm, lim.maxSashHeightMm, 'ارتفاع الضلفة');
+  add('sashW', unit.sashWMm, lim.minSashWidthMm, lim.maxSashWidthMm, 'عرض الدرفة');
+  add('sashH', unit.sashHMm, lim.minSashHeightMm, lim.maxSashHeightMm, 'ارتفاع الدرفة');
   add('frame', unit.frameMm, lim.minFrameMm, null, 'عرض الحلق');
   if (lim.maxLeaves != null && lim.maxLeaves !== '' && unit.leaves != null) {
     const ok = num(unit.leaves) <= num(lim.maxLeaves);
-    checks.push({ rule: 'leaves', label: ok ? 'عدد الضلف ماشي' : `عدد الضلف أكبر من ${lim.maxLeaves}`, value: num(unit.leaves), limit: num(lim.maxLeaves), pass: ok, known: true });
+    checks.push({ rule: 'leaves', label: ok ? 'عدد الدرف ماشي' : `عدد الدرف أكبر من ${lim.maxLeaves}`, value: num(unit.leaves), limit: num(lim.maxLeaves), pass: ok, known: true });
   }
   const unknown = !checks.length;
   return {
