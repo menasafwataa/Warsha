@@ -44,6 +44,7 @@ import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersion
 import { glassOrderFor } from './glassorders.js';
 import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupName, RESET_WORD, CUSTOMER_DELETE_WORD, RESET_STORES } from './dataadmin.js';
 import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
+import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -62,7 +63,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v84 · 2026-12-12';
+const APP_VERSION = 'v85 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -369,6 +370,7 @@ const routes = [
   [/^\/request\/new$/, () => viewRequestNew()],
   [/^\/request\/([^/]+)$/, (m) => viewRequest(m[1])],
   [/^\/reports$/, () => viewReports()],
+  [/^\/export$/, () => viewExport()],
   [/^\/treasury$/, () => viewTreasury()],
   [/^\/purchases$/, () => viewPurchases()],
   [/^\/purchase\/new$/, () => viewPurchaseNew()],
@@ -2635,6 +2637,8 @@ function viewShop() {
       <div class="sub">${(state.paintings || []).filter((b) => !(b.done)).length} دفعة · مرسل ورجوع وتكلفة</div></div></a>
     <a class="item" href="#/installs"><div class="grow"><div class="name">التسليم والتركيب</div>
       <div class="sub">مراحل الأوامر · جدول التركيب · حمل كل فريق</div></div></a>
+    <a class="item" href="#/export"><div class="grow"><div class="name">تصدير Excel</div>
+      <div class="sub">كل تقرير في ملف CSV بيفتح في Excel</div></div></a>
     <a class="item" href="#/aging"><div class="grow"><div class="name">أعمار الديون</div>
       <div class="sub">فلوسك عند العملاء بقالها قد إيه · دفعات مش مربوطة</div></div></a>
     <a class="item" href="#/colors"><div class="grow"><div class="name">الألوان والتشطيبات</div>
@@ -6319,4 +6323,56 @@ function customerMeasurementsCard(customer) {
       <span>${o.wCm ? esc(o.wCm) + '×' + esc(o.hCm) + ' سم' : ''} · ${esc(o.qty)}</span></div>`).join('')}
     <p class="muted" style="font-size:12px">بتتحفظ لوحدها مع كل أمر. لما تعمل أمر جديد للعميل ده، المقاسات دي موجودة في سجل مقاساته.</p>
   </div>`;
+}
+// ===== تصدير Excel لكل تقرير =====
+function viewExport() {
+  setHeader('تصدير Excel', '#/reports');
+  const S = state.settings;
+  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const month = todayISO().slice(0, 7);
+  const helpers = {
+    stockBalances: bal,
+    aging: agingReport(state.invoices || [], state.payments || [], todayISO()),
+    payroll: monthPayroll(state.workers || [], state.wages || [], state.attendance || [], S, month),
+    reservations: allocateReservations((state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed'), {
+      reportOf: (o) => { try { return materialsOf(o).report; } catch (e) { return null; } },
+      deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+      adjustments: state.adjustments || [], returns: state.returns || []
+    }),
+    glass: glassOrderFor((state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed'),
+      (o) => { try { return materialsOf(o).report; } catch (e) { return null; } }, S),
+    painting: paintingSummary(state.paintings || [], state.paintingReturns || [])
+  };
+  const ds = datasets(state, helpers);
+  view().innerHTML = `
+    <div class="card">
+      <h2>تصدير</h2>
+      <p class="muted">كل تقرير بيتنزّل ملف CSV بيفتح في Excel بالعربي على طول (بترميز UTF-8). الأعمدة بأسماء عربية، والأرقام زي ما هي على الشاشة.</p>
+    </div>
+    <div class="list">
+      ${ds.map((d) => `<div class="item">
+        <div class="grow"><div class="name">${esc(d.name)}</div>
+          <div class="sub">${esc(d.rows.length)} صف · ${esc(d.columns.length)} عمود</div></div>
+        <button class="btn" data-ds="${esc(d.key)}" ${d.rows.length ? '' : 'disabled'}>تنزيل</button>
+      </div>`).join('')}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelectorAll('[data-ds]').forEach((b) => {
+    b.onclick = () => {
+      const d = ds.find((x) => x.key === b.dataset.ds);
+      if (!d) return;
+      const csv = toCSV(d.columns, d.rows);
+      const blob = new Blob([csvBlobText(csv)], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = csvFileName(d.name, todayISO());
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast(`${d.name}: ${d.rows.length} صف`);
+    };
+  });
 }

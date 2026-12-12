@@ -1,0 +1,149 @@
+// تصدير كل تقرير لـ Excel: بنطلع CSV بترميز UTF-8 مع BOM، وExcel بيفتحه بالعربي على طول.
+//
+// ليه CSV مش xlsx: الملف بيطلع من المتصفح من غير مكتبات ولا نت، وExcel وGoogle Sheets
+// بيفتحوه زي أي شيت. أول سطر أسماء الأعمدة، والصفوف بعدها، والنص اللي فيه فاصلة أو سطر
+// جديد بيتحط بين علامات تنصيص زي ما المعيار بيقول.
+//
+// كل تقرير في البرنامج ليه مجموعة بيانات (dataset): أعمدة + صفوف. الشاشة بتعرض زر لكل
+// واحد، فمفيش تقرير «ناسيينه».
+
+const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+const r2 = (n) => Math.round(n * 100) / 100;
+
+/** خلية CSV: تنصيص عند الحاجة، وأي علامة تنصيص بتتضاعف. */
+export function csvCell(value) {
+  if (value == null) return '';
+  const s = String(value);
+  if (/[",\n\r;]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+/** CSV كامل من أعمدة وصفوف. */
+export function toCSV(columns = [], rows = []) {
+  const head = columns.map((c) => csvCell(c.name || c.key || c)).join(',');
+  const body = rows.map((r) => columns.map((c) => csvCell(Array.isArray(r) ? r[columns.indexOf(c)] : r[c.key || c])).join(','));
+  return [head, ...body].join('\r\n');
+}
+
+/** CSV جاهز للتنزيل (بالـ BOM عشان Excel يقرا العربي). */
+export function csvBlobText(csv) {
+  return `\uFEFF${csv}`;
+}
+
+export function csvFileName(title, dateISO) {
+  const d = String(dateISO || new Date().toISOString()).slice(0, 10);
+  const safe = String(title || 'تقرير').replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 50);
+  return `${safe}-${d}.csv`;
+}
+
+const iso = (d) => String(d || '').slice(0, 10);
+
+/**
+ * كل مجموعات البيانات القابلة للتصدير من حالة البرنامج.
+ * بيرجع [{ key, name, columns:[{key,name}], rows:[...] }]
+ */
+export function datasets(state = {}, helpers = {}) {
+  const S = state.settings || {};
+  const out = [];
+  const push = (key, name, columns, rows) => out.push({ key, name, columns, rows: rows || [] });
+
+  push('customers', 'العملاء',
+    [{ key: 'name', name: 'الاسم' }, { key: 'phone', name: 'التليفون' }, { key: 'address', name: 'العنوان' }, { key: 'openingBalance', name: 'رصيد افتتاحي' }],
+    (state.customers || []).map((c) => ({ name: c.name || '', phone: c.phone || '', address: c.address || '', openingBalance: num(c.openingBalance) })));
+
+  push('orders', 'أوامر الشغل',
+    [{ key: 'id', name: 'رقم الأمر' }, { key: 'date', name: 'التاريخ' }, { key: 'customer', name: 'العميل' }, { key: 'areaM2', name: 'المساحة' }, { key: 'sale', name: 'سعر العميل' }, { key: 'status', name: 'الحالة' }],
+    (state.orders || []).map((o) => ({
+      id: o.id, date: iso(o.date), customer: (o.customer && o.customer.name) || o.customerName || '',
+      areaM2: num(o.areaM2), sale: o.sale != null ? num(o.sale) : null, status: o.status || ''
+    })));
+
+  push('invoices', 'الفواتير',
+    [{ key: 'id', name: 'رقم الفاتورة' }, { key: 'date', name: 'التاريخ' }, { key: 'customer', name: 'العميل' }, { key: 'total', name: 'الإجمالي' }, { key: 'paid', name: 'المدفوع' }, { key: 'remaining', name: 'الباقي' }],
+    (state.invoices || []).map((i) => ({
+      id: i.id, date: iso(i.date), customer: (i.customer && i.customer.name) || i.customerName || '',
+      total: num(i.total), paid: num(i.paid), remaining: r2(Math.max(0, num(i.total) - num(i.paid)))
+    })));
+
+  push('payments', 'الدفعات',
+    [{ key: 'id', name: 'رقم الدفعة' }, { key: 'date', name: 'التاريخ' }, { key: 'amount', name: 'المبلغ' }, { key: 'method', name: 'الطريقة' }, { key: 'invoiceId', name: 'الفاتورة' }],
+    (state.payments || []).map((p) => ({ id: p.id, date: iso(p.date), amount: num(p.amount), method: p.method || '', invoiceId: p.invoiceId || '' })));
+
+  push('suppliers', 'الموردين',
+    [{ key: 'name', name: 'الاسم' }, { key: 'category', name: 'النشاط' }, { key: 'phone', name: 'التليفون' }, { key: 'openingBalance', name: 'رصيد افتتاحي' }],
+    (state.suppliers || []).map((s) => ({ name: s.name || '', category: s.category || '', phone: s.phone || '', openingBalance: num(s.openingBalance) })));
+
+  push('deliveries', 'التوريدات',
+    [{ key: 'date', name: 'التاريخ' }, { key: 'profileSystem', name: 'القطاع' }, { key: 'role', name: 'الجزء' }, { key: 'color', name: 'اللون' }, { key: 'bars', name: 'أعواد' }, { key: 'totalKg', name: 'كجم' }],
+    (state.deliveries || []).map((d) => ({ date: iso(d.date), profileSystem: d.profileSystem || '', role: d.role || '', color: d.color || '', bars: num(d.bars), totalKg: d.totalKg != null ? num(d.totalKg) : null })));
+
+  if (helpers.stockBalances) {
+    push('stock', 'المخزون',
+      [{ key: 'profileSystem', name: 'القطاع' }, { key: 'role', name: 'الجزء' }, { key: 'color', name: 'اللون' }, { key: 'barsLeft', name: 'أعواد' }, { key: 'offcutMmLeft', name: 'بواقي مم' }],
+      (helpers.stockBalances || []).map((b) => ({ profileSystem: b.profileSystem, role: b.role, color: b.color || '', barsLeft: num(b.barsLeft), offcutMmLeft: num(b.offcutMmLeft) })));
+  }
+
+  push('returns', 'المرتجعات',
+    [{ key: 'date', name: 'التاريخ' }, { key: 'kind', name: 'النوع' }, { key: 'amount', name: 'المبلغ' }, { key: 'note', name: 'ملاحظة' }],
+    (state.returns || []).map((r) => ({ date: iso(r.date), kind: r.kind || '', amount: num(r.amount), note: r.note || '' })));
+
+  push('expenses', 'المصاريف',
+    [{ key: 'date', name: 'التاريخ' }, { key: 'type', name: 'النوع' }, { key: 'amount', name: 'المبلغ' }, { key: 'note', name: 'ملاحظة' }],
+    (state.expenses || []).map((e) => ({ date: iso(e.date), type: e.type || e.typeName || '', amount: num(e.amount), note: e.note || '' })));
+
+  push('workers', 'الصنايعية',
+    [{ key: 'name', name: 'الاسم' }, { key: 'wageType', name: 'نوع الأجر' }, { key: 'rate', name: 'السعر' }, { key: 'phone', name: 'التليفون' }],
+    (state.workers || []).map((w) => ({ name: w.name || '', wageType: w.wageType || '', rate: num(w.rate), phone: w.phone || '' })));
+
+  push('wages', 'حركات الأجور',
+    [{ key: 'date', name: 'التاريخ' }, { key: 'workerName', name: 'الصنايعي' }, { key: 'kind', name: 'النوع' }, { key: 'amount', name: 'المبلغ' }],
+    (state.wages || []).map((w) => ({ date: iso(w.date), workerName: w.workerName || '', kind: w.kind || '', amount: num(w.amount) })));
+
+  push('attendance', 'الحضور',
+    [{ key: 'date', name: 'التاريخ' }, { key: 'workerId', name: 'الصنايعي' }, { key: 'status', name: 'الحالة' }, { key: 'hours', name: 'ساعات' }],
+    (state.attendance || []).map((a) => ({ date: iso(a.date), workerId: a.workerId || '', status: a.status || '', hours: num(a.hours) })));
+
+  if (helpers.aging) {
+    push('aging', 'أعمار الديون',
+      [{ key: 'customerName', name: 'العميل' }, { key: 'd0', name: '٠–٣٠' }, { key: 'd31', name: '٣١–٦٠' }, { key: 'd61', name: '٦١–٩٠' }, { key: 'd90', name: 'أكتر من ٩٠' }, { key: 'total', name: 'الإجمالي' }],
+      (helpers.aging.customers || []).map((c) => ({ customerName: c.customerName || '', d0: c.d0, d31: c.d31, d61: c.d61, d90: c.d90, total: c.total })));
+  }
+
+  if (helpers.payroll) {
+    push('payroll', 'شهريات الصنايعية',
+      [{ key: 'name', name: 'الصنايعي' }, { key: 'dueTotal', name: 'مستحق الشهر' }, { key: 'advances', name: 'سلف' }, { key: 'paid', name: 'مدفوع' }, { key: 'net', name: 'صافي' }],
+      (helpers.payroll.rows || []).map((r) => ({ name: r.name, dueTotal: r.dueTotal, advances: r.advances, paid: r.paid, net: r.net })));
+  }
+
+  if (helpers.reservations) {
+    push('reservations', 'المتاح والمحجوز',
+      [{ key: 'label', name: 'الأمر' }, { key: 'need', name: 'مطلوب' }, { key: 'reserved', name: 'محجوز' }, { key: 'short', name: 'ناقص' }],
+      (helpers.reservations.rows || []).map((r) => ({ label: r.label, need: r.need, reserved: r.reserved, short: r.short })));
+  }
+
+  if (helpers.glass) {
+    push('glass', 'طلب الزجاج',
+      [{ key: 'glassName', name: 'النوع' }, { key: 'wCm', name: 'عرض' }, { key: 'hCm', name: 'ارتفاع' }, { key: 'qty', name: 'عدد' }, { key: 'areaM2', name: 'م²' }],
+      (helpers.glass.lines || []).map((l) => ({ glassName: l.glassName, wCm: l.wCm, hCm: l.hCm, qty: l.qty, areaM2: l.areaM2 })));
+  }
+
+  if (helpers.painting) {
+    push('painting', 'الدهان',
+      [{ key: 'date', name: 'التاريخ' }, { key: 'sent', name: 'مرسل' }, { key: 'accepted', name: 'رجع' }, { key: 'rejected', name: 'مرفوض' }, { key: 'pending', name: 'عند الدهان' }, { key: 'cost', name: 'التكلفة' }],
+      (helpers.painting.rows || []).map((r) => ({ date: iso(r.batch.date), sent: r.sent, accepted: r.accepted, rejected: r.rejected, pending: r.pending, cost: r.cost })));
+  }
+
+  if (helpers.reports) {
+    push('sales', 'المبيعات والأرباح',
+      [{ key: 'label', name: 'البند' }, { key: 'value', name: 'القيمة' }],
+      (helpers.reports.salesRows || []));
+    push('tax', 'الضريبة',
+      [{ key: 'label', name: 'البند' }, { key: 'value', name: 'القيمة' }],
+      (helpers.reports.taxRows || []));
+    push('stockPeriod', 'المخزون الدوري',
+      [{ key: 'label', name: 'الصنف' }, { key: 'opening', name: 'أول المدة' }, { key: 'in', name: 'وارد' }, { key: 'out', name: 'منصرف' }, { key: 'closing', name: 'آخر المدة' }],
+      (helpers.reports.stockRows || []));
+  }
+
+  return out;
+}
