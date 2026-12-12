@@ -1,0 +1,122 @@
+// المرتجعات: مستند كامل بيأثر على فلوس العميل/المورد وعلى المخزون — مش حركة على الورق بس.
+//
+//   مرتجع بيع  : بيرجّع جزء أو كل فاتورة بيع. بيقلّل اللي على العميل، ولو الوحدة اترجعت
+//                واتفكّت في الورشة، بيتسجل معاه الأعواد اللي رجعت للمخزون.
+//   مرتجع شراء : بيرجّع أعواد لمورد. بيطلّعها من المخزون، وبيقلّل اللي علينا للمورد.
+//
+// الأرقام كلها من المستند: مفيش رصيد مخزّن بيتعدّل في مكانه، والرصيد بيتحسب من المستندات.
+
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const uid = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+export const RETURN_KINDS = [
+  { key: 'sale', name: 'مرتجع بيع' },
+  { key: 'purchase', name: 'مرتجع شراء' }
+];
+export const kindName = (k) => (RETURN_KINDS.find((x) => x.key === k) || RETURN_KINDS[0]).name;
+
+/** سطر في مرتجع بيع: بند من بنود الفاتورة بمبلغه. */
+export function saleLine({ name, qty, amount }) {
+  return { name: String(name || '').trim(), qty: Number(qty) || 0, amount: r2(amount) };
+}
+
+/** سطر في مرتجع شراء: أعواد بترجع للمورد. */
+export function purchaseLine({ profileSystem, role, color, bars, barLengthMm, pricePerBar }) {
+  const b = Number(bars) || 0;
+  const price = pricePerBar == null || pricePerBar === '' ? null : Number(pricePerBar);
+  return {
+    profileSystem, role: role || 'frame', color: color || '',
+    bars: b, barLengthMm: Number(barLengthMm) || 6000,
+    pricePerBar: price, amount: price != null ? r2(price * b) : null
+  };
+}
+
+/** مستند مرتجع بيع. */
+export function saleReturnRecord({ invoiceId, orderId, customerId, date, lines, reason, method, restock } = {}) {
+  const rows = (lines || []).map(saleLine).filter((l) => l.name && l.amount > 0);
+  return {
+    id: uid('ret'),
+    kind: 'sale',
+    invoiceId: invoiceId || null,
+    orderId: orderId || null,
+    customerId: customerId || null,
+    date: date || new Date().toISOString().slice(0, 10),
+    lines: rows,
+    amount: r2(rows.reduce((a, l) => a + l.amount, 0)),
+    reason: reason || '',
+    method: method || 'cash',
+    // الأعواد اللي رجعت للمخزون لو الوحدة اتفكّت
+    restock: (restock || []).map((r) => ({
+      profileSystem: r.profileSystem, role: r.role || 'frame', color: r.color || '',
+      bars: Number(r.bars) || 0, barLengthMm: Number(r.barLengthMm) || 6000
+    })).filter((r) => r.bars > 0),
+    savedAt: new Date().toISOString()
+  };
+}
+
+/** مستند مرتجع شراء. */
+export function purchaseReturnRecord({ supplierId, deliveryId, date, lines, reason, terms } = {}) {
+  const rows = (lines || []).map(purchaseLine).filter((l) => l.bars > 0);
+  const known = rows.every((l) => l.amount != null);
+  return {
+    id: uid('ret'),
+    kind: 'purchase',
+    supplierId: supplierId || null,
+    deliveryId: deliveryId || null,
+    date: date || new Date().toISOString().slice(0, 10),
+    lines: rows,
+    amount: known ? r2(rows.reduce((a, l) => a + l.amount, 0)) : null,
+    reason: reason || '',
+    // آجل = بيقلّل اللي علينا · نقدي = المورد رجّع الفلوس
+    terms: terms || 'credit',
+    savedAt: new Date().toISOString()
+  };
+}
+
+/** مجموع مرتجعات البيع لفاتورة معيّنة (عشان ما يترجعش أكتر من الفاتورة). */
+export function returnedOfInvoice(returns = [], invoiceId) {
+  return r2(returns.filter((r) => r.kind === 'sale' && r.invoiceId === invoiceId)
+    .reduce((a, r) => a + (Number(r.amount) || 0), 0));
+}
+
+/** أقصى مبلغ ممكن يترجع من فاتورة: الإجمالي − اللي اترجع قبل كده. */
+export function returnableOfInvoice(invoice, returns = []) {
+  const total = Number(invoice && invoice.total) || 0;
+  return r2(Math.max(0, total - returnedOfInvoice(returns, invoice && invoice.id)));
+}
+
+/** صافي اللي على العميل بعد المرتجعات: (فواتير − مدفوع) − مرتجعات + رصيد افتتاحي. */
+export function netCustomerOutstanding(account, returns = [], customerId) {
+  const ret = r2(returns.filter((r) => r.kind === 'sale' && r.customerId === customerId)
+    .reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  return { returns: ret, outstanding: r2((account.outstanding || 0) - ret) };
+}
+
+/**
+ * صافي رصيد المورد بعد مرتجعات الشراء:
+ * آجل → بيقلّل اللي علينا · نقدي → المورد رجّع الفلوس (مش بيرجع في الرصيد، بيتسجل في الخزنة).
+ */
+export function supplierReturnEffect(supplierTotals, returns = [], supplierId) {
+  const mine = returns.filter((r) => r.kind === 'purchase' && r.supplierId === supplierId);
+  const credit = r2(mine.filter((r) => (r.terms || 'credit') === 'credit').reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  const cash = r2(mine.filter((r) => r.terms === 'cash').reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  return { credit, cash, balance: r2((supplierTotals.balance || 0) - credit) };
+}
+
+/** حركات المخزون من المرتجعات: مرتجع بيع بيفكّ الوحدة بيرجّع أعواد، ومرتجع شراء بيطلّع أعواد. */
+export function stockMovesOfReturns(returns = []) {
+  const inRows = [];
+  const outRows = [];
+  for (const r of returns) {
+    if (r.kind === 'sale') {
+      for (const l of r.restock || []) {
+        inRows.push({ profileSystem: l.profileSystem, role: l.role, color: l.color, bars: l.bars, barLengthMm: l.barLengthMm, from: r.id });
+      }
+    } else if (r.kind === 'purchase') {
+      for (const l of r.lines || []) {
+        outRows.push({ profileSystem: l.profileSystem, role: l.role, color: l.color, bars: l.bars, barLengthMm: l.barLengthMm, from: r.id });
+      }
+    }
+  }
+  return { inRows, outRows };
+}

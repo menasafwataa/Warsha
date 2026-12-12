@@ -25,6 +25,10 @@ import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES }
 import { mountDesign } from './design.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
+import {
+  saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
+  netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
+} from './returns.js';
 import { buildItem } from './geometry.js';
 import { kitchenFittings, fittingsOf, FITTING_FIELDS } from './fittings.js';
 import {
@@ -32,9 +36,9 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v57 · 2026-12-12';
+const APP_VERSION = 'v58 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -148,6 +152,7 @@ async function loadAll() {
   state.issues = await pick('issues');
   state.offcuts = await pick('offcuts');
   state.supplierPrices = await pick('supplierPrices');
+  state.returns = await pick('returns');
 }
 
 async function switchWorkshop(id) {
@@ -311,6 +316,8 @@ const routes = [
   [/^\/settings\/materials$/, () => viewMaterials()],
   [/^\/settings\/material\/([^/]+)$/, (m) => viewMaterialEdit(m[1])],
   [/^\/stock$/, () => viewStock()],
+  [/^\/return\/sale\/([^/]+)$/, (m) => viewSaleReturn(m[1])],
+  [/^\/return\/purchase\/([^/]+)$/, (m) => viewPurchaseReturn(m[1])],
   [/^\/order\/([^/]+)\/buy$/, (m) => viewBuy(m[1])],
   [/^\/shop$/, () => viewShop()],
   [/^\/workshops$/, () => viewWorkshops()],
@@ -393,10 +400,11 @@ function viewCustomers() {
     <div class="list">
       ${list.length ? list.map((c) => {
         const acc = customerAccount(c.id, state.orders, state.invoices, c.openingBalance);
+        const accNet = netCustomerOutstanding(acc, state.returns || [], c.id);
         return `<a class="item" href="#/customer/${esc(c.id)}">
           <div class="grow">
             <div class="name">${esc(c.name)}</div>
-            <div class="sub">${esc(c.phone || 'من غير تليفون')} · ${acc.orders.length} أمر${acc.outstanding ? ` · عليه ${egp(acc.outstanding)}` : ''}</div>
+            <div class="sub">${esc(c.phone || 'من غير تليفون')} · ${acc.orders.length} أمر${acc.outstanding ? ` · عليه ${egp(accNet.outstanding)}` : ''}</div>
           </div>
         </a>`;
       }).join('') : `<div class="empty">${q ? 'مفيش عميل بالاسم أو الرقم ده' : 'مفيش عملاء لسه.'}</div>`}
@@ -1066,6 +1074,7 @@ function viewInvoice(id) {
     <div class="row no-print" style="margin-top:8px">
       <button class="btn" id="payBtn">تسجيل دفعة</button>
       <button class="btn" id="thermalBtn">طابعة حرارية</button>
+      <a class="btn" href="#/return/sale/${esc(inv.id)}">مرتجع بيع${returnedOfInvoice(state.returns || [], inv.id) ? ' (' + egp(returnedOfInvoice(state.returns || [], inv.id)) + ')' : ''}</a>
     </div>`;
   $('#printBtn').onclick = () => window.print();
   blockIfIncomplete(order || inv, { editHash: order ? `#/order/${order.id}/edit` : '#/orders' });
@@ -1105,6 +1114,7 @@ function viewCustomer(id) {
   const c = customerOf(id);
   if (!c) { location.hash = '#/customers'; return; }
   const acc = customerAccount(id, state.orders, state.invoices, c.openingBalance);
+  const accNet = netCustomerOutstanding(acc, state.returns || [], id);
   setHeader(c.name, '#/customers');
   const phones = [c.phone && `موبايل ${c.phone}`, c.phone2 && `أرضي ${c.phone2}`, c.whatsapp && `واتساب ${c.whatsapp}`].filter(Boolean);
   view().innerHTML = `
@@ -1603,10 +1613,14 @@ function viewSupplier(id) {
   if (!s) { toast('المورد مش موجود'); location.hash = '#/suppliers'; return; }
   const moves = (state.supplierMoves || []).filter((m) => m.supplierId === id);
   const st = supplierStatement(s, moves);
+  const retEff = supplierReturnEffect(st, state.returns || [], s.id);
+  const stNet = { ...st, balance: retEff.balance };
   setHeader(s.name, '#/suppliers');
   view().innerHTML = `
     <div class="card">
-      <div class="sum"><span>عليه</span><b>${egp(st.balance)}</b></div>
+      <div class="sum"><span>عليه</span><b>${egp(stNet.balance)}</b></div>
+      ${retEff.credit ? `<div class="sum"><span>مرتجعات آجلة</span><span>− ${egp(retEff.credit)}</span></div>` : ''}
+      ${retEff.cash ? `<div class="sum"><span>مرتجعات نقدية (اتردّت)</span><span>${egp(retEff.cash)}</span></div>` : ''}
       <div class="sum"><span>مشتريات</span><span>${egp(st.purchases)}</span></div>
       <div class="sum"><span>مدفوع</span><span>${egp(st.paid)}</span></div>
       ${st.opening ? `<div class="sum"><span>رصيد افتتاحي</span><span>${egp(st.opening)}</span></div>` : ''}
@@ -1615,6 +1629,7 @@ function viewSupplier(id) {
     <div class="row" style="margin:0 4px 10px">
       <button class="btn primary" id="addPurchase" style="flex:1">+ مشتريات</button>
       <button class="btn" id="addPay" style="flex:1">سند دفع</button>
+      <a class="btn" href="#/return/purchase/${esc(s.id)}" style="flex:1">مرتجع شراء</a>
     </div>
     <div class="card">
       <h2>أسعاره لكل قطاع</h2>
@@ -3869,7 +3884,7 @@ function viewStock() {
   const S = state.settings;
   const psList = Object.entries(S.profileSystems || {});
   const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
-  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [] });
+  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [] });
   const freeOffcuts = (state.offcuts || []).filter((o) => !o.usedBy);
   view().innerHTML = `
     <div class="card">
@@ -3981,7 +3996,7 @@ function viewBuy(orderId) {
   const report = materialsReport(order, S);
   const plan = planOrder(report, {
     deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
-    kerfMm: (S.bar || {}).kerfMm || 4, endTrimMm: (S.bar || {}).endTrimMm || 10
+    returns: state.returns || [], kerfMm: (S.bar || {}).kerfMm || 4, endTrimMm: (S.bar || {}).endTrimMm || 10
   });
   const suppliers = state.suppliers || [];
   const prices = {};
@@ -4062,4 +4077,133 @@ function viewBuy(orderId) {
     viewBuy(orderId);
   };
   $('#printBtn', root).onclick = () => window.print();
+}
+// ===== مرتجع بيع: مستند بيقلّل اللي على العميل وبيرجّع الأعواد لو الوحدة اتفكّت =====
+function viewSaleReturn(invoiceId) {
+  const inv = state.invoices.find((i) => i.id === invoiceId);
+  if (!inv) { location.hash = '#/invoices'; return; }
+  setHeader('مرتجع بيع', `#/invoice/${invoiceId}`);
+  const S = state.settings;
+  const left = returnableOfInvoice(inv, state.returns || []);
+  const done = returnedOfInvoice(state.returns || [], invoiceId);
+  const mine = (state.returns || []).filter((r) => r.kind === 'sale' && r.invoiceId === invoiceId);
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>فاتورة ${esc(inv.number)}</span><b>${egp(inv.total)}</b></div>
+      <div class="sum"><span>اترجّع قبل كده</span><span>${egp(done)}</span></div>
+      <div class="sum"><span>الباقي اللي ينفع يترجع</span><b>${egp(left)}</b></div>
+      ${left <= 0 ? '<p class="muted">الفاتورة دي اترجعت بالكامل.</p>' : `
+      <form id="retf">
+        <div class="row">
+          <div style="flex:1"><label>المبلغ المرتجع</label><input name="amount" type="number" inputmode="decimal" value="${left}" required></div>
+          <div style="flex:1"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+        </div>
+        <div class="field"><label>طريقة الرد</label><select name="method">
+          ${methods(S).map((m) => `<option value="${esc(m.key)}">${esc(m.name)}</option>`).join('')}
+        </select></div>
+        <div class="field"><label>السبب</label><input name="reason" placeholder="مقاس غلط، عيب، إلغاء..."></div>
+        <div class="field"><label>أعواد رجعت للمخزون (لو الوحدة اتفكّت)</label>
+          <div class="row">
+            <div style="flex:1"><select name="profileSystem">
+              ${Object.entries(S.profileSystems || {}).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name || k)}</option>`).join('')}
+            </select></div>
+            <div style="flex:1"><select name="role">
+              <option value="frame">حلق</option><option value="sash">درفة</option><option value="interlock">تشابك</option>
+            </select></div>
+            <div style="width:90px"><input name="bars" type="number" inputmode="decimal" placeholder="عدد"></div>
+          </div>
+        </div>
+        <button class="btn primary block" type="submit">سجّل المرتجع</button>
+      </form>`}
+    </div>
+    <div class="card">
+      <h2>مرتجعات الفاتورة</h2>
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.reason || 'مرتجع')}${(r.restock || []).length ? ' · رجّع ' + r.restock.map((x) => x.bars).join('+') + ' عود' : ''}</span><b>${egp(r.amount)}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const f = $('#retf', root);
+  if (!f) return;
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const amount = Number(fd.get('amount')) || 0;
+    if (!(amount > 0)) { toast('اكتب مبلغ المرتجع'); return; }
+    if (amount > left + 0.01) { toast('المبلغ أكبر من الباقي في الفاتورة'); return; }
+    const bars = Number(fd.get('bars')) || 0;
+    const rec = saleReturnRecord({
+      invoiceId, orderId: inv.orderId, customerId: inv.customerId,
+      date: fd.get('date'), method: fd.get('method'), reason: fd.get('reason'),
+      lines: [{ name: `مرتجع فاتورة ${inv.number}`, qty: 1, amount }],
+      restock: bars > 0 ? [{ profileSystem: fd.get('profileSystem'), role: fd.get('role'), color: 'أبيض', bars }] : []
+    });
+    rec.workshopId = wid();
+    await db.put('returns', rec);
+    state.returns = [...(state.returns || []), rec];
+    toast('اتسجل المرتجع');
+    viewSaleReturn(invoiceId);
+  });
+}
+
+// ===== مرتجع شراء: أعواد بترجع للمورد =====
+function viewPurchaseReturn(supplierId) {
+  const s = (state.suppliers || []).find((x) => x.id === supplierId);
+  if (!s) { location.hash = '#/suppliers'; return; }
+  setHeader('مرتجع شراء', `#/supplier/${supplierId}`);
+  const S = state.settings;
+  const mine = (state.returns || []).filter((r) => r.kind === 'purchase' && r.supplierId === supplierId);
+  view().innerHTML = `
+    <div class="card">
+      <h2>مرتجع لمورد: ${esc(s.name)}</h2>
+      <form id="pretf">
+        <div class="row">
+          <div style="flex:1"><label>القطاع</label><select name="profileSystem">
+            ${Object.entries(S.profileSystems || {}).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name || k)}</option>`).join('')}
+          </select></div>
+          <div style="flex:1"><label>الجزء</label><select name="role">
+            <option value="frame">حلق</option><option value="sash">درفة</option><option value="interlock">تشابك</option>
+          </select></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>اللون</label><input name="color" placeholder="أبيض"></div>
+          <div style="flex:1"><label>عدد الأعواد</label><input name="bars" type="number" inputmode="decimal" required></div>
+          <div style="flex:1"><label>سعر العود</label><input name="pricePerBar" type="number" inputmode="decimal" placeholder="مش متسجل"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+          <div style="flex:1"><label>التسوية</label><select name="terms">
+            <option value="credit">آجل — بيقلّل اللي علينا</option>
+            <option value="cash">نقدي — المورد رجّع الفلوس</option>
+          </select></div>
+        </div>
+        <div class="field"><label>السبب</label><input name="reason" placeholder="عيب في العود، مقاس غلط..."></div>
+        <button class="btn primary block" type="submit">سجّل مرتجع الشراء</button>
+      </form>
+      <p class="muted">المرتجع بيطلّع الأعواد من المخزون، وآجله بيقلّل رصيد المورد.</p>
+    </div>
+    <div class="card">
+      <h2>مرتجعات المورد</h2>
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.reason || 'مرتجع')} · ${r.terms === 'cash' ? 'نقدي' : 'آجل'}</span><b>${r.amount != null ? egp(r.amount) : 'السعر مش متسجل'}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات.</p>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  $('#pretf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const bars = Number(fd.get('bars')) || 0;
+    if (!(bars > 0)) { toast('اكتب عدد الأعواد'); return; }
+    const rec = purchaseReturnRecord({
+      supplierId, date: fd.get('date'), terms: fd.get('terms'), reason: fd.get('reason'),
+      lines: [{
+        profileSystem: fd.get('profileSystem'), role: fd.get('role'),
+        color: String(fd.get('color') || '').trim() || 'أبيض',
+        bars, pricePerBar: fd.get('pricePerBar')
+      }]
+    });
+    rec.workshopId = wid();
+    await db.put('returns', rec);
+    state.returns = [...(state.returns || []), rec];
+    toast('اتسجل مرتجع الشراء');
+    viewPurchaseReturn(supplierId);
+  });
 }
