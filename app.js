@@ -1902,8 +1902,8 @@ function viewInvoice(id, draft = null) {
       <table>
         <thead><tr><th>البند</th><th>المقاس</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
         <tbody>
-          ${inv.lines.map((l) => `<tr><td>${esc(l.name)}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
-          ${(inv.extras || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
+          ${inv.lines.map((l) => `<tr><td data-label="البند">${esc(l.name)}</td><td data-label="المقاس">${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td data-label="م²">${l.areaM2}</td><td data-label="سعر المتر">${egp(l.pricePerM2)}</td><td data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
+          ${(inv.extras || []).map((e) => `<tr><td data-label="البند">${esc(e.name)}</td><td data-label="المقاس">${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td data-label="م²">—</td><td data-label="سعر المتر">—</td><td data-label="الإجمالي">${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
       <div class="sum"><span>إجمالي الشغل</span><span>${egp(inv.itemsTotal)}</span></div>
