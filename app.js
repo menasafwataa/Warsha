@@ -1978,15 +1978,23 @@ function viewQuickKitchen() {
 
 /** كارت النتيجة: الأرقام اللي البرنامج حسبها الأول، وبعدها القطع والتكلفة. */
 function quickKitchenResultCard(r) {
+  const line = (label, qty, size, unit) => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:2px 0">
+        <span class="muted">${label}</span>
+        <span><bdi dir="ltr">${qty} × ${size}</bdi> ${unit}</span>
+      </div>`;
   const rowsHtml = r.mode === 'doors'
-    ? r.pieces.map((p, i) => `<div style="border-bottom:1px solid var(--line);padding:6px 0">
-        <div style="display:flex;justify-content:space-between"><b>درفة ${i + 1}: <span dir="ltr">${p.w} × ${p.h}</span></b><span><span dir="ltr">${p.glassWMm} × ${p.glassHMm}</span> زجاج</span></div>
-        <div class="muted" style="font-size:12px">قايم <span dir="ltr">${p.jambMm}</span> مم × ${p.jambCount} · عارضة <span dir="ltr">${p.railMm}</span> مم × ${p.railCount} · زجاج × ${p.glassCount}</div>
+    ? r.pieces.map((p, i) => `<div style="border-bottom:1px solid var(--line);padding:8px 0">
+        <div style="display:flex;justify-content:space-between"><b>درفة ${arDigits(i + 1)}</b><b><bdi dir="ltr">${p.w} × ${p.h}</bdi> سم</b></div>
+        ${line('قايم', arDigits(p.jambCount), arDigits(p.jambMm), 'مم')}
+        ${line('عارضة', arDigits(p.railCount), arDigits(p.railMm), 'مم')}
+        ${line('زجاج', arDigits(p.glassCount), `${arDigits(p.glassWMm)} × ${arDigits(p.glassHMm)}`, 'مم')}
       </div>`).join('')
     : `<div class="sum"><span>الطول × الارتفاع</span><span><bdi dir="ltr">${r.lengthCm} × ${r.heightCm}</bdi> سم${r.extrasTotal ? ` · زيادة <bdi dir="ltr">${r.extrasTotal}</bdi> سم` : ''}</span></div>
-       <div class="sum"><span>القايم (<bdi dir="ltr">${r.doorH}</bdi> سم)</span><span><bdi dir="ltr">${r.pieces.jambMm}</bdi> مم × <bdi dir="ltr">${r.pieces.jambCount}</bdi></span></div>
-       <div class="sum"><span>العارضة (<bdi dir="ltr">${r.doorW}</bdi> سم)</span><span><bdi dir="ltr">${r.pieces.railMm}</bdi> مم × <bdi dir="ltr">${r.pieces.railCount}</bdi></span></div>
-       <div class="sum"><span>الزجاج</span><span><bdi dir="ltr">${r.pieces.glassWMm} × ${r.pieces.glassHMm}</bdi> مم × <bdi dir="ltr">${r.pieces.glassCount}</bdi></span></div>`;
+       <div style="padding-top:6px">
+       ${line('قايم الدرفة', arDigits(r.pieces.jambCount), arDigits(r.pieces.jambMm), 'مم')}
+       ${line('عارضة الدرفة', arDigits(r.pieces.railCount), arDigits(r.pieces.railMm), 'مم')}
+       ${line('زجاج', arDigits(r.pieces.glassCount), `${arDigits(r.pieces.glassWMm)} × ${arDigits(r.pieces.glassHMm)}`, 'مم')}
+       </div>`;
   return `
     <div class="card" id="qkResult">
       <h2>الأرقام المحسوبة — راجعها قبل الحفظ</h2>
