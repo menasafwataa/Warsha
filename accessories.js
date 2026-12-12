@@ -1,0 +1,128 @@
+// كتالوج الإكسسوارات والزجاج: كل صنف بكود واسم وتصنيف ووحدة وسعر ومخزون وصورة.
+// الصنف يقدر يغذّي بند في التكلفة: مستهلك (مفصلة، مقبض، سيلكون...) أو نوع زجاج —
+// فالسعر اللي بيتحسب في أمر الشغل هو سعر الصنف، والمخزون بيتقارن بالمطلوب.
+// الحساب هنا بيانات بس (من غير DOM) عشان يتختبر لوحده.
+
+export const CATEGORIES = [
+  { key: 'hinges', name: 'مفصلات' },
+  { key: 'handles', name: 'مقابض' },
+  { key: 'glass', name: 'زجاج' },
+  { key: 'silicon', name: 'سيليكون' },
+  { key: 'screws', name: 'مسامير' },
+  { key: 'other', name: 'أخرى' }
+];
+
+export const categoryName = (k) => (CATEGORIES.find((c) => c.key === k) || CATEGORIES[CATEGORIES.length - 1]).name;
+
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+export const catalogOf = (settings = {}) => (Array.isArray(settings.accessoryCatalog) ? settings.accessoryCatalog : []);
+
+/** صنف جديد بالشكل اللي الشاشة والتكلفة بيفهموه. */
+export function newCatalogItem(fields = {}) {
+  return {
+    id: fields.id || `ac-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    code: String(fields.code || '').trim(),
+    name: String(fields.name || '').trim() || 'صنف جديد',
+    category: fields.category || 'other',
+    unit: String(fields.unit || 'قطعة').trim(),
+    price: Number(fields.price) > 0 ? Number(fields.price) : 0,
+    stock: Number(fields.stock) || 0,
+    photoId: fields.photoId || null,
+    linkType: fields.linkType === 'glass' ? 'glass' : (fields.linkType === 'accessory' ? 'accessory' : null),
+    linkKey: fields.linkKey ? String(fields.linkKey) : null,
+    note: String(fields.note || '').trim(),
+    at: new Date().toISOString()
+  };
+}
+
+/** إضافة صنف أو تعديله (نفس المعرّف = تعديل). */
+export function upsertItem(settings = {}, item = {}) {
+  const list = catalogOf(settings).slice();
+  const clean = newCatalogItem(item);
+  const idx = list.findIndex((x) => x.id === clean.id);
+  if (idx >= 0) list[idx] = { ...list[idx], ...clean };
+  else list.push(clean);
+  settings.accessoryCatalog = list;
+  return clean;
+}
+
+export function removeItem(settings = {}, id) {
+  const before = catalogOf(settings).length;
+  settings.accessoryCatalog = catalogOf(settings).filter((x) => x.id !== id);
+  return settings.accessoryCatalog.length !== before;
+}
+
+/**
+ * سعر الصنف بيدخل التكلفة: مستهلك → settings.accessories[key].price،
+ * زجاج → settings.glass[key].pricePerM2. بيرجع اللي اتغيّر (اسم البند وسعره).
+ */
+export function applyCatalogPrices(settings = {}) {
+  const changed = [];
+  for (const item of catalogOf(settings)) {
+    const price = Number(item.price);
+    if (!(price > 0) || !item.linkType || !item.linkKey) continue;
+    if (item.linkType === 'accessory') {
+      const acc = (settings.accessories || {})[item.linkKey];
+      if (!acc) continue;
+      if (Number(acc.price) !== price) { acc.price = price; changed.push({ name: acc.name || item.linkKey, price, kind: 'مستهلك' }); }
+    } else if (item.linkType === 'glass') {
+      const g = (settings.glass || {})[item.linkKey];
+      if (!g) continue;
+      if (Number(g.pricePerM2) !== price) { g.pricePerM2 = price; changed.push({ name: g.name || item.linkKey, price, kind: 'زجاج' }); }
+    }
+  }
+  return { changed };
+}
+
+/** ربط صنف ببند تكلفة من نص الاختيار في الشاشة: "accessory:مفصلات" أو "glass:سنجل 6". */
+export function parseLink(value) {
+  const s = String(value || '');
+  const i = s.indexOf(':');
+  if (i < 0) return { linkType: null, linkKey: null };
+  const type = s.slice(0, i);
+  const key = s.slice(i + 1);
+  if (!key) return { linkType: null, linkKey: null };
+  return { linkType: type === 'glass' ? 'glass' : 'accessory', linkKey: key };
+}
+
+export const linkValue = (item = {}) => (item.linkType && item.linkKey ? `${item.linkType}:${item.linkKey}` : '');
+
+/**
+ * المطلوب من الكتالوج في أمر شغل: بيتجمّع من الوحدات المحسوبة
+ * (إكسسوارات كل وحدة + ألواح الزجاج) وبيتقارن بالمخزون.
+ */
+export function needsForItems(items = [], settings = {}) {
+  const acc = new Map();
+  const glass = new Map();
+  for (const it of items || []) {
+    for (const a of it.accessories || []) {
+      acc.set(a.key, (acc.get(a.key) || 0) + (Number(a.qty) || 0));
+    }
+    for (const g of it.glassPanels || []) {
+      const area = (Number(g.wCm) * Number(g.hCm) / 10000) * (Number(g.count) || 0);
+      glass.set(g.glassKey, (glass.get(g.glassKey) || 0) + area);
+    }
+  }
+  const rows = [];
+  for (const item of catalogOf(settings)) {
+    if (!item.linkType || !item.linkKey) continue;
+    const raw = item.linkType === 'accessory' ? (acc.get(item.linkKey) || 0) : (glass.get(item.linkKey) || 0);
+    if (!(raw > 0)) continue;
+    const qty = item.unit === 'قطعة' ? Math.ceil(raw) : r2(raw);
+    const stock = Number(item.stock) || 0;
+    const price = Number(item.price) || 0;
+    rows.push({
+      id: item.id, name: item.name, code: item.code, unit: item.unit,
+      category: item.category, photoId: item.photoId || null,
+      qty, stock, short: Math.max(0, r2(qty - stock)),
+      price, cost: r2(qty * price),
+      linkType: item.linkType, linkKey: item.linkKey
+    });
+  }
+  return {
+    rows,
+    cost: r2(rows.reduce((a, r) => a + r.cost, 0)),
+    shortCount: rows.filter((r) => r.short > 0).length
+  };
+}

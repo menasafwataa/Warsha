@@ -1,6 +1,6 @@
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
-import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
+import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL } from './invoice.js';
 import { shareInvoiceImage } from './share.js';
@@ -23,7 +23,8 @@ import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, 
 import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES } from './backup.js';
 import { mountDesign } from './design.js';
-import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, mediaId } from './media.js';
+import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, putPhoto, photoFile, mediaId } from './media.js';
+import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
@@ -46,9 +47,9 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v69 · 2026-12-12';
+const APP_VERSION = 'v70 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -168,6 +169,7 @@ async function loadAll() {
   state.reconciliations = await pick('reconciliations');
   state.counts = await pick('counts');
   state.adjustments = await pick('adjustments');
+  state.gallery = await pick('gallery');
 }
 
 async function switchWorkshop(id) {
@@ -308,6 +310,7 @@ const routes = [
   [/^\/supplier\/new$/, () => viewSupplierNew()],
   [/^\/supplier\/([^/]+)$/, (m) => viewSupplier(m[1])],
   [/^\/invoices$/, () => viewInvoices()],
+  [/^\/gallery$/, () => viewGallery()],
   [/^\/settings\/consumables$/, () => viewConsumables()],
   [/^\/orders$/, () => viewOrders()],
   [/^\/order\/new$/, () => viewEditor()],
@@ -1883,7 +1886,8 @@ const ICONS = {
   wallet: '<rect x="3" y="6.5" width="18" height="12" rx="3"/><path d="M3 10.5h18"/><circle cx="16.5" cy="14.5" r="1.2"/>',
   building: '<path d="M4 20V6l8-3 8 3v14"/><path d="M9 20v-5h6v5"/><path d="M8 9h2M14 9h2M8 12.5h2M14 12.5h2"/>',
   truck: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/>',
-  wrench: '<path d="M15 3a5 5 0 0 0-4.6 7L4 16.4V20h3.6l6.4-6.4A5 5 0 1 0 15 3Z"/><circle cx="16.5" cy="7.5" r="1.2"/>'
+  wrench: '<path d="M15 3a5 5 0 0 0-4.6 7L4 16.4V20h3.6l6.4-6.4A5 5 0 1 0 15 3Z"/><circle cx="16.5" cy="7.5" r="1.2"/>',
+  image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10.5" r="1.6"/><path d="m4.5 17 5-5 3.5 3.5 2.5-2.5 4 4"/>'
 };
 
 const icon = (name, size = 46, muted = false) => {
@@ -1909,6 +1913,7 @@ function homeItems() {
     { key: 'invoices', name: 'الفواتير', icon: 'receipt', href: '#/invoices', hint: `${state.invoices.length} فاتورة`, blocked: state.invoices.length ? null : 'مفيش فواتير لسه' },
     { key: 'collections', name: 'التحصيل والفلوس', icon: 'receipt', href: '#/collections', hint: 'نقدي وانستا باي ومحفظة' },
     { key: 'suppliers', name: 'الموردين', icon: 'truck', href: '#/suppliers', hint: `${(state.suppliers || []).length} مورد` },
+    { key: 'gallery', name: 'معرض الأعمال', icon: 'image', href: '#/gallery', hint: `${(state.gallery || []).length} صورة للعملاء` },
     { key: 'types', name: 'أنواع الشغل', icon: 'layers', href: '#/settings/types', hint: 'قياس وسعر وهالك' },
     { key: 'materials', name: 'الخامات والقطاعات', icon: 'cube', href: '#/settings/materials', hint: 'ألوميتال وPVC وأكريليك' },
     { key: 'consumables', name: 'المستهلكات', icon: 'bolt', href: '#/settings/consumables', hint: 'مسامير وحشو وكاوتش' },
@@ -2534,6 +2539,8 @@ function viewShop() {
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
     <a class="item" href="#/stock"><div class="grow"><div class="name">المخزون والمشتريات</div>
       <div class="sub">${(state.deliveries || []).length} توريد · ${(state.offcuts || []).filter((o) => !o.usedBy).length} باقة قص · أمر شراء</div></div></a>
+    <a class="item" href="#/gallery"><div class="grow"><div class="name">معرض الأعمال</div>
+      <div class="sub">${(state.gallery || []).length} صورة · شغلك اللي بتوريه للعميل الجديد</div></div></a>
     <a class="item" href="#/suppliers"><div class="grow"><div class="name">الموردين</div>
       <div class="sub">${(state.suppliers || []).length} مورد · أرصدة وكشوف</div></div></a>
     <a class="item" href="#/settings/users"><div class="grow"><div class="name">المستخدمين والصلاحيات</div>
@@ -3847,6 +3854,136 @@ function profitCard(o) {
 }
 
 
+// ===== معرض الأعمال: كل صورة للعميل بتتحفظ لوحدها، وتتشارك واحدة أو مجموعة =====
+async function saveOrderToGallery(order, canvas) {
+  const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.85));
+  if (!blob) return null;
+  const imageId = await putPhoto(mediaId('gal'), blob);
+  const rec = galleryRecord({ order: { ...order, workshopId: wid() }, imageId });
+  await db.put(GALLERY_STORE, rec);
+  state.gallery = [...(state.gallery || []), rec];
+  return rec;
+}
+
+function viewGallery() {
+  setHeader('معرض الأعمال', '#/');
+  const all = state.gallery || [];
+  const st = galleryStats(all);
+  const picked = state.galleryPicked || [];
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${arDigits(st.count)} صورة · ${arDigits(st.customers)} عميل</span><span class="muted">محفوظة على الجهاز</span></div>
+      <div class="field" style="margin-top:8px"><label>دوّر باسم العميل أو التاريخ</label>
+        <input id="gq" value="${esc(state.galleryQuery || '')}" placeholder="اسم العميل"></div>
+      <div class="chips" style="margin-top:8px">
+        ${[[0, 'الكل'], [7, 'آخر ٧ أيام'], [30, 'آخر ٣٠ يوم']].map(([d, n]) => `<button type="button" class="chip ${Number(state.galleryDays) === d ? 'on' : ''}" data-gdays="${d}">${n}</button>`).join('')}
+      </div>
+    </div>
+    <div id="galgrid"></div>
+    <div id="galempty"></div>
+    ${picked.length ? `<div class="galshare">
+      <button class="btn primary block" id="gshare">شارك المختار (${arDigits(picked.length)})</button>
+      <button class="btn block" id="gclear" style="margin-top:6px">إلغاء الاختيار</button></div>` : ''}
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const grid = $('#galgrid', root);
+  const drawGrid = () => {
+    const list = filterGallery(state.gallery || [], { q: state.galleryQuery, days: state.galleryDays });
+    const sel = state.galleryPicked || [];
+    grid.innerHTML = list.length ? `<div class="galgrid">${list.map((g) => `
+      <div class="galcard${sel.includes(g.id) ? ' picked' : ''}" data-gal="${esc(g.id)}">
+        <button type="button" class="galpick" data-gpick="${esc(g.id)}" aria-label="اختار الصورة">${sel.includes(g.id) ? '✓' : ''}</button>
+        <div class="galthumb"><img data-photo="${esc(g.imageId || '')}" alt=""></div>
+        <div class="galinfo"><div class="gname">${esc(g.customerName || 'من غير اسم')}</div>
+          <div class="gsub">${esc(arDate(g.date))} · ${esc(g.sizes)}</div></div>
+      </div>`).join('')}</div>` : '';
+    const empty = $('#galempty', root);
+    empty.innerHTML = list.length ? '' : `<div class="card"><p class="muted">${(state.gallery || []).length
+      ? 'مفيش صور بالفلتر ده.'
+      : 'لسه مفيش صور في المعرض. من أمر شغل → تصميم الغرفة → «صورة التصميم للعميل»: الصورة بتتحفظ هنا لوحدها مع اسم العميل والمقاسات.'}</p></div>`;
+    hydratePhotos(grid);
+  };
+  drawGrid();
+
+  $('#gq', root).addEventListener('input', (e) => { state.galleryQuery = e.target.value; drawGrid(); });
+  root.querySelectorAll('[data-gdays]').forEach((b) => {
+    b.onclick = () => { state.galleryDays = Number(b.dataset.gdays) || 0; viewGallery(); };
+  });
+  grid.addEventListener('click', (e) => {
+    const pick = e.target.closest('[data-gpick]');
+    if (pick) {
+      const id = pick.dataset.gpick;
+      const cur = state.galleryPicked || [];
+      state.galleryPicked = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+      viewGallery();
+      return;
+    }
+    const card = e.target.closest('[data-gal]');
+    if (card) openGallerySheet((state.gallery || []).find((g) => g.id === card.dataset.gal));
+  });
+  const share = $('#gshare', root);
+  if (share) share.onclick = () => shareGallery((state.gallery || []).filter((g) => (state.galleryPicked || []).includes(g.id)));
+  const clear = $('#gclear', root);
+  if (clear) clear.onclick = () => { state.galleryPicked = []; viewGallery(); };
+}
+
+/** صورة واحدة كبيرة + مشاركة + مسح. */
+function openGallerySheet(rec) {
+  if (!rec) return;
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.innerHTML = `<div class="sheetbox">
+    <h2 style="margin:0 0 10px">${esc(rec.customerName || 'تصميم')}</h2>
+    <div class="galbig"><img data-photo="${esc(rec.imageId || '')}" alt=""></div>
+    <div class="sum"><span>التاريخ</span><span>${esc(rec.date)}</span></div>
+    <div class="sum"><span>المقاسات</span><span>${esc(rec.sizes)}</span></div>
+    ${rec.total != null ? `<div class="sum"><span>قيمة الأمر</span><span>${egp(rec.total)}</span></div>` : ''}
+    <button class="btn primary block" id="gsh" style="margin-top:10px">شارك الصورة للعميل</button>
+    ${rec.orderId ? `<a class="btn block" href="#/order/${esc(rec.orderId)}/design" style="margin-top:6px">افتح التصميم</a>` : ''}
+    <button class="btn danger block" id="gdel" style="margin-top:6px">امسح من المعرض</button>
+    <button class="btn block" id="gclose" style="margin-top:6px">إغلاق</button>
+  </div>`;
+  document.body.appendChild(sheet);
+  hydratePhotos(sheet);
+  sheet.querySelector('#gsh').onclick = () => shareGallery([rec]);
+  sheet.querySelector('#gclose').onclick = () => sheet.remove();
+  sheet.querySelector('#gdel').onclick = async () => {
+    if (!confirm('تمسح الصورة دي من المعرض؟')) return;
+    await db.del(GALLERY_STORE, rec.id);
+    state.gallery = (state.gallery || []).filter((g) => g.id !== rec.id);
+    state.galleryPicked = (state.galleryPicked || []).filter((x) => x !== rec.id);
+    if (rec.imageId) await dropPhoto(rec.imageId);
+    sheet.remove();
+    toast('اتشالت من المعرض');
+    viewGallery();
+  };
+}
+
+/** مشاركة صورة أو مجموعة: ملفات مرة واحدة لو المتصفح يقدر، وإلا تنزيل. */
+async function shareGallery(recs = []) {
+  const files = [];
+  for (const r of recs) {
+    const f = await photoFile(r.imageId, galleryFileName(r));
+    if (f) files.push(f);
+  }
+  if (!files.length) { toast('مفيش صورة تشارك'); return; }
+  try {
+    if (navigator.canShare && navigator.canShare({ files })) {
+      await navigator.share({ files, title: files.length > 1 ? 'معرض الأعمال' : 'تصميم' });
+      return;
+    }
+  } catch (e) { void e; }
+  for (const f of files) {
+    const url = URL.createObjectURL(f);
+    const a = document.createElement('a');
+    a.href = url; a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 6000);
+  }
+  toast(files.length > 1 ? `اتنزّل ${arDigits(files.length)} صور` : 'الصورة اتنزّلت');
+}
+
 // ===== تصميم الغرفة: ٢D و٣D، والوحدة هي نفس وحدة أمر الشغل =====
 /** صور ألوان القطاعات المستخدمة في الأمر: {اسم اللون: صورة} — للـ3D. */
 async function loadDesignPhotos(order) {
@@ -3919,6 +4056,7 @@ function viewDesign(orderId) {
       <button class="btn block" id="opAdd" style="margin-top:8px">+ إضافة فتحة</button>
     </div>
     <button class="btn primary block" id="shareDesign">صورة التصميم للعميل</button>
+    <p class="muted" style="margin:6px 4px 0">الصورة بتتحفظ في «معرض الأعمال» لوحدها مع اسم العميل والتاريخ والمقاسات.</p>
     <button class="btn block" id="kitchenVideo" style="margin-top:8px">فيديو المطبخ (١٥ ثانية · ٩:١٦ للسوشيال)</button>
     <button class="btn block" id="storeVideo" style="margin-top:8px">فيديو المتجر (٤٠ ثانية · 1080×720)</button>
     <button class="btn block" id="storeCover" style="margin-top:8px">غلاف المتجر (١٢٨٠×٧٢٠)</button>
@@ -4078,6 +4216,8 @@ function viewDesign(orderId) {
       order.design.imageAt = new Date().toISOString();
       await db.put('orders', order);
     } catch (e) { void e; }
+    // كل صورة للعميل بتتحفظ في المعرض تلقائي: صورة + اسم العميل + التاريخ + المقاسات
+    try { await saveOrderToGallery(order, cv); } catch (e) { void e; }
     cv.toBlob(async (blob) => {
       if (!blob) { toast('الصورة مش جاهزة'); return; }
       const file = new File([blob], 'تصميم-الغرفة.png', { type: 'image/png' });
