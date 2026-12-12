@@ -47,7 +47,7 @@ import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpening
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
-import { PROD_STAGES, stageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
+import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
 import { remakeRecord, remakeCost, remakesOf, orderRemakeSummary, remakeReport, remakeReasons } from './remake.js';
 import { repsOf, commissionReport, assignRep, repRecord } from './reps.js';
@@ -76,7 +76,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v99 · 2026-12-12';
+const APP_VERSION = 'v100 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -6575,7 +6575,7 @@ function viewProduction() {
             </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px">
-            ${p.nextStage ? `<button class="btn" data-stage="${esc(o.id)}|${esc(p.nextStage)}">خلص ${esc(stageName(p.nextStage))}</button>` : ''}
+            ${p.nextStage ? `<button class="btn" data-stage="${esc(o.id)}|${esc(p.nextStage)}">خلص ${esc(prodStageName(p.nextStage))}</button>` : ''}
             ${PROD_STAGES.map((s) => `<span class="muted" style="font-size:11px">${esc(s.name)}: ${p.stages[s.key] ? '✓' : '—'}</span>`).join('')}
           </div>
         </div>`;
@@ -6605,7 +6605,7 @@ function viewProduction() {
       const o = state.orders.find((x) => x.id === id);
       if (!o) return;
       await saveOrder(markStage(o, stage, { at: todayISO() }));
-      toast(`${stageName(stage)} خلص`);
+      toast(`${prodStageName(stage)} خلص`);
       viewProduction();
     };
   });
