@@ -291,9 +291,13 @@ const DICT = {
     'help.sub': 'الشرح مكتوب وبيشتغل من غير نت. الفيديو بيشتغل لما يكون فيه نت.',
     'asst.noNumber': 'مش لاقي الرقم ده في المستندات',
     'asst.source': 'المصدر: {s}',
+    'asst.bars': 'عود',
+    'asst.orders': 'أمر',
   },
   en: {
     'app.name': 'Sanaie',
+    'asst.bars': 'bars',
+    'asst.orders': 'orders',
     'asst.noNumber': 'I cannot find that figure in the documents',
     'asst.source': 'Source: {s}',
     'asst.title': 'Ask the assistant',

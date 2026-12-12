@@ -90,7 +90,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v150 · 2026-12-12';
+const APP_VERSION = 'v151 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -7262,7 +7262,7 @@ function viewHelp() {
     const data = dataAnswer(q, workshopFacts(), { format: (n) => egp(n) });
     const dataHtml = data ? `<div style="border:1px solid #cfe0dc;background:#f4faf8;border-radius:10px;padding:8px;margin-bottom:8px">
       <div style="font-weight:700">${esc(data.label)}</div>
-      <div style="font-size:20px;font-weight:800;margin:2px 0">${data.value == null ? esc(t('asst.noNumber')) : esc(egp(data.value))}</div>
+      <div style="font-size:20px;font-weight:800;margin:2px 0">${data.value == null ? esc(t('asst.noNumber')) : esc(data.money ? egp(data.value) : arDigits(data.value) + (data.unit === 'bars' ? ' ' + t('asst.bars') : data.unit === 'order' ? ' ' + t('asst.orders') : ''))}</div>
       <div class="muted" style="font-size:11px">${esc(data.value == null ? data.text : t('asst.source', { s: data.source }))}</div>
     </div>` : '';
     const hits = ask(q, guides);

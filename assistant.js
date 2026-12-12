@@ -79,11 +79,11 @@ export const SUGGESTIONS = [
 // الرقم جاي منها. لو الرقم مش متاح، بيقول «مش لاقي» بدل ما يخمّن.
 
 export const DATA_INTENTS = [
-  { key: 'stockBars', words: ['مخزون', 'اعواد', 'رصيد', 'متاح', 'باقي'], label: 'رصيد المخزون (أعواد)' },
-  { key: 'cash', words: ['خزنه', 'كاش', 'سيوله'], label: 'رصيد الخزنة' },
-  { key: 'receivables', words: ['مستحق', 'عندي', 'العملاء', 'مديونيه', 'ليه'], label: 'المستحق عند العملاء' },
-  { key: 'payables', words: ['للموردين', 'موردين', 'عليا'], label: 'المستحق للموردين' },
-  { key: 'openOrders', words: ['اوامر', 'مفتوحه', 'شغل'], label: 'أوامر شغل مفتوحة' }
+  { key: 'stockBars', words: ['مخزون', 'اعواد', 'رصيد', 'متاح', 'باقي'], label: 'رصيد المخزون', unit: 'bars', money: false },
+  { key: 'cash', words: ['خزنه', 'كاش', 'سيوله'], label: 'رصيد الخزنة', unit: '', money: true },
+  { key: 'receivables', words: ['مستحق', 'عندي', 'العملاء', 'مديونيه', 'ليه'], label: 'المستحق عند العملاء', unit: '', money: true },
+  { key: 'payables', words: ['للموردين', 'موردين', 'عليا'], label: 'المستحق للموردين', unit: '', money: true },
+  { key: 'openOrders', words: ['اوامر', 'مفتوحه', 'شغل'], label: 'أوامر شغل مفتوحة', unit: 'order', money: false }
 ];
 
 /**
@@ -108,12 +108,16 @@ export function dataAnswer(question, facts = {}, opts = {}) {
   if (!best) return null;
   const fact = facts[best.intent.key];
   const label = best.intent.label;
+  const money = best.intent.money !== false;
+  const unit = best.intent.unit || '';
   if (!fact || fact.value == null) {
-    return { label, value: null, source: (fact && fact.source) || '', text: 'مش لاقي الرقم ده في المستندات.' };
+    return { label, value: null, money, unit, source: (fact && fact.source) || '', text: 'مش لاقي الرقم ده في المستندات.' };
   }
   return {
     label,
     value: fact.value,
+    money,
+    unit,
     source: fact.source || '',
     text: `${label}: ${fmt(fact.value)}`
   };
