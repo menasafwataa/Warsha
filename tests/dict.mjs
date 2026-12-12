@@ -71,6 +71,18 @@ const i18nSrc = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
   console.log(`   النصوص المكتوبة بالإيد في الشاشات: ${total} (السقف ${budgetTotal})`);
 }
 
+// ٤) ممنوع متغير محلي اسمه t جوه أي شاشة — بيلغي دالة القاموس وبيخلّي النص يطلع غلط
+{
+  const bad = [];
+  for (const m of app.matchAll(/^function (view[A-Za-z]+)\(/gm)) {
+    const i = m.index;
+    const j = app.indexOf('\nfunction ', i + 10);
+    const body = app.slice(i, j < 0 ? app.length : j);
+    if (/(^|[^\w.])const t =|(^|[^\w.])let t =|(^|[^\w.])var t =/.test(body)) bad.push(m[1]);
+  }
+  ok(bad.length === 0, 'متغير محلي اسمه t بيلغي القاموس', bad.join(', '));
+}
+
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
   for (const f of fails) console.error('  - ' + f);

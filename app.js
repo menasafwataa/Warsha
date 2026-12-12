@@ -89,7 +89,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v147 · 2026-12-12';
+const APP_VERSION = 'v148 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1140,13 +1140,13 @@ function viewEditor(orderId) {
     }
   });
   root.addEventListener('change', async (e) => {
-    const t = e.target;
+    const tot = e.target;
     // أرقام حشو المطبخ: بتتحفظ على نوع الشغل كله وبإعادة رسم فورية
-    if (t.dataset && t.dataset.fit) {
+    if (tot.dataset && tot.dataset.fit) {
       const def = (MS().systems || {})[draft.units[0] && draft.units[0].system] || {};
       const type = (draft.units.find((x) => (x.system === 'kitchen')) || {}).system || 'kitchen';
       const sysDef = (MS().systems || {})[type] || def;
-      sysDef.fittings = { ...(sysDef.fittings || {}), [t.dataset.fit]: pnum(t.value), source: 'practice', sourceLabel: 'عرف ورش — مفيش جدول منشور للمطبخ' };
+      sysDef.fittings = { ...(sysDef.fittings || {}), [tot.dataset.fit]: pnum(tot.value), source: 'practice', sourceLabel: 'عرف ورش — مفيش جدول منشور للمطبخ' };
       await saveWorkshop();
       await db.saveSettings(MS());
       renderUnits(); refresh();
@@ -1154,12 +1154,12 @@ function viewEditor(orderId) {
       return;
     }
     // القطاع بيتغير → قايمة ألوانه بتتغير معاه
-    if (t.dataset && t.dataset.unit && t.dataset.field === 'profileSystem') {
+    if (tot.dataset && tot.dataset.unit && tot.dataset.field === 'profileSystem') {
       syncFromDom(); renderUnits(); refresh(); return;
     }
     // أي خانة: بعض الكيبوردات بتبعت change بس من غير input — بنحسب من نفس المكان
-    if (t.dataset && (t.dataset.unit || t.dataset.extra != null || t.dataset.draft)) refresh();
-    if (t.id !== 'materialSel') return;
+    if (tot.dataset && (tot.dataset.unit || tot.dataset.extra != null || tot.dataset.draft)) refresh();
+    if (tot.id !== 'materialSel') return;
     draft.material = e.target.value;
     draft.units = [defaultUnit(MS())];
     draft.priceByType = {};
@@ -1167,24 +1167,24 @@ function viewEditor(orderId) {
   });
 
   root.addEventListener('input', (e) => {
-    const t = e.target;
-    if (t.dataset.unit) {
-      const u = draft.units.find((x) => x.id === t.dataset.unit);
+    const tot = e.target;
+    if (tot.dataset.unit) {
+      const u = draft.units.find((x) => x.id === tot.dataset.unit);
       if (u) {
-        if (t.dataset.acc) {
-          u.accessoryQty = { ...(u.accessoryQty || {}), [t.dataset.acc]: t.value };
+        if (tot.dataset.acc) {
+          u.accessoryQty = { ...(u.accessoryQty || {}), [tot.dataset.acc]: tot.value };
         } else {
-          u[t.dataset.field] = t.value;
+          u[tot.dataset.field] = tot.value;
         }
         refresh();
       }
-    } else if (t.dataset.extra != null) {
-      const i = Number(t.dataset.extra);
-      if (draft.extras[i]) { draft.extras[i][t.dataset.field] = t.value; refresh(); }
-    } else if (t.dataset.draft) {
-      draft[t.dataset.draft] = t.value;
-      if (t.dataset.draft === 'customerId') {
-        const c = customerOf(t.value);
+    } else if (tot.dataset.extra != null) {
+      const i = Number(tot.dataset.extra);
+      if (draft.extras[i]) { draft.extras[i][tot.dataset.field] = tot.value; refresh(); }
+    } else if (tot.dataset.draft) {
+      draft[tot.dataset.draft] = tot.value;
+      if (tot.dataset.draft === 'customerId') {
+        const c = customerOf(tot.value);
         draft.customer = c ? { name: c.name, phone: c.phone, address: c.address } : { name: '', phone: '', address: '' };
       }
       refresh();
@@ -1192,11 +1192,11 @@ function viewEditor(orderId) {
   });
 
   root.addEventListener('change', (e) => {
-    const t = e.target;
-    if (t.dataset.unit && t.dataset.field === 'system') {
-      const u = draft.units.find((x) => x.id === t.dataset.unit);
+    const tot = e.target;
+    if (tot.dataset.unit && tot.dataset.field === 'system') {
+      const u = draft.units.find((x) => x.id === tot.dataset.unit);
       if (u) {
-        const fresh = defaultUnit(state.settings, t.value);
+        const fresh = defaultUnit(state.settings, tot.value);
         Object.assign(u, fresh, { widthCm: u.widthCm, heightCm: u.heightCm, count: u.count });
         renderUnits(); refresh();
       }
@@ -1204,20 +1204,20 @@ function viewEditor(orderId) {
   });
 
   root.addEventListener('click', (e) => {
-    const t = e.target.closest('button');
+    const tot = e.target.closest('button');
     if (!t) return;
     // شيب اللون: بيختار نفس اللون في القايمة وبيرسم من جديد
-    if (t.dataset.colorpick) {
-      const u = draft.units.find((x) => x.id === t.dataset.colorunit);
-      const sel = root.querySelector(`select[data-unit="${t.dataset.colorunit}"][data-field="color"]`);
-      if (u) { u.color = t.dataset.colorpick; if (sel) sel.value = t.dataset.colorpick; renderUnits(); refresh(); }
+    if (tot.dataset.colorpick) {
+      const u = draft.units.find((x) => x.id === tot.dataset.colorunit);
+      const sel = root.querySelector(`select[data-unit="${tot.dataset.colorunit}"][data-field="color"]`);
+      if (u) { u.color = tot.dataset.colorpick; if (sel) sel.value = tot.dataset.colorpick; renderUnits(); refresh(); }
       return;
     }
-    if (t.id === 'addUnit') { draft.units.push(defaultUnit(state.settings)); renderUnits(); refresh(); }
-    if (t.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
-    if (t.dataset.del) { draft.units = draft.units.filter((u) => u.id !== t.dataset.del); renderUnits(); refresh(); }
-    if (t.dataset.delx != null) { draft.extras.splice(Number(t.dataset.delx), 1); renderExtras(); refresh(); }
-    if (t.id === 'save') saveDraft(existing);
+    if (tot.id === 'addUnit') { draft.units.push(defaultUnit(state.settings)); renderUnits(); refresh(); }
+    if (tot.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
+    if (tot.dataset.del) { draft.units = draft.units.filter((u) => u.id !== tot.dataset.del); renderUnits(); refresh(); }
+    if (tot.dataset.delx != null) { draft.extras.splice(Number(tot.dataset.delx), 1); renderExtras(); refresh(); }
+    if (tot.id === 'save') saveDraft(existing);
   });
 
   renderUnits(); renderExtras(); refresh();
@@ -1302,16 +1302,16 @@ function viewOrder(id) {
         </div>`).join('') + '</div>';
     })()}
     ${(() => {
-      const t = orderTakeoff(o, state.settings);
+      const tot = orderTakeoff(o, state.settings);
       return `<div class="card">
         <h2>حصر الأمر</h2>
-        <div class="sum"><span>الدرف</span><b>${t.leaves}</b></div>
-        <div class="sum"><span>الأدراج</span><b>${t.drawers}</b></div>
-        <div class="sum"><span>الرخامة / السطح</span><b>${t.marbleM} م</b></div>
-        <div class="sum"><span>الأجهزة</span><b>${t.appliances}</b></div>
-        <div class="sum"><span>الأعواد</span><b>${t.totals.bars} عود${t.totals.kg ? ' · ' + t.totals.kg + ' كجم' : ''}</b></div>
-        ${t.barsByProfile.map((b) => `<div class="sum"><span>${esc(b.profileName || '')}${b.code ? ' (' + esc(b.code) + ')' : ''}${b.color ? ' · ' + esc(b.color) : ''}</span><span>${b.bars} عود</span></div>`).join('')}
-        ${t.notes.length ? `<div class="muted" style="font-size:12px;margin-top:6px">${t.notes.map((n) => esc(n)).join(' · ')}</div>` : ''}
+        <div class="sum"><span>الدرف</span><b>${tot.leaves}</b></div>
+        <div class="sum"><span>الأدراج</span><b>${tot.drawers}</b></div>
+        <div class="sum"><span>الرخامة / السطح</span><b>${tot.marbleM} م</b></div>
+        <div class="sum"><span>الأجهزة</span><b>${tot.appliances}</b></div>
+        <div class="sum"><span>الأعواد</span><b>${tot.totals.bars} عود${tot.totals.kg ? ' · ' + tot.totals.kg + ' كجم' : ''}</b></div>
+        ${tot.barsByProfile.map((b) => `<div class="sum"><span>${esc(b.profileName || '')}${b.code ? ' (' + esc(b.code) + ')' : ''}${b.color ? ' · ' + esc(b.color) : ''}</span><span>${b.bars} عود</span></div>`).join('')}
+        ${tot.notes.length ? `<div class="muted" style="font-size:12px;margin-top:6px">${tot.notes.map((n) => esc(n)).join(' · ')}</div>` : ''}
       </div>`;
     })()}
     <div id="sceneBox"></div>
@@ -3468,11 +3468,11 @@ function viewMaintenance() {
     </div>
     <div class="list">
       ${list.length ? list.map((m) => {
-        const t = maintenanceTotals(m);
+        const tot = maintenanceTotals(m);
         return `<a class="item" href="#/maintenance/${esc(m.id)}">
           <div class="grow"><div class="name">${esc(m.customer.name || '—')}</div>
             <div class="sub">${esc(m.visitDate || '')} · ${esc(m.fault || '')} · ${maintenanceStatusName(m.status)}</div></div>
-          <div class="amt">${egp(t.total)}</div></a>`;
+          <div class="amt">${egp(tot.total)}</div></a>`;
       }).join('') : '<div class="empty">مفيش طلبات صيانة.</div>'}
     </div>`;
 }
@@ -3492,7 +3492,7 @@ function viewMaintenanceItem(id) {
   const isNew = id === 'new';
   const m = isNew ? viewMaintenanceNew() : (state.maintenance || []).find((x) => x.id === id);
   if (!m) { location.hash = '#/maintenance'; return; }
-  const t = maintenanceTotals(m);
+  const tot = maintenanceTotals(m);
   setHeader(isNew ? 'طلب صيانة' : 'صيانة', '#/maintenance');
   view().innerHTML = `
     <div class="card">
@@ -3521,9 +3521,9 @@ function viewMaintenanceItem(id) {
         <div><input data-p="${i}" data-f="price" type="number" inputmode="decimal" value="${esc(p.price || '')}" placeholder="سعر"></div>
         <button class="x" data-delp="${i}">✕</button></div>`).join('')}</div>
       <button class="btn block" id="addPart">+ قطعة</button>
-      <div class="sum" style="margin-top:10px"><span>القطع</span><span>${egp(t.partsTotal)}</span></div>
-      <div class="sum"><span>أجرة اليد</span><span>${egp(t.labor)}</span></div>
-      <div class="sum" style="font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(t.total)}</span></div>
+      <div class="sum" style="margin-top:10px"><span>القطع</span><span>${egp(tot.partsTotal)}</span></div>
+      <div class="sum"><span>أجرة اليد</span><span>${egp(tot.labor)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(tot.total)}</span></div>
     </div>
     <button class="btn primary block" id="saveM">${isNew ? 'حفظ الطلب' : 'حفظ التعديلات'}</button>
     ${isNew ? '' : `<button class="btn block" id="mToInvoice" style="margin-top:8px">تحويل لفاتورة</button>`}`;
@@ -4128,7 +4128,7 @@ function viewProfileEdit(id) {
   // مجموعة تخصيم جديدة لعدد درف مش مسجّل: بتتنسخ من أول مجموعة وتتعدّل
   root.querySelectorAll('[data-addleaves]').forEach((b) => {
     b.onclick = async () => {
-      const t = b.dataset.addleaves;
+      const tot = b.dataset.addleaves;
       const box = root.querySelector('#newLeaves_' + t);
       const n = String(Math.round(Number(box && box.value)));
       if (!(Number(n) > 0)) { toast('اكتب عدد الدرف'); return; }
@@ -5963,7 +5963,7 @@ function viewReports() {
     supplierMoves: state.supplierMoves || []
   };
   const r = rangeReport({ from, to }, docs);
-  const t = taxReport({ from, to }, docs, S);
+  const tot = taxReport({ from, to }, docs, S);
   const st = stockPeriodReport({ from, to }, {
     deliveries: state.deliveries || [], issues: state.issues || [],
     returns: state.returns || [], adjustments: state.adjustments || []
@@ -6003,13 +6003,13 @@ function viewReports() {
     </div>
 
     <div class="card">
-      <h2>الضريبة (${t.rate}٪ مدمجة)</h2>
-      <div class="sum"><span>مبيعات خاضعة</span><span>${egp(t.salesTotal)}</span></div>
-      <div class="sum"><span>ضريبة مخرجات</span><span>${egp(t.output)}</span></div>
-      <div class="sum"><span>مشتريات</span><span>${egp(t.purchasesTotal)}</span></div>
-      <div class="sum"><span>ضريبة مدخلات</span><span>${egp(t.input)}</span></div>
-      <div class="sum"><span>الصافي المستحق</span><b>${egp(t.payable)}</b></div>
-      <div class="muted" style="font-size:12px">الأرقام محسوبة على إن الأسعار شاملة الضريبة.${t.unknownPurchases ? ` فيه ${t.unknownPurchases} فاتورة شراء بسعر مش متسجل.` : ''}</div>
+      <h2>الضريبة (${tot.rate}٪ مدمجة)</h2>
+      <div class="sum"><span>مبيعات خاضعة</span><span>${egp(tot.salesTotal)}</span></div>
+      <div class="sum"><span>ضريبة مخرجات</span><span>${egp(tot.output)}</span></div>
+      <div class="sum"><span>مشتريات</span><span>${egp(tot.purchasesTotal)}</span></div>
+      <div class="sum"><span>ضريبة مدخلات</span><span>${egp(tot.input)}</span></div>
+      <div class="sum"><span>الصافي المستحق</span><b>${egp(tot.payable)}</b></div>
+      <div class="muted" style="font-size:12px">الأرقام محسوبة على إن الأسعار شاملة الضريبة.${tot.unknownPurchases ? ` فيه ${tot.unknownPurchases} فاتورة شراء بسعر مش متسجل.` : ''}</div>
     </div>
 
     <div class="card">
@@ -6229,18 +6229,18 @@ function viewReservations() {
     adjustments: state.adjustments || [], returns: state.returns || [],
     kerfMm: (S.bar || {}).kerfMm || 4, endTrimMm: (S.bar || {}).endTrimMm || 10
   });
-  const t = res.totals;
+  const tot = res.totals;
   view().innerHTML = `
     <div class="card">
       <h2>توزيع المخزون على الأوامر</h2>
       <p class="muted">الأوامر بالترتيب: الأقدم بيحجز الأول من المخزون والبواكي، واللي بعده ياخد اللي فضل. عشان كده رقم «المتاح» هنا هو اللي فعلًا متاح للأمر ده، مش رصيد المخزن كله.</p>
-      <div class="sum"><span>أوامر مفتوحة</span><b>${esc(t.orders)}</b></div>
-      <div class="sum"><span>أوامر جاهزة بالكامل</span><span>${esc(t.ready)}</span></div>
-      <div class="sum"><span>أوامر جزئية</span><span>${esc(t.partial)}</span></div>
-      <div class="sum"><span>أوامر واقفة (مفيش حاجة متاحة)</span><span>${esc(t.blocked)}</span></div>
-      <div class="sum"><span>مطلوب</span><span>${esc(t.need)} عود</span></div>
-      <div class="sum"><span>محجوز</span><span>${esc(t.reserved)} عود</span></div>
-      <div class="sum" style="font-weight:700"><span>ناقص</span><span style="color:${t.short > 0 ? 'var(--accent)' : 'var(--ok)'}">${esc(t.short)} عود</span></div>
+      <div class="sum"><span>أوامر مفتوحة</span><b>${esc(tot.orders)}</b></div>
+      <div class="sum"><span>أوامر جاهزة بالكامل</span><span>${esc(tot.ready)}</span></div>
+      <div class="sum"><span>أوامر جزئية</span><span>${esc(tot.partial)}</span></div>
+      <div class="sum"><span>أوامر واقفة (مفيش حاجة متاحة)</span><span>${esc(tot.blocked)}</span></div>
+      <div class="sum"><span>مطلوب</span><span>${esc(tot.need)} عود</span></div>
+      <div class="sum"><span>محجوز</span><span>${esc(tot.reserved)} عود</span></div>
+      <div class="sum" style="font-weight:700"><span>ناقص</span><span style="color:${tot.short > 0 ? 'var(--accent)' : 'var(--ok)'}">${esc(tot.short)} عود</span></div>
       ${res.closed ? `<p class="muted" style="font-size:12px">${esc(res.closed)} أمر اتصرف له مخزون خلاص واتقفل من التوزيع.</p>` : ''}
     </div>
     <div class="list">
@@ -6600,37 +6600,37 @@ function viewOrderLabels(orderId) {
 }
 // ===== أعمار الديون =====
 function viewAging() {
-  setHeader('أعمار الديون', '#/collections');
+  setHeader(t('ag.title'), '#/collections');
   const rep = agingReport(state.invoices || [], state.payments || [], todayISO());
   const openAll = (state.invoices || []).map((i) => withDocumentedPaid(i, state.payments || []));
   const open = openAll.filter((i) => Number(i.total) > Number(i.paid || 0));
   view().innerHTML = `
     <div class="card">
-      <h2>فلوسك عند الناس بقالها قد إيه</h2>
-      <p class="muted">العمر بيتحسب من تاريخ الفاتورة. الفاتورة المدفوعة بالكامل مش داخلة.</p>
+      <h2>${t('ag.h2')}</h2>
+      <p class="muted">${t('ag.note')}</p>
       <div class="sum"><span>${esc(BUCKETS[0].name)}</span><b>${egp(rep.totals.d0)}</b></div>
       <div class="sum"><span>${esc(BUCKETS[1].name)}</span><b>${egp(rep.totals.d31)}</b></div>
       <div class="sum"><span>${esc(BUCKETS[2].name)}</span><b>${egp(rep.totals.d61)}</b></div>
       <div class="sum"><span>${esc(BUCKETS[3].name)}</span><b style="color:var(--accent)">${egp(rep.totals.d90)}</b></div>
-      <div class="sum" style="font-weight:700"><span>الإجمالي</span><span>${egp(rep.totals.total)}</span></div>
+      <div class="sum" style="font-weight:700"><span>${t('common.total')}</span><span>${egp(rep.totals.total)}</span></div>
     </div>
     <div class="list">
       ${rep.customers.length ? rep.customers.map((c) => `<div class="item">
-        <div class="grow"><div class="name">${esc(c.customerName || 'من غير اسم')}</div>
-          <div class="sub">${esc(c.invoices)} فاتورة · أقدم ${esc(c.oldestDays)} يوم</div>
+        <div class="grow"><div class="name">${esc(c.customerName || t('ag.noName'))}</div>
+          <div class="sub">${t('ag.line', { n: esc(c.invoices), d: esc(c.oldestDays) })}</div>
           <div class="sub" style="font-size:12px">${BUCKETS.map((b) => (c[b.key] ? `${esc(b.name)}: ${egp(c[b.key])}` : '')).filter(Boolean).join(' · ')}</div>
         </div>
         <div class="amt">${egp(c.total)}</div>
-      </div>`).join('') : '<div class="empty">مفيش ديون مفتوحة.</div>'}
+      </div>`).join('') : `<div class="empty">${t('ag.empty')}</div>`}
     </div>
     <div class="card">
-      <h2>دفعات مش مربوطة بفاتورة (${rep.unlinked.length})</h2>
-      <p class="muted">فلوس اتسجلت ومش معروف على أي فاتورة. اربطها بفاتورة عشان أعمار الديون تبقى صح.</p>
+      <h2>${t('ag.unlinkedTitle', { n: rep.unlinked.length })}</h2>
+      <p class="muted">${t('ag.unlinkedNote')}</p>
       ${rep.unlinked.length ? rep.unlinked.map((p) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
         <div class="sum"><span>${esc(p.date)} · ${esc(p.method || '')}${p.note ? ' · ' + esc(p.note) : ''}</span><b>${egp(p.amount)}</b></div>
         <div class="row" style="margin-top:6px">
           <div style="flex:1"><select data-pay="${esc(p.id)}">
-            <option value="">اختار فاتورة</option>
+            <option value="">${t('ag.pickInvoice')}</option>
             ${open.map((i) => `<option value="${esc(i.id)}">${esc((i.customer && i.customer.name) || '')} · ${esc(i.date)} · باقي ${egp(Math.max(0, Number(i.total) - Number(i.paid || 0)))}</option>`).join('')}
           </select></div>
           <button class="btn" data-link="${esc(p.id)}">اربط</button>
