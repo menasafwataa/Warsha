@@ -86,7 +86,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v129 · 2026-12-12';
+const APP_VERSION = 'v130 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -4973,6 +4973,7 @@ function viewStock() {
   const S = state.settings;
   const psList = Object.entries(S.profileSystems || {});
   const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
+  const roleLabel = (k) => (roles.find(([key]) => key === k) || [k, k])[1];
   const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
   const freeOffcuts = (state.offcuts || []).filter((o) => !o.usedBy);
   const os = offcutStats(state.offcuts || [], S);
@@ -5025,7 +5026,7 @@ function viewStock() {
       <p class="muted">الرصيد = التوريد − الصرف لأوامر الشغل. مفيش رقم مخزّن بيتعدّل في مكانه.</p>
       ${bal.length ? `<div class="sum"><span>القطاع / الجزء / اللون</span><span>وارد · صرف · باقي</span></div>
         ${bal.map((r) => `<div class="sum">
-          <span>${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(r.role)}${r.color ? ' · ' + esc(r.color) : ''}</span>
+          <span>${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(roleLabel(r.role))}${r.color ? ' · ' + esc(r.color) : ''}</span>
           <span>${r.barsIn} · ${r.barsOut} · <b>${r.barsLeft}</b> عود${r.kgLeft ? ' · ' + r.kgLeft + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
         </div>`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
     </div>
@@ -5043,7 +5044,7 @@ function viewStock() {
       <div class="sum"><span>${t('cost.consumedCost')}</span><span>${egp(val.totals.consumedCost)}</span></div>
       ${val.totals.unknownBars ? `<div class="muted" style="font-size:12px">${t('cost.unknown', { n: val.totals.unknownBars })}</div>` : ''}
       ${val.groups.filter((g) => g.barsLeft || g.consumedCost).map((g) => `<div class="sum">
-        <span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem)} · ${esc(g.role)}${g.color ? ' · ' + esc(g.color) : ''}</span>
+        <span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem)} · ${esc(roleLabel(g.role))}${g.color ? ' · ' + esc(g.color) : ''}</span>
         <span>${t('cost.row', { n: g.barsLeft, v: egp(g.remainingValue) })}</span>
       </div>`).join('')}
       ${val.groups.some((g) => g.shortBars) ? `<div class="muted" style="font-size:12px;color:var(--accent)">${t('cost.short')}</div>` : ''}
