@@ -90,7 +90,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v156 · 2026-12-12';
+const APP_VERSION = 'v157 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1293,7 +1293,7 @@ function viewOrder(id) {
   const o = state.orders.find((x) => x.id === id);
   if (!o) { location.hash = '#/orders'; return; }
   const inv = state.invoices.find((i) => i.orderId === o.id);
-  setHeader('أمر شغل', '#/orders');
+  setHeader(t('ord.docTitle'), '#/orders');
   view().innerHTML = `
     <div class="card">
       <div class="name" style="font-size:17px;font-weight:700">${esc(o.customer.name || '—')}</div>
@@ -1304,54 +1304,54 @@ function viewOrder(id) {
       </div>
     </div>
     <div class="row" style="margin-bottom:8px">
-      <a class="btn" href="#/order/${esc(o.id)}/agreement" style="flex:1">ورقة الاتفاق${o.agreement && o.agreement.status === 'agreed' ? ' ✓' : ''}</a>
-      <a class="btn" href="#/order/${esc(o.id)}/warranty" style="flex:1">كارت الضمان</a>
-      <a class="btn" href="#/order/${esc(o.id)}/cut" style="flex:1">قايمة القص</a>
-      <a class="btn" href="#/order/${esc(o.id)}/labels" style="flex:1">ملصقات</a>
-      <a class="btn" href="#/order/${esc(o.id)}/quote" style="flex:1">عرض السعر</a>
-      <a class="btn" href="#/order/${esc(o.id)}/alternatives" style="flex:1">بدائل</a>
-      <a class="btn" href="#/order/${esc(o.id)}/print/quote" style="flex:1">عرض مطبوع</a>
-      <a class="btn" href="#/order/${esc(o.id)}/print/workorder" style="flex:1">أمر تشغيل</a>
-      <a class="btn" href="#/order/${esc(o.id)}/guide/cut" style="flex:1">ورقة تعليمات</a>
+      <a class="btn" href="#/order/${esc(o.id)}/agreement" style="flex:1">${t('ord.agreement')}${o.agreement && o.agreement.status === 'agreed' ? ' ✓' : ''}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/warranty" style="flex:1">${t('ord.warrantyCard')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/cut" style="flex:1">${t('ord.cutList')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/labels" style="flex:1">${t('ord.labels')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/quote" style="flex:1">${t('ord.quote')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/alternatives" style="flex:1">${t('ord.alternatives')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/print/quote" style="flex:1">${t('ord.printedQuote')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/print/workorder" style="flex:1">${t('ord.workOrder')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/guide/cut" style="flex:1">${t('ord.guideSheet')}</a>
     </div>
-    <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">تقرير المواد الخام (نماذج ومشروع)</a>
-    <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">تصميم الغرفة (٢D / ٣D)</a>
+    <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">${t('ord.materialsReport')}</a>
+    <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">${t('ord.designRoom')}</a>
     ${(() => {
       const revs = revisionsOf(state.designLog || [], o.id);
       const chg = designChangedAfterApproval(state.designLog || [], o);
       const badge = chg.changed && !chg.noAgreement
-        ? `<div class="sum" style="color:#b03030"><span>تعديل بعد الاعتماد</span><b>${esc(chg.count)}</b></div>`
+        ? `<div class="sum" style="color:#b03030"><span>${t('ord.changedAfterApproval')}</span><b>${esc(chg.count)}</b></div>`
         : '';
       const head = `<div class="card">
-        <h2>نسخة الرسم</h2>
-        <p class="muted" style="margin:0 0 8px">كل حفظ للتصميم بيعمل إصدار برقمه ووقته واللي عدّله، والفرق مكتوب بالتفصيل. تقدر ترجع أي إصدار.</p>
-        <div class="sum"><span>عدد الإصدارات</span><b>${esc(revs.length)}</b></div>
+        <h2>${t('ord.drawingVersion')}</h2>
+        <p class="muted" style="margin:0 0 8px">${t('ord.drawingNote')}</p>
+        <div class="sum"><span>${t('ord.versionsCount')}</span><b>${esc(revs.length)}</b></div>
         ${badge}`;
-      if (!revs.length) return head + `<p class="muted">مفيش إصدارات لسه — أول حفظ للتصميم بيعمل إصدار.</p></div>`;
+      if (!revs.length) return head + `<p class="muted">${t('ord.noVersions')}</p></div>`;
       return head + revs.map((r, i) => `<div class="item">
           <div class="grow">
-            <div class="name">إصدار ${esc(revs.length - i)} · ${esc(String(r.at).slice(0, 16).replace('T', ' '))}</div>
+            <div class="name">${t('ord.versionNo', { n: esc(revs.length - i) })} · ${esc(String(r.at).slice(0, 16).replace('T', ' '))}</div>
             <div class="sub">${esc(r.by)} · ${esc(r.summary)}</div>
           </div>
-          <button class="btn" type="button" data-revrestore="${esc(r.id)}">رجّع</button>
+          <button class="btn" type="button" data-revrestore="${esc(r.id)}">${t('ord.restore')}</button>
         </div>`).join('') + '</div>';
     })()}
     ${(() => {
       const tot = orderTakeoff(o, state.settings);
       return `<div class="card">
-        <h2>حصر الأمر</h2>
-        <div class="sum"><span>الدرف</span><b>${tot.leaves}</b></div>
-        <div class="sum"><span>الأدراج</span><b>${tot.drawers}</b></div>
-        <div class="sum"><span>الرخامة / السطح</span><b>${tot.marbleM} م</b></div>
-        <div class="sum"><span>الأجهزة</span><b>${tot.appliances}</b></div>
-        <div class="sum"><span>الأعواد</span><b>${tot.totals.bars} عود${tot.totals.kg ? ' · ' + tot.totals.kg + ' كجم' : ''}</b></div>
+        <h2>${t('ord.takeoff')}</h2>
+        <div class="sum"><span>${t('ord.leaves')}</span><b>${tot.leaves}</b></div>
+        <div class="sum"><span>${t('ord.drawers')}</span><b>${tot.drawers}</b></div>
+        <div class="sum"><span>${t('ord.marble')}</span><b>${t('ord.metres', { n: tot.marbleM })}</b></div>
+        <div class="sum"><span>${t('ord.appliances')}</span><b>${tot.appliances}</b></div>
+        <div class="sum"><span>${t('ord.bars')}</span><b>${t('ord.barsCount', { n: tot.totals.bars })}${tot.totals.kg ? t('ord.kg', { n: tot.totals.kg }) : ''}</b></div>
         ${tot.barsByProfile.map((b) => `<div class="sum"><span>${esc(b.profileName || '')}${b.code ? ' (' + esc(b.code) + ')' : ''}${b.color ? ' · ' + esc(b.color) : ''}</span><span>${b.bars} عود</span></div>`).join('')}
         ${tot.notes.length ? `<div class="muted" style="font-size:12px;margin-top:6px">${tot.notes.map((n) => esc(n)).join(' · ')}</div>` : ''}
       </div>`;
     })()}
     <div id="sceneBox"></div>
     <div class="card">
-      <h2>الوحدات</h2>
+      <h2>${t('ord.unitsTitle')}</h2>
       ${o.lines.map((l) => `<div class="sum" style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
         <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ' ×' + l.count : ''}<br><span class="muted">${l.areaM2} م² × ${egp(l.pricePerM2)}</span></span>
         <b>${egp(l.total)}</b></div>`).join('')}
