@@ -127,6 +127,7 @@ const bar = { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 };
   }], S2);
   ok(q.cost.waste.pct > 0, 'الهالك الحقيقي من التقطيع دخل التكلفة', String(q.cost.waste.pct));
   ok(q.cost.waste.pct === q.cost.waste.nestPct, 'الورشة مصفّرة الحد الأدنى → بيتحسب هالك التقطيع');
+  ok(q.cost.waste.pct < q.cost.waste.wastePctAll + 0.01, 'البواقي الصالحة مش بتتحسب هالك في التكلفة');
   ok(q.cost.waste.amount > 0, 'مبلغ الهالك اتحسب');
   const cut = cutList([{ label: 'شباك', role: 'frame', netMm: 1200, count: 4, angleDeg: 45, psId: 'mac_jumbo100' }], S2);
   ok(cut.packs.length === 1 && cut.bars > 0, 'قايمة القص فيها حزمة أعواد', JSON.stringify(cut.bars));

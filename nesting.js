@@ -326,12 +326,17 @@ export function totalWaste(results) {
     reusable += Number(r.reusableMm) || 0;
     bars += Number(r.barCount) || 0;
   }
+  // الهالك اللي بيكلّف = اللي مش هينفع تاني. البواقي الصالحة بترجع للمخزون،
+  // فبتظهر لوحدها ومش بتتحسب هالك في التكلفة.
+  const scrap = Math.max(0, waste - reusable);
   return {
     bars,
     cutMm: r2(cut),
     usedMm: r2(used),
     wasteMm: r2(waste),
     wastePct: used ? r2((waste / used) * 100) : 0,
+    scrapMm: r2(scrap),
+    scrapPct: used ? r2((scrap / used) * 100) : 0,
     reusableMm: r2(reusable),
     reusablePct: used ? r2((reusable / used) * 100) : 0,
     meters: r1(used / 1000)

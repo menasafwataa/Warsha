@@ -271,7 +271,7 @@ export function quote(items, settings, ctx = {}) {
   // من الإعدادات. اللي بيتحسب هو الأعلى: الشغل اللي هالكه أكتر من العادة مش بيتحسب على إنه قليل.
   const nestTotals = totalWaste(nesting);
   const settingPct = Number((S.pricing || {}).wastePct != null ? S.pricing.wastePct : 0);
-  const wastePct = Math.max(settingPct, nestTotals.wastePct);
+  const wastePct = Math.max(settingPct, nestTotals.scrapPct);
   const waste = wastePct > 0 ? r2(aluminium * wastePct / 100) : 0;
   aluminium = r2(aluminium + waste);
 
@@ -359,8 +359,9 @@ export function quote(items, settings, ctx = {}) {
     cost: {
       aluminium: r2(aluminium),
       waste: {
-        pct: wastePct, amount: waste, settingPct, nestPct: nestTotals.wastePct,
-        source: nestTotals.wastePct > settingPct ? 'تقطيع' : 'إعداد',
+        pct: wastePct, amount: waste, settingPct, nestPct: nestTotals.scrapPct,
+        wastePctAll: nestTotals.wastePct,
+        source: nestTotals.scrapPct > settingPct ? 'تقطيع' : 'إعداد',
         wasteMm: nestTotals.wasteMm, reusableMm: nestTotals.reusableMm
       },
       sheets: r2(sheetsCost),
