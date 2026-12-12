@@ -52,6 +52,7 @@ import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from '.
 import { remakeRecord, remakeCost, remakesOf, orderRemakeSummary, remakeReport, remakeReasons } from './remake.js';
 import { repsOf, commissionReport, assignRep, repRecord } from './reps.js';
 import { alternativeProfiles, alternativeColours, alternativesTable } from './alternatives.js';
+import { previewImport, importCustomers, importItems, reconcileReport } from './importing.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -70,7 +71,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v92 · 2026-12-12';
+const APP_VERSION = 'v93 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -373,6 +374,7 @@ const routes = [
   [/^\/settings$/, () => viewSettings()],
   [/^\/settings\/users$/, () => viewUsers()],
   [/^\/settings\/danger$/, () => viewDanger()],
+  [/^\/settings\/import$/, () => viewImport()],
   [/^\/settings\/types$/, () => viewTypes()],
   [/^\/settings\/type\/([^/]+)\/([^/]+)$/, (m) => viewTypeEdit(m[1], m[2])],
   [/^\/settings\/materials$/, () => viewMaterials()],
@@ -1349,6 +1351,7 @@ function viewSettings() {
         <h2>نسخة احتياطية</h2>
         <p class="muted">كل بيانات الورشة في ملف واحد على الموبايل. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين، وافتحه على الجهاز الجديد.</p>
         <button class="btn block" type="button" id="backupBtn">تنزيل نسخة احتياطية</button>
+        <a class="btn block" href="#/settings/import" style="margin-top:8px">استيراد من Excel (عملاء/أصناف)</a>
         <a class="btn block" href="#/settings/danger" style="margin-top:8px">تصفير الدفتر والبدء من جديد</a>
         <label class="btn block" style="margin-top:8px;text-align:center">استرجاع من ملف
           <input type="file" id="restoreFile" accept="application/json,.json" style="display:none">
@@ -6887,5 +6890,96 @@ function viewAlternatives(orderId) {
     state.orders = state.orders.map((x) => (x.id === next.id ? next : x));
     toast('الأمر اتحدّث بالبديل');
     location.hash = `#/order/${orderId}`;
+  };
+}
+// ===== استيراد من Excel/CSV =====
+function viewImport() {
+  setHeader('استيراد من Excel', '#/settings');
+  const st = state.importState || (state.importState = { text: '', kind: 'customers', preview: null, result: null, report: null });
+  view().innerHTML = `
+    <div class="card">
+      <h2>استيراد</h2>
+      <p class="muted">صدّر من Excel ملف CSV (UTF-8) وحطه هنا، أو الزق المحتوى. البرنامج بيعرض معاينة الأول، وما بيكتبش حاجة غير لما تدوس «استورد».</p>
+      <div class="field"><label>نوع البيانات</label><select id="imKind">
+        <option value="customers" ${st.kind === 'customers' ? 'selected' : ''}>عملاء</option>
+        <option value="items" ${st.kind === 'items' ? 'selected' : ''}>أصناف (إكسسوارات/زجاج)</option>
+      </select></div>
+      <div class="field"><label>ملف CSV</label><input id="imFile" type="file" accept=".csv,text/csv"></div>
+      <div class="field"><label>أو الزق المحتوى</label><textarea id="imText" rows="6" placeholder="الاسم,التليفون,الرصيد">${esc(st.text || '')}</textarea></div>
+      <button class="btn primary block" id="imPreview" style="margin-top:8px">معاينة</button>
+    </div>
+    ${st.preview ? `<div class="card">
+      <h2>معاينة (${esc(st.preview.count)} سطر)</h2>
+      <div class="sum"><span>الأعمدة اللي اتعرّفت</span><span>${esc(Object.keys(st.preview.columns).join(' · ') || 'مفيش')}</span></div>
+      ${st.preview.missing && st.preview.missing.length ? `<p class="muted" style="color:var(--accent)">ناقص: ${esc(st.preview.missing.join(' · '))}</p>` : ''}
+      <div style="overflow:auto"><table style="width:100%;font-size:12px">
+        <tr>${(st.preview.header || []).map((h) => `<th style="text-align:right;padding:4px;border-bottom:1px solid #ddd">${esc(h)}</th>`).join('')}</tr>
+        ${(st.preview.rows || []).slice(0, 6).map((r) => `<tr>${r.map((c) => `<td style="padding:4px;border-bottom:1px solid #eee">${esc(c)}</td>`).join('')}</tr>`).join('')}
+      </table></div>
+      ${st.preview.missing && st.preview.missing.length ? '' : '<button class="btn primary block" id="imGo" style="margin-top:10px">استورد</button>'}
+    </div>` : ''}
+    ${st.report ? `<div class="card">
+      <h2>تقرير المطابقة</h2>
+      <div class="sum"><span>اتضاف</span><b>${esc(st.report.added)}</b></div>
+      <div class="sum"><span>اتحدّث</span><span>${esc(st.report.updated)}</span></div>
+      <div class="sum"><span>اتخطى</span><span>${esc(st.report.skipped)}</span></div>
+      <div class="sum"><span>العدد قبل → بعد</span><span>${esc(st.report.beforeCount)} → ${esc(st.report.afterCount)}</span></div>
+      <div class="sum"><span>إجمالي الأرصدة المستوردة</span><span>${egp(st.report.importedTotal)}</span></div>
+      ${(st.report.errors || []).length ? `<p class="muted">${esc(st.report.errors.slice(0, 6).join(' · '))}</p>` : ''}
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#imFile').onchange = (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      st.text = String(reader.result || '');
+      root.querySelector('#imText').value = st.text;
+      toast('الملف اتقرا — دوس معاينة');
+    };
+    reader.readAsText(f, 'utf-8');
+  };
+  root.querySelector('#imKind').onchange = (e) => { st.kind = e.target.value; st.preview = null; st.report = null; viewImport(); };
+  root.querySelector('#imPreview').onclick = () => {
+    st.text = root.querySelector('#imText').value;
+    st.preview = previewImport(st.text);
+    st.report = null;
+    viewImport();
+  };
+  const go = root.querySelector('#imGo');
+  if (go) go.onclick = async () => {
+    if (!confirm(`استيراد ${st.preview.count} سطر؟`)) return;
+    if (st.kind === 'customers') {
+      const before = { count: (state.customers || []).length, total: (state.customers || []).reduce((a, c) => a + Number(c.openingBalance || 0), 0) };
+      const res = importCustomers(st.preview, state.customers || [], { updateExisting: true });
+      for (const c of res.added) {
+        const rec = { ...c, id: `cust-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`, workshopId: wid() };
+        await db.put('customers', rec);
+        state.customers.push(rec);
+      }
+      for (const c of res.updated) {
+        await db.put('customers', c);
+        state.customers = state.customers.map((x) => (x.id === c.id ? c : x));
+      }
+      st.report = reconcileReport(res, before);
+    } else {
+      const cat = state.settings.accessories || {};
+      const existing = Object.entries(cat).map(([key, v]) => ({ id: key, code: v.code || '', name: v.name || key, category: v.category || '', unit: v.unit || '', price: v.price }));
+      const res = importItems(st.preview, existing);
+      const next = { ...cat };
+      let seq = 0;
+      for (const it of res.added) {
+        const key = `acc-${Date.now().toString(36)}-${++seq}`;
+        next[key] = { name: it.name, unit: it.unit || 'قطعة', price: it.price, code: it.code, category: it.category };
+      }
+      for (const it of res.updated) next[it.id] = { ...(cat[it.id] || {}), name: it.name, unit: it.unit || 'قطعة', price: it.price, code: it.code, category: it.category };
+      state.settings.accessories = next;
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      st.report = reconcileReport(res, { count: existing.length, total: 0 });
+    }
+    toast('الاستيراد خلص');
+    viewImport();
   };
 }
