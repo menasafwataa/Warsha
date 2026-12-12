@@ -12,6 +12,7 @@ import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyPr
 import { drawUnit } from './scene3d.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
+import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
@@ -85,7 +86,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v128 · 2026-12-12';
+const APP_VERSION = 'v129 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -4965,6 +4966,8 @@ function printPaper(title, text) {
   w.document.close(); w.focus(); w.print();
 }
 // ===== المخزون والمشتريات: توريد، رصيد من المستندات، بواقي قص =====
+const costMethodOf = (S = {}) => (S.stockCostMethod === 'lifo' ? 'lifo' : 'fifo');
+
 function viewStock() {
   setHeader('المخزون والمشتريات', '#/shop');
   const S = state.settings;
@@ -5026,6 +5029,26 @@ function viewStock() {
           <span>${r.barsIn} · ${r.barsOut} · <b>${r.barsLeft}</b> عود${r.kgLeft ? ' · ' + r.kgLeft + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
         </div>`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
     </div>
+
+    ${(() => {
+      const method = costMethodOf(S);
+      const val = stockValuation({ deliveries: state.deliveries || [], issues: state.issues || [], returns: state.returns || [], adjustments: state.adjustments || [] }, method);
+      return `<div class="card">
+      <h2>${t('cost.title')}</h2>
+      <p class="muted" style="margin:0 0 8px;font-size:12px">${t('cost.sub')}</p>
+      <div class="tabs" style="margin-bottom:8px">
+        ${COST_METHODS.map((m) => `<button class="btn" data-cost="${m.key}" aria-pressed="${m.key === method}">${esc(m.name)}</button>`).join('')}
+      </div>
+      <div class="sum"><span>${t('cost.remainingValue')}</span><b>${egp(val.totals.remainingValue)}</b></div>
+      <div class="sum"><span>${t('cost.consumedCost')}</span><span>${egp(val.totals.consumedCost)}</span></div>
+      ${val.totals.unknownBars ? `<div class="muted" style="font-size:12px">${t('cost.unknown', { n: val.totals.unknownBars })}</div>` : ''}
+      ${val.groups.filter((g) => g.barsLeft || g.consumedCost).map((g) => `<div class="sum">
+        <span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem)} · ${esc(g.role)}${g.color ? ' · ' + esc(g.color) : ''}</span>
+        <span>${t('cost.row', { n: g.barsLeft, v: egp(g.remainingValue) })}</span>
+      </div>`).join('')}
+      ${val.groups.some((g) => g.shortBars) ? `<div class="muted" style="font-size:12px;color:var(--accent)">${t('cost.short')}</div>` : ''}
+    </div>`;
+    })()}
 
     <div class="card">
       <h2>تحت الحد الأدنى</h2>
@@ -5101,6 +5124,15 @@ function viewStock() {
     await db.saveSettings(S);
     toast(adj.length ? `اتسجل ${adj.length} تسوية` : 'الجرد مطابق — مفيش تسوية');
     viewStock();
+  });
+  root.querySelectorAll('[data-cost]').forEach((b) => {
+    b.onclick = async () => {
+      S.stockCostMethod = b.dataset.cost === 'lifo' ? 'lifo' : 'fifo';
+      await saveWorkshop();
+      await db.saveSettings(S);
+      toast(t('cost.saved'));
+      viewStock();
+    };
   });
   $('#dlvf', root).addEventListener('submit', async (e) => {
     e.preventDefault();

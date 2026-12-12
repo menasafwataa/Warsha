@@ -1,0 +1,158 @@
+// تقييم المخزون FIFO و LIFO: كل عود بيتكلّف بسعر العود اللي دخل بيه فعلاً.
+//
+//   FIFO (القديم الأول): الصرف بياخد من أقدم توريد — ده الطبيعي في الورشة.
+//   LIFO (الأحدث الأول): الصرف بياخد من آخر توريد.
+//
+// قاعدتين مهمين:
+//   ١. مرتجع الشراء (بنرجّع أعواد للمورد) بياخد من آخر توريد دايمًا، لأن اللي بيرجع
+//      هو اللي لسه واصل — مش بيتأثر بطريقة التقييم.
+//   ٢. التوريد اللي سعره مش متسجل بيفضل «سعر مش متسجل»: مابنحسبهوش بصفر
+//      ومابنخترعش سعر، وبيتعرض عدد الأعواد اللي من غير سعر لوحده.
+
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+export const COST_METHODS = [
+  { key: 'fifo', name: 'القديم الأول (FIFO)' },
+  { key: 'lifo', name: 'الأحدث الأول (LIFO)' }
+];
+
+export const costMethodName = (key) => (COST_METHODS.find((m) => m.key === key) || COST_METHODS[0]).name;
+
+const keyOf = (g = {}) => `${g.profileSystem || ''}|${g.role || 'frame'}|${g.color || ''}`;
+
+/** سعر العود من مستند التوريد: بالمتر/العود لو مسجل، وإلا المبلغ ÷ العدد. */
+export function pricePerBarOf(delivery = {}) {
+  if (delivery.pricePerBar != null && delivery.pricePerBar !== '') return Number(delivery.pricePerBar);
+  const bars = Number(delivery.bars) || 0;
+  if (delivery.amount != null && bars > 0) return r2(Number(delivery.amount) / bars);
+  return null;
+}
+
+/**
+ * طبقات التكلفة لكل قطاع/جزء/لون، مرتّبة بالتاريخ.
+ * @returns {Array<{key, profileSystem, role, color, layers: Array<{bars, pricePerBar, date, sourceId}>}>}
+ */
+export function costLayers({ deliveries = [] } = {}) {
+  const map = new Map();
+  const rows = [...deliveries]
+    .filter((d) => (!d.kind || d.kind === 'delivery') && Number(d.bars) > 0)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  for (const d of rows) {
+    const k = keyOf(d);
+    if (!map.has(k)) map.set(k, { key: k, profileSystem: d.profileSystem || '', role: d.role || 'frame', color: d.color || '', layers: [] });
+    map.get(k).layers.push({ bars: Number(d.bars) || 0, pricePerBar: pricePerBarOf(d), date: d.date, sourceId: d.id || null });
+  }
+  return [...map.values()];
+}
+
+/** الصرف لكل مجموعة: صرف لأوامر + مرتجع شراء + نقص جرد. */
+export function consumptionByGroup({ issues = [], returns = [], adjustments = [] } = {}) {
+  const map = new Map();
+  const add = (g, bars, why) => {
+    const k = keyOf(g);
+    if (!map.has(k)) map.set(k, { key: k, profileSystem: g.profileSystem || '', role: g.role || 'frame', color: g.color || '', bars: 0, byWhy: {} });
+    const row = map.get(k);
+    row.bars = r2(row.bars + bars);
+    row.byWhy[why] = r2((row.byWhy[why] || 0) + bars);
+  };
+  for (const it of issues) for (const l of it.lines || []) add(l, Number(l.bars) || 0, 'issue');
+  for (const ret of returns) {
+    if (ret.kind !== 'purchase') continue;
+    for (const l of ret.lines || []) add(l, Number(l.bars) || 0, 'purchaseReturn');
+  }
+  for (const a of adjustments) {
+    const bars = Number(a.bars) || 0;
+    if (bars < 0) add(a, -bars, 'adjustment');
+  }
+  return [...map.values()];
+}
+
+/**
+ * استهلاك طبقات: بيرجّع تكلفة اللي اتصرف وقيمة اللي فاضل.
+ * @param {Array} layers طبقات بالترتيب الزمني
+ * @param {number} outBars عدد الأعواد اللي خرجت
+ * @param {'fifo'|'lifo'} method
+ */
+export function consumeLayers(layers = [], outBars = 0, method = 'fifo') {
+  const work = layers.map((l) => ({ ...l, left: l.left != null ? Number(l.left) : (Number(l.bars) || 0) }));
+  let need = Math.max(0, Number(outBars) || 0);
+  let cost = 0;
+  let unknownBars = 0;
+  const order = method === 'lifo' ? [...work.keys()].reverse() : [...work.keys()];
+  for (const i of order) {
+    if (need <= 0) break;
+    const l = work[i];
+    const take = Math.min(l.left, need);
+    if (take <= 0) continue;
+    if (l.pricePerBar == null) unknownBars += take;
+    else cost = r2(cost + take * l.pricePerBar);
+    l.left -= take;
+    need -= take;
+  }
+  let remainingValue = 0;
+  let remainingBars = 0;
+  let remainingUnknown = 0;
+  for (const l of work) {
+    if (l.left <= 0) continue;
+    remainingBars += l.left;
+    if (l.pricePerBar == null) remainingUnknown += l.left;
+    else remainingValue = r2(remainingValue + l.left * l.pricePerBar);
+  }
+  return { consumedCost: cost, unknownBars, remainingBars, remainingValue, remainingUnknown, short: need > 0 ? need : 0 };
+}
+
+/**
+ * تقييم المخزون كله بطريقة واحدة.
+ * @returns {{method, groups: Array, totals: Object}}
+ */
+export function stockValuation(docs = {}, method = 'fifo') {
+  const layers = costLayers(docs);
+  const cons = consumptionByGroup(docs);
+  const consByKey = new Map(cons.map((c) => [c.key, c]));
+  const groups = layers.map((g) => {
+    const out = consByKey.get(g.key);
+    const inBars = g.layers.reduce((a, l) => a + l.bars, 0);
+    // مرتجع الشراء بياخد من آخر توريد دايمًا، وبعد كده الصرف بالطريقة المختارة
+    const retBars = out ? (out.byWhy.purchaseReturn || 0) + (out.byWhy.adjustment || 0) : 0;
+    const issueBars = out ? (out.byWhy.issue || 0) : 0;
+    const afterReturns = consumeLayers(g.layers, retBars, 'lifo');
+    const left = g.layers.map((l) => ({ ...l, left: null }));
+    // نعيد بناء الطبقات بعد المرتجع: بنستهلك نفس العدد بـ lifo على نسخة، ونشيله من الطبقات
+    const work = g.layers.map((l) => ({ ...l, left: Number(l.bars) || 0 }));
+    let need = retBars;
+    for (let i = work.length - 1; i >= 0 && need > 0; i--) {
+      const take = Math.min(work[i].left, need);
+      work[i].left -= take; need -= take;
+    }
+    const res = consumeLayers(work.map((l) => ({ ...l, bars: l.left })), issueBars, method);
+    return {
+      profileSystem: g.profileSystem, role: g.role, color: g.color,
+      barsIn: inBars, barsOut: out ? out.bars : 0, barsLeft: res.remainingBars,
+      consumedCost: r2(afterReturns.consumedCost + res.consumedCost),
+      remainingValue: res.remainingValue,
+      unknownConsumed: afterReturns.unknownBars + res.unknownBars,
+      unknownRemaining: res.remainingUnknown,
+      unknownBars: afterReturns.unknownBars + res.unknownBars + res.remainingUnknown,
+      shortBars: res.short,
+      byWhy: out ? out.byWhy : {}
+    };
+  });
+  // مجموعات اتصرف منها أكتر من اللي اتورّد: بنقولها بدل ما نخترع رصيد سالب
+  for (const c of cons) {
+    if (layers.some((g) => g.key === c.key)) continue;
+    groups.push({
+      profileSystem: c.profileSystem, role: c.role, color: c.color,
+      barsIn: 0, barsOut: c.bars, barsLeft: 0, consumedCost: 0, remainingValue: 0,
+      unknownConsumed: 0, unknownRemaining: 0, unknownBars: 0, shortBars: c.bars, byWhy: c.byWhy
+    });
+  }
+  const totals = groups.reduce((a, g) => ({
+    remainingValue: r2(a.remainingValue + g.remainingValue),
+    consumedCost: r2(a.consumedCost + g.consumedCost),
+    barsLeft: a.barsLeft + g.barsLeft,
+    unknownBars: a.unknownBars + g.unknownBars,
+    unknownConsumed: a.unknownConsumed + g.unknownConsumed,
+    unknownRemaining: a.unknownRemaining + g.unknownRemaining
+  }), { remainingValue: 0, consumedCost: 0, barsLeft: 0, unknownBars: 0, unknownConsumed: 0, unknownRemaining: 0 });
+  return { method: method === 'lifo' ? 'lifo' : 'fifo', groups, totals };
+}

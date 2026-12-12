@@ -14,6 +14,8 @@ export const DEFAULT_SETTINGS = {
 
   bar: { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 },
 
+  stockCostMethod: 'fifo',
+
   defaultProfileSystem: 'ps_small',
   // القطاع الافتراضي لكل نوع شغل (الورشة تقدر تغيّره لكل وحدة)
   // الافتراضي: نظام MAC لأنه الوحيد اللي له جداول تخصيم رسمية كاملة (جامبو ١٠٠ للسحّاب،
