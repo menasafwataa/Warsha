@@ -737,6 +737,7 @@ export function mountDesign(root, opts) {
     const u = sel && (order.units || []).find((x) => x.id === sel.unitId);
     if (!u) { selToolsEl.style.display = 'none'; paintShape(null); return; }
     selToolsEl.style.display = 'flex';
+    typesCard.querySelector('#delSel').style.display = mode === '3d' && kitchenOf().supported ? 'none' : '';
     const name = u.kind === 'fridge' ? 'ثلاجة' : u.kind === 'washer' ? 'غسالة' : u.kind === 'hob' ? 'بوتاجاز'
       : u.kind === 'sink' ? 'حوض' : u.kind === 'rack' ? 'مطبقية' : u.tier === 'wall_low' || u.tier === 'wall_high' ? 'معلقة' : 'وحدة';
     selToolsEl.querySelector('#selToolsName').textContent = `${name} · ${u.tier === 'tall' ? 'دولاب' : u.tier === 'base' ? 'أرضية' : 'معلقة'}`;

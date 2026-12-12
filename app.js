@@ -5467,6 +5467,15 @@ function viewDesign(orderId) {
         <div style="flex:1"><label>العرض سم</label><input id="selW" type="number" inputmode="decimal"></div>
         <div style="flex:1"><label>الارتفاع سم</label><input id="selH" type="number" inputmode="decimal"></div>
       </div>
+      <div id="designQuickSizes" style="margin-top:8px">
+        <div class="muted">${t('touch3.quickWidths')}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${[60, 70, 80, 90, 100].map(w => `<button type="button" class="btn" data-design-width="${w}" aria-pressed="false" style="min-width:48px;min-height:44px">${arDigits(w)}</button>`).join('')}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button type="button" class="btn" data-design-measure="selW" style="min-height:44px">${t('touch3.measureWidth')}</button>
+          <button type="button" class="btn" data-design-measure="selH" style="min-height:44px">${t('touch3.measureHeight')}</button>
+        </div>
+        <p class="muted" style="margin:6px 0 0">${t(bluetoothSupported() ? 'touch3.measureLaser' : 'touch3.measureTape')}</p>
+      </div>
       <div class="row" style="margin-top:8px">
         <div style="flex:1"><label>الدور</label><select id="selTier">${KITCHEN_TIERS.map((t) => `<option value="${t.key}">${esc(t.name)}</option>`).join('')}</select></div>
         <div style="flex:1"><label>النوع</label><select id="selKind">${KITCHEN_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
@@ -5576,11 +5585,14 @@ function viewDesign(orderId) {
     if (!sel) { card.hidden = true; return; }
     const u = (order.units || []).find((x) => x.id === sel.unitId);
     if (!u) { card.hidden = true; return; }
-    card.hidden = api.mode === '3d' && api.webgl3d && !editing3d;
+    const direct = api.mode === '3d' && api.webgl3d;
+    card.hidden = direct && !editing3d;
+    $('#delUnit', root).style.display = direct ? 'none' : '';
     const typeName = ((state.settings.systems || {})[u.system] || {}).name || u.system;
     $('#selName', root).textContent = `${typeName}${u.leaves > 1 ? ' ' + u.leaves + ' درفة' : ''} · ${u.widthCm} × ${u.heightCm} سم`;
     $('#selW', root).value = u.widthCm;
     $('#selH', root).value = u.heightCm;
+    root.querySelectorAll('[data-design-width]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.designWidth) === Number(u.widthCm))));
     const tierSel = $('#selTier', root), kindSel = $('#selKind', root);
     if (tierSel) tierSel.value = u.tier || 'base';
     if (kindSel) kindSel.value = u.kind || 'door';
@@ -5598,6 +5610,16 @@ function viewDesign(orderId) {
       $('#designTapHint', root).hidden = !direct;
       $('#designPlanHint', root).hidden = direct;
       syncSel();
+    };
+  });
+  root.querySelectorAll('[data-design-width]').forEach(b => {
+    b.onclick = () => { api.resize(Number(b.dataset.designWidth), 0); syncSel(); };
+  });
+  root.querySelectorAll('[data-design-measure]').forEach(b => {
+    b.onclick = () => {
+      const field = root.querySelector('#' + b.dataset.designMeasure);
+      field.focus();
+      if (typeof field.select === 'function') field.select();
     };
   });
   $('#measureBtn', root).onclick = () => { api.measureStart(); toast('دوس على وحدة، وبعدها على وحدة تانية'); };
