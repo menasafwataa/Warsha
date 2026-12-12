@@ -1,6 +1,6 @@
 // اختبارات المطبخ السريع: الطول + عرض الضلفة + الارتفاع → عدد الضلف والقطع والتكلفة.
 // بتتشغل بـ: node tests/quickkitchen.mjs
-import { parseWidths, quickRun, quickDoors, quickKitchen, quickText, DEFAULT_KITCHEN_PER_M2 } from '../quickkitchen.js';
+import { parseWidths, quickRun, quickDoors, quickKitchen, quickText, DEFAULT_KITCHEN_PER_M2, CLADDING_GAP_CM } from '../quickkitchen.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 
 let pass = 0;
@@ -209,6 +209,60 @@ const eq = (a, b, n) => ok(Math.abs(Number(a) - Number(b)) < 0.001, n, `متوق
   ok(t.includes('فوق') && t.includes('تحت'), 'النص فيه فوق وتحت', t.slice(0, 120));
   ok(t.includes('L'), 'النص فيه شكل المطبخ');
   ok(t.includes('3,973') || t.includes('3973'), 'النص فيه التكلفة الإجمالية', t);
+}
+
+
+// ===== ١٨) الكلادينج ٢ مم: الدرفة − ٢ مم =====
+{
+  ok(CLADDING_GAP_CM === 0.2, 'خصم الكلادينج ٢ مم');
+  const r = quickDoors({ doorsText: '48 68', fill: 'cladding', pricePerM2: '5500' });
+  ok(r.fill === 'cladding', 'الحشو كلادينج');
+  ok(!r.pieces[0].glassCount, 'مفيش زجاج لما الحشو كلادينج');
+  eq(r.pieces[0].cladWMm, 478, 'كلادينج العرض = ٤٨ − ٠٫٢ سم ← ٤٧٨ مم');
+  eq(r.pieces[0].cladHMm, 678, 'كلادينج الارتفاع = ٦٨ − ٠٫٢ سم ← ٦٧٨ مم');
+  eq(r.pieces[0].cladCount, 1, 'قطعة كلادينج واحدة للدرفة');
+  eq(r.totals.cladM2, 0.32, 'مساحة الكلادينج');
+  eq(r.totals.glassM2, 0, 'مساحة الزجاج صفر');
+  eq(r.cost, 1795.2, 'التكلفة على مساحة الدرفة زي ما هي');
+}
+
+// ===== ١٩) الاتنين مع بعض =====
+{
+  const r = quickKitchen({ shape: 'L', upperText: '48 68', lowerText: '45 88', fill: 'both', pricePerM2: '5500' });
+  ok(r.fill === 'both', 'الحشو الاتنين');
+  eq(r.groups[0].pieces[0].glassWMm, 475, 'الزجاج موجود');
+  eq(r.groups[0].pieces[0].cladWMm, 478, 'الكلادينج موجود');
+  eq(r.groups[0].totals.cladM2, 0.32, 'كلادينج فوق');
+  eq(r.groups[1].totals.cladM2, 0.39, 'كلادينج تحت ٤٥×٨٨');
+  eq(r.totals.cladM2, 0.71, 'إجمالي الكلادينج ٠٫٧١ م²');
+  eq(r.totals.glassM2, 0.71, 'إجمالي الزجاج زي ما هو');
+}
+
+// ===== ٢٠) الافتراضي زجاج، والحشو الغلط بيرجع لزجاج =====
+{
+  const a = quickDoors({ doorsText: '48 68' });
+  ok(a.fill === 'glass', 'الافتراضي زجاج');
+  ok(!!a.pieces[0].glassCount && !a.pieces[0].cladCount, 'الافتراضي بيطلع زجاج بس');
+  const b = quickDoors({ doorsText: '48 68', fill: 'wood' });
+  ok(b.fill === 'glass', 'حشو غير معروف = زجاج');
+}
+
+// ===== ٢١) وضع الطول ÷ العرض بيحسب الكلادينج لكل الدرف =====
+{
+  const r = quickRun({ lengthCm: 75, doorWidthCm: 50, heightCm: 70, fill: 'cladding' });
+  eq(r.doors, 2, 'درفتين');
+  eq(r.pieces.cladCount, 2, 'قطعتين كلادينج');
+  eq(r.pieces.cladWMm, 361, 'كلادينج = ٣٦٫٢٥ − ٠٫٢ سم');
+  eq(r.pieces.cladHMm, 678, 'كلادينج الارتفاع = ٦٨ − ٠٫٢');
+  ok(!r.pieces.glassCount, 'مفيش زجاج');
+}
+
+// ===== ٢٢) النص بيقول الحشو الصح =====
+{
+  const t1 = quickText(quickDoors({ doorsText: '48 68', fill: 'cladding' }));
+  ok(t1.includes('كلادينج') && !t1.includes('زجاج'), 'نص الكلادينج', t1.slice(0, 150));
+  const t2 = quickText(quickKitchen({ upperText: '48 68', fill: 'both' }));
+  ok(t2.includes('كلادينج') && t2.includes('زجاج'), 'نص الاتنين');
 }
 
 console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);

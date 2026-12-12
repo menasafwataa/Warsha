@@ -3,6 +3,7 @@
 // أرقام مينا (ديسمبر ٢٠٢٦) — مؤكدة من الورشة:
 //   القايم = ارتفاع الدرفة، والعارضة = عرض الدرفة
 //   الزجاج = الدرفة − ٠٫٥ سم (عرض وارتفاع)
+//   الكلادينج ٢ مم = الدرفة − ٢ مم (عرض وارتفاع) — مثال: درفة ٤٨×٦٨ سم ← كلادينج ٤٧٨×٦٧٨ مم
 //   التكلفة = مساحة الدرف × سعر المتر المربع (شامل كل حاجة)
 //   ولو دخل بالطول: بيتخصم القطاع ٢٫٥ سم من العرض الكلي الأول (كلام مينا: «القطاع بتاعي ٢ سم ونص،
 //   بخصم في العرض للدرف»)، وبعدين عدد الدرف = تقريب العرض بعد الخصم ÷ عرض الدرفة للأعلى،
@@ -13,6 +14,14 @@ export const QUICK_KITCHEN_LABEL = 'مؤكد من الورشة — ديسمبر 
 export const WIDTH_DEDUCTION_CM = 2.5; // القطاع بيتخصم من العرض الكلي قبل التقسيم
 export const HEIGHT_DEDUCTION_CM = 2; // ارتفاع الدرفة = الارتفاع − ٢
 export const GLASS_GAP_CM = 0.5;
+export const CLADDING_GAP_CM = 0.2; // ٢ مم
+export const FILLS = [
+  { key: 'glass', label: 'زجاج' },
+  { key: 'cladding', label: 'كلادينج ٢ مم' },
+  { key: 'both', label: 'زجاج وكلادينج' }
+];
+export const fillOf = (input = {}) => (FILLS.some((f) => f.key === input.fill) ? input.fill : 'glass');
+export const fillLabel = (key) => (FILLS.find((f) => f.key === key) || FILLS[0]).label;
 export const DEFAULT_KITCHEN_PER_M2 = 5500;
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -45,6 +54,9 @@ export function parseWidths(text) {
  * بيرجع القطع والإجماليات والتكلفة.
  */
 export function quickDoors(input = {}) {
+  const fill = fillOf(input);
+  const wantsGlass = fill === 'glass' || fill === 'both';
+  const wantsClad = fill === 'cladding' || fill === 'both';
   const text = String(input.doorsText == null ? '' : input.doorsText);
   const rows = text.split(/\n+/)
     .map((line) => line.trim())
@@ -67,25 +79,36 @@ export function quickDoors(input = {}) {
   let jambMm = 0;
   let railMm = 0;
   let glassM2 = 0;
+  let cladM2 = 0;
   let areaM2 = 0;
   const pieces = rows.map((row) => {
     const glassW = r2(row.w - GLASS_GAP_CM);
     const glassH = r2(row.h - GLASS_GAP_CM);
+    const cladW = r2(row.w - CLADDING_GAP_CM);
+    const cladH = r2(row.h - CLADDING_GAP_CM);
     jambMm += Math.round(row.h * 10) * 2;
     railMm += Math.round(row.w * 10) * 2;
-    glassM2 += (glassW * glassH) / 10000;
     areaM2 += (row.w * row.h) / 10000;
-    return {
+    const p = {
       w: row.w, h: row.h,
       jambMm: Math.round(row.h * 10), jambCount: 2,
-      railMm: Math.round(row.w * 10), railCount: 2,
-      glassWMm: Math.round(glassW * 10), glassHMm: Math.round(glassH * 10), glassCount: 1
+      railMm: Math.round(row.w * 10), railCount: 2
     };
+    if (wantsGlass) {
+      glassM2 += (glassW * glassH) / 10000;
+      p.glassWMm = Math.round(glassW * 10); p.glassHMm = Math.round(glassH * 10); p.glassCount = 1;
+    }
+    if (wantsClad) {
+      cladM2 += (cladW * cladH) / 10000;
+      p.cladWMm = Math.round(cladW * 10); p.cladHMm = Math.round(cladH * 10); p.cladCount = 1;
+    }
+    return p;
   });
   const price = toNumber(input.pricePerM2);
   const pricePerM2 = price > 0 ? price : null;
   return {
     mode: 'doors',
+    fill, fillLabel: fillLabel(fill),
     doors: rows.length,
     pieces,
     totals: {
@@ -93,6 +116,7 @@ export function quickDoors(input = {}) {
       jambM: r2(jambMm / 1000),
       railM: r2(railMm / 1000),
       glassM2: r2(glassM2),
+      cladM2: r2(cladM2),
       areaM2: r2(areaM2)
     },
     pricePerM2,
@@ -118,28 +142,37 @@ export function quickRun(input = {}) {
   const doors = Math.max(1, Math.ceil(widthAfterDeductionCm / doorWidthCm - 1e-9));
   const actualDoorW = r2(widthAfterDeductionCm / doors);
   const doorH = r2(heightCm - HEIGHT_DEDUCTION_CM);
+  const fill = fillOf(input);
+  const wantsGlass = fill === 'glass' || fill === 'both';
+  const wantsClad = fill === 'cladding' || fill === 'both';
   const glassW = r2(actualDoorW - GLASS_GAP_CM);
   const glassH = r2(doorH - GLASS_GAP_CM);
+  const cladW = r2(actualDoorW - CLADDING_GAP_CM);
+  const cladH = r2(doorH - CLADDING_GAP_CM);
   if (actualDoorW < 20) throw new Error(`عرض الدرفة طلع ${actualDoorW} سم — أقل من ٢٠ سم`);
   const areaM2 = (lengthCm * heightCm) / 10000;
   const price = toNumber(input.pricePerM2);
   const pricePerM2 = price > 0 ? price : null;
+  const runPieces = {
+    jambMm: Math.round(doorH * 10), jambCount: doors * 2,
+    railMm: Math.round(actualDoorW * 10), railCount: doors * 2
+  };
+  if (wantsGlass) { runPieces.glassWMm = Math.round(glassW * 10); runPieces.glassHMm = Math.round(glassH * 10); runPieces.glassCount = doors; }
+  if (wantsClad) { runPieces.cladWMm = Math.round(cladW * 10); runPieces.cladHMm = Math.round(cladH * 10); runPieces.cladCount = doors; }
   return {
     mode: 'run',
+    fill, fillLabel: fillLabel(fill),
     lengthCm, doorWidthCm, heightCm, extras, extrasTotal, usableCm,
     widthDeductionCm: WIDTH_DEDUCTION_CM, widthAfterDeductionCm, heightDeductionCm: HEIGHT_DEDUCTION_CM,
     doors, doorW: actualDoorW, doorH, glassW, glassH,
     areaM2: r2(areaM2),
-    pieces: {
-      jambMm: Math.round(doorH * 10), jambCount: doors * 2,
-      railMm: Math.round(actualDoorW * 10), railCount: doors * 2,
-      glassWMm: Math.round(glassW * 10), glassHMm: Math.round(glassH * 10), glassCount: doors
-    },
+    pieces: runPieces,
     totals: {
       doors,
       jambM: r2((doors * 2 * doorH) / 100),
       railM: r2((doors * 2 * actualDoorW) / 100),
-      glassM2: r2((doors * glassW * glassH) / 10000),
+      glassM2: wantsGlass ? r2((doors * glassW * glassH) / 10000) : 0,
+      cladM2: wantsClad ? r2((doors * cladW * cladH) / 10000) : 0,
       areaM2: r2(areaM2)
     },
     pricePerM2,
@@ -163,34 +196,50 @@ export function quickKitchen(input = {}) {
   const shape = KITCHEN_SHAPES.some((x) => x.key === input.shape) ? input.shape : 'straight';
   const price = toNumber(input.pricePerM2);
   const pricePerM2 = price > 0 ? price : null;
+  const fill = fillOf(input);
   const groups = [];
   for (const [key, label] of [['upper', 'فوق'], ['lower', 'تحت']]) {
     const text = String(input[key + 'Text'] == null ? '' : input[key + 'Text']);
     if (!text.trim()) continue;
-    const g = quickDoors({ doorsText: text, pricePerM2: input.pricePerM2 });
+    const g = quickDoors({ doorsText: text, pricePerM2: input.pricePerM2, fill });
     groups.push({ key, label, ...g });
   }
   if (!groups.length) throw new Error('اكتب درفة واحدة على الأقل — فوق أو تحت');
 
-  const totals = { doors: 0, jambM: 0, railM: 0, glassM2: 0, areaM2: 0 };
+  const totals = { doors: 0, jambM: 0, railM: 0, glassM2: 0, cladM2: 0, areaM2: 0 };
   let rawArea = 0;
   for (const g of groups) {
     totals.doors += g.totals.doors;
     totals.jambM = r2(totals.jambM + g.totals.jambM);
     totals.railM = r2(totals.railM + g.totals.railM);
     totals.glassM2 = r2(totals.glassM2 + g.totals.glassM2);
+    totals.cladM2 = r2(totals.cladM2 + (g.totals.cladM2 || 0));
     for (const p of g.pieces) rawArea += (p.w * p.h) / 10000;
   }
   totals.areaM2 = r2(rawArea);
   const cost = pricePerM2 ? r2(rawArea * pricePerM2) : null;
   return {
     mode: 'kitchen',
+    fill, fillLabel: fillLabel(fill),
     shape, shapeLabel: shapeLabel(shape),
     groups, totals,
     pricePerM2, cost,
     warnings: pricePerM2 ? [] : ['سعر المتر المربع مش متسجل — التكلفة مش محسوبة.']
   };
 }
+
+const fillPart = (p) => {
+  const parts = [];
+  if (p.glassCount) parts.push(`زجاج ${p.glassWMm}×${p.glassHMm} مم ×${p.glassCount}`);
+  if (p.cladCount) parts.push(`كلادينج ${p.cladWMm}×${p.cladHMm} مم ×${p.cladCount}`);
+  return parts.length ? ' · ' + parts.join(' · ') : '';
+};
+const fillTotals = (t) => {
+  const parts = [];
+  if (t.glassM2) parts.push(` · الزجاج ${t.glassM2} م²`);
+  if (t.cladM2) parts.push(` · الكلادينج ${t.cladM2} م²`);
+  return parts.join('');
+};
 
 /** نص جاهز للواتساب لأي وضع. */
 export function quickText(r, opts = {}) {
@@ -200,7 +249,7 @@ export function quickText(r, opts = {}) {
   if (r.mode === 'doors') {
     lines.push(`عدد الدرف: ${r.doors}`);
     for (const p of r.pieces) {
-      lines.push(`• درفة ${p.w}×${p.h}: قايم ${p.jambMm} مم ×${p.jambCount} · عارضة ${p.railMm} مم ×${p.railCount} · زجاج ${p.glassWMm}×${p.glassHMm} مم ×${p.glassCount}`);
+      lines.push(`• درفة ${p.w}×${p.h}: قايم ${p.jambMm} مم ×${p.jambCount} · عارضة ${p.railMm} مم ×${p.railCount}${fillPart(p)}`);
     }
   } else if (r.mode === 'run') {
     lines.push(`الطول ${r.lengthCm} سم · الارتفاع ${r.heightCm} سم · عرض الدرفة المطلوب ${r.doorWidthCm} سم`);
@@ -209,20 +258,21 @@ export function quickText(r, opts = {}) {
     lines.push(`عدد الدرف: ${r.doors} · عرض الدرفة الفعلي: ${r.doorW} سم`);
     lines.push(`القايم: ${r.pieces.jambMm} مم × ${r.pieces.jambCount}`);
     lines.push(`العارضة: ${r.pieces.railMm} مم × ${r.pieces.railCount}`);
-    lines.push(`الزجاج: ${r.pieces.glassWMm} × ${r.pieces.glassHMm} مم × ${r.pieces.glassCount}`);
+    if (r.pieces.glassCount) lines.push(`الزجاج: ${r.pieces.glassWMm} × ${r.pieces.glassHMm} مم × ${r.pieces.glassCount}`);
+    if (r.pieces.cladCount) lines.push(`الكلادينج: ${r.pieces.cladWMm} × ${r.pieces.cladHMm} مم × ${r.pieces.cladCount}`);
   } else if (r.mode === 'kitchen') {
     lines.push(`شكل المطبخ: ${r.shapeLabel} · عدد الدرف: ${r.totals.doors}`);
     for (const g of r.groups) {
       lines.push('');
       lines.push(`${g.label}:`);
       for (const p of g.pieces) {
-        lines.push(`• درفة ${p.w}×${p.h}: قايم ${p.jambMm} مم ×${p.jambCount} · عارضة ${p.railMm} مم ×${p.railCount} · زجاج ${p.glassWMm}×${p.glassHMm} مم ×${p.glassCount}`);
+        lines.push(`• درفة ${p.w}×${p.h}: قايم ${p.jambMm} مم ×${p.jambCount} · عارضة ${p.railMm} مم ×${p.railCount}${fillPart(p)}`);
       }
-      lines.push(`${g.label} — إجمالي القايم ${g.totals.jambM} م · العارضة ${g.totals.railM} م · الزجاج ${g.totals.glassM2} م²`);
+      lines.push(`${g.label} — إجمالي القايم ${g.totals.jambM} م · العارضة ${g.totals.railM} م${fillTotals(g.totals)}`);
     }
   }
   lines.push('');
-  lines.push(`إجمالي القايم ${r.totals.jambM} م · العارضة ${r.totals.railM} م · الزجاج ${r.totals.glassM2} م²`);
+  lines.push(`إجمالي القايم ${r.totals.jambM} م · العارضة ${r.totals.railM} م${fillTotals(r.totals)}`);
   lines.push(`المساحة ${r.totals.areaM2} م²`);
   if (r.cost != null) lines.push(`التكلفة: ${r.totals.areaM2} م² × ${egp(r.pricePerM2)} = ${egp(r.cost)}`);
   return lines.join('\n');
