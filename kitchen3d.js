@@ -627,7 +627,9 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   sun.position.set(lightMode === 'night' ? -2.2 : 2.8, 4.4, lightMode === 'night' ? 1.2 : 2.4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -2;
+  // مدى خرايط الظل لازم يغطي الغرفة كلها وإلا حدود الخريطة بتظهر كشكل حاد على الأرضية
+  sun.shadow.camera.left = -10; sun.shadow.camera.right = 10; sun.shadow.camera.top = 10; sun.shadow.camera.bottom = -10;
+  sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 3;
   scene.add(sun);
