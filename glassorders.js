@@ -15,31 +15,27 @@ const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const r2 = (n) => Math.round(n * 100) / 100;
 const cm2m = (cm) => num(cm) / 100;
 
-/** بنود زجاج أمر واحد من تقرير الحصر. */
+/** بنود زجاج أمر واحد من تقرير الحصر (report.glass). */
 export function glassOfOrder(order = {}, report = {}, settings = {}) {
-  const groups = (report && report.groups) || [];
-  const rows = [];
-  for (const g of groups) {
-    for (const p of g.pieces || []) {
-      const glassKey = p.glassKey || g.glassKey;
-      if (!glassKey) continue;
-      const def = (settings.glass || {})[glassKey] || {};
-      const count = num(p.count, 1);
-      const w = num(p.glassWCm != null ? p.glassWCm : p.netMm != null ? num(p.netMm) / 10 : p.cutMm != null ? num(p.cutMm) / 10 : 0);
-      const h = num(p.glassHCm != null ? p.glassHCm : 0);
-      rows.push({
-        orderId: order.id || null,
-        orderLabel: order.label || order.id || '',
-        customer: (order.customer && order.customer.name) || '',
-        glassKey,
-        glassName: def.name || glassKey,
-        wCm: w, hCm: h, qty: count,
-        areaM2: r2(cm2m(w) * cm2m(h) * count),
-        pricePerM2: def.pricePerM2 != null && num(def.pricePerM2) > 0 ? r2(num(def.pricePerM2)) : null
-      });
-    }
-  }
-  return rows;
+  const list = Array.isArray(report && report.glass) ? report.glass : [];
+  return list.map((g) => {
+    const key = g.key || g.glassKey;
+    const def = (settings.glass || {})[key] || {};
+    const qty = num(g.qty, 1);
+    const wCm = num(g.wCm);
+    const hCm = num(g.hCm);
+    const area = g.areaM2 != null ? r2(num(g.areaM2)) : r2(cm2m(wCm) * cm2m(hCm) * qty);
+    return {
+      orderId: order.id || null,
+      orderLabel: order.label || order.id || '',
+      customer: (order.customer && order.customer.name) || '',
+      glassKey: key || 'glass',
+      glassName: g.name || def.name || key || 'زجاج',
+      wCm, hCm, qty,
+      areaM2: area,
+      pricePerM2: def.pricePerM2 != null && num(def.pricePerM2) > 0 ? r2(num(def.pricePerM2)) : null
+    };
+  }).filter((r) => r.glassKey);
 }
 
 /** تجميع بنود كل الأوامر في سطور: نوع + مقاس + عدد + مساحة. */

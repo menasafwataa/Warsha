@@ -7,16 +7,12 @@ const t = (name, fn) => { fn(); pass++; console.log('  ✓', name); };
 
 const settings = { glass: { double: { name: 'دوبل ٦مم', pricePerM2: 450 } }, glassWastePct: 10 };
 
-const report1 = { groups: [
-  { pieces: [
-    { glassKey: 'double', glassWCm: 100, glassHCm: 150, count: 2, netMm: 1000 },
-    { glassKey: 'double', glassWCm: 60, glassHCm: 120, count: 1, netMm: 600 }
-  ] }
+const report1 = { glass: [
+  { key: 'double', name: 'دوبل ٦مم', wCm: 100, hCm: 150, qty: 2, areaM2: 3 },
+  { key: 'double', name: 'دوبل ٦مم', wCm: 60, hCm: 120, qty: 1, areaM2: 0.72 }
 ] };
-const report2 = { groups: [
-  { pieces: [
-    { glassKey: 'double', glassWCm: 100, glassHCm: 150, count: 3, netMm: 1000 }
-  ] }
+const report2 = { glass: [
+  { key: 'double', name: 'دوبل ٦مم', wCm: 100, hCm: 150, qty: 3, areaM2: 4.5 }
 ] };
 
 t('بنود الزجاج من تقرير الأمر', () => {
@@ -82,7 +78,7 @@ t('تجميع كل الأوامر المفتوحة', () => {
 });
 
 t('أمر من غير زجاج مايزودش سطور', () => {
-  const rows = glassOfOrder({ id: 'o9' }, { groups: [{ pieces: [] }] }, settings);
+  const rows = glassOfOrder({ id: 'o9' }, { glass: [] }, settings);
   assert.equal(rows.length, 0);
 });
 
