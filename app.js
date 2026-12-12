@@ -42,7 +42,7 @@ import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js
 import { monthPayroll, monthsWithWork } from './payroll.js';
 import { filterSuppliers, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
-import { allocateReservations } from './reservations.js';
+import { allocateReservations, reservedByGroup } from './reservations.js';
 import { purchaseRequest, poProgress, receiveInto, poSummary } from './purchaseorders.js';
 import { colourMatrix, colourExtra, setColourExtra, applyColourPrices } from './colours.js';
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
@@ -86,7 +86,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v131 · 2026-12-12';
+const APP_VERSION = 'v132 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1301,6 +1301,16 @@ function viewOrder(id) {
       ${o.deposit ? `<div class="muted">عربون ${egp(o.deposit)} · الباقي ${egp(o.total - o.deposit)}</div>` : ''}
       ${(() => { const ds = deliveryState(o); return ds.key === 'none' ? '' : `<div style="margin-top:8px"><span class="badge ${ds.key === 'late' ? 'warn' : ''}">${esc(ds.label)}</span>${o.deliveryTime ? `<span class="muted"> · ${esc(arTime(o.deliveryTime))}</span>` : ''}</div>`; })()}
     </div>
+    ${(() => {
+      const r = reservationsNow().rows.find((x) => x.orderId === o.id);
+      if (!r) return '';
+      return `<div class="card"><h2>${t('res.title')}</h2>
+        <div class="sum"><span>${t('res.need')}</span><span>${r.need} عود</span></div>
+        <div class="sum"><span>${t('res.reserved')}</span><b>${r.reserved} عود</b></div>
+        <div class="sum"><span>${t('res.short')}</span><span style="color:${r.short > 0 ? 'var(--accent)' : 'var(--ok)'}">${r.short > 0 ? r.short + ' عود' : t('res.ready')}</span></div>
+        <a class="btn block" href="#/reservations" style="margin-top:8px">${t('res.open')}</a>
+      </div>`;
+    })()}
     ${profitCard(o)}
     <div class="row" style="margin-bottom:8px">
       <a class="btn" href="#/sheet/${esc(o.id)}">ورقة العميل</a>
@@ -4966,6 +4976,18 @@ function printPaper(title, text) {
 // ===== المخزون والمشتريات: توريد، رصيد من المستندات، بواقي قص =====
 const costMethodOf = (S = {}) => (S.stockCostMethod === 'lifo' ? 'lifo' : 'fifo');
 
+/** توزيع المخزون على الأوامر المفتوحة — مصدر واحد لشاشة المخزون وشاشة الأمر. */
+function reservationsNow() {
+  const S = state.settings || {};
+  const open = (state.orders || []).filter((o) => o.status !== 'done');
+  return allocateReservations(open, {
+    reportOf: (o) => { try { return materialsOf(o).report; } catch (e) { return null; } },
+    deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+    adjustments: state.adjustments || [], returns: state.returns || [],
+    kerfMm: (S.bar || {}).kerfMm || 4, endTrimMm: (S.bar || {}).endTrimMm || 10
+  });
+}
+
 function viewStock() {
   setHeader('المخزون والمشتريات', '#/shop');
   const S = state.settings;
@@ -4973,6 +4995,8 @@ function viewStock() {
   const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
   const roleLabel = (k) => roleAr(k);
   const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const resNow = reservationsNow();
+  const resAvail = reservedByGroup(resNow.rows, bal);
   const freeOffcuts = (state.offcuts || []).filter((o) => !o.usedBy);
   const os = offcutStats(state.offcuts || [], S);
   view().innerHTML = `
@@ -5025,7 +5049,10 @@ function viewStock() {
       ${bal.length ? `<div class="sum"><span>القطاع / الجزء / اللون</span><span>وارد · صرف · باقي</span></div>
         ${bal.map((r) => `<div class="sum">
           <span>${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(roleLabel(r.role))}${r.color ? ' · ' + esc(r.color) : ''}</span>
-          <span>${r.barsIn} · ${r.barsOut} · <b>${r.barsLeft}</b> عود${r.kgLeft ? ' · ' + r.kgLeft + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
+          <span>${r.barsIn} · ${r.barsOut} · <b>${r.barsLeft}</b> عود${(() => {
+            const a = (resAvail || []).find((x) => x.profileSystem === r.profileSystem && x.role === r.role && (x.color || '') === (r.color || ''));
+            return a && a.reserved ? ` · محجوز ${a.reserved} · متاح ${a.available}` : '';
+          })()}${r.kgLeft ? ' · ' + r.kgLeft + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
         </div>`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
     </div>
 

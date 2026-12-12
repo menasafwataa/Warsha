@@ -97,3 +97,27 @@ export function allocateReservations(orders = [], opts = {}) {
     }
   };
 }
+
+/**
+ * المحجوز لكل قطاع/جزء/لون من نتيجة التوزيع، والمتاح = اللي في المخزن − المحجوز.
+ * @param {Array} rows صفوف allocateReservations
+ * @param {Array} balances صفوف stockBalances
+ */
+export function reservedByGroup(rows = [], balances = []) {
+  const key = (g) => `${g.profileSystem || ''}|${g.role || 'frame'}|${g.color || ''}`;
+  const reserved = new Map();
+  for (const r of rows) {
+    for (const g of r.groups || []) {
+      const k = key(g);
+      reserved.set(k, r2((reserved.get(k) || 0) + num(g.reserved)));
+    }
+  }
+  return balances.map((b) => {
+    const onHand = num(b.barsLeft);
+    const held = r2(reserved.get(key(b)) || 0);
+    return {
+      profileSystem: b.profileSystem, role: b.role, color: b.color || '',
+      onHand, reserved: held, available: r2(onHand - held)
+    };
+  });
+}
