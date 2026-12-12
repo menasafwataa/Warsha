@@ -303,6 +303,8 @@ export function computeOrder(draft, settings) {
       unitId: u.id, system: u.system, name: l.name, source: l.source,
       size: `${u.widthCm} × ${u.heightCm}`,
       color: u.color || '',
+      // نسخة اللون المختارة من الكتالوج وقت الأمر: الكود والماركة بيتطبعوا زي ما اتفق عليهم
+      colourRef: u.colourRef ? { ...u.colourRef } : null,
       profileSystem: u.profileSystem || '',
       count: Number(u.count) || 1,
       areaM2: l.areaM2, pricePerM2: l.pricePerM2, total: l.total,

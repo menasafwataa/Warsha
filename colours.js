@@ -139,3 +139,75 @@ export function setColourExtra(settings = {}, colour, extraPerM2, profileSystem 
   else next.colors.push({ key, name: key, extraPerM2: num(extraPerM2) });
   return next;
 }
+
+// ===== كتالوج الألوان (قطاع / حلو / كلادينج) =====
+// الكتالوج بيانات ثابتة في colour-catalogue.js، منقولة من منشورات المصنّعين. الاختيار بيتخزن على
+// البند نسخة كاملة (نوع + ماركة + كود + اسم)، فتعديل الكتالوج بعدين مش بيغيّر عرض متفق عليه ولا رسمة مطبوعة.
+import { CATALOGUE, COLOUR_TYPES, CATALOGUE_CHECKED, CATALOGUE_NOTE, catalogueEntries } from './colour-catalogue.js';
+export { CATALOGUE, COLOUR_TYPES, CATALOGUE_CHECKED, CATALOGUE_NOTE, catalogueEntries };
+
+/** الألوان الخمسة القديمة — لازم تفضل شغالة لكل اللي محفوظ قبل الكتالوج. */
+export const LEGACY_COLOUR_NAMES = ['أبيض', 'رصاصي', 'أسود', 'خشبي', 'ذهبي'];
+export const isLegacyColour = (name) => LEGACY_COLOUR_NAMES.includes(colourKey(name));
+
+/** ماركات نوع معيّن (قطاع / حلو / كلادينج). */
+export function makersOf(type) {
+  return Array.isArray(CATALOGUE[type]) ? CATALOGUE[type] : [];
+}
+
+/** لون واحد بالكود جوه ماركة. */
+export function catalogueColour(type, maker, code) {
+  for (const m of makersOf(type)) {
+    if (m.maker !== maker) continue;
+    for (const g of m.groups || []) for (const it of g.items || []) {
+      if ((it.code || '') === (code || '')) {
+        return { type, maker, group: g.label, code: it.code || '', name: it.name || '', noCode: !!it.noCode };
+      }
+    }
+  }
+  return null;
+}
+
+/** نص الاختيار: «الماركة · الكود — الاسم»، ومن غير كود لو المصنّع مش ناشر كود. */
+export function colourChoiceLabel(choice = {}) {
+  const head = [String(choice.maker || '').trim(), String(choice.code || '').trim()].filter(Boolean).join(' · ');
+  const name = String(choice.name || '').trim();
+  if (head && name) return `${head} — ${name}`;
+  return head || name;
+}
+
+/** اختيار جاهز للتخزين: نسخة مستقلة (مش مرجع على الكتالوج). */
+export function colourChoice(entry = {}) {
+  const code = String(entry.code || '').trim();
+  const name = String(entry.name || '').trim();
+  const maker = String(entry.maker || '').trim();
+  const type = String(entry.type || '').trim();
+  if (!code && !name) throw new Error('اللون من غير كود ولا اسم');
+  const noCode = !code || entry.noCode === true;
+  const snap = { type, maker, code: noCode ? '' : code, name, noCode };
+  snap.label = colourChoiceLabel(snap);
+  return snap;
+}
+
+/** يحفظ الاختيار على البند: الاسم في color (عشان أسعار الألوان القديمة تفضل شغالة) والنسخة في colourRef. */
+export function applyColourChoice(unit = {}, entry = {}) {
+  const snap = colourChoice(entry);
+  return { ...unit, color: snap.name || snap.code, colourRef: snap };
+}
+
+/** اللي بيتعرض للبند: نسخة الكتالوج لو موجودة، وإلا اللون المحفوظ القديم. */
+export function unitColourLabel(unit = {}) {
+  const ref = unit && unit.colourRef;
+  if (ref && (ref.code || ref.name || ref.maker)) return colourChoiceLabel(ref);
+  return colourKey(unit && unit.color);
+}
+
+/** بحث في كل الأنواع بالكود أو الاسم أو الماركة. */
+export function searchColours(query, limit = 60) {
+  const q = colourKey(query).toLowerCase();
+  const rows = catalogueEntries();
+  if (!q) return rows.slice(0, limit);
+  return rows
+    .filter((r) => `${r.code} ${r.name} ${r.maker} ${r.group}`.toLowerCase().includes(q))
+    .slice(0, limit);
+}

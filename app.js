@@ -52,7 +52,7 @@ import { filterSuppliers, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
 import { allocateReservations, reservedByGroup } from './reservations.js';
 import { purchaseRequest, poProgress, receiveInto, poSummary } from './purchaseorders.js';
-import { colourMatrix, colourExtra, setColourExtra, applyColourPrices } from './colours.js';
+import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, colourChoiceLabel, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
 import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
@@ -1328,8 +1328,21 @@ function viewEditor(orderId) {
           </select>
         </div>
         <div class="field"><label>اللون / الإنهاء</label>
+          <div class="row" style="align-items:center;gap:8px;margin-bottom:6px">
+            <div style="flex:1">
+              <b data-colourlabel="${esc(u.id)}">${esc(unitColourLabel(u) || t('colour.none'))}</b>
+              <div class="muted" style="font-size:12px">${u.colourRef ? esc([colourTypeLabel(u.colourRef.type), u.colourRef.noCode ? t('colour.noCode') : (t('colour.code') + ' ' + u.colourRef.code)].filter(Boolean).join(' · ')) : t('colour.legacyTag')}</div>
+            </div>
+            <button class="btn" type="button" data-catcolour="${esc(u.id)}" style="height:44px">${t('colour.open')}</button>
+          </div>
           <select data-unit="${esc(u.id)}" data-field="color">
-            ${finishesOf(MS(), u.profileSystem).map((f) => `<option value="${esc(f.name)}" ${f.name === (u.color || 'أبيض') ? 'selected' : ''}>${esc(f.name)}${Number(f.pricePerM2) > 0 ? ' · ' + egp(f.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
+            ${(() => {
+              const fins = finishesOf(MS(), u.profileSystem);
+              const cur = u.color || 'أبيض';
+              const has = fins.some((f) => f.name === cur);
+              const extra = (!has && u.colourRef) ? `<option value="${esc(cur)}" selected>${esc(unitColourLabel(u))} · السعر مش متسجل</option>` : '';
+              return extra + fins.map((f) => `<option value="${esc(f.name)}" ${f.name === cur ? 'selected' : ''}>${esc(f.name)}${Number(f.pricePerM2) > 0 ? ' · ' + egp(f.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('');
+            })()}
           </select>
           <div class="chips colorchips" style="margin-top:6px">
             ${finishesOf(MS(), u.profileSystem).map((f) => `<button type="button" class="chip colorchip ${f.name === (u.color || 'أبيض') ? 'on' : ''}" data-colorpick="${esc(f.name)}" data-colorunit="${esc(u.id)}">
@@ -1573,6 +1586,7 @@ function viewEditor(orderId) {
   root.addEventListener('click', (e) => {
     const tot = e.target.closest('button');
     if (!tot) return;
+    if (tot.dataset.catcolour) { openColourSheet(tot.dataset.catcolour); return; }
     // شيب اللون: بيختار نفس اللون في القايمة وبيرسم من جديد
     if (tot.dataset.colorpick) {
       const u = draft.units.find((x) => x.id === tot.dataset.colorunit);
@@ -1591,6 +1605,125 @@ function viewEditor(orderId) {
       } else saveDraft(existing);
     }
   });
+
+  // كتالوج الألوان: نوع (قطاع/حلو/كلادينج) ← ماركة ← لون بالكود والاسم.
+  // الاختيار بيتحفظ نسخة كاملة على البند (colourRef)، فتعديل الكتالوج بعدين مش بيغيّر أمر متفق عليه.
+  function openColourSheet(unitId) {
+    const unit = draft.units.find((x) => x.id === unitId);
+    if (!unit) return;
+    unit.deductionDetailsOpen = true; // القسم يفضل مفتوح بعد ما نرجع من الكتالوج
+    document.querySelectorAll('#colourPicker').forEach((d) => d.remove());
+    const dialog = document.createElement('dialog');
+    dialog.id = 'colourPicker';
+    dialog.className = 'card no-print';
+    dialog.style.cssText = 'width:min(94%,520px);max-height:88dvh;border:1px solid var(--line);color:var(--ink);background:var(--card);padding:0;overflow:hidden';
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    const ref = unit.colourRef || {};
+    let type = COLOUR_TYPES.some((x) => x.key === ref.type) ? ref.type : 'profile';
+    let maker = ref.maker || '';
+    let query = '';
+
+    const pickEntry = (entry) => {
+      const next = applyColourChoice(unit, entry);
+      unit.color = next.color;
+      unit.colourRef = next.colourRef;
+      toast(t('colour.picked', { name: next.colourRef.label }));
+      dialog.close();
+      renderUnits();
+      refresh();
+    };
+    const pickLegacy = (name) => {
+      unit.color = name;
+      delete unit.colourRef;
+      toast(t('colour.picked', { name }));
+      dialog.close();
+      renderUnits();
+      refresh();
+    };
+
+    const row = (it) => `<button type="button" class="btn" data-cpcode="${esc(it.code || '')}" data-cpmk="${esc(it.maker)}" data-cptype2="${esc(it.type)}"
+        style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;height:auto;min-height:44px;padding:9px 10px;margin-bottom:6px;text-align:start">
+        <span style="flex:1">${esc(it.name || it.code || '—')}</span>
+        <span class="muted" style="font-size:12px">${it.name && it.code ? `<bdi dir="ltr">${esc(it.code)}</bdi>` : (it.code ? t('colour.noName') : t('colour.noCode'))}</span>
+      </button>`;
+
+    const render = () => {
+      const makers = makersOf(type);
+      if (!makers.some((m) => m.maker === maker)) maker = (makers[0] || {}).maker || '';
+      const current = makers.find((m) => m.maker === maker) || null;
+      let body = '';
+      if (query.trim()) {
+        const rows = searchColours(query, 60);
+        body = rows.length
+          ? `<p class="muted" style="font-size:12px;margin:0 0 6px">${esc(t('colour.results', { n: arDigits(rows.length) }))}</p>` + rows.map((it) => row(it)).join('')
+          : `<p class="muted">${t('colour.noMatch')}</p>`;
+      } else if (current) {
+        const notes = (current.notes || []).map((n) => `<p class="muted" style="font-size:12px;margin:2px 0 8px">${esc(n)}</p>`).join('');
+        const groups = (current.groups || []).filter((g) => (g.items || []).length);
+        body = notes + (groups.length
+          ? groups.map((g) => `<div style="margin-bottom:10px">
+              <div class="muted" style="font-size:12px;margin:2px 0 6px">${esc(g.label)}</div>
+              ${(g.items || []).map((it) => row({ ...it, maker: current.maker, type })).join('')}
+            </div>`).join('')
+          : `<p class="muted">${t('colour.makerNotesOnly')}</p>`);
+        if (current.source) body += `<p class="muted" style="font-size:11px;word-break:break-all">${esc(t('colour.source', { url: current.source }))}</p>`;
+      }
+      if (type === 'panel' && (CATALOGUE.panelNotes || []).length) {
+        body += (CATALOGUE.panelNotes || []).map((n) => `<p class="muted" style="font-size:12px">${esc(n)}</p>`).join('');
+      }
+      const legacy = (state.settings || {}).profileSystems && type === 'profile'
+        ? `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+            <div class="muted" style="font-size:12px;margin-bottom:6px">${t('colour.legacySection')}</div>
+            <div class="chips" style="gap:6px">
+              ${finishesOf(MS(), unit.profileSystem).map((f) => `<button type="button" class="chip ${(!unit.colourRef && f.name === (unit.color || 'أبيض')) ? 'on' : ''}" data-cplegacy="${esc(f.name)}">
+                <span class="swatch" style="background:${esc(f.hex || '#cccccc')}"></span><span>${esc(f.name)}</span></button>`).join('')}
+            </div>
+          </div>`
+        : '';
+      dialog.innerHTML = `
+        <div style="padding:12px 12px 8px;border-bottom:1px solid var(--line)">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <h2 style="margin:0;font-size:17px">${t('colour.title')}</h2>
+            <button type="button" class="btn" id="cpClose" style="height:40px">${t('colour.done')}</button>
+          </div>
+          <div class="row" style="gap:6px;margin-top:8px">
+            ${COLOUR_TYPES.map((x) => `<button type="button" class="btn ${type === x.key ? 'primary' : ''}" data-cptype="${x.key}" style="flex:1;height:42px">${esc(colourTypeLabel(x.key))}</button>`).join('')}
+          </div>
+          <input id="cpSearch" type="search" placeholder="${esc(t('colour.search'))}" value="${esc(query)}" style="width:100%;height:44px;margin-top:8px;font-size:15px">
+          ${!query.trim() ? `<div class="chips" style="gap:6px;margin-top:8px">
+            ${makers.map((m) => `<button type="button" class="chip ${maker === m.maker ? 'on' : ''}" data-cpmaker="${esc(m.maker)}">${esc(m.maker)}${m.country ? ' · ' + esc(m.country) : ''}</button>`).join('')}
+          </div>` : ''}
+        </div>
+        <div style="padding:10px 12px 16px;max-height:56dvh;overflow:auto">${body}${legacy}
+          <p class="muted" style="font-size:11px;margin-top:10px">${esc(t('colour.checked', { date: CATALOGUE_CHECKED, note: CATALOGUE_NOTE }))}</p>
+        </div>`;
+      dialog.querySelector('#cpClose').onclick = () => dialog.close();
+      dialog.querySelectorAll('[data-cptype]').forEach((b) => {
+        b.onclick = () => { type = b.dataset.cptype; maker = ''; render(); };
+      });
+      dialog.querySelectorAll('[data-cpmaker]').forEach((b) => {
+        b.onclick = () => { maker = b.dataset.cpmaker; render(); };
+      });
+      const search = dialog.querySelector('#cpSearch');
+      let timer = null;
+      search.oninput = () => {
+        query = search.value;
+        clearTimeout(timer);
+        timer = setTimeout(() => { render(); const s2 = dialog.querySelector('#cpSearch'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }, 180);
+      };
+      dialog.querySelectorAll('[data-cpcode],[data-cplegacy]').forEach((b) => {
+        b.onclick = () => {
+          if (b.dataset.cplegacy) { pickLegacy(b.dataset.cplegacy); return; }
+          const it = catalogueColour(b.dataset.cptype2 || type, b.dataset.cpmk, b.dataset.cpcode || '');
+          if (!it) { toast(t('colour.missing')); return; }
+          pickEntry(it);
+        };
+      });
+    };
+    render();
+    dialog.showModal();
+  }
 
   renderUnits(); renderExtras(); refresh();
   // الشاشة مفتوحة: أي رجوع للتطبيق بعد ما الموبايل قفل التاب بيعيد الحساب من اللي على الشاشة
@@ -1636,6 +1769,8 @@ async function saveDraft(existing) {
 }
 
 // ===== عرض أمر الشغل =====
+const colourTypeLabel = (key) => t(key === 'panel' ? 'colour.typePanel' : (key === 'cladding' ? 'colour.typeCladding' : 'colour.typeProfile'));
+
 function viewOrder(id) {
   const o = state.orders.find((x) => x.id === id);
   if (!o) { location.hash = '#/orders'; return; }
@@ -1818,7 +1953,7 @@ function viewSheet(id) {
       <table>
         <thead><tr><th>البند</th><th>المقاس</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
         <tbody>
-          ${o.lines.map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
+          ${o.lines.map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
           ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
