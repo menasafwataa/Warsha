@@ -10,6 +10,7 @@ import { wageAmount, workerStatement, workersSummary, wageSplit } from './worker
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit } from './scene3d.js';
+import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
@@ -83,7 +84,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v121 · 2026-12-12';
+const APP_VERSION = 'v122 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -575,6 +576,7 @@ const routes = [
   [/^\/order\/([^/]+)\/guide(?:\/([a-z]+))?$/, (m) => viewStageGuide(m[1], m[2] || 'cut')],
   [/^\/order\/([^/]+)\/quote$/, (m) => viewQuote(m[1])],
   [/^\/order\/([^/]+)\/alternatives$/, (m) => viewAlternatives(m[1])],
+  [/^\/order\/([^/]+)\/field$/, (m) => viewOrderField(m[1])],
   [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
@@ -1298,6 +1300,7 @@ function viewOrder(id) {
     ${profitCard(o)}
     <div class="row" style="margin-bottom:8px">
       <a class="btn" href="#/sheet/${esc(o.id)}">ورقة العميل</a>
+      <a class="btn" href="#/order/${esc(o.id)}/field">${t('field.title')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>
     </div>
     ${videoSupported() && (o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>` : ''}
@@ -7968,5 +7971,84 @@ function bindBranding() {
     await db.saveSettings(state.settings);
     toast('البراند اتحفظ');
     viewSettings();
+  };
+}
+
+
+// ===== المعاينة الميدانية: قياس الفتحة على الطبيعة =====
+// القياس بيتسجل جانب الأمر، والأمر (ومعه القص والسعر) مش بيتغيّر غير بزرار «طبّق».
+function viewOrderField(id) {
+  const order = state.orders.find((o) => o.id === id);
+  if (!order) { location.hash = '#/orders'; return; }
+  setHeader(t('field.title'), `#/order/${id}`);
+  const units = order.units || [];
+  const prog = fieldProgress(order, {});
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${t('field.progress', { n: prog.measured, total: prog.total })}</span><b>${pctLabel(prog.total ? (prog.measured / prog.total) * 100 : 0)}</b></div>
+      <p class="muted" style="margin:8px 0 0;font-size:12px">${t('field.sub')}</p>
+    </div>
+    ${units.length ? units.map((u, i) => {
+      const key = fieldKey(u, i);
+      const rec = fieldRecord(order, key);
+      const warn = sizeWarning(u, rec);
+      const design = sizeLabel(u.widthCm, u.heightCm) || t('common.notRecorded');
+      const stateLine = warn
+        ? (warn.level === 'warn' ? t('field.diff', { mm: warn.diffMm }) : t('field.match'))
+        : t('field.notMeasured');
+      const stateColor = warn && warn.level === 'warn' ? 'var(--accent)' : (warn ? 'var(--ok)' : 'var(--muted)');
+      return `<div class="card">
+        <h2>${esc(u.name || t('field.unit', { n: i + 1 }))}</h2>
+        <div class="muted" style="font-size:12px">${t('field.design')}: ${esc(design)}</div>
+        <div class="row" style="margin-top:8px">
+          <div style="flex:1"><label>${t('field.width')}</label><input data-field-w="${esc(key)}" type="number" inputmode="decimal" value="${rec.wCm ? esc(rec.wCm) : ''}" placeholder="${t('common.notRecorded')}"></div>
+          <div style="flex:1"><label>${t('field.height')}</label><input data-field-h="${esc(key)}" type="number" inputmode="decimal" value="${rec.hCm ? esc(rec.hCm) : ''}" placeholder="${t('common.notRecorded')}"></div>
+        </div>
+        <div class="field" style="margin-top:8px"><label>${t('field.note')}</label><input data-field-n="${esc(key)}" value="${esc(rec.note || '')}"></div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px"><input data-field-c="${esc(key)}" type="checkbox" ${rec.checkedAt ? 'checked' : ''} style="width:auto">${t('field.checked')}</label>
+        <div style="margin-top:8px;font-size:13px;color:${stateColor}">${stateLine}</div>
+      </div>`;
+    }).join('') : `<div class="card"><p class="muted">${t('field.empty')}</p></div>`}
+    ${units.length ? `<button class="btn primary block" id="fieldApply">${t('field.apply')}</button>` : ''}
+    <div style="height:12px"></div>`;
+
+  const saveField = async (key, patch) => {
+    const fresh = state.orders.find((o) => o.id === id) || order;
+    const next = setField(fresh, key, patch);
+    await db.put('orders', next);
+    const i = state.orders.findIndex((o) => o.id === id);
+    if (i >= 0) state.orders[i] = next;
+  };
+  const root = view();
+  root.querySelectorAll('[data-field-w],[data-field-h],[data-field-n],[data-field-c]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      const key = el.dataset.fieldW || el.dataset.fieldH || el.dataset.fieldN || el.dataset.fieldC;
+      const patch = el.dataset.fieldW ? { wCm: el.value }
+        : el.dataset.fieldH ? { hCm: el.value }
+          : el.dataset.fieldN ? { note: el.value } : { checked: el.checked };
+      await saveField(key, patch);
+      toast(t('field.saved'));
+      viewOrderField(id);
+    });
+  });
+  const applyBtn = root.querySelector('#fieldApply');
+  if (applyBtn) applyBtn.onclick = async () => {
+    const fresh = state.orders.find((o) => o.id === id) || order;
+    const applied = applyToUnits(fresh);
+    if (!applied.changes.length) { toast(t('field.noChanges')); return; }
+    // المقاس بيمس الأمتار والسعر: بنعيد الحساب من نفس دالة الأمر، مش بجمع بإيدينا
+    const comp = computeOrder(applied.order, state.settings);
+    if (comp.error || (comp.problems || []).length) {
+      toast(comp.error || t('field.notMeasured'));
+      return;
+    }
+    const merged = { ...applied.order, ...orderRecord(applied.order, comp) };
+    const ask = `${t('field.applyAsk', { n: applied.changes.length })}\n${egp(fresh.total)} ← ${egp(merged.total)}`;
+    if (!confirm(ask)) return;
+    await db.put('orders', merged);
+    const i = state.orders.findIndex((o) => o.id === id);
+    if (i >= 0) state.orders[i] = merged;
+    toast(t('field.applied', { n: applied.changes.length }));
+    viewOrderField(id);
   };
 }

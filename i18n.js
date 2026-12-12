@@ -90,7 +90,26 @@ const DICT = {
     'backup.download': 'تنزيل نسخة احتياطية',
     'backup.never': 'مفيش نسخة لسه',
     'backup.stale': 'آخر نسخة كانت من {n} يوم — اعمل نسخة النهاردة.',
-    'backup.noneYet': 'مفيش نسخة محفوظة لسه — اعمل نسخة دلوقتي.'
+    'backup.noneYet': 'مفيش نسخة محفوظة لسه — اعمل نسخة دلوقتي.',
+    // المعاينة الميدانية
+    'field.title': 'المعاينة الميدانية',
+    'field.sub': 'قياس الفتحة على الطبيعة. القياس بيتسجل جانب الأمر، والأمر مش بيتغيّر غير لما تدوس «طبّق».',
+    'field.progress': 'اتقاس {n} من {total} فتحة',
+    'field.design': 'التصميم',
+    'field.width': 'العرض (سم)',
+    'field.height': 'الارتفاع (سم)',
+    'field.note': 'ملاحظة الميدان',
+    'field.checked': 'اتأكدت من الفتحة',
+    'field.diff': 'فرق {mm} مم عن التصميم — راجعه قبل التصنيع',
+    'field.match': 'مطابق للتصميم',
+    'field.notMeasured': 'لسه ما اتقاست',
+    'field.apply': 'طبّق المقاسات على الأمر',
+    'field.applyAsk': 'هيتغيّر مقاس {n} فتحة في الأمر، والقص والسعر بيتأثروا. نكمّل؟',
+    'field.applied': 'اتطبّقت {n} فتحة على الأمر',
+    'field.noChanges': 'مفيش فرق يتطبّق — المقاسات زي التصميم',
+    'field.empty': 'الأمر ده مش فيه وحدات',
+    'field.saved': 'اتحفظ القياس',
+    'field.unit': 'فتحة {n}'
   },
   en: {
     'app.name': 'Sanaie',
@@ -170,7 +189,25 @@ const DICT = {
     'backup.download': 'Download backup',
     'backup.never': 'No backup yet',
     'backup.stale': 'Last backup was {n} days ago — take one today.',
-    'backup.noneYet': 'No backup saved yet — take one now.'
+    'backup.noneYet': 'No backup saved yet — take one now.',
+    'field.title': 'Field check',
+    'field.sub': 'Measure the opening on site. Measurements sit beside the order; the order changes only when you press Apply.',
+    'field.progress': '{n} of {total} openings measured',
+    'field.design': 'Design',
+    'field.width': 'Width (cm)',
+    'field.height': 'Height (cm)',
+    'field.note': 'Field note',
+    'field.checked': 'Opening checked',
+    'field.diff': '{mm} mm off the design — check before production',
+    'field.match': 'Matches the design',
+    'field.notMeasured': 'Not measured yet',
+    'field.apply': 'Apply measurements to the order',
+    'field.applyAsk': 'This changes {n} openings on the order; cutting and price are affected. Continue?',
+    'field.applied': '{n} openings applied to the order',
+    'field.noChanges': 'Nothing to apply — measurements match the design',
+    'field.empty': 'This order has no units',
+    'field.saved': 'Measurement saved',
+    'field.unit': 'Opening {n}'
   }
 };
 
