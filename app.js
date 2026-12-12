@@ -54,6 +54,7 @@ import { repsOf, commissionReport, assignRep, repRecord } from './reps.js';
 import { alternativeProfiles, alternativeColours, alternativesTable } from './alternatives.js';
 import { previewImport, importCustomers, importItems, reconcileReport } from './importing.js';
 import { dashboardData } from './dashboard.js';
+import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit } from './arcs.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -72,7 +73,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v94 · 2026-12-12';
+const APP_VERSION = 'v95 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -338,6 +339,7 @@ const routes = [
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
+  [/^\/arcs$/, () => viewArcs()],
   [/^\/production$/, () => viewProduction()],
   [/^\/bench$/, () => viewBench()],
   [/^\/remakes$/, () => viewRemakes()],
@@ -2661,6 +2663,8 @@ function viewShop() {
       <div class="sub">${(state.remakes || []).length} مستند · قطعة تالفة بتتعاد وتتحسب على أمرها</div></div></a>
     <a class="item" href="#/bench"><div class="grow"><div class="name">البنش</div>
       <div class="sub">امسح الباركود وسجّل المرحلة</div></div></a>
+    <a class="item" href="#/arcs"><div class="grow"><div class="name">الأقواس والدورانات</div>
+      <div class="sub">طول القوس · زوايا القص · هدر الدرفلة · زجاج منحني</div></div></a>
     <a class="item" href="#/dashboard"><div class="grow"><div class="name">لوحة القيادة</div>
       <div class="sub">الإنتاج والمتأخر والفلوس والمخزون في شاشة</div></div></a>
     <a class="item" href="#/production"><div class="grow"><div class="name">الإنتاج والجدولة</div>
@@ -7035,4 +7039,80 @@ function viewDashboard() {
       ${d.lowStock.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span><span>ناقص ${esc(l.short)}</span></div>`).join('')}
     </div>` : ''}
     <div style="height:12px"></div>`;
+}
+// ===== الأقواس والدورانات =====
+function viewArcs() {
+  setHeader('الأقواس والدورانات', '#/shop');
+  const S = state.settings;
+  const st = state.arcState || (state.arcState = { W: 2000, H: 800, pieces: 2, thickness: 6 });
+  const unit = archUnit({ W: st.W, H: st.H, pieces: st.pieces, glassThicknessMm: st.thickness }, S);
+  view().innerHTML = `
+    <div class="card">
+      <h2>فتحة مقوّسة</h2>
+      <p class="muted">من عرض الفتحة (الوتر) وارتفاع القوس بنحسب نصف القطر والزاوية وطول القوس — هندسة دايرة معروفة، مش رقم من عندنا.</p>
+      <div class="row">
+        <div style="flex:1"><label>عرض الفتحة (مم)</label><input id="arcW" type="number" inputmode="decimal" value="${esc(st.W)}"></div>
+        <div style="flex:1"><label>ارتفاع القوس (مم)</label><input id="arcH" type="number" inputmode="decimal" value="${esc(st.H)}"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>عدد القطع في القوس</label><input id="arcPieces" type="number" inputmode="numeric" value="${esc(st.pieces)}"></div>
+        <div style="flex:1"><label>سماكة الزجاج (مم)</label><input id="arcTh" type="number" inputmode="decimal" value="${esc(st.thickness)}"></div>
+      </div>
+      <button class="btn primary block" id="arcGo" style="margin-top:8px">احسب</button>
+    </div>
+    ${unit.ok ? `<div class="card">
+      <h2>الناتج</h2>
+      <div class="sum"><span>نصف القطر</span><b>${esc(unit.arc.radiusMm)} مم</b></div>
+      <div class="sum"><span>الزاوية</span><span>${esc(unit.arc.angleDeg)}°</span></div>
+      <div class="sum"><span>طول القوس المفرود</span><b>${esc(unit.arc.arcLengthMm)} مم (${esc(Math.round(unit.arc.arcLengthMm / 10))} سم)</b></div>
+      <div class="sum"><span>طول القوس للقطعة الواحدة</span><span>${esc(Math.round(unit.perPieceArcMm / 10))} سم</span></div>
+      <div class="sum"><span>زاوية القص لكل طرف</span><span>${esc(unit.cut.cutEachEndDeg)}°</span></div>
+    </div>
+    <div class="card">
+      <h2>القطاع المطلوب قبل الدرفلة</h2>
+      ${unit.roll.neededMm != null
+        ? `<div class="sum"><span>طول القوس</span><span>${esc(Math.round(unit.roll.arcLengthMm / 10))} سم</span></div>
+           <div class="sum"><span>هدر الدرفلة (${esc(unit.roll.wastePct)}٪)</span><span>${esc(Math.round(unit.roll.wasteMm / 10))} سم</span></div>
+           <div class="sum"><span>أطراف الربط</span><span>${esc(Math.round(unit.roll.endsMm / 10))} سم</span></div>
+           <div class="sum" style="font-weight:700"><span>المطلوب</span><span>${esc(Math.round(unit.roll.neededMm / 10))} سم</span></div>`
+        : `<p class="muted">${esc(unit.roll.note)} — سجّل نسبة هدر الدرفلة من الإعدادات.</p>`}
+    </div>
+    <div class="card">
+      <h2>الزجاج المنحني</h2>
+      ${unit.glass.ok == null ? `<p class="muted">${esc(unit.glass.reason)}</p>` : unit.glass.checks.map((c) => `<div class="sum"><span>${esc(c.rule)} (${esc(c.limit)})</span><span style="color:${c.pass ? 'var(--ok)' : 'var(--accent)'}">${esc(c.value)} · ${c.pass ? 'ماشي' : 'بره الحد'}</span></div>`).join('')}
+    </div>` : `<div class="card"><p class="muted">${esc(unit.reason || 'المقاسات مش مكتملة')}</p></div>`}
+    <div class="card">
+      <h2>إعدادات القوس</h2>
+      <div class="row">
+        <div style="flex:1"><label>هدر الدرفلة ٪</label><input id="arcWaste" type="number" inputmode="decimal" value="${esc((S.rolling || {}).wastePct != null ? S.rolling.wastePct : '')}" placeholder="مش متسجل"></div>
+        <div style="flex:1"><label>أطراف الربط (مم)</label><input id="arcEnds" type="number" inputmode="decimal" value="${esc((S.rolling || {}).endsMm != null ? S.rolling.endsMm : 0)}"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>أقل نصف قطر للزجاج (مم)</label><input id="arcMinR" type="number" inputmode="decimal" value="${esc((S.curvedGlass || {}).minRadiusMm != null ? S.curvedGlass.minRadiusMm : '')}" placeholder="من كتالوج المورد"></div>
+        <div style="flex:1"><label>أكبر سماكة (مم)</label><input id="arcMaxT" type="number" inputmode="decimal" value="${esc((S.curvedGlass || {}).maxThicknessMm != null ? S.curvedGlass.maxThicknessMm : '')}" placeholder="من كتالوج المورد"></div>
+      </div>
+      <button class="btn block" id="arcSave" style="margin-top:8px">حفظ الإعدادات</button>
+      <p class="muted" style="font-size:12px">حدود الزجاج المنحني بتتسجل من كتالوج المورد — البرنامج ما بيخترعش حدود.</p>
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#arcGo').onclick = () => {
+    st.W = Number(root.querySelector('#arcW').value) || 0;
+    st.H = Number(root.querySelector('#arcH').value) || 0;
+    st.pieces = Number(root.querySelector('#arcPieces').value) || 1;
+    st.thickness = Number(root.querySelector('#arcTh').value) || 0;
+    viewArcs();
+  };
+  root.querySelector('#arcSave').onclick = async () => {
+    const waste = root.querySelector('#arcWaste').value;
+    const ends = root.querySelector('#arcEnds').value;
+    const minR = root.querySelector('#arcMinR').value;
+    const maxT = root.querySelector('#arcMaxT').value;
+    state.settings.rolling = { wastePct: waste === '' ? null : Number(waste), endsMm: Number(ends) || 0 };
+    state.settings.curvedGlass = { minRadiusMm: minR === '' ? null : Number(minR), maxThicknessMm: maxT === '' ? null : Number(maxT) };
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('اتحفظ');
+    viewArcs();
+  };
 }
