@@ -234,11 +234,13 @@ export function purchaseOrder(plan, { suppliers = [], prices = {}, assignment = 
   for (const r of rows) {
     const key = `${r.profileSystem}|${r.role}`;
     // الأرخص: سعر المورد للقطاع ده لو مسجّل
+    // سعر المورد للقطاع: الجزء بالجزء لو مسجّل، وإلا سعر القطاع كله
+    const priceOf = (sid) => prices[`${sid}|${key}`] || prices[`${sid}|${r.profileSystem}`] || {};
     let chosen = assignment[key];
     if (!chosen) {
       let best = null;
       for (const s of suppliers) {
-        const p = prices[`${s.id}|${key}`];
+        const p = priceOf(s.id);
         const val = p && p.pricePerBar > 0 ? p.pricePerBar : null;
         if (val != null && (best == null || val < best.price)) best = { id: s.id, price: val };
       }
@@ -246,7 +248,7 @@ export function purchaseOrder(plan, { suppliers = [], prices = {}, assignment = 
     }
     if (!chosen) continue;
     if (!bySupplier.has(chosen)) bySupplier.set(chosen, []);
-    const p = prices[`${chosen}|${key}`] || {};
+    const p = priceOf(chosen);
     bySupplier.get(chosen).push({
       ...r, supplierId: chosen,
       pricePerBar: p.pricePerBar > 0 ? p.pricePerBar : null,
@@ -265,6 +267,13 @@ export function purchaseOrder(plan, { suppliers = [], prices = {}, assignment = 
     suppliersCount: orders.length,
     note: 'ورقة طلب مش مستند مالي — الأسعار استرشادية وبتتأكد من فاتورة المورد.'
   };
+}
+
+/** سعر مورد لقطاع: بيرجع { pricePerBar, pricePerKg } أو فاضي. */
+export function supplierPrice(prices = [], supplierId, profileSystem, role) {
+  const hit = prices.find((p) => p.supplierId === supplierId && p.profileSystem === profileSystem
+    && (!role || p.role === role || p.role === '*'));
+  return hit || {};
 }
 
 /** قايمة الزجاج: كل مقاس بعدده ومساحته، مجمّعة على نوع الزجاج. */

@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS } from '../settings.js';
 import { materialsReport } from '../matreport.js';
 import {
   deliveryRecord, issueRecord, offcutRecord, deliveryKgPerM, actualWeight,
-  stockBalances, consumeOffcuts, planOrder, purchaseOrder, glassList, cutMap, issueLinesFromPlan
+  stockBalances, consumeOffcuts, planOrder, purchaseOrder, glassList, cutMap, issueLinesFromPlan, supplierPrice
 } from '../stock.js';
 
 let pass = 0;
@@ -111,6 +111,22 @@ const unitJumbo = (w = 240, h = 120, leaves = 4, color = 'أبيض') => ({
   const manual = purchaseOrder(plan, { suppliers, prices, assignment: { [`${g.profileSystem}|${g.role}`]: 's1' } });
   ok(manual.orders[0].lines[0].supplierId === 's1', 'التوزيع قابل للتعديل قبل الطباعة');
   ok(po.note.includes('مش مستند مالي'), 'أمر الشراء ورقة طلب مش مستند مالي');
+}
+
+// ===== ٦ب. سعر المورد بيتسجل لكل قطاع (مرة واحدة) =====
+{
+  const rep = order([unitJumbo()]);
+  const plan = planOrder(rep, {});
+  const g = plan.rows[0];
+  const suppliers = [{ id: 's1', name: 'أ' }, { id: 's2', name: 'ب' }];
+  const byProfile = {
+    [`s1|${g.profileSystem}`]: { pricePerBar: 2000 },
+    [`s2|${g.profileSystem}`]: { pricePerBar: 1800 }
+  };
+  const po = purchaseOrder(plan, { suppliers, prices: byProfile });
+  ok(po.orders[0].lines[0].supplierId === 's2', 'سعر القطاع كله بيكفي للتوزيع على الأرخص', po.orders[0].lines[0].supplierId);
+  const sp = supplierPrice([{ supplierId: 's2', profileSystem: g.profileSystem, role: '*', pricePerBar: 1800 }], 's2', g.profileSystem, g.role);
+  ok(sp.pricePerBar === 1800, 'شاشة المورد بتقرا سعره للقطاع');
 }
 
 // ===== ٧. قايمة الزجاج وخريطة القص =====

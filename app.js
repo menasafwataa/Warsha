@@ -26,12 +26,12 @@ import { mountDesign } from './design.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import {
   deliveryRecord, issueRecord, offcutRecord, stockBalances, planOrder, purchaseOrder,
-  glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight
+  glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
 } from './stock.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v52 · 2026-12-12';
+const APP_VERSION = 'v53 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1559,6 +1559,19 @@ function viewSupplier(id) {
       <button class="btn" id="addPay" style="flex:1">سند دفع</button>
     </div>
     <div class="card">
+      <h2>أسعاره لكل قطاع</h2>
+      <p class="muted">بتتسجل مرة واحدة، وأمر الشراء بيختار الأرخص تلقائي وتقدر تغيّره قبل الطباعة.</p>
+      ${Object.entries(state.settings.profileSystems || {}).map(([k, ps]) => {
+        const cur = supplierPrice(state.supplierPrices || [], s.id, k);
+        return `<div class="row" style="margin-bottom:8px;align-items:flex-end">
+          <div style="flex:1.4"><label>${esc(ps.name || k)}</label>
+            <div class="muted" style="font-size:12px">${cur.pricePerBar > 0 || cur.pricePerKg > 0 ? 'مسجّل' : 'مش متسجل'}</div></div>
+          <div style="width:110px"><label>سعر العود</label><input data-sp="${esc(k)}" data-spf="pricePerBar" type="number" inputmode="decimal" value="${cur.pricePerBar > 0 ? esc(cur.pricePerBar) : ''}" placeholder="—"></div>
+          <div style="width:110px"><label>سعر الكيلو</label><input data-sp="${esc(k)}" data-spf="pricePerKg" type="number" inputmode="decimal" value="${cur.pricePerKg > 0 ? esc(cur.pricePerKg) : ''}" placeholder="—"></div>
+        </div>`;
+      }).join('')}
+    </div>
+    <div class="card">
       <h2>كشف الحساب</h2>
       ${st.rows.length ? st.rows.map((m) => `<div class="sum" style="align-items:flex-start">
         <span>${esc(m.date)} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'}${m.kind !== 'purchase' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}
@@ -1571,6 +1584,19 @@ function viewSupplier(id) {
       <button class="btn primary" id="stWa">واتساب</button>
     </div>`;
   const root = view();
+  root.querySelectorAll('[data-sp]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      const psId = el.dataset.sp;
+      const field = el.dataset.spf;
+      const row = (state.supplierPrices || []).find((p) => p.supplierId === s.id && p.profileSystem === psId && p.role === '*')
+        || { id: `sp-${s.id}-${psId}`, supplierId: s.id, profileSystem: psId, role: '*', workshopId: wid() };
+      row[field] = pnum(el.value);
+      row.updatedAt = new Date().toISOString();
+      await db.put('supplierPrices', row);
+      state.supplierPrices = [...(state.supplierPrices || []).filter((p) => p.id !== row.id), row];
+      toast('اتحفظ سعر المورد');
+    });
+  });
   $('#addPurchase', root).onclick = () => openMoveSheet(s, 'purchase');
   $('#addPay', root).onclick = () => openMoveSheet(s, 'payment');
   const stRows = [
