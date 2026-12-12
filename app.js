@@ -53,6 +53,7 @@ import { remakeRecord, remakeCost, remakesOf, orderRemakeSummary, remakeReport, 
 import { repsOf, commissionReport, assignRep, repRecord } from './reps.js';
 import { alternativeProfiles, alternativeColours, alternativesTable } from './alternatives.js';
 import { previewImport, importCustomers, importItems, reconcileReport } from './importing.js';
+import { dashboardData } from './dashboard.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -71,7 +72,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v93 · 2026-12-12';
+const APP_VERSION = 'v94 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -336,6 +337,7 @@ const routes = [
   [/^\/$/, () => viewHome()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
+  [/^\/dashboard$/, () => viewDashboard()],
   [/^\/production$/, () => viewProduction()],
   [/^\/bench$/, () => viewBench()],
   [/^\/remakes$/, () => viewRemakes()],
@@ -2659,6 +2661,8 @@ function viewShop() {
       <div class="sub">${(state.remakes || []).length} مستند · قطعة تالفة بتتعاد وتتحسب على أمرها</div></div></a>
     <a class="item" href="#/bench"><div class="grow"><div class="name">البنش</div>
       <div class="sub">امسح الباركود وسجّل المرحلة</div></div></a>
+    <a class="item" href="#/dashboard"><div class="grow"><div class="name">لوحة القيادة</div>
+      <div class="sub">الإنتاج والمتأخر والفلوس والمخزون في شاشة</div></div></a>
     <a class="item" href="#/production"><div class="grow"><div class="name">الإنتاج والجدولة</div>
       <div class="sub">وعد العميل · مراحل · بنشات · مين هيتأخر</div></div></a>
     <a class="item" href="#/painting"><div class="grow"><div class="name">الدهان</div>
@@ -6982,4 +6986,53 @@ function viewImport() {
     toast('الاستيراد خلص');
     viewImport();
   };
+}
+// ===== لوحة القيادة =====
+function viewDashboard() {
+  setHeader('لوحة القيادة', '#/shop');
+  const S = state.settings;
+  const month = todayISO().slice(0, 7);
+  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const benches = (S.benches && S.benches.length ? S.benches : [{ id: 'b1', name: 'بنش ١', perDay: 2 }]);
+  const plan = benchPlan(state.orders || [], benches, { today: todayISO() });
+  const d = dashboardData(state, {
+    deliveryRisk: () => deliveryRisk(state.orders || [], plan, { today: todayISO() }),
+    stockBalances: bal,
+    lowStock: (b) => lowStock(b, S),
+    agingReport: () => agingReport(state.invoices || [], state.payments || [], todayISO()),
+    monthlyReport: (exp) => monthlyReport(exp, month),
+    salesReport: () => {
+      try {
+        const r = rangeReport({ from: `${month}-01`, to: todayISO() }, {
+          invoices: state.invoices || [], orders: state.orders || [], expenses: state.expenses || [],
+          purchases: state.purchases || [], returns: state.returns || [], wages: state.wages || [],
+          deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+          adjustments: state.adjustments || []
+        });
+        return { profit: r.profit != null ? r.profit : (r.revenue != null && r.cost != null ? r.revenue - r.cost : null) };
+      } catch (e) { return null; }
+    },
+    benchBoard: () => benchBoard(openForProduction(state.orders || []), state.scans || [], { today: todayISO() }),
+    remakeReport: () => remakeReport(state.remakes || [], { from: `${month}-01`, to: todayISO() })
+  }, { today: todayISO(), month });
+  view().innerHTML = `
+    <div class="card">
+      <h2>النهاردة — ${esc(arDate(todayISO()))}</h2>
+      <p class="muted">كل رقم هنا محسوب من المستندات في اللحظة، بنفس دوال الشاشات التانية.</p>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px">
+      ${d.cards.map((c) => `<a class="card" href="${esc(c.href)}" style="margin:0;text-decoration:none">
+        <div class="muted" style="font-size:12px">${esc(c.label)}</div>
+        <div style="font-size:20px;font-weight:700;color:${c.alert ? 'var(--accent)' : 'inherit'}">${c.value == null ? '—' : (c.kind === 'money' ? egp(c.value) : esc(c.value))}</div>
+      </a>`).join('')}
+    </div>
+    ${d.lateOrders.length ? `<div class="card" style="border:1px solid #e0b4b4">
+      <h2>متأخر (${d.lateOrders.length})</h2>
+      ${d.lateOrders.slice(0, 6).map((r) => `<div class="sum"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span><span>وعد ${esc(r.dueDate)}</span></div>`).join('')}
+    </div>` : ''}
+    ${d.lowStock.length ? `<div class="card">
+      <h2>تحت الحد الأدنى</h2>
+      ${d.lowStock.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span><span>ناقص ${esc(l.short)}</span></div>`).join('')}
+    </div>` : ''}
+    <div style="height:12px"></div>`;
 }

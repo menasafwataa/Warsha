@@ -1,0 +1,57 @@
+// لوحة القيادة: شاشة واحدة فيها الإنتاج والمتأخر والمبيعات والتحصيل والمخزون.
+//
+// الأرقام كلها محسوبة من المستندات في اللحظة (مفيش أرقام متخزنة): نفس الدوال اللي الشاشات
+// التانية بتستخدمها، فمستحيل اللوحة تقول رقم والفاتورة تقول رقم تاني.
+//
+// اللي بتعرضه:
+//   الإنتاج   : أوامر مفتوحة، متأخرة، في الخطر، خلصت النهاردة
+//   الفلوس    : محصّل الشهر، مستحق (أعمار ديون)، مصاريف الشهر، ربح الشهر
+//   المخزون   : أصناف تحت الحد الأدنى، بواقي متاحة
+//   البنش     : مسحات النهاردة
+//   الريميك   : تكلفة الريميك في الشهر (فلوس بتتاكل)
+
+const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+const r2 = (n) => Math.round(n * 100) / 100;
+
+/**
+ * بيانات اللوحة من الحالة + الدوال المحسوبة.
+ * helpers: { deliveryRisk, stockBalances, lowStock, agingReport, monthlyReport, benchBoard, remakeReport, taxReport }
+ */
+export function dashboardData(state = {}, helpers = {}, opts = {}) {
+  const month = opts.month || String(opts.today || new Date().toISOString().slice(0, 10)).slice(0, 7);
+  const orders = state.orders || [];
+  const risk = helpers.deliveryRisk ? helpers.deliveryRisk(orders) : { totals: {} };
+  const bal = helpers.stockBalances || [];
+  const low = helpers.lowStock ? helpers.lowStock(bal, state.settings || {}) : [];
+  const val = (h, dflt) => (typeof h === 'function' ? h() : (h || dflt));
+  const aging = val(helpers.agingReport, { totals: { total: 0 } });
+  const expenses = helpers.monthlyReport ? helpers.monthlyReport(state.expenses || [], month) : { total: 0 };
+  const sales = helpers.salesReport ? helpers.salesReport(month) : null;
+  const bench = val(helpers.benchBoard, { totals: { scansToday: 0 } });
+  const remake = val(helpers.remakeReport, { totals: { cost: 0 } });
+  const freeOffcuts = (state.offcuts || []).filter((o) => !o.usedBy).length;
+  const collectedMonth = (state.payments || []).filter((p) => String(p.date || '').slice(0, 7) === month)
+    .reduce((a, p) => a + num(p.amount), 0);
+
+  const cards = [
+    { key: 'open', label: 'أوامر مفتوحة', value: num(risk.totals.all) - num(risk.totals.done), kind: 'count', href: '#/production' },
+    { key: 'late', label: 'أوامر متأخرة', value: num(risk.totals.late), kind: 'count', alert: num(risk.totals.late) > 0, href: '#/production' },
+    { key: 'risk', label: 'في الخطر', value: num(risk.totals.atRisk), kind: 'count', alert: num(risk.totals.atRisk) > 0, href: '#/production' },
+    { key: 'collected', label: `محصّل ${month}`, value: r2(collectedMonth), kind: 'money', href: '#/collections' },
+    { key: 'due', label: 'مستحق عند العملاء', value: r2(num(aging.totals && aging.totals.total)), kind: 'money', href: '#/aging' },
+    { key: 'expenses', label: `مصاريف ${month}`, value: r2(num(expenses.total)), kind: 'money', href: '#/expenses' },
+    { key: 'profit', label: `ربح ${month}`, value: sales ? r2(num(sales.profit)) : null, kind: 'money', href: '#/reports' },
+    { key: 'low', label: 'أصناف تحت الحد', value: low.length, kind: 'count', alert: low.length > 0, href: '#/stock' },
+    { key: 'offcuts', label: 'بواكي متاحة', value: freeOffcuts, kind: 'count', href: '#/stock' },
+    { key: 'scans', label: 'مسحات النهاردة', value: num(bench.totals && bench.totals.scansToday), kind: 'count', href: '#/bench' },
+    { key: 'remake', label: `تكلفة ريميك ${month}`, value: r2(num(remake.totals && remake.totals.cost)), kind: 'money', alert: num(remake.totals && remake.totals.cost) > 0, href: '#/remakes' }
+  ];
+  return {
+    month,
+    cards,
+    alerts: cards.filter((c) => c.alert),
+    lateOrders: risk.late || [],
+    atRiskOrders: risk.atRisk || [],
+    lowStock: low.slice(0, 8)
+  };
+}
