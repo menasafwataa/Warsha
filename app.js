@@ -89,7 +89,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v143 · 2026-12-12';
+const APP_VERSION = 'v144 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -5072,10 +5072,14 @@ function viewStock() {
         <div class="row">
           <div style="flex:1"><label>سعر الكيلو</label><input name="pricePerKg" type="number" inputmode="decimal"></div>
           <div style="flex:1"><label>أو سعر العود</label><input name="pricePerBar" type="number" inputmode="decimal"></div>
+          <div style="width:120px"><label>${t('cur.doc')}</label><select name="currency" id="dlvCur">
+            ${currenciesOf(S).map((c) => `<option value="${esc(c.code)}" ${c.base ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}
+          </select></div>
           <div style="flex:1"><label>الدفع</label><select name="terms">
             ${TERMS.map((t) => `<option value="${t.key}">${esc(t.name)}</option>`).join('')}
           </select></div>
         </div>
+        <div class="muted" id="dlvFxNote" style="font-size:12px;margin-top:4px"></div>
         <div class="field"><label>رقم فاتورة المورد (اختياري)</label><input name="invoiceNo"></div>
         <button class="btn primary block" type="submit">سجّل التوريد</button>
       </form>
@@ -5276,17 +5280,44 @@ function viewStock() {
       viewStock();
     };
   });
+  const curSel = $('#dlvCur', root);
+  const fxNote = $('#dlvFxNote', root);
+  const showFx = () => {
+    if (!curSel || !fxNote) return;
+    const code = curSel.value;
+    if (code === BASE_CODE) { fxNote.textContent = ''; return; }
+    const c = currencyOf(S, code);
+    const rate = rateOf(S, code);
+    fxNote.textContent = rate > 0
+      ? `${t('cur.docNote')}: ١ ${code} = ${egp(rate)}`
+      : t('cur.noRate');
+  };
+  if (curSel) { curSel.addEventListener('change', showFx); showFx(); }
   $('#dlvf', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
+    const code = String(f.get('currency') || BASE_CODE);
+    const rate = rateOf(S, code);
+    let perKg = f.get('pricePerKg');
+    let perBar = f.get('pricePerBar');
+    let fx = null;
+    if (code !== BASE_CODE) {
+      if (!(rate > 0)) { toast(t('cur.noRate')); return; }
+      const kIn = pnum(perKg) > 0 ? Number(perKg) : 0;
+      const bIn = pnum(perBar) > 0 ? Number(perBar) : 0;
+      perKg = kIn > 0 ? toBase(kIn, code, S) : '';
+      perBar = bIn > 0 ? toBase(bIn, code, S) : '';
+      fx = { code, rate, pricePerKg: kIn || null, pricePerBar: bIn || null };
+    }
     const rec = deliveryRecord({
       supplierId: f.get('supplierId') || null,
       date: f.get('date'), profileSystem: f.get('profileSystem'), role: f.get('role'),
       color: String(f.get('color') || '').trim() || 'أبيض',
       bars: f.get('bars'), barLengthMm: f.get('barLengthMm'),
-      totalKg: f.get('totalKg'), pricePerKg: f.get('pricePerKg'), pricePerBar: f.get('pricePerBar'),
+      totalKg: f.get('totalKg'), pricePerKg: perKg, pricePerBar: perBar,
       terms: f.get('terms'), invoiceNo: f.get('invoiceNo')
     });
+    if (fx) { rec.fx = fx; rec.amountFx = rec.amount > 0 ? Math.round((rec.amount / fx.rate) * 100) / 100 : 0; }
     if (!(rec.bars > 0)) { toast('اكتب عدد الأعواد'); return; }
     rec.workshopId = wid();
     // التوريد بينزل على المستودع الرئيسي للفرع (التحويل بينقل بين المستودعات بعد كده)

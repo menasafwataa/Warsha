@@ -40,6 +40,25 @@ const S = { currencies: [{ code: 'EGP', name: 'جنيه', symbol: 'ج', rate: 1,
   ok(fxLabel({ base: 100, code: 'EGP' }, (n) => String(n) + ' ج') === '100 ج', 'الجنيه من غير تفاصيل');
 }
 
+// ٨) توريد المورد بعملة أجنبية: السعر يدخل أجنبي والتخزين بالجنيه + بيانات التحويل
+{
+  const perKgFx = 2, perBarFx = 3, rate = rateOf(S, 'USD');
+  const perKgBase = toBase(perKgFx, 'USD', S);
+  const perBarBase = toBase(perBarFx, 'USD', S);
+  ok(perKgBase === 100, '٢ دولار/كجم = ١٠٠ ج/كجم', String(perKgBase));
+  ok(perBarBase === 150, '٣ دولار/عود = ١٥٠ ج/عود', String(perBarBase));
+  const amount = 10 * perBarBase;
+  const amountFx = Math.round((amount / rate) * 100) / 100;
+  ok(amount === 1500, 'إجمالي التوريد بالجنيه', String(amount));
+  ok(amountFx === 30, 'نفس التوريد بالدولار', String(amountFx));
+  ok(toBase(amountFx, 'USD', S) === amount, 'الرجوع للجنيه يطابق الإجمالي');
+  const S0 = { currencies: [{ code: 'EGP', rate: 1, base: true }, { code: 'SAR', rate: 0 }] };
+  ok(toBase(2, 'SAR', S0) === null, 'سعر مش مسجل = مفيش تحويل');
+  ok(toBase(2, 'EGP', S0) === 2, 'الجنيه بيعدي زي ما هو');
+  const fx = { code: 'USD', rate, pricePerKg: perKgFx, pricePerBar: perBarFx };
+  ok(fx.rate === 50 && fx.code === 'USD', 'بيانات التحويل بتتسجل على المستند');
+}
+
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
   for (const f of fails) console.error('  - ' + f);
