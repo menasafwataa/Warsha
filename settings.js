@@ -127,7 +127,8 @@ export const DEFAULT_SETTINGS = {
     // ولو ضلفتين كل ضلفة = (العرض − ٢) ÷ ٢، والزجاج = الضلفة − ٠٫٥ سم.
     // الأرقام مسجلة «مؤكدة من الورشة» عشان محرك القص ما يرفضش يطلع قايمة المطبخ.
     monia25: {
-      name: 'المونيا ٢٫٥ — مطبخ',
+      name: 'مطابخ 2.5',
+      aliases: ['المونيا ٢٫٥ — مطبخ', 'المونيا ٢٫٥', 'مطابخ ٢٫٥'],
       vendor: 'المونيا',
       source: 'workshop', strictDeductions: true,
       material: 'aluminium', widthMm: 25,
