@@ -29,6 +29,7 @@ import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, photoUrl, putPhoto
 import { attachOrderPhoto, listOrderPhotos, groupByOpening, deleteOrderPhoto } from './openingphotos.js';
 import { snapshotOf, diffSnapshots, summarize as summarizeDesign, addRevision, revisionsOf, revisionById, shouldLog } from './designlog.js';
 import { STAGE_KEYS, STAGE_NAMES, guideFor, guideRows } from './stageguide.js';
+import { STAGES as PIPE_STAGES, OPEN_STAGES as PIPE_OPEN, newLead, moveStage, setFollowUp, linkOrder, canConvert, leadsByStage, pipelineTotals, needsFollowUp, stageName as pipeStageName } from './pipeline.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, pricePerMeter } from './prices.js';
 import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems } from './accessories.js';
@@ -81,7 +82,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v109 · 2026-12-12';
+const APP_VERSION = 'v110 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -170,6 +171,7 @@ async function boot() {
   route();
   autoSnapshot();
   loadDesignLog();
+  loadLeads();
   window.addEventListener('hashchange', route);
   if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
   netDot();
@@ -185,6 +187,24 @@ const wid = () => state.current;
 
 // ===== نسخة الرسم (سجل إصدارات التصميم) =====
 const designLogKey = () => `designLog:${wid()}`;
+const leadsKey = () => `pipeline:${wid()}`;
+
+async function loadLeads() {
+  try {
+    const row = await db.get('settings', leadsKey());
+    state.leads = (row && Array.isArray(row.value)) ? row.value : [];
+  } catch (err) { state.leads = []; }
+  return state.leads;
+}
+
+async function saveLeads(leads) {
+  state.leads = leads;
+  try { await db.put('settings', { key: leadsKey(), value: leads }); } catch (err) { void err; }
+}
+
+function replaceLead(next) {
+  return saveLeads((state.leads || []).map((l) => (l.id === next.id ? next : l)));
+}
 
 /** تحميل سجل الإصدارات من التخزين (مفتاح جوه مخزن الإعدادات — من غير هجرة). */
 async function loadDesignLog() {
@@ -534,6 +554,7 @@ const routes = [
   [/^\/reservations$/, () => viewReservations()],
   [/^\/colors$/, () => viewColours()],
   [/^\/requests$/, () => viewRequests()],
+  [/^\/pipeline$/, () => viewPipeline()],
   [/^\/request\/new$/, () => viewRequestNew()],
   [/^\/request\/([^/]+)$/, (m) => viewRequest(m[1])],
   [/^\/reports$/, () => viewReports()],
@@ -2327,6 +2348,7 @@ function homeItems() {
   return [
     { key: 'new', name: 'أمر شغل جديد', icon: 'plus', href: '#/order/new', hint: 'مقاس وسعر في دقيقة' },
     { key: 'orders', name: 'أوامر الشغل', icon: 'list', href: '#/orders', hint: `${state.orders.length} أمر` },
+    { key: 'pipeline', name: 'فرص البيع', icon: 'list', href: '#/pipeline', hint: `${(state.leads || []).filter((l) => PIPE_OPEN.includes(l.stage)).length} فرصة مفتوحة` },
     { key: 'customers', name: 'العملاء', icon: 'users', href: '#/customers', hint: `${state.customers.length} عميل` },
     { key: 'invoices', name: 'الفواتير', icon: 'receipt', href: '#/invoices', hint: `${state.invoices.length} فاتورة`, blocked: state.invoices.length ? null : 'مفيش فواتير لسه' },
     { key: 'collections', name: 'التحصيل والفلوس', icon: 'receipt', href: '#/collections', hint: 'نقدي وانستا باي ومحفظة' },
@@ -7448,6 +7470,106 @@ function viewDashboard() {
     </div>` : ''}
     <div style="height:12px"></div>`;
 }
+// ===== فرص البيع =====
+function viewPipeline() {
+  setHeader('فرص البيع', '#/orders');
+  const leads = state.leads || [];
+  const by = leadsByStage(leads);
+  const tot = pipelineTotals(leads);
+  const due = needsFollowUp(leads, { today: new Date(), days: 7 });
+  const card = (l) => `<div class="item">
+      <div class="grow">
+        <div class="name">${esc(l.name)}${l.phone ? ' · ' + esc(l.phone) : ''}</div>
+        <div class="sub">${l.value != null ? egp(l.value) : 'القيمة مش متسجلة'}${l.followUpAt ? ' · متابعة ' + esc(String(l.followUpAt).slice(0, 10)) : ''}${l.orderId ? ' · أمر ' + esc(l.orderId) : ''}</div>
+        ${l.note ? `<div class="sub muted" style="font-size:12px">${esc(l.note)}</div>` : ''}
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        ${PIPE_OPEN.includes(l.stage) ? `<button class="btn" type="button" data-leadnext="${esc(l.id)}">المرحلة اللي بعدها</button>` : ''}
+        ${canConvert(l) ? `<button class="btn primary" type="button" data-leadorder="${esc(l.id)}">حوّل لأمر شغل</button>` : ''}
+        ${PIPE_OPEN.includes(l.stage) ? `<button class="btn" type="button" data-leadlost="${esc(l.id)}">خسارة</button>` : ''}
+      </div>
+    </div>`;
+  view().innerHTML = `
+    <div class="card">
+      <h2>المسار</h2>
+      <p class="muted" style="margin:0 0 8px">فرصة بتبدأ عميل محتمل، وبتتنقل عرض ← تفاوض ← فوز أو خسارة. كل نقلة بتتسجل بتاريخها، والفرصة اللي فازت بتتحوّل أمر شغل بضغطة.</p>
+      <div class="sum"><span>فرص مفتوحة</span><b>${esc(tot.openCount)}</b></div>
+      <div class="sum"><span>قيمة الفرص المفتوحة</span><b>${tot.openValue ? egp(tot.openValue) : 'مفيش قيمة مسجلة'}</b></div>
+      ${tot.missingValues ? `<div class="sum" style="color:#b03030"><span>فرص من غير قيمة</span><b>${esc(tot.missingValues)}</b></div>` : ''}
+      ${due.length ? `<div class="sum" style="color:#b03030"><span>محتاجة متابعة</span><b>${esc(due.length)}</b></div>` : ''}
+    </div>
+    <div class="card">
+      <h2>فرصة جديدة</h2>
+      <div class="row">
+        <div style="flex:2"><label>الاسم</label><input id="leadName" placeholder="اسم العميل"></div>
+        <div style="flex:1"><label>التليفون</label><input id="leadPhone" inputmode="tel" placeholder="01..."></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>القيمة (ج)</label><input id="leadValue" type="number" inputmode="decimal" placeholder="مش متسجلة"></div>
+        <div style="flex:1"><label>المصدر</label><input id="leadSource" placeholder="توصية / واتساب / معرض"></div>
+      </div>
+      <div class="field"><label>ملاحظة</label><input id="leadNote" placeholder="اللي العميل عايزه"></div>
+      <button class="btn primary block" id="leadAdd">+ أضف الفرصة</button>
+    </div>
+    ${PIPE_STAGES.map((st) => `<div class="card">
+      <h2>${esc(st.name)} (${esc((by[st.key] || []).length)})</h2>
+      ${(by[st.key] || []).length ? (by[st.key] || []).map(card).join('') : '<p class="muted">مفيش فرص في المرحلة دي.</p>'}
+    </div>`).join('')}
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#leadAdd').onclick = async () => {
+    const lead = newLead({
+      name: root.querySelector('#leadName').value,
+      phone: root.querySelector('#leadPhone').value,
+      value: root.querySelector('#leadValue').value,
+      source: root.querySelector('#leadSource').value,
+      note: root.querySelector('#leadNote').value
+    });
+    if (!lead) { toast('اكتب اسم العميل'); return; }
+    await saveLeads([...(state.leads || []), lead]);
+    toast('الفرصة اتسجلت');
+    viewPipeline();
+  };
+  const nextStage = (stage) => {
+    const i = PIPE_OPEN.indexOf(stage);
+    if (i < 0) return 'won';
+    return i < PIPE_OPEN.length - 1 ? PIPE_OPEN[i + 1] : 'won';
+  };
+  for (const b of root.querySelectorAll('[data-leadnext]')) {
+    b.onclick = async () => {
+      const l = (state.leads || []).find((x) => x.id === b.dataset.leadnext);
+      if (!l) return;
+      await replaceLead(moveStage(l, nextStage(l.stage), { by: (currentUser() || {}).name || '' }));
+      viewPipeline();
+    };
+  }
+  for (const b of root.querySelectorAll('[data-leadlost]')) {
+    b.onclick = async () => {
+      const l = (state.leads || []).find((x) => x.id === b.dataset.leadlost);
+      if (!l) return;
+      const why = prompt('سبب الخسارة (اختياري)') || '';
+      await replaceLead(moveStage(l, 'lost', { note: why, by: (currentUser() || {}).name || '' }));
+      viewPipeline();
+    };
+  }
+  for (const b of root.querySelectorAll('[data-leadorder]')) {
+    b.onclick = async () => {
+      const l = (state.leads || []).find((x) => x.id === b.dataset.leadorder);
+      if (!l || !canConvert(l)) return;
+      const existing = (state.customers || []).find((c) => c.name === l.name && (l.phone ? c.phone === l.phone : true));
+      let customer = existing;
+      if (!customer) {
+        customer = { id: `c-${Date.now().toString(36)}`, name: l.name, phone: l.phone, address: '', workshopId: wid() };
+        await db.put('customers', customer);
+        state.customers.push(customer);
+      }
+      state.draft = emptyDraft(customer);
+      await replaceLead(linkOrder(l, state.draft.id || 'new', {}));
+      location.hash = '#/order/new';
+    };
+  }
+}
+
 // ===== الأقواس والدورانات =====
 function viewArcs() {
   setHeader('الأقواس والدورانات', '#/shop');
