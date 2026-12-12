@@ -105,7 +105,8 @@ export function guideFor(stage, { guides = null, order = null, units = [] } = {}
     units: (units || []).map((u, i) => ({
       no: i + 1,
       code: u.code || u.unitCode || '',
-      system: u.system || '',
+      // اسم النوع للعرض (من القاموس عن طريق الشاشة)، والمفتاح الخام مبيطبعش
+      systemName: u.systemName || u.system || '',
       size: u.widthCm && u.heightCm ? `${u.widthCm}×${u.heightCm}` : '',
       color: u.color || '',
       leaves: u.leaves != null ? u.leaves : ''

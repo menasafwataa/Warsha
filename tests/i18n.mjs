@@ -63,6 +63,7 @@ const appSrc = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 ok('no raw unit.system render', !/esc\(u\.system\)|esc\(unit\.system\)/.test(appSrc));
 ok('systemName helper used', /function systemName\(/.test(appSrc));
 ok('guide units named via dictionary', /systemName: systemName\(u\.system\)/.test(appSrc));
+ok('stageguide maps display name', /systemName: u\.systemName \|\| u\.system/.test(readFileSync(new URL('../stageguide.js', import.meta.url), 'utf8')));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

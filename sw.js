@@ -6,7 +6,7 @@
 // cache-first، لأنها نادرًا ما تتغير وأول تحميل لها هو اللي بيهم.
 //
 // ولما الشبكة تفشل (ورشة من غير نت)، بنرجع للكاش — فالتطبيق يفضل شغال أوف لاين زي الأول.
-const CACHE = 'sanaie-v112';
+const CACHE = 'sanaie-v113';
 const CODE_RE = /\.(?:js|mjs|css|html|webmanifest|json)$/i;
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',

@@ -44,6 +44,7 @@ ok('falls back when empty', guideFor('cut', { guides: setGuide({}, 'cut', { step
 
 // الوحدات بتوصل زي ما هي؛ عرض اسم النوع مسؤولية الشاشة (systemName)
 ok('units passed through', guideFor('cut', { order, units }).units.length === units.length);
+ok('display name kept', guideFor('cut', { order, units: [{ widthCm: 120, heightCm: 200, systemName: 'شباك سحّاب' }] }).units[0].systemName === 'شباك سحّاب');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
