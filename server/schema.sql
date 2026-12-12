@@ -105,3 +105,21 @@ CREATE TABLE IF NOT EXISTS audit (
   at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_audit_ws ON audit (workshop_id, id);
+
+-- Device credentials: only SHA-256 fingerprints are stored, scoped to one workshop.
+CREATE TABLE IF NOT EXISTS device_pairings (
+  code_hash TEXT PRIMARY KEY,
+  workshop_id TEXT NOT NULL REFERENCES workshops(id),
+  role TEXT NOT NULL CHECK (role IN ('owner','manager','worker')),
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS device_sessions (
+  id TEXT PRIMARY KEY,
+  workshop_id TEXT NOT NULL REFERENCES workshops(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  label TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('owner','manager','worker')),
+  created_at INTEGER NOT NULL,
+  revoked_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_device_sessions_workshop ON device_sessions(workshop_id);

@@ -44,7 +44,7 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   const dbjs = readFileSync(new URL('../db.js', import.meta.url), 'utf8');
   ok(/const VERSION = 14;/.test(dbjs), 'نسخة القاعدة اترفعت لـ١٤');
   ok(/syncops/.test(dbjs) && /syncdocs/.test(dbjs) && /syncconflicts/.test(dbjs) && /syncmeta/.test(dbjs), 'مخازن المزامنة موجودة');
-  ok(/export const put = .*\n?\s*\.then\(\(r\) => \{ notifyWrite/.test(dbjs), 'الكتابة بتعدي على الهوك');
+  ok(/export const put = .*\n?\s*\.then\(\(r\) => \{ if \(opts\.sync !== false\) notifyWrite/.test(dbjs), 'الكتابة بتعدي على الهوك');
   // مخزن syncmeta مفتاحه id: أي كتابة بمفتاح تاني بتفشل في المتصفح
   const sync = readFileSync(new URL('../synclocal.js', import.meta.url), 'utf8');
   ok(!/db\.put\(META, \{ key:/.test(sync), 'مفيش كتابة بمفتاح key في syncmeta');
@@ -52,7 +52,7 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   ok(/\.\/synclocal\.js/.test(sw), 'ملف المزامنة في كاش الأوف لاين');
   const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
-  ok(/'sync\.offNote'/.test(i18n) && /'sync\.devCode'/.test(i18n), 'نصوص المزامنة في القاموس');
+  ok(/'sync\.offNote'/.test(i18n) && /'sync\.pairNote'/.test(i18n), 'نصوص المزامنة في القاموس');
 }
 
 // ٤) النقل عبر HTTP بيقبل عنوان متغيّر (نص أو دالة)
@@ -79,8 +79,8 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
 {
   const src = readFileSync(new URL('../synclocal.js', import.meta.url), 'utf8');
   ok(/const STORE_OF = Object\.fromEntries/.test(src), 'فيه ربط نوع المستند بالمخزن');
-  ok(/applyingRemote = true/.test(src) && /db\.put\(store, d\.doc\)/.test(src), 'المستند بيتكتب في مخزن التطبيق');
-  ok(/if \(applyingRemote\) return null;/.test(src), 'مفيش حلقة: المستند الجاي مش بيتسجل تعديل محلي');
+  ok(/if \(remote && store\)/.test(src) && /db\.put\(store,\{\.\.\.d\.doc/.test(src), 'المستند بيتكتب في مخزن التطبيق');
+  ok(/\{sync:false\}/.test(src), 'مفيش حلقة: المستند الجاي مش بيتسجل تعديل محلي');
 }
 
 if (fails.length) {

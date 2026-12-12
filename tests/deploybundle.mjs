@@ -16,7 +16,7 @@ const c = core.replace(/^export (async function|function|const|let|class)/gm, '$
 ok(!/^\s*import\s/m.test(bundle), 'مفيش أي استيراد في ملف النشر');
 ok(/export default/.test(bundle), 'فيه export default للـWorker');
 ok(bundle.includes(c.trim().slice(0, 400)) || bundle.includes('decideOp'), 'منطق core موجود جوه الملف');
-ok(bundle.includes('SESSION_SECRET') && bundle.includes('env.DB'), 'الأسرار والربط زي ما هما');
+ok(bundle.includes('device_sessions') && bundle.includes('env.DB') && !bundle.includes('dev_code:'), 'شهادة الجهاز محفوظة كبصمة من غير أكواد تجريبية');
 ok(bundle.length > 12000 && bundle.length < 30000, 'حجم معقول', String(bundle.length));
 // لو حد عدّل core أو worker ونسي يعيد توليد الملف، الاختبار بيفشل
 const regenerated = c.trim() + '\n\n// ===== الـWorker =====\n\n' + w.trim();

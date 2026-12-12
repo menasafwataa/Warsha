@@ -68,7 +68,8 @@ async function run(store, mode, fn) {
       put: (v) => { m.set(keyOf(store, v), v); return v; },
       get: (k) => m.get(k),
       getAll: () => [...m.values()],
-      delete: (k) => { m.delete(k); }
+      delete: (k) => { m.delete(k); },
+      clear: () => m.clear()
     });
     // في الذاكرة القيمة نفسها جوه __req (مش request)، فبنفكها على طول
     return r && Object.prototype.hasOwnProperty.call(r, '__req') ? r.__req : r;
@@ -93,12 +94,12 @@ function notifyWrite(store, value, deleted) {
   if (!writeHook) return;
   try { writeHook(store, value, deleted); } catch (e) { void e; }
 }
-export const put = (store, value) => run(store, 'readwrite', (s) => reqOf(s.put(value)))
-  .then((r) => { notifyWrite(store, value, false); return r; });
+export const put = (store, value, opts = {}) => run(store, 'readwrite', (s) => reqOf(s.put(value)))
+  .then((r) => { if (opts.sync !== false) notifyWrite(store, value, false); return r; });
 export const get = (store, key) => run(store, 'readonly', (s) => reqOf(s.get(key)));
 export const getAll = (store) => run(store, 'readonly', (s) => reqOf(s.getAll()));
-export const del = (store, key) => run(store, 'readwrite', (s) => reqOf(s.delete(key)))
-  .then((r) => { notifyWrite(store, { id: key }, true); return r; });
+export const del = (store, key, opts = {}) => run(store, 'readwrite', (s) => reqOf(s.delete(key)))
+  .then((r) => { if (opts.sync !== false) notifyWrite(store, { id: key }, true); return r; });
 export const clearStore = (store) => run(store, 'readwrite', (s) => reqOf(s.clear()));
 
 export async function loadSettings() {

@@ -65,7 +65,7 @@ export function createSync({ device, store, transport, now = () => Date.now() })
   }
 
   async function push() {
-    const pending = store.pending();
+    const pending = store.pending().slice(0,500);
     if (!pending.length) return { pushed: 0, conflicts: 0 };
     let res;
     try {
@@ -96,6 +96,7 @@ export function createSync({ device, store, transport, now = () => Date.now() })
       lastError = e.message || String(e);
       return { applied: 0, offline: true, error: lastError };
     }
+    lastError = null;
     let applied = 0;
     for (const ch of res.changes || []) {
       const local = store.getDoc(ch.id);
@@ -117,11 +118,12 @@ export function createSync({ device, store, transport, now = () => Date.now() })
         continue;
       }
       if (compareHlc(incoming, localHlc) > 0) {
-        store.putDoc({ id: ch.id, kind: ch.kind, doc: ch.doc, hlc: ch.hlc, deleted: !!ch.deleted });
+        store.putDoc({ id: ch.id, kind: ch.kind, doc: ch.doc, hlc: ch.hlc, deleted: !!ch.deleted }, {remote:true});
         clock.recv(ch.hlc);
         applied += 1;
       }
     }
+    if (store.flush) await store.flush();
     if (res.cursor != null) store.setCursor(res.cursor);
     return { applied, cursor: res.cursor };
   }
@@ -129,7 +131,7 @@ export function createSync({ device, store, transport, now = () => Date.now() })
   async function sync() {
     const p = await push();
     const q = await pull();
-    return { ...p, ...q, pending: store.pending().length, conflicts: store.conflicts.filter((c) => !c.resolved).length };
+    return { ...p, ...q, offline: !!(p.offline||q.offline), error: p.error||q.error, pending: store.pending().length, conflicts: store.conflicts.filter((c) => !c.resolved).length };
   }
 
   /** حل تعارض: الورشة تختار النسخة المحلية أو السحابية (مفيش دمج). */
@@ -144,7 +146,7 @@ export function createSync({ device, store, transport, now = () => Date.now() })
         store.putDoc({ id: c.docId, kind: c.kind, doc: c.server.doc, hlc: c.server.hlc });
         enqueue({ kind: c.kind, docId: c.docId, doc: pick.doc });
       } else {
-        store.putDoc({ id: c.docId, kind: c.kind, doc: pick.doc, hlc: pick.hlc });
+        store.putDoc({ id: c.docId, kind: c.kind, doc: pick.doc, hlc: pick.hlc }, {remote:true});
       }
     }
     c.resolved = true;
@@ -169,7 +171,7 @@ export function fetchTransport(baseUrl, getToken) {
   const call = async (path, opts = {}) => {
     const token = await getToken();
     const res = await fetch((await resolveBase()) + path, {
-      ...opts,
+      ...opts,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000),
       headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}) }
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

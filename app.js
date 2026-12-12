@@ -70,7 +70,7 @@ import * as COSTSET from './costsettings.js';
 import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf } from './costsettings.js';
 import { installArabicInputs } from './digits.js';
 import { DEFAULT_TAX_RATE, returnTax } from './tax.js';
-import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, requestLoginCode, verifyLoginCode, createRemoteWorkshop, signOutSync, setAutoSync, setServerUrl, startAutoSync, enqueueEverything, conflictsList, resolveConflict, DEFAULT_SERVER } from './synclocal.js';
+import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict } from './synclocal.js';
 // قراءة دفاعية: لو المتصفح لقط نسخة قديمة من costsettings.js من كاشه (بيحصل في
 // أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
 const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
@@ -4182,23 +4182,23 @@ function viewSyncSettings() {
     ${info.configured ? `
     <div class="card">
       <h2>${t('sync.account')}</h2>
-      <div class="sum"><span>${t('sync.email')}</span><span>${esc(info.email || '—')}</span></div>
+      <div class="sum"><span>${t('sync.workshop')}</span><span>${esc(info.workshopName || '—')}</span></div>
       <label class="row" style="align-items:center;gap:6px;margin-top:6px"><input type="checkbox" id="syncAuto" ${info.auto ? 'checked' : ''}> ${t('sync.auto')}</label>
       <div class="muted" style="font-size:12px">${t('sync.autoNote')}</div>
       <button class="btn block" id="syncSignOut" style="margin-top:8px">${t('sync.signOut')}</button>
     </div>
-    <details class="card"><summary>${t('sync.advanced')}</summary>
-      <div class="field"><label>${t('sync.server')}</label><input id="syncServer" value="${esc(info.server)}" data-keep-latin></div>
-      <div class="muted" style="font-size:12px">${t('sync.serverNote')}</div>
-      <button class="btn block" id="syncSaveServer" style="margin-top:8px">${t('sync.save')}</button>
-    </details>` : `
+    <div class="card">
+      <button class="btn block" id="syncPairMore">${t('sync.addDevice')}</button>
+      <p id="syncMsg" class="muted" role="status"></p>
+      <input id="syncInvite" hidden readonly autocomplete="off" data-keep-latin>
+      <button id="syncCopyInvite" class="btn" hidden>${t('sync.copyCode')}</button>
+      <details id="syncDevices"><summary>${t('sync.devices')}</summary><div id="syncDeviceList"></div></details>
+    </div>` : `
     <div class="card">
       <h2>${t('sync.signIn')}</h2>
-      <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('sync.signInNote')}</p>
-      <div class="field"><label>${t('sync.email')}</label><input id="syncEmail" inputmode="email" autocomplete="email" data-keep-latin placeholder="name@mail.com"></div>
-      <button class="btn block" id="syncSendCode">${t('sync.sendCode')}</button>
-      <div class="field" style="margin-top:10px"><label>${t('sync.code')}</label><input id="syncCode" inputmode="numeric" autocomplete="one-time-code" data-keep-latin></div>
-      <button class="btn primary block" id="syncEnter">${t('sync.enter')}</button>
+      <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('sync.pairNote')}</p>
+      <div class="field"><label for="syncCode">${t('sync.pairCode')}</label><input id="syncCode" type="password" autocomplete="off" data-keep-latin></div>
+      <button class="btn primary block" id="syncEnter">${t('sync.linkDevice')}</button>
       <p class="muted" id="syncMsg" style="font-size:12px"></p>
     </div>`}
     ${conflicts.length ? `
@@ -4227,47 +4227,51 @@ function viewSyncSettings() {
     await syncNow({ reason: 'manual' });
     viewSyncSettings();
   };
-  const send = root.querySelector('#syncSendCode');
-  if (send) send.onclick = async () => {
-    const email = (root.querySelector('#syncEmail').value || '').trim();
-    if (!email.includes('@')) { msg(t('sync.needEmail')); return; }
-    try {
-      const j = await requestLoginCode(email);
-      state.syncEmail = email;
-      msg(j.dev_code ? t('sync.devCode', { c: arDigits(j.dev_code) }) : t('sync.codeSent'));
-    } catch (e) { msg(t('sync.error', { e: esc(e.message || '') })); }
-  };
+  const stillHere = () => !!root.querySelector('#syncMsg') && location.hash === '#/settings/sync';
   const enter = root.querySelector('#syncEnter');
   if (enter) enter.onclick = async () => {
-    const email = state.syncEmail || (root.querySelector('#syncEmail').value || '').trim();
-    const code = (root.querySelector('#syncCode').value || '').trim();
-    if (!email || !code) { msg(t('sync.needCode')); return; }
+    const input=root.querySelector('#syncCode');
+    const code=input.value.trim();
+    if (!code) { msg(t('sync.needPairCode')); return; }
+    const localId=wid();
+    if (!confirm(t('sync.pairConfirm'))) return;
+    enter.disabled=true;
     try {
-      const j = await verifyLoginCode(email, code);
-      if (!j.workshop) {
-        const name = (state.settings && state.settings.workshop && state.settings.workshop.name) || t('sync.defaultWorkshop');
-        await createRemoteWorkshop(name);
-      }
-      const n = await enqueueEverything();
-      state.syncFirstPush = n;
-      await syncNow({ reason: 'first' });
-      toast(t('sync.loggedIn'));
-      viewSyncSettings();
-    } catch (e) { msg(t('sync.error', { e: esc(e.message || '') })); }
+      await pairDevice(code, '', localId);
+      input.value='';
+      await syncNow({reason:'first'});
+      if (stillHere()) viewSyncSettings();
+    } catch (e) { if (stillHere()) msg(t(e.message === 'pair-denied' ? 'sync.badPair' : e.message === 'pair-existing' ? 'sync.alreadyPaired' : 'sync.pairFailed')); }
+    finally { enter.disabled=false; }
   };
+  const add=root.querySelector('#syncPairMore');
+  if (add) add.onclick=async()=>{
+    const field=root.querySelector('#syncInvite'),copy=root.querySelector('#syncCopyInvite');
+    add.disabled=true;
+    try {
+      const r=await createPairing(); if (!stillHere()) return;
+      field.value=r.code;field.hidden=false;copy.hidden=false;
+      msg(t('sync.inviteNote'));
+      setTimeout(()=>{field.value='';field.hidden=true;copy.hidden=true;},Math.max(0,r.expiresAt-Date.now()));
+    } catch { if(stillHere()) msg(t('sync.pairFailed')); }
+    finally {add.disabled=false;}
+  };
+  const copy=root.querySelector('#syncCopyInvite');
+  if(copy) copy.onclick=async()=>{ try {await navigator.clipboard.writeText(root.querySelector('#syncInvite').value);msg(t('sync.copied'));} catch {root.querySelector('#syncInvite').select();} };
+  const devices=root.querySelector('#syncDevices');
+  async function listDevices() {
+    const target=root.querySelector('#syncDeviceList');
+    const r=await remoteDevices();
+    target.innerHTML=r.devices.map(d=>`<div class="sum"><span>${esc(d.label)}</span>${d.id===r.current ? t('sync.thisDevice') : `<button class="btn" data-revoke-device="${esc(d.id)}">${t('sync.unlink')}</button>`}</div>`).join('');
+    target.onclick=async e=>{const id=e.target.closest('[data-revoke-device]')?.dataset.revokeDevice;if(!id || !confirm(t('sync.revokeConfirm')))return;try{await revokeDevice(id);await listDevices();}catch{msg(t('sync.pairFailed'));}};
+  }
+  if(devices) devices.ontoggle=()=>{if(devices.open) listDevices().catch(()=>msg(t('sync.pairFailed')));};
   const auto = root.querySelector('#syncAuto');
   if (auto) auto.onchange = async () => { await setAutoSync(auto.checked); toast(t('sync.saved')); };
   const out = root.querySelector('#syncSignOut');
   if (out) out.onclick = async () => {
-    await signOutSync();
-    toast(t('sync.saved'));
-    viewSyncSettings();
-  };
-  const saveSrv = root.querySelector('#syncSaveServer');
-  if (saveSrv) saveSrv.onclick = async () => {
-    await setServerUrl(root.querySelector('#syncServer').value);
-    toast(t('sync.saved'));
-    viewSyncSettings();
+    if (!confirm(t('sync.revokeConfirm'))) return;
+    try {await signOutSync();viewSyncSettings();} catch {msg(t('sync.pairFailed'));}
   };
   root.querySelectorAll('[data-keep-local]').forEach((b) => {
     b.onclick = async () => {
