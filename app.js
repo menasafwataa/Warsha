@@ -25,6 +25,7 @@ import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES }
 import { mountDesign } from './design.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
+import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { treasuryLedger, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, ACCOUNT_KINDS } from './treasury.js';
 import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber } from './purchases.js';
@@ -41,7 +42,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v62 · 2026-12-12';
+const APP_VERSION = 'v63 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -316,6 +317,7 @@ const routes = [
   [/^\/sheet\/([^/]+)$/, (m) => viewSheet(m[1])],
   [/^\/invoice\/([^/]+)$/, (m) => viewInvoice(m[1])],
   [/^\/customers$/, () => viewCustomers()],
+  [/^\/customer\/([^/]+)\/statement$/, (m) => viewCustomerStatement(m[1])],
   [/^\/customer\/new$/, () => viewCustomerNew()],
   [/^\/customer\/([^/]+)$/, (m) => viewCustomer(m[1])],
   [/^\/settings$/, () => viewSettings()],
@@ -1132,6 +1134,7 @@ function viewCustomer(id) {
   view().innerHTML = `
     <div class="card">
       <div class="muted">${phones.length ? phones.map(esc).join(' · ') : 'من غير تليفون'}</div>
+      <a class="btn block" href="#/customer/${esc(c.id)}/statement" style="margin-top:8px">كشف حساب مطبوع</a>
       ${(c.addresses && c.addresses.length) ? c.addresses.map((a, i) => `<div class="muted">${esc(a)}${i === (c.primaryAddress || 0) ? ' <span class="badge">أساسي</span>' : ''}</div>`).join('') : (c.address ? `<div class="muted">${esc(c.address)}</div>` : '')}
       ${c.taxId ? `<div class="muted">ضريبي: ${esc(c.taxId)}</div>` : ''}
       ${c.crn ? `<div class="muted">سجل تجاري: ${esc(c.crn)}</div>` : ''}
@@ -4622,4 +4625,42 @@ function viewTreasury() {
     toast('اتضاف الحساب');
     viewTreasury();
   });
+}
+// ===== كشف حساب العميل: مطبوع/PDF وواتساب =====
+function viewCustomerStatement(id) {
+  const c = customerOf(id);
+  if (!c) { location.hash = '#/customers'; return; }
+  const invoices = (state.invoices || []).filter((i) => i.customerId === id);
+  const payments = (state.payments || []).filter((p) => p.customerId === id);
+  const returns = (state.returns || []).filter((r) => r.customerId === id);
+  const orders = (state.orders || []).filter((o) => o.customerId === id);
+  const st = customerStatement({ customer: c, invoices, payments, returns, orders });
+  setHeader(`كشف حساب — ${c.name}`, `#/customer/${id}`);
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${esc(c.name)}</span><b>${c.phone ? esc(c.phone) : ''}</b></div>
+      <div class="sum"><span>عدد الأوامر</span><span>${st.totals.orders}${st.totals.uninvoiced ? ` (${st.totals.uninvoiced} من غير فاتورة)` : ''}</span></div>
+      <div class="sum"><span>إجمالي الفواتير</span><span>${egp(st.totals.invoices)}</span></div>
+      <div class="sum"><span>مدفوع</span><span>${egp(st.totals.paid + st.totals.collections)}</span></div>
+      <div class="sum"><span>مرتجعات</span><span>${egp(st.totals.returns)}</span></div>
+      <div class="sum"><span>المستحق</span><b>${egp(st.closing)}</b></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="csPrint">طباعة / PDF</button>
+        <button class="btn primary" id="csWa">واتساب</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>الحركة</h2>
+      ${st.rows.length ? st.rows.map((r) => `<div class="sum" style="align-items:flex-start">
+        <span>${esc(r.date || '—')} · ${esc(r.label)}</span>
+        <span>${r.debit ? '+' + egp(r.debit) : '−' + egp(r.credit)} · <b>${egp(r.balance)}</b></span>
+      </div>`).join('') : '<p class="muted">مفيش حركة على العميل ده.</p>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  $('#csPrint', root).onclick = () => window.print();
+  $('#csWa', root).onclick = () => {
+    const txt = statementText(c, st, (state.settings.workshop || {}).name || '');
+    shareText(`كشف حساب — ${c.name}`, txt);
+  };
 }

@@ -1,0 +1,68 @@
+// كشف حساب العميل: كل حركة بالترتيب ورصيد جاري بعد كل سطر.
+// المصادر: رصيد افتتاحي + فواتير − مدفوعات − مرتجعات. مفيش رقم بيتحسب من غير مستنده.
+
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+/**
+ * كشف حساب كامل لعميل.
+ * @returns {{rows:Array, totals:Object, opening:number, closing:number}}
+ * كل صف: {date, kind, label, debit, credit, balance}
+ * debit = زوّد اللي عليه · credit = قلّل اللي عليه
+ */
+export function customerStatement({ customer = {}, invoices = [], payments = [], returns = [], orders = [] } = {}) {
+  const opening = r2(customer.openingBalance);
+  const rows = [];
+  if (opening) {
+    rows.push({ date: '', kind: 'opening', label: 'رصيد افتتاحي', debit: opening > 0 ? opening : 0, credit: opening < 0 ? -opening : 0 });
+  }
+  for (const inv of invoices) {
+    rows.push({
+      date: inv.date, kind: 'invoice',
+      label: `فاتورة ${inv.number}${inv.orderId ? '' : ''}`,
+      debit: r2(inv.total), credit: 0, refId: inv.id
+    });
+    if (Number(inv.paid) > 0) {
+      rows.push({ date: inv.date, kind: 'payment', label: `دفعة على فاتورة ${inv.number}`, debit: 0, credit: r2(inv.paid), refId: inv.id });
+    }
+  }
+  for (const p of payments) {
+    // المدفوعات المستقلة (مش مربوطة بفاتورة) بتتحسب كتحصيل
+    if (p.invoiceId && invoices.some((i) => i.id === p.invoiceId)) continue;
+    rows.push({ date: p.date, kind: 'collection', label: p.note ? `تحصيل — ${p.note}` : 'تحصيل', debit: 0, credit: r2(p.amount), refId: p.id });
+  }
+  for (const r of returns) {
+    if (r.kind !== 'sale') continue;
+    rows.push({ date: r.date, kind: 'return', label: r.reason ? `مرتجع — ${r.reason}` : 'مرتجع بيع', debit: 0, credit: r2(r.amount), refId: r.id });
+  }
+  rows.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.kind).localeCompare(String(b.kind)));
+  let balance = 0;
+  for (const row of rows) {
+    balance = r2(balance + row.debit - row.credit);
+    row.balance = balance;
+  }
+  const totals = {
+    invoices: r2(invoices.reduce((a, i) => a + (Number(i.total) || 0), 0)),
+    paid: r2(invoices.reduce((a, i) => a + (Number(i.paid) || 0), 0)),
+    collections: r2(payments.filter((p) => !(p.invoiceId && invoices.some((i) => i.id === p.invoiceId)))
+      .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
+    returns: r2(returns.filter((r) => r.kind === 'sale').reduce((a, r) => a + (Number(r.amount) || 0), 0)),
+    orders: orders.length,
+    uninvoiced: orders.filter((o) => !o.invoiceId).length
+  };
+  return { rows, totals, opening, closing: balance };
+}
+
+/** نص الكشف للواتساب: مختصر وواضح، من غير تفاصيل داخلية. */
+export function statementText(customer = {}, statement = {}, workshop = '') {
+  const lines = [];
+  lines.push(`كشف حساب — ${customer.name || ''}`.trim());
+  if (workshop) lines.push(workshop);
+  if (statement.opening) lines.push(`رصيد افتتاحي: ${statement.opening}`);
+  for (const r of statement.rows) {
+    if (r.kind === 'opening') continue;
+    const amount = r.debit ? `+${r.debit}` : `-${r.credit}`;
+    lines.push(`${r.date || ''} · ${r.label} · ${amount} · الباقي ${r.balance}`);
+  }
+  lines.push(`الإجمالي المستحق: ${statement.closing}`);
+  return lines.join('\n');
+}
