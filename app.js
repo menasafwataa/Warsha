@@ -25,6 +25,7 @@ import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES }
 import { mountDesign } from './design.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
+import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
@@ -36,9 +37,9 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v58 · 2026-12-12';
+const APP_VERSION = 'v59 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -153,6 +154,7 @@ async function loadAll() {
   state.offcuts = await pick('offcuts');
   state.supplierPrices = await pick('supplierPrices');
   state.returns = await pick('returns');
+  state.purchases = await pick('purchases');
 }
 
 async function switchWorkshop(id) {
@@ -316,6 +318,9 @@ const routes = [
   [/^\/settings\/materials$/, () => viewMaterials()],
   [/^\/settings\/material\/([^/]+)$/, (m) => viewMaterialEdit(m[1])],
   [/^\/stock$/, () => viewStock()],
+  [/^\/purchases$/, () => viewPurchases()],
+  [/^\/purchase\/new$/, () => viewPurchaseNew()],
+  [/^\/purchase\/([^/]+)$/, (m) => viewPurchase(m[1])],
   [/^\/return\/sale\/([^/]+)$/, (m) => viewSaleReturn(m[1])],
   [/^\/return\/purchase\/([^/]+)$/, (m) => viewPurchaseReturn(m[1])],
   [/^\/order\/([^/]+)\/buy$/, (m) => viewBuy(m[1])],
@@ -2360,6 +2365,8 @@ function viewShop() {
       <div class="sub">${(state.maintenance || []).filter((m) => m.status !== 'done').length} طلب مفتوح</div></div></a>
     <a class="item" href="#/expenses"><div class="grow"><div class="name">المصاريف والتقارير</div>
       <div class="sub">مصاريف ${month}: ${egp(rep.total)}</div></div></a>
+    <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
+      <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
     <a class="item" href="#/stock"><div class="grow"><div class="name">المخزون والمشتريات</div>
       <div class="sub">${(state.deliveries || []).length} توريد · ${(state.offcuts || []).filter((o) => !o.usedBy).length} باقة قص · أمر شراء</div></div></a>
     <a class="item" href="#/suppliers"><div class="grow"><div class="name">الموردين</div>
@@ -4206,4 +4213,152 @@ function viewPurchaseReturn(supplierId) {
     toast('اتسجل مرتجع الشراء');
     viewPurchaseReturn(supplierId);
   });
+}
+// ===== فواتير الشراء: مستند المورد اللي بيدخل المخزون =====
+function viewPurchases() {
+  setHeader('فواتير الشراء', '#/shop');
+  const S = state.settings;
+  const list = purchasesSummary(state.purchases || []);
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>عدد الفواتير</span><b>${list.count}</b></div>
+      <div class="sum"><span>إجمالي المشتريات</span><b>${list.total == null ? 'فيه فواتير بسعر مش متسجل' : egp(list.total)}</b></div>
+      <div class="sum"><span>عدد الأعواد</span><span>${list.bars}</span></div>
+      <a class="btn primary block" href="#/purchase/new" style="margin-top:8px">+ فاتورة شراء جديدة</a>
+    </div>
+    <div class="list">
+      ${list.invoices.length ? list.invoices.map((i) => {
+        const sup = (state.suppliers || []).find((s) => s.id === i.supplierId) || {};
+        return `<a class="item" href="#/purchase/${esc(i.id)}">
+          <div class="grow"><div class="name">فاتورة ${esc(i.number || '—')} · ${esc(sup.name || 'من غير مورد')}</div>
+          <div class="sub">${esc(i.date)} · ${i.bars} عود · ${i.terms === 'cash' ? 'نقدي' : 'آجل'}</div></div>
+          <b>${i.amount == null ? 'مش متسجل' : egp(i.amount)}</b>
+        </a>`;
+      }).join('') : '<div class="empty">مفيش فواتير شراء لسه.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+}
+
+function viewPurchaseNew() {
+  setHeader('فاتورة شراء جديدة', '#/purchases');
+  const S = state.settings;
+  const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
+  const line = (i, v = {}) => `<div style="border:1px solid #e6eceb;border-radius:10px;padding:8px;margin-bottom:8px" data-line="${i}">
+    <div class="row">
+      <div style="flex:1.4"><label>القطاع</label><select data-lf="profileSystem" data-i="${i}">
+        ${Object.entries(S.profileSystems || {}).map(([k, p]) => `<option value="${esc(k)}" ${k === (v.profileSystem || S.defaultProfileSystem) ? 'selected' : ''}>${esc(p.name || k)}</option>`).join('')}
+      </select></div>
+      <div style="flex:1"><label>الجزء</label><select data-lf="role" data-i="${i}">
+        ${roles.map(([k, n]) => `<option value="${k}" ${k === (v.role || 'frame') ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+      </select></div>
+      <div style="width:90px"><label>اللون</label><input data-lf="color" data-i="${i}" value="${esc(v.color || 'أبيض')}"></div>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <div style="flex:1"><label>أعواد</label><input data-lf="bars" data-i="${i}" type="number" inputmode="decimal"></div>
+      <div style="flex:1"><label>وزن كجم</label><input data-lf="totalKg" data-i="${i}" type="number" inputmode="decimal" placeholder="اختياري"></div>
+      <div style="flex:1"><label>سعر الكيلو</label><input data-lf="pricePerKg" data-i="${i}" type="number" inputmode="decimal" placeholder="—"></div>
+      <div style="flex:1"><label>أو سعر العود</label><input data-lf="pricePerBar" data-i="${i}" type="number" inputmode="decimal" placeholder="—"></div>
+    </div>
+  </div>`;
+  view().innerHTML = `
+    <form id="pif">
+      <div class="card">
+        <div class="row">
+          <div style="flex:1"><label>المورد</label><select name="supplierId">
+            <option value="">— من غير مورد —</option>
+            ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
+          </select></div>
+          <div style="width:130px"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>رقم فاتورة المورد</label><input name="supplierInvoiceNo"></div>
+          <div style="flex:1"><label>الدفع</label><select name="terms">
+            <option value="credit">آجل</option><option value="cash">نقدي</option>
+          </select></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>السطور</h2>
+        <div id="lines">${line(0)}${line(1)}</div>
+        <button type="button" class="btn block" id="addLine">+ سطر</button>
+        <p class="muted">كل سطر بيدخل المخزون كتوريد. لو السعر مش مسجّل، الفاتورة بتقول «مش متسجل» ومش بتخترع رقم.</p>
+      </div>
+      <div class="field"><label>ملاحظة</label><input name="note"></div>
+      <button class="btn primary block" type="submit">حفظ الفاتورة</button>
+    </form>
+    <div style="height:12px"></div>`;
+  const root = view();
+  let count = 2;
+  $('#addLine', root).onclick = () => {
+    $('#lines', root).insertAdjacentHTML('beforeend', line(count++));
+  };
+  $('#pif', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const rows = [];
+    root.querySelectorAll('[data-line]').forEach((box) => {
+      const get = (f) => {
+        const el = box.querySelector(`[data-lf="${f}"]`);
+        return el ? el.value : '';
+      };
+      if (!(Number(get('bars')) > 0)) return;
+      rows.push({
+        profileSystem: get('profileSystem'), role: get('role'), color: get('color'),
+        bars: get('bars'), totalKg: get('totalKg'), pricePerKg: get('pricePerKg'), pricePerBar: get('pricePerBar'),
+        barLengthMm: (S.bar || {}).lengthMm || 6000
+      });
+    });
+    if (!rows.length) { toast('مفيش سطور بأعواد'); return; }
+    const inv = purchaseInvoiceRecord({
+      supplierId: fd.get('supplierId') || null,
+      number: nextPurchaseNumber(state.purchases || []),
+      supplierInvoiceNo: fd.get('supplierInvoiceNo'),
+      date: fd.get('date'), terms: fd.get('terms'), note: fd.get('note'), lines: rows
+    });
+    inv.workshopId = wid();
+    await db.put('purchases', inv);
+    state.purchases = [...(state.purchases || []), inv];
+    // كل سطر بيدخل المخزون
+    const dlvs = deliveriesOfPurchase(inv, { makeDelivery: deliveryRecord });
+    for (const d of dlvs) {
+      d.workshopId = wid();
+      await db.put('deliveries', d);
+      state.deliveries = [...(state.deliveries || []), d];
+    }
+    // وعلى المورد: آجل = علينا، نقدي = علينا ودفعناه
+    if (inv.supplierId && inv.amount > 0) {
+      const base = { supplierId: inv.supplierId, date: inv.date, amount: inv.amount, note: `فاتورة شراء ${inv.number}`, workshopId: wid() };
+      const purchase = { ...base, id: `mv-${Date.now().toString(36)}p`, kind: 'purchase' };
+      await db.put('supplierMoves', purchase);
+      state.supplierMoves = [...(state.supplierMoves || []), purchase];
+      if (inv.terms === 'cash') {
+        const paid = { ...base, id: `mv-${Date.now().toString(36)}q`, kind: 'payment' };
+        await db.put('supplierMoves', paid);
+        state.supplierMoves = [...state.supplierMoves, paid];
+      }
+    }
+    toast('اتحفظت الفاتورة ودخلت المخزون');
+    location.hash = `#/purchase/${inv.id}`;
+  });
+}
+
+function viewPurchase(id) {
+  const inv = (state.purchases || []).find((p) => p.id === id);
+  if (!inv) { location.hash = '#/purchases'; return; }
+  const sup = (state.suppliers || []).find((s) => s.id === inv.supplierId) || {};
+  const S = state.settings;
+  setHeader(`فاتورة شراء ${inv.number || ''}`, '#/purchases');
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>المورد</span><b>${esc(sup.name || 'من غير مورد')}</b></div>
+      <div class="sum"><span>التاريخ</span><span>${esc(inv.date)}</span></div>
+      <div class="sum"><span>فاتورة المورد</span><span>${esc(inv.supplierInvoiceNo || '—')}</span></div>
+      <div class="sum"><span>الدفع</span><span>${inv.terms === 'cash' ? 'نقدي' : 'آجل'}</span></div>
+      ${inv.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${l.bars} عود${l.totalKg ? ' · ' + l.totalKg + ' كجم' : ''}${l.amount != null ? ' · ' + egp(l.amount) : ' · السعر مش متسجل'}</span></div>`).join('')}
+      <div class="sum"><span>الإجمالي</span><b>${inv.amount == null ? 'السعر مش متسجل' : egp(inv.amount)}</b></div>
+      ${inv.note ? `<p class="muted">${esc(inv.note)}</p>` : ''}
+      <button class="btn block" id="pPrint" style="margin-top:8px">طباعة / PDF</button>
+    </div>
+    <div style="height:12px"></div>`;
+  $('#pPrint', view()).onclick = () => window.print();
 }

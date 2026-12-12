@@ -2,8 +2,8 @@
 // لو المتصفح رافض التخزين (وضع خاص، مساحة مقفولة، متصفح قديم)، بنكمل في الذاكرة
 // والتطبيق بيقول للمستخدم إن البيانات مش هتتحفظ — أحسن من إنه يعلّق أو يضيّع الشغل في صمت.
 const DB_NAME = 'sanaie-alumetal';
-const VERSION = 7;
-const STORES = ['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns'];
+const VERSION = 8;
+const STORES = ['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases'];
 
 let dbPromise = null;
 let memory = null;
@@ -13,7 +13,7 @@ export const isPersistent = () => !memory;
 export const persistenceInfo = () => ({ persistent: !memory, reason: failReason });
 
 function mem() {
-  if (!memory) memory = Object.fromEntries(['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns'].map((n) => [n, new Map()]));
+  if (!memory) memory = Object.fromEntries(['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases'].map((n) => [n, new Map()]));
   return memory;
 }
 
