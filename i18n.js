@@ -447,9 +447,11 @@ const DICT = {
     'cost2.saved': 'اتحفظ',
     'cost2.overheadLabel': '{n} ٪',
     'cost2.pctValue': '{p}٪',
+    'cost2.defaultWage': '{l} — عدّله لأجرك الحقيقي لو مختلف',
   },
   en: {
     'app.name': 'Sanaie',
+    'cost2.defaultWage': '{l} — change it to your real wage if different',
     'cost2.overheadLabel': '{n} %',
     'cost2.pctValue': '{p}%',
     'cost2.title': 'Cost settings',

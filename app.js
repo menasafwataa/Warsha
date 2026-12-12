@@ -64,7 +64,7 @@ import { applyWorkshopPrices, priceSourceLabel, WORKSHOP_PRICES, WORKSHOP_PRICE_
 import { applyCatalogItem, searchCatalog, catalogFacets, isWarned, isSaleOnly, hasPrice, listedLabel, notFoundList, LISTED_SOURCE, catalogDisplay } from './catalogpick.js';
 import { LASER_PROFILES, LASER_STATUS, bluetoothSupported, parseReading, readingForField, readingNote } from './laser.js';
 import { countRefs, movedTotal, PROFILE_MERGES, findProfileKey } from './profilemerge.js';
-import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS } from './costsettings.js';
+import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf, DEFAULT_WAGE_LABEL, DEFAULT_WAGES } from './costsettings.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
 import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
@@ -95,7 +95,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v173 · 2026-12-12';
+const APP_VERSION = 'v174 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -3933,7 +3933,8 @@ function viewCosts() {
   const sug = suggestedLabour(S);
   const scrap = scrapSuggestion(state.deliveries || [], state.offcuts || []);
   const flags = costFlags(S);
-  const warns = WAGE_KINDS.map((w) => ({ w, warn: wageWarning(wages[w.key] || 0, { days: DEFAULT_WORK_DAYS, date: todayISO() }) }));
+  const wageRows = wagesOf(S);
+  const warns = wageRows.map((w) => ({ w, warn: wageWarning(w.value, { days: DEFAULT_WORK_DAYS, date: todayISO() }) }));
   view().innerHTML = `
     <div class="card">
       <p class="note" style="margin:0 4px 8px">${t('cost2.intro')}</p>
@@ -3944,10 +3945,11 @@ function viewCosts() {
       ${warns.map(({ w, warn }) => `<div class="field">
         <label>${esc(w.name)} — ${t('cost2.perDay')}</label>
         <div class="row">
-          <input data-wage="${esc(w.key)}" type="number" inputmode="decimal" value="${wages[w.key] != null ? esc(wages[w.key]) : ''}" placeholder="${t('cost2.notRecorded')}" style="flex:1">
+          <input data-wage="${esc(w.key)}" type="number" inputmode="decimal" value="${esc(w.value)}" placeholder="${t('cost2.notRecorded')}" style="flex:1">
           <button class="btn" data-pub="${esc(w.key)}">${t('cost2.usePublished', { p: egp(w.published) })}</button>
         </div>
         <div class="muted" style="font-size:11px">${t('cost2.range', { a: egp(w.min), b: egp(w.max) })} · ${esc(w.source)}</div>
+        ${w.isDefault ? `<div class="muted" style="font-size:11px">${t('cost2.defaultWage', { l: DEFAULT_WAGE_LABEL })}</div>` : ''}
         ${warn.below ? `<div class="muted" style="font-size:11px;color:var(--accent,#c00)">${t('cost2.belowFloor', { m: egp(warn.monthly), f: egp(warn.floor) })}</div>` : ''}
       </div>`).join('')}
       <div class="field"><label>${t('cost2.m2PerDay')}</label>

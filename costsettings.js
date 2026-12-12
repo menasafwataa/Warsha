@@ -21,6 +21,20 @@ export const MIN_WAGE_SCHEDULE = [
 
 export const DEFAULT_WORK_DAYS = 26;
 
+// الأجور الافتراضية: من أرقام منشورة، ومكتوب عليها «تقديري» لحد ما الورشة تعدّلها
+export const DEFAULT_WAGES = { alu_tech: 650, helper: 325, painter: 550 };
+export const DEFAULT_WAGE_LABEL = 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
+
+/** الأجور السارية: المسجّل، وإلا الافتراضي المنشور. */
+export function wagesOf(settings = {}) {
+  const saved = ((settings || {}).costs || {}).wages || {};
+  return WAGE_KINDS.map((w) => {
+    const own = Number(saved[w.key]);
+    const value = own > 0 ? own : DEFAULT_WAGES[w.key];
+    return { ...w, value, isDefault: !(own > 0) || own === DEFAULT_WAGES[w.key] };
+  });
+}
+
 /** الحد الأدنى الساري في تاريخ معيّن (أو null لو التاريخ برة الجدول). */
 export function minWageFor(dateISO) {
   const d = String(dateISO || '').slice(0, 10);
@@ -99,9 +113,7 @@ export function scrapSuggestion(deliveries = [], offcuts = [], barLengthMm = 600
  */
 export function costFlags(settings = {}) {
   const reasons = [];
-  const costs = settings.costs || {};
-  const wages = costs.wages || {};
-  if (!Object.values(wages).some((v) => Number(v) > 0)) reasons.push('wages');
+  if (wagesOf(settings).some((w) => w.isDefault)) reasons.push('wages');
   const overheads = overheadRates(settings);
   if (!overheads.some((o) => o.recorded)) reasons.push('overheads');
   return { estimated: reasons.length > 0, reasons };

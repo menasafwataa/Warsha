@@ -1,5 +1,5 @@
 // إعدادات التكلفة: أجور منشورة بمداها، نسب ورشة افتراضيها صفر، والشفافية.
-import { WAGE_KINDS, MIN_WAGE_SCHEDULE, minWageFor, wageWarning, OVERHEAD_KINDS, overheadRates, overheadTotal, scrapSuggestion, costFlags, DEFAULT_WORK_DAYS, fabricationRate, suggestedLabour } from '../costsettings.js';
+import { WAGE_KINDS, wagesOf, DEFAULT_WAGES, MIN_WAGE_SCHEDULE, minWageFor, wageWarning, OVERHEAD_KINDS, overheadRates, overheadTotal, scrapSuggestion, costFlags, DEFAULT_WORK_DAYS, fabricationRate, suggestedLabour } from '../costsettings.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 import { computeOrder, emptyDraft, defaultUnit } from '../model.js';
 import { readFileSync } from 'node:fs';
@@ -55,9 +55,11 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
 {
   const f = costFlags({});
   ok(f.estimated && f.reasons.includes('wages') && f.reasons.includes('overheads'), 'من غير إعدادات = تقديري', JSON.stringify(f.reasons));
-  const full = costFlags({ costs: { wages: { alu_tech: 650 } }, overheads: { rent: 10 } });
-  ok(full.estimated === false, 'لما الاتنين مسجلين مفيش علامة تقدير', JSON.stringify(full));
-  const half = costFlags({ costs: { wages: { alu_tech: 650 } } });
+  const full = costFlags({ costs: { wages: { alu_tech: 700, helper: 340, painter: 600 }, overheads: { rent: 10 } } });
+  ok(full.estimated === false, 'لما الاتنين مسجلين بأرقام الورشة مفيش علامة تقدير', JSON.stringify(full));
+  const asDefault = costFlags({ costs: { wages: { alu_tech: 650, helper: 325, painter: 550 }, overheads: { rent: 10 } } });
+  ok(asDefault.estimated && asDefault.reasons.includes('wages'), 'الأجر المنشور الافتراضي لسه تقديري', JSON.stringify(asDefault));
+  const half = costFlags({ costs: { wages: { alu_tech: 700, helper: 340, painter: 600 } } });
   ok(half.estimated && half.reasons.includes('overheads'), 'ناقص النسب بس');
 }
 
@@ -106,6 +108,20 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   ok(body.includes("t('cost2.profitFlag'"), 'وفيه سطر بيقول التكلفة فيها أرقام تقديرية');
   ok(body.includes("href=\"#/settings/costs\""), 'وفيه زرار يوديه على إعدادات التكلفة');
   ok(costFlags({}).estimated === true, 'من غير إعدادات = تقديري');
+}
+
+
+// ٩) الأجور بتبدأ مليانة بقيم منشورة معلَّمة تقديري
+{
+  const w = wagesOf({});
+  ok(w.length === 3 && w.every((x) => x.value > 0), 'الأجور مليانة افتراضي', JSON.stringify(w.map((x) => x.value)));
+  ok(w.find((x) => x.key === 'alu_tech').value === 650, 'صنايعي ٦٥٠');
+  ok(w.find((x) => x.key === 'helper').value === 325, 'مساعد ٣٢٥ مش ٢٠٠');
+  ok(w.find((x) => x.key === 'painter').value === 550, 'نقاش ٥٥٠');
+  ok(w.every((x) => x.isDefault === true), 'كلها معلَّمة تقديري لحد ما تتعدل');
+  const own = wagesOf({ costs: { wages: { helper: 380 } } });
+  ok(own.find((x) => x.key === 'helper').value === 380 && own.find((x) => x.key === 'helper').isDefault === false, 'رقم الورشة بيغلب');
+  ok(DEFAULT_WAGES.helper === 325, 'الافتراضي ٣٢٥');
 }
 
 
