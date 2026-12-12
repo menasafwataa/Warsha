@@ -36,6 +36,7 @@ import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, 
 import { allocateReservations } from './reservations.js';
 import { purchaseRequest, poProgress, receiveInto, poSummary } from './purchaseorders.js';
 import { colourMatrix, colourExtra, setColourExtra, applyColourPrices } from './colours.js';
+import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -54,7 +55,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v75 · 2026-12-12';
+const APP_VERSION = 'v76 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -324,6 +325,7 @@ const routes = [
   [/^\/order\/new$/, () => viewEditor()],
   [/^\/order\/([^/]+)\/edit$/, (m) => viewEditor(m[1])],
   [/^\/order\/([^/]+)\/cut$/, (m) => viewCut(m[1])],
+  [/^\/order\/([^/]+)\/labels$/, (m) => viewOrderLabels(m[1])],
   [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
@@ -934,6 +936,7 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/agreement" style="flex:1">ورقة الاتفاق${o.agreement && o.agreement.status === 'agreed' ? ' ✓' : ''}</a>
       <a class="btn" href="#/order/${esc(o.id)}/warranty" style="flex:1">كارت الضمان</a>
       <a class="btn" href="#/order/${esc(o.id)}/cut" style="flex:1">قايمة القص</a>
+      <a class="btn" href="#/order/${esc(o.id)}/labels" style="flex:1">ملصقات</a>
     </div>
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">تقرير المواد الخام (نماذج ومشروع)</a>
     <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">تصميم الغرفة (٢D / ٣D)</a>
@@ -5766,4 +5769,49 @@ function viewColours() {
     toast('الزيادات اتحفظت');
     viewColours();
   };
+}
+// ===== ملصقات الوحدات + قايمة القص المرقّمة =====
+function viewOrderLabels(orderId) {
+  const order = (state.orders || []).find((o) => o.id === orderId);
+  if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const S = state.settings;
+  const labels = orderLabels(order, S);
+  let cut = { rows: [], byBar: [], total: 0 };
+  try {
+    const rep = materialsOf(order).report;
+    const cm = cutMap(rep, {
+      kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm
+    });
+    cut = numberedCutList(cm.bars, { trimMm: 0 });
+  } catch (e) { void e; }
+  setHeader('ملصقات وقايمة قص', `#/order/${orderId}`);
+  view().innerHTML = `
+    <div class="card">
+      <h2>ملصقات الوحدات (${labels.length})</h2>
+      <p class="muted">ملصق على كل وحدة: العميل، المقاس، اللون، القطاع، وباركود بيرجّع كود الوحدة.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        ${labels.length ? labels.map((l) => {
+          const bc = barcodeSvg(l.code, { narrow: 2, height: 44 });
+          return `<div style="border:1px dashed #9bb;border-radius:8px;padding:8px;width:46%;min-width:150px;page-break-inside:avoid">
+            <div style="font-weight:700;font-size:13px">${esc(l.customer || 'من غير عميل')}</div>
+            <div style="font-size:12px">${esc(l.unitName)} ${l.wCm ? `· ${esc(l.wCm)}×${esc(l.hCm)} سم` : ''}</div>
+            <div style="font-size:12px">${esc(l.colour || '')}${l.profileCode ? ' · ' + esc(l.profileCode) : ''}</div>
+            <div style="font-size:11px" class="muted">${esc(l.orderLabel)} · ${esc(l.date)}</div>
+            <div style="margin-top:4px">${bc.svg}</div>
+          </div>`;
+        }).join('') : '<p class="muted">الأمر ده مفيش فيه وحدات متسجلة.</p>'}
+      </div>
+    </div>
+    <div class="card">
+      <h2>قايمة القص المرقّمة (${cut.total} قطعة)</h2>
+      <p class="muted">كل قطعة برقم متسلسل ورقم العود اللي بتتقص منه. الصنايعي بيمشي بالترتيب، ولو حصل غلط نعرف رقم القطعة.</p>
+      ${cut.byBar.length ? cut.byBar.map((b) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
+        <div class="sum"><span>عود ${esc(b.bar)} · ${esc(b.group)}</span><span>${b.rows.length} قطعة</span></div>
+        ${b.rows.map((r) => `<div class="sum" style="font-size:13px"><span>#${esc(r.seq)} · قطعة ${esc(r.piece)}</span><span>${esc(r.lengthCm)} سم</span></div>`).join('')}
+      </div>`).join('') : '<p class="muted">مفيش قطع محسوبة للأمر ده.</p>'}
+    </div>
+    <button class="btn primary block" id="lblPrint">طباعة الملصقات والقايمة</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#lblPrint').onclick = () => window.print();
 }
