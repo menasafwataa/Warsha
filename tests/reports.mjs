@@ -1,4 +1,5 @@
 import { rangeReport, taxReport, stockPeriodReport, taxIncluded, taxRate } from '../reports.js';
+import { egp, pctLabel } from '../model.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 
 let pass = 0;
@@ -82,6 +83,15 @@ const range = { from: '2026-12-01', to: '2026-12-31' };
   ok(row.closing === 21, 'آخر المدة ٢١', String(row.closing));
   ok(s.totals.closing === 21, 'إجمالي آخر المدة');
 }
+
+
+// الأرقام السالبة والنسب: القوسين بدل علامة الطرح اللي بتطلع في آخر الرقم في العربي
+ok(egp(-4707) === '(٤,٧٠٧ ج)', 'سالب بين قوسين');
+ok(egp(14300) === '١٤,٣٠٠ ج', 'موجب زي ما هو');
+ok(pctLabel(-32.2) === '(٣٢.٢٪)', 'نسبة سالبة بين قوسين');
+ok(pctLabel(15) === '١٥٪', 'نسبة موجبة');
+ok(pctLabel(0) === '٠٪', 'صفر');
+ok(pctLabel(null) === '', 'مفيش نسبة');
 
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);

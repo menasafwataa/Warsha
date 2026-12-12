@@ -1,6 +1,6 @@
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
-import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState } from './model.js';
+import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL } from './invoice.js';
 import { shareInvoiceImage } from './share.js';
@@ -82,7 +82,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v115 · 2026-12-12';
+const APP_VERSION = 'v116 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -5721,7 +5721,7 @@ function viewReports() {
       <div class="sum"><span>مرتجعات</span><span>− ${egp(r.saleReturns)}</span></div>
       <div class="sum"><span>صافي المبيعات</span><b>${egp(r.netSales)}</b></div>
       <div class="sum"><span>التكلفة</span><span>${egp(r.cost)}</span></div>
-      <div class="sum"><span>الربح الإجمالي</span><b>${egp(r.gross)}${r.marginPct != null ? ' · ' + r.marginPct + '٪' : ''}</b></div>
+      <div class="sum"><span>الربح الإجمالي</span><b>${egp(r.gross)}${r.marginPct != null ? ' · ' + pctLabel(r.marginPct) : ''}</b></div>
       <div class="sum"><span>مصاريف الورشة</span><span>− ${egp(r.expenses)}</span></div>
       <div class="sum"><span>الربح الصافي</span><b>${egp(r.net)}</b></div>
       <div class="muted" style="font-size:12px">${r.counts.invoices} فاتورة · ${r.counts.orders} أمر · ${r.counts.expenses} مصروف${r.missingCost ? ` · ${r.missingCost} أمر من غير تكلفة مسجلة` : ''}</div>

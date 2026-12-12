@@ -48,8 +48,19 @@ export const uid = (prefix = 'id') =>
 export const egp = (n) => {
   const v = Number(n) || 0;
   // فاصل الآلاف العربي (٬) بيتلخبط مع النقط في بعض الخطوط — بنستخدم فاصلة عادية
-  const s = new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 }).format(Math.round(v)).replace(/\u066C/g, ',');
-  return `${s} ج`;
+  const s = new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 }).format(Math.round(Math.abs(v))).replace(/\u066C/g, ',');
+  // السالب بين قوسين: علامة الطرح في نص عربي بتطلع في آخر الرقم وبتتقري غلط،
+  // والقوسين عُرف محاسبي ومقروء في العربي والإنجليزي وعلى الورق المطبوع.
+  return v < 0 ? `(${s} ج)` : `${s} ج`;
+};
+
+/** نسبة مئوية آمنة في الاتجاه: السالب بين قوسين، والأرقام عربية زي باقي الشاشة. */
+export const pctLabel = (n) => {
+  const v = Number(n);
+  if (n == null || !Number.isFinite(v)) return '';
+  const digits = String(Math.abs(v).toFixed(1)).replace(/\.0$/, '');
+  const shown = digits.replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+  return v < 0 ? `(${shown}٪)` : `${shown}٪`;
 };
 
 /** عميل جديد — الاسم مطلوب، والتليفون بيتحقق منه لو اتكتب. */
