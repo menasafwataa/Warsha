@@ -27,6 +27,7 @@ import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum } from '
 import { mountDesign } from './design.js';
 import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, photoUrl, putPhoto, photoFile, mediaId } from './media.js';
 import { attachOrderPhoto, listOrderPhotos, groupByOpening, deleteOrderPhoto } from './openingphotos.js';
+import { snapshotOf, diffSnapshots, summarize as summarizeDesign, addRevision, revisionsOf, revisionById, shouldLog } from './designlog.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, pricePerMeter } from './prices.js';
 import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems } from './accessories.js';
@@ -79,7 +80,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v107 · 2026-12-12';
+const APP_VERSION = 'v108 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -167,6 +168,7 @@ async function boot() {
   if (location.hash.replace(/^#/, '') === '') location.hash = '#/';
   route();
   autoSnapshot();
+  loadDesignLog();
   window.addEventListener('hashchange', route);
   if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
   netDot();
@@ -179,6 +181,55 @@ async function boot() {
 }
 
 const wid = () => state.current;
+
+// ===== نسخة الرسم (سجل إصدارات التصميم) =====
+const designLogKey = () => `designLog:${wid()}`;
+
+/** تحميل سجل الإصدارات من التخزين (مفتاح جوه مخزن الإعدادات — من غير هجرة). */
+async function loadDesignLog() {
+  try {
+    const row = await db.get('settings', designLogKey());
+    state.designLog = (row && Array.isArray(row.value)) ? row.value : [];
+  } catch (err) { state.designLog = []; }
+  return state.designLog;
+}
+
+async function saveDesignLog(log) {
+  state.designLog = log;
+  try { await db.put('settings', { key: designLogKey(), value: log }); } catch (err) { void err; }
+}
+
+/** إصدار جديد للتصميم لو فيه فرق فعلي. بيرجع الإصدار أو null. */
+async function logDesignRevision(prevOrder, nextOrder, { kind = 'edit' } = {}) {
+  const before = snapshotOf(prevOrder || {});
+  const after = snapshotOf(nextOrder || {});
+  const changes = diffSnapshots(before, after);
+  if (!shouldLog(changes)) return null;
+  const log = await loadDesignLog();
+  const u = currentUser();
+  const rev = addRevision(log, {
+    at: new Date().toISOString(),
+    orderId: nextOrder.id,
+    by: (u && u.name) || (state.settings.workshop || {}).name || 'الورشة',
+    byId: (u && u.id) || null,
+    kind,
+    changes,
+    summary: summarizeDesign(changes),
+    snapshot: before
+  });
+  await saveDesignLog(rev);
+  return rev[0];
+}
+
+/** هل التصميم اتعدل بعد الاعتماد؟ */
+function designChangedAfterApproval(log = [], order = {}) {
+  const agree = (order.agreement || {}).date;
+  const revs = revisionsOf(log, order.id);
+  if (!revs.length) return { changed: false, count: 0 };
+  if (!agree) return { changed: true, count: revs.length, noAgreement: true };
+  const after = revs.filter((r) => String(r.at).slice(0, 10) > String(agree));
+  return { changed: after.length > 0, count: after.length };
+}
 
 /** تسميات شريط التنقل حسب اللغة. */
 function applyNavLabels() {
@@ -1083,6 +1134,8 @@ async function saveDraft(existing) {
   if (!c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
   const rec = orderRecord({ ...draft, id: existing ? existing.id : null, status: existing ? existing.status : 'new' }, c);
   rec.workshopId = wid();
+  // نسخة الرسم: نسجّل الإصدار قبل الحفظ لو التصميم اتغير فعلًا
+  try { await logDesignRevision(existing || null, rec, { kind: existing ? 'edit' : 'create' }); } catch (err) { console.warn('designlog', err); }
   if (existing) rec.status = existing.status;
   rec.status = rec.status || 'new';
   await db.put('orders', rec);
@@ -1129,6 +1182,26 @@ function viewOrder(id) {
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">تقرير المواد الخام (نماذج ومشروع)</a>
     <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">تصميم الغرفة (٢D / ٣D)</a>
     ${(() => {
+      const revs = revisionsOf(state.designLog || [], o.id);
+      const chg = designChangedAfterApproval(state.designLog || [], o);
+      const badge = chg.changed && !chg.noAgreement
+        ? `<div class="sum" style="color:#b03030"><span>تعديل بعد الاعتماد</span><b>${esc(chg.count)}</b></div>`
+        : '';
+      const head = `<div class="card">
+        <h2>نسخة الرسم</h2>
+        <p class="muted" style="margin:0 0 8px">كل حفظ للتصميم بيعمل إصدار برقمه ووقته واللي عدّله، والفرق مكتوب بالتفصيل. تقدر ترجع أي إصدار.</p>
+        <div class="sum"><span>عدد الإصدارات</span><b>${esc(revs.length)}</b></div>
+        ${badge}`;
+      if (!revs.length) return head + `<p class="muted">مفيش إصدارات لسه — أول حفظ للتصميم بيعمل إصدار.</p></div>`;
+      return head + revs.map((r, i) => `<div class="item">
+          <div class="grow">
+            <div class="name">إصدار ${esc(revs.length - i)} · ${esc(String(r.at).slice(0, 16).replace('T', ' '))}</div>
+            <div class="sub">${esc(r.by)} · ${esc(r.summary)}</div>
+          </div>
+          <button class="btn" type="button" data-revrestore="${esc(r.id)}">رجّع</button>
+        </div>`).join('') + '</div>';
+    })()}
+    ${(() => {
       const t = orderTakeoff(o, state.settings);
       return `<div class="card">
         <h2>حصر الأمر</h2>
@@ -1163,6 +1236,23 @@ function viewOrder(id) {
       : `<button class="btn primary block" id="toInvoice">تحويل لفاتورة</button>`}
     <button class="btn danger block" id="delOrder" style="margin-top:8px">حذف الأمر</button>`;
 
+  // رجوع لإصدار قديم من سجل التصميم
+  view().querySelectorAll('[data-revrestore]').forEach((b) => {
+    b.onclick = async () => {
+      const rev = revisionById(state.designLog || [], b.dataset.revrestore);
+      if (!rev || !rev.snapshot) { toast('الإصدار ده مش فيه نسخة محفوظة'); return; }
+      if (!confirm(`رجوع لإصدار ${String(rev.at).slice(0, 16).replace('T', ' ')}؟\nهيترجع الرسم (الوحدات والغرف) والفرق هيتسجل كإصدار جديد.`)) return;
+      try {
+        await logDesignRevision(o, { ...o, units: rev.snapshot.units || [], rooms: rev.snapshot.rooms || [], layout: rev.snapshot.layout }, { kind: 'restore' });
+        const next = { ...o, units: rev.snapshot.units || [], rooms: rev.snapshot.rooms || [], layout: rev.snapshot.layout };
+        await db.put('orders', next);
+        const i = state.orders.findIndex((x) => x.id === o.id);
+        if (i >= 0) state.orders[i] = next;
+        toast('رجعت للنسخة القديمة');
+        viewOrder(o.id);
+      } catch (err) { toast('الرجوع مش اتعمل: ' + err.message); }
+    };
+  });
   view().querySelectorAll('[data-status]').forEach((b) => {
     b.onclick = async () => {
       const next = b.dataset.status;
