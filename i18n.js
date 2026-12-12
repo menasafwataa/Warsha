@@ -110,6 +110,7 @@ const DICT = {
     'field.empty': 'الأمر ده مش فيه وحدات',
     'field.saved': 'اتحفظ القياس',
     'field.unit': 'فتحة {n}',
+    'field.typeHint': 'اضغط واكتب المقاس',
     // مرتجع البيع: كاش ولا خصم من الحساب
     'ret.cashAsk': 'رجّعت الكاش للعميل؟',
     'ret.cashYes': 'آه — رجّعت الكاش',
@@ -217,6 +218,7 @@ const DICT = {
     'field.empty': 'This order has no units',
     'field.saved': 'Measurement saved',
     'field.unit': 'Opening {n}',
+    'field.typeHint': 'Tap and type the size',
     'ret.cashAsk': 'Did you hand the cash back to the customer?',
     'ret.cashYes': 'Yes — cash refunded',
     'ret.cashNo': 'No — deducted from their account',

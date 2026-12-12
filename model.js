@@ -61,6 +61,18 @@ export const egpDigits = (n) => {
   return v < 0 ? `(${s})` : s;
 };
 
+/** تليفون: بيفضل لاتيني عشان يتطلب أو يتبعت واتساب من الورق والشاشة. */
+export const looksLikePhone = (v) => {
+  const t = String(v == null ? '' : v).replace(/[\s()\-]/g, '');
+  return /^(\+\d{9,}|0\d{7,})$/.test(t);
+};
+
+/** كود صنف أو رقم مرجعي (حروف لاتينية + أرقام): بيفضل لاتيني زي ما هو. */
+export const looksLikeCode = (v) => {
+  const t = String(v == null ? '' : v);
+  return /[A-Za-z]/.test(t) && /[0-9]/.test(t);
+};
+
 export const egp = (n) => {
   const v = Number(n) || 0;
   return v < 0 ? `(${arNumber(v)} ج)` : `${arNumber(v)} ج`;

@@ -1,11 +1,12 @@
 // صورة الفاتورة للمشاركة على واتساب: بترسم على canvas على الجهاز، مفيش سيرفر ومفيش نت.
 import { sceneImage } from './scene3d.js';
-import { egp, arDigits } from './model.js';
+import { egp, arDigits, looksLikePhone, looksLikeCode } from './model.js';
 
 /** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
 const digitsOn = (ctx) => {
   const raw = ctx.fillText.bind(ctx);
-  ctx.fillText = (text, x, y, maxWidth) => raw(arDigits(text), x, y, maxWidth);
+  ctx.fillText = (text, x, y, maxWidth) => raw(
+    looksLikePhone(text) || looksLikeCode(text) ? text : arDigits(text), x, y, maxWidth);
   return ctx;
 };
 
