@@ -2,7 +2,7 @@ import designCatalogue from './design-catalogue.js';
 import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceGap, GAP_NAMES } from './designparts.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
-import { quickRun, quickDoors, quickKitchen, quickText, KITCHEN_SHAPES } from './quickkitchen.js';
+import { quickRun, quickDoors, quickKitchen, quickText, KITCHEN_SHAPES, FILLS } from './quickkitchen.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -1899,6 +1899,12 @@ function viewQuickKitchen() {
           <option value="run" ${mode === 'run' ? 'selected' : ''}>الطول ÷ عرض الدرفة</option>
         </select></div>
       </div>
+      <div class="card">
+        <h2>الحشو</h2>
+        <div class="field"><select name="fill" id="qkFill">
+          ${FILLS.map((f) => `<option value="${f.key}" ${(saved.fill || 'glass') === f.key ? 'selected' : ''}>${f.label}</option>`).join('')}
+        </select></div>
+      </div>
       <div id="qkKitchenBox" ${mode === 'kitchen' ? '' : 'hidden'}>
         <div class="card">
           <h2>شكل المطبخ</h2>
@@ -1966,6 +1972,7 @@ function viewQuickKitchen() {
     const input = {
       mode: String(f.get('mode') || 'kitchen'),
       shape: String(f.get('shape') || 'straight'),
+      fill: String(f.get('fill') || 'glass'),
       upperText: String(f.get('upperText') || ''),
       lowerText: String(f.get('lowerText') || ''),
       lengthCm: String(f.get('lengthCm') || ''),
@@ -2008,13 +2015,15 @@ const qkDoorRows = (pieces) => pieces.map((p, i) => `<div style="border-bottom:1
         <div style="display:flex;justify-content:space-between"><b>درفة ${arDigits(i + 1)}</b><b><bdi dir="ltr">${p.w} × ${p.h}</bdi> سم</b></div>
         ${qkLine('قايم', arDigits(p.jambCount), arDigits(p.jambMm), 'مم')}
         ${qkLine('عارضة', arDigits(p.railCount), arDigits(p.railMm), 'مم')}
-        ${qkLine('زجاج', arDigits(p.glassCount), `${arDigits(p.glassWMm)} × ${arDigits(p.glassHMm)}`, 'مم')}
+        ${p.glassCount ? qkLine('زجاج', arDigits(p.glassCount), `${arDigits(p.glassWMm)} × ${arDigits(p.glassHMm)}`, 'مم') : ''}
+        ${p.cladCount ? qkLine('كلادينج', arDigits(p.cladCount), `${arDigits(p.cladWMm)} × ${arDigits(p.cladHMm)}`, 'مم') : ''}
       </div>`).join('');
 
 const qkGroupTotals = (t) => `
       <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(t.jambM)}</bdi> م</span></div>
       <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(t.railM)}</bdi> م</span></div>
-      <div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(t.glassM2)}</bdi> م²</span></div>
+      ${t.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(t.glassM2)}</bdi> م²</span></div>` : ''}
+      ${t.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(t.cladM2)}</bdi> م²</span></div>` : ''}
       <div class="sum"><span>مساحة الدرف</span><b><bdi dir="ltr">${arDigits(t.areaM2)}</bdi> م²</b></div>`;
 
 /** كارت النتيجة: الأرقام اللي البرنامج حسبها الأول، وبعدها القطع والتكلفة. */
@@ -2024,6 +2033,7 @@ function quickKitchenResultCard(r) {
       <div class="card" id="qkResult">
         <h2>الأرقام المحسوبة — راجعها قبل الحفظ</h2>
         <div class="sum"><span>شكل المطبخ</span><b id="qkShapeOut">${esc(r.shapeLabel)}</b></div>
+        <div class="sum"><span>الحشو</span><b id="qkFillOut">${esc(r.fillLabel || 'زجاج')}</b></div>
         <div class="sum"><span>عدد الدرف كله</span><b id="qkDoors">${arDigits(r.totals.doors)}</b></div>
         ${r.groups.map((g) => `<div class="sum"><span>${g.label}</span><span>${arDigits(g.totals.doors)} درفة</span></div>`).join('')}
         <p class="muted" style="font-size:12px;margin:6px 4px 0">مش عاجبك التقسيم؟ عدّل المدخلات واضغط احسب تاني.</p>
@@ -2037,7 +2047,8 @@ function quickKitchenResultCard(r) {
         <h2>التكلفة</h2>
         <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(r.totals.jambM)}</bdi> م</span></div>
         <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(r.totals.railM)}</bdi> م</span></div>
-        <div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(r.totals.glassM2)}</bdi> م²</span></div>
+        ${r.totals.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(r.totals.glassM2)}</bdi> م²</span></div>` : ''}
+        ${r.totals.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(r.totals.cladM2)}</bdi> م²</span></div>` : ''}
         <div class="sum"><span>مساحة الدرف فوق وتحت</span><b><bdi dir="ltr">${arDigits(r.totals.areaM2)}</bdi> م²</b></div>
         <div class="sum"><span>سعر المتر</span><span>${egp(r.pricePerM2)}</span></div>
         ${r.cost != null ? `<div class="sum"><span>التكلفة الإجمالية</span><b id="qkCost">${egp(r.cost)}</b></div>` : ''}
@@ -2056,7 +2067,8 @@ function quickKitchenResultCard(r) {
        <div style="padding-top:6px">
        ${qkLine('قايم الدرفة', arDigits(r.pieces.jambCount), arDigits(r.pieces.jambMm), 'مم')}
        ${qkLine('عارضة الدرفة', arDigits(r.pieces.railCount), arDigits(r.pieces.railMm), 'مم')}
-       ${qkLine('زجاج', arDigits(r.pieces.glassCount), `${arDigits(r.pieces.glassWMm)} × ${arDigits(r.pieces.glassHMm)}`, 'مم')}
+       ${r.pieces.glassCount ? qkLine('زجاج', arDigits(r.pieces.glassCount), `${arDigits(r.pieces.glassWMm)} × ${arDigits(r.pieces.glassHMm)}`, 'مم') : ''}
+       ${r.pieces.cladCount ? qkLine('كلادينج', arDigits(r.pieces.cladCount), `${arDigits(r.pieces.cladWMm)} × ${arDigits(r.pieces.cladHMm)}`, 'مم') : ''}
        </div>`;
   return `
     <div class="card" id="qkResult">
