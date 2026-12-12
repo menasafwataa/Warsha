@@ -40,8 +40,14 @@ export function rangeReport({ from, to } = {}, docs = {}) {
   const purchs = purchases.filter((p) => inRange(p.date, from, to));
   const ords = orders.filter((o) => inRange(o.date, from, to));
 
-  const sales = r2(invs.reduce((a, i) => a + (Number(i.total) || 0), 0));
-  const saleReturns = r2(rets.filter((r) => r.kind === 'sale').reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  // الضريبة مش دخل: المبيعات بتتحسب قبل الضريبة، والمبلغ اللي العميل دفعه (شامل الضريبة)
+  // لسه هو اللي بيتحصّل. لو الفاتورة بلا ضريبة، الرقمين زي بعض.
+  const salesGross = r2(invs.reduce((a, i) => a + (Number(i.total) || 0), 0));
+  const salesTax = r2(invs.reduce((a, i) => a + (Number(i.taxAmount) || 0), 0));
+  const sales = r2(salesGross - salesTax);
+  const returnsGross = r2(rets.filter((r) => r.kind === 'sale').reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  const returnsTax = r2(rets.filter((r) => r.kind === 'sale').reduce((a, r) => a + (Number(r.taxAmount) || 0), 0));
+  const saleReturns = r2(returnsGross - returnsTax);
   const netSales = r2(sales - saleReturns);
   const collections = r2(pays.reduce((a, p) => a + (Number(p.amount) || 0), 0));
   const purchasesTotal = r2(purchs.reduce((a, p) => a + (Number(p.amount) || 0), 0));
@@ -55,7 +61,7 @@ export function rangeReport({ from, to } = {}, docs = {}) {
   return {
     from: from || null, to: to || null,
     counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
-    sales, saleReturns, netSales,
+    sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
     cost, gross, expenses: expensesTotal, net,
     collections, purchasesTotal, supplierPaid,
     marginPct: netSales > 0 ? r2((gross / netSales) * 100) : null,
@@ -69,17 +75,31 @@ export function taxReport({ from, to } = {}, docs = {}, settings = {}) {
   const invoices = (docs.invoices || []).filter((i) => inRange(i.date, from, to));
   const purchases = (docs.purchases || []).filter((p) => inRange(p.date, from, to));
   const returns = (docs.returns || []).filter((r) => inRange(r.date, from, to));
-  const salesTotal = r2(invoices.reduce((a, i) => a + (Number(i.total) || 0), 0));
-  const salesReturns = r2(returns.filter((r) => r.kind === 'sale').reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  // ضريبة المخرجات بتتجاب من الفواتير نفسها (اللي عليها ضريبة بس)، مش بضرب النسبة
+  // على كل المبيعات: العميل غير المسجل فاتورته بلا ضريبة أصلاً.
+  const withTax = invoices.filter((i) => Number(i.taxAmount) > 0);
+  const outputGross = r2(withTax.reduce((a, i) => a + (Number(i.taxAmount) || 0), 0));
+  const taxableSalesGross = r2(withTax.reduce((a, i) => a + (Number(i.total) || 0), 0));
+  // بس المرتجعات اللي أصلها عليه ضريبة هي اللي بتخصم من الضريبة ومن الوعاء
+  const taxedReturns = returns.filter((r) => r.kind === 'sale' && Number(r.taxAmount) > 0);
+  const returnsTax = r2(taxedReturns.reduce((a, r) => a + (Number(r.taxAmount) || 0), 0));
+  const returnsGross = r2(taxedReturns.reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  const output = r2(outputGross - returnsTax);
+  const taxableSales = r2(taxableSalesGross - outputGross - (returnsGross - returnsTax));
   const purchasesTotal = r2(purchases.reduce((a, p) => a + (Number(p.amount) || 0), 0));
   const purchaseReturns = r2(returns.filter((r) => r.kind === 'purchase').reduce((a, r) => a + (Number(r.amount) || 0), 0));
-  const output = taxIncluded(r2(salesTotal - salesReturns), rate);
+  // المدخلات: مفيش ضريبة مسجلة على فواتير الشراء، فبتتقدّر على إن السعر شامل الضريبة
   const input = taxIncluded(r2(purchasesTotal - purchaseReturns), rate);
   return {
     rate, from: from || null, to: to || null,
-    salesTotal: r2(salesTotal - salesReturns),
+    salesTotal: taxableSales,
+    salesGross: taxableSalesGross,
     purchasesTotal: r2(purchasesTotal - purchaseReturns),
-    output, input, payable: r2(output - input),
+    output, outputGross, returnsTax, returnsGross,
+    input, inputEstimated: true,
+    payable: r2(output - input),
+    invoicesWithTax: withTax.length,
+    invoicesWithoutTax: invoices.length - withTax.length,
     unknownPurchases: purchases.filter((p) => p.amount == null).length
   };
 }

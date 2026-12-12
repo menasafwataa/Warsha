@@ -3,6 +3,7 @@ import { DEFAULT_TAX_RATE, taxRate, workshopTaxNumber, isTaxRegistered, customer
 import { DEFAULT_SETTINGS } from '../settings.js';
 import { validateCustomer } from '../model.js';
 import { invoiceFromOrder } from '../invoice.js';
+import { taxReport as rangeTaxReport, rangeReport } from '../reports.js';
 import { readFileSync } from 'node:fs';
 
 let pass = 0;
@@ -116,6 +117,40 @@ const settingsWithNumber = { tax: { rate: 14, number: '300-123-456' } };
   ok(/href="#\/settings\/tax"/.test(app), 'الشاشة موصولة من الإعدادات');
   const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
   ok(/'tax\.missingNumber'/.test(i18n) && /'tax\.rules'/.test(i18n), 'نصوص الشاشة في القاموس');
+}
+
+// ١٠) التقارير: الضريبة مش دخل، وضريبة المرتجع بتتخصم
+{
+  const docs = {
+    invoices: [
+      { date: '2026-12-05', total: 1140, taxAmount: 140, taxRate: 14 },
+      { date: '2026-12-06', total: 1000 }
+    ],
+    returns: [{ date: '2026-12-07', kind: 'sale', amount: 114, taxAmount: 14 }],
+    payments: [], expenses: [], purchases: [], orders: []
+  };
+  const range = { from: '2026-12-01', to: '2026-12-31' };
+  const rr = rangeReport(range, docs);
+  ok(rr.salesGross === 2140, 'إجمالي الفواتير شامل الضريبة ٢١٤٠', String(rr.salesGross));
+  ok(rr.salesTax === 140, 'الضريبة في الفواتير ١٤٠');
+  ok(rr.sales === 2000, 'المبيعات قبل الضريبة ٢٠٠٠', String(rr.sales));
+  ok(rr.returnsTax === 14 && rr.saleReturns === 100, 'المرتجع ١٠٠ قبل ضريبته ١٤', String(rr.saleReturns));
+  ok(rr.netSales === 1900, 'صافي المبيعات ١٩٠٠', String(rr.netSales));
+
+  const rep = rangeTaxReport(range, docs, { tax: { rate: 14, number: '1' } });
+  ok(rep.output === 126, 'ضريبة المخرجات ١٢٦ (١٤٠ ناقص ١٤)', String(rep.output));
+  ok(rep.salesTotal === 900, 'الوعاء الخاضع ٩٠٠', String(rep.salesTotal));
+  ok(rep.invoicesWithTax === 1 && rep.invoicesWithoutTax === 1, 'فاتورة عليها ضريبة وواحدة من غيرها');
+  ok(rep.inputEstimated === true && rep.input === 0, 'المدخلات تقديرية وصفر لو مفيش مشتريات');
+  ok(rep.payable === 126, 'الصافي المستحق ١٢٦', String(rep.payable));
+
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  ok(/rec\.taxAmount = rt\.amount/.test(app), 'المرتجع بيتحفظ عليه ضريبته');
+  ok(/taxAmount: inv\.taxAmount \|\| 0/.test(app), 'المشاركة بتاخد الضريبة');
+  const share = readFileSync(new URL('../share.js', import.meta.url), 'utf8');
+  ok(/الإجمالي شامل الضريبة/.test(share), 'صورة الفاتورة فيها سطر الإجمالي شامل الضريبة');
+  const thermal = readFileSync(new URL('../thermal.js', import.meta.url), 'utf8');
+  ok(/الإجمالي شامل الضريبة/.test(thermal), 'الطابعة الحرارية فيها سطر الضريبة');
 }
 
 if (fails.length) {

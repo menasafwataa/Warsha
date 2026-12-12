@@ -43,9 +43,18 @@ export function receiptCanvas(inv, settings, dots = 576) {
     y += 24;
   }
   ctx.fillRect(pad, y, dots - 2 * pad, 1); y += 24;
+  if (Number(inv.taxAmount) > 0) {
+    ctx.font = font(17);
+    ctx.fillText(`ضريبة ${inv.taxRate}٪`, dots - pad, y);
+    ctx.fillText(egp(inv.taxAmount), pad, y); y += 22;
+  }
   ctx.font = font(22, true);
-  ctx.fillText('الإجمالي', dots - pad, y);
+  ctx.fillText(Number(inv.taxAmount) > 0 ? 'الإجمالي شامل الضريبة' : 'الإجمالي', dots - pad, y);
   ctx.fillText(egp(inv.total), pad, y); y += 26;
+  if (Number(inv.taxAmount) > 0 && (inv.taxWorkshopNumber || inv.taxCustomerNumber)) {
+    ctx.font = font(14);
+    ctx.fillText(`ضريبي: ${inv.taxWorkshopNumber || '—'} / ${inv.taxCustomerNumber || '—'}`, dots - pad, y); y += 20;
+  }
   ctx.font = font(15);
   ctx.fillText(`المدفوع ${egp(inv.paid)} · الباقي ${egp(inv.remaining)}`, dots - pad, y);
   return cv;

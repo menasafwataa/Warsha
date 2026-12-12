@@ -58,11 +58,27 @@ const range = { from: '2026-12-01', to: '2026-12-31' };
   ok(taxRate(settings) === 14, 'نسبة الضريبة من الإعدادات');
   ok(near(taxIncluded(11400, 14), 1400), 'ضريبة مدمجة في ١١٤٠٠ بـ١٤٪ = ١٤٠٠', String(taxIncluded(11400, 14)));
   const t = taxReport(range, docs, settings);
-  ok(near(t.salesTotal, 12280), 'صافي المبيعات للضريبة ١٢٢٨٠');
+  // الضريبة بقت على مستوى العميل: مفيش فاتورة هنا عليها ضريبة، فالمخرجات صفر
+  ok(near(t.salesTotal, 0), 'الوعاء الخاضع صفر: مفيش فواتير عليها ضريبة', String(t.salesTotal));
   ok(near(t.purchasesTotal, 4500), 'صافي المشتريات ٤٥٠٠');
-  ok(near(t.output, 1508.07, 0.05), 'ضريبة المخرجات', String(t.output));
-  ok(near(t.input, 552.63, 0.05), 'ضريبة المدخلات', String(t.input));
+  ok(near(t.output, 0), 'ضريبة المخرجات صفر: مفيش فاتورة عليها ضريبة', String(t.output));
+  ok(t.invoicesWithTax === 0 && t.invoicesWithoutTax === 2, 'فاتورتين في الفترة، ولا واحدة عليها ضريبة');
+  ok(near(t.input, 552.63, 0.05), 'ضريبة المدخلات (تقديري)', String(t.input));
+  ok(t.inputEstimated === true, 'المدخلات معلّمة إنها تقديرية');
   ok(near(t.payable, t.output - t.input, 0.02), 'الصافي = مخرجات − مدخلات');
+
+  // فاتورة عليها ضريبة + مرتجع بضريبة
+  const taxed = {
+    invoices: [{ id: 'i1', date: '2026-12-02', total: 1140, taxAmount: 140, taxRate: 14 }],
+    returns: [{ id: 'r1', date: '2026-12-05', kind: 'sale', amount: 114, taxAmount: 14 }],
+    purchases: []
+  };
+  const t2 = taxReport(range, taxed, settings);
+  ok(near(t2.output, 126), 'مخرجات ١٤٠ ناقص ١٤ مرتجع = ١٢٦', String(t2.output));
+  ok(near(t2.salesTotal, 900), 'الوعاء ١٠٠٠ ناقص ١٠٠ = ٩٠٠', String(t2.salesTotal));
+  ok(t2.invoicesWithTax === 1, 'فاتورة واحدة عليها ضريبة');
+  const rr2 = rangeReport(range, taxed);
+  ok(near(rr2.sales, 1000) && near(rr2.salesTax, 140), 'المبيعات في تقرير الربح قبل الضريبة', String(rr2.sales));
 }
 
 {

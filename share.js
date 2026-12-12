@@ -85,10 +85,21 @@ export function buildShareCanvas(data, settings) {
   y += 12;
   ctx.fillStyle = '#0f3d3e'; ctx.fillRect(pad, y - 6, W - 2 * pad, 2);
   y += 30;
+  if (data.taxAmount > 0) {
+    ctx.fillStyle = '#5b6f6e'; ctx.font = font(19);
+    ctx.fillText(`ضريبة القيمة المضافة ${data.taxRate}٪`, W - pad, y);
+    ctx.fillText(egp(data.taxAmount), W - pad - 260, y);
+    y += 26;
+  }
   ctx.fillStyle = '#16302f'; ctx.font = font(26, true);
-  ctx.fillText('الإجمالي', W - pad, y);
+  ctx.fillText(data.taxAmount > 0 ? 'الإجمالي شامل الضريبة' : 'الإجمالي', W - pad, y);
   ctx.fillText(egp(data.total), W - pad - 260, y);
   y += 30;
+  if (data.taxAmount > 0 && (data.taxWorkshopNumber || data.taxCustomerNumber)) {
+    ctx.font = font(15); ctx.fillStyle = '#5b6f6e';
+    ctx.fillText(`رقم ضريبي: الورشة ${data.taxWorkshopNumber || '—'} · العميل ${data.taxCustomerNumber || '—'}`, W - pad, y);
+    y += 22;
+  }
   ctx.font = font(17); ctx.fillStyle = '#5b6f6e';
   if (data.paid != null) { ctx.fillText(`المدفوع ${egp(data.paid)} · الباقي ${egp(data.remaining)}`, W - pad, y); y += 24; }
   if (data.deposit) { ctx.fillText(`العربون ${egp(data.deposit)} · الباقي ${egp(data.total - data.deposit)}`, W - pad, y); }
