@@ -43,7 +43,13 @@ export function openDB() {
         }
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      // تاب تاني محتاج يرفع نسخة القاعدة؟ نسيب الاتصال فورًا عشان مايعطّلوش.
+      // من غير ده، جهاز فيه تاب قديم مفتوح بيفضل على النسخة القديمة للأبد.
+      db.onversionchange = () => { try { db.close(); } catch (e) { void e; } dbPromise = null; };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error('blocked'));
   }), 2500, 'open').catch((e) => { failReason = (e && (e.name || e.message)) || 'unknown'; mem(); return null; });
