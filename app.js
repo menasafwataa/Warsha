@@ -71,7 +71,7 @@ import { countRefs, movedTotal, PROFILE_MERGES, findProfileKey } from './profile
 import * as COSTSET from './costsettings.js';
 import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf } from './costsettings.js';
 import { installArabicInputs } from './digits.js';
-import { DEFAULT_TAX_RATE, returnTax } from './tax.js';
+import { DEFAULT_TAX_RATE, grossReturnTax } from './tax.js';
 import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict } from './synclocal.js';
 // قراءة دفاعية: لو المتصفح لقط نسخة قديمة من costsettings.js من كاشه (بيحصل في
 // أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
@@ -1865,7 +1865,7 @@ function viewInvoice(id, draft = null) {
       ${inv.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(inv.extrasTotal)}</span></div>` : ''}
       ${inv.taxAmount ? `<div class="sum"><span>${t('inv.taxLine', { r: arDigits(inv.taxRate) })}</span><span>${egp(inv.taxAmount)}</span></div>` : ''}
       <div class="sum big"><span>${inv.taxAmount ? t('inv.totalWithTax') : t('inv.total')}</span><span>${egp(inv.total)}</span></div>
-      ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: esc(inv.taxWorkshopNumber || ''), c: esc(inv.taxCustomerNumber || t('inv.noCustomerTaxNo')) })}</div>` : ''}
+      ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: `<bdi dir="ltr" data-latin>${esc(inv.taxWorkshopNumber || '')}</bdi>`, c: inv.taxCustomerNumber ? `<bdi dir="ltr" data-latin>${esc(inv.taxCustomerNumber)}</bdi>` : esc(t('inv.noCustomerTaxNo')) })}</div>` : ''}
       ${(!inv.taxAmount && inv.taxReason === 'no-workshop-number') ? `<div class="muted" style="font-size:12px;color:#b45309">${t('inv.taxNoWorkshop')}</div>` : ''}
       <div class="sum"><span>المدفوع</span><span>${egp(inv.paid)}</span></div>
       <div class="sum"><span>الباقي</span><span>${egp(inv.remaining)}</span></div>
@@ -6707,9 +6707,9 @@ function viewSaleReturn(invoiceId) {
       <div class="sum"><span>اترجّع قبل كده</span><span>${egp(done)}</span></div>
       <div class="sum"><span>الباقي اللي ينفع يترجع</span><b>${egp(left)}</b></div>
       ${left <= 0 ? '<p class="muted">الفاتورة دي اترجعت بالكامل.</p>' : `
-      <form id="retf">
+      <form id="retf" class="no-print">
         <div class="row">
-          <div style="flex:1"><label>المبلغ المرتجع</label><input name="amount" type="number" inputmode="decimal" value="${left}" required></div>
+          <div style="flex:1"><label>${t('ret.grossAmount')}</label><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" max="${left}" value="${left}" required></div>
           <div style="flex:1"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
         </div>
         <div class="field"><label>${t('ret.cashAsk')}</label><select name="refund">
@@ -6733,40 +6733,54 @@ function viewSaleReturn(invoiceId) {
             <div style="width:90px"><input name="bars" type="number" inputmode="decimal" placeholder="عدد"></div>
           </div>
         </div>
+        <div class="muted" role="status" id="returnTaxPreview"></div>
         <button class="btn primary block" type="submit">سجّل المرتجع</button>
       </form>`}
     </div>
     <div class="card">
       <h2>مرتجعات الفاتورة</h2>
-      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.reason || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · رجّع ' + r.restock.map((x) => x.bars).join('+') + ' عود' : ''}${Number(r.taxAmount) > 0 ? ' · ' + t('ret.taxOf', { p: egp(r.taxAmount) }) : ''}</span><b>${egp(r.amount)}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.reason || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · رجّع ' + r.restock.map((x) => x.bars).join('+') + ' عود' : ''}${r.taxAppliedFromInvoice || Number(r.taxAmount) > 0 ? ' · ' + t('ret.paperSplit', { base:egp(r.taxBase ?? (Number(r.amount)-Number(r.taxAmount))), vat:egp(r.taxAmount), r:arDigits(r.taxRate || inv.taxRate) }) : ''}</span><b>${egp(r.amount)}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
     </div>
-    <div style="height:12px"></div>`;
+    <button class="btn block no-print" id="returnPrint">${t('ret.print')}</button>`;
+  $('#returnPrint').onclick=()=>window.print();
   const root = view();
   const f = $('#retf', root);
   if (!f) return;
+  const amountField=f.elements.namedItem('amount');
+  const preview=$('#returnTaxPreview',root), submit=f.querySelector('button[type=submit]');
+  const totals=rt=>t('ret.split',{base:egp(rt.base),vat:egp(rt.amount),gross:egp(rt.gross)});
+  const paint=()=>{
+    const rt=grossReturnTax(inv,amountField.value,mine);
+    submit.disabled=!rt||!!rt.legacyMismatch;
+    preview.textContent=rt?.legacyMismatch?t('ret.reviewLegacy'):rt?totals(rt):'';
+  };
+  amountField.addEventListener('input',paint);paint();
   f.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const amount = Number(fd.get('amount')) || 0;
-    if (!(amount > 0)) { toast('اكتب مبلغ المرتجع'); return; }
-    if (amount > left + 0.01) { toast('المبلغ أكبر من الباقي في الفاتورة'); return; }
-    const bars = Number(fd.get('bars')) || 0;
-    // المرتجع بياخد ضريبة بنسبة الأصل، ولو الأصل بلا ضريبة مفيش ضريبة على المرتجع
-    const rt = returnTax(inv, amount);
-    const rec = saleReturnRecord({
-      invoiceId, orderId: inv.orderId, customerId: inv.customerId,
-      date: fd.get('date'), method: fd.get('method'), reason: fd.get('reason'),
-      refund: fd.get('refund'),
-      lines: [{ name: `مرتجع فاتورة ${inv.number}`, qty: 1, amount }],
-      restock: bars > 0 ? [{ profileSystem: fd.get('profileSystem'), role: fd.get('role'), color: 'أبيض', bars }] : []
-    });
-    rec.workshopId = wid();
-    if (rt.applied && rt.amount > 0) { rec.taxAmount = rt.amount; rec.taxRate = rt.rate; }
-    if (rec.refund === 'cash') rec.accountId = defaultAccountId(S);
-    await db.put('returns', rec);
-    state.returns = [...(state.returns || []), rec];
-    toast('اتسجل المرتجع');
-    viewSaleReturn(invoiceId);
+    e.preventDefault();if(submit.disabled)return;
+    const fd = new FormData(f), workshop=wid(), priorPath=location.hash;
+    const enteredAmount=amountField.value;
+    const bars=Number(f.elements.namedItem('bars').value)||0;
+    const requested=grossReturnTax(inv,enteredAmount,mine);
+    if(!requested||requested.legacyMismatch)return;
+    if(!confirm(totals(requested)+'\n'+t('ret.confirmSave')))return;
+    submit.disabled=true;
+    try{
+      const rec=await db.commitSaleReturn(invoiceId,(fresh,prior)=>{
+        if(!fresh||!inWs(fresh)||workshop!==wid()||priorPath!==location.hash||isLocked()||!canAccess(session.role,`/return/sale/${invoiceId}`))return null;
+        const rt=grossReturnTax(fresh,enteredAmount,prior.filter(inWs));
+        if(!rt||rt.legacyMismatch||JSON.stringify(rt)!==JSON.stringify(requested))return null;
+        const row=saleReturnRecord({invoiceId,orderId:fresh.orderId,customerId:fresh.customerId,date:fd.get('date'),
+          method:fd.get('method'),reason:fd.get('reason'),refund:fd.get('refund'),
+          lines:[{name:`مرتجع فاتورة ${fresh.number}`,qty:1,amount:rt.gross}],
+          restock:bars>0?[{profileSystem:fd.get('profileSystem'),role:fd.get('role'),color:'أبيض',bars}]:[]});
+        row.workshopId=workshop;row.taxBase=rt.base;row.taxRate=rt.rate;row.taxAppliedFromInvoice=rt.applied;row.taxAmount=rt.amount;
+        if(row.refund==='cash')row.accountId=defaultAccountId(S);
+        return row;
+      });
+      if(wid()!==workshop||location.hash!==priorPath)return;
+      if(!rec){preview.textContent=t('ret.changed');return;}
+      await loadAll();toast('اتسجل المرتجع');viewSaleReturn(invoiceId);
+    }catch{preview.textContent=t('ret.failed');}finally{submit.disabled=false;}
   });
 }
 
@@ -7186,7 +7200,7 @@ function viewReports() {
         <div style="flex:1"><label>من</label><input id="repFrom" type="date" value="${esc(from)}"></div>
         <div style="flex:1"><label>إلى</label><input id="repTo" type="date" value="${esc(to)}"></div>
       </div>
-      <div class="row" style="margin-top:8px">
+      <div class="row no-print" style="margin-top:8px">
         <button class="btn" data-q="month">الشهر الحالي</button>
         <button class="btn" data-q="last">الشهر اللي فات</button>
         <button class="btn" data-q="year">السنة</button>
@@ -7214,10 +7228,11 @@ function viewReports() {
     </div>
 
     <div class="card">
-      <h2>${t('tax.rep.title', { r: arDigits(tot.rate) })}</h2>
+      <h2>${t('tax.rep.title')}</h2>
       <div class="sum"><span>${t('tax.rep.taxableSales')}</span><span>${egp(tot.salesTotal)}</span></div>
-      <div class="sum"><span>${t('tax.rep.output')}</span><b>${egp(tot.output)}</b></div>
+      <div class="sum"><span>${t('tax.rep.grossOutput')}</span><span>${egp(tot.outputGross)}</span></div>
       ${tot.returnsTax ? `<div class="sum"><span>${t('tax.rep.returnsTax')}</span><span>${egp(-tot.returnsTax)}</span></div>` : ''}
+      <div class="sum"><span>${t('tax.rep.output')}</span><b>${egp(tot.output)}</b></div>
       <div class="sum"><span>${t('tax.rep.input')}</span><span>${egp(tot.input)}</span></div>
       <div class="sum"><span>${t('tax.rep.payable')}</span><b>${egp(tot.payable)}</b></div>
       <div class="muted" style="font-size:12px">${t('tax.rep.counts', { n: arDigits(tot.invoicesWithTax), m: arDigits(tot.invoicesWithoutTax) })} · ${t('tax.rep.notRevenue')}</div>

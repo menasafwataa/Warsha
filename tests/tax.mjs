@@ -1,5 +1,5 @@
 // الضريبة: على مستوى العميل، والنسبة والرقم الضريبي للورشة من الإعدادات.
-import { DEFAULT_TAX_RATE, taxRate, workshopTaxNumber, isTaxRegistered, customerTaxNumber, taxApplies, computeTax, invoiceTax, returnTax, taxReport } from '../tax.js';
+import { DEFAULT_TAX_RATE, taxRate, workshopTaxNumber, isTaxRegistered, customerTaxNumber, taxApplies, computeTax, invoiceTax, returnTax, grossReturnTax, taxReport } from '../tax.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 import { validateCustomer } from '../model.js';
 import { invoiceFromOrder } from '../invoice.js';
@@ -145,12 +145,30 @@ const settingsWithNumber = { tax: { rate: 14, number: '300-123-456' } };
   ok(rep.payable === 126, 'الصافي المستحق ١٢٦', String(rep.payable));
 
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-  ok(/rec\.taxAmount = rt\.amount/.test(app), 'المرتجع بيتحفظ عليه ضريبته');
+  ok(/row\.taxAmount=rt\.amount/.test(app), 'المرتجع بيتحفظ عليه ضريبته');
   ok(/taxAmount: inv\.taxAmount \|\| 0/.test(app), 'المشاركة بتاخد الضريبة');
   const share = readFileSync(new URL('../share.js', import.meta.url), 'utf8');
   ok(/الإجمالي شامل الضريبة/.test(share), 'صورة الفاتورة فيها سطر الإجمالي شامل الضريبة');
   const thermal = readFileSync(new URL('../thermal.js', import.meta.url), 'utf8');
   ok(/الإجمالي شامل الضريبة/.test(thermal), 'الطابعة الحرارية فيها سطر الضريبة');
+}
+
+// Entered amount is gross and uses the VAT saved on the original invoice.
+{
+  const inv={id:'i1', total:1140,taxAmount:140,taxRate:14};
+  const first=grossReturnTax(inv,285);
+  ok(first.base===250 && first.amount===35 && first.rate===14,'٢٨٥ رجوع = ٢٥٠ + ٣٥');
+  const row={kind:'sale',invoiceId:inv.id,amount:first.gross,taxAmount:first.amount};
+  const rest=grossReturnTax(inv,855,[row]);
+  ok(rest.base===750 && rest.amount===105,'الباقي يكمّل الضريبة بالضبط');
+  ok(!grossReturnTax(inv,855.01,[row]),'ممنوع الزيادة ولو قرش');
+  ok(grossReturnTax(inv,1,[{...row,taxAmount:39.90}]).legacyMismatch,'تاريخ غلط: منع تعديل أو خصم صامت');
+  const small={id:'tiny',total:0.08,taxAmount:0.01,taxRate:14};
+  const history=[];
+  for(let i=0;i<8;i++){const t=grossReturnTax(small,0.01,history);history.push({kind:'sale',invoiceId:small.id,amount:0.01,taxAmount:t.amount});}
+  ok(history.reduce((n,r)=>n+r.taxAmount,0)===0.01,'التقريب التراكمي لحد آخر قرش');
+  const plain=grossReturnTax({id:'blank',total:100},25);
+  ok(!plain.applied && plain.base===25 && plain.amount===0,'أصل بلا ضريبة');
 }
 
 if (fails.length) {

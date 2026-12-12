@@ -167,3 +167,21 @@ export async function mergeBackupData(stores){
     }catch(e){failure=e;tx.abort();}
   });
 }
+
+/** Recheck prior credits under the same transaction that records the new credit. */
+export async function commitSaleReturn(id, build){
+  const db=await openDB();
+  if(!db)throw new Error('persistent-storage-required');
+  const record=await new Promise((resolve,reject)=>{
+    const tx=db.transaction(['invoices','returns'],'readwrite');
+    const store=tx.objectStore('returns'), inv=tx.objectStore('invoices').get(id), prior=store.getAll();
+    let result,failure;
+    tx.oncomplete=()=>resolve(result);
+    tx.onabort=()=>reject(failure||tx.error||new Error('return-aborted'));
+    prior.onsuccess=()=>{
+      try{result=build(inv.result,prior.result);if(result?.id)store.add(result);}catch(e){failure=e;tx.abort();}
+    };
+  });
+  if(record?.id)notifyWrite('returns',record,false);
+  return record;
+}
