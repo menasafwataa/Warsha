@@ -835,6 +835,7 @@ export function mountDesign(root, opts) {
   glCanvas.style.cssText = 'width:100%;display:none;border-radius:12px;touch-action:none';
   canvas.insertAdjacentElement('afterend', glCanvas);
   let kitchen = null;
+  let roomPhoto = null;
   let sceneKey = null;
   /** بناء المشهد من الأول بعد تغيير في الوحدات (الشكل مثلًا) */
   function reset3d() {
@@ -847,7 +848,7 @@ export function mountDesign(root, opts) {
     if (kitchen && sceneKey === key) return kitchen;
     if (kitchen) reset3d();
     sceneKey = key;
-    try { kitchen = createKitchen3D(glCanvas, { units: order.units || [], settings: opts.settings || {}, order, room, photos }); }
+    try { kitchen = createKitchen3D(glCanvas, { units: order.units || [], settings: opts.settings || {}, order, room, photos, roomPhoto }); }
     catch (e) { kitchen = { supported: false }; }
     return kitchen;
   };
@@ -859,7 +860,7 @@ export function mountDesign(root, opts) {
     glCanvas.style.display = 'block';
     // كادر الـ٣D أوسع من شريط الـ٢D عشان الواجهة تبان كاملة
     glCanvas.style.height = wide + 'px';
-    k.render(yawDeg, { pitch: 4, selectedId: sel?.unitId });
+    k.render(yawDeg, { pitch: 4, selectedId: sel?.unitId, showRoomPhoto: true });
     return true;
   };
   let mode = '2d';
@@ -1200,6 +1201,7 @@ export function mountDesign(root, opts) {
       if (mode === '3d') render();
       return Object.keys(photos).length;
     },
+    setRoomPhoto(image) { roomPhoto = image || null; reset3d(); render(); },
     get webgl3d() { return kitchenOf().supported; },
     get mode() { return mode; },
     rotate() {

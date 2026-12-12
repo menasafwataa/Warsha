@@ -70,7 +70,7 @@ const mat = (hex, o = {}) => new THREE.MeshStandardMaterial({
 });
 
 /** مشهد مطبخ كامل جوه canvas — بيرجع دالة رسم بكاميرا بتلف. */
-export function createKitchen3D(canvas, { units = [], settings = {}, order = {}, room: roomArg = null, photos = {} } = {}) {
+export function createKitchen3D(canvas, { units = [], settings = {}, order = {}, room: roomArg = null, photos = {}, roomPhoto = null } = {}) {
   if (!webglAvailable()) return { supported: false };
   // اتجاه الإضاءة: studio (افتراضي) أو night
   const lightMode = String((settings.kitchen && settings.kitchen.lightMode) || 'studio');
@@ -83,7 +83,10 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(lightMode === 'night' ? '#22252a' : '#f4f1ea');
+  const plainBackground = new THREE.Color(lightMode === 'night' ? '#22252a' : '#f4f1ea');
+  scene.background = plainBackground;
+  const backdrop = roomPhoto ? new THREE.Texture(roomPhoto) : null;
+  if (backdrop) { backdrop.colorSpace = THREE.SRGBColorSpace; backdrop.needsUpdate = true; }
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
@@ -729,7 +732,19 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     outline.visible = !selectedBounds.isEmpty();
     if (outline.visible) selectedBounds.expandByScalar(0.012);
     if (!window.__k3dLogged) { window.__k3dLogged = 1; console.log('K3D size', JSON.stringify(size.toArray()), 'dist', dist.toFixed(2), 'canvas', w, h); }
+    const previewPhoto = !!(opts.showRoomPhoto && backdrop);
+    scene.background = previewPhoto ? backdrop : plainBackground;
+    // الصورة مرجع للمقارنة، مش بديل لمقاسات الغرفة ولا جزء من التصدير.
+    for (const surf of surfaces) surf.visible = !previewPhoto;
+    if (previewPhoto) {
+      const imageAspect = roomPhoto.naturalWidth / roomPhoto.naturalHeight;
+      const scaleX = Math.min(1, aspect / imageAspect), scaleY = Math.min(1, imageAspect / aspect);
+      backdrop.repeat.set(scaleX, scaleY);
+      backdrop.offset.set((1 - scaleX) / 2, (1 - scaleY) / 2);
+      backdrop.updateMatrix();
+    }
     renderer.render(scene, camera);
+    for (const surf of surfaces) surf.visible = true;
     return dist;
   }
   return {
@@ -742,7 +757,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
       });
       for (const g of geometry) g.dispose();
       for (const m of materials) m.dispose();
-      env.dispose(); renderer.dispose(); pmrem.dispose();
+      backdrop?.dispose(); env.dispose(); renderer.dispose(); pmrem.dispose();
       for (const t of texCache.values()) t.dispose();
       texCache.clear(); matCache.clear();
     },

@@ -5462,6 +5462,13 @@ function viewDesign(orderId) {
       <p id="designTapHint" class="muted" hidden style="margin:8px 0 0">${t('touch3.hint')}</p>
       <p id="designPlanHint" class="muted" style="margin:8px 0 0">اسحب الوحدة بإصبعك عشان تحركها. دوس عليها تختارها.</p>
       <div id="designColors" hidden style="margin-top:8px"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn primary" type="button" id="designAddQuick">${t('touch3.addUnit')}</button>
+        <button class="btn" type="button" id="designCamera">${t('touch3.camera')}</button>
+        <input type="file" id="designCameraFile" accept="image/*" capture="environment" hidden>
+        <button class="btn" type="button" id="designRemovePhoto" hidden>${t('touch3.removePhoto')}</button>
+      </div>
+      <p id="designCameraNote" class="muted" style="margin:6px 0 0" hidden>${t('touch3.cameraNote')}</p>
     </div>
     <div class="card" id="selCard" hidden>
       <h2>الوحدة المختارة</h2>
@@ -5525,7 +5532,10 @@ function viewDesign(orderId) {
 
   const root = view();
   let editing3d = false;
+  let attachedPhotoId = null;
+  const photoKey = `design-room-photo:${wid()}:${order.id}`;
   const menu = $('#designTapMenu', root);
+  const stage = $('#designStage', root);
   const api = mountDesign(root, {
     order,
     settings: state.settings,
@@ -5626,18 +5636,68 @@ function viewDesign(orderId) {
     }).join('')}</div>`;
   }
 
-  root.querySelectorAll('[data-mode]').forEach((b) => {
-    b.onclick = () => {
-      root.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-      editing3d = false;
-      menu.hidden = true;
-      api.setMode(b.dataset.mode);
-      const direct = b.dataset.mode === '3d' && api.webgl3d;
-      $('#designTapHint', root).hidden = !direct;
-      $('#designPlanHint', root).hidden = direct;
-      syncSel();
-    };
-  });
+  function changeMode(mode) {
+    root.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.mode === mode)));
+    editing3d = false;
+    menu.hidden = true;
+    api.setMode(mode);
+    const direct = mode === '3d' && api.webgl3d;
+    $('#designTapHint', root).hidden = !direct;
+    $('#designPlanHint', root).hidden = direct;
+    syncSel();
+  }
+  root.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => changeMode(b.dataset.mode); });
+  changeMode(api.webgl3d ? '3d' : '2d');
+  $('#designAddQuick', root).onclick = () => { stage.scrollIntoView({ block: 'nearest' }); paintMenu({}, true); };
+  const fileInput = $('#designCameraFile', root);
+  const photoButton = $('#designCamera', root);
+  const removePhotoButton = $('#designRemovePhoto', root);
+  const onDesign = () => stage.isConnected;
+  async function showDesignPhoto(id) {
+    const image = id ? await photoImage(id) : null;
+    if (!onDesign() || id !== attachedPhotoId) return;
+    api.setRoomPhoto(image);
+    $('#designCameraNote', root).hidden = !image;
+    removePhotoButton.hidden = !id;
+  }
+  photoButton.disabled = true;
+  photoButton.onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file || photoButton.disabled) return;
+    photoButton.disabled = removePhotoButton.disabled = true;
+    const oldId = attachedPhotoId;
+    let newId;
+    try {
+      newId = await savePhotoFile(file, { id: mediaId('design-room'), maxSide: 1440 });
+      if (!onDesign()) { await dropPhoto(newId); return; }
+      try { await db.put('settings', { key: photoKey, value: newId }); }
+      catch (err) { await dropPhoto(newId); throw err; }
+      attachedPhotoId = newId;
+      if (oldId) await dropPhoto(oldId);
+      if (onDesign() && api.webgl3d) changeMode('3d');
+      await showDesignPhoto(newId);
+    } catch { if (onDesign()) toast(t('touch3.photoError')); }
+    finally { photoButton.disabled = removePhotoButton.disabled = false; }
+  };
+  removePhotoButton.onclick = async () => {
+    const oldId = attachedPhotoId;
+    if (!oldId) return;
+    photoButton.disabled = removePhotoButton.disabled = true;
+    try {
+      await db.del('settings', photoKey);
+      attachedPhotoId = null;
+      await showDesignPhoto(null);
+      await dropPhoto(oldId);
+    } catch { if (onDesign()) toast(t('touch3.photoError')); }
+    finally { photoButton.disabled = removePhotoButton.disabled = false; }
+  };
+  db.get('settings', photoKey).then(row => {
+    if (!onDesign()) return;
+    attachedPhotoId = row?.value || null;
+    return showDesignPhoto(attachedPhotoId);
+  }).catch(() => {}).finally(() => { photoButton.disabled = !api.webgl3d; });
   root.querySelectorAll('[data-design-width]').forEach(b => {
     b.onclick = () => { api.resize(Number(b.dataset.designWidth), 0); syncSel(); };
   });
