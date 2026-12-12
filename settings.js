@@ -14,6 +14,9 @@ export const DEFAULT_SETTINGS = {
 
   bar: { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 },
 
+  // الضريبة: على مستوى العميل مش مفتاح عام. النسبة هنا، والرقم الضريبي للورشة
+  // (من غيره الفاتورة تطلع بلا سطر ضريبة ومعاها تنبيه).
+  tax: { rate: 14, number: '' },
   stockCostMethod: 'fifo',
   // الأجور الافتراضية من أرقام منشورة (تقديري) — الورشة تعدّلها من إعدادات التكلفة
   costs: { wages: { alu_tech: 650, helper: 325, painter: 550 }, m2PerDay: null, overheads: {} },

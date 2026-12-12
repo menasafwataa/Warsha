@@ -948,6 +948,8 @@ function viewCustomerNew() {
           <div><label>الرقم الضريبي</label><input name="taxId"></div>
           <div><label>السجل التجاري</label><input name="crn"></div>
         </div>
+        <label class="row" style="align-items:center;gap:6px;margin-top:10px"><input type="checkbox" name="taxRegistered"> ${t('tax.registered')}</label>
+        <div class="muted" style="font-size:12px">${t('tax.newNote')}</div>
       </div>
       <div class="card">
         <h2>الحساب</h2>
@@ -966,7 +968,7 @@ function viewCustomerNew() {
     const v = validateCustomer({
       name: f.get('name'), phone: f.get('phone'), phone2: f.get('phone2'), whatsapp: f.get('whatsapp'),
       address: f.get('address'), addresses: [f.get('address'), f.get('address2')].filter((a) => a && String(a).trim()),
-      taxId: f.get('taxId'), crn: f.get('crn'), terms: f.get('terms'),
+      taxId: f.get('taxId'), crn: f.get('crn'), taxRegistered: f.get('taxRegistered') === 'on', terms: f.get('terms'),
       creditLimit: f.get('creditLimit'), openingBalance: f.get('openingBalance'), notes: f.get('notes')
     });
     const err = $('#err');
@@ -1769,6 +1771,13 @@ function viewCustomer(id) {
       </div>
     </div>
     <div class="card">
+      <h2>${t('tax.title')}</h2>
+      <label class="row" style="align-items:center;gap:6px"><input type="checkbox" id="taxReg" ${c.taxRegistered ? 'checked' : ''}> ${t('tax.registered')}</label>
+      <div class="muted" style="font-size:12px">${c.taxRegistered
+        ? (c.taxId ? t('tax.numberIs', { n: esc(c.taxId) }) : `<span style="color:#b45309">${t('tax.noNumber')}</span>`)
+        : t('tax.offNote')}</div>
+    </div>
+    <div class="card">
       <h2>الحساب</h2>
       <div class="sum"><span>إجمالي الفواتير</span><span>${egp(acc.billed)}</span></div>
       <div class="sum"><span>المدفوع</span><span>${egp(acc.paid)}</span></div>
@@ -1789,6 +1798,17 @@ function viewCustomer(id) {
     </div>`;
   const nb = view().querySelector('[data-new]');
   if (nb) nb.onclick = () => { state.draft = emptyDraft(c); };
+  const taxReg = view().querySelector('#taxReg');
+  if (taxReg) {
+    taxReg.onchange = async () => {
+      const rec = { ...c, taxRegistered: !!taxReg.checked };
+      await db.put('customers', rec);
+      const idx = state.customers.findIndex((x) => x.id === c.id);
+      if (idx >= 0) state.customers[idx] = rec;
+      toast(t('tax.saved'));
+      viewCustomer(id);
+    };
+  }
   // كارت المقاسات المحفوظة
   if (!view().querySelector('#msrCard')) view().insertAdjacentHTML('beforeend', customerMeasurementsCard(c));
   // كارت حذف العميل في آخر الشاشة (بنسخة احتياطية إجبارية وتأكيد)
@@ -4869,6 +4889,7 @@ function mergeNewDefaults(settings) {
       if (ps[f] === undefined) { ps[f] = JSON.parse(JSON.stringify(v)); changed = true; }
     }
   }
+  mergeMap('tax', D.tax);
   mergeMap('systems', D.systems);
   mergeMap('accessories', D.accessories);
   mergeMap('glass', D.glass);

@@ -1,0 +1,101 @@
+// الضريبة: على مستوى العميل، والنسبة والرقم الضريبي للورشة من الإعدادات.
+import { DEFAULT_TAX_RATE, taxRate, workshopTaxNumber, isTaxRegistered, customerTaxNumber, taxApplies, computeTax, invoiceTax, returnTax, taxReport } from '../tax.js';
+import { DEFAULT_SETTINGS } from '../settings.js';
+import { validateCustomer } from '../model.js';
+import { readFileSync } from 'node:fs';
+
+let pass = 0;
+const fails = [];
+const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };
+
+const settingsWithNumber = { tax: { rate: 14, number: '300-123-456' } };
+
+// ١) عميل مسجل + رقم ورشة: ١٠٠٠ ج بقت ١٤٠ ضريبة و١١٤٠ إجمالي
+{
+  const customer = { name: 'شركة', taxRegistered: true, taxId: '555-999' };
+  const r = computeTax({ base: 1000, customer, settings: settingsWithNumber });
+  ok(r.applies && r.rate === 14, 'الضريبة بتنطبق بنسبة ١٤');
+  ok(r.amount === 140, 'الضريبة ١٤٠', String(r.amount));
+  ok(r.total === 1140, 'الإجمالي شامل الضريبة ١١٤٠', String(r.total));
+  ok(r.customerTaxNumber === '555-999' && r.workshopTaxNumber === '300-123-456', 'الرقمين موجودين');
+}
+
+// ٢) عميل مش مسجل: مفيش ضريبة خالص
+{
+  const r = computeTax({ base: 1000, customer: { name: 'فرد' }, settings: settingsWithNumber });
+  ok(!r.applies && r.reason === 'customer-not-registered', 'مش مسجل: مفيش ضريبة', r.reason);
+  ok(r.amount === 0 && r.total === 1000, 'الإجمالي زي ما هو');
+  ok(!isTaxRegistered({}), 'الافتراضي مقفول');
+  ok(!isTaxRegistered({ taxRegistered: 'no' }), 'أي حاجة غير true مقفولة');
+}
+
+// ٣) عميل مسجل بس رقم الورشة ناقص: مفيش ضريبة + السبب مكتوب
+{
+  const r = computeTax({ base: 1000, customer: { taxRegistered: true }, settings: { tax: { rate: 14, number: '  ' } } });
+  ok(!r.applies && r.reason === 'no-workshop-number', 'رقم الورشة ناقص: مفيش سطر ضريبة', r.reason);
+  ok(r.amount === 0 && r.total === 1000, 'الإجمالي من غير ضريبة');
+  ok(taxApplies({ customer: { taxRegistered: true }, settings: { tax: { rate: 0, number: '1' } } }).reason === 'zero-rate', 'نسبة صفر: مفيش ضريبة');
+  ok(taxRate({}) === DEFAULT_TAX_RATE && DEFAULT_TAX_RATE === 14, 'النسبة الافتراضية ١٤٪');
+  ok(workshopTaxNumber({ tax: { number: ' 77 ' } }) === '77', 'الرقم بيتشال منه الفراغات');
+}
+
+// ٤) الفاتورة بتحمل ضريبتها، وقراءتها من الفاتورة
+{
+  const inv = { total: 1140, taxAmount: 140, taxRate: 14 };
+  const t1 = invoiceTax(inv);
+  ok(t1.applied && t1.amount === 140 && t1.rate === 14, 'ضريبة الفاتورة ١٤٠');
+  const none = invoiceTax({ total: 1000 });
+  ok(!none.applied && none.amount === 0, 'فاتورة من غير ضريبة');
+  const legacy = invoiceTax({ total: 1000, taxAmount: 'خالص' });
+  ok(!legacy.applied, 'قيمة مش رقم = مفيش ضريبة');
+}
+
+// ٥) المرتجع بنسبة الأصل، ومفيش ضريبة لو الأصل بلا ضريبة
+{
+  const inv = { total: 1140, taxAmount: 140, taxRate: 14 };
+  const half = returnTax(inv, 500);
+  ok(half.applied && Math.abs(half.amount - 70) < 0.01, 'نص القيمة = نص الضريبة ٧٠', String(half.amount));
+  const all = returnTax(inv, 1140);
+  ok(Math.abs(all.amount - 140) < 0.01, 'مرتجع كامل = ١٤٠', String(all.amount));
+  const capped = returnTax(inv, 5000);
+  ok(capped.amount === 140, 'مش بيعدي ضريبة الفاتورة');
+  const plain = returnTax({ total: 1000 }, 500);
+  ok(!plain.applied && plain.amount === 0, 'أصل بلا ضريبة: مرتجع بلا ضريبة');
+  const zero = returnTax(inv, 0);
+  ok(zero.amount === 0, 'مرتجع صفر: ضريبة صفر');
+}
+
+// ٦) تقرير الضريبة: سطر منفصل مش دخل
+{
+  const rep = taxReport([
+    { total: 1140, taxAmount: 140, taxRate: 14 },
+    { total: 1000 },
+    { total: 2280, taxAmount: 280, taxRate: 14 }
+  ]);
+  ok(rep.taxTotal === 420, 'إجمالي الضريبة ٤٢٠', String(rep.taxTotal));
+  ok(rep.taxableBase === 3000, 'الوعاء الخاضع قبل الضريبة ٣٠٠٠', String(rep.taxableBase));
+  ok(rep.count === 2, 'فاتورتين عليهم ضريبة بس');
+  ok(taxReport([]).taxTotal === 0, 'تقرير فاضي = صفر');
+}
+
+// ٧) الربط بالبرنامج: الإعدادات الافتراضية، العميل، والملف في كاش الأوف لاين
+{
+  ok(DEFAULT_SETTINGS.tax && DEFAULT_SETTINGS.tax.rate === 14 && DEFAULT_SETTINGS.tax.number === '', 'الإعدادات الافتراضية: ١٤٪ ورقم فاضي');
+  const v = validateCustomer({ name: 'شركة النور', phone: '01001234567', taxId: '123-456', taxRegistered: 'on' });
+  ok(v.ok && v.value.taxRegistered === true, 'العميل بيتحفظ مسجل');
+  ok(v.value.taxId === '123-456', 'رقم العميل الضريبي محفوظ');
+  const plain = validateCustomer({ name: 'فرد', phone: '01001234567' });
+  ok(plain.value.taxRegistered === false, 'العميل الجديد افتراضيًا مقفول');
+  ok(customerTaxNumber({ taxId: '9' }) === '9' && customerTaxNumber({}) === '', 'رقم العميل من taxId');
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  ok(/mergeMap\('tax', D\.tax\)/.test(app), 'الورش القديمة بتاخد إعدادات الضريبة');
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  ok(/\.\/tax\.js/.test(sw), 'tax.js في كاش الأوف لاين');
+}
+
+if (fails.length) {
+  console.log('فشل ' + fails.length + ' من ' + (pass + fails.length));
+  for (const f of fails) console.log(' - ' + f);
+  process.exit(1);
+}
+console.log('نجح ' + pass + ' اختبار');

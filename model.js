@@ -136,6 +136,8 @@ export function validateCustomer(c = {}) {
       addresses, address: addresses[primary] || '',
       primaryAddress: addresses.length ? primary : 0,
       taxId: str(c.taxId), crn: str(c.crn), notes: str(c.notes),
+      // مسجل في القيمة المضافة؟ افتراضي مقفول، ورقم العميل الضريبي هو نفس خانة taxId
+      taxRegistered: c.taxRegistered === true || c.taxRegistered === 'on' || c.taxRegistered === 'true',
       terms, creditLimit: terms === 'credit' && Number.isFinite(creditLimit) ? creditLimit : null,
       openingBalance: Number(c.openingBalance) || 0
     }

@@ -19,8 +19,13 @@ export function workshopTaxNumber(settings = {}) {
   return String(((settings || {}).tax || {}).number || '').trim();
 }
 
+export function customerTaxNumber(customer = {}) {
+  return String((customer || {}).taxNumber || (customer || {}).taxId || '').trim();
+}
+
 export function isTaxRegistered(customer = {}) {
-  return !!(customer && customer.taxRegistered);
+  const v = (customer || {}).taxRegistered;
+  return v === true || v === 1 || v === '1' || v === 'true' || v === 'on';
 }
 
 /**
@@ -56,7 +61,7 @@ export function computeTax(opts = {}) {
     total: r2(base + amount),
     applies: check.applies,
     reason: check.reason,
-    customerTaxNumber: String(customer.taxNumber || '').trim(),
+    customerTaxNumber: customerTaxNumber(customer),
     workshopTaxNumber: workshopTaxNumber(settings)
   };
 }
@@ -74,7 +79,9 @@ export function invoiceTax(invoice = {}) {
  */
 export function returnTax(invoice = {}, returnedBase = 0, opts = {}) {
   const inv = invoiceTax(invoice);
-  const base = Number(invoice.total) > 0 ? Number(invoice.total) : Number(invoice.base) || 0;
+  // الوعاء اللي بنحسب عليه النسبة هو القيمة قبل الضريبة: إجمالي الفاتورة ناقص ضريبتها
+  const gross = Number(invoice.total) > 0 ? Number(invoice.total) : 0;
+  const base = gross > 0 ? gross - inv.amount : Number(invoice.base) || 0;
   if (!inv.applied || !(base > 0)) return { amount: 0, rate: inv.rate, applied: false };
   const ratio = Math.min(1, Math.max(0, (Number(returnedBase) || 0) / base));
   return { amount: r2(inv.amount * ratio), rate: inv.rate, applied: true };
@@ -89,7 +96,7 @@ export function taxReport(invoices = []) {
     const tax = invoiceTax(inv);
     if (!tax.applied) continue;
     taxTotal += tax.amount;
-    taxableBase += Number(inv.total) || 0;
+    taxableBase += (Number(inv.total) || 0) - tax.amount;
     count += 1;
   }
   return { taxTotal: r2(taxTotal), taxableBase: r2(taxableBase), count };
