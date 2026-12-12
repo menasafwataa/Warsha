@@ -68,6 +68,7 @@ import * as COSTSET from './costsettings.js';
 import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf } from './costsettings.js';
 import { installArabicInputs } from './digits.js';
 import { DEFAULT_TAX_RATE, returnTax } from './tax.js';
+import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, requestLoginCode, verifyLoginCode, createRemoteWorkshop, signOutSync, setAutoSync, setServerUrl, startAutoSync, enqueueEverything, conflictsList, resolveConflict, DEFAULT_SERVER } from './synclocal.js';
 // قراءة دفاعية: لو المتصفح لقط نسخة قديمة من costsettings.js من كاشه (بيحصل في
 // أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
 const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
@@ -132,6 +133,10 @@ function localizeDigits(root) {
  * مفتاح الأمان: أي شاشة بتحط HTML في #view بيعدي على تحويل الأرقام فورًا،
  * فمفيش شاشة جديدة تقدر تطبع رقم إنجليزي وتنسى تنادي الدالة.
  */
+// المزامنة: أي كتابة على مستند بيتسجل في الطابور، والرفع بيحصل في الخلفية.
+// لو المزامنة مش مفعّلة، الدالة بترجع على طول والتطبيق زي ما هو.
+db.onWrite((store, value, deleted) => { noteLocalWrite(store, value, deleted); });
+
 function installViewLocalizer(el) {
   const desc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
   if (!desc || !el || el.dataset.localizerOn) return;
@@ -403,6 +408,8 @@ async function boot() {
   // اللغة: بتتقرا من إعدادات الورشة، وبتتطبق على الصفحة (اتجاه + تسميات)
   setLang((state.settings && state.settings.lang) || 'ar');
   installArabicInputs();
+  // المزامنة اختيارية: بتتفعّل بس لو الورشة سجلت دخول قبل كده
+  syncBoot().then(() => startAutoSync()).catch(() => {});
   applyDocumentLang(getLang());
   applyNavLabels();
   if (location.hash.replace(/^#/, '') === '') location.hash = '#/';
@@ -785,6 +792,7 @@ const routes = [
   [/^\/settings\/catalog$/, () => viewCatalog()],
   [/^\/settings\/costs$/, () => viewCosts()],
   [/^\/settings\/tax$/, () => viewTaxSettings()],
+  [/^\/settings\/sync$/, () => viewSyncSettings()],
   [/^\/settings\/profile\/([^/]+)$/, (m) => viewProfileEdit(m[1])],
   [/^\/order\/([^/]+)\/agreement$/, (m) => viewAgreement(m[1])],
   [/^\/order\/([^/]+)\/warranty$/, (m) => viewWarranty(m[1])],
@@ -1776,6 +1784,12 @@ function viewCustomer(id) {
         <a class="btn primary" href="#/order/new" data-new="${esc(c.id)}">أمر شغل جديد</a>
         <a class="btn" href="tel:${esc(c.phone || '')}">اتصال</a>
       </div>
+    </div>
+    <div class="card">
+      <h2>${t('sync.title')}</h2>
+      <p class="muted" style="margin:0 4px 8px">${t('sync.openNote')}</p>
+      <div class="sum"><span>${t('sync.state')}</span><b>${statusText().label}</b></div>
+      <a class="btn block" href="#/settings/sync">${t('sync.open')}</a>
     </div>
     <div class="card">
       <h2>${t('tax.title')}</h2>
@@ -4115,6 +4129,129 @@ function viewTaxSettings() {
     toast(t('tax.savedSettings'));
     viewTaxSettings();
   };
+}
+
+// المزامنة مع السيرفر: اختيارية بالكامل. لو مقفولة أو مفيش نت، الشاشة دي
+// بتقول الحالة وبس، والتطبيق شغال زي ما هو.
+function viewSyncSettings() {
+  setHeader(t('sync.title'), '#/settings');
+  const info = syncInfo();
+  const st = statusText();
+  const conflicts = conflictsList().filter((c) => !c.resolved);
+  const last = info.lastSync ? arTime(info.lastSync) + ' · ' + arDate(info.lastSync) : '';
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${t('sync.state')}</span><b>${st.label}</b></div>
+      ${last ? `<div class="sum"><span>${t('sync.lastAt')}</span><span>${esc(last)}</span></div>` : ''}
+      ${info.pending ? `<div class="sum"><span>${t('sync.pending', { n: arDigits(info.pending) })}</span><span></span></div>` : ''}
+      ${info.configured ? `<button class="btn primary block" id="syncNow" style="margin-top:8px">${t('sync.now')}</button>` : ''}
+      <p class="muted" style="font-size:12px;margin:8px 4px 0">${info.configured ? (info.lastError ? t('sync.offlineNote') : t('sync.onNote')) : t('sync.offNote')}</p>
+    </div>
+    ${info.configured ? `
+    <div class="card">
+      <h2>${t('sync.account')}</h2>
+      <div class="sum"><span>${t('sync.email')}</span><span>${esc(info.email || '—')}</span></div>
+      <label class="row" style="align-items:center;gap:6px;margin-top:6px"><input type="checkbox" id="syncAuto" ${info.auto ? 'checked' : ''}> ${t('sync.auto')}</label>
+      <div class="muted" style="font-size:12px">${t('sync.autoNote')}</div>
+      <button class="btn block" id="syncSignOut" style="margin-top:8px">${t('sync.signOut')}</button>
+    </div>
+    <details class="card"><summary>${t('sync.advanced')}</summary>
+      <div class="field"><label>${t('sync.server')}</label><input id="syncServer" value="${esc(info.server)}" data-keep-latin></div>
+      <div class="muted" style="font-size:12px">${t('sync.serverNote')}</div>
+      <button class="btn block" id="syncSaveServer" style="margin-top:8px">${t('sync.save')}</button>
+    </details>` : `
+    <div class="card">
+      <h2>${t('sync.signIn')}</h2>
+      <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('sync.signInNote')}</p>
+      <div class="field"><label>${t('sync.email')}</label><input id="syncEmail" inputmode="email" autocomplete="email" data-keep-latin placeholder="name@mail.com"></div>
+      <button class="btn block" id="syncSendCode">${t('sync.sendCode')}</button>
+      <div class="field" style="margin-top:10px"><label>${t('sync.code')}</label><input id="syncCode" inputmode="numeric" autocomplete="one-time-code" data-keep-latin></div>
+      <button class="btn primary block" id="syncEnter">${t('sync.enter')}</button>
+      <p class="muted" id="syncMsg" style="font-size:12px"></p>
+    </div>`}
+    ${conflicts.length ? `
+    <div class="card">
+      <h2>${t('sync.conflictTitle')}</h2>
+      <p class="muted" style="font-size:12px">${t('sync.conflictNote')}</p>
+      ${conflicts.map((c) => `<div class="field">
+        <div class="sum"><span>${esc(c.kind || '')} · ${esc(String(c.docId || '').slice(0, 12))}</span><span class="muted">${esc(arDate(c.at || todayISO()))}</span></div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn" data-keep-local="${esc(c.id)}">${t('sync.keepLocal')}</button>
+          <button class="btn" data-keep-server="${esc(c.id)}">${t('sync.keepServer')}</button>
+        </div>
+      </div>`).join('')}
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  const msg = (txt) => { const el = root.querySelector('#syncMsg'); if (el) el.textContent = txt; };
+  const now = root.querySelector('#syncNow');
+  if (now) now.onclick = async () => {
+    now.disabled = true; now.textContent = t('sync.working');
+    await syncNow({ reason: 'manual' });
+    viewSyncSettings();
+  };
+  const send = root.querySelector('#syncSendCode');
+  if (send) send.onclick = async () => {
+    const email = (root.querySelector('#syncEmail').value || '').trim();
+    if (!email.includes('@')) { msg(t('sync.needEmail')); return; }
+    try {
+      const j = await requestLoginCode(email);
+      state.syncEmail = email;
+      msg(j.dev_code ? t('sync.devCode', { c: arDigits(j.dev_code) }) : t('sync.codeSent'));
+    } catch (e) { msg(t('sync.error', { e: esc(e.message || '') })); }
+  };
+  const enter = root.querySelector('#syncEnter');
+  if (enter) enter.onclick = async () => {
+    const email = state.syncEmail || (root.querySelector('#syncEmail').value || '').trim();
+    const code = (root.querySelector('#syncCode').value || '').trim();
+    if (!email || !code) { msg(t('sync.needCode')); return; }
+    try {
+      const j = await verifyLoginCode(email, code);
+      if (!j.workshop) {
+        const name = (state.settings && state.settings.workshop && state.settings.workshop.name) || t('sync.defaultWorkshop');
+        await createRemoteWorkshop(name);
+      }
+      const n = await enqueueEverything();
+      state.syncFirstPush = n;
+      await syncNow({ reason: 'first' });
+      toast(t('sync.loggedIn'));
+      viewSyncSettings();
+    } catch (e) { msg(t('sync.error', { e: esc(e.message || '') })); }
+  };
+  const auto = root.querySelector('#syncAuto');
+  if (auto) auto.onchange = async () => { await setAutoSync(auto.checked); toast(t('sync.saved')); };
+  const out = root.querySelector('#syncSignOut');
+  if (out) out.onclick = async () => {
+    await signOutSync();
+    toast(t('sync.saved'));
+    viewSyncSettings();
+  };
+  const saveSrv = root.querySelector('#syncSaveServer');
+  if (saveSrv) saveSrv.onclick = async () => {
+    await setServerUrl(root.querySelector('#syncServer').value);
+    toast(t('sync.saved'));
+    viewSyncSettings();
+  };
+  root.querySelectorAll('[data-keep-local]').forEach((b) => {
+    b.onclick = async () => {
+      const c = conflictsList().find((x) => x.id === b.dataset.keepLocal);
+      const idx = conflictsList().indexOf(c);
+      resolveConflict(idx, 'local');
+      await syncNow({ reason: 'conflict' });
+      toast(t('sync.saved'));
+      viewSyncSettings();
+    };
+  });
+  root.querySelectorAll('[data-keep-server]').forEach((b) => {
+    b.onclick = async () => {
+      const c = conflictsList().find((x) => x.id === b.dataset.keepServer);
+      const idx = conflictsList().indexOf(c);
+      resolveConflict(idx, 'server');
+      await syncNow({ reason: 'conflict' });
+      toast(t('sync.saved'));
+      viewSyncSettings();
+    };
+  });
 }
 
 // كتالوج السوق: قايمة اختيار أوف لاين — كل سعر معلَّم «سعر معلن» بتاريخه ومصدره

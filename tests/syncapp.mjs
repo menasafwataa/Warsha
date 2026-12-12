@@ -1,0 +1,59 @@
+// وصل المزامنة بالتطبيق: مفيش مزامنة = التطبيق زي ما هو، ومفيش أي حاجة بتفشل.
+import { DEFAULT_SERVER, SYNC_STORES, syncConfigured, syncInfo, statusText, noteLocalWrite, enqueueEverything, conflictsList, syncNow } from '../synclocal.js';
+import { readFileSync } from 'node:fs';
+
+let pass = 0;
+const fails = [];
+const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };
+
+// ١) قبل أي تفعيل: مقفولة، والحالة مفهومة، ومفيش أي استثناء
+{
+  ok(syncConfigured() === false, 'المزامنة مقفولة من الأول');
+  const st = statusText();
+  ok(st.key === 'off' && st.label.includes('مش مفعّل'), 'الحالة: مش مفعّل', JSON.stringify(st));
+  const info = syncInfo();
+  ok(info.configured === false && info.pending === 0 && info.conflicts === 0, 'الأرقام صفر قبل التفعيل');
+  let threw = false;
+  try { noteLocalWrite('customers', { id: 'c1', name: 'x' }); } catch (e) { threw = true; }
+  ok(!threw, 'تسجيل تعديل قبل التفعيل مش بيرمي خطأ');
+  ok(noteLocalWrite('customers', { id: 'c1' }) === null, 'بيرجع null بهدوء');
+  ok(noteLocalWrite('settings', { key: 'x' }) === null, 'المخازن اللي مش متزامنة بتتجاهل');
+  const n = await enqueueEverything();
+  ok(n === 0, 'مفيش رفع قبل التفعيل', String(n));
+  const r = await syncNow();
+  ok(r.skipped === true, 'زامن دلوقتي قبل التفعيل = مفيش حاجة، من غير خطأ');
+  ok(conflictsList().length === 0, 'مفيش تعارضات');
+}
+
+// ٢) المخازن اللي بتتزامن: الفلوس والأساسيات
+{
+  const need = ['customers', 'orders', 'invoices', 'payments', 'returns', 'purchases', 'expenses', 'suppliers', 'deliveries'];
+  ok(need.every((k) => SYNC_STORES[k]), 'كل مخازن الشغل متزامنة', JSON.stringify(Object.keys(SYNC_STORES)));
+  ok(SYNC_STORES.invoices === 'invoice' && SYNC_STORES.orders === 'order', 'أسماء الأنواع صح');
+  ok(DEFAULT_SERVER.startsWith('https://') && DEFAULT_SERVER.includes('workers.dev'), 'عنوان السيرفر متسجل جوّه البرنامج', DEFAULT_SERVER);
+}
+
+// ٣) الربط في الكود نفسه (لو اتشال، الاختبار بيفشل)
+{
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  ok(/db\.onWrite\(\(store, value, deleted\) => \{ noteLocalWrite/.test(app), 'كل كتابة محلية بتتسجل للمزامنة');
+  ok(/syncBoot\(\)\.then\(\(\) => startAutoSync\(\)\)/.test(app), 'المزامنة بتتجهز عند فتح التطبيق');
+  ok(/\[\/\^\\\/settings\\\/sync\$\/, \(\) => viewSyncSettings\(\)\]/.test(app), 'شاشة المزامنة ليها مسار');
+  ok(/function viewSyncSettings\(\)/.test(app), 'شاشة المزامنة موجودة');
+  ok(/href="#\/settings\/sync"/.test(app), 'الشاشة موصولة من الإعدادات');
+  const dbjs = readFileSync(new URL('../db.js', import.meta.url), 'utf8');
+  ok(/const VERSION = 14;/.test(dbjs), 'نسخة القاعدة اترفعت لـ١٤');
+  ok(/syncops/.test(dbjs) && /syncdocs/.test(dbjs) && /syncconflicts/.test(dbjs) && /syncmeta/.test(dbjs), 'مخازن المزامنة موجودة');
+  ok(/export const put = .*\n?\s*\.then\(\(r\) => \{ notifyWrite/.test(dbjs), 'الكتابة بتعدي على الهوك');
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  ok(/\.\/synclocal\.js/.test(sw), 'ملف المزامنة في كاش الأوف لاين');
+  const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
+  ok(/'sync\.offNote'/.test(i18n) && /'sync\.devCode'/.test(i18n), 'نصوص المزامنة في القاموس');
+}
+
+if (fails.length) {
+  console.log('فشل ' + fails.length + ' من ' + (pass + fails.length));
+  for (const f of fails) console.log(' - ' + f);
+  process.exit(1);
+}
+console.log('نجح ' + pass + ' اختبار');

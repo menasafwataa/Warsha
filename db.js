@@ -2,13 +2,14 @@
 // لو المتصفح رافض التخزين (وضع خاص، مساحة مقفولة، متصفح قديم)، بنكمل في الذاكرة
 // والتطبيق بيقول للمستخدم إن البيانات مش هتتحفظ — أحسن من إنه يعلّق أو يضيّع الشغل في صمت.
 const DB_NAME = 'sanaie-alumetal';
+// ١٤: مخازن المزامنة (سجل عمليات، نسخ المستندات، تعارضات، إعداداتها)
 // ١٣: مخازن المستودعات والتحويل بينها
 // ١٢: إضافة مخازن scans و remakes — من غير رفع الرقم الأجهزة القديمة بتفضل ناقصاها
 // والتطبيق بيقف عند أول قراءة. أي مخزن جديد لازم يرفع الرقم معاه.
-const VERSION = 13;
+const VERSION = 14;
 // media = صور الألوان وصور المعرض (Blob لوحده عشان النسخة الاحتياطية تفضل صغيرة)
 // gallery = سطور معرض الأعمال (بيانات الصورة: العميل والتاريخ والمقاسات)
-const STORES = ['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'scans', 'remakes', 'media', 'gallery', 'warehouses', 'stockTransfers'];
+const STORES = ['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'scans', 'remakes', 'media', 'gallery', 'warehouses', 'stockTransfers', 'syncops', 'syncdocs', 'syncconflicts', 'syncmeta'];
 
 let dbPromise = null;
 let memory = null;
@@ -18,7 +19,7 @@ export const isPersistent = () => !memory;
 export const persistenceInfo = () => ({ persistent: !memory, reason: failReason });
 
 function mem() {
-  if (!memory) memory = Object.fromEntries(['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'scans', 'remakes', 'media', 'gallery', 'warehouses', 'stockTransfers'].map((n) => [n, new Map()]));
+  if (!memory) memory = Object.fromEntries(['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'scans', 'remakes', 'media', 'gallery', 'warehouses', 'stockTransfers', 'syncops', 'syncdocs', 'syncconflicts', 'syncmeta'].map((n) => [n, new Map()]));
   return memory;
 }
 
@@ -85,10 +86,19 @@ async function run(store, mode, fn) {
 
 const reqOf = (req) => ({ __req: req });
 
-export const put = (store, value) => run(store, 'readwrite', (s) => reqOf(s.put(value)));
+// كل كتابة بتعدي من هنا: التطبيق بيسجّلها في سجل المزامنة (لو المزامنة مفعّلة)
+let writeHook = null;
+export function onWrite(fn) { writeHook = fn; }
+function notifyWrite(store, value, deleted) {
+  if (!writeHook) return;
+  try { writeHook(store, value, deleted); } catch (e) { void e; }
+}
+export const put = (store, value) => run(store, 'readwrite', (s) => reqOf(s.put(value)))
+  .then((r) => { notifyWrite(store, value, false); return r; });
 export const get = (store, key) => run(store, 'readonly', (s) => reqOf(s.get(key)));
 export const getAll = (store) => run(store, 'readonly', (s) => reqOf(s.getAll()));
-export const del = (store, key) => run(store, 'readwrite', (s) => reqOf(s.delete(key)));
+export const del = (store, key) => run(store, 'readwrite', (s) => reqOf(s.delete(key)))
+  .then((r) => { notifyWrite(store, { id: key }, true); return r; });
 export const clearStore = (store) => run(store, 'readwrite', (s) => reqOf(s.clear()));
 
 export async function loadSettings() {
