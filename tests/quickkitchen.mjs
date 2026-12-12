@@ -1,6 +1,6 @@
 // اختبارات المطبخ السريع: الطول + عرض الضلفة + الارتفاع → عدد الضلف والقطع والتكلفة.
 // بتتشغل بـ: node tests/quickkitchen.mjs
-import { parseWidths, quickRun, quickDoors, quickKitchen, quickText, DEFAULT_KITCHEN_PER_M2, CLADDING_GAP_CM } from '../quickkitchen.js';
+import { parseWidths, quickRun, quickDoors, quickKitchen, quickUnits, quickText, DEFAULT_KITCHEN_PER_M2, CLADDING_GAP_CM, TWO_DOOR_MIN_CM } from '../quickkitchen.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 
 let pass = 0;
@@ -263,6 +263,50 @@ const eq = (a, b, n) => ok(Math.abs(Number(a) - Number(b)) < 0.001, n, `متوق
   ok(t1.includes('كلادينج') && !t1.includes('زجاج'), 'نص الكلادينج', t1.slice(0, 150));
   const t2 = quickText(quickKitchen({ upperText: '48 68', fill: 'both' }));
   ok(t2.includes('كلادينج') && t2.includes('زجاج'), 'نص الاتنين');
+}
+
+
+// ===== ٢٣) الإدخال البسيط: سطر لكل وحدة، والبرنامج يطلع الدرف =====
+{
+  ok(TWO_DOOR_MIN_CM === 75, 'حد الدرفتين ٧٥ سم');
+  const one = quickUnits({ rows: [{ w: 50, h: 70 }], pricePerM2: 5500 });
+  eq(one.doors, 1, '٥٠ سم ← درفة واحدة');
+  eq(one.rows[0].doorW, 47.5, 'عرض الدرفة = ٥٠ − ٢٫٥');
+  eq(one.rows[0].doorH, 68, 'ارتفاع الدرفة = ٧٠ − ٢');
+  eq(one.totals.doors, 1, 'عدد الدرف ١');
+
+  const two = quickUnits({ rows: [{ w: 75, h: 90 }], pricePerM2: 5500 });
+  eq(two.doors, 2, '٧٥ سم ← درفتين');
+  eq(two.rows[0].doorW, 36.25, '(٧٥ − ٢٫٥) ÷ ٢ = ٣٦٫٢٥');
+  eq(two.rows[0].doorH, 88, 'الارتفاع ٩٠ − ٢ = ٨٨');
+  eq(two.rows[0].pieces.length, 2, 'قطعتين في الوحدة');
+
+  const ninety = quickUnits({ rows: [{ w: 90, h: 90 }] });
+  eq(ninety.doors, 2, '٩٠ سم ← درفتين');
+
+  const both = quickUnits({ rows: [{ w: 75, h: 90 }, { w: 50, h: 70 }], pricePerM2: 5500, fill: 'both' });
+  eq(both.doors, 3, '٣ درف');
+  eq(both.totals.jambM, 4.88, 'قايم: (٨٨٠ × ٢ + ٦٨٠ × ٢) × ٢');
+  eq(both.totals.railM, 2.4, 'عارضة: (٣٦٣ × ٢ + ٤٧٥ × ٢) × ٢');
+  eq(both.totals.areaM2, 0.96, 'مساحة الدرف');
+  eq(both.cost, 5285.5, 'التكلفة على مساحة الدرف × ٥٥٠٠');
+  const p = both.rows[0].pieces[0];
+  eq(p.cladWMm, 361, 'كلادينج ٣٦٫٢٥ − ٠٫٢');
+  eq(p.cladHMm, 878, 'كلادينج ٨٨ − ٠٫٢');
+  eq(p.glassWMm, 358, 'زجاج ٣٦٫٢٥ − ٠٫٥');
+  eq(p.glassHMm, 875, 'زجاج ٨٨ − ٠٫٥');
+  eq(p.jambMm, 880, 'القايم = ٨٨٠ مم');
+  eq(p.railMm, 363, 'العارضة = ٣٦٣ مم');
+}
+
+// ===== ٢٤) الإدخال البسيط: رسائل الخطأ =====
+{
+  let msg = '';
+  try { quickUnits({ rows: [{ w: 50 }] }); } catch (e) { msg = e.message; }
+  ok(msg.includes('السطر 1'), 'رسالة فيها رقم السطر', msg);
+  msg = '';
+  try { quickUnits({ rows: [] }); } catch (e) { msg = e.message; }
+  ok(msg.includes('درفة'), 'مفيش درف = رسالة واضحة', msg);
 }
 
 console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);
