@@ -5518,7 +5518,10 @@ function viewDesign(orderId) {
     <button class="btn block" id="kitchenVideo" style="margin-top:8px">فيديو المطبخ (١٥ ثانية · ٩:١٦ للسوشيال)</button>
     <button class="btn block" id="storeVideo" style="margin-top:8px">فيديو المتجر (٤٠ ثانية · 1080×720)</button>
     <button class="btn block" id="storeCover" style="margin-top:8px">غلاف المتجر (١٢٨٠×٧٢٠)</button>
-    <div style="height:12px"></div>`;
+    <div style="height:68px"></div>
+    <div id="designPriceBar" style="position:fixed;z-index:4;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));inset-inline:0;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -3px 12px #0001">
+      <div style="margin:auto;max-width:750px;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px" role="status"><span id="designPriceLabel">${t('touch3.price')}</span><b id="designPriceAmount"></b></div>
+    </div>`;
 
   const root = view();
   let editing3d = false;
@@ -5581,7 +5584,19 @@ function viewDesign(orderId) {
     };
   }
 
+  function paintDesignPrice() {
+    // السعر تقدير من حاسبة الأمر نفسها، من غير تعديل أي فاتورة أو عرض سعر محفوظ.
+    const locked = !!order.invoiceId;
+    const draft = locked ? null : computeOrder(order, state.settings);
+    const amount = locked ? state.invoices.find(i => i.id === order.invoiceId)?.total : draft?.total;
+    const available = locked ? Number.isFinite(amount) : draft && !draft.error && !draft.problems.length && draft.lines.length && Number.isFinite(amount);
+    $('#designPriceLabel', root).textContent = t(locked ? 'touch3.invoicePrice' : 'touch3.price');
+    $('#designPriceAmount', root).textContent = available ? egp(amount) : t('touch3.priceMissing');
+  }
+  paintDesignPrice();
+
   function syncSel() {
+    paintDesignPrice();
     const sel = api.selection;
     const card = $('#selCard', root);
     const colors = $('#designColors', root);
