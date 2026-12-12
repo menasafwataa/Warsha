@@ -37,6 +37,7 @@ import { allocateReservations } from './reservations.js';
 import { purchaseRequest, poProgress, receiveInto, poSummary } from './purchaseorders.js';
 import { colourMatrix, colourExtra, setColourExtra, applyColourPrices } from './colours.js';
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
+import { agingReport, BUCKETS } from './aging.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -55,7 +56,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v76 · 2026-12-12';
+const APP_VERSION = 'v77 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -313,6 +314,7 @@ function setHeader(title, back) {
 const routes = [
   [/^\/$/, () => viewHome()],
   [/^\/collections$/, () => viewCollections()],
+  [/^\/aging$/, () => viewAging()],
   [/^\/suppliers$/, () => viewSuppliers()],
   [/^\/supplier\/new$/, () => viewSupplierNew()],
   [/^\/supplier\/([^/]+)$/, (m) => viewSupplier(m[1])],
@@ -2595,6 +2597,8 @@ function viewShop() {
       <div class="sub">أرصدة وحركة · تحويل وتسوية</div></div></a>
     <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
+    <a class="item" href="#/aging"><div class="grow"><div class="name">أعمار الديون</div>
+      <div class="sub">فلوسك عند العملاء بقالها قد إيه · دفعات مش مربوطة</div></div></a>
     <a class="item" href="#/colors"><div class="grow"><div class="name">الألوان والتشطيبات</div>
       <div class="sub">سعر ومخزون لكل لون جوه كل قطاع</div></div></a>
     <a class="item" href="#/requests"><div class="grow"><div class="name">طلبيات المشتريات</div>
@@ -5814,4 +5818,65 @@ function viewOrderLabels(orderId) {
     <div style="height:12px"></div>`;
   const root = view();
   root.querySelector('#lblPrint').onclick = () => window.print();
+}
+// ===== أعمار الديون =====
+function viewAging() {
+  setHeader('أعمار الديون', '#/collections');
+  const rep = agingReport(state.invoices || [], state.payments || [], todayISO());
+  const open = (state.invoices || []).filter((i) => Number(i.total) > Number(i.paid || 0));
+  view().innerHTML = `
+    <div class="card">
+      <h2>فلوسك عند الناس بقالها قد إيه</h2>
+      <p class="muted">العمر بيتحسب من تاريخ الفاتورة. الفاتورة المدفوعة بالكامل مش داخلة.</p>
+      <div class="sum"><span>${esc(BUCKETS[0].name)}</span><b>${egp(rep.totals.d0)}</b></div>
+      <div class="sum"><span>${esc(BUCKETS[1].name)}</span><b>${egp(rep.totals.d31)}</b></div>
+      <div class="sum"><span>${esc(BUCKETS[2].name)}</span><b>${egp(rep.totals.d61)}</b></div>
+      <div class="sum"><span>${esc(BUCKETS[3].name)}</span><b style="color:var(--accent)">${egp(rep.totals.d90)}</b></div>
+      <div class="sum" style="font-weight:700"><span>الإجمالي</span><span>${egp(rep.totals.total)}</span></div>
+    </div>
+    <div class="list">
+      ${rep.customers.length ? rep.customers.map((c) => `<div class="item">
+        <div class="grow"><div class="name">${esc(c.customerName || 'من غير اسم')}</div>
+          <div class="sub">${esc(c.invoices)} فاتورة · أقدم ${esc(c.oldestDays)} يوم</div>
+          <div class="sub" style="font-size:12px">${BUCKETS.map((b) => (c[b.key] ? `${esc(b.name)}: ${egp(c[b.key])}` : '')).filter(Boolean).join(' · ')}</div>
+        </div>
+        <div class="amt">${egp(c.total)}</div>
+      </div>`).join('') : '<div class="empty">مفيش ديون مفتوحة.</div>'}
+    </div>
+    <div class="card">
+      <h2>دفعات مش مربوطة بفاتورة (${rep.unlinked.length})</h2>
+      <p class="muted">فلوس اتسجلت ومش معروف على أي فاتورة. اربطها بفاتورة عشان أعمار الديون تبقى صح.</p>
+      ${rep.unlinked.length ? rep.unlinked.map((p) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+        <div class="sum"><span>${esc(p.date)} · ${esc(p.method || '')}${p.note ? ' · ' + esc(p.note) : ''}</span><b>${egp(p.amount)}</b></div>
+        <div class="row" style="margin-top:6px">
+          <div style="flex:1"><select data-pay="${esc(p.id)}">
+            <option value="">اختار فاتورة</option>
+            ${open.map((i) => `<option value="${esc(i.id)}">${esc((i.customer && i.customer.name) || '')} · ${esc(i.date)} · باقي ${egp(Math.max(0, Number(i.total) - Number(i.paid || 0)))}</option>`).join('')}
+          </select></div>
+          <button class="btn" data-link="${esc(p.id)}">اربط</button>
+        </div>
+      </div>`).join('') : '<p class="muted">كل الدفعات مربوطة.</p>'}
+    </div>
+    <button class="btn block" id="agPrint">طباعة أعمار الديون</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelectorAll('[data-link]').forEach((b) => {
+    b.onclick = async () => {
+      const payId = b.dataset.link;
+      const sel = root.querySelector(`[data-pay="${payId}"]`);
+      const invId = sel && sel.value;
+      if (!invId) { toast('اختار فاتورة الأول'); return; }
+      const pay = (state.payments || []).find((p) => p.id === payId);
+      const inv = (state.invoices || []).find((i) => i.id === invId);
+      if (!pay || !inv) return;
+      pay.invoiceId = inv.id;
+      pay.customerId = pay.customerId || inv.customerId || null;
+      inv.paid = Math.round((Number(inv.paid || 0) + Number(pay.amount || 0)) * 100) / 100;
+      await db.put('payments', pay);
+      await db.put('invoices', inv);
+      toast('الدفعة اتربطت بالفاتورة');
+      viewAging();
+    };
+  });
+  root.querySelector('#agPrint').onclick = () => window.print();
 }
