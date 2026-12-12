@@ -161,9 +161,14 @@ function strip(op) {
 
 /** نقل عبر HTTP للـWorker (Cloudflare). */
 export function fetchTransport(baseUrl, getToken) {
+  // baseUrl ممكن يكون نص أو دالة بترجّع النص (العنوان ممكن يتغيّر من الإعدادات)
+  const resolveBase = async () => {
+    const b = typeof baseUrl === 'function' ? await baseUrl() : baseUrl;
+    return String(b || '').replace(/\/$/, '');
+  };
   const call = async (path, opts = {}) => {
     const token = await getToken();
-    const res = await fetch(baseUrl.replace(/\/$/, '') + path, {
+    const res = await fetch((await resolveBase()) + path, {
       ...opts,
       headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...(opts.headers || {}) }
     });

@@ -4138,7 +4138,14 @@ function viewSyncSettings() {
   const info = syncInfo();
   const st = statusText();
   const conflicts = conflictsList().filter((c) => !c.resolved);
-  const last = info.lastSync ? arTime(info.lastSync) + ' · ' + arDate(info.lastSync) : '';
+  const last = (() => {
+    if (!info.lastSync) return '';
+    const d = new Date(info.lastSync);
+    if (Number.isNaN(d.getTime())) return '';
+    const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    return arTime(hm) + ' · ' + arDate(iso);
+  })();
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>${t('sync.state')}</span><b>${st.label}</b></div>

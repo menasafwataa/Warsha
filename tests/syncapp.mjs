@@ -55,6 +55,26 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   ok(/'sync\.offNote'/.test(i18n) && /'sync\.devCode'/.test(i18n), 'نصوص المزامنة في القاموس');
 }
 
+// ٤) النقل عبر HTTP بيقبل عنوان متغيّر (نص أو دالة)
+{
+  const { fetchTransport } = await import('../sync.js');
+  const calls = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => { calls.push({ url: String(url), opts }); return { ok: true, json: async () => ({ ok: true }) }; };
+  try {
+    const t1 = fetchTransport('https://srv.example/', async () => 'tok');
+    await t1.push({ ops: [] });
+    ok(calls[0].url === 'https://srv.example/api/sync/push', 'العنوان النصي شغال', calls[0].url);
+    ok(calls[0].opts.headers.authorization === 'Bearer tok', 'التوكن بيتبعت');
+    const t2 = fetchTransport(() => 'https://srv2.example', async () => '');
+    await t2.pull({ cursor: 5 });
+    ok(calls[1].url === 'https://srv2.example/api/sync/pull?cursor=5', 'الدالة بتترجم لعنوان', calls[1].url);
+    const t3 = fetchTransport(() => 'https://srv3.example', async () => '');
+    await t3.pull({ cursor: 0 });
+    ok(!calls[2].opts.headers.authorization, 'مفيش توكن = مفيش هيدر');
+  } finally { globalThis.fetch = origFetch; }
+}
+
 if (fails.length) {
   console.log('فشل ' + fails.length + ' من ' + (pass + fails.length));
   for (const f of fails) console.log(' - ' + f);
