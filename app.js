@@ -48,6 +48,7 @@ import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
 import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
 import { PROD_STAGES, stageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
+import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -64,9 +65,9 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v88 · 2026-12-12';
+const APP_VERSION = 'v89 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -191,6 +192,7 @@ async function loadAll() {
   state.paintingReturns = await pick('paintingReturns');
   state.quotes = await pick('quotes');
   state.measurements = await pick('measurements');
+  state.scans = await pick('scans');
   state.gallery = await pick('gallery');
 }
 
@@ -330,6 +332,7 @@ const routes = [
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/production$/, () => viewProduction()],
+  [/^\/bench$/, () => viewBench()],
   [/^\/installs$/, () => viewInstalls()],
   [/^\/painting$/, () => viewPainting()],
   [/^\/glass$/, () => viewGlassOrder()],
@@ -2639,6 +2642,8 @@ function viewShop() {
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
     <a class="item" href="#/glass"><div class="grow"><div class="name">طلب الزجاج</div>
       <div class="sub">تجميع زجاج كل الأوامر المفتوحة في طلب واحد</div></div></a>
+    <a class="item" href="#/bench"><div class="grow"><div class="name">البنش</div>
+      <div class="sub">امسح الباركود وسجّل المرحلة</div></div></a>
     <a class="item" href="#/production"><div class="grow"><div class="name">الإنتاج والجدولة</div>
       <div class="sub">وعد العميل · مراحل · بنشات · مين هيتأخر</div></div></a>
     <a class="item" href="#/painting"><div class="grow"><div class="name">الدهان</div>
@@ -6534,4 +6539,100 @@ function viewProduction() {
       viewProduction();
     };
   });
+}
+// ===== البنش: مسح الباركود =====
+function viewBench() {
+  setHeader('البنش', '#/shop');
+  const orders = openForProduction(state.orders || []);
+  const board = benchBoard(orders, state.scans || [], { today: todayISO() });
+  const camOk = typeof window !== 'undefined' && 'BarcodeDetector' in window;
+  view().innerHTML = `
+    <div class="card">
+      <h2>امسح كود الوحدة</h2>
+      <p class="muted">الكود على ملصق الوحدة. المسح بيسجل إن المرحلة اللي بعد آخر مسحة خلصت. لو مفيش كاميرا، اكتب الكود بإيدك أو استخدم سكانر USB (بيكتب ويدوس Enter).</p>
+      <div class="row">
+        <div style="flex:2"><input id="scanIn" placeholder="ABC12345-01" autocomplete="off"></div>
+        <div style="flex:1"><select id="scanStage">
+          <option value="">المرحلة اللي بعد الأخيرة</option>
+          ${BENCH_STAGES.map((s) => `<option value="${esc(s)}">${esc(stageName(s))}</option>`).join('')}
+        </select></div>
+      </div>
+      <button class="btn primary block" id="scanGo" style="margin-top:8px">سجّل المسحة</button>
+      ${camOk ? '<button class="btn block" id="scanCam" style="margin-top:8px">افتح الكاميرا وامسح</button><div id="camBox" style="margin-top:8px"></div>' : '<p class="muted" style="font-size:12px">المتصفح ده مش بيدعم قراءة الباركود بالكاميرا — استخدم سكانر أو اكتب الكود.</p>'}
+      <div class="muted" id="scanOut" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>النهاردة</h2>
+      <div class="sum"><span>مسحات</span><b>${esc(board.totals.scansToday)}</b></div>
+      ${BENCH_STAGES.map((s) => `<div class="sum"><span>${esc(stageName(s))}</span><span>${esc(board.totals.byStage[s] || 0)}</span></div>`).join('')}
+    </div>
+    <div class="card">
+      <h2>آخر المسحات</h2>
+      ${board.recent.length ? board.recent.map((s) => `<div class="sum"><span>${esc(String(s.at).slice(11, 16))} · ${esc(s.orderLabel || s.orderId)}${s.unit ? ' · وحدة ' + esc(s.unit) : ''}</span><span>${esc(stageName(s.stage))}</span></div>`).join('') : '<p class="muted">مفيش مسحات لسه.</p>'}
+    </div>
+    <div class="list">
+      ${board.open.length ? board.open.map((r) => `<div class="item">
+        <div class="grow"><div class="name">${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
+          <div class="sub">${BENCH_STAGES.map((s) => `${esc(stageName(s))}: ${r.stages[s] ? '✓' : '—'}`).join(' · ')}</div></div>
+        ${r.nextStage ? `<span class="muted" style="font-size:12px">بعدها: ${esc(stageName(r.nextStage))}</span>` : ''}
+      </div>`).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const doScan = async (raw) => {
+    const parsed = parseScan(raw, state.orders || []);
+    const out = root.querySelector('#scanOut');
+    if (!parsed.ok) { if (out) out.textContent = parsed.reason; return; }
+    const chosen = root.querySelector('#scanStage').value;
+    const stage = chosen || nextStageFor(parsed.orderId, state.scans || []) || 'cut';
+    const rec = scanRecord(parsed, stage, { at: new Date().toISOString(), workshopId: wid() });
+    await db.put('scans', rec);
+    state.scans = [...(state.scans || []), rec];
+    const o = (state.orders || []).find((x) => x.id === parsed.orderId);
+    if (o) {
+      const next = markStage(o, stage, { at: todayISO() });
+      await db.put('orders', next);
+      state.orders = state.orders.map((x) => (x.id === next.id ? next : x));
+    }
+    toast(`${parsed.orderLabel} · ${stageName(stage)} خلص`);
+    viewBench();
+  };
+  const go = root.querySelector('#scanGo');
+  go.onclick = () => {
+    const v = root.querySelector('#scanIn').value;
+    if (!v) { toast('امسح أو اكتب الكود'); return; }
+    doScan(v);
+  };
+  const inp = root.querySelector('#scanIn');
+  inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); doScan(inp.value); } };
+  setTimeout(() => inp.focus(), 50);
+  const cam = root.querySelector('#scanCam');
+  if (cam) cam.onclick = async () => {
+    const box = root.querySelector('#camBox');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const video = document.createElement('video');
+      video.autoplay = true;
+      video.playsInline = true;
+      video.style.width = '100%';
+      video.srcObject = stream;
+      box.innerHTML = '';
+      box.appendChild(video);
+      const detector = new window.BarcodeDetector();
+      const tick = async () => {
+        try {
+          const codes = await detector.detect(video);
+          if (codes && codes.length) {
+            stream.getTracks().forEach((t) => t.stop());
+            doScan(codes[0].rawValue);
+            return;
+          }
+        } catch (e) { void e; }
+        setTimeout(tick, 400);
+      };
+      video.onloadeddata = () => tick();
+    } catch (err) {
+      box.textContent = 'الكاميرا مش متاحة: ' + err.message;
+    }
+  };
 }
