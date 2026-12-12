@@ -90,7 +90,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v152 · 2026-12-12';
+const APP_VERSION = 'v153 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -5054,7 +5054,7 @@ function viewStock() {
             <option value="">— من غير مورد —</option>
             ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
           </select></div>
-          <div style="width:130px"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+          <div style="width:130px"><label>${t('common.date')}</label><input name="date" type="date" value="${todayISO()}"></div>
         </div>
         <div class="row">
           <div style="flex:1"><label>القطاع</label><select name="profileSystem">
@@ -5804,68 +5804,68 @@ function treasuryDocs() {
 }
 
 function viewTreasury() {
-  setHeader('الخزنة والبنك', '#/shop');
+  setHeader(t('tr.title'), '#/shop');
   const S = state.settings;
   const ledger = treasuryLedger(S, treasuryDocs());
   const accounts = accountsOf(S);
   view().innerHTML = `
     <div class="card">
-      <h2>الأرصدة</h2>
+      <h2>${t('tr.balances')}</h2>
       ${ledger.accounts.map((a) => `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))}</span>
         <b style="${a.balance < 0 ? 'color:#a33' : ''}">${egp(a.balance)}</b></div>
-        <div class="muted" style="font-size:12px;margin:0 2px 6px">افتتاحي ${egp(a.opening)} · داخل ${egp(a.in)} · خارج ${egp(a.out)}</div>`).join('')}
-      <div class="sum"><span>الإجمالي</span><b>${egp(ledger.total)}</b></div>
-      <div class="muted" style="font-size:12px">خزنة ${egp(ledger.cash)} · بنك ${egp(ledger.bank)}</div>
+        <div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: egp(a.opening), i: egp(a.in), x: egp(a.out) })}</div>`).join('')}
+      <div class="sum"><span>${t('common.total')}</span><b>${egp(ledger.total)}</b></div>
+      <div class="muted" style="font-size:12px">${t('tr.cashBank', { c: egp(ledger.cash), b: egp(ledger.bank) })}</div>
     </div>
 
     <div class="card">
-      <h2>تحويل بين حسابين</h2>
+      <h2>${t('tr.transfer')}</h2>
       <form id="trf">
         <div class="row">
-          <div style="flex:1"><label>من</label><select name="fromId">
+          <div style="flex:1"><label>${t('tr.from')}</label><select name="fromId">
             ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
           </select></div>
-          <div style="flex:1"><label>إلى</label><select name="toId">
+          <div style="flex:1"><label>${t('tr.to')}</label><select name="toId">
             ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
           </select></div>
         </div>
         <div class="row">
-          <div style="flex:1"><label>المبلغ</label><input name="amount" type="number" inputmode="decimal" required></div>
-          <div style="flex:1"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+          <div style="flex:1"><label>${t('tr.amount')}</label><input name="amount" type="number" inputmode="decimal" required></div>
+          <div style="flex:1"><label>${t('common.date')}</label><input name="date" type="date" value="${todayISO()}"></div>
         </div>
-        <div class="field"><label>ملاحظة</label><input name="note" placeholder="إيداع، سحب..."></div>
-        <button class="btn primary block" type="submit">سجّل التحويل</button>
+        <div class="field"><label>${t('common.note')}</label><input name="note" placeholder="${t('tr.noteHint')}"></div>
+        <button class="btn primary block" type="submit">${t('tr.saveTransfer')}</button>
       </form>
     </div>
 
     <div class="card">
-      <h2>تسوية جرد</h2>
-      <p class="muted">عدّ الفلوس الفعلية واكتبها. الفرق بيتسجل كمستند، والرصيد مش بيتعدّل في صمت.</p>
+      <h2>${t('tr.reconcile')}</h2>
+      <p class="muted">${t('tr.reconcileNote')}</p>
       <form id="recf">
         <div class="row">
-          <div style="flex:1"><label>الحساب</label><select name="accountId">
+          <div style="flex:1"><label>${t('tr.account')}</label><select name="accountId">
             ${ledger.accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${egp(a.balance)}</option>`).join('')}
           </select></div>
-          <div style="flex:1"><label>المعدود فعلًا</label><input name="counted" type="number" inputmode="decimal" required></div>
+          <div style="flex:1"><label>${t('tr.counted')}</label><input name="counted" type="number" inputmode="decimal" required></div>
           <div style="width:130px"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
         </div>
-        <div class="field"><label>ملاحظة</label><input name="note"></div>
-        <button class="btn block" type="submit">سجّل التسوية</button>
+        <div class="field"><label>${t('common.note')}</label><input name="note"></div>
+        <button class="btn block" type="submit">${t('tr.saveReconcile')}</button>
       </form>
-      ${(state.reconciliations || []).slice(-5).reverse().map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.note || 'جرد')}</span><span>${r.difference === 0 ? 'مطابق' : egp(r.difference)}</span></div>`).join('')}
+      ${(state.reconciliations || []).slice(-5).reverse().map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.note || t('tr.reconcileWord'))}</span><span>${r.difference === 0 ? t('tr.match') : egp(r.difference)}</span></div>`).join('')}
     </div>
 
     <div class="card">
-      <h2>حساب جديد</h2>
+      <h2>${t('tr.newAccount')}</h2>
       <form id="accf">
         <div class="row">
-          <div style="flex:1"><label>الاسم</label><input name="name" placeholder="خزنة الفرع / بنك مصر" required></div>
-          <div style="width:110px"><label>النوع</label><select name="kind">
+          <div style="flex:1"><label>${t('tr.name')}</label><input name="name" placeholder="${t('tr.nameHint')}" required></div>
+          <div style="width:110px"><label>${t('tr.kind')}</label><select name="kind">
             ${ACCOUNT_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}
           </select></div>
-          <div style="width:120px"><label>رصيد افتتاحي</label><input name="opening" type="number" inputmode="decimal" value="0"></div>
+          <div style="width:120px"><label>${t('tr.opening')}</label><input name="opening" type="number" inputmode="decimal" value="0"></div>
         </div>
-        <button class="btn block" type="submit">أضف الحساب</button>
+        <button class="btn block" type="submit">${t('tr.addAccount')}</button>
       </form>
     </div>
     <div style="height:12px"></div>`;
@@ -5881,7 +5881,7 @@ function viewTreasury() {
     rec.workshopId = wid();
     await db.put('transfers', rec);
     state.transfers = [...(state.transfers || []), rec];
-    toast('اتسجل التحويل');
+    toast(t('tr.saved'));
     viewTreasury();
   });
   $('#recf', root).addEventListener('submit', async (e) => {
@@ -5896,18 +5896,18 @@ function viewTreasury() {
     rec.workshopId = wid();
     await db.put('reconciliations', rec);
     state.reconciliations = [...(state.reconciliations || []), rec];
-    toast(rec.difference === 0 ? 'الجرد مطابق' : `فرق ${egp(rec.difference)}`);
+    toast(rec.difference === 0 ? t('tr.matchToast') : t('tr.diffToast', { d: egp(rec.difference) }));
     viewTreasury();
   });
   $('#accf', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const acc = accountRecord({ name: fd.get('name'), kind: fd.get('kind'), opening: fd.get('opening') });
-    if (!acc.name) { toast('اكتب اسم الحساب'); return; }
+    if (!acc.name) { toast(t('tr.nameRequired')); return; }
     S.treasury = { ...(S.treasury || {}), accounts: [...accounts, acc] };
     await saveWorkshop();
     await db.saveSettings(S);
-    toast('اتضاف الحساب');
+    toast(t('tr.accountAdded'));
     viewTreasury();
   });
 }
