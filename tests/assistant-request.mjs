@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {ask,requestIntent,requestMatches} from '../assistant.js';
+import {HELP_GUIDES} from '../help.js';
+const pairs=[['اعمل فاتورة للعميل وليد','invoice'],['مين عليه فلوس؟','debt'],['فاضل كام من جامبو ١٠٠ الأبيض؟','stock'],['رصيد القطاع','stock'],['إزاي أعمل فاتورة؟','help'],['ماتعملش فاتورة','help'],['ساعدني في التصميم','design'],['عليا كام للمورد؟','supplier'],['صافي ربح الشهر','profit']];
+for(const [q,intent] of pairs)assert.equal(requestIntent(q).kind,intent,q);
+assert.equal(requestIntent(pairs[0][0]).query,'وليد');
+const rows=[{name:'جامبو ١٠٠ أبيض'},{name:'جامبو ١٠٠ أسود'},{name:'سوناتا ٤٥ أبيض'}];
+assert.deepEqual(requestMatches(requestIntent(pairs[2][0]).query,rows),[rows[0]]);
+assert.equal(requestMatches('جامبو',rows).length,2);
+assert.equal(requestMatches('رصاصي',rows).length,0);
+assert.equal(ask('ضيف عميل',HELP_GUIDES)[0].key,'customers');
+assert.equal(ask('مرتجع',HELP_GUIDES)[0].key,'returns');
+assert.equal(ask('تقارير',HELP_GUIDES)[0].key,'reports');
+console.log('16 workshop assistant request/guide checks passed');

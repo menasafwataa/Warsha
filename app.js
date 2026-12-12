@@ -61,7 +61,7 @@ import { planDepositMigration, applyDepositMigration, migrationLogEntry, addActi
 import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
-import { ask, SUGGESTIONS, dataAnswer } from './assistant.js';
+import { ask, SUGGESTIONS, dataAnswer, requestIntent, requestMatches } from './assistant.js';
 import { applyWorkshopPrices, priceSourceLabel, WORKSHOP_PRICES, WORKSHOP_PRICE_LABEL, PROVISIONAL_PRICES, PROVISIONAL_LABEL } from './workshop-prices.js';
 import { applyCatalogItem, searchCatalog, catalogFacets, isWarned, isSaleOnly, hasPrice, listedLabel, notFoundList, LISTED_SOURCE, catalogDisplay } from './catalogpick.js';
 import { LASER_PROFILES, LASER_STATUS, bluetoothSupported, parseReading, readingForField, readingNote } from './laser.js';
@@ -428,6 +428,7 @@ async function boot() {
   // أول شاشة بتترسم قبل تركيب المفتاح والمراقب، فبنعدّي عليها مرة بعد التركيب
   localizeDigits(view());
   localizeDateInputs(document.body);
+  $('#globalAsst').onclick = openGlobalAssistant;
   window.addEventListener('hashchange', route);
   if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
   netDot();
@@ -791,6 +792,7 @@ const routes = [
   [/^\/order\/([^/]+)\/divisions$/, (m) => viewOrderDivisions(m[1])],
   [/^\/order\/([^/]+)\/instalments$/, (m) => viewOrderInstalments(m[1])],
   [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
+  [/^\/order\/([^/]+)\/design\/guide$/, (m) => viewDesign(m[1], true)],
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
   [/^\/settings\/catalog$/, () => viewCatalog()],
@@ -802,6 +804,7 @@ const routes = [
   [/^\/order\/([^/]+)\/warranty$/, (m) => viewWarranty(m[1])],
   [/^\/order\/([^/]+)$/, (m) => viewOrder(m[1])],
   [/^\/sheet\/([^/]+)$/, (m) => viewSheet(m[1])],
+  [/^\/invoice\/draft\/([^/]+)$/, (m) => viewInvoiceDraft(m[1])],
   [/^\/invoice\/([^/]+)$/, (m) => viewInvoice(m[1])],
   [/^\/customers$/, () => viewCustomers()],
   [/^\/customer\/([^/]+)\/statement$/, (m) => viewCustomerStatement(m[1])],
@@ -857,8 +860,11 @@ function isLocked() {
 function route() {
   // أي شيت مفتوح بيتشال مع تغيير الشاشة — عشان ما يفضلش شايل الشاشة
   document.querySelectorAll('.sheet').forEach((el) => el.remove());
+  $('#askWorkshop')?.close();
+  if (assistantInvoiceDraft && location.hash!==`#/invoice/draft/${encodeURIComponent(assistantInvoiceDraft.invoice.orderId)}`) assistantInvoiceDraft=null;
   refreshEditor = null;
   const path = location.hash.replace(/^#/, '') || '/orders';
+  $('#globalAsst').hidden = isLocked() || !canAccess(session.role, path);
   if (isLocked()) { window.scrollTo(0, 0); return viewLock(); }
   if (!canAccess(session.role, path)) { window.scrollTo(0, 0); return viewDenied(path); }
   for (const [re, fn] of routes) {
@@ -1688,15 +1694,22 @@ async function shareOrder(o) {
 }
 
 // ===== الفاتورة =====
-function viewInvoice(id) {
-  const found = state.invoices.find((i) => i.id === id);
+let assistantInvoiceDraft = null;
+function viewInvoiceDraft(id) {
+  const d=assistantInvoiceDraft;
+  if (!d || d.invoice.orderId!==id || d.workshopId!==wid() || !assistantPermissions().invoice) {location.hash='#/orders';return;}
+  viewInvoice(d.invoice.id,d);
+}
+function viewInvoice(id, draft = null) {
+  const found = draft?.invoice || state.invoices.find((i) => i.id === id);
   if (!found) { location.hash = '#/orders'; return; }
   // «المدفوع» على الشاشة = مستندات الدفعات، مش رقم مخزّن على الفاتورة
   const inv = withDocumentedPaid(found, state.payments || []);
   const order = state.orders.find((o) => o.id === inv.orderId);
-  setHeader(`فاتورة ${inv.number}`, order ? `#/order/${order.id}` : '#/orders');
+  setHeader(draft ? 'مراجعة فاتورة' : `فاتورة ${inv.number}`, order ? `#/order/${order.id}` : '#/orders');
   view().innerHTML = `
-    <div class="paper">
+    ${draft ? `<div class="card no-print"><h2>راجع قبل الحفظ</h2><p>١. راجع العميل وأمر الشغل. ٢. راجع البنود والضريبة والإجمالي. ٣. أكد الحفظ لو كله تمام.</p><p>أمر الشغل بتاريخ ${esc(arDate(order?.date))}. ${draft.payment ? 'هيتسجل سند عربون من الأمر: '+esc(egp(draft.payment.amount)) : ''}</p><p class="muted">لسه ما اتحفظتش ومش هتتبعت لوحدها.</p></div>` : ''}
+    <div class="paper${draft ? ' no-print' : ''}">
       <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
       <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
       <div style="display:flex;justify-content:space-between;margin-top:8px">
@@ -1723,7 +1736,7 @@ function viewInvoice(id) {
       <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
     </div>
     <div class="need no-print" id="need" hidden></div>
-    <div class="row no-print" style="margin-top:12px">
+    ${draft ? `<div class="row no-print"><button type="button" class="btn primary" id="askWorkshopCommit">تأكيد حفظ الفاتورة</button><button type="button" class="btn" id="askWorkshopCancel">إلغاء</button></div><p id="draftInvoiceStatus" role="status" class="no-print"></p>` : `<div class="row no-print" style="margin-top:12px">
       <button class="btn primary" id="printBtn">طباعة / PDF</button>
       <button class="btn" id="shareBtn">مشاركة</button>
     </div>
@@ -1731,7 +1744,12 @@ function viewInvoice(id) {
       <button class="btn" id="payBtn">تسجيل دفعة</button>
       <button class="btn" id="thermalBtn">طابعة حرارية</button>
       <a class="btn" href="#/return/sale/${esc(inv.id)}">مرتجع بيع${returnedOfInvoice(state.returns || [], inv.id) ? ' (' + egp(returnedOfInvoice(state.returns || [], inv.id)) + ')' : ''}</a>
-    </div>`;
+    </div>`}`;
+  if (draft) {
+    $('#askWorkshopCancel').onclick=()=>{assistantInvoiceDraft=null;location.hash=`#/order/${inv.orderId}`;};
+    $('#askWorkshopCommit').onclick=draft.confirm;
+    drawScenes($('#invScenes'),order?.units || [],state.settings,{});return;
+  }
   $('#printBtn').onclick = () => window.print();
   blockIfIncomplete(order || inv, { editHash: order ? `#/order/${order.id}/edit` : '#/orders' });
   $('#shareBtn').onclick = () => shareInvoiceImage({
@@ -3555,15 +3573,18 @@ function viewAttendance() {
 }
 
 // ===== المصاريف والتقارير =====
+function workshopMonthProfit(month) {
+  return monthlyProfit({
+    orders: state.orders.map((o) => ({ name: o.customer && o.customer.name, date: o.date, sale: o.total || o.sale || 0, directCost: o.costTotal || 0, m2: o.areaM2 })),
+    expenses: state.expenses, wageEntries: state.wages, month
+  });
+}
 function viewExpenses() {
   const month = (state.expMonth || todayISO().slice(0, 7));
   state.expMonth = month;
   const rep = monthlyReport(state.expenses, month);
   const oh = overheadForMonth({ expenses: state.expenses, wageEntries: state.wages, month });
-  const profit = monthlyProfit({
-    orders: state.orders.map((o) => ({ name: o.customer && o.customer.name, date: o.date, sale: o.total || o.sale || 0, directCost: o.costTotal || 0, m2: o.areaM2 })),
-    expenses: state.expenses, wageEntries: state.wages, month
-  });
+  const profit = workshopMonthProfit(month);
   setHeader('المصاريف والتقارير', '#/shop');
   view().innerHTML = `
     <div class="card">
@@ -5447,13 +5468,38 @@ async function loadDesignPhotos(order) {
   return map;
 }
 
-function viewDesign(orderId) {
-  const order = state.orders.find((o) => o.id === orderId);
+const assistantDesignBanner=`<div id="designAssistantGuide" class="card no-print"><h2>مساعد التصميم خطوة بخطوة</h2><p id="designAssistantStep" role="status"></p><div class="row"><button class="btn" id="designAssistantShow">وريني مكانها</button><button class="btn primary" id="designAssistantNext">الخطوة اللي بعدها</button></div><button class="btn" id="designAssistantExit" style="margin-top:8px">إلغاء المساعدة</button></div>`;
+const assistantDesignText = {
+  locked: 'الأمر اتحوّل لفاتورة. افتح أمر شغل من غير فاتورة عشان تعدّل التصميم.',
+  catalogue: 'في المساعدة اختار حاجة متسجلة. لو عايز تضيف كود جديد افتح التصميم العادي.',
+  save: 'تأكيد حفظ التصميم',
+  next: 'الخطوة اللي بعدها',
+  select: 'اختار وحدة واضغط «عدّل» الأول، أو عدّي لو الاختيار مش موجود.',
+  leave: 'تسيب تعديلات التصميم من غير حفظ؟',
+  changed: 'الأمر اتغير. ارجع وافتحه تاني قبل الحفظ.',
+  saved: 'التصميم اتحفظ.',
+  failed: 'التصميم ما اتحفظش. حاول تاني.',
+};
+const assistantDesignSteps=[
+      ['اختار الوحدة اللي عايز تعدّلها. دوس عليها في الرسم، ولو أنت في ٣D اختار «عدّل». ممكن تبدأ بوحدة متسجلة من «+ وحدة».','#designStage'],
+      ['راجع العرض والارتفاع واكتب المقاس اللي قسته. متحطش مقاس من عندك.','#selW'],
+      ['اختار لون من الألوان اللي ظاهرة. لو مفيش اللون المطلوب، سيبه زي ما هو.','#designColors'],
+      ['لو دي وحدة مطبخ، اختار الحشو المتسجل للوش. لو الاختيار مش موجود، عدّي الخطوة.','#designPart-panel'],
+      ['اختار المقبض المتسجل أو مدمج في القطاع لو ده اللي اخترته. لو مش موجود، سيبه.','#designPart-handle'],
+      ['راجع كل التعديلات على الرسم. لسه مفيش حاجة اتحفظت. لو كده تمام، اضغط تأكيد حفظ التصميم.','#designStage']
+    ];
+function viewDesign(orderId, guided = false) {
+  const savedOrder = state.orders.find((o) => o.id === orderId);
+  const order = guided && savedOrder ? structuredClone(savedOrder) : savedOrder;
   if (!order) { location.hash = '#/orders'; return; }
+  if (guided && order.invoiceId) {toast(assistantDesignText.locked);location.replace(`#/order/${orderId}`);return;}
   setHeader('تصميم الغرفة', `#/order/${orderId}`);
+  const original=guided?JSON.stringify(savedOrder):null;
+  const workshop=wid(), guidePath=location.hash;
   const room = (order.design && order.design.room) || {};
   const windowLabel = key => t('touch3.position.' + key);
   view().innerHTML = `
+    ${guided ? assistantDesignBanner : ''}
     <div class="tabs" style="margin-bottom:10px">
       <button class="btn" data-mode="2d" aria-pressed="true">٢D</button>
       <button class="btn" data-mode="3d" aria-pressed="false">٣D</button>
@@ -5536,6 +5582,7 @@ function viewDesign(orderId) {
     </div>`;
 
   const root = view();
+  const storeDesign=()=>guided ? Promise.resolve() : db.put('orders',order);
   let editing3d = false;
   let attachedPhotoId = null;
   const photoKey = `design-room-photo:${wid()}:${order.id}`;
@@ -5551,21 +5598,22 @@ function viewDesign(orderId) {
   }
   const api = mountDesign(root, {
     order,
-    settings: state.settings,
+    settings: guided ? structuredClone(state.settings) : state.settings,
     labelOf: (u) => ((state.settings.systems || {})[u.system] || {}).name || u.system,
     onChange: async (design) => {
       order.design = design;
       refreshOrderAmounts();
-      try { await db.put('orders', order); } catch (e) { void e; }
+      try { await storeDesign(); } catch (e) { void e; }
       syncSel();
     },
     // الوحدات اللي بتتضاف من شريط الأنواع بتتحفظ في أمر الشغل نفسه
     onUnitsChange: async () => {
       refreshOrderAmounts();
-      try { await db.put('orders', order); } catch (e) { void e; }
+      try { await storeDesign(); } catch (e) { void e; }
       syncSel();
     },
     onSettings: async () => {
+      if (guided) return;
       try { await db.saveSettings(state.settings); } catch (e) { void e; }
     },
     cutList: () => { try { return cutListOf(order); } catch (e) { void e; return null; } },
@@ -5630,7 +5678,7 @@ function viewDesign(orderId) {
     if (!u) { card.hidden = colors.hidden = true; return; }
     const direct = api.mode === '3d' && api.webgl3d;
     card.hidden = direct && !editing3d;
-    colors.hidden = !direct || !editing3d || isApplianceGap(u);
+    colors.hidden = (!(guided && !direct) && (!direct || !editing3d)) || isApplianceGap(u);
     $('#delUnit', root).style.display = direct ? 'none' : '';
     const gap = isApplianceGap(u);
     $('#designGapNote', root).hidden = !gap;
@@ -5676,7 +5724,7 @@ function viewDesign(orderId) {
     syncSel();
   }
   root.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => changeMode(b.dataset.mode); });
-  changeMode(api.webgl3d ? '3d' : '2d');
+  changeMode(!guided && api.webgl3d ? '3d' : '2d');
   $('#designAddQuick', root).onclick = () => { stage.scrollIntoView({ block: 'nearest' }); paintMenu({}, true); };
   const fileInput = $('#designCameraFile', root);
   const photoButton = $('#designCamera', root);
@@ -5726,7 +5774,7 @@ function viewDesign(orderId) {
     if (!onDesign()) return;
     attachedPhotoId = row?.value || null;
     return showDesignPhoto(attachedPhotoId);
-  }).catch(() => {}).finally(() => { photoButton.disabled = !api.webgl3d; });
+  }).catch(() => {}).finally(() => { if (!guided && onDesign()) photoButton.disabled = !api.webgl3d; });
   root.querySelectorAll('[data-design-width]').forEach(b => {
     b.onclick = () => { api.resize(Number(b.dataset.designWidth), 0); syncSel(); };
   });
@@ -5742,7 +5790,7 @@ function viewDesign(orderId) {
   $('#rotBtn', root).onclick = () => { api.rotate(); syncSel(); };
   $('#delUnit', root).onclick = async () => {
     api.remove();
-    await db.put('orders', order);
+    await storeDesign();
     toast('اتشالت من الغرفة ومن الأمر');
     syncSel();
   };
@@ -5779,7 +5827,7 @@ function viewDesign(orderId) {
       if (chosen) u.color = [chosen.brand,chosen.code,chosen.name].filter(Boolean).join(' · ');
     }
     refreshOrderAmounts();
-    try { await db.put('orders', order); } catch (e) { void e; }
+    try { await storeDesign(); } catch (e) { void e; }
     api.render();
     syncSel();
   };
@@ -5794,6 +5842,7 @@ function viewDesign(orderId) {
   partPicker.onclick = ev => {
     const type = ev.target.closest('[data-new-design-part]')?.dataset.newDesignPart;
     if (!type) return;
+    if (guided) { toast(assistantDesignText.catalogue); return; }
     const unitId = api.selection?.unitId;
     const list = catalogueParts(designCatalogue,type).filter(r=>!r.integrated);
     const groups = {panel:'panels',handle:'handles',profile:'profileFinishes',cladding:'claddingFinishes'};
@@ -5855,6 +5904,35 @@ function viewDesign(orderId) {
   $('#selTier', root).onchange = () => saveUnitField('tier', $('#selTier', root).value);
   $('#selKind', root).onchange = () => saveUnitField('kind', $('#selKind', root).value);
   $('#selOpen', root).onchange = () => saveUnitField('opensFrom', $('#selOpen', root).value);
+  if (guided) {
+    for (const id of ['shareDesign','kitchenVideo','storeVideo','storeCover','designCamera','designRemovePhoto']) {
+      const el=$('#'+id,root);if(el)el.style.display='none';
+    }
+    const steps=assistantDesignSteps;
+    let step=0;
+    const note=$('#designAssistantStep',root),next=$('#designAssistantNext',root);
+    const stepPaint=()=>{note.textContent=`${step+1} / ${steps.length} · ${steps[step][0]}`;next.textContent=step===steps.length-1?assistantDesignText.save:assistantDesignText.next;};
+    $('#designAssistantShow',root).onclick=()=>{
+      const field=$(steps[step][1],root);
+      if (!field || !field.getClientRects().length || field.closest('[hidden]')) {toast(assistantDesignText.select);return;}
+      field.scrollIntoView({block:'center'});if(field.matches('input,select'))field.focus({preventScroll:true});
+    };
+    $('#designAssistantExit',root).onclick=()=>{if(JSON.stringify(order)===original || confirm(assistantDesignText.leave))location.replace(`#/order/${orderId}/design`);};
+    next.onclick=async()=>{
+      if(step<steps.length-1){step++;stepPaint();return;}
+      if(next.disabled || guidePath!==location.hash || workshop!==wid() || isLocked() || !canAccess(session.role,'/order')) return;
+      next.disabled=true;
+      try {
+        const fresh=await db.get('orders',orderId);
+        if(guidePath!==location.hash || workshop!==wid() || !fresh || JSON.stringify(fresh)!==original){note.textContent=assistantDesignText.changed;return;}
+        await db.put('orders',order);
+        const index=state.orders.findIndex(o=>o.id===orderId);if(index>=0)state.orders[index]=order;
+        if(guidePath===location.hash){location.replace(`#/order/${orderId}/design`);toast(assistantDesignText.saved);}
+      } catch {note.textContent=assistantDesignText.failed;}
+      finally {next.disabled=false;}
+    };
+    stepPaint();
+  }
   $('#kitchenVideo', root).onclick = async () => {
     const btn = $('#kitchenVideo', root);
     btn.disabled = true;
@@ -5919,7 +5997,7 @@ function viewDesign(orderId) {
       order.design = order.design || {};
       order.design.image = cv.toDataURL('image/jpeg', 0.85);
       order.design.imageAt = new Date().toISOString();
-      await db.put('orders', order);
+      await storeDesign();
     } catch (e) { void e; }
     // كل صورة للعميل بتتحفظ في المعرض تلقائي: صورة + اسم العميل + التاريخ + المقاسات
     try { await saveOrderToGallery(order, cv); } catch (e) { void e; }
@@ -8164,6 +8242,185 @@ function viewExport() {
     };
   });
 }
+const assistantPermissions = () => {
+  const role = session.role;
+  return { stock: canAccess(role,'/stock'), help: canAccess(role,'/help'), design: canAccess(role,'/order'),
+    debt: ['owner','acc'].includes(role), invoice: ['owner','acc'].includes(role),
+    supplier: ['owner','acc','store'].includes(role), profit: role === 'owner' };
+};
+
+function openGlobalAssistant() {
+  if (isLocked() || $('#globalAsst').hidden || $('#askWorkshop')) return;
+  const hash = location.hash;
+  const contextKey = () => JSON.stringify([location.hash,wid(),session.userId,session.role]);
+  const context = contextKey();
+  const valid = () => !isLocked() && context === contextKey();
+  const permitted = assistantPermissions();
+  const dialog = document.createElement('dialog');
+  dialog.id = 'askWorkshop';
+  dialog.className = 'no-print';
+  dialog.setAttribute('aria-labelledby','askWorkshopTitle');
+  dialog.innerHTML = `<div class="row" style="justify-content:space-between"><h2 id="askWorkshopTitle">مساعد الورشة</h2><button type="button" class="btn" id="askWorkshopClose">اقفل</button></div>
+    <form id="askWorkshopForm"><label for="askWorkshopInput">عايز تسأل عن إيه؟</label><div class="row">
+    <input id="askWorkshopInput" maxlength="160" autocomplete="off" placeholder="مثال: مين عليه فلوس؟" required><button class="btn primary" type="submit">اسأل</button></div></form>
+    <p class="muted" id="askWorkshopExamples">${esc([permitted.debt && 'مين عليه فلوس؟',permitted.stock && 'فاضل كام من جامبو 100؟',permitted.invoice && 'اعمل فاتورة لاسم العميل'].filter(Boolean).join(' · '))}</p>
+    <div id="askWorkshopStatus" aria-live="polite"></div>`;
+  document.body.append(dialog);
+  const q = $('#askWorkshopInput',dialog), out = $('#askWorkshopStatus',dialog);
+  const close = () => { if (dialog.open) dialog.close(); dialog.remove(); };
+  dialog.addEventListener('close', () => dialog.remove(), {once:true});
+  $('#askWorkshopClose',dialog).onclick = close;
+  const row = (name,value) => `<div class="sum"><span>${esc(name)}</span><b>${esc(value)}</b></div>`;
+  const link = (path,name) => canAccess(session.role,path) ? `<a class="btn block" style="margin-top:8px" href="#${esc(path)}" data-asst-link>${esc(name)}</a>` : '';
+  const msg = text => `<p class="muted">${esc(text)}</p>`;
+  const orderId = hash.match(/^#\/order\/([^/]+)(?:\/|$)/)?.[1];
+  const customerId = hash.match(/^#\/customer\/([^/]+)(?:\/|$)/)?.[1];
+  const supplierId = hash.match(/^#\/supplier\/([^/]+)(?:\/|$)/)?.[1];
+  const currentOrder = state.orders.find(o => o.id === orderId);
+  const displayName = o => customerOf(o.customerId)?.name || o.customer?.name || '';
+  function show(html) {
+    if (!valid()) { close(); return; }
+    out.innerHTML = html;
+    out.querySelectorAll('[data-asst-link]').forEach(a => a.addEventListener('click',e=>{e.preventDefault();const target=a.getAttribute('href');close();location.hash=target;}));
+  }
+  const orderScreen = id => id ? `/order/${encodeURIComponent(id)}` : '/orders';
+  const invoiceLink = inv => msg('الأمر ده ليه فاتورة بالفعل. ماعملتش فاتورة تانية.') + link(`/invoice/${encodeURIComponent(inv.id)}`,'افتح الفاتورة رقم '+inv.number);
+  const existingInvoice = o => state.invoices.find(i=>i.orderId===o.id);
+  function choose(rows, label, render, prompt) {
+    show(msg(prompt) + rows.map((r,i)=>`<button type="button" class="btn block" style="margin-bottom:6px" data-asst-choice="${i}">${esc(label(r))}</button>`).join(''));
+    out.querySelectorAll('[data-asst-choice]').forEach(b=>b.onclick=()=>{if(valid()) render(rows[Number(b.dataset.asstChoice)]);});
+  }
+  function invoicePreview(o) {
+    if (!valid() || !permitted.invoice) return;
+    const old = existingInvoice(o);
+    if (old) {show(invoiceLink(old)); return;}
+    const issues = orderChecklist(o,{priceLocked:o.priceLocked});
+    if (!displayName(o) || !o.lines?.length || o.invoiceId || !(Number(o.total)>0) || issues.length || o.lines.some(l=>!l.name || l.missingPrice || !(Number(l.pricePerM2)>0) || !(Number(l.total)>0))) {
+      show(msg('الأمر ناقص أو السعر مش مسجل. ماحفظتش فاتورة.') + link(orderScreen(o.id),'افتح أمر الشغل')); return;
+    }
+    const propose = (order, invoices, counter, settings=state.settings, customer=customerOf(order.customerId)||order.customer) => {
+      const invoice = {...invoiceFromOrder(order,nextInvoiceNumber(invoices,counter),{customer,settings}),workshopId:wid()};
+      const payment = depositRecord(invoice,{accountId:defaultAccountId(settings),workshopId:wid(),amount:Number(order.deposit)||0});
+      return {invoice,payment};
+    };
+    const stable = ({invoice,payment}) => JSON.stringify([invoice.number,invoice.date,invoice.orderId,invoice.customerId,invoice.customer,invoice.lines,invoice.extras,invoice.total,invoice.taxAmount,invoice.taxRate,invoice.taxReason,invoice.taxWorkshopNumber,invoice.taxCustomerNumber,payment?.amount,payment?.accountId]);
+    const draft = propose(o,state.invoices,state.counters.invoice);
+    const path=`#/invoice/draft/${encodeURIComponent(o.id)}`;
+    const invoiceSession=JSON.stringify([wid(),session.userId,session.role]);
+    const same=()=>!isLocked() && location.hash===path && assistantInvoiceDraft===draft && invoiceSession===JSON.stringify([wid(),session.userId,session.role]) && assistantPermissions().invoice;
+    const draftStatus=text=>{const el=$('#draftInvoiceStatus');if(el)el.textContent=text;};
+    draft.workshopId=wid();
+    draft.confirm=async()=>{
+      const commit=$('#askWorkshopCommit');
+      if (!commit || commit.disabled || !same()) return;
+      commit.disabled=true;
+      try {
+        const result = await db.commitAssistantInvoice(o.id,({order,invoices,counters,workspaces,customers}) => {
+          if (!same() || !commit.isConnected || !order || !inWs(order)) return {status:'cancelled'};
+          const taken = invoices.find(i=>i.orderId===o.id && inWs(i));
+          if (taken) return {status:'existing',existing:taken};
+          if (order.invoiceId || JSON.stringify(order)!==JSON.stringify(o)) return {status:'changed'};
+          const settings=workspaces.find(w=>w.id===wid())?.settings || state.settings;
+          const user=usersOf(settings).find(u=>u.id===session.userId);
+          if (lockEnabled(settings) && !['owner','acc'].includes(user?.role)) return {status:'changed'};
+          const customer=order.customerId ? customers.find(c=>c.id===order.customerId && inWs(c)) : order.customer;
+          if (!customer) return {status:'changed'};
+          const fresh = propose(order,invoices.filter(inWs),counters.invoice,settings,customer);
+          if (stable(fresh)!==stable(draft)) return {status:'changed'};
+          return {status:'save',invoice:fresh.invoice,payment:fresh.payment};
+        });
+        if (result.status==='save') {
+          if (same()) { await loadAll(); state.counters.invoice=result.invoice.number; assistantInvoiceDraft=null;location.replace(`#/invoice/${encodeURIComponent(result.invoice.id)}`);toast('الفاتورة اتحفظت.'); }
+        } else if (same() && result.status==='existing') {assistantInvoiceDraft=null;location.replace(`#/invoice/${encodeURIComponent(result.existing.id)}`);}
+        else if (same() && result.status==='changed') draftStatus('الأمر أو رقم الفاتورة اتغير. ارجع للأمر وراجع قبل ما تحاول تاني. ماحفظتش فاتورة.');
+      } catch { if(same()) draftStatus('الحفظ ماكملش. افتح أمر الشغل واتأكد قبل ما تحاول تاني.'); }
+      finally {commit.disabled=false;}
+    };
+    assistantInvoiceDraft=draft;close();location.hash=path;
+  }
+  function invoiceRequest(query) {
+    const here = currentOrder || state.orders.find(o=>o.customerId===customerId);
+    const hereCustomer = here ? customerOf(here.customerId) || {id:here.customerId,name:displayName(here)} : null;
+    const defaultHere = !query || /^(العميل ده|عميل ده|امر ده|الامر ده|الامر الحالي)$/.test(query);
+    if (defaultHere && currentOrder) {invoicePreview(currentOrder);return;}
+    const customers = defaultHere ? (hereCustomer ? [hereCustomer] : []) : requestMatches(query,state.customers);
+    const forCustomer = c => {
+      const orders=state.orders.filter(o=>(o.customerId ? o.customerId===c.id : !!c.name && displayName(o)===c.name));
+      if (currentOrder && orders.includes(currentOrder)) {invoicePreview(currentOrder);return;}
+      const pending=orders.filter(o=>!o.invoiceId && !existingInvoice(o));
+      const options=pending.length ? pending : orders;
+      if (options.length===1) {invoicePreview(options[0]);return;}
+      if (options.length) {choose(options,o=>`${c.name} · ${arDate(o.date)} · ${egp(o.total)} · ${o.id}`,invoicePreview,'تقصد أنهي أمر شغل؟');return;}
+      show(msg('مش لاقي أمر شغل متسجل للعميل ده. ماعملتش فاتورة.')+link('/orders','افتح أوامر الشغل'));
+    };
+    if (customers.length===1) forCustomer(customers[0]);
+    else if(customers.length>1) choose(customers,c=>`${c.name}${c.phone?' · '+c.phone:''}`,forCustomer,'تقصد أنهي عميل؟');
+    else show(msg('مش لاقي العميل أو أمر الشغل. افتح الأمر أو اكتب اسم العميل زي ما هو متسجل.')+link('/orders','افتح أوامر الشغل'));
+  }
+  function stockRequest(query) {
+    const balances=stockBalances({deliveries:state.deliveries,issues:state.issues,offcuts:state.offcuts,returns:state.returns,adjustments:state.adjustments});
+    const rows=reservedByGroup(reservationsNow().rows,balances);
+    const name = r=>state.settings.profileSystems?.[r.profileSystem]?.name || r.profileSystem;
+    const sectors = [...new Map(rows.map(r=>[r.profileSystem,r])).values()];
+    const label=r=>`${name(r)} · ${roleAr(r.role)}${r.color?' · '+r.color:''}`;
+    const print = hits => show(hits.map(r=>row(label(r),`${r.onHand} عود في المخزن · ${r.available} متاح${r.reserved?` · ${r.reserved} محجوز`:''}`)).join('')+link('/stock','افتح المخزون والمشتريات'));
+    if (!query && sectors.length) {choose(sectors,name,r=>print(rows.filter(x=>x.profileSystem===r.profileSystem)),'تقصد أنهي قطاع؟');return;}
+    const hits=requestMatches(query,rows,r=>`${name(r)} ${r.profileSystem} ${roleAr(r.role)} ${r.color}`);
+    if (!hits.length) {show(msg('مش لاقي البند ده في رصيد القطاعات المتسجل. ماقدرش أقول إن الرصيد صفر.')+link('/stock','افتح المخزون والمشتريات'));return;}
+    if (new Set(hits.map(r=>r.profileSystem)).size>1) {choose(sectors.filter(s=>hits.some(r=>r.profileSystem===s.profileSystem)),name,s=>print(hits.filter(r=>r.profileSystem===s.profileSystem)),'تقصد أنهي قطاع؟');return;}
+    print(hits);
+  }
+  function answer(request) {
+    if (request.kind !== 'help' && !permitted[request.kind]) {show(msg('مش متاح للصلاحية دي.'));return;}
+    if (request.kind==='invoice') {invoiceRequest(request.query);return;}
+    if (request.kind==='stock') {stockRequest(request.query);return;}
+    if (request.kind==='debt') {
+      const named = request.query.replace(/(?:^| )(?:مين|عليه|عليهم|علي|فلوس|اللي|العميل|عميل|العملاء|المديونين|مديون|مديونيات|عندي|كام|مبلغ|متبقي|عند)(?= |$)/g,' ').trim();
+      const cHere = customerOf(customerId || currentOrder?.customerId);
+      const customers = named ? requestMatches(named,state.customers) : request.query.includes('مين') ? state.customers : cHere ? [cHere] : state.customers;
+      const balances=customers.map(c=>({c, amount:netCustomerOutstanding(customerAccount(c.id,state.orders,state.invoices,c.openingBalance,state.payments),state.returns,c.id).outstanding}));
+      const owed=balances.filter(r=>r.amount>0).sort((a,b)=>b.amount-a.amount);
+      show((!customers.length?msg('مش لاقي عميل بالاسم ده.'):!owed.length?msg('مفيش مبالغ مستحقة في الحسابات دي.'):owed.map(r=>row(r.c.name,egp(r.amount))).join(''))+link('/aging','افتح أعمار الديون')+link('/customers','افتح العملاء'));return;
+    }
+    if (request.kind==='supplier') {
+      const named=request.query.replace(/(?:^| )(?:عليا|علي|كام|للمورد|المورد|مورد|للموردين|مستحق|ايه|بتاع|ده)(?= |$)/g,' ').trim();
+      const suppliers=named?requestMatches(named,state.suppliers):state.suppliers.filter(s=>s.id===supplierId);
+      const paint=s=>{const st=supplierStatement(s,state.supplierMoves.filter(m=>m.supplierId===s.id));const b=supplierReturnEffect(st,state.returns,s.id).balance;
+        show(row(s.name,b>0?`${egp(b)} علينا للمورد`:b<0?`${egp(-b)} رصيد لينا`:'مفيش رصيد مستحق')+link(`/supplier/${encodeURIComponent(s.id)}`,'افتح كشف حساب المورد'));};
+      if(suppliers.length===1) paint(suppliers[0]);
+      else if(suppliers.length>1 || (!named && state.suppliers.length)) choose(suppliers.length?suppliers:state.suppliers,s=>s.name,paint,'تقصد أنهي مورد؟');
+      else show(msg('مش لاقي المورد ده.')+link('/suppliers','افتح الموردين'));
+      return;
+    }
+    if (request.kind==='profit') {
+      if (!/^(?:صافي )?(?:الربح|ربح|المكسب|مكسب)(?: (?:الشهر|شهر|ده|الحالي|كام|السنه))*$/.test(request.query) || /السنه/.test(request.query)) {show(msg('أقدر أقولك صافي ربح الشهر الحالي. للفترة التانية افتح المصاريف والتقارير.')+link('/expenses','افتح المصاريف والتقارير'));return;}
+      const month=todayISO().slice(0,7), p=workshopMonthProfit(month);
+      show(row('صافي ربح '+month,egp(p.netProfit))+(p.warnings||[]).map(msg).join('')+link('/expenses','افتح المصاريف والتقارير'));return;
+    }
+    if (request.kind==='design') {
+      if (!currentOrder) {show(msg('افتح أمر الشغل اللي عايز تصممه، وبعدها قول «ساعدني في التصميم».')+link('/orders','افتح أوامر الشغل'));return;}
+      const path=`/order/${encodeURIComponent(currentOrder.id)}/design/guide`;
+      show(msg('نبدأ من شاشة التصميم: هنختار الوحدة، ونراجع مقاسها ولونها، وبعدها الحشو والمقبض لو متسجلين.')+link(path,'افتح التصميم'));return;
+    }
+    if (request.kind==='help' && /^(ازاي|طريقه|فين|ليه)( |$)/.test(request.query)) {
+      const buyerInvoice=state.invoices.find(i=>i.id===hash.match(/^#\/invoice\/([^/]+)/)?.[1]);
+      const map={start:['/settings','افتح الإعدادات'],orders:['/orders','افتح أوامر الشغل'],stock:['/stock','افتح المخزون'],
+        money:['/invoices','افتح الفواتير'],reports:['/reports','افتح التقارير'],customers:['/customer/new','افتح عميل جديد'],
+        returns:[supplierId?`/return/purchase/${encodeURIComponent(supplierId)}`:buyerInvoice?`/return/sale/${encodeURIComponent(buyerInvoice.id)}`:'/invoices','افتح شاشة المرتجع أو الفواتير'],
+        cut:[currentOrder?`/order/${encodeURIComponent(currentOrder.id)}/cut`:'/orders','افتح قايمة القص أو أوامر الشغل'],
+        design:[currentOrder?`/order/${encodeURIComponent(currentOrder.id)}/design`:'/orders','افتح التصميم أو أوامر الشغل'],safety:['/settings','افتح الإعدادات']};
+      const query=request.query.replace(/^(ازاي|طريقه|فين|ليه) ?/,'').replace(/^(اعمل|اروح|افتح) ?/,'');
+      const matches=ask(query,guidesWithVideos(state.settings),{limit:4,steps:2}).filter(r=>map[r.key]&&canAccess(session.role,map[r.key][0]));
+      if (matches.length && (matches[0].score>=3 || matches.length===1)) {
+        const best=matches[0];show(`<h3>${esc(best.name)}</h3>`+best.steps.map(msg).join('')+link(...map[best.key]));return;
+      }
+    }
+    show(msg('مفهمتش الطلب ده. ماعملتش أي تغيير.')+link('/help','افتح المساعدة')+link('/orders','افتح أوامر الشغل')+link('/stock','افتح المخزون والمشتريات'));
+  }
+  $('#askWorkshopForm',dialog).onsubmit=e=>{e.preventDefault();if(valid()) answer(requestIntent(q.value));};
+  dialog.showModal();
+}
+
 // ===== المساعدة =====
 // أرقام المساعد: بتتحسب بنفس دوال الشاشات، وكل رقم جنبه الشاشة اللي جاي منها
 function workshopFacts() {

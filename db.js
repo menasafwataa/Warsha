@@ -108,3 +108,33 @@ export async function loadSettings() {
 export function saveSettings(value) {
   return put('settings', { key: 'main', value });
 }
+
+/** Confirm the exact preview against current local records, then write all documents together. */
+export async function commitAssistantInvoice(orderId, decide) {
+  const db = await openDB();
+  if (!db) throw new Error('persistent-storage-required');
+  const names = ['orders','invoices','payments','settings','customers','workshops'];
+  const written=[];
+  const result=await new Promise((resolve,reject)=>{
+    const tx=db.transaction(names,'readwrite');
+    const stores=Object.fromEntries(names.map(n=>[n,tx.objectStore(n)]));
+    const order=stores.orders.get(orderId), invoices=stores.invoices.getAll(), counters=stores.settings.get('counters');
+    let plan, failure;
+    tx.oncomplete=()=>resolve(plan);
+    tx.onabort=()=>reject(failure || tx.error || new Error('invoice-aborted'));
+    const workspaces=stores.workshops.getAll(), customers=stores.customers.getAll();
+    customers.onsuccess=()=>{
+      try {
+        plan=decide({order:order.result,invoices:invoices.result,counters:counters.result?.value || {},workspaces:workspaces.result,customers:customers.result});
+        if (plan.status!=='save') return;
+        const put=(name,value,add=false)=>{stores[name][add?'add':'put'](value);written.push([name,value]);};
+        put('invoices',plan.invoice,true);
+        if (plan.payment) put('payments',plan.payment,true);
+        put('orders',{...order.result,invoiceId:plan.invoice.id});
+        put('settings',{key:'counters',value:{...counters.result?.value,invoice:plan.invoice.number}});
+      } catch (err) {failure=err;tx.abort();}
+    };
+  });
+  for (const [name,value] of written) notifyWrite(name,value,false);
+  return result;
+}
