@@ -26,6 +26,7 @@ import { mountDesign } from './design.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
+import { monthPayroll, monthsWithWork } from './payroll.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -44,7 +45,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v65 · 2026-12-12';
+const APP_VERSION = 'v66 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -341,6 +342,7 @@ const routes = [
   [/^\/workshops$/, () => viewWorkshops()],
   [/^\/maintenance$/, () => viewMaintenance()],
   [/^\/maintenance\/([^/]+)$/, (m) => viewMaintenanceItem(m[1])],
+  [/^\/payroll$/, () => viewPayroll()],
   [/^\/workers$/, () => viewWorkers()],
   [/^\/worker\/new$/, () => viewWorkerNew()],
   [/^\/worker\/([^/]+)$/, (m) => viewWorker(m[1])],
@@ -2464,6 +2466,8 @@ function viewShop() {
       </div>
     </div>
     <div class="list">
+    <a class="item" href="#/payroll"><div class="grow"><div class="name">شهريات الصنايعية</div>
+      <div class="sub">مستحق الشهر · سلف · مدفوع · صافي</div></div></a>
     <a class="item" href="#/workers"><div class="grow"><div class="name">الصنايعية</div>
       <div class="sub">${state.workers.length} صنايعي · ليهم ${egp(wsum.totalBalance)}</div></div></a>
     <a class="item" href="#/attendance"><div class="grow"><div class="name">الحضور والغياب</div>
@@ -4894,4 +4898,59 @@ function viewUsers() {
     toast('المستخدم اتضاف');
     viewUsers();
   };
+}
+// ===== شهريات الصنايعية =====
+function viewPayroll() {
+  const months = monthsWithWork(state.wages, state.attendance);
+  const month = (state.payrollMonth && /^\d{4}-\d{2}$/.test(state.payrollMonth))
+    ? state.payrollMonth
+    : (months[0] || todayISO().slice(0, 7));
+  state.payrollMonth = month;
+  const p = monthPayroll(state.workers, state.wages, state.attendance, state.settings, month);
+  setHeader('شهريات الصنايعية', '#/shop');
+  view().innerHTML = `
+    <div class="card">
+      <div class="field"><label>الشهر</label><input id="pmMonth" type="month" value="${esc(month)}"></div>
+      <div class="sum"><span>عدد الصنايعية</span><span>${esc(p.totals.workers)}</span></div>
+      <div class="sum"><span>مستحق الشهر</span><b>${egp(p.totals.dueTotal)}</b></div>
+      <div class="sum"><span>منهم حضور لسه ما اترحّلش</span><span>${egp(p.totals.attendanceUnposted)}</span></div>
+      <div class="sum"><span>سلف</span><span>${egp(p.totals.advances)}</span></div>
+      <div class="sum"><span>مدفوع</span><span>${egp(p.totals.paid)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>صافي الشهر</span>
+        <span style="color:${p.totals.net > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(p.totals.net)}</span></div>
+    </div>
+    <div class="list">
+      ${p.rows.length ? p.rows.map((r) => `<div class="item" data-row="${esc(r.workerId)}">
+        <div class="grow">
+          <div class="name">${esc(r.name)}</div>
+          <div class="sub">${esc(r.wageTypeName)} · أيام ${esc(r.days.present)}${r.days.half ? ` + نص ${esc(r.days.half)}` : ''}${r.days.overtime ? ` · إضافي ${esc(r.overtimeHours)} س` : ''}${r.days.absent ? ` · غياب ${esc(r.days.absent)}` : ''}</div>
+          <div class="sub">مستحق ${egp(r.dueTotal)} · سلف ${egp(r.advances)} · مدفوع ${egp(r.paid)}</div>
+          ${r.note ? `<div class="sub muted">${esc(r.note)}</div>` : ''}
+          ${r.warnings && r.warnings.length ? `<div class="sub" style="color:var(--danger,#c00)">${esc(r.warnings[0])}</div>` : ''}
+        </div>
+        <div style="text-align:left">
+          <div class="amt" style="color:${r.net > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(r.net)}</div>
+          <button class="btn" data-pay="${esc(r.workerId)}" style="margin-top:6px">دفعة</button>
+        </div>
+      </div>`).join('') : '<div class="empty">مفيش صنايعية لسه. ضيفهم من «الصنايعية».</div>'}
+    </div>
+    <p class="note" style="margin:8px 4px">مستحق الشهر = حضور الشهر (لليومية) + حركات الاستحقاق المرتبطة بأوامر الشغل. السلف والدفعات بتتخصم. الحضور اللي اترحّل لحركة استحقاق مايتحسبش مرتين. رصيد كل صنايعي من أول الشغل بيظهر في كشف حسابه.</p>
+    <button class="btn block" id="pmPrint">طباعة كشف الشهر</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  $('#pmMonth', root).onchange = (e) => { state.payrollMonth = e.target.value; viewPayroll(); };
+  root.querySelectorAll('[data-pay]').forEach((b) => {
+    b.onclick = async () => {
+      const w = state.workers.find((x) => x.id === b.dataset.pay);
+      if (!w) return;
+      const v = prompt(`دفعة لـ ${w.name} (ج)`);
+      if (v == null || !(Number(v) > 0)) return;
+      const entry = { id: uid('wg'), workerId: w.id, workerName: w.name, date: todayISO(), kind: 'payment', amount: Number(v), note: 'من شاشة الشهريات', workshopId: wid() };
+      await db.put('wages', entry);
+      state.wages.push(entry);
+      toast('اتسجلت الدفعة');
+      viewPayroll();
+    };
+  });
+  $('#pmPrint', root).onclick = () => window.print();
 }
