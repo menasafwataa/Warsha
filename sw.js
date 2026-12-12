@@ -1,12 +1,12 @@
 // service worker: التطبيق كله بيتحفظ على الجهاز، فبيفتح ويشتغل من غير نت.
-const CACHE = 'sanaie-v74';
+const CACHE = 'sanaie-v75';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './db.js', './model.js', './invoice.js', './media.js', './gallery.js', './prices.js', './accessories.js',
   './scene3d.js', './share.js', './thermal.js', './video.js', './design.js', './view3d.js',
   './cost.js', './geometry.js', './nesting.js', './sheets.js', './settings.js',
   './workers.js', './attendance.js', './overheads.js', './materials.js', './miter.js', './payments.js',
-  './profiles.js', './matreport.js', './xlsx.js', './room.js', './calibrate.js', './backup.js', './consumables.js', './deductions.js', './catalog.js', './stock.js', './takeoff.js', './fittings.js', './returns.js', './purchases.js', './treasury.js', './inventory.js', './statement.js', './reports.js', './access.js', './payroll.js', './suppliersearch.js', './offcuts.js', './reservations.js', './purchaseorders.js', './kitchen3d.js', './layout.js', './wizard.js', './vendor/three.module.js', './vendor/RoomEnvironment.js', './tests/run.mjs', './tests/cutting.mjs',
+  './profiles.js', './matreport.js', './xlsx.js', './room.js', './calibrate.js', './backup.js', './consumables.js', './deductions.js', './catalog.js', './stock.js', './takeoff.js', './fittings.js', './returns.js', './purchases.js', './treasury.js', './inventory.js', './statement.js', './reports.js', './access.js', './payroll.js', './suppliersearch.js', './offcuts.js', './reservations.js', './purchaseorders.js', './colours.js', './kitchen3d.js', './layout.js', './wizard.js', './vendor/three.module.js', './vendor/RoomEnvironment.js', './tests/run.mjs', './tests/cutting.mjs',
   './icon-192.png', './icon-512.png',
   './icon-192-maskable.png', './icon-512-maskable.png'
 ];

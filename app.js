@@ -35,6 +35,7 @@ import { filterSuppliers, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
 import { allocateReservations } from './reservations.js';
 import { purchaseRequest, poProgress, receiveInto, poSummary } from './purchaseorders.js';
+import { colourMatrix, colourExtra, setColourExtra, applyColourPrices } from './colours.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -53,7 +54,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v74 · 2026-12-12';
+const APP_VERSION = 'v75 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -344,6 +345,7 @@ const routes = [
   [/^\/settings\/material\/([^/]+)$/, (m) => viewMaterialEdit(m[1])],
   [/^\/stock$/, () => viewStock()],
   [/^\/reservations$/, () => viewReservations()],
+  [/^\/colors$/, () => viewColours()],
   [/^\/requests$/, () => viewRequests()],
   [/^\/request\/new$/, () => viewRequestNew()],
   [/^\/request\/([^/]+)$/, (m) => viewRequest(m[1])],
@@ -2150,7 +2152,7 @@ const ROLE_AR = { frame: 'قايم/حلق', sash: 'درفة', sashW: 'درفة �
 const roleAr = (r) => ROLE_AR[r] || r || '';
 
 function cutListOf(order) {
-  const computed = computeOrder(draftFromOrder(order), state.settings);
+  const computed = computeOrder(applyColourPrices(draftFromOrder(order), state.settings), state.settings);
   return computed.cut || null;
 }
 
@@ -2203,7 +2205,7 @@ function sheetDiagram(plan) {
 function viewCut(orderId) {
   const order = state.orders.find((o) => o.id === orderId);
   if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
-  const computed = computeOrder(draftFromOrder(order), state.settings);
+  const computed = computeOrder(applyColourPrices(draftFromOrder(order), state.settings), state.settings);
   const cut = computed.cut || null;
   const sheetItems = (computed.items || []).filter((it) => it.kind === 'sheets' && it.sheetPlan);
   setHeader('قايمة القص', `#/order/${orderId}`);
@@ -2590,6 +2592,8 @@ function viewShop() {
       <div class="sub">أرصدة وحركة · تحويل وتسوية</div></div></a>
     <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
       <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
+    <a class="item" href="#/colors"><div class="grow"><div class="name">الألوان والتشطيبات</div>
+      <div class="sub">سعر ومخزون لكل لون جوه كل قطاع</div></div></a>
     <a class="item" href="#/requests"><div class="grow"><div class="name">طلبيات المشتريات</div>
       <div class="sub">${(state.purchaseRequests || []).length} طلبية · استلام الوارد بيدخل المخزون</div></div></a>
     <a class="item" href="#/reservations"><div class="grow"><div class="name">المتاح والمحجوز</div>
@@ -5706,4 +5710,60 @@ function viewRequest(id) {
     viewRequest(id);
   });
   root.querySelector('#poPrint').onclick = () => window.print();
+}
+// ===== الألوان: سعر ومخزون لكل لون =====
+function viewColours() {
+  setHeader('الألوان والتشطيبات', '#/stock');
+  const S = state.settings;
+  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const m = colourMatrix(S, bal);
+  view().innerHTML = `
+    <div class="card">
+      <h2>سعر المتر لكل لون</h2>
+      <p class="muted">سعر المتر للون = سعر القطاع + زيادة اللون. الزيادة رقم بيتسجل هنا (مش مثبت في البرنامج)، وتقدر تختلف من قطاع لقطاع. الرصيد جانب كل لون من توريداته هو.</p>
+    </div>
+    <div class="list">
+      ${m.rows.map((r) => `<div class="item">
+        <div class="grow"><div class="name">${esc(r.profileName)} · ${esc(r.colour)}</div>
+          <div class="sub">${r.missing ? 'سعر القطاع مش متسجل' : `${egp(r.pricePerM2)}/م² (${r.base ? egp(r.base) : '—'} + ${egp(r.extraPerM2)})`} · ${r.hasStock ? `${esc(r.barsLeft)} عود` : 'مفيش رصيد'}</div>
+          ${r.missing ? '' : `<div class="sub muted" style="font-size:12px">مصدر الزيادة: ${esc(r.source)}</div>`}
+        </div>
+        <div style="width:96px"><input type="number" inputmode="decimal" data-ex="${esc(r.profileSystem)}|${esc(r.colour)}" value="${esc(r.extraPerM2)}" placeholder="0"></div>
+      </div>`).join('')}
+    </div>
+    <div class="card">
+      <h2>لون جديد</h2>
+      <div class="row">
+        <div style="flex:1"><label>اسم اللون</label><input id="colName" placeholder="مثال: رمادي مطفي"></div>
+        <div style="width:110px"><label>زيادة المتر</label><input id="colExtra" type="number" inputmode="decimal" value="0"></div>
+      </div>
+      <button class="btn primary block" id="colAdd" style="margin-top:8px">+ أضف اللون</button>
+      <p class="muted" style="font-size:12px">الزيادة بتنطبق على كل القطاعات، وأي قطاع عايز رقم مختلف بتكتبه في خانته فوق.</p>
+    </div>
+    <button class="btn block" id="colSave">حفظ الزيادات</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#colAdd').onclick = async () => {
+    const name = root.querySelector('#colName').value.trim();
+    if (!name) { toast('اكتب اسم اللون'); return; }
+    state.settings = setColourExtra(state.settings, name, Number(root.querySelector('#colExtra').value) || 0);
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('اللون اتضاف');
+    viewColours();
+  };
+  root.querySelector('#colSave').onclick = async () => {
+    let next = state.settings;
+    root.querySelectorAll('[data-ex]').forEach((inp) => {
+      const [ps, colour] = inp.dataset.ex.split('|');
+      const val = inp.value === '' ? 0 : Number(inp.value);
+      const cur = colourExtra(next, ps, colour).extraPerM2;
+      if (Number(cur) !== Number(val)) next = setColourExtra(next, colour, val, ps);
+    });
+    state.settings = next;
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('الزيادات اتحفظت');
+    viewColours();
+  };
 }
