@@ -61,6 +61,27 @@ export function collectionRecord({ amount, method, date, invoiceId, customerId, 
   };
 }
 
+/**
+ * مستند دفعة للعربون اللي بيتكتب على الفاتورة وقت إنشائها.
+ * من غيره الفلوس بتتحسب في كشف الحساب وتغيب عن الخزنة — وده اللي كان بيحصل.
+ */
+export function depositRecord(invoice = {}, { accountId = null, workshopId = null } = {}) {
+  const amount = r2(Number(invoice.paid) || 0);
+  if (!(amount > 0)) return null;
+  const rec = collectionRecord({
+    amount,
+    method: invoice.paymentMethod || 'cash',
+    date: invoice.date,
+    invoiceId: invoice.id || null,
+    customerId: invoice.customerId || null,
+    orderId: invoice.orderId || null,
+    note: 'عربون مسجل على الفاتورة',
+    workshopId
+  });
+  if (accountId) rec.accountId = accountId;
+  return rec;
+}
+
 /** رصيد المورد: مشتريات − مدفوعات + رصيد افتتاحي. */
 export function supplierTotals(supplier = {}, moves = []) {
   let purchases = 0;

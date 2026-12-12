@@ -37,7 +37,10 @@ export function setField(order, key, patch = {}) {
   const empty = !cur.wCm && !cur.hCm && !cur.note && !cur.checkedAt;
   if (empty) delete field[key];
   else field[key] = cur;
-  return { ...order, field };
+  const next = { ...order };
+  if (Object.keys(field).length) next.field = field;
+  else delete next.field;
+  return next;
 }
 
 /** صورة عامة للتقدم: كام فتحة اتقاست / اتصوّرت / اتأكدت. */

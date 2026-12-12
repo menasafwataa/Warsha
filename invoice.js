@@ -58,6 +58,25 @@ export function addPayment(inv, amount) {
   return next;
 }
 
+/**
+ * المدفوع على فاتورة = مجموع مستندات الدفعات المربوطة بيها.
+ * مفيش رقم «مدفوع» مخزّن بيتعدّل بإيد: الفاتورة بتعرض اللي المستندات بتقوله.
+ */
+export function paidFromDocs(invoiceId, payments = []) {
+  if (!invoiceId) return 0;
+  return r2(payments
+    .filter((p) => p && p.invoiceId === invoiceId)
+    .reduce((a, p) => a + (Number(p.amount) || 0), 0));
+}
+
+/** نسخة من الفاتورة بأرقامها محسوبة من المستندات (paid / remaining / status). */
+export function withDocumentedPaid(inv = {}, payments = []) {
+  const paid = paidFromDocs(inv.id, payments);
+  const next = { ...inv, paid, remaining: r2((Number(inv.total) || 0) - paid) };
+  next.status = invoiceStatus(next);
+  return next;
+}
+
 /** كشف حساب العميل: أوامره وفواتيره وإجمالي اللي عليه. */
 export function customerAccount(customerId, orders = [], invoices = [], customerOpening = 0) {
   const myOrders = orders.filter((o) => o.customerId === customerId);

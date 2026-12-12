@@ -2,7 +2,7 @@
 import { DEFAULT_SETTINGS, cloneSettings } from './settings.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel } from './model.js';
 import * as db from './db.js';
-import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL } from './invoice.js';
+import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs } from './invoice.js';
 import { shareInvoiceImage } from './share.js';
 import { printThermal } from './thermal.js';
 import { shareUnitVideo, videoSupported } from './video.js';
@@ -13,7 +13,7 @@ import { drawUnit } from './scene3d.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
-import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, supplierTotals, supplierStatement } from './payments.js';
+import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
@@ -82,7 +82,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v117 · 2026-12-12';
+const APP_VERSION = 'v118 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1313,6 +1313,9 @@ function viewOrder(id) {
       const invoice = { ...invoiceFromOrder(o, number), workshopId: wid() };
       await db.put('invoices', invoice);
       state.invoices.push(invoice);
+      // العربون مستند دفعة حقيقي: من غيره بيدخل كشف الحساب ويغيب عن الخزنة
+      const deposit = depositRecord(invoice, { accountId: defaultAccountId(state.settings), workshopId: wid() });
+      if (deposit) { await db.put('payments', deposit); state.payments.push(deposit); }
       state.counters.invoice = number;
       await db.put('settings', { key: 'counters', value: state.counters });
       o.invoiceId = invoice.id;
@@ -5652,7 +5655,8 @@ function viewCustomerStatement(id) {
   const payments = (state.payments || []).filter((p) => p.customerId === id);
   const returns = (state.returns || []).filter((r) => r.customerId === id);
   const orders = (state.orders || []).filter((o) => o.customerId === id);
-  const st = customerStatement({ customer: c, invoices, payments, returns, orders });
+  // الفواتير بتعرض المدفوع من مستندات الدفعات، مش من رقم مخزّن على الفاتورة
+  const st = customerStatement({ customer: c, invoices: invoices.map((i) => withDocumentedPaid(i, state.payments)), payments, returns, orders });
   setHeader(`كشف حساب — ${c.name}`, `#/customer/${id}`);
   view().innerHTML = `
     <div class="card">
