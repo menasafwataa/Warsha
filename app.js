@@ -26,6 +26,7 @@ import { mountDesign } from './design.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
+import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { treasuryLedger, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, ACCOUNT_KINDS } from './treasury.js';
@@ -43,7 +44,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], counters: { invoice: 0 }, draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v64 · 2026-12-12';
+const APP_VERSION = 'v65 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -322,6 +323,7 @@ const routes = [
   [/^\/customer\/new$/, () => viewCustomerNew()],
   [/^\/customer\/([^/]+)$/, (m) => viewCustomer(m[1])],
   [/^\/settings$/, () => viewSettings()],
+  [/^\/settings\/users$/, () => viewUsers()],
   [/^\/settings\/types$/, () => viewTypes()],
   [/^\/settings\/type\/([^/]+)\/([^/]+)$/, (m) => viewTypeEdit(m[1], m[2])],
   [/^\/settings\/materials$/, () => viewMaterials()],
@@ -346,11 +348,23 @@ const routes = [
   [/^\/expenses$/, () => viewExpenses()]
 ];
 
+// المستخدم اللي فاتح البرنامج دلوقتي. الجلسة في الذاكرة بس: أي إعادة تحميل بترجّع القفل.
+var session = { userId: null, role: 'owner', name: '' };
+
+function currentUser() {
+  return usersOf(state.settings).find((u) => u.id === session.userId) || null;
+}
+function isLocked() {
+  return lockEnabled(state.settings) && !session.userId;
+}
+
 function route() {
   // أي شيت مفتوح بيتشال مع تغيير الشاشة — عشان ما يفضلش شايل الشاشة
   document.querySelectorAll('.sheet').forEach((el) => el.remove());
   refreshEditor = null;
   const path = location.hash.replace(/^#/, '') || '/orders';
+  if (isLocked()) { window.scrollTo(0, 0); return viewLock(); }
+  if (!canAccess(session.role, path)) { window.scrollTo(0, 0); return viewDenied(path); }
   for (const [re, fn] of routes) {
     const m = path.match(re);
     if (m) { window.scrollTo(0, 0); return fn(m); }
@@ -2468,6 +2482,8 @@ function viewShop() {
       <div class="sub">${(state.deliveries || []).length} توريد · ${(state.offcuts || []).filter((o) => !o.usedBy).length} باقة قص · أمر شراء</div></div></a>
     <a class="item" href="#/suppliers"><div class="grow"><div class="name">الموردين</div>
       <div class="sub">${(state.suppliers || []).length} مورد · أرصدة وكشوف</div></div></a>
+    <a class="item" href="#/settings/users"><div class="grow"><div class="name">المستخدمين والصلاحيات</div>
+      <div class="sub">${lockEnabled(state.settings) ? `قفل مفعّل · ${esc(roleName(session.role))}` : 'قفل الشاشة وأدوار الشغل'}</div></div></a>
     <a class="item" href="#/settings"><div class="grow"><div class="name">الإعدادات</div>
       <div class="sub">سعر المتر، الهامش، بيانات الورشة</div></div></a>
   </div>`;
@@ -4763,4 +4779,119 @@ function viewReports() {
     };
   });
   $('#repPrint', root).onclick = () => window.print();
+}
+// ===== شاشة القفل =====
+function viewLock() {
+  setHeader('قفل', null);
+  const pins = usersOf(state.settings).filter((u) => u.pinHash);
+  view().innerHTML = `
+    <div class="card" style="margin-top:24px">
+      <h2>البرنامج مقفول</h2>
+      <p class="note" style="margin:0 4px 10px">اختار المستخدم واكتب البين.</p>
+      <div class="field"><label>المستخدم</label><select id="lkUser">
+        ${pins.map((u) => `<option value="${esc(u.id)}">${esc(u.name)} · ${esc(roleName(u.role))}</option>`).join('')}
+      </select></div>
+      <div class="field"><label>البين</label><input id="lkPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
+      <div class="muted" id="lkErr" style="margin:0 4px 8px;color:var(--danger,#c00)"></div>
+      <button class="btn primary block" id="lkGo">دخول</button>
+    </div>`;
+  const root = view();
+  const go = async () => {
+    const id = $('#lkUser', root).value;
+    const pin = $('#lkPin', root).value;
+    const user = pins.find((u) => u.id === id);
+    const ok = await verifyPin(user, pin);
+    if (!ok) {
+      $('#lkErr', root).textContent = 'البين غلط';
+      $('#lkPin', root).value = '';
+      return;
+    }
+    session.userId = user.id;
+    session.role = user.role;
+    session.name = user.name;
+    toast(`أهلاً ${user.name}`);
+    route();
+  };
+  $('#lkGo', root).onclick = go;
+  $('#lkPin', root).onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  setTimeout(() => { const i = $('#lkPin', root); if (i) i.focus(); }, 50);
+}
+
+// ===== شاشة ممنوع =====
+function viewDenied(path) {
+  setHeader('مش مسموح', '#/');
+  view().innerHTML = `
+    <div class="card" style="margin-top:24px">
+      <h2>الشاشة دي مش ضمن صلاحياتك</h2>
+      <p class="note" style="margin:0 4px 10px">إنت داخل بصلاحية «${esc(roleName(session.role))}»، والشاشة المطلوبة (${esc(path)}) مش من شغلك.</p>
+      <a class="btn primary block" href="#/">الرجوع للرئيسية</a>
+      ${lockEnabled(state.settings) ? '<button class="btn block" id="dnLock" style="margin-top:8px">تبديل المستخدم</button>' : ''}
+    </div>`;
+  const b = $('#dnLock');
+  if (b) b.onclick = () => { session.userId = null; session.role = 'owner'; location.hash = '#/'; route(); };
+}
+
+// ===== المستخدمين والصلاحيات =====
+function viewUsers() {
+  setHeader('المستخدمين والصلاحيات', '#/shop');
+  const users = usersOf(state.settings);
+  const me = currentUser();
+  const locked = lockEnabled(state.settings);
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>الحالة</span><b>${locked ? 'مقفول' : 'مفتوح من غير بين'}</b></div>
+      <div class="sum"><span>الداخل دلوقتي</span><span>${esc(me ? `${me.name} · ${roleName(me.role)}` : 'من غير مستخدم')}</span></div>
+      ${locked ? '<button class="btn block" id="lockNow" style="margin-top:10px">اقفل البرنامج</button>' : ''}
+    </div>
+    <div class="list">
+      ${users.length ? users.map((u) => `<div class="item">
+        <div class="grow"><div class="name">${esc(u.name || 'بدون اسم')}</div>
+          <div class="sub">${esc(roleName(u.role))} · ${u.pinHash ? 'عنده بين' : 'بدون بين'}</div></div>
+        ${canRemoveUser(state.settings, u.id) ? `<button class="btn" data-del="${esc(u.id)}">حذف</button>` : '<span class="muted">مقفّل</span>'}
+      </div>`).join('') : '<div class="empty">مفيش مستخدمين لسه. البرنامج بيفتح على صلاحية صاحب الورشة.</div>'}
+    </div>
+    <div class="card">
+      <h2>مستخدم جديد</h2>
+      <div class="field"><label>الاسم *</label><input id="uName" placeholder="مثال: محمود المحاسب"></div>
+      <div class="field"><label>الصلاحية</label><select id="uRole">
+        ${ROLES.map((r) => `<option value="${esc(r.key)}">${esc(r.name)}</option>`).join('')}
+      </select></div>
+      <div class="field"><label>بين (٤ أرقام أو أكتر — فاضي = بدون قفل)</label>
+        <input id="uPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
+      <button class="btn primary block" id="uAdd" style="margin-top:8px">+ إضافة</button>
+      <div class="muted" id="uOut" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>كل دور بيشوف إيه</h2>
+      <div class="sum"><span>صاحب الورشة</span><span>كل الشاشات</span></div>
+      <div class="sum"><span>محاسب</span><span>أوامر، عملاء، فواتير، تحصيل، موردين، خزنة، تقارير، مخزون</span></div>
+      <div class="sum"><span>فني</span><span>أوامر، تصميم، قص، عملاء، صنايعية، صيانة</span></div>
+      <div class="sum"><span>أمين مخزن</span><span>مخزون، فواتير شراء، موردين، أوامر</span></div>
+    </div>
+    <p class="note" style="margin:8px 4px 24px">القفل ده قفل استخدام: بيمنع اللي واقف على الجهاز من إنه يفتح شاشات مش من شغله. مش تشفير — البيانات محفوظة على الجهاز، وأي حد بيفتح أدوات المتصفح يقدر يشوفها. لو عايز سرية حقيقية، دي حاجة تانية.</p>`;
+  const root = view();
+  const b = $('#lockNow', root);
+  if (b) b.onclick = () => { session.userId = null; session.role = 'owner'; location.hash = '#/'; route(); };
+  root.querySelectorAll('[data-del]').forEach((el) => {
+    el.onclick = async () => {
+      removeUser(state.settings, el.dataset.del);
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      if (session.userId === el.dataset.del) { session.userId = null; session.role = 'owner'; }
+      viewUsers();
+    };
+  });
+  $('#uAdd', root).onclick = async () => {
+    const name = $('#uName', root).value.trim();
+    const role = $('#uRole', root).value;
+    const pin = $('#uPin', root).value.trim();
+    if (!name) { $('#uOut', root).textContent = 'اكتب الاسم'; return; }
+    if (pin && pin.length < 4) { $('#uOut', root).textContent = 'البين لازم ٤ أرقام على الأقل'; return; }
+    if (usersOf(state.settings).some((u) => u.name === name)) { $('#uOut', root).textContent = 'فيه مستخدم بنفس الاسم'; return; }
+    addUser(state.settings, await userRecord({ name, role, pin }));
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('المستخدم اتضاف');
+    viewUsers();
+  };
 }
