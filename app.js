@@ -404,6 +404,7 @@ async function boot() {
     }
   } catch (err) { console.warn('workshop prices', err); }
   await loadAll();
+  state.unfinishedOrders=Object.fromEntries((await db.getAll('settings')).filter(r=>r.key.startsWith('unfinished-order:')).map(r=>[r.key,r.value]));
   const c = await db.get('settings', 'counters');
   state.counters = (c && c.value) || { invoice: 0 };
   // وضع تجربة: ?demo=1 بيحط بيانات مثال لو الجهاز فاضي — للتجربة والمراجعة بس
@@ -433,6 +434,7 @@ async function boot() {
   localizeDateInputs(document.body);
   $('#globalAsst').onclick = openGlobalAssistant;
   window.addEventListener('hashchange', route);
+  installUnsavedGuard();
   if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
   netDot();
   registerSW();
@@ -905,7 +907,77 @@ function isLocked() {
   return lockEnabled(state.settings) && !session.userId;
 }
 
+let renderedHash=null;
+let guardDialog=null;
+let readScreenDraft=null;
+let saveScreenDraft=null;
+let discardScreenDraft=null;
+let bypassGuard=false;
+let rememberedFields=new WeakMap();
+const watchedFields='input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=search]),textarea,select';
+const departureCopy={title:'فيه كلام لسه ما اتحفظش',body:'تحفظ اللي كتبته، ولا تسيب الشاشة من غير حفظ؟',save:'احفظ وارجع',stay:'ارجع للشاشة عشان تحفظ',leave:'سيب من غير حفظ',cancel:'كمّل هنا',failure:'الحفظ ماكملش. اللي كتبته لسه هنا.'};
+function fieldStamp(el){
+  if(el.matches('[type=file]'))return JSON.stringify([...el.files].map(f=>[f.name,f.size,f.lastModified]));
+  if(el.matches('[type=radio],[type=checkbox]'))return el.checked;
+  return el.value;
+}
+function baselines(root){
+  for(const el of root.querySelectorAll(watchedFields))if(!rememberedFields.has(el))rememberedFields.set(el,fieldStamp(el));
+}
+function fieldsDirty(){
+  return [...document.querySelectorAll(`#view ${watchedFields.split(',').join(',#view ')}, .sheet input, .sheet textarea, .sheet select`)].some(el=>{
+    if(!rememberedFields.has(el)||el.disabled||el.readOnly||el.closest('[data-no-draft]'))return false;
+    return rememberedFields.get(el)!==fieldStamp(el);
+  });
+}
+function dirtyScreen(){return !!readScreenDraft?.() || fieldsDirty();}
+function registerScreenDraft({dirty,save,discard}){readScreenDraft=dirty;saveScreenDraft=save;discardScreenDraft=discard;}
+function installUnsavedGuard(){
+  const seen=new MutationObserver(records=>{
+    for(const r of records)for(const node of r.addedNodes){
+      if(node.nodeType!==1)continue;
+      if(node.matches(watchedFields)&&!rememberedFields.has(node))rememberedFields.set(node,fieldStamp(node));
+      if(node.childElementCount)baselines(node);
+    }
+  });
+  seen.observe(document.body,{childList:true,subtree:true});
+  window.addEventListener('beforeunload',e=>{if(dirtyScreen()){e.preventDefault();e.returnValue='';}});
+  baselines(view());
+}
+function permitLeaving(){
+  readScreenDraft=null;saveScreenDraft=null;discardScreenDraft=null;
+  rememberedFields=new WeakMap();bypassGuard=true;
+}
+function askBeforeNavigation(target){
+  if(guardDialog)return;
+  const doc=document.createElement('dialog');guardDialog=doc;
+  doc.id='unsavedAsk';doc.className='card no-print';
+  doc.innerHTML=`<h2>${departureCopy.title}</h2><p>${departureCopy.body}</p><p id="unsavedError" role="status"></p>
+    <button class="btn primary block" id="unsavedSave">${saveScreenDraft?departureCopy.save:departureCopy.stay}</button>
+    <button class="btn block" id="unsavedStay">${departureCopy.cancel}</button><button class="btn danger block" id="unsavedLeave">${departureCopy.leave}</button>`;
+  document.body.append(doc);
+  doc.addEventListener('close',()=>{guardDialog=null;doc.remove();},{once:true});
+  $('#unsavedStay',doc).onclick=()=>doc.close();
+  const go=()=>{permitLeaving();doc.close();location.hash=target;};
+  $('#unsavedLeave',doc).onclick=()=>{discardScreenDraft?.();go();};
+  $('#unsavedSave',doc).onclick=async()=>{
+    if(!saveScreenDraft){doc.close();return;}
+    const save=saveScreenDraft,btn=$('#unsavedSave',doc);btn.disabled=true;
+    try {if(await save()){go();return;}}catch{}
+    if(doc.open)$('#unsavedError',doc).textContent=departureCopy.failure;
+    btn.disabled=false;
+  };
+  doc.showModal();
+}
+
 function route() {
+  const target=location.hash;
+  if(renderedHash!==null && target!==renderedHash && !bypassGuard && !isLocked() && dirtyScreen()) {
+    history.replaceState(history.state,'',renderedHash);
+    askBeforeNavigation(target);return;
+  }
+  bypassGuard=false;renderedHash=target;
+  readScreenDraft=saveScreenDraft=discardScreenDraft=null;rememberedFields=new WeakMap();
   // أي شيت مفتوح بيتشال مع تغيير الشاشة — عشان ما يفضلش شايل الشاشة
   document.querySelectorAll('.sheet').forEach((el) => el.remove());
   $('#askWorkshop')?.close();
@@ -919,7 +991,7 @@ function route() {
   if (!canAccess(session.role, path)) { window.scrollTo(0, 0); return viewDenied(path); }
   for (const [re, fn] of routes) {
     const m = path.match(re);
-    if (m) { window.scrollTo(0, 0); return fn(m); }
+    if (m) { window.scrollTo(0, 0); const result=fn(m);baselines(view());return result; }
   }
   location.hash = '#/orders';
 }
@@ -1032,9 +1104,10 @@ function viewCustomerNew() {
       <p class="note" id="err" hidden></p>
       <button class="btn primary block" type="submit">حفظ العميل</button>
     </form>`;
-  $('#f').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = new FormData(e.target);
+  const customerForm=$('#f');
+  const saveCustomer=async(leave=false)=>{
+    if(!customerForm.reportValidity())return false;
+    const f=new FormData(customerForm);
     const v = validateCustomer({
       name: f.get('name'), phone: f.get('phone'), phone2: f.get('phone2'), whatsapp: f.get('whatsapp'),
       address: f.get('address'), addresses: [f.get('address'), f.get('address2')].filter((a) => a && String(a).trim()),
@@ -1042,14 +1115,17 @@ function viewCustomerNew() {
       creditLimit: f.get('creditLimit'), openingBalance: f.get('openingBalance'), notes: f.get('notes')
     });
     const err = $('#err');
-    if (!v.ok) { err.hidden = false; err.textContent = v.errors.join(' — '); return; }
+    if (!v.ok) { err.hidden = false; err.textContent = v.errors.join(' — '); return false; }
     const c = { id: uid('c'), ...v.value, workshopId: wid(), createdAt: new Date().toISOString() };
     await db.put('customers', c);
     state.customers.push(c);
     if (state.draft) { state.draft.customerId = c.id; state.draft.customer = { name: c.name, phone: c.phone, address: c.address }; }
     toast('تم حفظ العميل');
-    location.hash = state.draft ? '#/order/new' : `#/customer/${c.id}`;
-  });
+    if(!leave){permitLeaving();location.hash=state.draft?'#/order/new':`#/customer/${c.id}`;}
+    return true;
+  };
+  customerForm.addEventListener('submit',e=>{e.preventDefault();saveCustomer().catch(()=>toast(departureCopy.failure));});
+  registerScreenDraft({save:()=>saveCustomer(true)});
 }
 
 // ===== أمر شغل جديد / تعديل =====
@@ -1066,7 +1142,8 @@ function draftFromOrder(o) {
 function viewEditor(orderId) {
   const existing = orderId ? state.orders.find((o) => o.id === orderId) : null;
   if (existing && existing.invoiceId) { toast('الأمر اتحوّل لفاتورة — مينفعش يتعدّل'); location.hash = `#/order/${orderId}`; return; }
-  const draft = existing ? draftFromOrder(existing) : (state.draft && !state.draft.id ? state.draft : emptyDraft(state.customers[0] || null));
+  const orderDraftKey=`unfinished-order:${wid()}:${orderId||'new'}`;
+  const draft = (state.unfinishedOrders?.[orderDraftKey] && structuredClone(state.unfinishedOrders[orderDraftKey])) || (existing ? draftFromOrder(existing) : (state.draft && !state.draft.id ? state.draft : emptyDraft(state.customers[0] || null)));
   // إعدادات الخامة المختارة: قطاعاتها وأنواع شغلها. الألوميتال هو الأساس لو مفيش اختيار.
   const MS = () => settingsForMaterial(state.settings, draft.material || 'aluminium');
   if (!existing && !draft.units.length) draft.units.push(defaultUnit(MS()));
@@ -1470,10 +1547,17 @@ function viewEditor(orderId) {
   renderUnits(); renderExtras(); refresh();
   // الشاشة مفتوحة: أي رجوع للتطبيق بعد ما الموبايل قفل التاب بيعيد الحساب من اللي على الشاشة
   refreshEditor = refresh;
+  const initial=JSON.stringify(draft);
+  registerScreenDraft({dirty:()=>JSON.stringify(draft)!==initial,save:async()=>{
+    if(!db.isPersistent())return false;
+    syncFromDom();await db.put('settings',{key:orderDraftKey,value:structuredClone(draft)});
+    state.unfinishedOrders[orderDraftKey]=structuredClone(draft);state.draft=null;return true;
+  },discard:()=>{state.draft=null;}});
 }
 
 async function saveDraft(existing) {
   const draft = state.draft;
+  const draftKey=`unfinished-order:${wid()}:${existing?.id||'new'}`;
   if (!db.isPersistent() && !confirm('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) return;
   if (!draft.customerId) { toast('اختار العميل الأول'); return; }
   const c = refreshEditor ? refreshEditor() : computeOrder(draft, state.settings);
@@ -1496,6 +1580,9 @@ async function saveDraft(existing) {
     }
   } catch (e) { void e; }
   state.draft = null;
+  delete state.unfinishedOrders?.[draftKey];
+  await db.del('settings',draftKey).catch(()=>{});
+  permitLeaving();
   toast('تم حفظ الأمر');
   location.hash = `#/order/${rec.id}`;
 }
@@ -2171,9 +2258,10 @@ function viewSettings() {
       else if (!r.canceled) out.textContent = r.error;
     } catch (err) { out.textContent = 'الملف مش مقروء: ' + err.message; }
   };
-  $('#sf').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = new FormData(e.target);
+  const settingsForm=$('#sf');
+  const saveSettingsForm=async(leave=false)=>{
+    if(!settingsForm.reportValidity())return false;
+    const f=new FormData(settingsForm);
     s.workshop.name = f.get('wname') || 'الورشة';
     s.workshop.phone = f.get('wphone') || '';
     s.pricing.salePerM2 = Number(f.get('salePerM2')) || 0;
@@ -2199,8 +2287,14 @@ function viewSettings() {
     await saveWorkshop();
     await db.saveSettings(s);
     toast('تم حفظ الإعدادات');
-    location.hash = '#/orders';
-  });
+    if(!leave){permitLeaving();location.hash='#/orders';}
+    return true;
+  };
+  settingsForm.addEventListener('submit',e=>{e.preventDefault();saveSettingsForm().catch(()=>toast(departureCopy.failure));});
+  registerScreenDraft({save:()=>{
+    const other=[...view().querySelectorAll(watchedFields)].some(el=>!settingsForm.contains(el)&&rememberedFields.has(el)&&!el.disabled&&!el.readOnly&&rememberedFields.get(el)!==fieldStamp(el));
+    return other?false:saveSettingsForm(true);
+  }});
   // كارت العملات
   if (!view().querySelector('#curCard')) {
     view().insertAdjacentHTML('beforeend', currenciesCard());
@@ -5556,6 +5650,7 @@ async function viewDesign(orderId, guided = false) {
   setHeader('تصميم الغرفة', `#/order/${orderId}`);
   const original=guided?JSON.stringify(savedOrder):null;
   const workshop=wid(), guidePath=location.hash;
+  if(guided)registerScreenDraft({dirty:()=>JSON.stringify(order)!==original});
   const room = (order.design && order.design.room) || {};
   const windowLabel = key => t('touch3.position.' + key);
   view().innerHTML = `
@@ -5642,7 +5737,8 @@ async function viewDesign(orderId, guided = false) {
     </div>`;
 
   const root = view();
-  const storeDesign=()=>guided ? Promise.resolve() : db.put('orders',order);
+  let lastDesignWrite=Promise.resolve();
+  const storeDesign=()=>guided ? Promise.resolve() : (lastDesignWrite=db.put('orders',order));
   let editing3d = false;
   let attachedPhotoId = null;
   const photoKey = `design-room-photo:${wid()}:${order.id}`;
@@ -5860,13 +5956,20 @@ async function viewDesign(orderId, guided = false) {
   };
   $('#selW', root).onchange = () => { api.resize(Number($('#selW', root).value), 0); syncSel(); };
   $('#selH', root).onchange = () => { api.resize(0, Number($('#selH', root).value)); syncSel(); };
-  $('#roomSave', root).onclick = () => {
+  const applyRoomSize=()=>{
     api.setRoom({
       widthCm: Number($('#roomW', root).value), depthCm: Number($('#roomD', root).value),
       heightCm: Number($('#roomH', root).value)
     });
+    for(const key of ['roomW','roomD','roomH']){const el=$('#'+key,root);rememberedFields.set(el,fieldStamp(el));}
     toast('مقاس الغرفة اتظبط');
   };
+  $('#roomSave',root).onclick=applyRoomSize;
+  if(!guided)registerScreenDraft({save:async()=>{
+    const pending=[...root.querySelectorAll(watchedFields)].filter(el=>!el.disabled && !el.readOnly && rememberedFields.has(el)&&rememberedFields.get(el)!==fieldStamp(el));
+    if(!pending.length||pending.some(el=>!['roomW','roomD','roomH'].includes(el.id)))return false;
+    await lastDesignWrite.catch(()=>{});applyRoomSize();await lastDesignWrite;return true;
+  }});
   $('#opAdd', root).onclick = () => {
     try {
       api.addOpening({
@@ -5981,7 +6084,7 @@ async function viewDesign(orderId, guided = false) {
       if (!field || !field.getClientRects().length || field.closest('[hidden]')) {toast(assistantDesignText.select);return;}
       field.scrollIntoView({block:'center'});if(field.matches('input,select'))field.focus({preventScroll:true});
     };
-    $('#designAssistantExit',root).onclick=()=>{if(JSON.stringify(order)===original || confirm(assistantDesignText.leave))location.replace(`#/order/${orderId}/design`);};
+    $('#designAssistantExit',root).onclick=()=>location.hash=`#/order/${orderId}/design`;
     next.onclick=async()=>{
       if(step<steps.length-1){step++;stepPaint();return;}
       if(next.disabled || guidePath!==location.hash || workshop!==wid() || isLocked() || !canAccess(session.role,'/order')) return;
@@ -5991,7 +6094,7 @@ async function viewDesign(orderId, guided = false) {
         if(guidePath!==location.hash || workshop!==wid() || !fresh || JSON.stringify(fresh)!==original){note.textContent=assistantDesignText.changed;return;}
         await db.put('orders',order);
         const index=state.orders.findIndex(o=>o.id===orderId);if(index>=0)state.orders[index]=order;
-        if(guidePath===location.hash){location.replace(`#/order/${orderId}/design`);toast(assistantDesignText.saved);}
+        if(guidePath===location.hash){permitLeaving();location.replace(`#/order/${orderId}/design`);toast(assistantDesignText.saved);}
       } catch {note.textContent=assistantDesignText.failed;}
       finally {next.disabled=false;}
     };

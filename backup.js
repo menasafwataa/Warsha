@@ -101,7 +101,7 @@ export async function decryptBackup(buffer,password){
 }
 
 export function allowedBackupSetting(k){
-  return ['main','current','counters'].includes(k) || /^(?:pipeline:|designLog:|design-room-photo:)/.test(k);
+  return ['main','current','counters'].includes(k) || /^(?:pipeline:|designLog:|design-room-photo:|unfinished-order:)/.test(k);
 }
 export async function backupRecordsWithMedia(stores){
   const out={...stores,settings:stores.settings.filter(r=>allowedBackupSetting(r.key)),media:[]};
