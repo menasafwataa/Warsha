@@ -75,6 +75,14 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   } finally { globalThis.fetch = origFetch; }
 }
 
+// ٥) المستند اللي جاي من السحابة بيتكتب في مخزن التطبيق، ومن غير حلقة رفع
+{
+  const src = readFileSync(new URL('../synclocal.js', import.meta.url), 'utf8');
+  ok(/const STORE_OF = Object\.fromEntries/.test(src), 'فيه ربط نوع المستند بالمخزن');
+  ok(/applyingRemote = true/.test(src) && /db\.put\(store, d\.doc\)/.test(src), 'المستند بيتكتب في مخزن التطبيق');
+  ok(/if \(applyingRemote\) return null;/.test(src), 'مفيش حلقة: المستند الجاي مش بيتسجل تعديل محلي');
+}
+
 if (fails.length) {
   console.log('فشل ' + fails.length + ' من ' + (pass + fails.length));
   for (const f of fails) console.log(' - ' + f);

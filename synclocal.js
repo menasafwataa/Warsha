@@ -28,6 +28,10 @@ export const SYNC_STORES = {
 };
 
 const META = 'syncmeta';
+const STORE_OF = Object.fromEntries(Object.entries(SYNC_STORES).map(([store, kind]) => [kind, store]));
+// لما بنطبّق مستند جاي من السحابة على مخزن التطبيق، مينفعش يتسجل كتعديل محلي جديد
+// وإلا هيرجع يترفع تاني في حلقة مالهاش آخر.
+let applyingRemote = false;
 let cfg = null;
 let localStore = null;
 let engine = null;
@@ -92,6 +96,14 @@ function makeLocalStore({ ops = [], docs = [], conflicts = [], cursor = 0 } = {}
     putDoc: (d) => {
       docMap.set(d.id, d);
       persist(() => db.put('syncdocs', d));
+      // المهم: المستند بيتكتب في مخزن التطبيق نفسه، مش في مرآة المزامنة بس
+      const store = STORE_OF[d.kind];
+      if (store) {
+        applyingRemote = true;
+        persist(() => (d.deleted ? db.del(store, d.id) : db.put(store, d.doc))
+          .catch(() => {})
+          .then(() => { applyingRemote = false; }));
+      }
       return d;
     },
     putConflict: (c) => {
@@ -145,6 +157,7 @@ function deviceId() {
  */
 export function noteLocalWrite(storeName, record, deleted = false) {
   const kind = SYNC_STORES[storeName];
+  if (applyingRemote) return null;
   if (!kind || !engine || !record || !record.id) return null;
   try {
     return engine.enqueue({ kind, docId: record.id, doc: deleted ? null : record, deleted });
