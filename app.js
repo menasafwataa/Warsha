@@ -90,7 +90,7 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v153 · 2026-12-12';
+const APP_VERSION = 'v154 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -6092,7 +6092,7 @@ function viewDenied(path) {
       <h2>${t('acc.deniedH2')}</h2>
       <p class="note" style="margin:0 4px 10px">${t('acc.deniedBody', { role: esc(roleName(session.role)), path: esc(path) })}</p>
       <a class="btn primary block" href="#/">${t('acc.backHome')}</a>
-      ${lockEnabled(state.settings) ? '<button class="btn block" id="dnLock" style="margin-top:8px">${t('acc.switchUser')}</button>' : ''}
+      ${lockEnabled(state.settings) ? `<button class="btn block" id="dnLock" style="margin-top:8px">${t('acc.switchUser')}</button>` : ''}
     </div>`;
   const b = $('#dnLock');
   if (b) b.onclick = () => { session.userId = null; session.role = 'owner'; location.hash = '#/'; route(); };
