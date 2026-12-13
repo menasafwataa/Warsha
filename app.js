@@ -10856,18 +10856,52 @@ function renderRoomPlan(room, opts = {}) {
     }
     return null;
   };
+  let sizeDrag = null; // سحب مقبض مقاس وحدة (عرض/عمق)
   canvas.addEventListener('pointerdown', (e) => {
     const c = toCm(e);
+    // أقرب مقبض مقاس في حدود ١٦ بكسل
+    let bestH = null, bestHD = 16;
+    for (const h of unitHandles(room)) {
+      const d = Math.hypot(c.px - (c.t.ox + (h.x - c.t.minX) * c.t.scale), c.py - (c.t.oy + (h.y - c.t.minY) * c.t.scale));
+      if (d < bestHD) { bestHD = d; bestH = h; }
+    }
+    if (bestH) { sizeDrag = bestH; canvas.setPointerCapture(e.pointerId); return; }
     const hit = hitUnit(c);
     if (hit) { unitDrag = hit; canvas.setPointerCapture(e.pointerId); return; }
-    let best = -1, bestD = 28;
+    let best = -1, bestCornerD = 28;
     room.walls.forEach((w, i) => {
       const d = Math.hypot(c.px - (c.t.ox + (Number(w.ax) - c.t.minX) * c.t.scale), c.py - (c.t.oy + (Number(w.ay) - c.t.minY) * c.t.scale));
-      if (d < bestD) { bestD = d; best = i; }
+      if (d < bestCornerD) { bestCornerD = d; best = i; }
     });
     if (best >= 0) { dragIdx = best; canvas.setPointerCapture(e.pointerId); }
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (sizeDrag) {
+      const c = toCm(e);
+      const wall = room.walls.find((w) => w.id === sizeDrag.wallId);
+      if (!wall) return;
+      const ax = Number(wall.ax), ay = Number(wall.ay), bx = Number(wall.bx), by = Number(wall.by);
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      const ux = (bx - ax) / len, uy = (by - ay) / len;
+      const nx = -uy, ny = ux;
+      const along = (c.x - ax) * ux + (c.y - ay) * uy;
+      const perp = (c.x - ax) * nx + (c.y - ay) * ny;
+      const unit = (wall.placed || []).find((p) => p.id === sizeDrag.placedId);
+      if (!unit) return;
+      let patch = null;
+      if (sizeDrag.kind === 'end') {
+        patch = { widthCm: Math.round(Math.max(10, Math.min(len - unit.offsetCm, along - unit.offsetCm))) };
+      } else if (sizeDrag.kind === 'start') {
+        const right = unit.offsetCm + unit.widthCm;
+        const off = Math.round(Math.max(0, Math.min(right - 10, along)));
+        patch = { offsetCm: off, widthCm: Math.round(right - off) };
+      } else {
+        patch = { depthCm: Math.round(Math.max(20, Math.min(120, perp))) };
+      }
+      const res = resizePlaced(wall, sizeDrag.placedId, patch);
+      if (res.ok) { setWall(wall.id, res.wall); drawPlan(canvas, room); }
+      return;
+    }
     if (unitDrag) {
       const c = toCm(e);
       const near = nearestWall(room, c.x, c.y);
@@ -10890,6 +10924,7 @@ function renderRoomPlan(room, opts = {}) {
     drawPlan(canvas, room);
   });
   const endDrag = async () => {
+    if (sizeDrag) { sizeDrag = null; await save(); rerender(); return; }
     if (unitDrag) { unitDrag = null; await save(); rerender(); return; }
     if (dragIdx < 0) return;
     dragIdx = -1;
@@ -10964,6 +10999,29 @@ function renderRoomPlan(room, opts = {}) {
   });
 
   if (typeof opts.afterRender === 'function') opts.afterRender();
+}
+
+
+/** مقابض الوحدة على المسقط (بالمقاسات الحقيقية): طرفي العرض + مقبض العمق. */
+function unitHandles(room) {
+  const out = [];
+  for (const w of room.walls || []) {
+    const ax = Number(w.ax), ay = Number(w.ay), bx = Number(w.bx), by = Number(w.by);
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    const ux = (bx - ax) / len, uy = (by - ay) / len;   // اتجاه الحيطة
+    const nx = -uy, ny = ux;                             // ناحية جوّه الأوضة (نفس اتجاه الرسم)
+    for (const p of w.placed || []) {
+      const depth = Number(p.depthCm) || 60;
+      const at = (along, perp) => ({ x: ax + ux * along + nx * perp, y: ay + uy * along + ny * perp });
+      const s0 = at(p.offsetCm, depth / 2);
+      const s1 = at(p.offsetCm + p.widthCm, depth / 2);
+      const sd = at(p.offsetCm + p.widthCm / 2, depth);
+      out.push({ kind: 'start', wallId: w.id, placedId: p.id, x: s0.x, y: s0.y });
+      out.push({ kind: 'end', wallId: w.id, placedId: p.id, x: s1.x, y: s1.y });
+      out.push({ kind: 'depth', wallId: w.id, placedId: p.id, x: sd.x, y: sd.y });
+    }
+  }
+  return out;
 }
 
 /** رسم المسقط: الحيطان بمقياسها، وسلسلة المقاسات، والفتحات. */
@@ -11057,17 +11115,28 @@ function drawPlan(canvas, room) {
       ctx.lineTo(x1 + (-(by - ay) / len) * th, y1 + ((bx - ax) / len) * th);
       ctx.lineTo(x0 + (-(by - ay) / len) * th, y0 + ((bx - ax) / len) * th);
       ctx.closePath(); ctx.fill(); ctx.stroke();
-      // عرض الوحدة جوّه المستطيل لو فيه مساحة
+      // تسمية الوحدة: اسمها وعرضها، جوّه المستطيل لو فيه مساحة
       const widthPx = Math.hypot(x1 - x0, y1 - y0);
-      if (widthPx >= 34 && th >= 12) {
-        const ux = -((by - ay) / len), uy = (bx - ax) / len;
-        ctx.save();
-        ctx.fillStyle = '#123f3a';
-        ctx.font = '600 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(`${arDigits(p.widthCm)}`, (x0 + x1) / 2 + ux * th * 0.5, (y0 + y1) / 2 + uy * th * 0.5);
-        ctx.restore();
+      const ux = -((by - ay) / len), uy = (bx - ax) / len;
+      const cx = (x0 + x1) / 2 + ux * th * 0.5, cy = (y0 + y1) / 2 + uy * th * 0.5;
+      ctx.save();
+      ctx.fillStyle = '#123f3a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const nameTxt = `${p.name || ''}`.trim();
+      if (widthPx >= 58 && nameTxt) {
+        ctx.font = '600 10px system-ui';
+        ctx.fillText(`${nameTxt} ${arDigits(p.widthCm)}`, cx, cy);
+      } else if (widthPx >= 30) {
+        ctx.font = '600 11px system-ui';
+        ctx.fillText(`${arDigits(p.widthCm)}`, cx, cy);
       }
+      ctx.restore();
     }
+  }
+  // مقابض المقاس: مربعات صغيرة على طرفي الوحدة ومقبض العمق
+  for (const h of unitHandles(room)) {
+    const hx = X(h.x), hy = Y(h.y);
+    ctx.fillStyle = '#f4f1ea'; ctx.strokeStyle = '#123f3a'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.rect(hx - 4, hy - 4, 8, 8); ctx.fill(); ctx.stroke();
   }
   // تحويل الشاشة للسنتيمتر (للسحب)
   canvas.__planT = { scale, ox, oy, minX, minY };
