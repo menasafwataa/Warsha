@@ -1,0 +1,173 @@
+// التصميم: أوضة + وحدات موضوعة + سعر — **من غير أمر شغل**.
+//
+// القاعدة اللي بتحمي من رقمين مختلفين: التصميم بيحسب سعره بنفس computeOrder اللي
+// أمر الشغل بيستخدمه، والوحدات اللي في التصميم بنفس شكل بنود الأمر بالحرف.
+// أمر الشغل بيتعمل من التصميم بضغطة، وبعد كده الأمر مستقل — والتعديلات الجديدة
+// على التصميم بتظهر كتنبيه، مش بتغيّر الأمر لوحدها.
+
+import { newRoom, wallLengthCm, openingsToUnits, allPlaced, addOpening, placeUnit, resizePlaced, removePlaced } from './rooms.js';
+import { computeOrder, uid } from './model.js';
+
+const nowIso = () => new Date().toISOString();
+
+/** تصميم جديد: أوضة فاضية بمقاس افتراضي، ومن غير سعر لحد ما تحدد. */
+export function newDesign({ name = '', customerId = null, customer = null, shape = 'rect', widthCm = 400, heightCm = 300 } = {}) {
+  return {
+    id: uid('design'),
+    name,
+    customerId,
+    customer: customer || null,
+    room: newRoom({ shape, widthCm, heightCm }),
+    units: [],
+    pricing: { pricePerM2: null, priceByType: {}, extras: [] },
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+    orderId: null,
+    hash: ''
+  };
+}
+
+/** الوحدة اللي في المكتبة بتبقى بند في التصميم بنفس شكل بند أمر الشغل. */
+function unitFromPlaced(placed, wall, index, profileSystem) {
+  return {
+    id: placed.unitId || uid('u'),
+    system: 'kitchen',
+    widthCm: placed.widthCm,
+    heightCm: placed.heightCm,
+    leaves: placed.kind === 'appliance' ? 1 : Math.max(1, placed.kind === 'base' ? 2 : 1),
+    count: 1,
+    tier: placed.tier,
+    run: `حيطة ${index + 1}`,
+    kind: 'door',
+    profileSystem: profileSystem || '',
+    fromDesign: placed.id
+  };
+}
+
+/**
+ * بيولّد بنود التصميم من الأوضة: الفتحات (شباك/باب/بلكونة) + الوحدات الموضوعة.
+ * المعرّفات ثابتة للوحدات الموجودة (من `placed.unitId`)، فالتعديل مش بيعمل بنود جديدة كل مرة.
+ */
+export function syncDesignUnits(design, settings = {}) {
+  // القطاع الافتراضي للورشة (أو أول قطاع مسجل) — من غيره مفيش قص ولا سعر
+  const defaultProfile = (system) => {
+    const refOnly = (k) => !k || !!(settings.profileSystems || {})[k]?.referenceOnly;
+    const byType = (settings.defaultProfileSystemByType || {})[system];
+    if (byType && !refOnly(byType)) return byType;
+    if (settings.defaultProfileSystem && !refOnly(settings.defaultProfileSystem)) return settings.defaultProfileSystem;
+    // بنختار أول قطاع عنده تخصيم مسجل للنوع ده («قطاع مرجعي» مفيهوش قواعد)
+    const all = Object.entries(settings.profileSystems || {});
+    const withRules = all.filter(([, p]) => p && p.rules && p.rules[system]);
+    const anyRules = all.filter(([, p]) => p && p.rules && Object.keys(p.rules).length);
+    const pick = (withRules[0] || anyRules[0] || all[0] || [])[0];
+    return pick || '';
+  };
+  const units = [];
+  const walls = (design.room && design.room.walls) || [];
+  // الفتحات: كل فتحة بند
+  for (const o of openingsToUnits(design.room || {})) {
+    const placed = walls.find((w) => w.id === o.wallId);
+    const wallIndex = walls.findIndex((w) => w.id === o.wallId);
+    const existing = (design.units || []).find((u) => u.openingId === o.openingId);
+    units.push({
+      id: existing ? existing.id : uid('u'),
+      openingId: o.openingId,
+      system: o.system,
+      widthCm: o.widthCm,
+      heightCm: o.heightCm,
+      leaves: o.kind === 'door' ? 1 : 2,
+      count: 1,
+      profileSystem: defaultProfile(o.system),
+      run: `حيطة ${wallIndex + 1}`,
+      kind: o.kind,
+      fromDesign: o.openingId,
+      _wall: placed ? placed.id : ''
+    });
+  }
+  // الوحدات الموضوعة: كل وحدة بند
+  for (const p of allPlaced(design.room || {})) {
+    const wallIndex = walls.findIndex((w) => w.id === p.wallId);
+    const existing = (design.units || []).find((u) => u.fromDesign === p.id);
+    const unit = unitFromPlaced({ ...p, unitId: existing ? existing.id : p.unitId }, walls[wallIndex], wallIndex, defaultProfile('kitchen'));
+    units.push(unit);
+  }
+  return units;
+}
+
+/** بصمة محتوى التصميم: بتتغير لما أي حاجة في الأوضة أو الوحدات أو السعر تتغير. */
+export function designHash(design) {
+  const payload = JSON.stringify({
+    room: (design.room && design.room.walls || []).map((w) => ({
+      a: [w.ax, w.ay], b: [w.bx, w.by], h: w.heightCm,
+      o: (w.openings || []).map((x) => [x.kind, x.widthCm, x.heightCm, x.offsetCm]),
+      p: (w.placed || []).map((x) => [x.kind, x.widthCm, x.heightCm, x.offsetCm])
+    })),
+    pricing: design.pricing || {},
+    customer: design.customerId || (design.customer && design.customer.name) || ''
+  });
+  let h = 0;
+  for (let i = 0; i < payload.length; i++) h = (h * 31 + payload.charCodeAt(i)) | 0;
+  return `d${(h >>> 0).toString(36)}`;
+}
+
+/** سعر التصميم: نفس computeOrder اللي أمر الشغل بيستخدمه. */
+export function designTotals(design, settings) {
+  const units = syncDesignUnits(design, settings);
+  const draft = {
+    material: 'aluminium',
+    customer: design.customer || { name: '' },
+    pricePerM2: design.pricing && design.pricing.pricePerM2 != null ? design.pricing.pricePerM2 : '',
+    priceByType: (design.pricing && design.pricing.priceByType) || {},
+    extras: ((design.pricing && design.pricing.extras) || []).map((e) => ({ name: e.name, amount: e.amount, qty: e.qty || 1 })),
+    units
+  };
+  const c = computeOrder(draft, settings);
+  return {
+    units,
+    lines: c.lines || [],
+    total: c.total,
+    areaM2: c.areaM2,
+    itemsTotal: c.itemsTotal,
+    extrasTotal: c.extrasTotal,
+    priceLocked: !!c.priceLocked,
+    missingPrices: c.missingPrices || [],
+    error: c.error || null
+  };
+}
+
+/** كل تعديل على التصميم بيمرّ من هنا: بيحدّث الوقت والبصمة، وبيعلّم إن فيه تعديل أحدث من الأمر. */
+export function touchDesign(design, settings = {}) {
+  const next = { ...design, units: syncDesignUnits(design, settings), updatedAt: nowIso() };
+  next.hash = designHash(next);
+  return next;
+}
+
+/** هل التصميم اتغيّر بعد ما أمر الشغل اتعمل؟ */
+export function designIsNewerThanOrder(design, order) {
+  if (!design || !order || !design.orderId) return false;
+  const ref = order.designRef;
+  if (!ref || !ref.hash) return true;
+  return ref.hash !== designHash(design);
+}
+
+/** أمر شغل من التصميم: نسخة كاملة من البنود، والتصميم بيتعلّم عليه. */
+export function orderDraftFromDesign(design) {
+  return {
+    id: null,
+    customerId: design.customerId,
+    customer: design.customer ? { ...design.customer } : null,
+    material: 'aluminium',
+    units: (design.units || []).map((u) => ({ ...u })),
+    pricePerM2: design.pricing && design.pricing.pricePerM2 != null ? design.pricing.pricePerM2 : '',
+    priceByType: { ...((design.pricing && design.pricing.priceByType) || {}) },
+    extras: ((design.pricing && design.pricing.extras) || []).map((e) => ({ ...e })),
+    deposit: '',
+    note: '',
+    deliveryDate: '',
+    deliveryTime: '',
+    designId: design.id,
+    designHash: designHash(design)
+  };
+}
+
+export { addOpening, placeUnit, resizePlaced, removePlaced, wallLengthCm };

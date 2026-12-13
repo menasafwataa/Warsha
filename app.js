@@ -13,7 +13,8 @@ import { wageAmount, workerStatement, workersSummary, wageSplit } from './worker
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit, drawOrder, orderImage } from './scene3d.js';
-import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits } from './rooms.js';
+import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign } from './designs.js';
+import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
@@ -107,7 +108,7 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice, roleAr
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 const APP_VERSION = 'v174 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
@@ -671,7 +672,7 @@ async function downloadBackupFile(payload, { share = false } = {}) {
 const inWs = (r) => (r.workshopId || (state.workshops[0] && state.workshops[0].id)) === wid();
 
 async function loadAll() {
-  const names=['customers', 'orders', 'invoices', 'workers', 'wages', 'attendance', 'expenses', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'rooms', 'scans', 'remakes', 'gallery', 'warehouses', 'stockTransfers'];
+  const names=['customers', 'orders', 'invoices', 'workers', 'wages', 'attendance', 'expenses', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'rooms', 'designs', 'scans', 'remakes', 'gallery', 'warehouses', 'stockTransfers'];
   const values=await Promise.all(names.map(name=>db.getAll(name)));
   names.forEach((name,i)=>{state[name]=values[i].filter(inWs);});
 }
@@ -830,6 +831,8 @@ const routes = [
   [/^\/prices$/, () => viewPrices()],
   [/^\/accessories$/, () => viewAccessories()],
   [/^\/rooms$/, () => viewRooms()],
+  [/^\/designs$/, () => viewDesigns()],
+  [/^\/design\/([^/]+)$/, (m) => viewDesignRecord(m[1])],
   [/^\/room\/([^/]+)$/, (m) => viewRoomPlan(m[1])],
   [/^\/kitchen-simple$/, () => viewKitchenSimple()],
   [/^\/kitchen-quick$/, () => viewQuickKitchen()],
@@ -1817,11 +1820,22 @@ async function saveDraftInner(existing) {
   if (c.error || !c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
   const rec = orderRecord({ ...draft, id: known ? known.id : draft.id, status: known ? known.status : 'new' }, c);
   rec.workshopId = wid();
+  // الأمر اللي بيتولد من تصميم بيفضل مربوط بيه بالبصمة، عشان نعرف بعدين لو التصميم اتغيّر.
+  const srcDesign = state.designToConvert ? (state.designs || []).find((d) => d.id === state.designToConvert) : null;
+  if (srcDesign && !known) {
+    rec.designRef = { designId: srcDesign.id, hash: designHash(srcDesign) };
+  }
   // نسخة الرسم: نسجّل الإصدار قبل الحفظ لو التصميم اتغير فعلًا
   try { await logDesignRevision(existing || null, rec, { kind: existing ? 'edit' : 'create' }); } catch (err) { console.warn('designlog', err); }
   if (existing) rec.status = existing.status;
   rec.status = rec.status || 'new';
   await db.put('orders', rec);
+  if (srcDesign && !known) {
+    const linked = { ...srcDesign, orderId: rec.id, orderAt: rec.date || todayISO(), updatedAt: new Date().toISOString() };
+    try { await db.put('designs', linked); } catch (err) { console.warn('design-link', err); }
+    state.designs = (state.designs || []).map((d) => (d.id === linked.id ? linked : d));
+    state.designToConvert = null;
+  }
   const i = state.orders.findIndex((o) => o.id === rec.id);
   if (i >= 0) state.orders[i] = rec; else state.orders.push(rec);
   // مقاسات العميل بتتحفظ مع الأمر، عشان تلاقيها جاهزة في أمره الجاي
@@ -1891,7 +1905,21 @@ function viewOrder(id) {
   if (!o) { location.hash = '#/orders'; return; }
   const inv = state.invoices.find((i) => i.orderId === o.id);
   setHeader(t('ord.docTitle'), '#/orders');
+  // سطر واحد، مش تنبيه كل مرة: التصميم اللي الأمر اتولد منه اتغيّر بعده.
+  const srcDesign = o.designRef ? (state.designs || []).find((d) => d.id === o.designRef.designId) : null;
+  const designNewer = !!(srcDesign && designIsNewerThanOrder(srcDesign, o)
+    && o.designNoticeSeen !== designHash(srcDesign));
+  const designLine = designNewer
+    ? `<div class="card" id="designNewer" style="border-color:#e8c9a0;background:#fff9f0">
+        <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
+          <div class="grow">${t('design.newerEdit')}</div>
+          <a class="btn" href="#/design/${esc(srcDesign.id)}" style="height:40px">${t('design.open')}</a>
+          <button class="btn" type="button" id="designNewerHide" style="height:40px">${t('design.dismiss')}</button>
+        </div>
+      </div>`
+    : '';
   view().innerHTML = `
+    ${designLine}
     <div class="card">
       <div class="name" style="font-size:17px;font-weight:700">${esc(o.customer.name || '—')}</div>
       <div class="muted">${esc(o.customer.phone || '')} ${o.customer.address ? '· ' + esc(o.customer.address) : ''}</div>
@@ -1998,6 +2026,16 @@ function viewOrder(id) {
     <button class="btn danger block" id="delOrder" style="margin-top:8px">حذف الأمر</button>`;
 
   // رجوع لإصدار قديم من سجل التصميم
+
+  const hideNewer = $('#designNewerHide');
+  if (hideNewer) hideNewer.onclick = async () => {
+    const d = o.designRef ? (state.designs || []).find((x) => x.id === o.designRef.designId) : null;
+    const next = { ...o, designNoticeSeen: d ? designHash(d) : '' };
+    try { await db.put('orders', next); } catch (err) { console.warn('design-notice', err); }
+    const ix = state.orders.findIndex((x) => x.id === o.id);
+    if (ix >= 0) state.orders[ix] = next;
+    viewOrder(o.id);
+  };
   view().querySelectorAll('[data-revrestore]').forEach((b) => {
     b.onclick = async () => {
       const rev = revisionById(state.designLog || [], b.dataset.revrestore);
@@ -3845,6 +3883,7 @@ function homeItems() {
     { key: 'new', name: 'أمر شغل جديد', icon: 'plus', href: '#/order/new', hint: 'مقاس وسعر في دقيقة' },
     { key: 'quickkitchen', name: 'مطبخ سريع', icon: 'plus', href: '#/kitchen-simple', hint: 'كل درفة ومقاسها — القطع والتكلفة' },
     { key: 'rooms', name: t('room.title'), icon: 'cube', href: '#/rooms', hint: `${(state.rooms || []).length} ${t('room.count')}` },
+    { key: 'designs', name: t('design.title'), icon: 'layers', href: '#/designs', hint: `${(state.designs || []).length}` },
     { key: 'orders', name: 'أوامر الشغل', icon: 'list', href: '#/orders', hint: `${state.orders.length} أمر` },
     { key: 'pipeline', name: 'فرص البيع', icon: 'list', href: '#/pipeline', hint: `${(state.leads || []).filter((l) => PIPE_OPEN.includes(l.stage)).length} فرصة مفتوحة` },
     { key: 'customers', name: 'العملاء', icon: 'users', href: '#/customers', hint: `${state.customers.length} عميل` },
@@ -10583,6 +10622,105 @@ function viewPipeline() {
 }
 
 // ===== الأقواس والدورانات =====
+
+/** سعر التصميم للعرض: ٠ مش سعر — لو التسعير ناقص بنقول «مش معروف». */
+function designPriceText(tot) {
+  if (!tot || tot.total == null) return t('design.priceUnknown');
+  if ((tot.missingPrices || []).length) return t('design.priceUnknown');
+  if (!tot.total) return t('design.priceUnknown');
+  return egp(tot.total);
+}
+// ===== التصاميم: تصميم مستقل (أوضة + وحدات + سعر) من غير أمر شغل =====
+function viewDesigns() {
+  setHeader(t('design.title'), null);
+  const list = state.designs || [];
+  view().innerHTML = `
+    <div class="card">
+      <h2>${t('design.new')}</h2>
+      <div class="field"><label>${t('design.name')}</label><input id="newDesignName" placeholder="${t('design.nameHint')}"></div>
+      <div class="field"><label>${t('design.customer')}</label>
+        <select id="newDesignCustomer"><option value="">${t('design.noCustomer')}</option>
+          ${(state.customers || []).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        ${ROOM_SHAPES.map((sh) => `<button type="button" class="btn" data-newdesign="${esc(sh.key)}" style="flex:1;min-width:110px;height:44px">${esc(sh.name)}</button>`).join('')}
+      </div>
+      <p class="muted" style="font-size:12px;margin:8px 4px 0">${t('design.note')}</p>
+    </div>
+    <div class="list">
+      ${list.length ? list.map((d) => {
+        const tot = designTotals(d, state.settings || {});
+        return `<a class="item" href="#/design/${esc(d.id)}">
+          <div class="grow"><div class="name">${esc(d.name || t('design.untitled'))}</div>
+            <div class="sub">${esc((d.customer && d.customer.name) || t('design.noCustomer'))} · ${arDigits(tot.areaM2 || 0)} ${t('unit.m2')} · ${d.orderId ? t('design.hasOrder') : t('design.noOrder')}</div></div>
+          <div class="amt">${designPriceText(tot)}</div></a>`;
+      }).join('') : `<div class="empty">${t('design.empty')}</div>`}
+    </div>`;
+  view().querySelectorAll('[data-newdesign]').forEach((b) => {
+    b.onclick = async () => {
+      const name = (view().querySelector('#newDesignName') || {}).value || '';
+      const custId = (view().querySelector('#newDesignCustomer') || {}).value || '';
+      const cust = (state.customers || []).find((c) => c.id === custId) || null;
+      const d = newDesign({ name: name.trim(), customerId: custId || null, customer: cust ? { name: cust.name, phone: cust.phone || '' } : null, shape: b.dataset.newdesign });
+      d.workshopId = wid();
+      const ready = touchDesign(d, state.settings || {});
+      await db.put('designs', ready);
+      state.designs = [...(state.designs || []), ready];
+      location.hash = `#/design/${ready.id}`;
+    };
+  });
+}
+
+function viewDesignRecord(id) {
+  const design = (state.designs || []).find((d) => d.id === id);
+  if (!design) { location.hash = '#/designs'; return; }
+  setHeader(design.name || t('design.untitled'), '#/designs');
+  const saveDesign = async (room) => {
+    design.room = room;
+    const ready = touchDesign(design, state.settings || {});
+    Object.assign(design, ready);
+    await db.put('designs', design);
+    state.designs = (state.designs || []).map((x) => (x.id === design.id ? design : x));
+  };
+  const tot = designTotals(design, state.settings || {});
+  const top = `<div class="card" id="designPrice">
+      <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('design.price')}</h2>
+        <span class="muted" style="font-size:12px">${design.orderId ? t('design.hasOrder') : t('design.noOrder')}</span></div>
+      <div class="sum"><span>${t('room.area')}</span><b>${arDigits(tot.areaM2 || 0)} ${t('unit.m2')}</b></div>
+      <div class="sum"><span>${t('design.unitsCount')}</span><b>${arDigits((tot.units || []).length)}</b></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>${t('design.total')}</span><span>${designPriceText(tot)}</span></div>
+      ${tot.missingPrices && tot.missingPrices.length ? `<p class="muted" style="font-size:12px">${t('design.missingPrices', { list: tot.missingPrices.join(' · ') })}</p>` : ''}
+      ${tot.error ? `<p class="muted" style="font-size:12px">${esc(tot.error)}</p>` : ''}
+      <div class="field" style="margin-top:8px"><label>${t('design.pricePerM2')}</label>
+        <input id="designPricePerM2" type="number" inputmode="decimal" value="${design.pricing && design.pricing.pricePerM2 != null ? esc(design.pricing.pricePerM2) : ''}" placeholder="${t('design.priceFromSettings')}">
+      </div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        <button class="btn primary block" type="button" id="designToOrder" ${design.orderId ? 'disabled' : ''}>${design.orderId ? t('design.orderDone') : t('design.makeOrder')}</button>
+      </div>
+    </div>`;
+  renderRoomPlan(design.room, {
+    back: '#/designs',
+    save: saveDesign,
+    topHtml: top
+  });
+  const priceEl = $('#designPricePerM2');
+  if (priceEl) priceEl.onchange = async () => {
+    design.pricing = { ...(design.pricing || {}), pricePerM2: priceEl.value === '' ? null : Number(priceEl.value) };
+    await saveDesign(design.room);
+    viewDesignRecord(id);
+  };
+  const toOrder = $('#designToOrder');
+  if (toOrder) toOrder.onclick = async () => {
+    if (design.orderId) return;
+    if (!confirm(t('design.makeOrderConfirm'))) return;
+    const draft = orderDraftFromDesign(design);
+    state.draft = draft;
+    state.designToConvert = design.id;
+    location.hash = '#/order/new';
+  };
+}
+
 // ===== المسقط: الأوضة والحيطان والفتحات =====
 function viewRooms() {
   setHeader(t('room.title'), null);
@@ -10598,7 +10736,7 @@ function viewRooms() {
     <div class="list">
       ${list.length ? list.map((r) => `<a class="item" href="#/room/${esc(r.id)}">
         <div class="grow"><div class="name">${esc(r.name || t('room.untitled'))}</div>
-        <div class="sub">${esc((ROOM_SHAPES.find((s2) => s2.key === r.shape) || {}).name || '')} · ${arDigits(roomPerimeterCm(r))} سم محيط · ${arDigits(roomAreaM2(r))} م² · ${arDigits((r.walls || []).reduce((a, w) => a + (w.openings || []).length, 0))} ${t('room.openings')}</div></div>
+        <div class="sub">${esc((ROOM_SHAPES.find((s2) => s2.key === r.shape) || {}).name || '')} · ${arDigits(roomPerimeterCm(r))} ${t('unit.cm')} محيط · ${arDigits(roomAreaM2(r))} ${t('unit.m2')} · ${arDigits((r.walls || []).reduce((a, w) => a + (w.openings || []).length, 0))} ${t('room.openings')}</div></div>
         <div class="amt">›</div></a>`).join('') : `<div class="empty">${t('room.empty')}</div>`}
     </div>`;
   view().querySelectorAll('[data-newroom]').forEach((b) => {
@@ -10612,29 +10750,41 @@ function viewRooms() {
   });
 }
 
+// سياق الرسم الحالي: الشاشة نفسها بتستخدمها شاشة «مسقط الأوضة» وشاشة «التصميم»
+let planCtx = null;
+function rerenderPlan() { if (planCtx) renderRoomPlan(planCtx.room, planCtx.opts); }
+
 function viewRoomPlan(id) {
   const room = (state.rooms || []).find((r) => r.id === id);
   if (!room) { location.hash = '#/rooms'; return; }
   setHeader(room.name || t('room.untitled'), '#/rooms');
+  renderRoomPlan(room, {
+    save: async (r) => { await db.put('rooms', r); state.rooms = (state.rooms || []).map((x) => (x.id === r.id ? r : x)); }
+  });
+}
+
+function renderRoomPlan(room, opts = {}) {
+  planCtx = { room, opts };
   const chain = dimensionChain(room);
   view().innerHTML = `
+    ${opts.topHtml || ''}
     <div class="card">
       <div class="field"><label>${t('room.name')}</label><input id="roomName" value="${esc(room.name || '')}" placeholder="${t('room.untitled')}"></div>
       <canvas id="planCanvas" style="width:100%;height:300px;display:block;border-radius:12px;background:#f4f1ea;touch-action:none"></canvas>
       <p class="muted" style="font-size:12px;margin:6px 2px 0">${t('room.dragHint')}</p>
-      <div class="sum" style="margin-top:8px"><span>${t('room.perimeter')}</span><b>${arDigits(roomPerimeterCm(room))} سم</b></div>
-      <div class="sum"><span>${t('room.area')}</span><b>${arDigits(roomAreaM2(room))} م²</b></div>
+      <div class="sum" style="margin-top:8px"><span>${t('room.perimeter')}</span><b>${arDigits(roomPerimeterCm(room))} ${t('unit.cm')}</b></div>
+      <div class="sum"><span>${t('room.area')}</span><b>${arDigits(roomAreaM2(room))} ${t('unit.m2')}</b></div>
     </div>
     <div class="card">
       <h2>${t('room.walls')}</h2>
       ${chain.map((d, i) => `<div style="border-top:1px solid var(--line);padding:8px 0">
-        <div class="sum"><span>${t('room.wall')} ${arDigits(i + 1)}</span><b>${arDigits(d.lengthCm)} سم</b></div>
+        <div class="sum"><span>${t('room.wall')} ${arDigits(i + 1)}</span><b>${arDigits(d.lengthCm)} ${t('unit.cm')}</b></div>
         <div class="row" style="gap:6px;margin-top:6px">
           <div style="flex:1"><label>${t('room.length')}</label><input type="number" inputmode="decimal" data-walllen="${esc(d.id)}" value="${esc(d.lengthCm)}"></div>
           <div style="flex:1"><label>${t('room.angle')}</label><input type="number" inputmode="decimal" data-wallang="${esc(d.id)}" value="${esc(d.angleDeg)}"></div>
         </div>
-        ${(room.walls[i].openings || []).map((o) => `<div class="sum"><span>${esc((ROOM_OPENING_KINDS.find((k) => k.key === o.kind) || {}).name || '')} ${arDigits(o.widthCm)}×${arDigits(o.heightCm)} سم</span>
-          <span class="muted">${t('room.at')} ${arDigits(o.offsetCm)} سم</span></div>`).join('')}
+        ${(room.walls[i].openings || []).map((o) => `<div class="sum"><span>${esc((ROOM_OPENING_KINDS.find((k) => k.key === o.kind) || {}).name || '')} ${arDigits(o.widthCm)}×${arDigits(o.heightCm)} ${t('unit.cm')}</span>
+          <span class="muted">${t('room.at')} ${arDigits(o.offsetCm)} ${t('unit.cm')}</span></div>`).join('')}
         <div class="row" style="gap:6px;margin-top:6px;align-items:flex-end">
           <div style="flex:1.2"><label>${t('room.openingKind')}</label><select data-opkind="${esc(d.id)}">${ROOM_OPENING_KINDS.map((k) => `<option value="${esc(k.key)}">${esc(k.name)}</option>`).join('')}</select></div>
           <div style="flex:1"><label>${t('room.width')}</label><input type="number" inputmode="decimal" data-opw="${esc(d.id)}" value="120"></div>
@@ -10648,7 +10798,7 @@ function viewRoomPlan(id) {
       <h2>${t('room.library')}</h2>
       <div class="row" style="gap:6px;flex-wrap:wrap">
         <div style="flex:1 1 100%"><label>${t('room.putOn')}</label>
-          <select id="putWall">${chain.map((d, i) => `<option value="${esc(d.id)}">${t('room.wall')} ${arDigits(i + 1)} · ${arDigits(d.lengthCm)} سم</option>`).join('')}</select>
+          <select id="putWall">${chain.map((d, i) => `<option value="${esc(d.id)}">${t('room.wall')} ${arDigits(i + 1)} · ${arDigits(d.lengthCm)} ${t('unit.cm')}</option>`).join('')}</select>
         </div>
         ${UNIT_LIBRARY.map((k) => `<button type="button" class="btn" data-addunit="${esc(k.key)}" style="flex:1;min-width:104px;height:44px">${esc(k.name)}</button>`).join('')}
       </div>
@@ -10656,7 +10806,7 @@ function viewRoomPlan(id) {
       ${allPlaced(room).length ? `<div style="margin-top:10px">${allPlaced(room).map((p) => {
         const wi = room.walls.findIndex((w) => w.id === p.wallId);
         return `<div style="border-top:1px solid var(--line);padding:8px 0">
-          <div class="sum"><span>${esc(p.name)} · ${t('room.wall')} ${arDigits(wi + 1)}</span><b>${arDigits(p.widthCm)}×${arDigits(p.heightCm)} سم</b></div>
+          <div class="sum"><span>${esc(p.name)} · ${t('room.wall')} ${arDigits(wi + 1)}</span><b>${arDigits(p.widthCm)}×${arDigits(p.heightCm)} ${t('unit.cm')}</b></div>
           <div class="row" style="gap:6px;margin-top:6px;align-items:flex-end">
             <div style="flex:1"><label>${t('room.width')}</label><input type="number" inputmode="decimal" data-puw="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.widthCm)}"></div>
             <div style="flex:1"><label>${t('room.height')}</label><input type="number" inputmode="decimal" data-puh="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.heightCm)}"></div>
@@ -10665,13 +10815,19 @@ function viewRoomPlan(id) {
           </div>
         </div>`;
       }).join('')}</div>` : `<p class="muted" style="margin-top:8px">${t('room.noUnits')}</p>`}
-    </div>`;
+    </div>
+    ${opts.bottomHtml || ''}`;
   const canvas = $('#planCanvas');
   drawPlan(canvas, room);
   const msg = (x) => { const el = $('#roomMsg'); if (el) el.textContent = x; };
-  const save = async () => { await db.put('rooms', room); state.rooms = (state.rooms || []).map((r) => (r.id === room.id ? room : r)); };
+  const save = async () => { if (opts.save) await opts.save(room); };
+  const rerender = () => rerenderPlan();
   const nameInput = $('#roomName');
-  if (nameInput) nameInput.onchange = async () => { room.name = nameInput.value.trim() || t('room.untitled'); await save(); setHeader(room.name, '#/rooms'); };
+  if (nameInput) nameInput.onchange = async () => {
+    room.name = nameInput.value.trim() || t('room.untitled');
+    await save();
+    setHeader(room.name, opts.back || '#/rooms');
+  };
   // سحب الزوايا بالإصبع: بنلاقي أقرب زاوية ونحرّكها مع الحيطة اللي بعدها
   let dragIdx = -1;
   const toCm = (ev) => {
@@ -10707,7 +10863,7 @@ function viewRoomPlan(id) {
     if (dragIdx < 0) return;
     dragIdx = -1;
     await save();
-    viewRoomPlan(id);
+    rerender();
   };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
@@ -10721,14 +10877,14 @@ function viewRoomPlan(id) {
       if (!res.ok) { msg(res.error); return; }
       setWall(wallId, res.wall);
       await save();
-      viewRoomPlan(id);
+      rerender();
     };
   });
   view().querySelectorAll('[data-delpu]').forEach((b) => {
     b.onclick = async () => {
       setWall(b.dataset.wall, removePlaced(wallOf(b.dataset.wall), b.dataset.delpu));
       await save();
-      viewRoomPlan(id);
+      rerender();
     };
   });
   const applyResize = async (el, field) => {
@@ -10737,10 +10893,10 @@ function viewRoomPlan(id) {
     const val = Number(el.value);
     const patch = field === 'w' ? { widthCm: val } : field === 'h' ? { heightCm: val } : { offsetCm: val };
     const res = resizePlaced(wallOf(wallId), pid, patch);
-    if (!res.ok) { msg(res.error); viewRoomPlan(id); return; }
+    if (!res.ok) { msg(res.error); rerender(); return; }
     setWall(wallId, res.wall);
     await save();
-    viewRoomPlan(id);
+    rerender();
   };
   view().querySelectorAll('[data-puw]').forEach((el) => { el.onchange = () => applyResize(el, 'w'); });
   view().querySelectorAll('[data-puh]').forEach((el) => { el.onchange = () => applyResize(el, 'h'); });
@@ -10750,7 +10906,7 @@ function viewRoomPlan(id) {
       const next = setWallLength(room, el.dataset.walllen, Number(el.value));
       Object.assign(room, next);
       await save();
-      viewRoomPlan(id);
+      rerender();
     };
   });
   view().querySelectorAll('[data-wallang]').forEach((el) => {
@@ -10758,7 +10914,7 @@ function viewRoomPlan(id) {
       const next = setCornerAngle(room, el.dataset.wallang, Number(el.value));
       Object.assign(room, next);
       await save();
-      viewRoomPlan(id);
+      rerender();
     };
   });
   view().querySelectorAll('[data-addop]').forEach((b) => {
@@ -10772,7 +10928,7 @@ function viewRoomPlan(id) {
       if (!res.ok) { msg(res.error); return; }
       room.walls = room.walls.map((x) => (x.id === wallId ? res.wall : x));
       await save();
-      viewRoomPlan(id);
+      rerender();
     };
   });
 }
