@@ -92,35 +92,150 @@ export function escposFromRaster({ bytes, bytesPerRow, height }) {
 
 const SERVICES = [0x18f0, 0xff00, 0xffe0, 0xfff0, 0x1105];
 
-export async function printThermal(inv, settings, opts = {}) {
-  if (!('bluetooth' in navigator)) {
+/** عرض الورق المسجل في الإعدادات (٥٨ أو ٨٠ مم) — الافتراضي ٨٠ زي المندوب. */
+export function paperMmOf(settings = {}) {
+  const mm = Number((settings.print || {}).paperMm);
+  return WIDTHS[mm] ? mm : 80;
+}
+
+export const PAPER_WIDTHS = [58, 80];
+
+/**
+ * رسالة واضحة لكل حالة: المتصفح مش بيدعم، المستخدم لغى الاختيار، الطابعة مقفولة أو بعيدة،
+ * أو الطابعة مش بتقبل الكتابة. مش بنسيب رسالة النظام الإنجليزي تطلع للورشة.
+ */
+export function printerError(err) {
+  const name = String((err && (err.name || err.code)) || '');
+  const raw = String((err && err.message) || '');
+  if (name === 'NotFoundError' || /No device selected|User cancelled|cancel/i.test(raw)) {
+    return 'مفيش طابعة مختارة — شغّل الطابعة وفعّل البلوتوث وجرّب تاني.';
+  }
+  if (name === 'NetworkError' || /connect|GATT|gatt/i.test(raw)) {
+    return 'الطابعة مش شغالة أو بعيدة — شغّلها وقرّبها من الموبايل وجرّب تاني.';
+  }
+  if (name === 'SecurityError' || name === 'NotAllowedError') {
+    return 'المتصفح رفض استخدام البلوتوث — اسمح للموقع بالبلوتوث من إعدادات المتصفح.';
+  }
+  if (name === 'NotSupportedError' || /bluetooth|بلوتوث/i.test(raw)) {
+    return 'المتصفح ده مابيدعمش البلوتوث — استخدم «طباعة / PDF» أو شارك صورة.';
+  }
+  if (/مش بتقبل الكتابة/.test(raw)) return raw;
+  return 'الطباعة ما تمّتش — اتأكد إن الطابعة شغالة ومتصلة، وجرّب تاني.';
+}
+
+/** يبعت كانفس جاهز للطابعة: اختيار الجهاز، الاتصال، الكتابة على أول خاصية بتقبل كتابة. */
+export async function sendCanvas(cv, opts = {}) {
+  if (typeof navigator === 'undefined' || !('bluetooth' in navigator)) {
     throw new Error('المتصفح ده مابيدعمش البلوتوث — استخدم «طباعة / PDF» أو شارك صورة.');
   }
-  const dots = WIDTHS[opts.paperMm || 80] || 576;
-  const cv = receiptCanvas(inv, settings, dots);
   const stream = escposFromRaster(toRaster(cv));
-
   const device = await navigator.bluetooth.requestDevice({
     acceptAllDevices: true, optionalServices: SERVICES
   });
   const server = await device.gatt.connect();
-  const services = await server.getPrimaryServices();
-  let ch = null;
-  for (const s of services) {
-    const chars = await s.getCharacteristics();
-    for (const c of chars) {
-      if (c.properties.write || c.properties.writeWithoutResponse) { ch = c; break; }
+  try {
+    const services = await server.getPrimaryServices();
+    let ch = null;
+    for (const svc of services) {
+      const chars = await svc.getCharacteristics();
+      for (const c of chars) {
+        if (c.properties.write || c.properties.writeWithoutResponse) { ch = c; break; }
+      }
+      if (ch) break;
     }
-    if (ch) break;
+    if (!ch) throw new Error('الطابعة مش بتقبل الكتابة — جرّب تطبيق الطابعة.');
+    const chunk = 180;
+    for (let i = 0; i < stream.length; i += chunk) {
+      const part = stream.slice(i, i + chunk);
+      if (ch.properties.writeWithoutResponse) await ch.writeValueWithoutResponse(part);
+      else await ch.writeValueWithResponse(part);
+    }
+  } finally {
+    try { server.disconnect(); } catch (e) { void e; }
   }
-  if (!ch) { server.disconnect(); throw new Error('الطابعة مش بتقبل الكتابة — جرّب تطبيق الطابعة.'); }
-
-  const chunk = 180;
-  for (let i = 0; i < stream.length; i += chunk) {
-    const part = stream.slice(i, i + chunk);
-    if (ch.properties.writeWithoutResponse) await ch.writeValueWithoutResponse(part);
-    else await ch.writeValueWithResponse(part);
-  }
-  try { server.disconnect(); } catch (e) {}
   return true;
+}
+
+export async function printThermal(inv, settings, opts = {}) {
+  const dots = WIDTHS[opts.paperMm || paperMmOf(settings)] || 576;
+  const cv = receiptCanvas(inv, settings, dots);
+  return sendCanvas(cv, opts);
+}
+
+/**
+ * سطور أمر الشغل كبيانات (نص + محاذاة + حجم + عريض): بتترسم على الكانفس، وبتتختبر من غير شاشة.
+ * الأرقام اللي مش متسجلة بتظهر «—» مش صفر.
+ */
+export function workOrderRows(order = {}, settings = {}) {
+  const ws = settings.workshop || {};
+  const egpNum = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `${Math.round(Number(n)).toLocaleString('en-US')} ج`);
+  const rows = [];
+  rows.push({ text: ws.name || 'الورشة', size: 24, bold: true, align: 'right' });
+  if (ws.phone) rows.push({ text: ws.phone, size: 15 });
+  rows.push({ text: `أمر شغل ${order.code || (order.id ? String(order.id).slice(-6) : '')} · ${arDate(order.date || '')}`, size: 15 });
+  const stage = String(order.stage || order.status || '');
+  const STAGE_NAMES = { new: 'مقاس', making: 'تصنيع', installing: 'تركيب', done: 'تم', measure: 'مقاس', fabricate: 'تصنيع', install: 'تركيب' };
+  if (stage) rows.push({ text: `المرحلة: ${STAGE_NAMES[stage] || stage}`, size: 15 });
+  rows.push({ text: `العميل: ${(order.customer || {}).name || '—'}`, size: 15 });
+  if ((order.customer || {}).phone) rows.push({ text: (order.customer || {}).phone, size: 15 });
+  if ((order.customer || {}).address) rows.push({ text: (order.customer || {}).address, size: 14 });
+  rows.push({ rule: true });
+  for (const l of order.lines || []) {
+    const colour = l.colourRef && (l.colourRef.code || l.colourRef.name)
+      ? `${l.colourRef.code ? l.colourRef.code + ' ' : ''}${l.colourRef.name || ''}`.trim()
+      : (l.color || '');
+    rows.push({ text: `${l.name || ''} ${l.size || ''}${Number(l.count) > 1 ? ' · عدد ' + l.count : ''}`, size: 15, bold: true });
+    if (colour) rows.push({ text: `اللون: ${colour}`, size: 14 });
+    rows.push({ text: `مساحة ${l.areaM2 == null ? '—' : l.areaM2 + ' م²'} · ${egpNum(l.total)}`, size: 14 });
+  }
+  if ((order.extraLines || []).length) {
+    rows.push({ rule: true });
+    for (const e of order.extraLines) rows.push({ text: `${e.name || ''}${e.qty > 1 ? ' ×' + e.qty : ''}`, size: 14 });
+  }
+  rows.push({ rule: true });
+  rows.push({ text: 'الإجمالي', size: 20, bold: true, amount: egpNum(order.total) });
+  if (order.deposit != null && order.deposit !== '') rows.push({ text: 'المقدم', size: 15, amount: egpNum(order.deposit) });
+  if (order.deliveryDate) rows.push({ text: `التسليم: ${order.deliveryDate}${order.deliveryTime ? ' ' + order.deliveryTime : ''}`, size: 14 });
+  if (order.note) rows.push({ text: `ملاحظة: ${order.note}`, size: 14 });
+  return rows;
+}
+
+/** رسم أمر الشغل على كانفس بنفس مقاس الورق (٥٧٦ نقطة لعرض ٨٠ مم، ٣٨٤ لعرض ٥٨ مم). */
+export function workOrderCanvas(order, settings, dots = 576) {
+  const pad = Math.round(dots * 0.04);
+  const rows = workOrderRows(order, settings);
+  const lineH = (r) => (r.size || 15) + 9;
+  const h = rows.reduce((a, r) => a + (r.rule ? 12 : lineH(r)), 40) + 40;
+  const cv = document.createElement('canvas');
+  cv.width = dots;
+  cv.height = h;
+  const ctx = digitsOn(cv.getContext('2d'));
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, dots, h);
+  ctx.fillStyle = '#000';
+  ctx.direction = 'rtl';
+  let y = 26;
+  for (const r of rows) {
+    if (r.rule) {
+      ctx.fillRect(pad, y - 4, dots - 2 * pad, 1);
+      y += 12;
+      continue;
+    }
+    ctx.textAlign = r.align === 'center' ? 'center' : 'right';
+    ctx.font = `${r.bold ? '700 ' : ''}${r.size || 15}px "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif`;
+    const x = r.align === 'center' ? dots / 2 : dots - pad;
+    ctx.fillText(r.text || '', x, y);
+    if (r.amount) {
+      ctx.textAlign = 'left';
+      ctx.fillText(r.amount, pad, y);
+    }
+    y += lineH(r);
+  }
+  return cv;
+}
+
+/** طباعة أمر الشغل على الطابعة الحرارية. */
+export async function printWorkOrderThermal(order, settings, opts = {}) {
+  const dots = WIDTHS[opts.paperMm || paperMmOf(settings)] || 576;
+  return sendCanvas(workOrderCanvas(order, settings, dots), opts);
 }

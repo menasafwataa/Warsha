@@ -718,6 +718,10 @@ const DICT = {
     'ord.noDoors': 'مفيش درف تتحول لأمر شغل',
     'ord.snapshot': 'الأمر محفوظ بنسخته: الأرقام واللون مش بيتغيّروا بتعديل الإعدادات',
     'ord.needAgreement': 'مايصحش يتصنّع أو يخلص قبل ما الاتفاق يبقى «متفق عليه»',
+    'print.thermal': 'طابعة حرارية',
+    'print.paper': 'عرض الورق',
+    'print.sent': 'اتبعتت للطابعة',
+    'print.paperSaved': 'عرض الورق بقى {mm} مم',
   },
   en: {
     'app.name': 'Sanaie',
@@ -1422,6 +1426,10 @@ const DICT = {
     'ord.noDoors': 'No doors to turn into a work order',
     'ord.snapshot': 'Saved as its own copy: later settings edits do not change its numbers or colour',
     'ord.needAgreement': 'Cannot move to fabrication or done before the agreement is marked agreed',
+    'print.thermal': 'Thermal printer',
+    'print.paper': 'Paper width',
+    'print.sent': 'Sent to the printer',
+    'print.paperSaved': 'Paper width set to {mm} mm',
   }
 };
 

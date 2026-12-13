@@ -7,7 +7,7 @@ import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, d
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
 import { shareInvoiceImage } from './share.js';
-import { printThermal } from './thermal.js';
+import { printThermal, printWorkOrderThermal, printerError, paperMmOf, PAPER_WIDTHS } from './thermal.js';
 import { shareUnitVideo, videoSupported } from './video.js';
 import { wageAmount, workerStatement, workersSummary, wageSplit } from './workers.js';
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
@@ -1798,6 +1798,12 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/print/workorder" style="flex:1">${t('ord.workOrder')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/guide/cut" style="flex:1">${t('ord.guideSheet')}</a>
     </div>
+    <div class="row" style="margin-bottom:8px;gap:6px;align-items:center">
+      <button class="btn primary" type="button" id="orderThermal" style="flex:2;height:46px">${t('print.thermal')}</button>
+      <select id="orderPaper" aria-label="${esc(t('print.paper'))}" style="flex:1;height:46px">
+        ${PAPER_WIDTHS.map((mm) => `<option value="${mm}" ${paperMmOf(state.settings) === mm ? 'selected' : ''}>${arDigits(mm)} مم</option>`).join('')}
+      </select>
+    </div>
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">${t('ord.materialsReport')}</a>
     <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">${t('ord.designRoom')}</a>
     ${(() => {
@@ -1902,6 +1908,21 @@ function viewOrder(id) {
   });
   const stageNext = $('#stageNext');
   if (stageNext) stageNext.onclick = () => goStage(nextStageOf(stageOf(o)));
+  const thermal = $('#orderThermal');
+  if (thermal) thermal.onclick = () => {
+    const paper = $('#orderPaper');
+    const paperMm = Number(paper && paper.value) || paperMmOf(state.settings);
+    printWorkOrderThermal(o, state.settings, { paperMm })
+      .then(() => toast(t('print.sent')))
+      .catch((e) => toast(printerError(e)));
+  };
+  const paperSel = $('#orderPaper');
+  if (paperSel) paperSel.onchange = async () => {
+    const mm = Number(paperSel.value);
+    state.settings = { ...state.settings, print: { ...(state.settings.print || {}), paperMm: mm } };
+    await saveWorkshop();
+    toast(t('print.paperSaved', { mm: arDigits(mm) }));
+  };
   const toInv = $('#toInvoice');
   if (toInv) toInv.onclick = async () => {
     if (toInv.disabled) return;
@@ -2650,7 +2671,7 @@ function viewInvoice(id, draft = null) {
     </div>
     <div class="row no-print" style="margin-top:8px">
       <button class="btn" id="payBtn">تسجيل دفعة</button>
-      <button class="btn" id="thermalBtn">طابعة حرارية</button>
+      <button class="btn" id="thermalBtn">${t('print.thermal')}</button>
       <a class="btn" href="#/return/sale/${esc(inv.id)}">مرتجع بيع${returnedOfInvoice(state.returns || [], inv.id) ? ' (' + egp(returnedOfInvoice(state.returns || [], inv.id)) + ')' : ''}</a>
     </div>`}`;
   if (draft) {
@@ -2689,7 +2710,9 @@ function viewInvoice(id, draft = null) {
       viewInvoice(next.id);
     };
   };
-  $('#thermalBtn').onclick = () => printThermal(inv, state.settings).catch((e) => toast(e.message || 'الطابعة مش متاحة'));
+  $('#thermalBtn').onclick = () => printThermal(inv, state.settings, { paperMm: paperMmOf(state.settings) })
+    .then(() => toast(t('print.sent')))
+    .catch((e) => toast(printerError(e)));
   drawScenes($('#invScenes'), order ? order.units : [], state.settings, {});
 }
 
