@@ -16,6 +16,13 @@ const MONEY_FIELD = {
   delivery: 'total'
 };
 
+/** وقت التعارض: بيرجع ISO مهما كان الرقم اللي جاي (ملي ثانية) أو نص */
+export function conflictAt(v) {
+  if (v == null || v === '') return '';
+  if (typeof v === 'number' && Number.isFinite(v)) return new Date(v).toISOString();
+  return String(v);
+}
+
 export function conflictDocKey(c) {
   return `${(c || {}).kind || ''}|${(c || {}).docId || ''}`;
 }
@@ -59,7 +66,7 @@ export function conflictRows(conflicts = []) {
         docId: c.docId || '',
         count: 0,
         indexes: [],
-        at: c.at || null,
+        at: conflictAt(c.at) || null,
         number: conflictDocNumber((c.local || {}).doc) || conflictDocNumber((c.server || {}).doc),
         localMoney: null,
         serverMoney: null,
