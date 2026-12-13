@@ -43,7 +43,7 @@ import { STAGE_KEYS, STAGE_NAMES, guideFor, guideRows } from './stageguide.js';
 import { STAGES as PIPE_STAGES, OPEN_STAGES as PIPE_OPEN, newLead, moveStage, setFollowUp, linkOrder, canConvert, leadsByStage, pipelineTotals, needsFollowUp, stageName as pipeStageName } from './pipeline.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, pricePerMeter } from './prices.js';
-import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems } from './accessories.js';
+import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
@@ -7724,6 +7724,17 @@ function viewBuy(orderId) {
     kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm
   });
   const issued = (state.issues || []).find((i) => i.orderId === orderId);
+  // طلب شراء للمورد من الزجاج والإكسسوار الناقص
+  const makePo = $('#makePo');
+  if (makePo) makePo.onclick = async () => {
+    const rec = supplyRequest({ orderId, needs: accNeed, glass: gl, supplierId: '' });
+    if (!rec.lines.length) { toast(t('po.empty')); return; }
+    rec.workshopId = wid();
+    await db.put('purchaseRequests', rec);
+    state.purchaseRequests = [...(state.purchaseRequests || []), rec];
+    toast(t('po.saved'));
+    viewBuy(orderId);
+  };
   view().innerHTML = `
     <div class="card">
       <h2>النواقص = المطلوب − (المخزون + بواقي القص)</h2>
@@ -7784,6 +7795,20 @@ function viewBuy(orderId) {
       <h2>قايمة الزجاج</h2>
       ${gl.rows.length ? gl.rows.map((g) => `<div class="sum"><span>${esc(g.name)}</span><span>${esc(g.wCm)} × ${esc(g.hCm)} سم · ${g.qty} قطعة · ${g.areaM2} م²</span></div>`).join('') : '<p class="muted">مفيش زجاج في الأمر.</p>'}
       ${gl.totalAreaM2 ? `<div class="sum"><span>إجمالي الزجاج</span><b>${gl.totalAreaM2} م²</b></div>` : ''}
+    </div>
+
+    <div class="card" id="supplyCard">
+      <h2>${t('po.title')}</h2>
+      <p class="muted" style="margin:0 0 8px">${t('po.note')}</p>
+      ${(() => {
+        const mine = (state.purchaseRequests || []).filter((r) => r.orderId === orderId);
+        return mine.length ? mine.map((r) => `<div style="border-top:1px solid var(--line);padding:8px 0">
+          <div class="sum"><span>${esc(arDate(r.date))} · ${r.lines.length} ${t('po.lines')}</span><b>${r.total == null ? t('po.priceUnknown') : egp(r.total)}</b></div>
+          ${r.lines.map((l) => `<div class="sum"><span>${esc(l.name)}${l.code ? ' · ' + esc(l.code) : ''}</span><span>${arDigits(l.qty)} ${esc(l.unit)}${l.price == null ? ' · ' + t('po.priceUnknown') : ' · ' + egp(l.price)}</span></div>`).join('')}
+          ${r.note ? `<div class="muted" style="font-size:12px">${esc(r.note)}</div>` : ''}
+        </div>`).join('') : `<p class="muted">${t('po.none')}</p>`;
+      })()}
+      <button class="btn primary block" id="makePo" style="margin-top:8px">${t('po.make')}</button>
     </div>
 
     <div class="card">

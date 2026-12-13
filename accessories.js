@@ -126,3 +126,33 @@ export function needsForItems(items = [], settings = {}) {
     shortCount: rows.filter((r) => r.short > 0).length
   };
 }
+
+/**
+ * طلب شراء مورد من احتياجات أمر شغل: زجاج (بالمتر المربع) وإكسسوار (بالعدد/الوحدة).
+ * البنود الناقصة بس اللي بتتطلب — اللي في المخزون مش بيتشرى تاني.
+ */
+export function supplyRequest({ orderId = '', needs = { rows: [] }, glass = { byType: [] }, supplierId = '', date = '' } = {}) {
+  const lines = [];
+  for (const g of glass.byType || []) {
+    const area = Number(g.areaM2) || 0;
+    if (!(area > 0)) continue;
+    lines.push({ kind: 'glass', name: g.name || 'زجاج', qty: Math.round(area * 100) / 100, unit: 'م²', price: null, cost: null });
+  }
+  for (const a of needs.rows || []) {
+    const short = Number(a.short) || 0;
+    if (!(short > 0)) continue;
+    const price = Number(a.price) > 0 ? Number(a.price) : null;
+    lines.push({ kind: 'accessory', name: a.name, code: a.code || '', qty: short, unit: a.unit || 'قطعة', price, cost: price == null ? null : Math.round(short * price * 100) / 100 });
+  }
+  const priced = lines.every((l) => l.cost != null);
+  const total = lines.reduce((sum, l) => sum + (l.cost || 0), 0);
+  return {
+    id: `pr-${Date.now().toString(36)}`,
+    date: date || new Date().toISOString().slice(0, 10),
+    orderId, supplierId: supplierId || '',
+    lines,
+    total: priced ? Math.round(total * 100) / 100 : null,
+    status: 'open',
+    note: priced ? '' : 'فيه بنود سعرها مش مسجل — الطلب يتبعت للمورد والسعر يتكتب لما يجي.'
+  };
+}
