@@ -10701,13 +10701,28 @@ function viewDesigns() {
       <p class="muted" style="font-size:12px;margin:8px 4px 0">${t('design.note')}</p>
     </div>
     <div class="list">
-      ${list.length ? list.map((d) => {
-        const tot = designTotals(d, state.settings || {});
-        return `<a class="item" href="#/design/${esc(d.id)}">
-          <div class="grow"><div class="name">${esc(d.altName || d.name || t('design.untitled'))}${d.approved ? ` <span class="badge">${t('design.altApproved')}</span>` : ''}</div>
+      ${list.length ? (() => {
+        // صف واحد للتصميم الأصلي، وبدائله تحته — القايمة ما تتقلش
+        const groups = new Map();
+        for (const d of list) {
+          const g = altGroupOf(d) || d.id;
+          if (!groups.has(g)) groups.set(g, []);
+          groups.get(g).push(d);
+        }
+        const rowOf = (d, isAlt) => {
+          const tot = designTotals(d, state.settings || {});
+          return `<a class="item${isAlt ? ' altrow' : ''}" href="#/design/${esc(d.id)}"${isAlt ? ' style="padding-right:26px;font-size:13px"' : ''}>
+          <div class="grow"><div class="name">${isAlt ? '↳ ' : ''}${esc(isAlt ? (altName(d) || t('design.untitled')) : (d.name || t('design.untitled')))}${d.approved ? ` <span class="badge">${t('design.altApproved')}</span>` : ''}</div>
             <div class="sub">${esc((d.customer && d.customer.name) || t('design.noCustomer'))} · ${arDigits(roomAreaM2(d.room))} ${t('unit.m2')} · ${d.orderId ? t('design.hasOrder') : t('design.noOrder')}</div></div>
           <div class="amt">${designPriceText(tot)}</div></a>`;
-      }).join('') : `<div class="empty">${t('design.empty')}</div>`}
+        };
+        return [...groups.values()].map((g) => {
+          const base = g.find((d) => !d.altName) || g[0];
+          const alts = g.filter((d) => d.id !== base.id);
+          return rowOf(base, false) + alts.map((d) => rowOf(d, true)).join('')
+            + (alts.length ? `<a class="item" href="#/design/${esc(base.id)}/compare" style="justify-content:center;font-size:13px">${t('design.compareCount', { n: arDigits(alts.length + 1) })}</a>` : '');
+        }).join('');
+      })() : `<div class="empty">${t('design.empty')}</div>`}
     </div>`;
   view().querySelectorAll('[data-newdesign]').forEach((b) => {
     b.onclick = async () => {
