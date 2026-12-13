@@ -12,7 +12,7 @@ import { shareUnitVideo, videoSupported } from './video.js';
 import { wageAmount, workerStatement, workersSummary, wageSplit } from './workers.js';
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
-import { drawUnit, drawOrder } from './scene3d.js';
+import { drawUnit, drawOrder, orderImage } from './scene3d.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
@@ -1951,6 +1951,9 @@ function viewOrder(id) {
       </div>`;
     })()}
     <div id="sceneBox"></div>
+    <div class="row no-print" style="gap:6px;margin:6px 0 0">
+      <button class="btn" type="button" id="exportDesign" style="flex:1">${t('export.design')}</button>
+    </div>
     <div class="card">
       <h2>${t('ord.unitsTitle')}</h2>
       ${o.lines.map((l) => `<div class="sum" style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
@@ -2071,6 +2074,21 @@ function viewOrder(id) {
     toast('اتحذف'); location.hash = '#/orders';
   };
   drawScenes($('#sceneBox'), o.units || [], state.settings, { big: true });
+  // تصدير صورة التصميم للعميل (واتساب) — نفس المشهد اللي على الشاشة
+  const expImg = $('#exportDesign');
+  if (expImg) expImg.onclick = async () => {
+    const url = orderImage(o.units || [], state.settings, 1400);
+    if (!url) { toast(t('export.none')); return; }
+    const blob = await (await fetch(url)).blob();
+    const name = `تصميم-${(o.customer && o.customer.name) || 'أمر'}-${o.id.split('-').pop()}.png`;
+    const file = new File([blob], name, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { void e; }
+    }
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+    toast(t('export.saved'));
+  };
 }
 
 // ===== ورقة العميل =====

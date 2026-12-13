@@ -105,7 +105,7 @@ export function renderBoxes(canvas, boxes, opts = {}) {
   const yaw = opts.yaw == null ? -0.42 : opts.yaw;
   const pitch = opts.pitch == null ? 0.18 : opts.pitch;
   const zoom = Math.max(0.4, Math.min(3, Number(opts.zoom) || 1));
-  const dist = (size * 2.6) / zoom;
+  const dist = (size * (Number(opts.distFactor) || 2.6)) / zoom;
   const focal = Math.min(cssW, cssH) * 1.55;
   const cx = cssW / 2 + (Number(opts.panX) || 0);
   const cy = cssH / 2 + (Number(opts.panY) || 0);
@@ -277,4 +277,15 @@ export function drawOrder(canvas, units, settings, opts = {}) {
   canvas.style.display = 'block';
   renderBoxes(canvas, boxes, opts);
   return boxes;
+}
+
+/** صورة PNG للأمر كله (كل الوحدات في مشهد واحد) — للعميل وللمشاركة. */
+export function orderImage(units, settings, px = 1200) {
+  const boxes = buildOrderBoxes(units, settings);
+  if (!boxes.length) return null;
+  const cv = document.createElement('canvas');
+  cv.width = px;
+  cv.height = Math.round(px * 0.66);
+  renderBoxes(cv, boxes, { width: cv.width, height: cv.height, background: '#ffffff', pixelRatio: 1, distFactor: 3.4 });
+  return cv.toDataURL('image/png');
 }
