@@ -11557,7 +11557,8 @@ function drawPlan(canvas, room) {
     ctx.fillText(`${arDigits(Math.round(deg))}°`, X(Number(w.ax)) + 14, Y(Number(w.ay)) + 12);
   });
   // الوحدات الموضوعة: مستطيل بمساحتها الحقيقية على الحيطة
-  const placedLabels = []; // تسميات ظهرت خلاص — عشان ما تتراكبش
+  // تسميات ظهرت خلاص — عشان ما تتراكبش (ومعاها مربعات المقابض، التسمية ما تقعدش فوق مقبض)
+  const placedLabels = unitHandles(room).map((h) => ({ x: X(h.x) - 5, y: Y(h.y) - 5, w: 10, h: 10 }));
   for (const w of room.walls) {
     const len = wallLengthCm(w) || 1;
     for (const p of w.placed || []) {
@@ -11621,12 +11622,19 @@ function drawPlan(canvas, room) {
       ctx.save();
       ctx.font = '700 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const tw2 = ctx.measureText(labelTxt).width + 6;
-      let lx2 = (x0 + x1) / 2 + ux * th * 0.5, ly2 = (y0 + y1) / 2 + uy * th * 0.5;
-      for (let row = 0; row < 3; row++) {
+      // التسمية برّه حد الوحدة بمسافة ثابتة (جوّه الأوضة) — مش فوق خط التقسيمة ولا فوق المقابض
+      const gapPx = 14;
+      const wx = (bx - ax) / len, wy = (by - ay) / len; // اتجاه عرض الوحدة
+      const cxm = (x0 + x1) / 2, cym = (y0 + y1) / 2;
+      const shiftPx = tw2 / 2 + 12;
+      const spots = [[0, th + gapPx], [shiftPx, th + gapPx], [-shiftPx, th + gapPx], [0, th + gapPx + 15], [shiftPx, th + gapPx + 15], [-shiftPx, th + gapPx + 15], [0, th + gapPx + 30]];
+      let lx2 = cxm + ux * (th + gapPx), ly2 = cym + uy * (th + gapPx);
+      for (const [along, inward] of spots) {
+        lx2 = cxm + wx * along + ux * inward;
+        ly2 = cym + wy * along + uy * inward;
         const box = { x: lx2 - tw2 / 2, y: ly2 - 8, w: tw2, h: 16 };
         const clash = placedLabels.some((b) => !(box.x + box.w < b.x || box.x > b.x + b.w || box.y + box.h < b.y || box.y > b.y + b.h));
         if (!clash) break;
-        ly2 += 15;
       }
       placedLabels.push({ x: lx2 - tw2 / 2, y: ly2 - 8, w: tw2, h: 16 });
       ctx.lineWidth = 3;
