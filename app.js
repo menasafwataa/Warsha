@@ -11151,6 +11151,15 @@ function renderRoomPlan(room, opts = {}) {
               ${Object.keys((state.settings || {}).glass || {}).map((g) => `<option value="${esc(g)}" ${(p.glass || '') === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
             </select></div>
           </div>
+          ${(Number(p.sashes) || 1) > 1 ? `<div style="margin-top:6px"><label>${t('room.glassPerSash')}</label>
+            ${Array.from({ length: Math.min(8, Number(p.sashes) || 1) }, (_, i) => `<div class="row" style="gap:6px;margin-top:4px;align-items:center">
+              <span class="muted" style="min-width:64px;font-size:12px">${t('room.sashN', { n: arDigits(i + 1) })}</span>
+              <select data-puglasssash="${esc(p.id)}|${i}" data-wall="${esc(p.wallId)}" style="flex:1">
+                <option value="">${t('room.glassDefault')}</option>
+                ${Object.keys((state.settings || {}).glass || {}).map((g) => `<option value="${esc(g)}" ${((p.glassBySash || [])[i] || '') === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
+              </select>
+            </div>`).join('')}
+          </div>` : ''}
           <div style="margin-top:6px"><label>${t('room.openDir')}</label>
             <div class="chips" style="margin-top:4px">
               ${[['right', t('open.right')], ['left', t('open.left')], ['sliding', t('open.sliding')]].map(([k, n]) => `<button type="button" class="chip ${((p.openDir || 'right') === k) ? 'on' : ''}" data-pudir="${esc(p.id)}" data-wall="${esc(p.wallId)}" data-dir="${k}" style="min-height:40px">${esc(n)}</button>`).join('')}
@@ -11347,6 +11356,21 @@ function renderRoomPlan(room, opts = {}) {
       const o = w && (w.openings || []).find((x) => x.id === el.dataset.opsashes);
       if (!o) return;
       o.sashes = Math.max(1, Math.min(8, Number(el.value) || 1));
+      await save();
+      rerender();
+    };
+  });
+  view().querySelectorAll('[data-puglasssash]').forEach((el) => {
+    el.onchange = async () => {
+      const [pid, idx] = String(el.dataset.puglasssash).split('|');
+      const w = room.walls.find((x) => x.id === el.dataset.wall);
+      const p = w && (w.placed || []).find((x) => x.id === pid);
+      if (!p) return;
+      // المصفوفة بتتملى كاملة (كل حويز) عشان مايبقاش فيها فراغات
+      const n = Math.max(1, Math.min(8, Number(p.sashes) || 1));
+      const list = Array.from({ length: n }, (_, i) => (Array.isArray(p.glassBySash) && p.glassBySash[i]) || p.glass || '');
+      list[Number(idx)] = el.value;
+      p.glassBySash = list;
       await save();
       rerender();
     };
@@ -11589,25 +11613,25 @@ function drawPlan(canvas, room) {
           ctx.stroke();
         }
       }
-      // تسمية الوحدة: برّه المستطيل (ناحية الأوضة)، ولو زحمت مع تسمية قبلها تنزل صف تحت
+      // تسمية الوحدة: جوّه المستطيل بهالة بيضا (تتقرا فوق خطوط التقسيمة)، ولو زحمت تنزل صف
       const widthPx = Math.hypot(x1 - x0, y1 - y0);
       const ux = -((by - ay) / len), uy = (bx - ax) / len;
       const nameTxt = `${p.name || ''}`.trim();
       const labelTxt = widthPx >= 62 && nameTxt ? `${nameTxt} ${arDigits(p.widthCm)}` : `${arDigits(p.widthCm)}`;
       ctx.save();
-      ctx.font = '600 10px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const tw2 = ctx.measureText(labelTxt).width + 8;
-      let lx2 = (x0 + x1) / 2 + ux * (th + 12), ly2 = (y0 + y1) / 2 + uy * (th + 12);
-      // نبعد التسمية عن اللي قبلها: نجرب ٣ صفوف تحت
+      ctx.font = '700 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const tw2 = ctx.measureText(labelTxt).width + 6;
+      let lx2 = (x0 + x1) / 2 + ux * th * 0.5, ly2 = (y0 + y1) / 2 + uy * th * 0.5;
       for (let row = 0; row < 3; row++) {
         const box = { x: lx2 - tw2 / 2, y: ly2 - 8, w: tw2, h: 16 };
         const clash = placedLabels.some((b) => !(box.x + box.w < b.x || box.x > b.x + b.w || box.y + box.h < b.y || box.y > b.y + b.h));
         if (!clash) break;
-        ly2 += 17;
+        ly2 += 15;
       }
       placedLabels.push({ x: lx2 - tw2 / 2, y: ly2 - 8, w: tw2, h: 16 });
-      ctx.fillStyle = 'rgba(244,241,234,.92)';
-      ctx.fillRect(lx2 - tw2 / 2, ly2 - 8, tw2, 16);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(255,255,255,.95)';
+      ctx.strokeText(labelTxt, lx2, ly2);
       ctx.fillStyle = '#123f3a';
       ctx.fillText(labelTxt, lx2, ly2);
       ctx.restore();
@@ -11876,6 +11900,32 @@ function viewPrintDoc(orderId, kind) {
       } catch (e) { void e; photoDoc = null; }
     }
   }
+  // ورقة الزجاج: نوع وسُمك كل حويز، مساحته بالمتر المربع، وسعره — بتطلع مع عرض سعر التصميم
+  let glassDoc = null;
+  if (kind === 'quote' && order.isDesignQuote) {
+    const design = (state.designs || []).find((d) => d.id === order.designId);
+    if (design) {
+      try {
+        const draft = designDraftForOrder(design, S);
+        const rep = materialsReport(draft, S);
+        const rows = (rep.glass || []).map((g) => ({
+          cells: [g.name, `${arDigits(g.qty)}`, `${arDigits(g.areaM2)}`, g.pricePerM2 > 0 ? egp(g.pricePerM2) : tl('design.priceUnknown'), g.cost != null ? egp(g.cost) : tl('design.priceUnknown')]
+        }));
+        if (rows.length) {
+          const total = (rep.glass || []).every((g) => g.cost != null) ? (rep.glass || []).reduce((a, g) => a + g.cost, 0) : null;
+          glassDoc = printDocument({
+            kind: 'quote', settings: S, lang: docLang,
+            title: tl('glass.sheet'),
+            meta: [{ label: tl('common.customer'), value: customer.name || '' }, { label: tl('common.date'), value: order.date || '' }],
+            head: [tl('glass.type'), tl('glass.pieces'), tl('glass.area'), tl('glass.perM2'), tl('common.total')],
+            rows,
+            totals: total != null ? [{ label: tl('glass.total'), value: egp(total) }] : [],
+            note: tl('glass.note')
+          });
+        }
+      } catch (e) { void e; glassDoc = null; }
+    }
+  }
   // ورقة المقارنة: بتطلع مع عرض سعر التصميم لما المستخدم يفعّلها
   let altDoc = null;
   if (kind === 'quote' && order.isDesignQuote) {
@@ -11910,10 +11960,11 @@ function viewPrintDoc(orderId, kind) {
     </div>
     <div class="card" id="docPaper" style="border-radius:8px;background:#fff">${doc.html}</div>
     ${photoDoc ? `<div class="card" id="docPaperPhoto" style="border-radius:8px;background:#fff;margin-top:10px">${photoDoc.html}</div>` : ''}
+    ${glassDoc ? `<div class="card" id="docPaperGlass" style="border-radius:8px;background:#fff;margin-top:10px">${glassDoc.html}</div>` : ''}
     ${altDoc ? `<div class="card" id="docPaper2" style="border-radius:8px;background:#fff;margin-top:10px">${altDoc.html}</div>` : ''}
     <button class="btn primary block no-print" id="doPrint">اطبع</button>
     <div class="no-print" style="height:12px"></div>`;
-  view().querySelector('#doPrint').onclick = () => openPrintDoc(doc, [photoDoc, altDoc].filter(Boolean));
+  view().querySelector('#doPrint').onclick = () => openPrintDoc(doc, [photoDoc, glassDoc, altDoc].filter(Boolean));
   view().querySelector('#docLangAr').onclick = () => { state.docLang = 'ar'; viewPrintDoc(orderId, kind); };
   view().querySelector('#docLangEn').onclick = () => { state.docLang = 'en'; viewPrintDoc(orderId, kind); };
 }

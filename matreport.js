@@ -178,7 +178,15 @@ export function materialsReport(draft = {}, settings = {}) {
     });
     for (const w of built.warnings || []) warnings.push(`${built.name}: ${w}`);
 
-    for (const g of built.glassPanels || []) {
+    // سُمك الزجاج لكل حويز: لو الوحدة ليها أنواع زجاج لكل حويز، كل لوح بيتنسب لحويزه
+    const sashGlass = Array.isArray(u.glassBySash) && u.glassBySash.length ? u.glassBySash : null;
+    const sashN = Math.max(1, Math.min(8, Number(u.sashes) || 1));
+    const panels = built.glassPanels || [];
+    for (let pi = 0; pi < panels.length; pi++) {
+      const g0 = panels[pi];
+      const g = sashGlass && sashN > 1
+        ? { ...g0, glassKey: sashGlass[Math.min(sashN - 1, Math.floor((pi * sashN) / Math.max(1, panels.length)))] || g0.glassKey }
+        : g0;
       const sc = glassScale || 1;
       const k = `${g.glassKey}|${g.wCm}x${g.hCm}|${sc}`;
       if (!glassMap.has(k)) glassMap.set(k, { ...g, qty: 0, areaScale: sc });
