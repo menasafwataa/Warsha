@@ -5707,6 +5707,11 @@ function viewSyncSettings() {
   if (!info.configured) {
     syncBoot().then(() => { if (syncConfigured()) viewSyncSettings(); }).catch(() => {});
   }
+  // التعارضات بتتحمل من المخزن بعد أول رسم: من غير إعادة الرسم دي المستخدم بيفتح الشاشة
+  // ومش شايف التعارض اللي مستني قراره.
+  if (!conflicts.length) {
+    syncBoot().then(() => { if (conflictsList().some((c) => !c.resolved) && location.hash === '#/settings/sync') viewSyncSettings(); }).catch(() => {});
+  }
   const msg = (txt) => { const el = root.querySelector('#syncMsg'); if (el) el.textContent = txt; };
   const now = root.querySelector('#syncNow');
   if (now) now.onclick = async () => {
