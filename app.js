@@ -13,6 +13,7 @@ import { wageAmount, workerStatement, workersSummary, wageSplit } from './worker
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit, drawOrder, orderImage } from './scene3d.js';
+import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
@@ -106,7 +107,7 @@ import {
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice, roleAr
 } from './stock.js';
 
-const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 const APP_VERSION = 'v174 · 2026-12-12';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
@@ -670,7 +671,7 @@ async function downloadBackupFile(payload, { share = false } = {}) {
 const inWs = (r) => (r.workshopId || (state.workshops[0] && state.workshops[0].id)) === wid();
 
 async function loadAll() {
-  const names=['customers', 'orders', 'invoices', 'workers', 'wages', 'attendance', 'expenses', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'scans', 'remakes', 'gallery', 'warehouses', 'stockTransfers'];
+  const names=['customers', 'orders', 'invoices', 'workers', 'wages', 'attendance', 'expenses', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'rooms', 'scans', 'remakes', 'gallery', 'warehouses', 'stockTransfers'];
   const values=await Promise.all(names.map(name=>db.getAll(name)));
   names.forEach((name,i)=>{state[name]=values[i].filter(inWs);});
 }
@@ -828,6 +829,8 @@ const routes = [
   [/^\/gallery$/, () => viewGallery()],
   [/^\/prices$/, () => viewPrices()],
   [/^\/accessories$/, () => viewAccessories()],
+  [/^\/rooms$/, () => viewRooms()],
+  [/^\/room\/([^/]+)$/, (m) => viewRoomPlan(m[1])],
   [/^\/kitchen-simple$/, () => viewKitchenSimple()],
   [/^\/kitchen-quick$/, () => viewQuickKitchen()],
   [/^\/settings\/consumables$/, () => viewConsumables()],
@@ -10579,6 +10582,149 @@ function viewPipeline() {
 }
 
 // ===== الأقواس والدورانات =====
+// ===== المسقط: الأوضة والحيطان والفتحات =====
+function viewRooms() {
+  setHeader(t('room.title'), null);
+  const list = state.rooms || [];
+  view().innerHTML = `
+    <div class="card">
+      <h2>${t('room.new')}</h2>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        ${ROOM_SHAPES.map((sh) => `<button type="button" class="btn" data-newroom="${esc(sh.key)}" style="flex:1;min-width:120px;height:44px">${esc(sh.name)}</button>`).join('')}
+      </div>
+      <p class="muted" style="font-size:12px;margin:8px 4px 0">${t('room.note')}</p>
+    </div>
+    <div class="list">
+      ${list.length ? list.map((r) => `<a class="item" href="#/room/${esc(r.id)}">
+        <div class="grow"><div class="name">${esc(r.name || t('room.untitled'))}</div>
+        <div class="sub">${esc((ROOM_SHAPES.find((s2) => s2.key === r.shape) || {}).name || '')} · ${arDigits(roomPerimeterCm(r))} سم محيط · ${arDigits(roomAreaM2(r))} م² · ${arDigits((r.walls || []).reduce((a, w) => a + (w.openings || []).length, 0))} ${t('room.openings')}</div></div>
+        <div class="amt">›</div></a>`).join('') : `<div class="empty">${t('room.empty')}</div>`}
+    </div>`;
+  view().querySelectorAll('[data-newroom]').forEach((b) => {
+    b.onclick = async () => {
+      const room = newRoom({ shape: b.dataset.newroom });
+      room.workshopId = wid();
+      await db.put('rooms', room);
+      state.rooms = [...(state.rooms || []), room];
+      location.hash = `#/room/${room.id}`;
+    };
+  });
+}
+
+function viewRoomPlan(id) {
+  const room = (state.rooms || []).find((r) => r.id === id);
+  if (!room) { location.hash = '#/rooms'; return; }
+  setHeader(room.name || t('room.untitled'), '#/rooms');
+  const chain = dimensionChain(room);
+  view().innerHTML = `
+    <div class="card">
+      <canvas id="planCanvas" style="width:100%;height:260px;display:block;border-radius:12px;background:#f4f1ea"></canvas>
+      <div class="sum" style="margin-top:8px"><span>${t('room.perimeter')}</span><b>${arDigits(roomPerimeterCm(room))} سم</b></div>
+      <div class="sum"><span>${t('room.area')}</span><b>${arDigits(roomAreaM2(room))} م²</b></div>
+    </div>
+    <div class="card">
+      <h2>${t('room.walls')}</h2>
+      ${chain.map((d, i) => `<div style="border-top:1px solid var(--line);padding:8px 0">
+        <div class="sum"><span>${t('room.wall')} ${arDigits(i + 1)}</span><b>${arDigits(d.lengthCm)} سم</b></div>
+        <div class="row" style="gap:6px;margin-top:6px">
+          <div style="flex:1"><label>${t('room.length')}</label><input type="number" inputmode="decimal" data-walllen="${esc(d.id)}" value="${esc(d.lengthCm)}"></div>
+          <div style="flex:1"><label>${t('room.angle')}</label><input type="number" inputmode="decimal" data-wallang="${esc(d.id)}" value="${esc(d.angleDeg)}"></div>
+        </div>
+        ${(room.walls[i].openings || []).map((o) => `<div class="sum"><span>${esc((ROOM_OPENING_KINDS.find((k) => k.key === o.kind) || {}).name || '')} ${arDigits(o.widthCm)}×${arDigits(o.heightCm)} سم</span>
+          <span class="muted">${t('room.at')} ${arDigits(o.offsetCm)} سم</span></div>`).join('')}
+        <div class="row" style="gap:6px;margin-top:6px;align-items:flex-end">
+          <div style="flex:1.2"><label>${t('room.openingKind')}</label><select data-opkind="${esc(d.id)}">${ROOM_OPENING_KINDS.map((k) => `<option value="${esc(k.key)}">${esc(k.name)}</option>`).join('')}</select></div>
+          <div style="flex:1"><label>${t('room.width')}</label><input type="number" inputmode="decimal" data-opw="${esc(d.id)}" value="120"></div>
+          <div style="flex:1"><label>${t('room.height')}</label><input type="number" inputmode="decimal" data-oph="${esc(d.id)}" value="140"></div>
+          <button class="btn" type="button" data-addop="${esc(d.id)}">${t('room.addOpening')}</button>
+        </div>
+      </div>`).join('')}
+      <p class="muted" style="font-size:12px" id="roomMsg" role="status"></p>
+    </div>`;
+  drawPlan($('#planCanvas'), room);
+  const msg = (x) => { const el = $('#roomMsg'); if (el) el.textContent = x; };
+  const save = async () => { await db.put('rooms', room); state.rooms = (state.rooms || []).map((r) => (r.id === room.id ? room : r)); };
+  view().querySelectorAll('[data-walllen]').forEach((el) => {
+    el.onchange = async () => {
+      const next = setWallLength(room, el.dataset.walllen, Number(el.value));
+      Object.assign(room, next);
+      await save();
+      viewRoomPlan(id);
+    };
+  });
+  view().querySelectorAll('[data-wallang]').forEach((el) => {
+    el.onchange = async () => {
+      const next = setCornerAngle(room, el.dataset.wallang, Number(el.value));
+      Object.assign(room, next);
+      await save();
+      viewRoomPlan(id);
+    };
+  });
+  view().querySelectorAll('[data-addop]').forEach((b) => {
+    b.onclick = async () => {
+      const wallId = b.dataset.addop;
+      const wall = room.walls.find((w) => w.id === wallId);
+      const kind = (view().querySelector(`[data-opkind="${wallId}"]`) || {}).value || 'window';
+      const w = Number((view().querySelector(`[data-opw="${wallId}"]`) || {}).value) || 120;
+      const h = Number((view().querySelector(`[data-oph="${wallId}"]`) || {}).value) || 140;
+      const res = addOpening(wall, { kind, widthCm: w, heightCm: h, offsetCm: 0 });
+      if (!res.ok) { msg(res.error); return; }
+      room.walls = room.walls.map((x) => (x.id === wallId ? res.wall : x));
+      await save();
+      viewRoomPlan(id);
+    };
+  });
+}
+
+/** رسم المسقط: الحيطان بمقياسها، وسلسلة المقاسات، والفتحات. */
+function drawPlan(canvas, room) {
+  if (!canvas) return;
+  const cssW = canvas.clientWidth || 320, cssH = canvas.clientHeight || 260;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+  const pts = (room.walls || []).map((w) => ({ x: Number(w.ax), y: Number(w.ay) }));
+  if (!pts.length) return;
+  const minX = Math.min(...pts.map((p) => p.x)), maxX = Math.max(...pts.map((p) => p.x));
+  const minY = Math.min(...pts.map((p) => p.y)), maxY = Math.max(...pts.map((p) => p.y));
+  const pad = 34;
+  const scale = Math.min((cssW - pad * 2) / Math.max(maxX - minX, 1), (cssH - pad * 2) / Math.max(maxY - minY, 1));
+  const ox = pad + ((cssW - pad * 2) - (maxX - minX) * scale) / 2;
+  const oy = pad + ((cssH - pad * 2) - (maxY - minY) * scale) / 2;
+  const X = (v) => ox + (v - minX) * scale;
+  const Y = (v) => oy + (v - minY) * scale;
+  ctx.strokeStyle = '#123f3a'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  room.walls.forEach((w, i) => { const x = X(Number(w.ax)), y = Y(Number(w.ay)); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.closePath(); ctx.stroke();
+  // الفتحات: خط أزرق على الحيطة
+  ctx.lineWidth = 6; ctx.strokeStyle = '#2f6f9f';
+  for (const w of room.walls) {
+    const len = wallLengthCm(w) || 1;
+    for (const o of w.openings || []) {
+      const t0 = o.offsetCm / len, t1 = (o.offsetCm + o.widthCm) / len;
+      ctx.beginPath();
+      ctx.moveTo(X(Number(w.ax) + (Number(w.bx) - Number(w.ax)) * t0), Y(Number(w.ay) + (Number(w.by) - Number(w.ay)) * t0));
+      ctx.lineTo(X(Number(w.ax) + (Number(w.bx) - Number(w.ax)) * t1), Y(Number(w.ay) + (Number(w.by) - Number(w.ay)) * t1));
+      ctx.stroke();
+    }
+  }
+  // سلسلة المقاسات
+  ctx.fillStyle = '#123f3a'; ctx.font = '12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const w of room.walls) {
+    const mx = (X(Number(w.ax)) + X(Number(w.bx))) / 2;
+    const my = (Y(Number(w.ay)) + Y(Number(w.by))) / 2;
+    const label = `${arDigits(wallLengthCm(w))}`;
+    ctx.fillStyle = 'rgba(244,241,234,.9)';
+    const tw = ctx.measureText(label).width + 8;
+    ctx.fillRect(mx - tw / 2, my - 9, tw, 18);
+    ctx.fillStyle = '#123f3a';
+    ctx.fillText(label, mx, my);
+  }
+}
+
 function viewArcs() {
   setHeader('الأقواس والدورانات', '#/shop');
   const S = state.settings;

@@ -8,7 +8,9 @@ export const BACKUP_VERSION = 1;
 
 export const BACKUP_STORES = [
   'workshops', 'customers', 'orders', 'invoices', 'workers', 'wages',
-  'attendance', 'expenses', 'maintenance', 'payments', 'suppliers', 'supplierMoves'
+  'attendance', 'expenses', 'maintenance', 'payments', 'suppliers', 'supplierMoves',
+  // مسقط الأوضة: لازم يكون في النسخة الاحتياطية، وإلا الاسترجاع بيرفض الملف
+  'rooms'
 ];
 
 /** بيعمل ملف النسخة من اللي في الذاكرة. */
