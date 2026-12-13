@@ -289,3 +289,59 @@ export function orderImage(units, settings, px = 1200) {
   renderBoxes(cv, boxes, { width: cv.width, height: cv.height, background: '#ffffff', pixelRatio: 1, distFactor: 3.4 });
   return cv.toDataURL('image/png');
 }
+
+/**
+ * مجسم التصميم: الوحدات بتتقري من **مكانها على الحيطة** في المسقط (نفس الأوضة والزوايا)،
+ * كل وحدة تفضل وحدة واحدة (مفيش تفجير لدرف)، والأبعاد بالسنتيمتر زي الرسم.
+ */
+export function buildDesignBoxes(design = {}, settings = {}) {
+  const walls = ((design.room || {}).walls) || [];
+  const units = design.units || [];
+  const boxes = [];
+  for (const w of walls) {
+    const ax = Number(w.ax), ay = Number(w.ay), bx = Number(w.bx), by = Number(w.by);
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    const ux = (bx - ax) / len, uy = (by - ay) / len;
+    const nx = -uy, ny = ux; // ناحية جوّه الأوضة — نفس اتجاه رسم المسقط
+    const th = Math.atan2(uy, ux);
+    const cos = Math.cos(th), sin = Math.sin(th);
+    for (const p of w.placed || []) {
+      const u = units.find((x) => x.fromDesign === p.id);
+      if (!u || !(Number(u.widthCm) > 0) || !(Number(u.heightCm) > 0)) continue;
+      const depth = Number(p.depthCm) || 60;
+      const along = Number(p.offsetCm) + Number(p.widthCm) / 2;
+      const px = ax + ux * along + nx * (depth / 2);
+      const pz = ay + uy * along + ny * (depth / 2);
+      for (const b of buildBoxes(u, settings)) {
+        // محاور الوحدة: x على طول الحيطة، z للعمق جوّه الأوضة، y لفوق
+        const rx = b.x * cos - b.z * sin;
+        const rz = b.x * sin + b.z * cos;
+        boxes.push({ ...b, x: px + rx, z: pz + rz, y: b.y });
+      }
+    }
+  }
+  if (!boxes.length) return boxes;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const b of boxes) {
+    minX = Math.min(minX, b.x - b.w / 2); maxX = Math.max(maxX, b.x + b.w / 2);
+    minY = Math.min(minY, b.y - b.h / 2); maxY = Math.max(maxY, b.y + b.h / 2);
+    minZ = Math.min(minZ, b.z - b.d / 2); maxZ = Math.max(maxZ, b.z + b.d / 2);
+  }
+  const cxB = (minX + maxX) / 2, cyB = (minY + maxY) / 2, czB = (minZ + maxZ) / 2;
+  for (const b of boxes) { b.x -= cxB; b.y -= cyB; b.z -= czB; }
+  return boxes;
+}
+
+/** رسم التصميم مجسم في كانفس. */
+export function drawDesign(canvas, design, settings, opts = {}) {
+  const boxes = buildDesignBoxes(design, settings);
+  if (!boxes.length) return null;
+  // كادر أقرب للوحدات: الأرضية بتفضل ظاهرة للمقاس، بس الكاميرا مش بتضيع الوحدات
+  opts = { distFactor: 2.6, pitch: 0.2, ...opts };
+  canvas.style.width = '100%';
+  canvas.style.height = (opts.big ? 340 : 260) + 'px';
+  canvas.style.borderRadius = '12px';
+  canvas.style.display = 'block';
+  renderBoxes(canvas, boxes, opts);
+  return boxes;
+}

@@ -12,7 +12,7 @@ import { shareUnitVideo, videoSupported } from './video.js';
 import { wageAmount, workerStatement, workersSummary, wageSplit } from './workers.js';
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
-import { drawUnit, drawOrder, orderImage } from './scene3d.js';
+import { drawUnit, drawOrder, orderImage, drawDesign } from './scene3d.js';
 import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
 import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
@@ -832,6 +832,7 @@ const routes = [
   [/^\/accessories$/, () => viewAccessories()],
   [/^\/rooms$/, () => viewRooms()],
   [/^\/designs$/, () => viewDesigns()],
+  [/^\/design\/([^/]+)\/3d$/, (m) => viewDesign3D(m[1])],
   [/^\/design\/([^/]+)\/quote$/, (m) => viewQuote('design:' + m[1])],
   [/^\/design\/([^/]+)\/print\/quote$/, (m) => viewPrintDoc('design:' + m[1], 'quote')],
   [/^\/design\/([^/]+)$/, (m) => viewDesignRecord(m[1])],
@@ -10748,6 +10749,7 @@ function viewDesignRecord(id) {
       <div class="row" style="gap:6px;margin-top:8px">
         <a class="btn" style="flex:1" href="#/design/${esc(design.id)}/quote">${t('design.quote')}</a>
         <a class="btn" style="flex:1" href="#/design/${esc(design.id)}/print/quote">${t('ord.printedQuote')}</a>
+        <a class="btn" style="flex:1" href="#/design/${esc(design.id)}/3d">${t('design.threeD')}</a>
       </div>
       <div class="row" style="gap:6px;margin-top:8px">
         <button class="btn primary block" type="button" id="designToOrder" ${design.orderId ? 'disabled' : ''}>${design.orderId ? t('design.orderDone') : t('design.makeOrder')}</button>
@@ -10782,6 +10784,69 @@ function viewDesignRecord(id) {
     };
   };
   renderRoomPlan(design.room, { back: '#/designs', save: saveDesign, topHtml: priceCard, afterRender: bindCard });
+}
+
+
+// ===== مجسم التصميم 3D =====
+// التصميم نفسه هو المصدر: الوحدات بمقاساتها ومكانها على الحيطة، وكل وحدة وحدة واحدة.
+function viewDesign3D(id) {
+  const design = (state.designs || []).find((d) => d.id === id);
+  if (!design) { location.hash = '#/designs'; return; }
+  setHeader(t('design.threeD'), `#/design/${esc(id)}`);
+  const units = (design.units || []).length ? design.units : syncDesignUnits(design, state.settings || {});
+  view().innerHTML = `
+    <div class="card">
+      <h2>${t('design.threeD')}</h2>
+      <p class="muted" style="font-size:12px;margin:0 0 8px">${t('design.threeDNote')}</p>
+      <div id="d3box"></div>
+      <div class="sum" style="margin-top:8px"><span>${t('design.unitsCount')}</span><b>${arDigits(units.length)}</b></div>
+      <a class="btn block" href="#/design/${esc(id)}" style="margin-top:8px">${t('design.backToDesign')}</a>
+    </div>`;
+  drawDesignScene($('#d3box'), design, state.settings || {});
+}
+
+function drawDesignScene(box, design, settings) {
+  if (!box) return;
+  box.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'scene-wrap';
+  const cv = document.createElement('canvas');
+  cv.className = 'scene';
+  cv.style.touchAction = 'none';
+  wrap.appendChild(cv);
+  box.appendChild(wrap);
+  let zoom = 1, panX = 0, panY = 0;
+  const paint = () => {
+    try {
+      const made = drawDesign(cv, design, settings, { zoom, panX, panY });
+      if (!made) wrap.textContent = t('scene.unavailable');
+    } catch (e) { wrap.textContent = t('scene.unavailable'); }
+  };
+  paint();
+  const bar = document.createElement('div');
+  bar.className = 'row no-print';
+  bar.style.cssText = 'gap:6px;margin-top:6px;justify-content:center';
+  const mk = (label, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn'; b.textContent = label;
+    b.style.cssText = 'min-width:52px;height:40px';
+    b.onclick = fn; bar.appendChild(b);
+  };
+  mk('+', () => { zoom = Math.min(2.6, zoom * 1.2); paint(); });
+  mk('−', () => { zoom = Math.max(0.5, zoom / 1.2); paint(); });
+  mk('↺', () => { zoom = 1; panX = 0; panY = 0; paint(); });
+  box.appendChild(bar);
+  let dragging = false, lx = 0, ly = 0;
+  cv.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    panX += (e.clientX - lx) / 1.5; panY += (e.clientY - ly) / 1.5;
+    lx = e.clientX; ly = e.clientY;
+    paint();
+  });
+  const stop = () => { dragging = false; };
+  cv.addEventListener('pointerup', stop);
+  cv.addEventListener('pointercancel', stop);
 }
 
 // ===== المسقط: الأوضة والحيطان والفتحات =====
