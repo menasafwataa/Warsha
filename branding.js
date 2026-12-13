@@ -58,7 +58,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': 
  * مستند مطبوع كـ HTML (A4). بيرجع { title, html } — الشاشة بتعرضه وتطبع.
  * rows: [{ cells: [...] }] وأعمدة head: [..]
  */
-export function printDocument({ kind = 'quote', settings = {}, title, meta = [], head = [], rows = [], totals = [], note = '', lang = 'ar' } = {}) {
+export function printDocument({ kind = 'quote', settings = {}, title, meta = [], head = [], rows = [], totals = [], note = '', images = [], lang = 'ar' } = {}) {
   const h = brandHeader(settings);
   const tpl = templateFor(settings, kind);
   const big = tpl.key === 'classic';
@@ -82,6 +82,10 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
       </div>
     </div>
     ${head.length ? `<table style="width:100%;border-collapse:collapse;margin-bottom:10px">${headHtml}${rowsHtml}</table>` : ''}
+    ${(images || []).filter((im) => im && im.src).map((im) => `<div style="margin:10px 0;text-align:center">
+      <img src="${im.src}" alt="${esc(im.caption || '')}" style="max-width:100%;max-height:${num(im.maxHeightMm, 95)}mm;object-fit:contain;border:1px solid #ddd;border-radius:4px">
+      ${im.caption ? `<div style="font-size:11.5px;color:#333;margin-top:4px">${esc(im.caption)}</div>` : ''}
+    </div>`).join('')}
     ${totalsHtml ? `<div style="margin-top:10px;margin-inline-start:auto;max-width:70mm">${totalsHtml}</div>` : ''}
     ${note ? `<div style="margin-top:12px;font-size:12px;color:#333;border-top:1px dashed #bbb;padding-top:8px">${esc(note)}</div>` : ''}
     <div style="margin-top:18px;display:flex;justify-content:space-between;font-size:11px;color:#555">
