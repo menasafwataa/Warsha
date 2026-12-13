@@ -71,7 +71,10 @@ export function allocateReservations(orders = [], opts = {}) {
     }
     // الأمر اللي مفيش له خطة قص (قطاعه مش مسجل أو طول العود مش متحدد) أرقامه مش معروفة،
     // مش أصفار — صفر عود لوحدة حقيقية رقم كاذب.
-    const hasPlan = (plan.rows || []).length > 0;
+    // «معروف» يعني في خطة قص فعلًا وفيها أعواد أو بواكي. صفوف بقيمة صفر معناها
+    // إن البيانات ناقصة (أوزان/أطوال مش مسجلة) — ودي «مش معروف» مش صفر.
+    const offcutsUsed = (plan.rows || []).reduce((a, g) => a + num(g.offcutsUsed), 0);
+    const hasPlan = (plan.rows || []).length > 0 && (need > 0 || offcutsUsed > 0);
     rows.push({
       orderId: order.id,
       label: order.label || order.id,
@@ -82,7 +85,7 @@ export function allocateReservations(orders = [], opts = {}) {
       short: hasPlan ? r2(need - reserved) : null,
       ready: hasPlan && need > 0 && reserved >= need,
       known: hasPlan,
-      offcutsUsed: (plan.rows || []).reduce((a, g) => a + num(g.offcutsUsed), 0),
+      offcutsUsed,
       groups
     });
   }

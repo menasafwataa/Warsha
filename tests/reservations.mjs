@@ -149,6 +149,24 @@ t('أمر معروف وأمر مش معروف مع بعض: المجاميع لل
   assert.equal(unknownRow.need, null);
 });
 
+
+t('صفوف قص بقيمة صفر (بيانات ناقصة) = مش معروف مش صفر', () => {
+  const zeroReport = { groups: [{ profileSystem: 'mac', label: 'MAC', code: 'M1', role: 'frame', roleName: 'حلق', color: 'أبيض', barLengthMm: 6000, pricePerKg: 100, pieces: [] }] };
+  const o = { id: 'o7', date: '2026-12-01', label: 'بلا قطع', report: zeroReport };
+  const res = allocateReservations([o], { reportOf: (x) => x.report, deliveries: [delivery(3)] });
+  assert.equal(res.rows[0].known, false);
+  assert.equal(res.rows[0].need, null);
+  assert.equal(res.totals.unknown, 1);
+});
+
+t('نفس الأمر مرتين = نفس النتيجة (مفيش تقلب)', () => {
+  const o = order('o1', '2026-12-01', 2);
+  const a = allocateReservations([o], { reportOf, deliveries: [delivery(4)] }).rows[0];
+  const b = allocateReservations([o], { reportOf, deliveries: [delivery(4)] }).rows[0];
+  assert.deepEqual(a, b);
+  assert.equal(a.need, 2);
+});
+
 t('مفيش أوامر = صفر', () => {
   const res = allocateReservations([], { reportOf, deliveries: [delivery(5)] });
   assert.equal(res.rows.length, 0);
