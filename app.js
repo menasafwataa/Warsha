@@ -10619,7 +10619,9 @@ function viewRoomPlan(id) {
   const chain = dimensionChain(room);
   view().innerHTML = `
     <div class="card">
-      <canvas id="planCanvas" style="width:100%;height:260px;display:block;border-radius:12px;background:#f4f1ea"></canvas>
+      <div class="field"><label>${t('room.name')}</label><input id="roomName" value="${esc(room.name || '')}" placeholder="${t('room.untitled')}"></div>
+      <canvas id="planCanvas" style="width:100%;height:300px;display:block;border-radius:12px;background:#f4f1ea;touch-action:none"></canvas>
+      <p class="muted" style="font-size:12px;margin:6px 2px 0">${t('room.dragHint')}</p>
       <div class="sum" style="margin-top:8px"><span>${t('room.perimeter')}</span><b>${arDigits(roomPerimeterCm(room))} سم</b></div>
       <div class="sum"><span>${t('room.area')}</span><b>${arDigits(roomAreaM2(room))} م²</b></div>
     </div>
@@ -10642,9 +10644,51 @@ function viewRoomPlan(id) {
       </div>`).join('')}
       <p class="muted" style="font-size:12px" id="roomMsg" role="status"></p>
     </div>`;
-  drawPlan($('#planCanvas'), room);
+  const canvas = $('#planCanvas');
+  drawPlan(canvas, room);
   const msg = (x) => { const el = $('#roomMsg'); if (el) el.textContent = x; };
   const save = async () => { await db.put('rooms', room); state.rooms = (state.rooms || []).map((r) => (r.id === room.id ? room : r)); };
+  const nameInput = $('#roomName');
+  if (nameInput) nameInput.onchange = async () => { room.name = nameInput.value.trim() || t('room.untitled'); await save(); setHeader(room.name, '#/rooms'); };
+  // سحب الزوايا بالإصبع: بنلاقي أقرب زاوية ونحرّكها مع الحيطة اللي بعدها
+  let dragIdx = -1;
+  const toCm = (ev) => {
+    const rect = canvas.getBoundingClientRect();
+    const t2 = canvas.__planT || { scale: 1, ox: 0, oy: 0, minX: 0, minY: 0 };
+    const px = ev.clientX - rect.left, py = ev.clientY - rect.top;
+    return { x: (px - t2.ox) / t2.scale + t2.minX, y: (py - t2.oy) / t2.scale + t2.minY, px, py, t: t2 };
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    const c = toCm(e);
+    let best = -1, bestD = 28;
+    room.walls.forEach((w, i) => {
+      const d = Math.hypot(c.px - (c.t.ox + (Number(w.ax) - c.t.minX) * c.t.scale), c.py - (c.t.oy + (Number(w.ay) - c.t.minY) * c.t.scale));
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    if (best >= 0) { dragIdx = best; canvas.setPointerCapture(e.pointerId); }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (dragIdx < 0) return;
+    const c = toCm(e);
+    const n = room.walls.length;
+    const prev = room.walls[(dragIdx - 1 + n) % n];
+    const cur = room.walls[dragIdx];
+    const nx = Math.round(c.x), ny = Math.round(c.y);
+    room.walls = room.walls.map((w, i) => {
+      if (i === dragIdx) return { ...w, ax: nx, ay: ny };
+      if (w.id === prev.id) return { ...w, bx: nx, by: ny };
+      return w;
+    });
+    drawPlan(canvas, room);
+  });
+  const endDrag = async () => {
+    if (dragIdx < 0) return;
+    dragIdx = -1;
+    await save();
+    viewRoomPlan(id);
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
   view().querySelectorAll('[data-walllen]').forEach((el) => {
     el.onchange = async () => {
       const next = setWallLength(room, el.dataset.walllen, Number(el.value));
@@ -10690,7 +10734,7 @@ function drawPlan(canvas, room) {
   if (!pts.length) return;
   const minX = Math.min(...pts.map((p) => p.x)), maxX = Math.max(...pts.map((p) => p.x));
   const minY = Math.min(...pts.map((p) => p.y)), maxY = Math.max(...pts.map((p) => p.y));
-  const pad = 34;
+  const pad = 56; // مكان لخطوط المقاسات والأرقام برّه الرسم
   const scale = Math.min((cssW - pad * 2) / Math.max(maxX - minX, 1), (cssH - pad * 2) / Math.max(maxY - minY, 1));
   const ox = pad + ((cssW - pad * 2) - (maxX - minX) * scale) / 2;
   const oy = pad + ((cssH - pad * 2) - (maxY - minY) * scale) / 2;
@@ -10712,18 +10756,47 @@ function drawPlan(canvas, room) {
       ctx.stroke();
     }
   }
-  // سلسلة المقاسات
-  ctx.fillStyle = '#123f3a'; ctx.font = '12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  // سلسلة المقاسات: خط قياس برّه الحيطة، بعلامات على الطرفين، والرقم فوقه
+  const cxm = pts.reduce((a, p) => a + p.x, 0) / pts.length;
+  const cym = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+  ctx.font = '600 12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const w of room.walls) {
-    const mx = (X(Number(w.ax)) + X(Number(w.bx))) / 2;
-    const my = (Y(Number(w.ay)) + Y(Number(w.by))) / 2;
+    const ax = X(Number(w.ax)), ay = Y(Number(w.ay)), bx = X(Number(w.bx)), by = Y(Number(w.by));
+    const mxCm = (Number(w.ax) + Number(w.bx)) / 2, myCm = (Number(w.ay) + Number(w.by)) / 2;
+    const dx = bx - ax, dy = by - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    // اتجاه برّه الأوضة
+    let nx = -dy / len, ny = dx / len;
+    if ((mxCm - cxm) * nx + (myCm - cym) * ny < 0) { nx = -nx; ny = -ny; }
+    const off = 20;
+    const x1 = ax + nx * off, y1 = ay + ny * off, x2 = bx + nx * off, y2 = by + ny * off;
+    ctx.strokeStyle = 'rgba(18,63,58,.55)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    // علامات الطرفين
+    ctx.beginPath(); ctx.moveTo(x1 - ny * 4, y1 + nx * 4); ctx.lineTo(x1 + ny * 4, y1 - nx * 4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2 - ny * 4, y2 + nx * 4); ctx.lineTo(x2 + ny * 4, y2 - nx * 4); ctx.stroke();
+    // الرقم
     const label = `${arDigits(wallLengthCm(w))}`;
-    ctx.fillStyle = 'rgba(244,241,234,.9)';
-    const tw = ctx.measureText(label).width + 8;
-    ctx.fillRect(mx - tw / 2, my - 9, tw, 18);
+    const lx = (x1 + x2) / 2 + nx * 11, ly = (y1 + y2) / 2 + ny * 11;
+    const tw = ctx.measureText(label).width + 10;
+    ctx.fillStyle = 'rgba(244,241,234,.95)';
+    ctx.fillRect(lx - tw / 2, ly - 9, tw, 18);
     ctx.fillStyle = '#123f3a';
-    ctx.fillText(label, mx, my);
+    ctx.fillText(label, lx, ly);
   }
+  // الزوايا عند كل نقطة (لما تبقى مش ٩٠)
+  ctx.font = '11px system-ui'; ctx.fillStyle = '#5c6f6c';
+  room.walls.forEach((w, i) => {
+    const prev = room.walls[(i - 1 + room.walls.length) % room.walls.length];
+    const a1 = Math.atan2(Number(w.by) - Number(w.ay), Number(w.bx) - Number(w.ax));
+    const a0 = Math.atan2(Number(w.ay) - Number(prev.ay), Number(w.ax) - Number(prev.ax));
+    let deg = ((a1 - a0) * 180) / Math.PI;
+    deg = ((deg % 360) + 360) % 360;
+    if (Math.abs(deg - 90) < 0.6) return;
+    ctx.fillText(`${arDigits(Math.round(deg))}°`, X(Number(w.ax)) + 14, Y(Number(w.ay)) + 12);
+  });
+  // تحويل الشاشة للسنتيمتر (للسحب)
+  canvas.__planT = { scale, ox, oy, minX, minY };
 }
 
 function viewArcs() {
