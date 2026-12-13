@@ -10683,8 +10683,9 @@ function viewDesignRecord(id) {
     await db.put('designs', design);
     state.designs = (state.designs || []).map((x) => (x.id === design.id ? design : x));
   };
+  const priceCard = () => {
   const tot = designTotals(design, state.settings || {});
-  const top = `<div class="card" id="designPrice">
+  return `<div class="card" id="designPrice">
       <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('design.price')}</h2>
         <span class="muted" style="font-size:12px">${design.orderId ? t('design.hasOrder') : t('design.noOrder')}</span></div>
       <div class="sum"><span>${t('design.roomArea')}</span><b>${arDigits(roomAreaM2(design.room))} ${t('unit.m2')}</b></div>
@@ -10700,26 +10701,25 @@ function viewDesignRecord(id) {
         <button class="btn primary block" type="button" id="designToOrder" ${design.orderId ? 'disabled' : ''}>${design.orderId ? t('design.orderDone') : t('design.makeOrder')}</button>
       </div>
     </div>`;
-  renderRoomPlan(design.room, {
-    back: '#/designs',
-    save: saveDesign,
-    topHtml: top
-  });
-  const priceEl = $('#designPricePerM2');
-  if (priceEl) priceEl.onchange = async () => {
-    design.pricing = { ...(design.pricing || {}), pricePerM2: priceEl.value === '' ? null : Number(priceEl.value) };
-    await saveDesign(design.room);
-    viewDesignRecord(id);
   };
-  const toOrder = $('#designToOrder');
-  if (toOrder) toOrder.onclick = async () => {
+  const bindCard = () => {
+    const priceEl = $('#designPricePerM2');
+    if (priceEl) priceEl.onchange = async () => {
+      design.pricing = { ...(design.pricing || {}), pricePerM2: priceEl.value === '' ? null : Number(priceEl.value) };
+      await saveDesign(design.room);
+      rerenderPlan();
+    };
+    const toOrder = $('#designToOrder');
+    if (toOrder) toOrder.onclick = async () => {
     if (design.orderId) return;
     if (!confirm(t('design.makeOrderConfirm'))) return;
     const draft = orderDraftFromDesign(design);
     state.draft = draft;
-    state.designToConvert = design.id;
-    location.hash = '#/order/new';
+      state.designToConvert = design.id;
+      location.hash = '#/order/new';
+    };
   };
+  renderRoomPlan(design.room, { back: '#/designs', save: saveDesign, topHtml: priceCard, afterRender: bindCard });
 }
 
 // ===== المسقط: الأوضة والحيطان والفتحات =====
@@ -10767,8 +10767,9 @@ function viewRoomPlan(id) {
 function renderRoomPlan(room, opts = {}) {
   planCtx = { room, opts };
   const chain = dimensionChain(room);
+  const topHtml = typeof opts.topHtml === 'function' ? opts.topHtml(room) : (opts.topHtml || '');
   view().innerHTML = `
-    ${opts.topHtml || ''}
+    ${topHtml}
     <div class="card">
       <div class="field"><label>${t('room.name')}</label><input id="roomName" value="${esc(room.name || '')}" placeholder="${t('room.untitled')}"></div>
       <canvas id="planCanvas" style="width:100%;height:300px;display:block;border-radius:12px;background:#f4f1ea;touch-action:none"></canvas>
@@ -10961,6 +10962,8 @@ function renderRoomPlan(room, opts = {}) {
       rerender();
     };
   });
+
+  if (typeof opts.afterRender === 'function') opts.afterRender();
 }
 
 /** رسم المسقط: الحيطان بمقياسها، وسلسلة المقاسات، والفتحات. */
