@@ -61,4 +61,27 @@ t('سعر الزجاج من الكتالوج، ومش مسجّل = مش معرو
   assert.equal(sec.cost, null);
 });
 
+// الألواح ما بتتحسبش مرتين: مجموع ألواح الحوايز = مجموع الألواح في ورقة الزجاج
+t('حويزين بنفس النوع = سطر واحد بألواحهم مجموع', () => {
+  const rep = materialsReport(order(unit({ glassBySash: ['سنجل 6', 'سنجل 6'] })), S);
+  assert.equal(rep.glass.length, 1, rep.glass.map((g) => `${g.key}:${g.qty}`).join(','));
+  assert.equal(rep.glass[0].qty, 2, String(rep.glass[0].qty));
+});
+t('مجموع ألواح الحوايز = مجموع ألواح ورقة الزجاج', () => {
+  for (const bySash of [['سنجل 6', 'سيكوريت 8'], ['سنجل 6', 'سنجل 6'], ['سنجل 6', 'سيكوريت 8', 'سنجل 6']]) {
+    const u = unit({ sashes: bySash.length, glassBySash: bySash, leaves: bySash.length });
+    const rep = materialsReport(order(u), S);
+    const panelsInSheet = rep.glass.reduce((a, g) => a + g.qty, 0);
+    const bays = bySash.length;
+    assert.equal(panelsInSheet, bays, `${bySash.join('+')}: الورقة ${panelsInSheet} والتوقّع ${bays}`);
+  }
+});
+t('مساحة الورقة = مجموع مساحة كل لوح مرة واحدة', () => {
+  const u = unit({ sashes: 2, glassBySash: ['سنجل 6', 'سنجل 6'] });
+  const rep = materialsReport(order(u), S);
+  const areaInSheet = rep.glass.reduce((a, g) => a + g.areaM2, 0);
+  const panelArea = rep.glass.reduce((a, g) => a + (g.wCm * g.hCm / 10000) * g.qty, 0);
+  assert.ok(Math.abs(areaInSheet - panelArea) < 0.02, `${areaInSheet} ≠ ${panelArea}`);
+});
+
 console.log(`${pass} اختبار ناجح (سُمك الزجاج لكل حويز)`);
