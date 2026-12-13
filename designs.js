@@ -45,6 +45,7 @@ function unitFromPlaced(placed, wall, index, profileSystem) {
     kind: 'door',
     profileSystem: profileSystem || '',
     color: placed.color || '',
+    item: placed.item || '',
     fromDesign: placed.id
   };
 }
@@ -118,6 +119,27 @@ export function designHash(design) {
   return `d${(h >>> 0).toString(36)}`;
 }
 
+/**
+ * سعر عناصر المطبخ (حوض/بوتاجاز/فرن/رخام) من كتالوج الإكسسوارات المسجّل.
+ * العنصر اللي سعره مش مسجّل ما بيدخلش بحساب — مفيش رقم بيتخترع.
+ */
+export function kitchenItemsExtras(design = {}, settings = {}) {
+  const acc = settings.accessories || {};
+  const map = new Map();
+  for (const w of (design.room && design.room.walls) || []) {
+    for (const p of w.placed || []) {
+      if (!p.item) continue;
+      const def = acc[p.item] || acc[p.name] || null;
+      const price = def ? Number(def.price) : 0;
+      if (!(price > 0)) continue;
+      const cur = map.get(p.item);
+      if (cur) cur.qty += 1;
+      else map.set(p.item, { name: def.name || p.name || p.item, amount: price, qty: 1 });
+    }
+  }
+  return [...map.values()];
+}
+
 /** سعر التصميم: نفس computeOrder اللي أمر الشغل بيستخدمه. */
 export function designTotals(design, settings) {
   const units = syncDesignUnits(design, settings);
@@ -126,7 +148,8 @@ export function designTotals(design, settings) {
     customer: design.customer || { name: '' },
     pricePerM2: design.pricing && design.pricing.pricePerM2 != null ? design.pricing.pricePerM2 : '',
     priceByType: (design.pricing && design.pricing.priceByType) || {},
-    extras: ((design.pricing && design.pricing.extras) || []).map((e) => ({ name: e.name, amount: e.amount, qty: e.qty || 1 })),
+    extras: [...((design.pricing && design.pricing.extras) || []).map((e) => ({ name: e.name, amount: e.amount, qty: e.qty || 1 })),
+      ...kitchenItemsExtras(design, settings)],
     units
   };
   const c = computeOrder(draft, settings);
@@ -213,7 +236,11 @@ export function designAsOrder(design, settings = {}) {
 
 /** مسودة أمر من التصميم — بنبني البنود من الرسم الأول عشان ماتبقاش قديمة. */
 export function designDraftForOrder(design, settings = {}) {
-  return orderDraftFromDesign({ ...design, units: syncDesignUnits(design, settings) });
+  const draft = orderDraftFromDesign({ ...design, units: syncDesignUnits(design, settings) });
+  // عناصر المطبخ بسعرها من الكتالوج بتدخل بنود إضافية على الأمر — نفس سعر التصميم بالحرف
+  const items = kitchenItemsExtras(design, settings);
+  if (items.length) draft.extras = [...(draft.extras || []), ...items];
+  return draft;
 }
 
 /**

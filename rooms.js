@@ -169,7 +169,12 @@ export const UNIT_LIBRARY = [
   { key: 'corner', name: 'ركنة', widthCm: 90, heightCm: 85, depthCm: 60, tier: 'base' },
   { key: 'tall', name: 'دولاب/دريسنج', widthCm: 60, heightCm: 220, depthCm: 60, tier: 'base' },
   { key: 'appliance', name: 'جهاز', widthCm: 60, heightCm: 85, depthCm: 60, tier: 'base' },
-  { key: 'island', name: 'جزيرة/بار', widthCm: 120, heightCm: 90, depthCm: 90, tier: 'base' }
+  { key: 'island', name: 'جزيرة/بار', widthCm: 120, heightCm: 90, depthCm: 90, tier: 'base' },
+  // عناصر المطبخ كخامات: بتتحط على المسقط بمقاسها، وبتظهر في الـ3D، وسعرها من الكتالوج لو مسجّل
+  { key: 'sink', name: 'حوض', widthCm: 80, heightCm: 85, depthCm: 60, tier: 'base', item: 'sink' },
+  { key: 'stove', name: 'بوتاجاز', widthCm: 60, heightCm: 85, depthCm: 60, tier: 'base', item: 'stove' },
+  { key: 'oven', name: 'فرن', widthCm: 60, heightCm: 85, depthCm: 60, tier: 'base', item: 'oven' },
+  { key: 'marble', name: 'رخام', widthCm: 120, heightCm: 4, depthCm: 60, tier: 'top', item: 'marble' }
 ];
 
 const kindOf = (key) => UNIT_LIBRARY.find((k) => k.key === key) || UNIT_LIBRARY[0];
@@ -191,20 +196,33 @@ function freeSpot(wall, widthCm, fromCm = 0) {
  */
 export function placeUnit(wall, { kind = 'base', widthCm, heightCm, depthCm, offsetCm = null } = {}) {
   const k = kindOf(kind);
-  const width = r1(Number(widthCm) || k.widthCm);
+  let width = r1(Number(widthCm) || k.widthCm);
   const height = r1(Number(heightCm) || k.heightCm);
   const depth = r1(Number(depthCm) || k.depthCm);
   const len = wallLengthCm(wall);
   if (width > len) return { ok: false, error: `عرض الوحدة ${width} سم أكبر من الحيطة (${len} سم)` };
-  const offset = offsetCm == null ? freeSpot(wall, width) : Math.max(0, Math.min(Number(offsetCm), len - width));
-  const clash = (wall.placed || []).some((p) => !(offset + width <= p.offsetCm || offset >= p.offsetCm + p.widthCm));
+  let offset = offsetCm == null ? freeSpot(wall, width) : Math.max(0, Math.min(Number(offsetCm), len - width));
+  // الرخام بيغطي الوحدات الأرضية اللي تحته بالظبط — مش بيعديها ولا بيقف في الهوا
+  if (k.tier === 'top') {
+    const bases = (wall.placed || []).filter((x) => (x.tier || 'base') === 'base');
+    if (bases.length) {
+      const start = Math.min(...bases.map((x) => Number(x.offsetCm) || 0));
+      const end = Math.max(...bases.map((x) => (Number(x.offsetCm) || 0) + (Number(x.widthCm) || 0)));
+      width = r1(Math.max(20, Math.min(width, end - start)));
+      offset = r1(start);
+    }
+  }
+  // الرخام بيقف فوق الوحدات، فمش تعارض معاها في المسقط
+  const clash = k.tier === 'top' ? false
+    : (wall.placed || []).some((p) => (p.tier || 'base') !== 'top' && !(offset + width <= p.offsetCm || offset >= p.offsetCm + p.widthCm));
   if (clash) return { ok: false, error: 'فيه وحدة واقفة في المكان ده' };
   const placed = {
     id: uid('pu'), kind: k.key, name: k.name, tier: k.tier,
     widthCm: width, heightCm: height, depthCm: depth,
     offsetCm: r1(offset), unitId: null,
     // تفاصيل الوحدة: عدد الدرف وتقسيمتها، اتجاه الفتح والمفصلة، والزجاج
-    leaves: k.tier === 'base' || k.tier === 'tall' ? 2 : 2,
+    item: k.item || '',
+    leaves: k.item ? 0 : (k.tier === 'base' || k.tier === 'tall' ? 2 : 2),
     leafWidthsCm: [],
     openDir: 'right',
     hinge: 'right',
