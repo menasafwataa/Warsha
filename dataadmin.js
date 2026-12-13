@@ -61,7 +61,7 @@ export function confirmWord(typed, expected) {
 /** المتاجر اللي بتتفضّى في التصفير (الإعدادات ما بتتمسحش). */
 export const RESET_STORES = [
   'customers', 'orders', 'invoices', 'payments', 'returns', 'quotes', 'issues', 'offcuts',
-  'deliveries', 'supplierMoves', 'purchaseRequests', 'paintings', 'paintingReturns',
+  'deliveries', 'supplierMoves', 'purchaseRequests', 'paintings', 'paintingReturns', 'rooms',
   'counts', 'adjustments', 'expenses', 'attendance', 'wages', 'maintenance',
   'transfers', 'reconciliations', 'gallery'
 ];
