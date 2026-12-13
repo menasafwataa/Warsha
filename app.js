@@ -87,6 +87,7 @@ import { remakeRecord, remakeCost, remakesOf, orderRemakeSummary, remakeReport, 
 import { repsOf, commissionReport, assignRep, repRecord } from './reps.js';
 import { alternativeProfiles, alternativeColours, alternativesTable } from './alternatives.js';
 import { altGroupOf, altSiblings, altName, makeAlternative, approveAlternative, approvedAlternative, compareAlternatives, comparisonPaperRows } from './design-alts.js';
+import { planImage, renderImage } from './design-print.js';
 import { previewImport, importCustomers, importItems, reconcileReport } from './importing.js';
 import { dashboardData } from './dashboard.js';
 import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit } from './arcs.js';
@@ -11544,16 +11545,20 @@ function viewWaste() {
 function openPrintDoc(doc, extra = null) {
   const root = document.createElement('div');
   root.id = 'printHost';
-  root.innerHTML = doc.html + (extra ? `<div style="page-break-before:always"></div>${extra.html}` : '');
+  const extras = (Array.isArray(extra) ? extra : extra ? [extra] : []).filter(Boolean);
+  root.innerHTML = doc.html + extras.map((x) => `<div style="page-break-before:always"></div>${x.html}`).join('');
   document.body.appendChild(root);
   const style = document.createElement('style');
   style.id = 'printStyle';
   style.textContent = '@media print{body>*{display:none!important}#printHost{display:block!important}@page{size:A4;margin:12mm}}';
   document.head.appendChild(style);
-  setTimeout(() => {
-    window.print();
-    setTimeout(() => { root.remove(); style.remove(); }, 500);
-  }, 100);
+  // الصور (المسقط والمجسم) data URL جوه الصفحة: بنستنى تتحمّل قبل ما نطبع
+  const imgs = [...root.querySelectorAll('img')];
+  Promise.all(imgs.map((im) => (im.complete ? Promise.resolve() : new Promise((r) => { im.onload = im.onerror = r; }))))
+    .then(() => setTimeout(() => {
+      window.print();
+      setTimeout(() => { root.remove(); style.remove(); }, 500);
+    }, 120));
 }
 
 function viewPrintDoc(orderId, kind) {
@@ -11630,6 +11635,33 @@ function viewPrintDoc(orderId, kind) {
       note: (src && src.terms) || ''
     });
   }
+  // ورقة صورة التصميم: مسقط بمقاسات + شكل التصميم — بتطلع مع عرض سعر التصميم دايمًا
+  let photoDoc = null;
+  if (kind === 'quote' && order.isDesignQuote) {
+    const design = (state.designs || []).find((d) => d.id === order.designId);
+    if (design) {
+      try {
+        photoDoc = printDocument({
+          kind: 'quote',
+          settings: S,
+          lang: docLang,
+          title: tl('design.photoSheet'),
+          meta: [
+            { label: tl('common.customer'), value: customer.name || '' },
+            { label: tl('design.roomArea'), value: `${arDigits(roomAreaM2(design.room))} ${tl('unit.m2')}` }
+          ],
+          head: [],
+          rows: [],
+          totals: [],
+          images: [
+            { src: planImage(design, { width: 900, height: 620, fmt: (x) => arDigits(x) }), caption: tl('design.photoPlan'), maxHeightMm: 105 },
+            { src: renderImage(design, S, { width: 900, height: 560 }), caption: tl('design.photoRender'), maxHeightMm: 100 }
+          ],
+          note: tl('design.photoNote')
+        });
+      } catch (e) { void e; photoDoc = null; }
+    }
+  }
   // ورقة المقارنة: بتطلع مع عرض سعر التصميم لما المستخدم يفعّلها
   let altDoc = null;
   if (kind === 'quote' && order.isDesignQuote) {
@@ -11663,10 +11695,11 @@ function viewPrintDoc(orderId, kind) {
       </div>
     </div>
     <div class="card" id="docPaper" style="border-radius:8px;background:#fff">${doc.html}</div>
+    ${photoDoc ? `<div class="card" id="docPaperPhoto" style="border-radius:8px;background:#fff;margin-top:10px">${photoDoc.html}</div>` : ''}
     ${altDoc ? `<div class="card" id="docPaper2" style="border-radius:8px;background:#fff;margin-top:10px">${altDoc.html}</div>` : ''}
     <button class="btn primary block no-print" id="doPrint">اطبع</button>
     <div class="no-print" style="height:12px"></div>`;
-  view().querySelector('#doPrint').onclick = () => openPrintDoc(doc, altDoc);
+  view().querySelector('#doPrint').onclick = () => openPrintDoc(doc, [photoDoc, altDoc].filter(Boolean));
   view().querySelector('#docLangAr').onclick = () => { state.docLang = 'ar'; viewPrintDoc(orderId, kind); };
   view().querySelector('#docLangEn').onclick = () => { state.docLang = 'en'; viewPrintDoc(orderId, kind); };
 }
