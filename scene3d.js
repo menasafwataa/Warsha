@@ -556,7 +556,7 @@ export function drawDesign(canvas, design, settings, opts = {}) {
   const boxes = buildRoomScene(design, settings, { yaw });
   if (!boxes.length) return null;
   canvas.style.width = '100%';
-  canvas.style.height = (opts.big ? 340 : 300) + 'px';
+  canvas.style.height = (Number(opts.height) || (opts.big ? 340 : 300)) + 'px';
   canvas.style.borderRadius = '12px';
   canvas.style.display = 'block';
   renderRoomScene(canvas, boxes, { background: '#f7f4ee', ...opts, yaw });

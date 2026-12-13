@@ -86,6 +86,7 @@ import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from '.
 import { remakeRecord, remakeCost, remakesOf, orderRemakeSummary, remakeReport, remakeReasons } from './remake.js';
 import { repsOf, commissionReport, assignRep, repRecord } from './reps.js';
 import { alternativeProfiles, alternativeColours, alternativesTable } from './alternatives.js';
+import { altGroupOf, altSiblings, altName, makeAlternative, approveAlternative, approvedAlternative, compareAlternatives, comparisonPaperRows } from './design-alts.js';
 import { previewImport, importCustomers, importItems, reconcileReport } from './importing.js';
 import { dashboardData } from './dashboard.js';
 import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit } from './arcs.js';
@@ -833,6 +834,7 @@ const routes = [
   [/^\/rooms$/, () => viewRooms()],
   [/^\/designs$/, () => viewDesigns()],
   [/^\/design\/([^/]+)\/3d$/, (m) => viewDesign3D(m[1])],
+  [/^\/design\/([^/]+)\/compare$/, (m) => viewDesignCompare(m[1])],
   [/^\/design\/([^/]+)\/quote$/, (m) => viewQuote('design:' + m[1])],
   [/^\/design\/([^/]+)\/print\/quote$/, (m) => viewPrintDoc('design:' + m[1], 'quote')],
   [/^\/design\/([^/]+)$/, (m) => viewDesignRecord(m[1])],
@@ -9344,7 +9346,8 @@ function orderForDoc(id) {
   if (found) return found;
   if (typeof id === 'string' && id.startsWith('design:')) {
     const d = (state.designs || []).find((x) => x.id === id.slice('design:'.length));
-    if (d) return designAsOrder(d, state.settings || {});
+    // عرض سعر التصميم بيطلع بالبديل المعتمد لو فيه بدائل — رقم واحد مش اتنين
+    if (d) return designAsOrder(approvedAlternative(state.designs || [], d) || d, state.settings || {});
   }
   return null;
 }
@@ -10701,7 +10704,7 @@ function viewDesigns() {
       ${list.length ? list.map((d) => {
         const tot = designTotals(d, state.settings || {});
         return `<a class="item" href="#/design/${esc(d.id)}">
-          <div class="grow"><div class="name">${esc(d.name || t('design.untitled'))}</div>
+          <div class="grow"><div class="name">${esc(d.altName || d.name || t('design.untitled'))}${d.approved ? ` <span class="badge">${t('design.altApproved')}</span>` : ''}</div>
             <div class="sub">${esc((d.customer && d.customer.name) || t('design.noCustomer'))} · ${arDigits(roomAreaM2(d.room))} ${t('unit.m2')} · ${d.orderId ? t('design.hasOrder') : t('design.noOrder')}</div></div>
           <div class="amt">${designPriceText(tot)}</div></a>`;
       }).join('') : `<div class="empty">${t('design.empty')}</div>`}
@@ -10754,6 +10757,16 @@ function viewDesignRecord(id) {
       <div class="row" style="gap:6px;margin-top:8px">
         <button class="btn primary block" type="button" id="designToOrder" ${design.orderId ? 'disabled' : ''}>${design.orderId ? t('design.orderDone') : t('design.makeOrder')}</button>
       </div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        <button class="btn" type="button" id="designAltNew" style="flex:1">${t('design.altNew')}</button>
+        ${altSiblings(state.designs || [], design).length > 1 ? `<a class="btn" style="flex:1;text-align:center" href="#/design/${esc(design.id)}/compare">${t('design.compareCount', { n: arDigits(altSiblings(state.designs || [], design).length) })}</a>` : ''}
+      </div>
+      ${altSiblings(state.designs || [], design).length > 1 ? `<p class="muted" style="font-size:12px;margin:6px 4px 0">${(() => {
+        const app = approvedAlternative(state.designs || [], design);
+        if (!app) return t('design.altNotApprovedNote');
+        return app.id === design.id ? t('design.altApprovedNote', { name: esc(altName(design) || t('design.altBase')) })
+          : `${t('design.altApprovedNote', { name: esc(altName(app) || t('design.altBase')) })} · <a href="#/design/${esc(app.id)}">${t('design.open')}</a>`;
+      })()}</p>` : ''}
     </div>`;
   };
   const bindCard = () => {
@@ -10762,6 +10775,20 @@ function viewDesignRecord(id) {
       design.pricing = { ...(design.pricing || {}), pricePerM2: priceEl.value === '' ? null : Number(priceEl.value) };
       await saveDesign(design.room);
       rerenderPlan();
+    };
+    const altNew = $('#designAltNew');
+    if (altNew) altNew.onclick = async () => {
+      if (altNew.disabled) return;
+      altNew.disabled = true; // ضغطة واحدة = نسخة واحدة
+      const siblings = altSiblings(state.designs || [], design);
+      const copy = makeAlternative(design, { index: siblings.length + 1 });
+      copy.workshopId = wid();
+      copy.customerId = design.customerId || null;
+      copy.customer = design.customer ? { ...design.customer } : null;
+      await db.put('designs', copy);
+      state.designs = [...(state.designs || []), copy];
+      toast(t('design.altCreated'));
+      location.hash = `#/design/${copy.id}`;
     };
     const toOrder = $('#designToOrder');
     if (toOrder) toOrder.onclick = async () => {
@@ -10786,6 +10813,101 @@ function viewDesignRecord(id) {
   renderRoomPlan(design.room, { back: '#/designs', save: saveDesign, topHtml: priceCard, afterRender: bindCard });
 }
 
+
+// ===== البدائل: نسخ من نفس التصميم جنب بعض =====
+// كل بديل تصميم كامل، والأرقام من نفس حساب التصميم — مفيش حساب تاني للمقارنة.
+function diffMoneyText(n) {
+  if (n == null || !n) return '—';
+  return `${n > 0 ? '+' : '−'}${egp(Math.abs(n))}`;
+}
+
+function viewDesignCompare(id) {
+  const design = (state.designs || []).find((d) => d.id === id);
+  if (!design) { location.hash = '#/designs'; return; }
+  const siblings = altSiblings(state.designs || [], design);
+  const cmp = compareAlternatives(state.designs || [], design, state.settings || {});
+  setHeader(t('design.compare'), `#/design/${esc(design.id)}`);
+  view().innerHTML = `
+    <div class="card">
+      <h2>${t('design.compare')}</h2>
+      <p class="muted" style="font-size:12px;margin:0 0 8px">${t('design.compareNote')}</p>
+      <div class="row" style="gap:6px">
+        <button class="btn" type="button" id="cmpNew" style="flex:1">${t('design.altNew')}</button>
+        <a class="btn" style="flex:1;text-align:center" href="#/design/${esc(design.id)}">${t('design.backToDesign')}</a>
+      </div>
+    </div>
+    <div class="row no-print" style="gap:10px;overflow-x:auto;padding-bottom:6px;align-items:stretch">
+      ${cmp.rows.map((r) => `<div class="card" data-alt="${esc(r.id)}" style="flex:0 0 calc(50% - 6px);min-width:0;margin:0;font-size:13px">
+        <div class="row" style="justify-content:space-between;align-items:center;gap:6px">
+          <b style="font-size:15px">${esc(r.name || t('design.altBase'))}</b>
+          ${r.approved ? `<span class="badge">${t('design.altApproved')}</span>` : ''}
+        </div>
+        <canvas data-canvas="${esc(r.id)}" style="width:100%;margin-top:6px"></canvas>
+        <div class="sum"><span>${t('design.roomArea')}</span><b>${arDigits(r.roomArea)} ${t('unit.m2')}</b></div>
+        <div class="sum"><span>${t('design.unitsArea')}</span><b>${r.unitsArea == null ? t('design.priceUnknown') : `${arDigits(r.unitsArea)} ${t('unit.m2')}`}</b></div>
+        <div class="sum"><span>${t('design.unitsCount')}</span><b>${arDigits(r.unitsCount)}</b></div>
+        <div class="sum" style="font-size:17px;font-weight:700"><span>${t('design.total')}</span><span>${r.total == null ? t('design.priceUnknown') : egp(r.total)}</span></div>
+        <div class="sum"><span>${t('design.altDiffPrice')}</span><span>${diffMoneyText(r.diffTotal)}</span></div>
+        <div class="sum"><span>${t('design.altDiffArea')}</span><span>${r.diffArea == null || !r.diffArea ? '—' : `${r.diffArea > 0 ? '+' : '−'}${arDigits(Math.abs(r.diffArea))} ${t('unit.m2')}`}</span></div>
+        ${r.isCheapest && cmp.count > 1 ? `<div class="badge" style="margin-top:6px">${t('design.altCheapest')}</div>` : ''}
+        ${r.error ? `<p class="muted" style="font-size:12px">${esc(r.error)}</p>` : ''}
+        <div class="row" style="gap:6px;margin-top:8px">
+          <button class="btn ${r.approved ? '' : 'primary'}" type="button" data-approve="${esc(r.id)}" style="flex:1" ${r.approved ? 'disabled' : ''}>${r.approved ? t('design.altApproved') : t('design.altApprove')}</button>
+          <a class="btn" style="flex:1;text-align:center" href="#/design/${esc(r.id)}">${t('design.open')}</a>
+        </div>
+      </div>`).join('')}
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <span>${t('design.altInQuote')}</span>
+        <button class="btn" type="button" id="cmpInQuote" style="min-width:90px">${siblings.some((d) => d.showComparison) ? t('design.altQuoteOn') : t('design.altQuoteOff')}</button>
+      </div>
+      <p class="muted" style="font-size:12px;margin:6px 4px 0">${t('design.altInQuoteNote')}</p>
+      <a class="btn block" style="margin-top:8px;text-align:center" href="#/design/${esc(design.id)}/print/quote">${t('ord.printedQuote')}</a>
+    </div>`;
+  for (const cv of view().querySelectorAll('canvas[data-canvas]')) {
+    const d = siblings.find((x) => x.id === cv.dataset.canvas);
+    if (d) { try { drawDesign(cv, d, state.settings || {}, { height: 120 }); } catch (e) { void e; } }
+  }
+  const newBtn = $('#cmpNew');
+  if (newBtn) newBtn.onclick = async () => {
+    if (newBtn.disabled) return;
+    newBtn.disabled = true;
+    const copy = makeAlternative(design, { index: siblings.length + 1 });
+    copy.workshopId = wid();
+    copy.customerId = design.customerId || null;
+    copy.customer = design.customer ? { ...design.customer } : null;
+    await db.put('designs', copy);
+    state.designs = [...(state.designs || []), copy];
+    toast(t('design.altCreated'));
+    location.hash = `#/design/${copy.id}`;
+  };
+  view().querySelectorAll('[data-approve]').forEach((b) => {
+    b.onclick = async () => {
+      if (b.disabled) return;
+      b.disabled = true;
+      const next = approveAlternative(state.designs || [], b.dataset.approve);
+      for (const d of next) {
+        const before = (state.designs || []).find((x) => x.id === d.id);
+        if (before && before.approved !== d.approved) await db.put('designs', d);
+      }
+      state.designs = next;
+      toast(t('design.altApprovedToast'));
+      viewDesignCompare(id);
+    };
+  });
+  const q = $('#cmpInQuote');
+  if (q) q.onclick = async () => {
+    // الإعداد للمجموعة كلها: عرض السعر بيطلع بالبديل المعتمد
+    const on = !siblings.some((d) => d.showComparison);
+    for (const d of siblings) {
+      d.showComparison = on;
+      await db.put('designs', d);
+      state.designs = (state.designs || []).map((x) => (x.id === d.id ? d : x));
+    }
+    viewDesignCompare(id);
+  };
+}
 
 // ===== مجسم التصميم 3D =====
 // التصميم نفسه هو المصدر: الوحدات بمقاساتها ومكانها على الحيطة، وكل وحدة وحدة واحدة.
@@ -11404,10 +11526,10 @@ function viewWaste() {
   root.querySelector('#wsPrint').onclick = () => window.print();
 }
 // ===== طباعة بالبراند: عرض سعر وأمر تشغيل =====
-function openPrintDoc(doc) {
+function openPrintDoc(doc, extra = null) {
   const root = document.createElement('div');
   root.id = 'printHost';
-  root.innerHTML = doc.html;
+  root.innerHTML = doc.html + (extra ? `<div style="page-break-before:always"></div>${extra.html}` : '');
   document.body.appendChild(root);
   const style = document.createElement('style');
   style.id = 'printStyle';
@@ -11457,7 +11579,11 @@ function viewPrintDoc(orderId, kind) {
     });
   } else {
     const src = approved || st.latest;
-    const items = (src && src.items) || units.map((u) => ({ name: u.name || systemName(u.system), wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null }));
+    // عرض سعر التصميم من غير نسخة محفوظة: البنود بأسعارها من نفس حساب التصميم
+    const designLines = order.isDesignQuote && !src ? (order.lines || []) : [];
+    const items = (src && src.items) || (designLines.length
+      ? designLines.map((l) => ({ name: l.name || systemName(l.system), size: l.size, qty: l.count, pricePerM2: l.missingPrice ? null : l.pricePerM2, total: l.missingPrice ? null : l.total }))
+      : units.map((u) => ({ name: u.name || systemName(u.system), wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null })));
     doc = printDocument({
       kind: 'quote',
       settings: S,
@@ -11479,8 +11605,8 @@ function viewPrintDoc(orderId, kind) {
         ]
       })),
       totals: [
-        { label: 'الإجمالي', value: src && src.total != null ? egp(src.total) : 'مش متسجل' },
-        { label: 'سعر المتر', value: src && src.perM2 != null ? egp(src.perM2) : '' },
+        { label: 'الإجمالي', value: src && src.total != null ? egp(src.total) : (order.total ? egp(order.total) : 'مش متسجل') },
+        { label: 'سعر المتر', value: src && src.perM2 != null ? egp(src.perM2) : (order.pricePerM2 ? egp(order.pricePerM2) : '') },
         ...(((order.instalments || {}).lines || []).map((l) => ({
           label: `${docLang === 'en' ? 'Instalment' : 'قسط'} ${l.no} — ${l.due}`,
           value: egp(l.amount)
@@ -11488,6 +11614,29 @@ function viewPrintDoc(orderId, kind) {
       ].filter((r) => r.value !== '' && r.value != null),
       note: (src && src.terms) || ''
     });
+  }
+  // ورقة المقارنة: بتطلع مع عرض سعر التصميم لما المستخدم يفعّلها
+  let altDoc = null;
+  if (kind === 'quote' && order.isDesignQuote) {
+    const design = (state.designs || []).find((d) => d.id === order.designId);
+    const sibs = design ? altSiblings(state.designs || [], design) : [];
+    if (design && sibs.length > 1 && sibs.some((d) => d.showComparison)) {
+      const cmp = compareAlternatives(state.designs || [], design, S);
+      altDoc = printDocument({
+        kind: 'quote',
+        settings: S,
+        lang: docLang,
+        title: tl('design.altPaperTitle'),
+        meta: [
+          { label: tl('common.customer'), value: customer.name || '' },
+          { label: tl('common.date'), value: order.date || '' }
+        ],
+        head: [tl('design.altPaperAlt'), tl('design.altPaperArea'), tl('design.altPaperTotal'), tl('design.altPaperDiff')],
+        rows: comparisonPaperRows(cmp, { arDigits, egp, m2Label: tl('unit.m2'), baseLabel: tl('design.altBase') }),
+        totals: [],
+        note: tl('design.altPaperNote')
+      });
+    }
   }
   view().innerHTML = `
     <div class="card no-print">
@@ -11499,9 +11648,10 @@ function viewPrintDoc(orderId, kind) {
       </div>
     </div>
     <div class="card" id="docPaper" style="border-radius:8px;background:#fff">${doc.html}</div>
+    ${altDoc ? `<div class="card" id="docPaper2" style="border-radius:8px;background:#fff;margin-top:10px">${altDoc.html}</div>` : ''}
     <button class="btn primary block no-print" id="doPrint">اطبع</button>
     <div class="no-print" style="height:12px"></div>`;
-  view().querySelector('#doPrint').onclick = () => openPrintDoc(doc);
+  view().querySelector('#doPrint').onclick = () => openPrintDoc(doc, altDoc);
   view().querySelector('#docLangAr').onclick = () => { state.docLang = 'ar'; viewPrintDoc(orderId, kind); };
   view().querySelector('#docLangEn').onclick = () => { state.docLang = 'en'; viewPrintDoc(orderId, kind); };
 }
