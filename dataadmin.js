@@ -1,0 +1,85 @@
+// عمليات خطيرة: حذف عميل، وتصفير الدفتر — بنسخة احتياطية إجبارية وتأكيد مزدوج.
+//
+// القاعدة: البرنامج ما بيمسحش حاجة من غير نسخة احتياطية اتنزّلت الأول. النسخة بتتعمل في
+// المتصفح (JSON) والمستخدم بينزّلها، وبعد كده لازم يكتب كلمة التأكيد بنفسه.
+//
+// حذف عميل: بيشيل العميل وأوامره وفواتيره ودفعاته ومرتجعاته — ومستندات المخزون المرتبطة
+// بأوامره (صرف/بواقي) بتتشال كمان، لأنها بقت بتشاور على أمر مش موجود.
+// الموردين والقطع اللي في المخزون ما بتتلمسش.
+//
+// تصفير الدفتر: بيفضي كل المستندات (عملاء، أوامر، فواتير، مدفوعات، مخزون، دهان، عروض...)
+// ويسيب الإعدادات زي ما هي (الأسعار والقطاعات والألوان). يعني «ابدأ من جديد» مش «امسح البرنامج».
+
+export const RESET_WORD = 'امسح';
+export const CUSTOMER_DELETE_WORD = 'احذف';
+
+/** كل المستندات اللي بتتشال لما عميل بيتحذف. */
+export function customerCascade(customerId, data = {}) {
+  const orders = (data.orders || []).filter((o) => o.customerId === customerId);
+  const orderIds = new Set(orders.map((o) => o.id));
+  const invoices = (data.invoices || []).filter((i) => i.customerId === customerId || orderIds.has(i.orderId));
+  const invoiceIds = new Set(invoices.map((i) => i.id));
+  const payments = (data.payments || []).filter((p) => p.customerId === customerId || invoiceIds.has(p.invoiceId) || orderIds.has(p.orderId));
+  const returns = (data.returns || []).filter((r) => r.customerId === customerId || orderIds.has(r.orderId) || invoiceIds.has(r.invoiceId));
+  const quotes = (data.quotes || []).filter((q) => orderIds.has(q.orderId));
+  const issues = (data.issues || []).filter((i) => orderIds.has(i.orderId));
+  const offcuts = (data.offcuts || []).filter((o) => orderIds.has(o.orderId) && !o.usedBy);
+  return {
+    customerId,
+    customer: (data.customers || []).find((c) => c.id === customerId) || null,
+    counts: {
+      orders: orders.length, invoices: invoices.length, payments: payments.length,
+      returns: returns.length, quotes: quotes.length, issues: issues.length, offcuts: offcuts.length
+    },
+    ids: {
+      orders: [...orderIds], invoices: [...invoiceIds],
+      payments: payments.map((p) => p.id), returns: returns.map((r) => r.id),
+      quotes: quotes.map((q) => q.id), issues: issues.map((i) => i.id), offcuts: offcuts.map((o) => o.id)
+    }
+  };
+}
+
+/** ملخّص اللي هيتشال، للنص اللي المستخدم يقراه قبل التأكيد. */
+export function cascadeSummary(cascade = {}) {
+  const c = cascade.counts || {};
+  const parts = [];
+  if (c.orders) parts.push(`${c.orders} أمر شغل`);
+  if (c.invoices) parts.push(`${c.invoices} فاتورة`);
+  if (c.payments) parts.push(`${c.payments} دفعة`);
+  if (c.returns) parts.push(`${c.returns} مرتجع`);
+  if (c.quotes) parts.push(`${c.quotes} عرض سعر`);
+  if (c.issues) parts.push(`${c.issues} مستند صرف`);
+  if (c.offcuts) parts.push(`${c.offcuts} باقة قص`);
+  return parts.length ? parts.join(' · ') : 'مفيش مستندات مرتبطة';
+}
+
+/** هل كلمة التأكيد صح؟ */
+export function confirmWord(typed, expected) {
+  return String(typed || '').trim() === expected;
+}
+
+/** المتاجر اللي بتتفضّى في التصفير (الإعدادات ما بتتمسحش). */
+export const RESET_STORES = [
+  'customers', 'orders', 'invoices', 'payments', 'returns', 'quotes', 'issues', 'offcuts',
+  'deliveries', 'supplierMoves', 'purchaseRequests', 'paintings', 'paintingReturns',
+  'counts', 'adjustments', 'expenses', 'attendance', 'wages', 'maintenance',
+  'transfers', 'reconciliations', 'gallery'
+];
+
+/** خطة التصفير: كل متجر وكام سجل فيه. */
+export function resetPlan(data = {}) {
+  const rows = RESET_STORES.map((store) => ({ store, count: Array.isArray(data[store]) ? data[store].length : 0 }))
+    .filter((r) => r.count > 0);
+  return {
+    rows,
+    total: rows.reduce((a, r) => a + r.count, 0),
+    kept: ['الإعدادات', 'الأسعار', 'القطاعات والألوان', 'الصنايعية', 'الموردين', 'المستخدمين']
+  };
+}
+
+/** اسم ملف النسخة الاحتياطية قبل عملية خطيرة. */
+export function safetyBackupName(workshopName, dateISO) {
+  const d = String(dateISO || new Date().toISOString()).slice(0, 10);
+  const name = String(workshopName || 'warsha').replace(/[\\/:*?"<>|]/g, '-').slice(0, 40);
+  return `${name}-نسخة-قبل-المسح-${d}.json`;
+}

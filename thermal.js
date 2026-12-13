@@ -1,0 +1,241 @@
+// طباعة على طابعة بلوتوث حرارية (ESC/POS) من غير نت ومن غير سيرفر.
+// الفاتورة بتترسم على canvas (عشان العربي يتشكّل صح) وبتتحول صورة نقطية،
+// وبتتبعت للطابعة كصورة — كده مش بنعتمد على كود بيج ولا على تشكيل حروف جوه الطابعة.
+// لو الجهاز أو المتصفح مابيدعمش Web Bluetooth، بنقول للمستخدم يطبع من الطباعة العادية.
+
+const WIDTHS = { 58: 384, 80: 576 };
+import { arDate, arDigitsKeepingPhones, arDatesInText, egpDigits as egp } from './model.js';
+
+/** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
+const digitsOn = (ctx) => {
+  const raw = ctx.fillText.bind(ctx);
+  ctx.fillText = (text, x, y, maxWidth) => raw(arDigitsKeepingPhones(arDatesInText(text)), x, y, maxWidth);
+  return ctx;
+};
+
+export function receiptCanvas(inv, settings, dots = 576) {
+  const pad = Math.round(dots * 0.04);
+  const font = (px, bold) => `${bold ? '700 ' : ''}${px}px "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif`;
+  const rows = (inv.lines || []).length + (inv.extras || []).length;
+  const h = 60 + rows * 26 + 190;
+  const cv = document.createElement('canvas');
+  cv.width = dots; cv.height = h;
+  const ctx = digitsOn(cv.getContext('2d'));
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, dots, h);
+  ctx.fillStyle = '#000'; ctx.direction = 'rtl'; ctx.textAlign = 'right';
+  let y = 26;
+  ctx.font = font(24, true);
+  ctx.fillText(settings.workshop.name || 'الورشة', dots - pad, y); y += 26;
+  ctx.font = font(15);
+  if (settings.workshop.phone) { ctx.fillText(settings.workshop.phone, dots - pad, y); y += 20; }
+  ctx.fillText(`فاتورة ${inv.number} · ${arDate(inv.date)}`, dots - pad, y); y += 20;
+  ctx.fillText(`العميل: ${(inv.customer || {}).name || ''}`, dots - pad, y); y += 18;
+  ctx.fillRect(pad, y, dots - 2 * pad, 1); y += 18;
+  ctx.font = font(15);
+  for (const l of inv.lines || []) {
+    ctx.fillText(`${l.name} ${l.size}${l.count > 1 ? ' · عدد ' + l.count : ''}`, dots - pad, y);
+    ctx.fillText(egp(l.total), pad, y);
+    y += 24;
+  }
+  for (const e of inv.extras || []) {
+    ctx.fillText(e.name, dots - pad, y);
+    ctx.fillText(egp(e.amount), pad, y);
+    y += 24;
+  }
+  ctx.fillRect(pad, y, dots - 2 * pad, 1); y += 24;
+  if (Number(inv.taxAmount) > 0) {
+    ctx.font = font(17);
+    ctx.fillText(`ضريبة ${inv.taxRate}٪`, dots - pad, y);
+    ctx.fillText(egp(inv.taxAmount), pad, y); y += 22;
+  }
+  ctx.font = font(22, true);
+  ctx.fillText(Number(inv.taxAmount) > 0 ? 'الإجمالي شامل الضريبة' : 'الإجمالي', dots - pad, y);
+  ctx.fillText(egp(inv.total), pad, y); y += 26;
+  if (Number(inv.taxAmount) > 0 && (inv.taxWorkshopNumber || inv.taxCustomerNumber)) {
+    ctx.font = font(14);
+    ctx.fillText(`ضريبي: ${inv.taxWorkshopNumber || '—'} / ${inv.taxCustomerNumber || '—'}`, dots - pad, y); y += 20;
+  }
+  ctx.font = font(15);
+  ctx.fillText(`المدفوع ${egp(inv.paid)} · الباقي ${egp(inv.remaining)}`, dots - pad, y);
+  return cv;
+}
+
+/** تحويل canvas لصورة ١ بت مرصوصة بالطريقة اللي ESC/POS بيقراها. */
+export function toRaster(canvas) {
+  const w = canvas.width;
+  const h = canvas.height;
+  const data = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const bytesPerRow = Math.ceil(w / 8);
+  const out = new Uint8Array(bytesPerRow * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      if (lum < 128) out[y * bytesPerRow + (x >> 3)] |= 0x80 >> (x & 7);
+    }
+  }
+  return { bytes: out, bytesPerRow, height: h };
+}
+
+export function escposFromRaster({ bytes, bytesPerRow, height }) {
+  const header = [0x1b, 0x40];                     // init
+  const raster = [0x1d, 0x76, 0x30, 0x00, bytesPerRow & 0xff, (bytesPerRow >> 8) & 0xff,
+    height & 0xff, (height >> 8) & 0xff];
+  const tail = [0x1b, 0x64, 0x03, 0x1d, 0x56, 0x42, 0x00];  // feed + cut
+  const out = new Uint8Array(header.length + raster.length + bytes.length + tail.length);
+  out.set(header, 0);
+  out.set(raster, header.length);
+  out.set(bytes, header.length + raster.length);
+  out.set(tail, header.length + raster.length + bytes.length);
+  return out;
+}
+
+const SERVICES = [0x18f0, 0xff00, 0xffe0, 0xfff0, 0x1105];
+
+/** عرض الورق المسجل في الإعدادات (٥٨ أو ٨٠ مم) — الافتراضي ٨٠ زي المندوب. */
+export function paperMmOf(settings = {}) {
+  const mm = Number((settings.print || {}).paperMm);
+  return WIDTHS[mm] ? mm : 80;
+}
+
+export const PAPER_WIDTHS = [58, 80];
+
+/**
+ * رسالة واضحة لكل حالة: المتصفح مش بيدعم، المستخدم لغى الاختيار، الطابعة مقفولة أو بعيدة،
+ * أو الطابعة مش بتقبل الكتابة. مش بنسيب رسالة النظام الإنجليزي تطلع للورشة.
+ */
+export function printerError(err) {
+  const name = String((err && (err.name || err.code)) || '');
+  const raw = String((err && err.message) || '');
+  if (name === 'NotFoundError' || /No device selected|User cancelled|cancel/i.test(raw)) {
+    return 'مفيش طابعة مختارة — شغّل الطابعة وفعّل البلوتوث وجرّب تاني.';
+  }
+  if (name === 'NetworkError' || /connect|GATT|gatt/i.test(raw)) {
+    return 'الطابعة مش شغالة أو بعيدة — شغّلها وقرّبها من الموبايل وجرّب تاني.';
+  }
+  if (name === 'SecurityError' || name === 'NotAllowedError') {
+    return 'المتصفح رفض استخدام البلوتوث — اسمح للموقع بالبلوتوث من إعدادات المتصفح.';
+  }
+  if (name === 'NotSupportedError' || /bluetooth|بلوتوث/i.test(raw)) {
+    return 'المتصفح ده مابيدعمش البلوتوث — استخدم «طباعة / PDF» أو شارك صورة.';
+  }
+  if (/مش بتقبل الكتابة/.test(raw)) return raw;
+  return 'الطباعة ما تمّتش — اتأكد إن الطابعة شغالة ومتصلة، وجرّب تاني.';
+}
+
+/** يبعت كانفس جاهز للطابعة: اختيار الجهاز، الاتصال، الكتابة على أول خاصية بتقبل كتابة. */
+export async function sendCanvas(cv, opts = {}) {
+  if (typeof navigator === 'undefined' || !('bluetooth' in navigator)) {
+    throw new Error('المتصفح ده مابيدعمش البلوتوث — استخدم «طباعة / PDF» أو شارك صورة.');
+  }
+  const stream = escposFromRaster(toRaster(cv));
+  const device = await navigator.bluetooth.requestDevice({
+    acceptAllDevices: true, optionalServices: SERVICES
+  });
+  const server = await device.gatt.connect();
+  try {
+    const services = await server.getPrimaryServices();
+    let ch = null;
+    for (const svc of services) {
+      const chars = await svc.getCharacteristics();
+      for (const c of chars) {
+        if (c.properties.write || c.properties.writeWithoutResponse) { ch = c; break; }
+      }
+      if (ch) break;
+    }
+    if (!ch) throw new Error('الطابعة مش بتقبل الكتابة — جرّب تطبيق الطابعة.');
+    const chunk = 180;
+    for (let i = 0; i < stream.length; i += chunk) {
+      const part = stream.slice(i, i + chunk);
+      if (ch.properties.writeWithoutResponse) await ch.writeValueWithoutResponse(part);
+      else await ch.writeValueWithResponse(part);
+    }
+  } finally {
+    try { server.disconnect(); } catch (e) { void e; }
+  }
+  return true;
+}
+
+export async function printThermal(inv, settings, opts = {}) {
+  const dots = WIDTHS[opts.paperMm || paperMmOf(settings)] || 576;
+  const cv = receiptCanvas(inv, settings, dots);
+  return sendCanvas(cv, opts);
+}
+
+/**
+ * سطور أمر الشغل كبيانات (نص + محاذاة + حجم + عريض): بتترسم على الكانفس، وبتتختبر من غير شاشة.
+ * الأرقام اللي مش متسجلة بتظهر «—» مش صفر.
+ */
+export function workOrderRows(order = {}, settings = {}) {
+  const ws = settings.workshop || {};
+  const egpNum = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `${Math.round(Number(n)).toLocaleString('en-US')} ج`);
+  const rows = [];
+  rows.push({ text: ws.name || 'الورشة', size: 24, bold: true, align: 'right' });
+  if (ws.phone) rows.push({ text: ws.phone, size: 15 });
+  rows.push({ text: `أمر شغل ${order.code || (order.id ? String(order.id).slice(-6) : '')} · ${arDate(order.date || '')}`, size: 15 });
+  const stage = String(order.stage || order.status || '');
+  const STAGE_NAMES = { new: 'مقاس', making: 'تصنيع', installing: 'تركيب', done: 'تم', measure: 'مقاس', fabricate: 'تصنيع', install: 'تركيب' };
+  if (stage) rows.push({ text: `المرحلة: ${STAGE_NAMES[stage] || stage}`, size: 15 });
+  rows.push({ text: `العميل: ${(order.customer || {}).name || '—'}`, size: 15 });
+  if ((order.customer || {}).phone) rows.push({ text: (order.customer || {}).phone, size: 15 });
+  if ((order.customer || {}).address) rows.push({ text: (order.customer || {}).address, size: 14 });
+  rows.push({ rule: true });
+  for (const l of order.lines || []) {
+    const colour = l.colourRef && (l.colourRef.code || l.colourRef.name)
+      ? `${l.colourRef.code ? l.colourRef.code + ' ' : ''}${l.colourRef.name || ''}`.trim()
+      : (l.color || '');
+    rows.push({ text: `${l.name || ''} ${l.size || ''}${Number(l.count) > 1 ? ' · عدد ' + l.count : ''}`, size: 15, bold: true });
+    if (colour) rows.push({ text: `اللون: ${colour}`, size: 14 });
+    rows.push({ text: `مساحة ${l.areaM2 == null ? '—' : l.areaM2 + ' م²'} · ${egpNum(l.total)}`, size: 14 });
+  }
+  if ((order.extraLines || []).length) {
+    rows.push({ rule: true });
+    for (const e of order.extraLines) rows.push({ text: `${e.name || ''}${e.qty > 1 ? ' ×' + e.qty : ''}`, size: 14 });
+  }
+  rows.push({ rule: true });
+  rows.push({ text: 'الإجمالي', size: 20, bold: true, amount: egpNum(order.total) });
+  if (order.deposit != null && order.deposit !== '') rows.push({ text: 'المقدم', size: 15, amount: egpNum(order.deposit) });
+  if (order.deliveryDate) rows.push({ text: `التسليم: ${order.deliveryDate}${order.deliveryTime ? ' ' + order.deliveryTime : ''}`, size: 14 });
+  if (order.note) rows.push({ text: `ملاحظة: ${order.note}`, size: 14 });
+  return rows;
+}
+
+/** رسم أمر الشغل على كانفس بنفس مقاس الورق (٥٧٦ نقطة لعرض ٨٠ مم، ٣٨٤ لعرض ٥٨ مم). */
+export function workOrderCanvas(order, settings, dots = 576) {
+  const pad = Math.round(dots * 0.04);
+  const rows = workOrderRows(order, settings);
+  const lineH = (r) => (r.size || 15) + 9;
+  const h = rows.reduce((a, r) => a + (r.rule ? 12 : lineH(r)), 40) + 40;
+  const cv = document.createElement('canvas');
+  cv.width = dots;
+  cv.height = h;
+  const ctx = digitsOn(cv.getContext('2d'));
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, dots, h);
+  ctx.fillStyle = '#000';
+  ctx.direction = 'rtl';
+  let y = 26;
+  for (const r of rows) {
+    if (r.rule) {
+      ctx.fillRect(pad, y - 4, dots - 2 * pad, 1);
+      y += 12;
+      continue;
+    }
+    ctx.textAlign = r.align === 'center' ? 'center' : 'right';
+    ctx.font = `${r.bold ? '700 ' : ''}${r.size || 15}px "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif`;
+    const x = r.align === 'center' ? dots / 2 : dots - pad;
+    ctx.fillText(r.text || '', x, y);
+    if (r.amount) {
+      ctx.textAlign = 'left';
+      ctx.fillText(r.amount, pad, y);
+    }
+    y += lineH(r);
+  }
+  return cv;
+}
+
+/** طباعة أمر الشغل على الطابعة الحرارية. */
+export async function printWorkOrderThermal(order, settings, opts = {}) {
+  const dots = WIDTHS[opts.paperMm || paperMmOf(settings)] || 576;
+  return sendCanvas(workOrderCanvas(order, settings, dots), opts);
+}

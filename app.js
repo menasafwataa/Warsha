@@ -1,0 +1,11012 @@
+import designCatalogue from './design-catalogue.js';
+import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceGap, GAP_NAMES } from './designparts.js';
+// واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
+import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
+import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
+import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
+import * as db from './db.js';
+import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
+import { shareInvoiceImage } from './share.js';
+import { printThermal, printWorkOrderThermal, printerError, paperMmOf, PAPER_WIDTHS } from './thermal.js';
+import { shareUnitVideo, videoSupported } from './video.js';
+import { wageAmount, workerStatement, workersSummary, wageSplit } from './workers.js';
+import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
+import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
+import { drawUnit } from './scene3d.js';
+import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
+import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
+import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
+import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, transferProblems, transferBars, MAIN_WAREHOUSE_ID } from './warehouses.js';
+import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE } from './currencies.js';
+import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
+import { materialList, settingsForMaterial } from './materials.js';
+import { BUNDLED_FINISHES, finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
+import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
+import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement } from './payments.js';
+import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
+import { buildXlsx, xlsxFileName } from './xlsx.js';
+import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
+import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, CONFLICTS, byId as deductionById, deductionFor, bySystem, quickCut } from './deductions.js';
+import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, applyImport, touchProfile } from './catalog.js';
+import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
+import { calibrate } from './calibrate.js';
+import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES, encryptBackup, decryptBackup, isEncryptedBackup, ENCRYPTED_BACKUP_LIMIT, backupRecordsWithMedia, validatedRestoreData } from './backup.js';
+import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapshot, daysSince, needsAutoSnapshot, backupWarning } from './snapshots.js';
+import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum, hasKey } from './i18n.js';
+let designModule;
+let disposeDesign;
+const loadDesignModule=()=>designModule ||= import('./design.js').catch(err=>{designModule=null;throw err;});
+import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, photoUrl, putPhoto, photoFile, mediaId } from './media.js';
+import { attachOrderPhoto, listOrderPhotos, groupByOpening, deleteOrderPhoto } from './openingphotos.js';
+import { snapshotOf, diffSnapshots, summarize as summarizeDesign, addRevision, revisionsOf, revisionById, shouldLog } from './designlog.js';
+import { STAGE_KEYS, STAGE_NAMES, guideFor, guideRows } from './stageguide.js';
+import { STAGES as PIPE_STAGES, OPEN_STAGES as PIPE_OPEN, newLead, moveStage, setFollowUp, linkOrder, canConvert, leadsByStage, pipelineTotals, needsFollowUp, stageName as pipeStageName } from './pipeline.js';
+import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
+import { compareSuppliers, cheapestSplit, pricePerMeter } from './prices.js';
+import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems } from './accessories.js';
+import { WALLS, OPENING_KINDS } from './room.js';
+import { orderTakeoff } from './takeoff.js';
+import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
+import { monthPayroll, monthsWithWork } from './payroll.js';
+import { filterSuppliers, supplierCategories } from './suppliersearch.js';
+import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
+import { allocateReservations, reservedByGroup } from './reservations.js';
+import { purchaseRequest, poProgress, receiveInto, poSummary } from './purchaseorders.js';
+import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, colourChoiceLabel, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
+import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
+import { agingReport, BUCKETS } from './aging.js';
+import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
+import { paintingBatch, paintingReturn, batchProgress, paintingSummary } from './painting.js';
+import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf, draftFromQuote, quoteUsedInOrder } from './quotes.js';
+import { glassOrderFor } from './glassorders.js';
+import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupName, RESET_WORD, CUSTOMER_DELETE_WORD, RESET_STORES } from './dataadmin.js';
+import { planDepositMigration, applyDepositMigration, migrationLogEntry, addActivity } from './paymigrate.js';
+import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
+import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
+import { guidesWithVideos, setVideo } from './help.js';
+import { ask, SUGGESTIONS, dataAnswer, requestIntent, requestMatches } from './assistant.js';
+import { applyWorkshopPrices, priceSourceLabel, WORKSHOP_PRICES, WORKSHOP_PRICE_LABEL, PROVISIONAL_PRICES, PROVISIONAL_LABEL } from './workshop-prices.js';
+import { applyCatalogItem, searchCatalog, catalogFacets, isWarned, isSaleOnly, hasPrice, listedLabel, notFoundList, LISTED_SOURCE, catalogDisplay } from './catalogpick.js';
+import { LASER_PROFILES, LASER_STATUS, bluetoothSupported, parseReading, readingForField, readingNote } from './laser.js';
+import { countRefs, movedTotal, PROFILE_MERGES, findProfileKey } from './profilemerge.js';
+import * as COSTSET from './costsettings.js';
+import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf } from './costsettings.js';
+import { installArabicInputs } from './digits.js';
+import { DEFAULT_TAX_RATE, grossReturnTax } from './tax.js';
+import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict, activateDevice, cloudSnapshotUpload, cloudSnapshotList, cloudSnapshotGet } from './synclocal.js';
+// قراءة دفاعية: لو المتصفح لقط نسخة قديمة من costsettings.js من كاشه (بيحصل في
+// أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
+const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
+const DEFAULT_WAGES = COSTSET.DEFAULT_WAGES || { alu_tech: 650, helper: 325, painter: 550 };
+import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
+import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
+import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
+import { remakeRecord, remakeCost, remakesOf, orderRemakeSummary, remakeReport, remakeReasons } from './remake.js';
+import { repsOf, commissionReport, assignRep, repRecord } from './reps.js';
+import { alternativeProfiles, alternativeColours, alternativesTable } from './alternatives.js';
+import { previewImport, importCustomers, importItems, reconcileReport } from './importing.js';
+import { dashboardData } from './dashboard.js';
+import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit } from './arcs.js';
+import { wasteReport, wasteFromCut } from './waste.js';
+import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
+import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD } from './branding.js';
+import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
+import { customerStatement, statementText } from './statement.js';
+import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
+import { treasuryLedger, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, ACCOUNT_KINDS } from './treasury.js';
+import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber } from './purchases.js';
+import {
+  saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
+  netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
+} from './returns.js';
+import { buildItem,evalLen } from './geometry.js';
+import { kitchenFittings, fittingsOf, FITTING_FIELDS } from './fittings.js';
+import {
+  deliveryRecord, issueRecord, offcutRecord, stockBalances, planOrder, purchaseOrder,
+  glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice, roleAr
+} from './stock.js';
+
+const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
+// رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
+const APP_VERSION = 'v174 · 2026-12-12';
+// دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
+let refreshEditor = null;
+const $ = (s, r = document) => r.querySelector(s);
+const view = () => $('#view');
+
+// ===== الأرقام في الواجهة: كل رقم معروض عربي، واللي بيتكتب في الخانة بيفضل زي ما هو =====
+// مكان واحد بيمشي عليه كل شاشة وكل شيت وكل رسالة، فمستحيل شاشة تطلع أرقام إنجليزي وسط عربي.
+const NO_LOCALIZE = new Set(['INPUT', 'TEXTAREA', 'SCRIPT', 'STYLE']);
+function localizeDigits(root) {
+  if (!root || getLang() !== 'ar') return;
+  const doc = root.ownerDocument || document;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const text = node.nodeValue || '';
+    if (!/[0-9]/.test(text)) continue;
+    try {
+      const el = node.parentElement;
+      if (!el || NO_LOCALIZE.has(el.tagName) || el.closest('[data-latin]') || el.closest('svg')) continue;
+      // التليفونات وأكواد الأصناف والباركود بتفضل لاتيني: بتتطلب وبتتنسخ
+      const localized = arDigitsKeepingPhones(arDatesInText(text));
+      if (localized !== text) node.nodeValue = localized;
+    } catch (e) { void e; }
+  }
+}
+/**
+ * مفتاح الأمان: أي شاشة بتحط HTML في #view بيعدي على تحويل الأرقام فورًا،
+ * فمفيش شاشة جديدة تقدر تطبع رقم إنجليزي وتنسى تنادي الدالة.
+ */
+// المزامنة: أي كتابة على مستند بيتسجل في الطابور، والرفع بيحصل في الخلفية.
+// لو المزامنة مش مفعّلة، الدالة بترجع على طول والتطبيق زي ما هو.
+db.onWrite((store, value, deleted) => { noteLocalWrite(store, value, deleted); });
+
+function installViewLocalizer(el) {
+  const desc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  if (!desc || !el || el.dataset.localizerOn) return;
+  Object.defineProperty(el, 'innerHTML', {
+    configurable: true,
+    get() { return desc.get.call(el); },
+    set(v) { desc.set.call(el, v); localizeDigits(el); localizeDateInputs(el); }
+  });
+  el.dataset.localizerOn = '1';
+}
+
+/**
+ * حقول التاريخ: المتصفح بيرسم `input type=date` بصيغة إنجليزية (12/12/2026).
+ * القاعدة إن التاريخ يظهر عربي، فكل حقل تاريخ بياخد سطر تحته بالتاريخ العربي
+ * بيتحدّث مع أي تغيير. الحقل نفسه بيفضل للاختيار، والسطر العربي هو اللي بيتقري.
+ */
+function localizeDateInputs(root) {
+  if (!root || getLang() !== 'ar') return;
+  const inputs = root.querySelectorAll ? root.querySelectorAll('input[type="date"]') : [];
+  for (const inp of inputs) {
+    try {
+      if (!inp.getAttribute('lang')) inp.setAttribute('lang', 'ar-EG');
+      let label = inp.parentElement && inp.parentElement.querySelector(':scope > [data-datelabel]');
+      if (!label) {
+        label = document.createElement('div');
+        label.className = 'muted';
+        label.setAttribute('data-datelabel', '1');
+        label.style.fontSize = '12px';
+        label.style.marginTop = '2px';
+        inp.insertAdjacentElement('afterend', label);
+      }
+      const paint = () => { label.textContent = inp.value ? arDate(inp.value) : ''; };
+      if (!inp.dataset.dateBound) {
+        inp.dataset.dateBound = '1';
+        inp.addEventListener('change', paint);
+        inp.addEventListener('input', paint);
+      }
+      paint();
+    } catch (e) { void e; }
+  }
+}
+
+/** يشتغل على أي حاجة بتتحط في الصفحة بعد كده (شيت، رسالة، إعادة رسم) */
+// ===== الليزر البلوتوث: القراءة بتدخل الخانة النشطة بس =====
+// مفيش دعم بلوتوث = مفيش زرار خالص، والإدخال اليدوي زي ما هو.
+let laserTarget = null;
+let laserDevice = null;
+
+function laserButton() {
+  let b = document.getElementById('laserBtn');
+  if (!b) {
+    b = document.createElement('button');
+    b.id = 'laserBtn';
+    b.type = 'button';
+    b.setAttribute('aria-label', 'قراءة من الليزر');
+    b.textContent = '📏';
+    b.style.cssText = 'position:fixed;inset-inline-end:14px;bottom:78px;z-index:60;width:46px;height:46px;border-radius:50%;border:none;background:#0f4c46;color:#fff;font-size:20px;box-shadow:0 3px 10px rgba(0,0,0,.25);display:none';
+    b.onclick = () => laserRead();
+    document.body.appendChild(b);
+  }
+  return b;
+}
+
+function showLaserButton() {
+  const b = laserButton();
+  const show = !!laserTarget && bluetoothSupported() && document.body.contains(laserTarget);
+  b.style.display = show ? 'block' : 'none';
+}
+
+async function laserRead(target = laserTarget) {
+  if (!target || !document.body.contains(target)) return;
+  if (!bluetoothSupported()) { toast(t('laser.unsupported')); return; }
+  const btn = laserButton();
+  btn.textContent = '…';
+  try {
+    if (!laserDevice || !laserDevice.gatt.connected) {
+      laserDevice = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [] });
+    }
+    const server = await laserDevice.gatt.connect();
+    const services = await server.getPrimaryServices();
+    let reading = null;
+    for (const svc of services) {
+      let chars = [];
+      try { chars = await svc.getCharacteristics(); } catch (e) { chars = []; }
+      for (const ch of chars) {
+        if (!ch.properties || !ch.properties.read) continue;
+        try {
+          const v = await ch.readValue();
+          const res = parseReading(v.buffer ? v.buffer.slice(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength) : v);
+          if (!res.error) { reading = res; break; }
+        } catch (e) { /* خاصية مش مقروءة */ }
+      }
+      if (reading) break;
+    }
+    if (!reading) { toast(t('laser.noReading')); return; }
+    if (!document.body.contains(target)) return;
+    const fieldUnit = /mm/i.test(target.dataset.unit || '') ? 'mm' : 'cm';
+    const out = readingForField(reading.raw, fieldUnit);
+    if (out.error) { toast(t('laser.rejected', { v: String(reading.raw) })); return; }
+    target.value = String(out.value);
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+    target.dispatchEvent(new Event('change', { bubbles: true }));
+    const holder = target.parentElement;
+    if (holder) {
+      let note = holder.querySelector('[data-lasernote]');
+      if (!note) { note = document.createElement('div'); note.setAttribute('data-lasernote', '1'); note.className = 'muted'; note.style.fontSize = '11px'; target.insertAdjacentElement('afterend', note); }
+      note.textContent = t('laser.note', { v: arDigits(out.value) });
+    }
+    toast(t('laser.done'));
+  } catch (err) {
+    toast(t('laser.failed'));
+  } finally {
+    btn.textContent = '📏';
+    showLaserButton();
+  }
+}
+
+function installLaser() {
+  if (!bluetoothSupported()) return;   // مفيش زرار، الإدخال اليدوي زي ما هو
+  document.addEventListener('focusin', (e) => {
+    const el = e.target;
+    const ok = el && el.tagName === 'INPUT' && /^(number|text|tel)$/.test(el.type) && !el.dataset.noLaser;
+    laserTarget = ok ? el : null;
+    showLaserButton();
+  });
+  document.addEventListener('focusout', () => { setTimeout(showLaserButton, 150); });
+}
+
+function watchDigits() {
+  const obs = new MutationObserver((muts) => {
+    for (const m of muts) {
+      if (m.type === 'characterData') {
+        if (m.target.parentElement) localizeDigits(m.target.parentElement);
+        continue;
+      }
+      for (const n of m.addedNodes) {
+        if (n.nodeType === 1) { localizeDigits(n); localizeDateInputs(n); }
+        else if (n.nodeType === 3 && n.parentElement) localizeDigits(n.parentElement);
+      }
+    }
+  });
+  obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+// أنواع الوحدات والأدوار في شاشة التصميم (نفس مفاتيح kitchen3d.js)
+const KITCHEN_TIERS = [
+  { key: 'base', name: 'أرضية' }, { key: 'wall_low', name: 'معلقة تحت' },
+  { key: 'wall_high', name: 'معلقة فوق' }, { key: 'tall', name: 'دولاب' }
+];
+const KITCHEN_KINDS = [
+  { key: 'door', name: 'درف' }, { key: 'drawers', name: 'أدراج' }, { key: 'sink', name: 'حوض' },
+  { key: 'rack', name: 'مطبقية' }, { key: 'shelves', name: 'رفوف مكشوفة' }, { key: 'fridge', name: 'ثلاجة' },
+  { key: 'washer', name: 'غسالة' }, { key: 'microwave', name: 'مايكروويف' }, { key: 'hob', name: 'بوتاجاز/مسطح' },
+  { key: 'hood', name: 'شفاط' }, { key: 'oven', name: 'فرن مبني' }, { key: 'corner', name: 'وحدة زاوية' },
+  { key: 'dressing', name: 'دريسنج' }, { key: 'niche', name: 'نيش' }, { key: 'trolley', name: 'ترولي' },
+  { key: 'cupboard', name: 'دولاب' }
+];
+
+const ORDER_STATUS = ORDER_STAGES;
+const statusName = (k) => stageNameOf(k);
+
+// نسخة من كتالوج البرنامج وقت التحميل — عشان لو الإعدادات اتغيّرت في الذاكرة
+// يفضل تعليم «ده من الكتالوج» شغال
+const BUNDLED_PROFILES = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.profileSystems || {}));
+
+// اسم نوع الشغل للعرض: القاموس الأول (بيتغير مع اللغة)، وبعده الاسم اللي في الإعدادات،
+// وبعده المفتاح نفسه. مفيش اسم نوع بيتطبع بالمفتاح الإنجليزي على الشاشة أو الورقة.
+function systemName(key) {
+  if (!key) return '';
+  const k = String(key);
+  const dk = 'sys.' + k;
+  if (hasKey(dk)) return t(dk);
+  return ((state.settings.systems || {})[k] || {}).name || k;
+}
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.hidden = true; }, 2200);
+}
+const customerOf = (id) => state.customers.find((c) => c.id === id) || null;
+
+async function boot() {
+  const saved = await db.loadSettings();
+  state.workshops = await db.getAll('workshops');
+  if (!state.workshops.length) {
+    const w = { id: 'ws-main', name: (saved && saved.workshop && saved.workshop.name) || 'ورشتي',
+      phone: (saved && saved.workshop && saved.workshop.phone) || '', address: '', manager: '', taxId: '', crn: '',
+      createdAt: new Date().toISOString(),
+      settings: saved || cloneSettings(DEFAULT_SETTINGS) };
+    await db.put('workshops', w);
+    state.workshops.push(w);
+  }
+  const cur = await db.get('settings', 'current');
+  state.current = (cur && cur.value && state.workshops.some((w) => w.id === cur.value.workshopId))
+    ? cur.value.workshopId : state.workshops[0].id;
+  state.settings = state.workshops.find((w) => w.id === state.current).settings;
+  // الورشة اللي استخدمت البرنامج قبل ما نضيف قطاعات/أنواع جديدة لازم تشوفها من غير ما تعدّل حاجة عندها
+  const originsChanged = markOrigins(state.settings, BUNDLED_PROFILES, 1);
+  // كل قطاع لازم يبقى له قايمة ألوان محفوظة (ألوان بس، من غير أسعار)
+  const finishesChanged = ensureFinishes(state.settings);
+  const supplierChanged = applySupplierWeights(state.settings);
+  const supplierAcc = applySupplierAccessories(state.settings);
+  const barWeightsChanged = applyBarWeights(state.settings);
+  const menaSashChanged = applyMenaSashRule(state.settings);
+  const documentedChanged = applyDocumentedDefaults(state.settings);
+  // سماحية القص القديمة كانت بالسنتيمتر (٥ سم = ٥٠ مم لكل طرف) — خطأ وحدة بيتصلح مرة واحدة
+  const cutAllowanceMigrated = migrateCutAllowance(state.settings);
+  if (mergeNewDefaults(state.settings) || originsChanged || finishesChanged || supplierChanged || supplierAcc || barWeightsChanged || menaSashChanged || documentedChanged || cutAllowanceMigrated) {
+    const w = state.workshops.find((x) => x.id === state.current);
+    w.settings = state.settings;
+    await db.put('workshops', w);
+    await db.saveSettings(state.settings);
+  }
+  // أسعار الورشة (قايمة مينا في workshop-prices.js): بتتحدّث في القطاعات الموجودة،
+  // والتغيير بيتسجل في settings.priceUpdates عشان يظهر على الشاشة — مش تعديل صامت.
+  try {
+    // ١) الأسعار التقديرية (مصدرها مكتوب تقديري) — ٢) أرقام الورشة الحقيقية لو موجودة
+    const provRes = applyWorkshopPrices(state.settings, { prices: PROVISIONAL_PRICES, source: 'estimate', label: PROVISIONAL_LABEL });
+    state.settings = provRes.settings;
+    if (provRes.changed.length) {
+      const wv = state.workshops.find((x) => x.id === state.current);
+      wv.settings = state.settings;
+      await db.put('workshops', wv);
+      await db.saveSettings(state.settings);
+      state.priceChanged = provRes.changed;
+    }
+    // UPVC: سعر المتر المنشور من كتالوج Premier بدل التقديري (معلَّم بتاريخه ومصدره)
+    try {
+      const upvcItems = searchCatalog().filter((i) => /upvc/i.test(String(i.material)) && /إطار/.test(String(i.name_ar)) && Number(i.price_per_meter) > 0);
+      // القطاع عندنا نظام سحاب، فبناخد إطار السحاب المنشور؛ ولو مفيش، أول إطار
+      const upvcItem = upvcItems.find((i) => /سحاب/.test(String(i.name_ar))) || upvcItems[0];
+      // UPVC و PVC برايمر: سعر المتر المنشور من كتالوج Premier (١٠٨–٢٣٣ ج/م)
+      for (const key of Object.keys(state.settings.profileSystems || {})) {
+        if (!/upvc|pvc/i.test(key) || state.settings.profileSystems[key].priceSource === 'workshop' || !upvcItem) continue;
+        const catRes = applyCatalogItem(upvcItem, state.settings, { date: upvcItem.read_date });
+        if (catRes.result === 'profile') {
+          state.settings = catRes.settings;
+          const wc = state.workshops.find((x) => x.id === state.current);
+          wc.settings = state.settings;
+          await db.put('workshops', wc);
+          await db.saveSettings(state.settings);
+        }
+      }
+    } catch (err) { console.warn('upvc price', err); }
+    const priceRes = applyWorkshopPrices(state.settings);
+    if (priceRes.changed.length) {
+      state.settings = priceRes.settings;
+      const wp = state.workshops.find((x) => x.id === state.current);
+      wp.settings = state.settings;
+      await db.put('workshops', wp);
+      await db.saveSettings(state.settings);
+      state.priceChanged = priceRes.changed;
+    }
+  } catch (err) { console.warn('workshop prices', err); }
+  await loadAll();
+  state.unfinishedOrders=Object.fromEntries((await db.getAll('settings')).filter(r=>r.key.startsWith('unfinished-order:')).map(r=>[r.key,r.value]));
+  const c = await db.get('settings', 'counters');
+  state.counters = (c && c.value) || { invoice: 0 };
+  // وضع تجربة: ?demo=1 بيحط بيانات مثال لو الجهاز فاضي — للتجربة والمراجعة بس
+  if (new URLSearchParams(location.search).has('demo') && !state.customers.length && !state.orders.length) {
+    // بيانات المثال ما تعطّلش التطبيق لو حصل فيها خطأ — التطبيق يفتح عادي
+    try { await seedDemo(); } catch (err) { console.warn('demo seed', err); }
+  }
+  // اللغة: بتتقرا من إعدادات الورشة، وبتتطبق على الصفحة (اتجاه + تسميات)
+  setLang((state.settings && state.settings.lang) || 'ar');
+  installArabicInputs();
+  // المزامنة اختيارية: بتتفعّل بس لو الورشة سجلت دخول قبل كده
+  syncBoot().then(() => startAutoSync()).catch(() => {});
+  applyDocumentLang(getLang());
+  applyNavLabels();
+  const homeEntry=['','#','#/'].includes(location.hash);
+  if(homeEntry) history.replaceState(history.state,'',state.settings.profileChoicesConfirmed===true?'#/':'#/settings/profile-setup');
+  route();
+  const afterPaint=window.requestIdleCallback || (fn=>setTimeout(fn,350));
+  afterPaint(()=>{autoSnapshot();loadDesignModule().catch(()=>{});});
+  loadDesignLog();
+  loadLeads();
+  installViewLocalizer(view());
+  localizeDigits(document.body);
+  watchDigits();
+  installLaser();
+  // أول شاشة بتترسم قبل تركيب المفتاح والمراقب، فبنعدّي عليها مرة بعد التركيب
+  localizeDigits(view());
+  localizeDateInputs(document.body);
+  $('#globalAsst').onclick = openGlobalAssistant;
+  window.addEventListener('hashchange', route);
+  installUnsavedGuard();
+  if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
+  netDot();
+  registerSW();
+  // الموبايل بيقفل التاب في الخلفية ويرجّعه بقيمه من غير أحداث — بنعيد الحساب أول ما الشاشة ترجع
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && refreshEditor) refreshEditor();
+  });
+  window.addEventListener('pageshow', () => { if (refreshEditor) refreshEditor(); });
+}
+
+const wid = () => state.current;
+
+// ===== نسخة الرسم (سجل إصدارات التصميم) =====
+const designLogKey = () => `designLog:${wid()}`;
+const leadsKey = () => `pipeline:${wid()}`;
+
+async function loadLeads() {
+  try {
+    const row = await db.get('settings', leadsKey());
+    state.leads = (row && Array.isArray(row.value)) ? row.value : [];
+  } catch (err) { state.leads = []; }
+  return state.leads;
+}
+
+async function saveLeads(leads) {
+  state.leads = leads;
+  try { await db.put('settings', { key: leadsKey(), value: leads }); } catch (err) { void err; }
+}
+
+function replaceLead(next) {
+  return saveLeads((state.leads || []).map((l) => (l.id === next.id ? next : l)));
+}
+
+/** تحميل سجل الإصدارات من التخزين (مفتاح جوه مخزن الإعدادات — من غير هجرة). */
+async function loadDesignLog() {
+  try {
+    const row = await db.get('settings', designLogKey());
+    state.designLog = (row && Array.isArray(row.value)) ? row.value : [];
+  } catch (err) { state.designLog = []; }
+  return state.designLog;
+}
+
+async function saveDesignLog(log) {
+  state.designLog = log;
+  try { await db.put('settings', { key: designLogKey(), value: log }); } catch (err) { void err; }
+}
+
+/** إصدار جديد للتصميم لو فيه فرق فعلي. بيرجع الإصدار أو null. */
+async function logDesignRevision(prevOrder, nextOrder, { kind = 'edit' } = {}) {
+  const before = snapshotOf(prevOrder || {});
+  const after = snapshotOf(nextOrder || {});
+  const changes = diffSnapshots(before, after);
+  if (!shouldLog(changes)) return null;
+  const log = await loadDesignLog();
+  const u = currentUser();
+  const rev = addRevision(log, {
+    at: new Date().toISOString(),
+    orderId: nextOrder.id,
+    by: (u && u.name) || (state.settings.workshop || {}).name || 'الورشة',
+    byId: (u && u.id) || null,
+    kind,
+    changes,
+    summary: summarizeDesign(changes),
+    snapshot: before
+  });
+  await saveDesignLog(rev);
+  return rev[0];
+}
+
+/** هل التصميم اتعدل بعد الاعتماد؟ */
+function designChangedAfterApproval(log = [], order = {}) {
+  const agree = (order.agreement || {}).date;
+  const revs = revisionsOf(log, order.id);
+  if (!revs.length) return { changed: false, count: 0 };
+  if (!agree) return { changed: true, count: revs.length, noAgreement: true };
+  const after = revs.filter((r) => String(r.at).slice(0, 10) > String(agree));
+  return { changed: after.length > 0, count: after.length };
+}
+
+/** تسميات شريط التنقل حسب اللغة. */
+function applyNavLabels() {
+  const map = { home: 'nav.home', orders: 'nav.orders', customers: 'nav.customers', shop: 'nav.shop', settings: 'nav.settings' };
+  for (const a of document.querySelectorAll('#tabs a[data-tab]')) {
+    const key = map[a.dataset.tab];
+    if (key) a.textContent = t(key);
+  }
+  const title = document.getElementById('title');
+  if (title && !title.dataset.keep) title.textContent = t('nav.home');
+}
+
+// ===== نسخ محلية تلقائية =====
+/** بيانات النسخة كاملة من الذاكرة/قاعدة البيانات. */
+async function buildBackupPayload() {
+  const data = { settings: state.settings, counters: state.counters };
+  for (const name of BACKUP_STORES) data[name] = await db.getAll(name);
+  return makeBackup(data, { workshop: (state.settings.workshop || {}).name || '' });
+}
+
+/** نسخة جديدة (تلقائية أو يدوية) + تحديث «آخر نسخة». */
+async function takeSnapshot(kind = 'auto') {
+  const payload = await buildBackupPayload();
+  const rec = await saveSnapshot(payload, { kind });
+  state.lastSnapshot = { at: rec.at, bytes: rec.bytes, id: rec.id };
+  return rec;
+}
+
+/** عند فتح البرنامج: نسخة واحدة كل يوم، لو التخزين سامح. */
+async function autoSnapshot() {
+  try {
+    const latest = await latestSnapshot();
+    state.lastSnapshot = latest || null;
+    if (needsAutoSnapshot(latest)) await takeSnapshot('auto');
+  } catch (err) { console.warn('snapshot', err); }
+}
+
+/** استرجاع نسخة بعد فحصها (نفس المسار للملف وللنسخة المحلية). */
+async function restorePayload(obj) {
+  const c = checkBackup(obj);
+  if (!c.ok) return { ok: false, error: c.error };
+  if (!confirm('استرجاع: ' + backupSummary(obj) + '\nهيتضافوا/يتحدّثوا في البرنامج. نكمل؟')) return { ok: false, canceled: true };
+  for (const name of BACKUP_STORES) {
+    for (const rec of obj.stores[name] || []) {
+      try { await db.put(name, rec); } catch (err) { void err; }
+    }
+  }
+  if (obj.settings) {
+    state.settings = { ...state.settings, ...obj.settings };
+    const w = state.workshops.find((x) => x.id === state.current);
+    if (w) { w.settings = state.settings; await db.put('workshops', w); }
+    await db.saveSettings(state.settings);
+  }
+  if (obj.counters) { state.counters = obj.counters; await db.put('settings', { key: 'counters', value: state.counters }); }
+  await loadAll();
+  return { ok: true, summary: backupSummary(obj) };
+}
+
+function encryptedBackupSheet(raw = null) {
+  if ($('#secureBackupDialog') || isLocked() || session.role!=='owner') return;
+  const active=()=>['#/settings','#/settings/profile-setup'].includes(location.hash) && !isLocked() && session.role==='owner' && dialog.isConnected && dialog.open;
+  const dialog=document.createElement('dialog');
+  dialog.id='secureBackupDialog';dialog.className='card no-print';
+  dialog.style.cssText='width:min(92%,480px);max-height:85dvh;border:1px solid var(--line);color:var(--ink);background:var(--card)';
+  dialog.innerHTML=`<form><h2>${t(raw?'backup.restoreTitle':'backup.secureOpen')}</h2><p>${t(raw?'backup.enterHelp':'backup.secureHelp')}</p>
+    <label for="secureBackupPw">${t('backup.password')}</label><input type="password" autocomplete="off" id="secureBackupPw" required maxlength="1024" ${raw?'':'minlength="12"'}>
+    ${raw?'':`<label for="secureBackupAgain">${t('backup.repeat')}</label><input type="password" autocomplete="off" id="secureBackupAgain" required maxlength="1024" minlength="12">`}
+    <p class="muted" role="status" id="secureBackupStatus"></p>
+    <button type="submit" class="btn primary block">${t(raw?'backup.check':'backup.prepare')}</button>
+    <button type="button" class="btn primary block" id="secureBackupFile" hidden>${t('backup.saveWhere')}</button>
+    <button type="button" class="btn primary block" id="secureBackupRestore" hidden>${t('backup.apply')}</button>
+    <button type="button" class="btn block" id="secureBackupClose">${t('backup.close')}</button></form>`;
+  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  $('#secureBackupClose',dialog).onclick=()=>dialog.close();
+  const form=$('form',dialog), pw=$('#secureBackupPw',dialog), again=$('#secureBackupAgain',dialog), status=$('#secureBackupStatus',dialog);
+  const prepare=$('button[type=submit]',dialog),save=$('#secureBackupFile',dialog), restore=$('#secureBackupRestore',dialog);
+  let file, plan;
+  const reset=()=>{file=null;plan=null;save.hidden=restore.hidden=true;};
+  pw.oninput=reset;if(again)again.oninput=reset;
+  form.onsubmit=async e=>{
+    e.preventDefault();if(!active()||prepare.disabled)return;
+    reset();
+    if(again && pw.value!==again.value){status.textContent=t('backup.mismatch');return;}
+    const password=pw.value;pw.value='';if(again)again.value='';
+    prepare.disabled=pw.disabled=true;if(again)again.disabled=true;
+    status.textContent=t('backup.wait');
+    try {
+      if(raw) {
+        const payload=await decryptBackup(raw,password);
+        const data=validatedRestoreData(payload,db.BACKUP_DATA_STORES);
+        const count=Object.values(data).reduce((n,rows)=>n+rows.length,0);
+        if(!active())return;
+        plan=data;restore.hidden=false;
+        status.textContent=`${t('backup.review',{n:count})} ${payload.exportedAt?.slice(0,10)||''}`;
+      } else {
+        const payload=await backupRecordsWithMedia(await db.readBackupData());
+        const bytes=await encryptBackup(payload,password);
+        if(!active())return;
+        file=new File([bytes],`Warsha-${todayISO()}.warsha`,{type:'application/octet-stream'});
+        save.hidden=false;status.textContent=t('backup.ready');
+      }
+    }catch{status.textContent=t(raw?'backup.badPassword':'backup.prepareFailed');}
+    finally{prepare.disabled=pw.disabled=false;if(again)again.disabled=false;}
+  };
+  save.onclick=async()=>{
+    if(!file||!active())return;
+    if(navigator.canShare?.({files:[file]})&&navigator.share){
+      try{await navigator.share({files:[file]});status.textContent=t('backup.checkDestination');return;}
+      catch(e){if(e.name==='AbortError')return;}
+    }
+    const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    status.textContent=t('backup.downloaded');
+  };
+  restore.onclick=async()=>{
+    if(!plan||!active()||restore.disabled)return;
+    if(syncConfigured()){status.textContent=t('backup.restoreUnlink');return;}
+    restore.disabled=true;
+    try{await db.mergeBackupData(plan);}
+    catch{status.textContent=t('backup.restoreFailed');restore.disabled=false;return;}
+    try {
+      state.workshops=await db.getAll('workshops');
+      const selected=(await db.get('settings','current'))?.value?.workshopId;
+      const restored=state.workshops.find(w=>w.id===selected)||state.workshops.find(w=>w.id===wid())||state.workshops[0];
+      state.current=restored.id;state.settings=restored.settings;state.counters=(await db.get('settings','counters'))?.value||{invoice:0};
+      await Promise.all([loadAll(),loadDesignLog()]);
+      session={userId:null,role:'owner',name:''};dialog.close();route();toast(t('backup.restored'));
+    }catch{dialog.close();toast(t('backup.restored'));}
+  };
+  dialog.showModal();
+}
+
+/** تنزيل نسخة كملف (وتشارك من الموبايل لو المتصفح بيدعم). */
+async function downloadBackupFile(payload, { share = false } = {}) {
+  const name = backupFileName((state.settings.workshop || {}).name);
+  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+  if (share && navigator.canShare && navigator.share) {
+    try {
+      const file = new File([blob], name, { type: 'application/json' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: name });
+        return { shared: true };
+      }
+    } catch (err) { if (err && err.name === 'AbortError') return { shared: false }; }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return { shared: false, name };
+}
+const inWs = (r) => (r.workshopId || (state.workshops[0] && state.workshops[0].id)) === wid();
+
+async function loadAll() {
+  const names=['customers', 'orders', 'invoices', 'workers', 'wages', 'attendance', 'expenses', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'scans', 'remakes', 'gallery', 'warehouses', 'stockTransfers'];
+  const values=await Promise.all(names.map(name=>db.getAll(name)));
+  names.forEach((name,i)=>{state[name]=values[i].filter(inWs);});
+}
+
+async function switchWorkshop(id) {
+  state.current = id;
+  state.settings = state.workshops.find((w) => w.id === id).settings;
+  await db.put('settings', { key: 'current', value: { workshopId: id } });
+  await loadAll();
+  state.draft = null;
+  toast('الورشة: ' + state.settings.workshop.name);
+  location.hash = state.settings.profileChoicesConfirmed===true?'#/shop':'#/settings/profile-setup';
+}
+
+async function saveWorkshop() {
+  // كل حفظ بيعيد تعليم أصل القطاعات: كتالوج البرنامج ولا إضافة الورشة
+  markOrigins(state.settings, BUNDLED_PROFILES, 1);
+  const w = state.workshops.find((x) => x.id === wid());
+  w.settings = state.settings;
+  await db.put('workshops', w);
+}
+
+async function seedDemo() {
+  const c1 = { id: 'demo-c1', name: 'وليد عادل', phone: '01001234567', address: 'المعادي', workshopId: wid(), createdAt: new Date().toISOString() };
+  const c2 = { id: 'demo-c2', name: 'محمود عليان', phone: '01112345678', address: 'الشيخ زايد', workshopId: wid(), createdAt: new Date().toISOString() };
+  for (const c of [c1, c2]) { await db.put('customers', c); state.customers.push(c); }
+  // بيانات المثال بسعر متر وضمان متسجلين، عشان الفاتورة والاتفاق يطلعوا كاملين
+  if (!(state.settings.pricing.salePerM2 > 0)) state.settings.pricing.salePerM2 = 3000;
+  state.settings.systems.sliding.warrantyMonths = 12;
+  state.settings.systems.sliding.warrantyCovered = 'المفصلات والكالون والعجل';
+  state.settings.systems.sliding.warrantyExcluded = 'كسر الزجاج وسوء الاستخدام';
+  await saveWorkshop();
+  await db.saveSettings(state.settings);
+  const draft = emptyDraft(c1);
+  draft.units = [
+    { ...defaultUnit(state.settings, 'sliding'), profileSystem:'mac_jumbo100', id: 'demo-u1', widthCm: 200, heightCm: 120, leaves: 2 },
+    { ...defaultUnit(state.settings, 'door'), profileSystem:'ref', id: 'demo-u2', widthCm: 100, heightCm: 220, leaves: 1 }
+  ];
+  draft.extras = [{ name: 'نقل', amount: 500, qty: 1 }];
+  draft.deposit = 3000;
+  const computed = computeOrder(draft, state.settings);
+  const rec = orderRecord({ ...draft, id: 'demo-o1', status: 'making' }, computed);
+  rec.agreement = { status: 'agreed', date: todayISO(), deliveryDate: todayISO(), receivedBy: 'وليد عادل' };
+  rec.deliveredAt = todayISO();
+  rec.workshopId = wid();
+  await db.put('orders', rec);
+  state.orders.push(rec);
+  const inv = { ...invoiceFromOrder(rec, 1), id: 'demo-inv1', workshopId: wid() };
+  await db.put('invoices', inv);
+  state.invoices.push(inv);
+  rec.invoiceId = inv.id;
+  await db.put('orders', rec);
+  state.counters.invoice = 1;
+  const w1 = { id: 'demo-w1', name: 'أسطى محمد', phone: '01001112223', wageType: 'daily', rate: 300, active: true, workshopId: wid() };
+  const w2 = { id: 'demo-w2', name: 'أسطى سيد', phone: '01115556667', wageType: 'piece', rate: 50, active: true, workshopId: wid() };
+  for (const w of [w1, w2]) { await db.put('workers', w); state.workers.push(w); }
+  const today = todayISO();
+  const m = today.slice(0, 7);
+  const att = [];
+  for (let d = 1; d <= 12; d++) {
+    const date = `${m}-${String(d).padStart(2, '0')}`;
+    att.push({ id: `${wid()}-${date}-demo-w1`, workshopId: wid(), date, workerId: 'demo-w1', status: d % 7 === 0 ? 'absent' : d === 5 ? 'half' : 'present', hours: null, orderId: d <= 6 ? 'demo-o1' : null });
+  }
+  for (const r of att) { await db.put('attendance', r); state.attendance.push(r); }
+  const ex = { id: 'demo-e1', workshopId: wid(), date: `${m}-01`, typeKey: 'rent', typeName: 'إيجار', amount: 5000, note: 'إيجار الورشة', recurring: true };
+  await db.put('expenses', ex); state.expenses.push(ex);
+}
+
+// بوابة التخزين: لو التطبيق مش قادر يحفظ، بنقوله قبل ما يدخل أي بيانات — مش تحذير صغير فوق.
+function storageGate() {
+  const info = db.persistenceInfo();
+  const isFile = location.protocol === 'file:';
+  const why = isFile
+    ? 'التطبيق مفتوح كملف من الجهاز، والوضع ده مايسمحش بالحفظ. لازم يتفتح من لينك https.'
+    : info.reason === 'no indexeddb'
+      ? 'المتصفح ده قديم ومابيدعمش التخزين اللي التطبيق بيحتاجه.'
+      : 'المتصفح رافض يحفظ البيانات — غالبًا وضع تصفح خفي، أو التخزين مقفول من إعدادات الموقع.';
+  const gate = document.createElement('div');
+  gate.id = 'gate';
+  gate.innerHTML = `
+    <div class="gate-card">
+      <div class="gate-icon">!</div>
+      <h2>الشغل مش هيتحفظ</h2>
+      <p>${esc(why)}</p>
+      <p class="gate-strong">أي عميل أو أمر شغل هتدخله دلوقتي هيضيع لما تقفل التطبيق.</p>
+      <p class="gate-hint">الحل: افتح التطبيق من اللينك اللي بدأ بـ https، وفي متصفح عادي (مش وضع خفي)، وبعدين ثبّته على الشاشة الرئيسية.</p>
+      <button class="btn" id="gateOk">أكمل من غير حفظ</button>
+    </div>`;
+  document.body.appendChild(gate);
+  document.getElementById('gateOk').onclick = () => {
+    gate.remove();
+    const bar = document.createElement('div');
+    bar.id = 'warnbar';
+    bar.textContent = 'مش بيحفظ — الشغل هيضيع لما تقفل التطبيق';
+    document.body.appendChild(bar);
+  };
+}
+
+function netDot() {
+  const d = $('#net');
+  const on = navigator.onLine;
+  d.classList.toggle('off', !on);
+  d.title = on ? 'متصل' : 'من غير نت — كل حاجة شغالة';
+  window.addEventListener('online', netDot);
+  window.addEventListener('offline', netDot);
+}
+
+function registerSW() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  // لما نسخة جديدة تمسك الصفحة، بنعمل تحديث واحد عشان مينا مايفضلش على كاش قديم
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloaded) return;
+    reloaded = true;
+    location.reload();
+  });
+}
+
+function setHeader(title, back) {
+  $('#title').textContent = title;
+  const b = $('#back');
+  b.hidden = !back;
+  b.onclick = back ? () => { location.hash = back; } : null;
+  document.querySelectorAll('#tabs a').forEach((a) => {
+    const tab = a.dataset.tab;
+    const h = location.hash || '#/';
+    a.classList.toggle('on',
+      (tab === 'home' && (h === '#/' || h === '#')) ||
+      (tab === 'orders' && /#\/(order|sheet|invoice)/.test(h)) ||
+      (tab === 'settings' && /#\/settings/.test(h)) ||
+      h === `#/${tab}`);
+  });
+}
+
+const routes = [
+  [/^\/$/, () => viewHome()],
+  [/^\/collections$/, () => viewCollections()],
+  [/^\/aging$/, () => viewAging()],
+  [/^\/dashboard$/, () => viewDashboard()],
+  [/^\/arcs$/, () => viewArcs()],
+  [/^\/waste$/, () => viewWaste()],
+  [/^\/order\/([^/]+)\/print\/([^/]+)$/, (m) => viewPrintDoc(m[1], m[2])],
+  [/^\/production$/, () => viewProduction()],
+  [/^\/bench$/, () => viewBench()],
+  [/^\/remakes$/, () => viewRemakes()],
+  [/^\/reps$/, () => viewReps()],
+  [/^\/installs$/, () => viewInstalls()],
+  [/^\/painting$/, () => viewPainting()],
+  [/^\/glass$/, () => viewGlassOrder()],
+  [/^\/suppliers$/, () => viewSuppliers()],
+  [/^\/supplier\/new$/, () => viewSupplierNew()],
+  [/^\/supplier\/([^/]+)$/, (m) => viewSupplier(m[1])],
+  [/^\/invoices$/, () => viewInvoices()],
+  [/^\/gallery$/, () => viewGallery()],
+  [/^\/prices$/, () => viewPrices()],
+  [/^\/accessories$/, () => viewAccessories()],
+  [/^\/kitchen-simple$/, () => viewKitchenSimple()],
+  [/^\/kitchen-quick$/, () => viewQuickKitchen()],
+  [/^\/settings\/consumables$/, () => viewConsumables()],
+  [/^\/orders$/, () => viewOrders()],
+  [/^\/order\/new$/, () => viewEditor()],
+  [/^\/order\/([^/]+)\/edit$/, (m) => viewEditor(m[1])],
+  [/^\/order\/([^/]+)\/cut$/, (m) => viewCut(m[1])],
+  [/^\/order\/([^/]+)\/labels$/, (m) => viewOrderLabels(m[1])],
+  [/^\/order\/([^/]+)\/guide(?:\/([a-z]+))?$/, (m) => viewStageGuide(m[1], m[2] || 'cut')],
+  [/^\/order\/([^/]+)\/quote$/, (m) => viewQuote(m[1])],
+  [/^\/order\/([^/]+)\/alternatives$/, (m) => viewAlternatives(m[1])],
+  [/^\/order\/([^/]+)\/field$/, (m) => viewOrderField(m[1])],
+  [/^\/order\/([^/]+)\/divisions$/, (m) => viewOrderDivisions(m[1])],
+  [/^\/order\/([^/]+)\/instalments$/, (m) => viewOrderInstalments(m[1])],
+  [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
+  [/^\/order\/([^/]+)\/design\/guide$/, (m) => viewDesign(m[1], true)],
+  [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
+  [/^\/settings\/profiles$/, () => viewProfiles()],
+  [/^\/settings\/profile-setup$/, () => viewProfileSetup()],
+  [/^\/settings\/deduction-compare\/setup$/, () => viewDeductionCompare(true)],
+  [/^\/settings\/deduction-compare$/, () => viewDeductionCompare()],
+  [/^\/settings\/catalog$/, () => viewCatalog()],
+  [/^\/settings\/costs$/, () => viewCosts()],
+  [/^\/settings\/tax$/, () => viewTaxSettings()],
+  [/^\/settings\/sync$/, () => viewSyncSettings()],
+  [/^\/settings\/profile\/([^/]+)$/, (m) => viewProfileEdit(m[1])],
+  [/^\/order\/([^/]+)\/agreement$/, (m) => viewAgreement(m[1])],
+  [/^\/order\/([^/]+)\/warranty$/, (m) => viewWarranty(m[1])],
+  [/^\/order\/([^/]+)$/, (m) => viewOrder(m[1])],
+  [/^\/sheet\/([^/]+)$/, (m) => viewSheet(m[1])],
+  [/^\/invoice\/draft\/([^/]+)$/, (m) => viewInvoiceDraft(m[1])],
+  [/^\/invoice\/([^/]+)$/, (m) => viewInvoice(m[1])],
+  [/^\/customers$/, () => viewCustomers()],
+  [/^\/customer\/([^/]+)\/statement$/, (m) => viewCustomerStatement(m[1])],
+  [/^\/customer\/new$/, () => viewCustomerNew()],
+  [/^\/customer\/([^/]+)$/, (m) => viewCustomer(m[1])],
+  [/^\/settings$/, () => viewSettings()],
+  [/^\/settings\/users$/, () => viewUsers()],
+  [/^\/settings\/danger$/, () => viewDanger()],
+  [/^\/settings\/import$/, () => viewImport()],
+  [/^\/settings\/types$/, () => viewTypes()],
+  [/^\/settings\/type\/([^/]+)\/([^/]+)$/, (m) => viewTypeEdit(m[1], m[2])],
+  [/^\/settings\/materials$/, () => viewMaterials()],
+  [/^\/settings\/material\/([^/]+)$/, (m) => viewMaterialEdit(m[1])],
+  [/^\/stock$/, () => viewStock()],
+  [/^\/reservations$/, () => viewReservations()],
+  [/^\/colors$/, () => viewColours()],
+  [/^\/requests$/, () => viewRequests()],
+  [/^\/pipeline$/, () => viewPipeline()],
+  [/^\/request\/new$/, () => viewRequestNew()],
+  [/^\/request\/([^/]+)$/, (m) => viewRequest(m[1])],
+  [/^\/reports$/, () => viewReports()],
+  [/^\/export$/, () => viewExport()],
+  [/^\/help$/, () => viewHelp()],
+  [/^\/treasury$/, () => viewTreasury()],
+  [/^\/purchases$/, () => viewPurchases()],
+  [/^\/purchase\/new$/, () => viewPurchaseNew()],
+  [/^\/purchase\/([^/]+)$/, (m) => viewPurchase(m[1])],
+  [/^\/return\/sale\/([^/]+)$/, (m) => viewSaleReturn(m[1])],
+  [/^\/return\/purchase\/([^/]+)$/, (m) => viewPurchaseReturn(m[1])],
+  [/^\/order\/([^/]+)\/buy$/, (m) => viewBuy(m[1])],
+  [/^\/shop$/, () => viewShop()],
+  [/^\/workshops$/, () => viewWorkshops()],
+  [/^\/maintenance$/, () => viewMaintenance()],
+  [/^\/maintenance\/([^/]+)$/, (m) => viewMaintenanceItem(m[1])],
+  [/^\/payroll$/, () => viewPayroll()],
+  [/^\/workers$/, () => viewWorkers()],
+  [/^\/worker\/new$/, () => viewWorkerNew()],
+  [/^\/worker\/([^/]+)$/, (m) => viewWorker(m[1])],
+  [/^\/attendance$/, () => viewAttendance()],
+  [/^\/expenses$/, () => viewExpenses()]
+];
+
+// المستخدم اللي فاتح البرنامج دلوقتي. الجلسة في الذاكرة بس: أي إعادة تحميل بترجّع القفل.
+var session = { userId: null, role: 'owner', name: '' };
+
+function currentUser() {
+  return usersOf(state.settings).find((u) => u.id === session.userId) || null;
+}
+function isLocked() {
+  return lockEnabled(state.settings) && !session.userId;
+}
+
+let renderedHash=null;
+let guardDialog=null;
+let readScreenDraft=null;
+let saveScreenDraft=null;
+let discardScreenDraft=null;
+let bypassGuard=false;
+let rememberedFields=new WeakMap();
+const watchedFields='input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=search]),textarea,select';
+const departureCopy={title:'فيه كلام لسه ما اتحفظش',body:'تحفظ اللي كتبته، ولا تسيب الشاشة من غير حفظ؟',save:'احفظ وارجع',stay:'ارجع للشاشة عشان تحفظ',leave:'سيب من غير حفظ',cancel:'كمّل هنا',failure:'الحفظ ماكملش. اللي كتبته لسه هنا.'};
+function fieldStamp(el){
+  if(el.matches('[type=file]'))return JSON.stringify([...el.files].map(f=>[f.name,f.size,f.lastModified]));
+  if(el.matches('[type=radio],[type=checkbox]'))return el.checked;
+  return el.value;
+}
+function baselines(root){
+  for(const el of root.querySelectorAll(watchedFields))if(!rememberedFields.has(el))rememberedFields.set(el,fieldStamp(el));
+}
+function fieldsDirty(){
+  return [...document.querySelectorAll(`#view ${watchedFields.split(',').join(',#view ')}, .sheet input, .sheet textarea, .sheet select`)].some(el=>{
+    if(!rememberedFields.has(el)||el.disabled||el.readOnly||el.closest('[data-no-draft]'))return false;
+    return rememberedFields.get(el)!==fieldStamp(el);
+  });
+}
+function dirtyScreen(){return !!readScreenDraft?.() || fieldsDirty();}
+function registerScreenDraft({dirty,save,discard}){readScreenDraft=dirty;saveScreenDraft=save;discardScreenDraft=discard;}
+function installUnsavedGuard(){
+  const seen=new MutationObserver(records=>{
+    for(const r of records)for(const node of r.addedNodes){
+      if(node.nodeType!==1)continue;
+      if(node.matches(watchedFields)&&!rememberedFields.has(node))rememberedFields.set(node,fieldStamp(node));
+      if(node.childElementCount)baselines(node);
+    }
+  });
+  seen.observe(document.body,{childList:true,subtree:true});
+  window.addEventListener('beforeunload',e=>{if(dirtyScreen()){e.preventDefault();e.returnValue='';}});
+  baselines(view());
+}
+function permitLeaving(){
+  readScreenDraft=null;saveScreenDraft=null;discardScreenDraft=null;
+  rememberedFields=new WeakMap();bypassGuard=true;
+}
+function askBeforeNavigation(target){
+  if(guardDialog)return;
+  const doc=document.createElement('dialog');guardDialog=doc;
+  doc.id='unsavedAsk';doc.className='card no-print';
+  doc.innerHTML=`<h2>${departureCopy.title}</h2><p>${departureCopy.body}</p><p id="unsavedError" role="status"></p>
+    <button class="btn primary block" id="unsavedSave">${saveScreenDraft?departureCopy.save:departureCopy.stay}</button>
+    <button class="btn block" id="unsavedStay">${departureCopy.cancel}</button><button class="btn danger block" id="unsavedLeave">${departureCopy.leave}</button>`;
+  document.body.append(doc);
+  doc.addEventListener('close',()=>{guardDialog=null;doc.remove();},{once:true});
+  $('#unsavedStay',doc).onclick=()=>doc.close();
+  const go=()=>{permitLeaving();doc.close();location.hash=target;};
+  $('#unsavedLeave',doc).onclick=()=>{discardScreenDraft?.();go();};
+  $('#unsavedSave',doc).onclick=async()=>{
+    if(!saveScreenDraft){doc.close();return;}
+    const save=saveScreenDraft,btn=$('#unsavedSave',doc);btn.disabled=true;
+    try {if(await save()){go();return;}}catch{}
+    if(doc.open)$('#unsavedError',doc).textContent=departureCopy.failure;
+    btn.disabled=false;
+  };
+  doc.showModal();
+}
+
+function route() {
+  const target=location.hash;
+  if(renderedHash!==null && target!==renderedHash && !bypassGuard && !isLocked() && dirtyScreen()) {
+    history.replaceState(history.state,'',renderedHash);
+    askBeforeNavigation(target);return;
+  }
+  bypassGuard=false;renderedHash=target;
+  readScreenDraft=saveScreenDraft=discardScreenDraft=null;rememberedFields=new WeakMap();
+  // أي شيت مفتوح بيتشال مع تغيير الشاشة — عشان ما يفضلش شايل الشاشة
+  document.querySelectorAll('.sheet').forEach((el) => el.remove());
+  $('#askWorkshop')?.close();
+  $('#secureBackupDialog')?.close();
+  if (disposeDesign) {disposeDesign();disposeDesign=null;}
+  if (assistantInvoiceDraft && location.hash!==`#/invoice/draft/${encodeURIComponent(assistantInvoiceDraft.invoice.orderId)}`) assistantInvoiceDraft=null;
+  refreshEditor = null;
+  const path = location.hash.replace(/^#/, '') || '/orders';
+  if(path==='/'&&!isLocked()&&state.settings.profileChoicesConfirmed!==true&&canAccess(session.role,'/settings/profile-setup')){
+    if(!session.profileSetupSeen?.has(wid())){session.profileSetupSeen ||= new Set();session.profileSetupSeen.add(wid());permitLeaving();location.replace('#/settings/profile-setup');return;}
+  }
+  $('#globalAsst').hidden = isLocked() || !canAccess(session.role, path);
+  if (isLocked()) { window.scrollTo(0, 0); return viewLock(); }
+  if (!canAccess(session.role, path)) { window.scrollTo(0, 0); return viewDenied(path); }
+  for (const [re, fn] of routes) {
+    const m = path.match(re);
+    if (m) { window.scrollTo(0, 0); const result=fn(m);baselines(view());return result; }
+  }
+  location.hash = '#/orders';
+}
+
+// ===== قايمة الأوامر =====
+function viewOrders() {
+  setHeader(t('ord.title'), null);
+  const filter = state.orderFilter || 'all';
+  const rows = ordersSummary(state.orders).filter((r) => {
+    if (filter === 'all') return true;
+    if (filter === 'late') return deliveryState(r).key === 'late';
+    const o = state.orders.find((x) => x.id === r.id);
+    return !!o && stageOf(o) === filter;
+  });
+  const total = rows.reduce((a, r) => a + (Number(r.total) || 0), 0);
+  view().innerHTML = `
+    <div class="card">
+      <div class="row">
+        <a class="btn primary" href="#/order/new">${t('ord.new')}</a>
+        <a class="btn" href="#/customers">${t('nav.customers')}</a>
+      </div>
+      <div class="tabs" style="margin:10px 0 0">
+        <button class="btn" data-filter="all" aria-pressed="${filter === 'all'}">${t('ord.all')}</button>
+        <button class="btn" data-filter="late" aria-pressed="${filter === 'late'}">${t('ord.late')}</button>
+        ${ORDER_STATUS.map((s) => `<button class="btn" data-filter="${s.key}" aria-pressed="${filter === s.key}">${s.name}</button>`).join('')}
+      </div>
+    </div>
+    <div class="list">
+      ${rows.length ? rows.map((r) => {
+        const o = state.orders.find((x) => x.id === r.id);
+        const inv = state.invoices.find((i) => i.orderId === r.id);
+        return `<a class="item" href="#/order/${esc(r.id)}">
+          <div class="grow">
+            <div class="name">${esc(r.customerName)}</div>
+            <div class="sub">${esc(r.date)} · ${t('ord.units', { n: r.units })} · ${r.areaM2} م² ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${(() => { const w = warrantyState(o || {}, state.settings); return w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : ''); })()}</div>
+          </div>
+          <div class="amt">${egp(r.total)}${(() => { const ds = deliveryState(r); return ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''; })()}</div>
+        </a>`;
+      }).join('') : `<div class="empty">${t('ord.empty')}</div>`}
+    </div>`;
+  view().querySelectorAll('[data-filter]').forEach((b) => {
+    b.onclick = () => { state.orderFilter = b.dataset.filter; viewOrders(); };
+  });
+}
+
+// ===== العملاء =====
+function viewCustomers() {
+  setHeader(t('nav.customers'), null);
+  const q = (state.custQuery || '').trim();
+  const digits = (v) => String(v || '').replace(/\D/g, '');
+  const list = [...state.customers]
+    .filter((c) => !q || String(c.name || '').includes(q)
+      || [c.phone, c.phone2, c.whatsapp].some((p) => p && (String(p).includes(q) || digits(p).includes(digits(q)))))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+  view().innerHTML = `
+    <div class="card">
+      <input id="custSearch" placeholder="${t('cust.search')}" value="${esc(q)}" style="margin-bottom:8px">
+      <a class="btn primary block" href="#/customer/new">${t('cust.new')}</a>
+    </div>
+    <div class="list">
+      ${list.length ? list.map((c) => {
+        const acc = customerAccount(c.id, state.orders, state.invoices, c.openingBalance, state.payments || []);
+        const accNet = netCustomerOutstanding(acc, state.returns || [], c.id);
+        return `<a class="item" href="#/customer/${esc(c.id)}">
+          <div class="grow">
+            <div class="name">${esc(c.name)}</div>
+            <div class="sub">${esc(c.phone || t('cust.noPhone'))} · ${t('cust.orders', { n: acc.orders.length })}${acc.outstanding ? t('cust.owed', { amt: egp(accNet.outstanding) }) : ''}</div>
+          </div>
+        </a>`;
+      }).join('') : `<div class="empty">${q ? t('cust.emptySearch') : t('cust.empty')}</div>`}
+    </div>`;
+  const si = $('#custSearch');
+  if (si) {
+    si.addEventListener('input', () => { state.custQuery = si.value; const p = si.selectionStart; viewCustomers(); const n = $('#custSearch'); if (n) { n.focus(); n.setSelectionRange(p, p); } });
+  }
+}
+
+function viewCustomerNew() {
+  setHeader('عميل جديد', '#/customers');
+  view().innerHTML = `
+    <form id="f">
+      <div class="card">
+        <h2>البيانات</h2>
+        <div class="field"><label>الاسم *</label><input name="name" required autocomplete="name"></div>
+        <div class="row">
+          <div><label>موبايل</label><input name="phone" inputmode="tel" autocomplete="tel"></div>
+          <div><label>أرضي</label><input name="phone2" inputmode="tel"></div>
+        </div>
+        <div class="field" style="margin-top:8px"><label>واتساب (لو مختلف)</label><input name="whatsapp" inputmode="tel"></div>
+        <div class="field"><label>العنوان الأساسي</label><input name="address" autocomplete="street-address"></div>
+        <div class="field"><label>عنوان تاني للتركيب (اختياري)</label><input name="address2"></div>
+      </div>
+      <div class="card">
+        <h2>لو عميل شركة (اختياري)</h2>
+        <div class="row">
+          <div><label>الرقم الضريبي</label><input name="taxId"></div>
+          <div><label>السجل التجاري</label><input name="crn"></div>
+        </div>
+        <label class="row" style="align-items:center;gap:6px;margin-top:10px"><input type="checkbox" name="taxRegistered"> ${t('tax.registered')}</label>
+        <div class="muted" style="font-size:12px">${t('tax.newNote')}</div>
+      </div>
+      <div class="card">
+        <h2>الحساب</h2>
+        <div class="field"><label>طريقة الاتفاق</label><select name="terms">
+          <option value="cash">كاش</option><option value="credit">آجل</option></select></div>
+        <div class="field"><label>حد الائتمان (للآجل، اختياري)</label><input name="creditLimit" type="number" inputmode="decimal"></div>
+        <div class="field"><label>رصيد افتتاحي (لو جاي من برنامج قديم)</label><input name="openingBalance" type="number" inputmode="decimal" placeholder="0"></div>
+        <div class="field"><label>ملاحظات</label><input name="notes"></div>
+      </div>
+      <p class="note" id="err" hidden></p>
+      <button class="btn primary block" type="submit">حفظ العميل</button>
+    </form>`;
+  const customerForm=$('#f');
+  const saveCustomer=async(leave=false)=>{
+    if(!customerForm.reportValidity())return false;
+    const f=new FormData(customerForm);
+    const v = validateCustomer({
+      name: f.get('name'), phone: f.get('phone'), phone2: f.get('phone2'), whatsapp: f.get('whatsapp'),
+      address: f.get('address'), addresses: [f.get('address'), f.get('address2')].filter((a) => a && String(a).trim()),
+      taxId: f.get('taxId'), crn: f.get('crn'), taxRegistered: f.get('taxRegistered') === 'on', terms: f.get('terms'),
+      creditLimit: f.get('creditLimit'), openingBalance: f.get('openingBalance'), notes: f.get('notes')
+    });
+    const err = $('#err');
+    if (!v.ok) { err.hidden = false; err.textContent = v.errors.join(' — '); return false; }
+    const c = { id: uid('c'), ...v.value, workshopId: wid(), createdAt: new Date().toISOString() };
+    await db.put('customers', c);
+    state.customers.push(c);
+    if (state.draft) { state.draft.customerId = c.id; state.draft.customer = { name: c.name, phone: c.phone, address: c.address }; }
+    toast('تم حفظ العميل');
+    if(!leave){permitLeaving();location.hash=state.draft?'#/order/new':`#/customer/${c.id}`;}
+    return true;
+  };
+  customerForm.addEventListener('submit',e=>{e.preventDefault();saveCustomer().catch(()=>toast(departureCopy.failure));});
+  registerScreenDraft({save:()=>saveCustomer(true)});
+}
+
+// ===== أمر شغل جديد / تعديل =====
+function draftFromOrder(o) {
+  return {
+    id: o.id, date: o.date, material:o.material || 'aluminium', customerId: o.customerId, customer: { ...o.customer },
+    units: o.units.map((u) => ({ ...u })), extras: (o.extras || []).map((e) => ({ ...e })),
+    pricePerM2: o.pricePerM2 == null ? '' : o.pricePerM2, priceByType: { ...(o.priceByType || {}) },
+    deposit: o.deposit == null ? '' : o.deposit, note: o.note || '',
+    deliveryDate: o.deliveryDate || '', deliveryTime: o.deliveryTime || ''
+  };
+}
+
+function viewEditor(orderId) {
+  const existing = orderId ? state.orders.find((o) => o.id === orderId) : null;
+  if (existing && existing.invoiceId) { toast('الأمر اتحوّل لفاتورة — مينفعش يتعدّل'); location.hash = `#/order/${orderId}`; return; }
+  const orderDraftKey=`unfinished-order:${wid()}:${orderId||'new'}`;
+  const draft = (state.unfinishedOrders?.[orderDraftKey] && structuredClone(state.unfinishedOrders[orderDraftKey])) || (existing ? draftFromOrder(existing) : (state.draft && !state.draft.id ? state.draft : emptyDraft(state.customers[0] || null)));
+  // إعدادات الخامة المختارة: قطاعاتها وأنواع شغلها. الألوميتال هو الأساس لو مفيش اختيار.
+  const MS = () => settingsForMaterial(state.settings, draft.material || 'aluminium');
+  const configured=state.settings.profileChoicesConfirmed===true;
+  if(!existing && !configured && ['aluminium','pvc'].includes(draft.material||'aluminium'))for(const unit of draft.units)unit.profileSystem='';
+  if (!existing && !draft.units.length) draft.units.push(defaultUnit(MS()));
+  if(!existing&&configured)for(const unit of draft.units)if(!unit.profileSystem)unit.profileSystem=defaultUnit(MS(),unit.system).profileSystem;
+  state.draft = draft;
+
+  setHeader(existing ? 'تعديل أمر شغل' : 'أمر شغل جديد', existing ? `#/order/${existing.id}` : '#/orders');
+  view().innerHTML = `
+    ${!configured&&!existing?`<div id="missingProfileSetup" class="card"><h2>${t('ded.unset')}</h2><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${t('ded.choose')}</a></div>`:''}
+    <div class="card">
+      <div class="field">
+        <label>الخامة</label>
+        <select id="materialSel">
+          ${materialList(state.settings).map((m) => `<option value="${esc(m.key)}" ${m.key === (draft.material || 'aluminium') ? 'selected' : ''}>${esc(m.name)}${m.estimated ? ' (تقديري)' : ''}</option>`).join('')}
+        </select>
+        <p class="note">الأمر بيتحسب بخامة واحدة. تغيير الخامة بيصفّر وحدات الأمر.</p>
+      </div>
+      <div class="field">
+        <label>العميل</label>
+        <select data-draft="customerId">
+          <option value="">— اختار عميل —</option>
+          ${state.customers.map((c) => `<option value="${esc(c.id)}" ${c.id === draft.customerId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="row">
+        <a class="btn" href="#/customer/new">+ عميل جديد</a>
+        <input data-draft="date" type="date" value="${esc(draft.date)}" aria-label="التاريخ">
+      </div>
+    </div>
+    <div id="units"></div>
+    <button class="btn block" id="addUnit">+ إضافة وحدة</button>
+    <div class="card" style="margin-top:12px">
+      <h2>مصاريف إضافية</h2>
+      <div id="extras"></div>
+      <button class="btn block" id="addExtra" style="margin-top:8px">+ بند (نقل، تحميل، عمالة...)</button>
+    </div>
+    <details class="card">
+      <summary>سعر المتر للأمر ده</summary>
+      <div class="field" style="margin-top:8px">
+        <label>سعر المتر (فاضي = سعر العميل أو النوع)</label>
+        <input data-draft="pricePerM2" type="number" inputmode="decimal" value="${esc(draft.pricePerM2)}">
+      </div>
+      <div class="field"><label>العربون</label><input data-draft="deposit" type="number" inputmode="decimal" value="${esc(draft.deposit)}"></div>
+      <div class="field"><label>ملاحظة</label><input data-draft="note" value="${esc(draft.note)}"></div>
+      <div class="row">
+        <div style="flex:2"><label>ميعاد التسليم</label><input data-draft="deliveryDate" type="date" value="${esc(draft.deliveryDate || '')}"></div>
+        <div style="flex:1"><label>الوقت (اختياري)</label><input data-draft="deliveryTime" type="time" value="${esc(draft.deliveryTime || '')}"></div>
+      </div>
+    </details>
+    <a class="btn block" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
+    ${existing ? `<a class="btn block" href="#/order/${esc(existing.id)}/buy" style="margin-top:8px">الشراء والقص (نواقص · أمر شراء · زجاج · خريطة)</a>` : ''}
+    <div class="totalbar"><span>الإجمالي</span><b id="total">—</b></div>
+    <p class="note" id="warn" hidden></p>
+    <div class="need" id="need" hidden></div>
+    <button class="btn primary block" id="save">حفظ الأمر</button>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const unitsBox = $('#units', root);
+  const extrasBox = $('#extras', root);
+  $('#cutBtn',root).onclick=e=>{if(e.currentTarget.getAttribute('aria-disabled')==='true'){e.preventDefault();toast(t('ded.noCut'));}};
+
+  // الأعداد اللي الجدول المطبوع فيه أرقامها — الباقي تقدير محسوب
+  const documentedLeaves = (psId, type) => {
+    const ps = MS().profileSystems[psId] || {};
+    const set = (ps.rules || {})[type] || {};
+    const keys = Object.keys(set).filter((k) => k !== 'n' && Number(k) > 0).map(Number).sort((a, b) => a - b);
+    return keys.length ? keys.join(' · ') : 'مفيش';
+  };
+
+  // معادلة التخصيم للوحدة دي: نفس الأرقام اللي المحرك بيستخدمها، مكتوبة بالمليمتر ومعاها مصدرها
+  const equationHtml = (u) => {
+    if(!u.profileSystem)return `<p class="note">${t('ded.unset')}. ${t('ded.noCut')}</p>`;
+    const ps = MS().profileSystems[u.profileSystem] || {};
+    const leaves = u.leaves || 1;
+    const lines = equationLines(ps, u.system, leaves);
+    if (!lines.length && !MS().systems[u.system]?.leaves) return '';
+    const lib = deductionFor(ps, u.system);
+    const rs = ruleSetSource(ps, u.system, leaves);
+    const src = rs && rs.label ? rs.label : equationSource(ps, lib);
+    const sysName = ps.name || (lib && (lib.systemName || lib.name)) || '';
+    const practice=['kitchen','sliding_door'].includes(u.system)||u.profileSystem==='mena_custom';
+    const kind = practice?'practice':rs?.source || null;
+    const chip = kind === 'practice' ? 'عرف ورش' : kind === 'workshop' ? 'مخصص للورشة'
+      : kind === 'estimate' ? 'تقدير محسوب' : (kind && SOURCES[kind] ? SOURCES[kind].label : '');
+    return `<div class="muted" style="font-size:12px;margin:6px 2px">
+      <b>التخصيم المستخدم (${esc(String(leaves))} درفة):</b>${chip ? ` <span style="background:#eef4f3;border-radius:6px;padding:1px 6px">${esc(chip)}</span>` : ''}
+      <div style="margin-top:2px">النظام: ${esc(sysName)}</div>
+      ${lines.map((l) => `<div>• ${esc(l.text)}</div>`).join('')}
+      <div style="margin-top:2px">المصدر: ${esc(practice&&!rs?.label?'عرف ورش — مش متسجل':src)}</div>
+      ${lines.some(l=>l.missing)?`<a href="#/settings/profile/${esc(u.profileSystem)}" class="btn">${t('ded.enter')}</a>`:''}
+      <div>${esc(basisNote({ basis: ps.basis || (lib && lib.basis) || 'frame', frameGrowMm: ps.frameGrowMm || (lib && lib.frameGrowMm) || 0 }))}</div>
+    </div>`;
+  };
+
+  // حشو الدرفة وركوبها على القائم: أرقام المطبخ، بتتعدّل هنا وبتتسجل على نوع الشغل كله
+  const fittingsHtml = (u) => {
+    const ps = MS().profileSystems[u.profileSystem] || {};
+    const f = fittingsOf(MS(), u.system);
+    const leaves = Number(u.leaves) || 1;
+    let leaf = null;
+    try {
+      const built = buildItem({ ...unitInput(u), leaves }, MS());
+      leaf = built.leaves && built.leaves[0];
+    } catch (e) { leaf = null; }
+    const k = kitchenFittings(MS(), { widthCm: Number(u.widthCm), heightCm: Number(u.heightCm), leaves }, leaf, u.system);
+    void ps;
+    return `<div class="muted" style="font-size:12px;margin:6px 2px">
+      <b>حشو الدرفة وركوبها على القائم:</b>
+      <div style="margin-top:4px">الحشو ${k.panelW != null ? `= ${esc(String(k.panelW))} × ${esc(String(k.panelH))} سم` : 'مش متسجل'} · الفتحة ${k.openingW != null ? esc(String(k.openingW)) + ' سم' : 'مش متسجل'} · خلوص ${k.gapMm != null ? esc(String(k.gapMm)) + ' مم' : '—'}</div>
+      <div>المصدر: ${esc(k.sourceLabel)}</div>
+      ${k.missing.length ? `<div style="color:#a35">ناقص: ${k.missing.map((m) => esc(m)).join(' · ')}</div>` : ''}
+      ${k.notes.length ? `<div>${k.notes.map((n) => esc(n)).join(' · ')}</div>` : ''}
+      <details style="margin-top:4px"><summary>تعديل أرقام الحشو</summary>
+        ${FITTING_FIELDS.map((fld) => `<div class="row" style="margin:6px 0;align-items:flex-end">
+          <div style="flex:1.4"><label>${esc(fld.name)}</label></div>
+          <div style="width:90px"><input data-fit="${fld.key}" type="number" inputmode="decimal" value="${f[fld.key] != null ? esc(f[fld.key]) : ''}" placeholder="—"></div>
+        </div>`).join('')}
+        <div class="muted" style="font-size:12px">الأرقام دي على نوع الشغل كله (كل وحدات المطبخ)، وبتتسجل مصدرها «عرف ورش».</div>
+      </details>
+    </div>`;
+  };
+
+  const unitCard = (u) => {
+    u.enteredDeductionBasis ||= MS().profileSystems[u.profileSystem]?.basis||'frame';
+    const def = MS().systems[u.system] || {};
+    const sheets = def.calc === 'sheets';
+    const systems = Object.entries(MS().systems).filter(([,d])=>!d.referenceOnly);
+    const profile=MS().profileSystems[u.profileSystem]||{};
+    const isOpening=profile.basis==='opening';
+    return `<div class="unit" data-card="${esc(u.id)}">
+      <div class="unit-head">
+        <select data-unit="${esc(u.id)}" data-field="system">
+          ${systems.map(([k, d]) => `<option value="${esc(k)}" ${k === u.system ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
+        </select>
+        <button class="x" data-del="${esc(u.id)}" aria-label="مسح">✕</button>
+      </div>
+      <div class="row" style="margin-top:6px;align-items:center">
+        <label class="btn" style="flex:1;text-align:center;font-size:13px">صورة الفتحة
+          <input type="file" accept="image/*" capture="environment" data-shot="${esc(u.id)}" style="display:none">
+        </label>
+        <span class="muted" data-shotcount="${esc(u.id)}" style="font-size:12px"></span>
+      </div>
+      <div class="row" data-shots="${esc(u.id)}" style="gap:6px;flex-wrap:wrap;margin-top:6px"></div>
+      <div class="row">
+        <div><label>${t(isOpening?'ded.openingWidth':'ded.frameWidth')}</label><input data-unit="${esc(u.id)}" data-field="widthCm" type="number" inputmode="decimal" value="${esc(u.widthCm)}"></div>
+        <div><label>${t(isOpening?'ded.openingHeight':'ded.frameHeight')}</label><input data-unit="${esc(u.id)}" data-field="heightCm" type="number" inputmode="decimal" value="${esc(u.heightCm)}"></div>
+        <div><label>العدد</label><input data-unit="${esc(u.id)}" data-field="count" type="number" inputmode="numeric" value="${esc(u.count)}"></div>
+      </div>
+      ${isOpening&&/^katra/.test(u.profileSystem||'')?`<div class="field"><label>${t('ded.weld')}</label><input type="number" inputmode="decimal" data-unit="${esc(u.id)}" data-field="weldAllowanceMm" value="${esc(u.weldAllowanceMm??'')}"></div>`:''}
+      ${profile.rules?.[u.system]?.[u.leaves]?.glassH?.base==='H1'?`<div class="field"><label>${t('ded.h1')}</label><input type="number" inputmode="decimal" data-unit="${esc(u.id)}" data-field="deductionH1Mm" value="${esc(u.deductionH1Mm??'')}"></div>`:''}
+        <div class="eq" id="eq-${esc(u.id)}">${equationHtml(u)}</div>
+      <details ${u.deductionDetailsOpen?'open':''} data-deduction-details>
+        <summary>القطاع والزجاج واللون${u.leaves ? ' والدرف' : ''}</summary>
+        <div class="field"><label>القطاع</label>
+          <select data-unit="${esc(u.id)}" data-field="profileSystem" ${!configured&&!existing&&['aluminium','pvc'].includes(draft.material||'aluminium')?'disabled':''}>
+            <option value="" ${!u.profileSystem?'selected':''}>${t('ded.unset')}</option>
+            ${Object.entries(MS().profileSystems).map(([k, p]) => `<option value="${esc(k)}" ${k === u.profileSystem ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+          </select>
+        </div>
+        ${u.system === 'kitchen' ? `<div id="fit-${esc(u.id)}">${fittingsHtml(u)}</div>` : ''}
+        ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
+          <input data-unit="${esc(u.id)}" data-field="leaves" type="number" inputmode="numeric" min="1" max="24" value="${esc(u.leaves == null ? 1 : u.leaves)}">
+          <div class="muted" style="font-size:12px">الجدول الموثق فيه ${esc(documentedLeaves(u.profileSystem, u.system))} — ${t(profile.strictDeductions?'ded.strictCount':'ded.otherCount')}</div></div>` : ''}
+        <div class="field"><label>الزجاج</label>
+          <select data-unit="${esc(u.id)}" data-field="glass">
+            ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}${Number(g.pricePerM2) > 0 ? ' · ' + egp(g.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field"><label>اللون / الإنهاء</label>
+          <div class="row" style="align-items:center;gap:8px;margin-bottom:6px">
+            <div style="flex:1">
+              <b data-colourlabel="${esc(u.id)}">${esc(unitColourLabel(u) || t('colour.none'))}</b>
+              <div class="muted" style="font-size:12px">${u.colourRef ? esc([colourTypeLabel(u.colourRef.type), u.colourRef.noCode ? t('colour.noCode') : (t('colour.code') + ' ' + u.colourRef.code)].filter(Boolean).join(' · ')) : t('colour.legacyTag')}</div>
+            </div>
+            <button class="btn" type="button" data-catcolour="${esc(u.id)}" style="height:44px">${t('colour.open')}</button>
+          </div>
+          <select data-unit="${esc(u.id)}" data-field="color">
+            ${(() => {
+              const fins = finishesOf(MS(), u.profileSystem);
+              const cur = u.color || 'أبيض';
+              const has = fins.some((f) => f.name === cur);
+              const extra = (!has && u.colourRef) ? `<option value="${esc(cur)}" selected>${esc(unitColourLabel(u))} · السعر مش متسجل</option>` : '';
+              return extra + fins.map((f) => `<option value="${esc(f.name)}" ${f.name === cur ? 'selected' : ''}>${esc(f.name)}${Number(f.pricePerM2) > 0 ? ' · ' + egp(f.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('');
+            })()}
+          </select>
+          <div class="chips colorchips" style="margin-top:6px">
+            ${finishesOf(MS(), u.profileSystem).map((f) => `<button type="button" class="chip colorchip ${f.name === (u.color || 'أبيض') ? 'on' : ''}" data-colorpick="${esc(f.name)}" data-colorunit="${esc(u.id)}">
+              <span class="swatch" style="background:${esc(f.hex || '#cccccc')}">${f.photoId ? `<img data-photo="${esc(f.photoId)}" alt="">` : ''}</span>
+              <span>${esc(f.name)}</span></button>`).join('')}
+          </div>
+        </div>
+        <div class="field"><label>زاوية القص</label>
+          <select data-unit="${esc(u.id)}" data-field="cutAngle">
+            ${((state.settings.miter || {}).angles || []).map((a) => `<option value="${a.deg}" ${Number(u.cutAngle || ((state.settings.miter || {}).defaultAngle || 90)) === Number(a.deg) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+          </select>
+        </div>
+        ${(def.accessories || []).length ? `<div class="field"><label>بنود المستهلكات (تعديل على الأمر)</label>
+          ${def.accessories.map((a) => {
+            const ad = (state.settings.accessories || {})[a.key] || {};
+            const defQty = a.perPanel != null ? a.perPanel : (a.qty != null ? a.qty : '');
+            const cur = (u.accessoryQty || {})[a.key];
+            return `<div class="row" style="margin-bottom:6px">
+              <div style="flex:2"><span>${esc(ad.name || a.key)}</span><div class="muted" style="font-size:12px">${esc(ad.unit || '')}${ad.price > 0 ? ' · ' + egp(ad.price) : ' · السعر مش متسجل'}</div></div>
+              <div><input data-unit="${esc(u.id)}" data-acc="${esc(a.key)}" type="number" inputmode="decimal" value="${esc(cur != null ? cur : defQty)}" placeholder="${esc(defQty)}" aria-label="${esc(ad.name || a.key)}"></div>
+            </div>`;
+          }).join('')}
+        </div>` : ''}
+      </details>
+      <div class="out"><span data-out="${esc(u.id)}"></span></div>
+    </div>`;
+  };
+
+  const extraRow = (e, i) => `<div class="row" data-erow="${i}" style="margin-bottom:8px">
+      <div style="flex:2"><input data-extra="${i}" data-field="name" value="${esc(e.name || '')}" placeholder="اسم البند" list="extras"></div>
+      <div><input data-extra="${i}" data-field="qty" type="number" inputmode="decimal" value="${esc(e.qty == null ? 1 : e.qty)}" placeholder="عدد"></div>
+      <div><input data-extra="${i}" data-field="amount" type="number" inputmode="decimal" value="${esc(e.amount || '')}" placeholder="مبلغ"></div>
+      <button class="x" data-delx="${i}" aria-label="مسح">✕</button>
+    </div>`;
+
+  // صور الفتحات: مربوطة بالأمر والوحدة، وبتتقري من مخزن الصور
+  const renderShots = async () => {
+    if (!draft.id) return;
+    let rows = [];
+    try { rows = await listOrderPhotos(draft.id); } catch (err) { void err; }
+    const byKey = groupByOpening(rows);
+    for (const box of root.querySelectorAll('[data-shots]')) {
+      const key = box.dataset.shots;
+      const list = byKey[key] || [];
+      const cnt = root.querySelector(`[data-shotcount="${key}"]`);
+      if (cnt) cnt.textContent = list.length ? `${list.length} صورة` : 'مفيش صورة';
+      box.innerHTML = list.map((p) => `<span style="position:relative;display:inline-block">
+        <img data-photo="${esc(p.id)}" alt="صورة الفتحة" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #ddd">
+        <button type="button" data-shotdel="${esc(p.id)}" aria-label="مسح الصورة" style="position:absolute;top:-6px;inset-inline-end:-6px;border:none;background:#b03030;color:#fff;border-radius:50%;width:18px;height:18px;font-size:11px;line-height:1">✕</button>
+      </span>`).join('');
+      hydratePhotos(box);
+      for (const b of box.querySelectorAll('[data-shotdel]')) {
+        b.onclick = async () => { await deleteOrderPhoto(b.dataset.shotdel); await renderShots(); };
+      }
+    }
+    for (const inp of root.querySelectorAll('[data-shot]')) {
+      if (inp.dataset.wired) continue;
+      inp.dataset.wired = '1';
+      inp.onchange = async () => {
+        const f = inp.files && inp.files[0];
+        if (!f) return;
+        try {
+          await attachOrderPhoto({ orderId: draft.id, key: inp.dataset.shot, file: f });
+          toast('الصورة اتحفظت');
+          await renderShots();
+        } catch (err) { toast(err.message); }
+        inp.value = '';
+      };
+    }
+  };
+  const renderUnits = () => { unitsBox.innerHTML = draft.units.map(unitCard).join(''); hydratePhotos(unitsBox); renderShots(); };
+  const renderExtras = () => { extrasBox.innerHTML = draft.extras.map(extraRow).join(''); };
+
+  // اللي مكتوب على الشاشة هو الحقيقة: الموبايل بيرجّع الصفحة بقيمها من غير ما يبعت input
+  // (تاب اتقفل في الخلفية، استرجاع صفحة، autofill، أو كيبورد بيعمل composition)، فبنقرأ الخانات
+  // من الشاشة الأول وبعدين بنحسب — بدل ما الحساب يفضل على نسخة قديمة والدرف والارتفاع مش شايفينهم.
+  const syncFromDom = () => {
+    let bad = 0;
+    root.querySelectorAll('[data-unit]').forEach((el) => {
+      const u = draft.units.find((x) => x.id === el.dataset.unit);
+      if (!u) return;
+      if (el.validity && el.validity.badInput) { bad += 1; return; }
+      if (el.dataset.acc) u.accessoryQty = { ...(u.accessoryQty || {}), [el.dataset.acc]: el.value };
+      else u[el.dataset.field] = el.value;
+    });
+    root.querySelectorAll('input[data-extra]').forEach((el) => {
+      const i = Number(el.dataset.extra);
+      if (draft.extras[i]) draft.extras[i][el.dataset.field] = el.value;
+    });
+    root.querySelectorAll('[data-draft]').forEach((el) => {
+      if (el.dataset.draft === 'customerId') return; // الاختيار ده ليه منطقته (بيجيب بيانات العميل كمان)
+      draft[el.dataset.draft] = el.value;
+    });
+    return bad;
+  };
+
+  const refresh = () => {
+    const bad = syncFromDom();
+    const c = computeOrder(draft, state.settings);
+    const cutLink=$('#cutBtn',root);
+    const blocked=(draft.units||[]).some(u=>!u.profileSystem);
+    cutLink.setAttribute('aria-disabled',String(blocked));
+    cutLink.title=blocked?t('ded.unset'):'';
+    for (const u of draft.units) {
+      // معادلة التخصيم بتتحدّث مع عدد الدرف والقطاع زي باقي الكارت
+      const eqEl = root.querySelector(`#eq-${u.id}`);
+      if (eqEl) eqEl.innerHTML = equationHtml(u);
+      const el = root.querySelector(`[data-out="${u.id}"]`);
+      if (!el) continue;
+      const line = c.lines.find((l) => l.unitId === u.id);
+      const reason = (c.problems.find((p) => p.unitId === u.id) || {}).reason;
+      el.innerHTML = line
+        ? (line.missingPrice
+          ? `${line.areaM2} م² · <b>السعر مش متسجل — سجّله في الإعدادات</b>`
+          : `${line.areaM2} م² × ${egp(line.pricePerM2)} = <b>${egp(line.total)}</b>`)
+        : (unitSizeState(u) === 'empty'
+          ? '<span class="muted">اكتب العرض والارتفاع بالسنتيمتر</span>'
+          : `<span class="muted">${esc(reason || '—')}</span>`);
+    }
+    $('#total', root).textContent = blocked ? t('ded.unset') : c.error ? 'خطأ'
+      : (c.priceLocked ? 'السعر مش متسجل' : egp(c.total));
+    const w = $('#warn', root);
+    const msgs = [...(c.warnings || [])];
+    if (c.error) msgs.unshift(c.error);
+    $('#save',root).textContent=blocked?t('ded.saveDraft'):t('ded.saveOrder');
+    if (!blocked && c.priceLocked && (c.missingPrices || []).length) msgs.push('ناقص تسجيل: ' + c.missingPrices.join(' · '));
+    else if (!blocked && c.priceLocked) msgs.push('فيه بند سعره مش متسجل — سجّله في الإعدادات قبل ما تصدر سعر.');
+    if (bad) msgs.unshift('فيه خانة فيها رقم مش مقروء — اكتب الرقم لوحده من غير حروف');
+    if (msgs.length) { w.hidden = false; w.textContent = msgs.join(' · '); } else { w.hidden = true; }
+    drawNeed(blocked?{...c,priceLocked:false}:c);
+    return c;
+  };
+
+  // شريط الناقص: نفس قايمة orderChecklist اللي بتمنع الطباعة والمشاركة، عشان الشاشتين ما يتناقضوش
+  const drawNeed = (c) => {
+    const box = $('#need', root);
+    if (!box) return;
+    const items = orderChecklist(draft, c);
+    if (!items.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = `<div class="need-head">${items.length === 1 ? 'ناقص حاجة واحدة' : 'ناقص ' + items.length + ' حاجات'} — اضغط عليها تروح لمكانها</div>
+      <div class="chips">${items.map((it) => `<button type="button" class="chip" data-fix="${esc(it.fix)}">${esc(it.label)}</button>`).join('')}</div>`;
+  };
+
+  // كل بند في الشريط بيفتح مكانه: العميل، الوحدة اللي مقاسها ناقص، أو أسعار الإعدادات
+  $('#need', root).addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fix]');
+    if (!b) return;
+    const fix = b.dataset.fix;
+    if (fix === 'customer') {
+      const sel = root.querySelector('select[data-draft=customerId]');
+      if (sel) { sel.scrollIntoView({ block: 'center' }); sel.focus(); }
+    } else if (fix === 'addUnit') {
+      draft.units.push(defaultUnit(MS()));
+      renderUnits(); refresh();
+    } else if (fix.startsWith('unit:')) {
+      const id = fix.slice(5);
+      const card = root.querySelector(`[data-card="${id}"]`);
+      const input = card && card.querySelector('input[data-field=widthCm]');
+      if (input) { input.scrollIntoView({ block: 'center' }); input.focus(); }
+    } else if(fix==='settingsProfile'){
+      location.hash='#/settings/profile-setup';
+    } else if (fix === 'settings') {
+      location.hash = '#/settings';
+    }
+  });
+  root.addEventListener('change', async (e) => {
+    const tot = e.target;
+    // أرقام حشو المطبخ: بتتحفظ على نوع الشغل كله وبإعادة رسم فورية
+    if (tot.dataset && tot.dataset.fit) {
+      const def = (MS().systems || {})[draft.units[0] && draft.units[0].system] || {};
+      const type = (draft.units.find((x) => (x.system === 'kitchen')) || {}).system || 'kitchen';
+      const sysDef = (MS().systems || {})[type] || def;
+      sysDef.fittings = { ...(sysDef.fittings || {}), [tot.dataset.fit]: pnum(tot.value), source: 'practice', sourceLabel: 'عرف ورش — مفيش جدول منشور للمطبخ' };
+      await saveWorkshop();
+      await db.saveSettings(MS());
+      renderUnits(); refresh();
+      toast('اتحفظ رقم الحشو');
+      return;
+    }
+    // القطاع بيتغير → قايمة ألوانه بتتغير معاه
+    if (tot.dataset && tot.dataset.unit && tot.dataset.field === 'profileSystem') {
+      syncFromDom();
+      const edited=draft.units.find(u=>u.id===tot.dataset.unit);
+      if(edited){
+        edited.deductionDetailsOpen=true;edited.deductionH1Mm='';edited.weldAllowanceMm='';
+        const basis=MS().profileSystems[edited.profileSystem]?.basis||'frame';
+        if(edited.enteredDeductionBasis && edited.enteredDeductionBasis!==basis){edited.widthCm='';edited.heightCm='';toast(t('ded.basisChanged'));}
+        edited.enteredDeductionBasis=basis;
+      }
+      renderUnits(); refresh(); return;
+    }
+    // أي خانة: بعض الكيبوردات بتبعت change بس من غير input — بنحسب من نفس المكان
+    if (tot.dataset && (tot.dataset.unit || tot.dataset.extra != null || tot.dataset.draft)) refresh();
+    if (tot.id !== 'materialSel') return;
+    draft.material = e.target.value;
+    draft.units = [defaultUnit(MS())];
+    draft.priceByType = {};
+    renderUnits(); refresh();
+  });
+
+  root.addEventListener('input', (e) => {
+    const tot = e.target;
+    if (tot.dataset.unit) {
+      const u = draft.units.find((x) => x.id === tot.dataset.unit);
+      if (u) {
+        if (tot.dataset.acc) {
+          u.accessoryQty = { ...(u.accessoryQty || {}), [tot.dataset.acc]: tot.value };
+        } else {
+          u[tot.dataset.field] = tot.value;
+        }
+        refresh();
+      }
+    } else if (tot.dataset.extra != null) {
+      const i = Number(tot.dataset.extra);
+      if (draft.extras[i]) { draft.extras[i][tot.dataset.field] = tot.value; refresh(); }
+    } else if (tot.dataset.draft) {
+      draft[tot.dataset.draft] = tot.value;
+      if (tot.dataset.draft === 'customerId') {
+        const c = customerOf(tot.value);
+        draft.customer = c ? { name: c.name, phone: c.phone, address: c.address } : { name: '', phone: '', address: '' };
+      }
+      refresh();
+    }
+  });
+
+  root.addEventListener('change', (e) => {
+    const tot = e.target;
+    if (tot.dataset.unit && tot.dataset.field === 'system') {
+      const u = draft.units.find((x) => x.id === tot.dataset.unit);
+      if (u) {
+        const fresh = defaultUnit(MS(), tot.value);
+        const basis=MS().profileSystems[fresh.profileSystem]?.basis||'frame';
+        const same=u.enteredDeductionBasis===basis;
+        Object.assign(u,fresh,{id:u.id,widthCm:same?u.widthCm:'',heightCm:same?u.heightCm:'',count:u.count,enteredDeductionBasis:basis,deductionH1Mm:'',weldAllowanceMm:''});
+        renderUnits(); refresh();
+      }
+    }
+  });
+
+  root.addEventListener('click', (e) => {
+    const tot = e.target.closest('button');
+    if (!tot) return;
+    if (tot.dataset.catcolour) { openColourSheet(tot.dataset.catcolour); return; }
+    // شيب اللون: بيختار نفس اللون في القايمة وبيرسم من جديد
+    if (tot.dataset.colorpick) {
+      const u = draft.units.find((x) => x.id === tot.dataset.colorunit);
+      const sel = root.querySelector(`select[data-unit="${tot.dataset.colorunit}"][data-field="color"]`);
+      if (u) { u.color = tot.dataset.colorpick; if (sel) sel.value = tot.dataset.colorpick; renderUnits(); refresh(); }
+      return;
+    }
+    if (tot.id === 'addUnit') { draft.units.push(defaultUnit(MS())); renderUnits(); refresh(); }
+    if (tot.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
+    if (tot.dataset.del) { draft.units = draft.units.filter((u) => u.id !== tot.dataset.del); renderUnits(); refresh(); }
+    if (tot.dataset.delx != null) { draft.extras.splice(Number(tot.dataset.delx), 1); renderExtras(); refresh(); }
+    if(tot.id==='save'){
+      if(draft.units.some(u=>!u.profileSystem)){
+        syncFromDom();const copy=structuredClone(draft);
+        db.openDB().then(h=>{if(!h)throw new Error('storage');return db.put('settings',{key:orderDraftKey,value:copy});}).then(()=>{state.unfinishedOrders[orderDraftKey]=copy;toast(t('ded.draftSaved'));}).catch(()=>toast(departureCopy.failure));
+      } else saveDraft(existing);
+    }
+  });
+
+  // كتالوج الألوان: نوع (قطاع/حلو/كلادينج) ← ماركة ← لون بالكود والاسم.
+  // الاختيار بيتحفظ نسخة كاملة على البند (colourRef)، فتعديل الكتالوج بعدين مش بيغيّر أمر متفق عليه.
+  function openColourSheet(unitId) {
+    const unit = draft.units.find((x) => x.id === unitId);
+    if (!unit) return;
+    unit.deductionDetailsOpen = true; // القسم يفضل مفتوح بعد ما نرجع من الكتالوج
+    document.querySelectorAll('#colourPicker').forEach((d) => d.remove());
+    const dialog = document.createElement('dialog');
+    dialog.id = 'colourPicker';
+    dialog.className = 'card no-print';
+    dialog.style.cssText = 'width:min(94%,520px);max-height:88dvh;border:1px solid var(--line);color:var(--ink);background:var(--card);padding:0;overflow:hidden';
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    const ref = unit.colourRef || {};
+    let type = COLOUR_TYPES.some((x) => x.key === ref.type) ? ref.type : 'profile';
+    let maker = ref.maker || '';
+    let query = '';
+
+    const pickEntry = (entry) => {
+      const next = applyColourChoice(unit, entry);
+      unit.color = next.color;
+      unit.colourRef = next.colourRef;
+      toast(t('colour.picked', { name: next.colourRef.label }));
+      dialog.close();
+      renderUnits();
+      refresh();
+    };
+    const pickLegacy = (name) => {
+      unit.color = name;
+      delete unit.colourRef;
+      toast(t('colour.picked', { name }));
+      dialog.close();
+      renderUnits();
+      refresh();
+    };
+
+    const row = (it) => `<button type="button" class="btn" data-cpcode="${esc(it.code || '')}" data-cpmk="${esc(it.maker)}" data-cptype2="${esc(it.type)}"
+        style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;height:auto;min-height:44px;padding:9px 10px;margin-bottom:6px;text-align:start">
+        <span style="flex:1">${esc(it.name || it.code || '—')}</span>
+        <span class="muted" style="font-size:12px">${it.name && it.code ? `<bdi dir="ltr">${esc(it.code)}</bdi>` : (it.code ? t('colour.noName') : t('colour.noCode'))}</span>
+      </button>`;
+
+    const render = () => {
+      const makers = makersOf(type);
+      if (!makers.some((m) => m.maker === maker)) maker = (makers[0] || {}).maker || '';
+      const current = makers.find((m) => m.maker === maker) || null;
+      let body = '';
+      if (query.trim()) {
+        const rows = searchColours(query, 60);
+        body = rows.length
+          ? `<p class="muted" style="font-size:12px;margin:0 0 6px">${esc(t('colour.results', { n: arDigits(rows.length) }))}</p>` + rows.map((it) => row(it)).join('')
+          : `<p class="muted">${t('colour.noMatch')}</p>`;
+      } else if (current) {
+        const notes = (current.notes || []).map((n) => `<p class="muted" style="font-size:12px;margin:2px 0 8px">${esc(n)}</p>`).join('');
+        const groups = (current.groups || []).filter((g) => (g.items || []).length);
+        body = notes + (groups.length
+          ? groups.map((g) => `<div style="margin-bottom:10px">
+              <div class="muted" style="font-size:12px;margin:2px 0 6px">${esc(g.label)}</div>
+              ${(g.items || []).map((it) => row({ ...it, maker: current.maker, type })).join('')}
+            </div>`).join('')
+          : `<p class="muted">${t('colour.makerNotesOnly')}</p>`);
+        if (current.source) body += `<p class="muted" style="font-size:11px;word-break:break-all">${esc(t('colour.source', { url: current.source }))}</p>`;
+      }
+      if (type === 'panel' && (CATALOGUE.panelNotes || []).length) {
+        body += (CATALOGUE.panelNotes || []).map((n) => `<p class="muted" style="font-size:12px">${esc(n)}</p>`).join('');
+      }
+      const legacy = (state.settings || {}).profileSystems && type === 'profile'
+        ? `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+            <div class="muted" style="font-size:12px;margin-bottom:6px">${t('colour.legacySection')}</div>
+            <div class="chips" style="gap:6px">
+              ${finishesOf(MS(), unit.profileSystem).map((f) => `<button type="button" class="chip ${(!unit.colourRef && f.name === (unit.color || 'أبيض')) ? 'on' : ''}" data-cplegacy="${esc(f.name)}">
+                <span class="swatch" style="background:${esc(f.hex || '#cccccc')}"></span><span>${esc(f.name)}</span></button>`).join('')}
+            </div>
+          </div>`
+        : '';
+      dialog.innerHTML = `
+        <div style="padding:12px 12px 8px;border-bottom:1px solid var(--line)">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <h2 style="margin:0;font-size:17px">${t('colour.title')}</h2>
+            <button type="button" class="btn" id="cpClose" style="height:40px">${t('colour.done')}</button>
+          </div>
+          <div class="row" style="gap:6px;margin-top:8px">
+            ${COLOUR_TYPES.map((x) => `<button type="button" class="btn ${type === x.key ? 'primary' : ''}" data-cptype="${x.key}" style="flex:1;height:42px">${esc(colourTypeLabel(x.key))}</button>`).join('')}
+          </div>
+          <input id="cpSearch" type="search" placeholder="${esc(t('colour.search'))}" value="${esc(query)}" style="width:100%;height:44px;margin-top:8px;font-size:15px">
+          ${!query.trim() ? `<div class="chips" style="gap:6px;margin-top:8px">
+            ${makers.map((m) => `<button type="button" class="chip ${maker === m.maker ? 'on' : ''}" data-cpmaker="${esc(m.maker)}">${esc(m.maker)}${m.country ? ' · ' + esc(m.country) : ''}</button>`).join('')}
+          </div>` : ''}
+        </div>
+        <div style="padding:10px 12px 16px;max-height:56dvh;overflow:auto">${body}${legacy}
+          <p class="muted" style="font-size:11px;margin-top:10px">${esc(t('colour.checked', { date: CATALOGUE_CHECKED, note: CATALOGUE_NOTE }))}</p>
+        </div>`;
+      dialog.querySelector('#cpClose').onclick = () => dialog.close();
+      dialog.querySelectorAll('[data-cptype]').forEach((b) => {
+        b.onclick = () => { type = b.dataset.cptype; maker = ''; render(); };
+      });
+      dialog.querySelectorAll('[data-cpmaker]').forEach((b) => {
+        b.onclick = () => { maker = b.dataset.cpmaker; render(); };
+      });
+      const search = dialog.querySelector('#cpSearch');
+      let timer = null;
+      search.oninput = () => {
+        query = search.value;
+        clearTimeout(timer);
+        timer = setTimeout(() => { render(); const s2 = dialog.querySelector('#cpSearch'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }, 180);
+      };
+      dialog.querySelectorAll('[data-cpcode],[data-cplegacy]').forEach((b) => {
+        b.onclick = () => {
+          if (b.dataset.cplegacy) { pickLegacy(b.dataset.cplegacy); return; }
+          const it = catalogueColour(b.dataset.cptype2 || type, b.dataset.cpmk, b.dataset.cpcode || '');
+          if (!it) { toast(t('colour.missing')); return; }
+          pickEntry(it);
+        };
+      });
+    };
+    render();
+    dialog.showModal();
+  }
+
+  renderUnits(); renderExtras(); refresh();
+  // الشاشة مفتوحة: أي رجوع للتطبيق بعد ما الموبايل قفل التاب بيعيد الحساب من اللي على الشاشة
+  refreshEditor = refresh;
+  const initial=JSON.stringify(draft);
+  registerScreenDraft({dirty:()=>JSON.stringify(draft)!==initial,save:async()=>{
+    if(!db.isPersistent())return false;
+    syncFromDom();await db.put('settings',{key:orderDraftKey,value:structuredClone(draft)});
+    state.unfinishedOrders[orderDraftKey]=structuredClone(draft);state.draft=null;return true;
+  },discard:()=>{state.draft=null;}});
+}
+
+async function saveDraft(existing) {
+  const draft = state.draft;
+  const draftKey=`unfinished-order:${wid()}:${existing?.id||'new'}`;
+  if (!db.isPersistent() && !confirm('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) return;
+  if (!draft.customerId) { toast('اختار العميل الأول'); return; }
+  const c = refreshEditor ? refreshEditor() : computeOrder(draft, state.settings);
+  if (c.error || !c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
+  const rec = orderRecord({ ...draft, id: existing ? existing.id : null, status: existing ? existing.status : 'new' }, c);
+  rec.workshopId = wid();
+  // نسخة الرسم: نسجّل الإصدار قبل الحفظ لو التصميم اتغير فعلًا
+  try { await logDesignRevision(existing || null, rec, { kind: existing ? 'edit' : 'create' }); } catch (err) { console.warn('designlog', err); }
+  if (existing) rec.status = existing.status;
+  rec.status = rec.status || 'new';
+  await db.put('orders', rec);
+  const i = state.orders.findIndex((o) => o.id === rec.id);
+  if (i >= 0) state.orders[i] = rec; else state.orders.push(rec);
+  // مقاسات العميل بتتحفظ مع الأمر، عشان تلاقيها جاهزة في أمره الجاي
+  try {
+    const msr = measurementsFromOrder(rec);
+    if (msr.openings.length) {
+      await db.put('measurements', msr);
+      state.measurements = [...(state.measurements || []).filter((m) => m.id !== msr.id), msr];
+    }
+  } catch (e) { void e; }
+  state.draft = null;
+  delete state.unfinishedOrders?.[draftKey];
+  await db.del('settings',draftKey).catch(()=>{});
+  permitLeaving();
+  toast('تم حفظ الأمر');
+  location.hash = `#/order/${rec.id}`;
+}
+
+// شيت باسورد للنسخة السحابية: نفس الباسورد بيشفّر النسخة ويفتحها. مفيش باسورد بيتخزن.
+function cloudPasswordSheet({ title, confirmLabel, onSubmit }) {
+  document.querySelectorAll('#cloudPw').forEach((d) => d.remove());
+  const dialog = document.createElement('dialog');
+  dialog.id = 'cloudPw';
+  dialog.className = 'card no-print';
+  dialog.style.cssText = 'width:min(92%,440px);border:1px solid var(--line);color:var(--ink);background:var(--card)';
+  dialog.innerHTML = `<form>
+    <h2 style="margin:0 0 8px">${esc(title)}</h2>
+    <label for="cloudPwInput">${t('cloud.password')}</label>
+    <input id="cloudPwInput" type="password" autocomplete="off" required minlength="12" maxlength="1024">
+    <p class="muted" id="cloudPwMsg" role="status" style="font-size:12px"></p>
+    <button type="submit" class="btn primary block">${esc(confirmLabel)}</button>
+    <button type="button" class="btn block" id="cloudPwClose" style="margin-top:8px">${t('cloud.close')}</button>
+  </form>`;
+  document.body.append(dialog);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  const form = dialog.querySelector('form');
+  const input = dialog.querySelector('#cloudPwInput');
+  const msg = dialog.querySelector('#cloudPwMsg');
+  dialog.querySelector('#cloudPwClose').onclick = () => dialog.close();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (input.value.length < 12) { msg.textContent = t('cloud.shortPassword'); return; }
+    const password = input.value;
+    input.value = '';
+    msg.textContent = t('cloud.wait');
+    try { await onSubmit(password, (m) => { msg.textContent = m; }); dialog.close(); }
+    catch (err) {
+      const code = err && err.message ? err.message : '';
+      msg.textContent = code === 'cloud-wrong-password' ? t('cloud.wrongPassword')
+        : code === 'short-password' ? t('cloud.shortPassword')
+        : code || t('cloud.failed');
+    }
+  };
+  dialog.showModal();
+  input.focus();
+}
+
+// ===== عرض أمر الشغل =====
+const colourTypeLabel = (key) => t(key === 'panel' ? 'colour.typePanel' : (key === 'cladding' ? 'colour.typeCladding' : 'colour.typeProfile'));
+
+function viewOrder(id) {
+  const o = state.orders.find((x) => x.id === id);
+  if (!o) { location.hash = '#/orders'; return; }
+  const inv = state.invoices.find((i) => i.orderId === o.id);
+  setHeader(t('ord.docTitle'), '#/orders');
+  view().innerHTML = `
+    <div class="card">
+      <div class="name" style="font-size:17px;font-weight:700">${esc(o.customer.name || '—')}</div>
+      <div class="muted">${esc(o.customer.phone || '')} ${o.customer.address ? '· ' + esc(o.customer.address) : ''}</div>
+      <div class="muted">${esc(o.date)} · ${o.areaM2} م²</div>
+      <div class="tabs" style="margin:10px 0 0">
+        ${ORDER_STAGES.map((st) => `<button class="btn" data-status="${st.key}" aria-pressed="${stageOf(o) === st.key}">${st.name}</button>`).join('')}
+      </div>
+      ${nextStageOf(stageOf(o))
+        ? `<button class="btn primary block" type="button" id="stageNext" style="margin-top:8px">${esc(t('ord.nextStage', { stage: stageNameOf(nextStageOf(stageOf(o))) }))}</button>`
+        : `<div class="muted" style="margin-top:8px">${t('ord.stageDone')}</div>`}
+      ${Array.isArray(o.stageHistory) && o.stageHistory.length
+        ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(t('ord.stageHistory', { list: o.stageHistory.map((h) => stageNameOf(h.stage) + ' ' + String(h.at || '').slice(0, 10)).join(' · ') }))}</div>`
+        : ''}
+      <div class="muted" style="font-size:12px;margin-top:6px">${t('ord.snapshot')}</div>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <a class="btn" href="#/order/${esc(o.id)}/agreement" style="flex:1">${t('ord.agreement')}${o.agreement && o.agreement.status === 'agreed' ? ' ✓' : ''}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/warranty" style="flex:1">${t('ord.warrantyCard')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/cut" style="flex:1">${t('ord.cutList')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/labels" style="flex:1">${t('ord.labels')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/quote" style="flex:1">${t('ord.quote')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/alternatives" style="flex:1">${t('ord.alternatives')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/print/quote" style="flex:1">${t('ord.printedQuote')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/print/workorder" style="flex:1">${t('ord.workOrder')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/guide/cut" style="flex:1">${t('ord.guideSheet')}</a>
+    </div>
+    <div class="row" style="margin-bottom:8px;gap:6px;align-items:center">
+      <button class="btn primary" type="button" id="orderThermal" style="flex:2;height:46px">${t('print.thermal')}</button>
+      <select id="orderPaper" aria-label="${esc(t('print.paper'))}" style="flex:1;height:46px">
+        ${PAPER_WIDTHS.map((mm) => `<option value="${mm}" ${paperMmOf(state.settings) === mm ? 'selected' : ''}>${arDigits(mm)} مم</option>`).join('')}
+      </select>
+    </div>
+    <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">${t('ord.materialsReport')}</a>
+    <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">${t('ord.designRoom')}</a>
+    ${(() => {
+      const revs = revisionsOf(state.designLog || [], o.id);
+      const chg = designChangedAfterApproval(state.designLog || [], o);
+      const badge = chg.changed && !chg.noAgreement
+        ? `<div class="sum" style="color:#b03030"><span>${t('ord.changedAfterApproval')}</span><b>${esc(chg.count)}</b></div>`
+        : '';
+      const head = `<div class="card">
+        <h2>${t('ord.drawingVersion')}</h2>
+        <p class="muted" style="margin:0 0 8px">${t('ord.drawingNote')}</p>
+        <div class="sum"><span>${t('ord.versionsCount')}</span><b>${esc(revs.length)}</b></div>
+        ${badge}`;
+      if (!revs.length) return head + `<p class="muted">${t('ord.noVersions')}</p></div>`;
+      return head + revs.map((r, i) => `<div class="item">
+          <div class="grow">
+            <div class="name">${t('ord.versionNo', { n: esc(revs.length - i) })} · ${esc(String(r.at).slice(0, 16).replace('T', ' '))}</div>
+            <div class="sub">${esc(r.by)} · ${esc(r.summary)}</div>
+          </div>
+          <button class="btn" type="button" data-revrestore="${esc(r.id)}">${t('ord.restore')}</button>
+        </div>`).join('') + '</div>';
+    })()}
+    ${(() => {
+      const tot = orderTakeoff(o, state.settings);
+      return `<div class="card">
+        <h2>${t('ord.takeoff')}</h2>
+        <div class="sum"><span>${t('ord.leaves')}</span><b>${tot.leaves}</b></div>
+        <div class="sum"><span>${t('ord.drawers')}</span><b>${tot.drawers}</b></div>
+        <div class="sum"><span>${t('ord.marble')}</span><b>${t('ord.metres', { n: tot.marbleM })}</b></div>
+        <div class="sum"><span>${t('ord.appliances')}</span><b>${tot.appliances}</b></div>
+        <div class="sum"><span>${t('ord.bars')}</span><b>${t('ord.barsCount', { n: tot.totals.bars })}${tot.totals.kg ? t('ord.kg', { n: tot.totals.kg }) : ''}</b></div>
+        ${tot.barsByProfile.map((b) => `<div class="sum"><span>${esc(b.profileName || '')}${b.code ? ' (' + esc(b.code) + ')' : ''}${b.color ? ' · ' + esc(b.color) : ''}</span><span>${b.bars} عود</span></div>`).join('')}
+        ${tot.notes.length ? `<div class="muted" style="font-size:12px;margin-top:6px">${tot.notes.map((n) => esc(n)).join(' · ')}</div>` : ''}
+      </div>`;
+    })()}
+    <div id="sceneBox"></div>
+    <div class="card">
+      <h2>${t('ord.unitsTitle')}</h2>
+      ${o.lines.map((l) => `<div class="sum" style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+        <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}<br><span class="muted">${l.areaM2} م² × ${egp(l.pricePerM2)}</span></span>
+        <b>${egp(l.total)}</b></div>`).join('')}
+      ${(o.extraLines || []).map((e) => `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(e.name)}</span><b>${egp(e.amount)}</b></div>`).join('')}
+      <div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
+      ${o.deposit ? `<div class="muted">عربون ${egp(o.deposit)} · الباقي ${egp(o.total - o.deposit)}</div>` : ''}
+      ${(() => { const ds = deliveryState(o); return ds.key === 'none' ? '' : `<div style="margin-top:8px"><span class="badge ${ds.key === 'late' ? 'warn' : ''}">${esc(ds.label)}</span>${o.deliveryTime ? `<span class="muted"> · ${esc(arTime(o.deliveryTime))}</span>` : ''}</div>`; })()}
+    </div>
+    ${(() => {
+      const r = reservationsNow().rows.find((x) => x.orderId === o.id);
+      if (!r) return '';
+      return `<div class="card"><h2>${t('res.title')}</h2>
+        <div class="sum"><span>${t('res.need')}</span><span>${r.need} عود</span></div>
+        <div class="sum"><span>${t('res.reserved')}</span><b>${r.reserved} عود</b></div>
+        <div class="sum"><span>${t('res.short')}</span><span style="color:${r.short > 0 ? 'var(--accent)' : 'var(--ok)'}">${r.short > 0 ? r.short + ' عود' : t('res.ready')}</span></div>
+        <a class="btn block" href="#/reservations" style="margin-top:8px">${t('res.open')}</a>
+      </div>`;
+    })()}
+    ${profitCard(o)}
+    <div class="row" style="margin-bottom:8px">
+      <a class="btn" href="#/sheet/${esc(o.id)}">ورقة العميل</a>
+      <a class="btn" href="#/order/${esc(o.id)}/field">${t('field.title')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/divisions">${t('div.title')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/instalments">${t('inst.title')}</a>
+      <a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>
+    </div>
+    ${videoSupported() && (o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>` : ''}
+    ${inv
+      ? `<a class="btn primary block" href="#/invoice/${esc(inv.id)}">فاتورة رقم ${inv.number} — ${STATUS_LABEL[inv.status]}</a>`
+      : `<button class="btn primary block" id="toInvoice">تحويل لفاتورة</button>`}
+    <button class="btn danger block" id="delOrder" style="margin-top:8px">حذف الأمر</button>`;
+
+  // رجوع لإصدار قديم من سجل التصميم
+  view().querySelectorAll('[data-revrestore]').forEach((b) => {
+    b.onclick = async () => {
+      const rev = revisionById(state.designLog || [], b.dataset.revrestore);
+      if (!rev || !rev.snapshot) { toast('الإصدار ده مش فيه نسخة محفوظة'); return; }
+      if (!confirm(`رجوع لإصدار ${String(rev.at).slice(0, 16).replace('T', ' ')}؟\nهيترجع الرسم (الوحدات والغرف) والفرق هيتسجل كإصدار جديد.`)) return;
+      try {
+        await logDesignRevision(o, { ...o, units: rev.snapshot.units || [], rooms: rev.snapshot.rooms || [], layout: rev.snapshot.layout }, { kind: 'restore' });
+        const next = { ...o, units: rev.snapshot.units || [], rooms: rev.snapshot.rooms || [], layout: rev.snapshot.layout };
+        await db.put('orders', next);
+        const i = state.orders.findIndex((x) => x.id === o.id);
+        if (i >= 0) state.orders[i] = next;
+        toast('رجعت للنسخة القديمة');
+        viewOrder(o.id);
+      } catch (err) { toast('الرجوع مش اتعمل: ' + err.message); }
+    };
+  });
+  const goStage = async (next) => {
+    if (!next) return;
+    const agreed = o.agreement && o.agreement.status === 'agreed';
+    if ((next === 'making' || next === 'done') && !agreed) {
+      toast(t('ord.needAgreement'));
+      return;
+    }
+    Object.assign(o, moveOrderStage(o, next));
+    await db.put('orders', o);
+    viewOrder(o.id);
+    toast(t('ord.stageToast', { stage: stageNameOf(o) }));
+  };
+  view().querySelectorAll('[data-status]').forEach((b) => {
+    b.onclick = () => goStage(b.dataset.status);
+  });
+  const stageNext = $('#stageNext');
+  if (stageNext) stageNext.onclick = () => goStage(nextStageOf(stageOf(o)));
+  const thermal = $('#orderThermal');
+  if (thermal) thermal.onclick = () => {
+    const paper = $('#orderPaper');
+    const paperMm = Number(paper && paper.value) || paperMmOf(state.settings);
+    printWorkOrderThermal(o, state.settings, { paperMm })
+      .then(() => toast(t('print.sent')))
+      .catch((e) => toast(printerError(e)));
+  };
+  const paperSel = $('#orderPaper');
+  if (paperSel) paperSel.onchange = async () => {
+    const mm = Number(paperSel.value);
+    state.settings = { ...state.settings, print: { ...(state.settings.print || {}), paperMm: mm } };
+    await saveWorkshop();
+    toast(t('print.paperSaved', { mm: arDigits(mm) }));
+  };
+  const toInv = $('#toInvoice');
+  if (toInv) toInv.onclick = async () => {
+    if (toInv.disabled) return;
+    toInv.disabled = true;
+    // الأمر ممكن يكون اتحوّل في ضغطة سابقة — بنتأكد قبل ما نعمل فاتورة تانية
+    const already = state.invoices.find((i) => i.orderId === o.id);
+    if (already) { toast('الأمر ليه فاتورة بالفعل'); location.hash = `#/invoice/${already.id}`; return; }
+    try {
+      const number = nextInvoiceNumber(state.invoices, state.counters.invoice);
+      const invoice = { ...invoiceFromOrder(o, number, { customer: customerOf(o.customerId) || o.customer, settings: state.settings }), workshopId: wid() };
+      await db.put('invoices', invoice);
+      state.invoices.push(invoice);
+      // العربون مستند دفعة حقيقي: من غيره بيدخل كشف الحساب ويغيب عن الخزنة
+      const deposit = depositRecord(invoice, { accountId: defaultAccountId(state.settings), workshopId: wid(), amount: Number(o.deposit) || 0 });
+      if (deposit) { await db.put('payments', deposit); state.payments.push(deposit); }
+      state.counters.invoice = number;
+      await db.put('settings', { key: 'counters', value: state.counters });
+      o.invoiceId = invoice.id;
+      await db.put('orders', o);
+      toast('تم إنشاء الفاتورة ' + number);
+      location.hash = `#/invoice/${invoice.id}`;
+    } catch (err) { toast(err.message); toInv.disabled = false; }
+  };
+  const vb = $('#videoBtn');
+  if (vb) vb.onclick = async () => {
+    vb.disabled = true; vb.textContent = 'بيسجل…';
+    try { await shareUnitVideo(o.units[0], state.settings, { seconds: 6 }); toast('تم'); }
+    catch (e) { toast(e.message || 'التسجيل مش متاح'); }
+    vb.disabled = false; vb.textContent = 'فيديو للوحدة (٦ ثواني)';
+  };
+  $('#delOrder').onclick = async () => {
+    if (!confirm('تحذف أمر الشغل ده؟')) return;
+    await db.del('orders', o.id);
+    state.orders = state.orders.filter((x) => x.id !== o.id);
+    toast('اتحذف'); location.hash = '#/orders';
+  };
+  drawScenes($('#sceneBox'), o.units || [], state.settings, { big: true });
+}
+
+// ===== ورقة العميل =====
+function viewSheet(id) {
+  const o = state.orders.find((x) => x.id === id);
+  if (!o) { location.hash = '#/orders'; return; }
+  setHeader('ورقة العميل', `#/order/${o.id}`);
+  view().innerHTML = `
+    <div class="paper">
+      <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
+      <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
+      <div style="margin-top:8px">مقايسة · ${esc(arDate(o.date))}</div>
+      <div>العميل: <b>${esc(o.customer.name || '—')}</b>${o.customer.phone ? ' · ' + esc(o.customer.phone) : ''}</div>
+      ${o.design && o.design.image ? `<img src="${o.design.image}" alt="تصميم الغرفة" style="width:100%;max-height:360px;object-fit:contain;border-radius:10px;margin:8px 0;background:#f5f2ec;border:1px solid #e3ded4">` : ''}
+      <div id="sheetScenes" class="row" style="margin-top:10px;${o.design && o.design.image ? 'display:none' : ''}"></div>
+      <table>
+        <thead><tr><th>البند</th><th>المقاس</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
+        <tbody>
+          ${o.lines.map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
+          ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="sum"><span>إجمالي الشغل</span><span>${egp(o.itemsTotal)}</span></div>
+      ${o.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(o.extrasTotal)}</span></div>` : ''}
+      <div class="sum big"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
+      ${o.deposit ? `<div class="sum"><span>العربون</span><span>${egp(o.deposit)}</span></div>
+      <div class="sum"><span>الباقي</span><span>${egp(o.total - o.deposit)}</span></div>` : ''}
+      ${o.deliveryDate ? `<div class="sum"><span>ميعاد التسليم</span><span>${esc(arDate(o.deliveryDate))}${o.deliveryTime ? ' · ' + esc(arTime(o.deliveryTime)) : ''}</span></div>` : ''}
+      ${o.note ? `<p class="muted">${esc(o.note)}</p>` : ''}
+      <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
+    </div>
+    <div class="need no-print" id="need" hidden></div>
+    <div class="row no-print" style="margin-top:12px">
+      <button class="btn primary" id="printBtn">طباعة / PDF</button>
+      <button class="btn" id="shareBtn">مشاركة صورة</button>
+    </div>`;
+  $('#printBtn').onclick = () => window.print();
+  $('#shareBtn').onclick = () => shareOrder(o);
+  // نفس قايمة الناقص: ورقة العميل ما تطلعش وفيها سعر ناقص أو مقاس ناقص
+  blockIfIncomplete(o, { editHash: `#/order/${o.id}/edit` });
+  drawScenes($('#sheetScenes'), o.units || [], state.settings, {});
+}
+
+/**
+ * ورقة العميل والفاتورة ما يطلعوش وفيهم حاجة ناقصة — نفس orderChecklist اللي في شاشة الأمر.
+ * بيرجع البنود الناقصة (فاضية يعني تمام).
+ */
+function blockIfIncomplete(o, { editHash } = {}) {
+  const box = $('#need');
+  if (!box) return [];
+  const items = orderChecklist(o, { priceLocked: !!o.priceLocked, missingPrices: o.missingPrices || [] });
+  if (!items.length) { box.hidden = true; return []; }
+  box.hidden = false;
+  box.innerHTML = `<div class="need-head">مش هينفع تطبع أو تشارك قبل ما تخلّص الناقص ده</div>
+    <div class="chips">${items.map((it) => `<button type="button" class="chip" data-fix="${esc(it.fix)}">${esc(it.label)}</button>`).join('')}</div>`;
+  for (const id of ['printBtn', 'shareBtn']) {
+    const b = $('#' + id);
+    if (b) { b.disabled = true; b.title = 'فيه حاجة ناقصة'; }
+  }
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-fix]');
+    if (!b) return;
+    if (b.dataset.fix === 'settings') location.hash = '#/settings';
+    else if (editHash) location.hash = editHash;
+  };
+  return items;
+}
+
+async function shareOrder(o) {
+  try {
+    await shareInvoiceImage({
+      title: 'مقايسة', workshop: state.settings.workshop, date: arDate(o.date),
+      customer: o.customer, lines: o.lines, extras: o.extraLines,
+      total: o.total, deposit: o.deposit, units: o.units
+    }, state.settings);
+  } catch (e) { toast(e.message || 'المشاركة مش متاحة — استخدم الطباعة'); }
+}
+
+
+
+
+
+// ===== مطبخ سريع (بسيط): شكل المطبخ، وكل ضلع فيه درف فوق ودرف تحت، كل سطر عرض وارتفاع =====
+function kitchenForm() {
+  if (!state.kitchenForm || typeof state.kitchenForm !== 'object') state.kitchenForm = {};
+  const f = state.kitchenForm;
+  if (!KITCHEN_SHAPES.some((x) => x.key === f.shape)) f.shape = 'straight';
+  if (!Array.isArray(f.runs)) {
+    // ترحيل الفورم القديم: فوق وتحت على ضلع واحد
+    f.runs = [{ upper: Array.isArray(f.upper) ? f.upper : [], lower: Array.isArray(f.lower) ? f.lower : [] }];
+    delete f.upper;
+    delete f.lower;
+  }
+  const need = runCountOfShape(f.shape);
+  while (f.runs.length < need) f.runs.push({ upper: [], lower: [] });
+  f.runs.forEach((run) => {
+    if (!run || typeof run !== 'object') run = {};
+    for (const key of ['upper', 'lower']) {
+      if (!Array.isArray(run[key])) run[key] = [];
+      if (!run[key].length) run[key] = [{ w: '', h: '' }];
+    }
+  });
+  return f;
+}
+
+function kitchenInfoLine() {
+  const S = state.settings || {};
+  const price = Number((S.pricing || {}).kitchenPerM2) || 5500;
+  const profKey = (S.kitchen && S.kitchen.profile) || 'monia25';
+  const prof = ((S.profileSystems || {})[profKey] || {}).name || 'مطابخ 2.5';
+  return `${prof} · ${egp(price)} للمتر`;
+}
+
+const KS_BANDS = [
+  { key: 'upper', label: 'درف فوق', short: 'فوق' },
+  { key: 'lower', label: 'درف تحت', short: 'تحت' }
+];
+
+function kitchenRows(runIndex, bandKey, rows) {
+  return rows.map((r, i) => `<div class="ks-row" style="display:flex;gap:8px;align-items:flex-end;padding:8px 0;border-bottom:1px solid var(--line)">
+      <div style="flex:1">
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">العرض (سم)</label>
+        <input name="r${runIndex}-${bandKey}-w${i}" type="number" inputmode="decimal" min="20" step="0.5" value="${esc(r.w)}" style="width:100%;height:46px;font-size:17px">
+      </div>
+      <div style="flex:1">
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">الارتفاع (سم)</label>
+        <input name="r${runIndex}-${bandKey}-h${i}" type="number" inputmode="decimal" min="20" step="0.5" value="${esc(r.h)}" style="width:100%;height:46px;font-size:17px">
+      </div>
+      <button class="btn" type="button" data-del data-run="${runIndex}" data-band="${bandKey}" data-i="${i}" style="width:44px;height:46px;padding:0;font-size:20px;line-height:1;color:#b91c1c" aria-label="امسح السطر">×</button>
+    </div>`).join('');
+}
+
+function viewKitchenSimple() {
+  setHeader('مطبخ سريع', '#/');
+  const f = kitchenForm();
+  const runsMeta = runsOfShape(f.shape);
+  const result = state.kitchenResult || null;
+  view().innerHTML = `
+    <form id="ksf">
+      <div class="card">
+        <h2>شكل المطبخ</h2>
+        <div class="row" style="gap:8px">
+          ${KITCHEN_SHAPES.map((x) => `<button type="button" class="btn ks-shape ${f.shape === x.key ? 'primary' : ''}" data-shape="${x.key}" style="flex:1;height:48px;font-size:16px">${x.label}</button>`).join('')}
+        </div>
+      </div>
+      ${runsMeta.map((meta, ri) => `<div class="card" data-run-card="${ri}">
+        <h2>${esc(meta.label)}</h2>
+        ${KS_BANDS.map((band) => `<div style="margin-top:6px">
+          <div class="muted" style="font-size:13px;margin:4px 0 2px">${band.label}</div>
+          <div id="ks-${ri}-${band.key}">${kitchenRows(ri, band.key, f.runs[ri][band.key])}</div>
+          <button class="btn" type="button" data-add data-run="${ri}" data-band="${band.key}" style="width:100%;margin-top:10px;height:44px">+ درفة ${band.short}</button>
+        </div>`).join('')}
+      </div>`).join('')}
+      <button class="btn primary block" type="submit" style="height:52px;font-size:17px">احسب</button>
+      <p class="muted" style="margin:8px 4px 0;font-size:12px;text-align:center">${esc(kitchenInfoLine())}</p>
+    </form>
+    ${result ? kitchenSimpleResult(result) : ''}
+    <div style="text-align:center;margin:14px 0 4px">
+      <a href="#/kitchen-quick" style="font-size:13px;color:var(--muted)">الإدخال التفصيلي (قايمة درف وحشو)</a>
+    </div>
+    <div style="height:12px"></div>`;
+
+  const form = $('#ksf');
+  const collect = () => {
+    const f2 = kitchenForm();
+    const out = { shape: f2.shape, runs: [] };
+    runsOfShape(f2.shape).forEach((meta, ri) => {
+      const run = { upper: [], lower: [] };
+      for (const band of KS_BANDS) {
+        f2.runs[ri][band.key].forEach((_, i) => {
+          const w = (form.querySelector(`[name=r${ri}-${band.key}-w${i}]`) || {}).value || '';
+          const h = (form.querySelector(`[name=r${ri}-${band.key}-h${i}]`) || {}).value || '';
+          run[band.key].push({ w: String(w), h: String(h) });
+        });
+      }
+      out.runs.push(run);
+    });
+    return out;
+  };
+  document.querySelectorAll('[data-shape]').forEach((btn) => {
+    btn.onclick = () => {
+      const cur = collect();
+      state.kitchenForm = { ...cur, shape: btn.dataset.shape };
+      state.kitchenResult = null;
+      viewKitchenSimple();
+    };
+  });
+  document.querySelectorAll('[data-add]').forEach((btn) => {
+    btn.onclick = () => {
+      const cur = collect();
+      cur.runs[Number(btn.dataset.run)][btn.dataset.band].push({ w: '', h: '' });
+      state.kitchenForm = cur;
+      viewKitchenSimple();
+      const inputs = document.querySelectorAll(`#ks-${btn.dataset.run}-${btn.dataset.band} input`);
+      if (inputs.length) inputs[inputs.length - 2].focus();
+    };
+  });
+  document.querySelectorAll('[data-del]').forEach((btn) => {
+    btn.onclick = () => {
+      const cur = collect();
+      const band = cur.runs[Number(btn.dataset.run)][btn.dataset.band];
+      band.splice(Number(btn.dataset.i), 1);
+      if (!band.length) band.push({ w: '', h: '' });
+      state.kitchenForm = cur;
+      viewKitchenSimple();
+    };
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const cur = collect();
+    state.kitchenForm = cur;
+    try {
+      const S = state.settings || {};
+      state.kitchenResult = quickUnits({
+        shape: cur.shape,
+        runs: cur.runs.map((run, ri) => ({
+          key: runsMeta[ri].key,
+          label: runsMeta[ri].label,
+          upper: run.upper,
+          lower: run.lower
+        })),
+        pricePerM2: (S.pricing || {}).kitchenPerM2 || 5500,
+        fill: 'both'
+      });
+      viewKitchenSimple();
+    } catch (err) { toast(err.message || 'راجع الأرقام'); }
+  });
+  const copy = $('#ksCopy');
+  if (copy) copy.onclick = async () => {
+    const text = kitchenSimpleText(state.kitchenResult);
+    try { await navigator.clipboard.writeText(text); toast('النص اتنسخ'); } catch (e) { void e; toast('النسخ مش متاح'); }
+  };
+  const share = $('#ksShare');
+  if (share) share.onclick = async () => {
+    const text = kitchenSimpleText(state.kitchenResult);
+    if (navigator.share) { try { await navigator.share({ text }); } catch (e) { void e; } }
+    else { try { await navigator.clipboard.writeText(text); toast('النص اتنسخ'); } catch (e) { void e; toast('المشاركة مش متاحة'); } }
+  };
+  const toOrder = $('#ksToOrder');
+  if (toOrder) toOrder.onclick = () => {
+    const r = state.kitchenResult;
+    if (!r) return;
+    const specs = kitchenOrderSpecs(r);
+    if (!specs.length) { toast(t('ord.noDoors')); return; }
+    const S = state.settings || {};
+    const profKey = (S.kitchen && S.kitchen.profile) || 'monia25';
+    const units = specs.map((sp) => ({
+      ...defaultUnit(S, 'kitchen'),
+      widthCm: sp.w, heightCm: sp.h, count: 1, leaves: sp.doors,
+      tier: sp.tier, wall: 1, kind: 'door', profileSystem: profKey
+    }));
+    // الأمر بياخد نسخته من الأرقام وقت التحويل، ومش بيرجع لشاشة المطبخ بعد كده
+    state.draft = { ...emptyDraft(state.customers[0] || null, 'aluminium'), units };
+    location.hash = '#/order/new';
+  };
+}
+
+/** نص جاهز للواتساب من الشاشة البسيطة. */
+function kitchenSimpleText(r) {
+  if (!r) return '';
+  const egpNum = (n) => `${Math.round(Number(n) || 0).toLocaleString('en-US')} ج`;
+  const lines = ['مطبخ سريع — قايمة القطع', ''];
+  lines.push(`شكل المطبخ: ${r.shapeLabel}`);
+  for (const run of r.runs) {
+    if (!run.sections.some((s) => s.rows.length)) continue;
+    lines.push('');
+    lines.push(`${run.label} — ${run.lengthCm} سم:`);
+    for (const sec of run.sections) {
+      if (!sec.rows.length) continue;
+      lines.push(` ${sec.label}:`);
+      for (const row of sec.rows) {
+        lines.push(`  • ${row.w}×${row.h} سم${row.doors === 2 ? ' (درفتين)' : ''}`);
+        for (const p of row.pieces) {
+          const parts = [`قايم ${p.jambMm} مم ×${p.jambCount}`, `عارضة ${p.railMm} مم ×${p.railCount}`];
+          if (p.cladCount) parts.push(`كلادينج ${p.cladWMm}×${p.cladHMm} مم`);
+          if (p.glassCount) parts.push(`زجاج ${p.glassWMm}×${p.glassHMm} مم`);
+          lines.push(`    ${parts.join(' · ')}`);
+        }
+      }
+      lines.push(`  ${sec.label}: ${sec.totals.doors} درفة · قايم ${sec.totals.jambM} م · عارضة ${sec.totals.railM} م`);
+    }
+    lines.push(` ${run.label}: ${run.totals.doors} درفة · قايم ${run.totals.jambM} م · عارضة ${run.totals.railM} م`);
+  }
+  lines.push('');
+  lines.push(`عدد الدرف: ${r.totals.doors} · القايم ${r.totals.jambM} م · العارضة ${r.totals.railM} م`);
+  if (r.totals.cladM2) lines.push(`مساحة الكلادينج ${r.totals.cladM2} م²`);
+  if (r.totals.glassM2) lines.push(`مساحة الزجاج ${r.totals.glassM2} م²`);
+  lines.push(`المساحة ${r.totals.areaM2} م²`);
+  if (r.cost != null) lines.push(`التكلفة: ${r.totals.areaM2} م² × ${egpNum(r.pricePerM2)} = ${egpNum(r.cost)}`);
+  return lines.join('\n');
+}
+
+/**
+ * رسم المطبخ من فوق (plan) زي الرسمة اللي مينا وافق عليها:
+ * كل ضلع شريط عمقه ٦٠ سم، مقسوم خلية لكل درفة بعرضها الحقيقي، والخلية مكتوب عليها
+ * عرض الدرفة × ارتفاعها. L = ضلع أفقي + رجوع على اليمين لفوق، U = رجوعين، مستقيم = ضلع واحد.
+ * فوق وتحت بيتفصلوا في الكروت، والرسم شريط واحد لكل ضلع (درف تحت، ولو مفيش ففوق).
+ */
+function kitchenSimpleDrawing(r) {
+  const DEPTH_CM = 60;
+  const runsIn = r.runs || [];
+  // الرسم شريط واحد لكل ضلع: بناخد أطول شريط (فوق أو تحت)، ولو الاتنين زي بعض ناخد تحت
+  const bandOf = (run) => {
+    const len = (s) => s.rows.reduce((a, row) => a + row.pieces.reduce((x, p) => x + p.doorW, 0), 0);
+    const filled = run.sections.filter((s) => s.rows.length);
+    if (!filled.length) return null;
+    return filled.slice().sort((a, b) => len(b) - len(a))[0];
+  };
+  const plans = runsIn.map((run) => {
+    const band = bandOf(run);
+    const pieces = band ? band.rows.flatMap((row) => row.pieces) : [];
+    return {
+      label: run.label,
+      band: band ? band.key : '',
+      pieces,
+      len: pieces.reduce((a, p) => a + p.doorW, 0)
+    };
+  }).filter((x) => x.len > 0);
+  if (!plans.length) return '';
+
+  const main = plans[0];
+  const right = plans.length > 1 ? plans[1] : null; // الرجوع اليمين (L و U)
+  const left = plans.length > 2 ? plans[2] : null; // الرجوع الشمال (U بس)
+  const leftLen = left ? left.len : 0;
+  const rightLen = right ? right.len : 0;
+  const bboxW = Math.max(main.len, DEPTH_CM);
+  const bboxH = DEPTH_CM + Math.max(leftLen, rightLen);
+  const gutter = left ? 40 : 10; // مساحة لاسم الرجوع الشمال (مكتوب بالطول)
+  const rightRoom = (right && plans.length > 2) ? 104 : 10; // اسم الرجوع اليمين برّه في حالة U
+  const W = 340;
+  const maxH = 270;
+  const s = Math.max(0.5, Math.min((W - gutter - rightRoom) / bboxW, maxH / bboxH, 2.6));
+  const drawW = gutter + bboxW * s + rightRoom;
+  const offsetX = Math.max(0, (W - drawW) / 2);
+
+  const top = 10;
+  const baseY = top + Math.max(leftLen, rightLen) * s; // أعلى الضلع الأفقي (الرجوع بيطلع لفوق منه)
+  const depthPx = DEPTH_CM * s;
+  const x0 = gutter + offsetX;
+
+  const cellText = (cx, cy, p, vertical, room) => {
+    if (room < 22) return '';
+    const fs = Math.max(6.5, Math.min(9, room / 4.6));
+    const w = arDigits(p.doorW);
+    const h = arDigits(p.doorH);
+    return `<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${vertical ? 90 : 0})" text-anchor="middle" fill="#0f4c5c" font-weight="600">
+      <text y="${(-fs * 0.35).toFixed(1)}" font-size="${fs.toFixed(1)}">${w}</text>
+      <text y="${(fs * 0.95).toFixed(1)}" font-size="${(fs * 0.9).toFixed(1)}">${h}</text>
+    </g>`;
+  };
+  const rect = (x, y, w, h, fill = '#e8f1f2') => `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fill}" stroke="#0f4c5c" stroke-width="0.9"/>`;
+
+  let cells = '';
+  // الضلع الأفقي
+  let cxPos = x0;
+  for (const p of main.pieces) {
+    const w = p.doorW * s;
+    cells += rect(cxPos, baseY, w, depthPx) + cellText(cxPos + w / 2, baseY + depthPx / 2, p, false, w);
+    cxPos += w;
+  }
+  // الرجوع الشمال: من عند التقاطع لفوق
+  if (left) {
+    let yPos = baseY;
+    for (const p of left.pieces) {
+      const h = p.doorW * s;
+      cells += rect(x0, yPos - h, depthPx, h) + cellText(x0 + depthPx / 2, yPos - h / 2, p, true, h);
+      yPos -= h;
+    }
+  }
+  // الرجوع اليمين: من عند التقاطع لفوق
+  const rightX = x0 + main.len * s - depthPx;
+  if (right) {
+    let yPos = baseY;
+    for (const p of right.pieces) {
+      const h = p.doorW * s;
+      cells += rect(rightX, yPos - h, depthPx, h) + cellText(rightX + depthPx / 2, yPos - h / 2, p, true, h);
+      yPos -= h;
+    }
+  }
+
+  // خطوط الحيطة (الحدود الخارجية أتخن)
+  const outline = [
+    `M${x0},${baseY} L${(x0 + main.len * s).toFixed(1)},${baseY}`,
+    `M${x0},${baseY} L${x0},${(baseY + depthPx).toFixed(1)} L${(x0 + main.len * s).toFixed(1)},${(baseY + depthPx).toFixed(1)} L${(x0 + main.len * s).toFixed(1)},${baseY}`
+  ];
+  if (left) outline.push(`M${x0},${baseY} L${x0},${(baseY - leftLen * s).toFixed(1)} L${(x0 + depthPx).toFixed(1)},${(baseY - leftLen * s).toFixed(1)} L${(x0 + depthPx).toFixed(1)},${baseY}`);
+  if (right) outline.push(`M${rightX.toFixed(1)},${baseY} L${rightX.toFixed(1)},${(baseY - rightLen * s).toFixed(1)} L${(rightX + depthPx).toFixed(1)},${(baseY - rightLen * s).toFixed(1)} L${(rightX + depthPx).toFixed(1)},${baseY}`);
+
+  const labels = [];
+  labels.push(`<text x="${(x0 + (main.len * s) / 2).toFixed(1)}" y="${(baseY + depthPx + 14).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="600" fill="#0f4c5c">${esc(main.label)} ${arDigits(Math.round(main.len * 100) / 100)} سم</text>`);
+  if (left) labels.push(`<text transform="translate(${(x0 - 8).toFixed(1)},${(baseY - (leftLen * s) / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f4c5c">${esc(left.label)} ${arDigits(Math.round(left.len * 100) / 100)} سم</text>`);
+  if (right) {
+    const labelRight = plans.length > 2;
+    const lx = labelRight ? (rightX + depthPx + 8) : (rightX - 8);
+    labels.push(`<text x="${lx.toFixed(1)}" y="${(baseY - (rightLen * s) / 2).toFixed(1)}" text-anchor="${labelRight ? 'start' : 'end'}" dominant-baseline="central" font-size="9.5" font-weight="600" fill="#0f4c5c">${esc(right.label)} ${arDigits(Math.round(right.len * 100) / 100)} سم</text>`);
+  }
+
+  const width = W;
+  const height = Math.ceil(baseY + depthPx + 22);
+  return `<div class="card">
+      <h2>رسم المطبخ من فوق — ${esc(r.shapeLabel)}</h2>
+      <svg viewBox="0 0 ${width} ${height}" width="100%" style="direction:ltr;background:#fff" role="img" aria-label="رسم المطبخ">${cells}<path d="${outline.join(' ')}" stroke="#0f4c5c" stroke-width="1.9" fill="none" stroke-linejoin="round"/>${labels.join('')}</svg>
+      <p class="muted" style="margin:6px 4px 0;font-size:12px">المقاسات سم (العرض فوق الارتفاع) · عمق الضلع ٦٠ سم · تفاصيل فوق وتحت في الكروت.</p>
+    </div>`;
+}
+
+function kitchenSimpleResult(r) {
+  return `
+    ${r.runs.filter((run) => run.sections.some((sec) => sec.rows.length)).map((run) => `<div class="card" data-run-result="${run.key}">
+      <h2>${esc(run.label)} — ${arDigits(run.lengthCm)} سم</h2>
+      ${run.sections.filter((sec) => sec.rows.length).map((sec) => `<div style="margin-bottom:10px">
+        <div class="muted" style="font-size:13px;margin:2px 0 4px">${esc(sec.label)}</div>
+        ${sec.rows.map((row) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)">
+          <div style="display:flex;justify-content:space-between"><b>${arDigits(row.w)} × ${arDigits(row.h)} سم</b>${row.doors === 2 ? `<span class="muted" style="font-size:12px">درفتين · عرض الدرفة ${arDigits(row.doorW)} سم</span>` : ''}</div>
+          ${row.pieces.map((p) => `<div style="margin-top:6px;padding:6px 8px;background:#f7f9f9;border-radius:8px">
+            ${qkLine('قايم', arDigits(p.jambCount), arDigits(p.jambMm), 'مم')}
+            ${qkLine('عارضة', arDigits(p.railCount), arDigits(p.railMm), 'مم')}
+            ${p.cladCount ? qkLine('كلادينج ٢ مم', arDigits(p.cladCount), `${arDigits(p.cladWMm)} × ${arDigits(p.cladHMm)}`, 'مم') : ''}
+            ${p.glassCount ? qkLine('زجاج', arDigits(p.glassCount), `${arDigits(p.glassWMm)} × ${arDigits(p.glassHMm)}`, 'مم') : ''}
+          </div>`).join('')}
+        </div>`).join('')}
+        <div class="sum"><span>عدد الدرف</span><b>${arDigits(sec.totals.doors)}</b></div>
+        <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(sec.totals.jambM)}</bdi> م</span></div>
+        <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(sec.totals.railM)}</bdi> م</span></div>
+        ${sec.totals.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(sec.totals.cladM2)}</bdi> م²</span></div>` : ''}
+        ${sec.totals.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(sec.totals.glassM2)}</bdi> م²</span></div>` : ''}
+      </div>`).join('')}
+    </div>`).join('')}
+    ${kitchenSimpleDrawing(r)}
+    <div class="card" id="ksResult">
+      <h2>الإجمالي</h2>
+      <div class="sum"><span>عدد الدرف كله</span><b id="ksDoors">${arDigits(r.totals.doors)}</b></div>
+      <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(r.totals.jambM)}</bdi> م</span></div>
+      <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(r.totals.railM)}</bdi> م</span></div>
+      ${r.totals.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(r.totals.cladM2)}</bdi> م²</span></div>` : ''}
+      ${r.totals.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(r.totals.glassM2)}</bdi> م²</span></div>` : ''}
+      <div class="sum"><span>مساحة الدرف</span><span><bdi dir="ltr">${arDigits(r.totals.areaM2)}</bdi> م²</span></div>
+      <div class="sum"><span>سعر المتر</span><span>${egp(r.pricePerM2)}</span></div>
+      ${r.cost != null ? `<div class="sum"><span>التكلفة</span><b id="ksCost">${egp(r.cost)}</b></div>` : ''}
+      ${(r.warnings || []).map((w) => `<p class="muted" style="color:#b45309;font-size:12px;margin:4px">${esc(w)}</p>`).join('')}
+      <div class="row" style="margin-top:10px">
+        <button class="btn" type="button" id="ksCopy" style="flex:1">انسخ القايمة</button>
+        <button class="btn primary" type="button" id="ksShare" style="flex:1">شارك</button>
+      </div>
+      <button class="btn primary block" type="button" id="ksToOrder" style="margin-top:8px;height:48px">${t('ord.toWorkOrder')}</button>
+    </div>`;
+}
+
+// ===== مطبخ سريع: شكل المطبخ + درف فوق + درف تحت، أو الطول ÷ عرض الدرفة =====
+function viewQuickKitchen() {
+  setHeader('مطبخ سريع', '#/');
+  const S = state.settings || {};
+  const saved = state.quickKitchen || {};
+  const mode = saved.mode || 'kitchen';
+  const shape = saved.shape || 'straight';
+  const price = Number((S.pricing || {}).kitchenPerM2) > 0 ? Number(S.pricing.kitchenPerM2) : 5500;
+  const result = state.quickResult || null;
+  const shapes = KITCHEN_SHAPES.map((x) => `<option value="${x.key}" ${shape === x.key ? 'selected' : ''}>${x.label}</option>`).join('');
+  view().innerHTML = `
+    <form id="qkf">
+      <div class="card">
+        <h2>طريقة الإدخال</h2>
+        <div class="field"><select name="mode" id="qkMode">
+          <option value="kitchen" ${mode === 'kitchen' ? 'selected' : ''}>مطبخ كامل — درف فوق ودرف تحت</option>
+          <option value="run" ${mode === 'run' ? 'selected' : ''}>الطول ÷ عرض الدرفة</option>
+        </select></div>
+      </div>
+      <div class="card">
+        <h2>الحشو</h2>
+        <div class="field"><select name="fill" id="qkFill">
+          ${FILLS.map((f) => `<option value="${f.key}" ${(saved.fill || 'glass') === f.key ? 'selected' : ''}>${f.label}</option>`).join('')}
+        </select></div>
+      </div>
+      <div id="qkKitchenBox" ${mode === 'kitchen' ? '' : 'hidden'}>
+        <div class="card">
+          <h2>شكل المطبخ</h2>
+          <div class="field"><select name="shape" id="qkShape">${shapes}</select></div>
+        </div>
+        <div class="card">
+          <h2>الدرف — فوق</h2>
+          <div class="field"><label>سطر لكل درفة: العرض والارتفاع (سم)</label>
+            <textarea name="upperText" rows="4" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" style="text-align:right" placeholder="48 68&#10;48 68">${esc(saved.upperText != null ? saved.upperText : '')}</textarea></div>
+          <p class="muted" style="margin:0 4px" id="qkUpperCount">عدد درف فوق = عدد السطور.</p>
+        </div>
+        <div class="card">
+          <h2>الدرف — تحت</h2>
+          <div class="field"><label>سطر لكل درفة: العرض والارتفاع (سم)</label>
+            <textarea name="lowerText" rows="4" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" style="text-align:right" placeholder="45 88&#10;45 88">${esc(saved.lowerText != null ? saved.lowerText : '')}</textarea></div>
+          <p class="muted" style="margin:0 4px" id="qkLowerCount">عدد درف تحت = عدد السطور.</p>
+        </div>
+        <p class="muted" style="margin:0 12px 10px;font-size:12px">اكتب عرض الدرفة نفسها (بعد خصم القطاع) وارتفاعها.</p>
+      </div>
+      <div class="card" id="qkRunCard" ${mode === 'run' ? '' : 'hidden'}>
+        <h2>الطول والارتفاع</h2>
+        <div class="field"><label>الطول (سم)</label>
+          <input name="lengthCm" type="number" inputmode="decimal" placeholder="385" value="${esc(saved.lengthCm != null ? saved.lengthCm : '')}"></div>
+        <div class="field"><label>عرض الدرفة المطلوب (سم)</label>
+          <input name="doorWidthCm" type="number" inputmode="decimal" placeholder="50" value="${esc(saved.doorWidthCm != null ? saved.doorWidthCm : '')}"></div>
+        <div class="field"><label>الارتفاع (سم) — الدرفة = الارتفاع − ٢</label>
+          <input name="heightCm" type="number" inputmode="decimal" placeholder="70 للعلوي · 90 للسفلي" value="${esc(saved.heightCm != null ? saved.heightCm : '')}"></div>
+        <div class="field"><label>وحدات زيادة في وسط الطول (عرض كل واحدة، اختياري)</label>
+          <input name="extrasText" inputmode="numeric" dir="ltr" placeholder="مثال: 70 45" value="${esc(saved.extrasText != null ? saved.extrasText : '')}"></div>
+      </div>
+      <div class="card">
+        <h2>سعر المتر المربع</h2>
+        <div class="field"><label>سعر المتر (شامل كل حاجة)</label><input name="pricePerM2" type="number" inputmode="decimal" min="0" step="50" value="${esc(price)}"></div>
+        <p class="muted" style="margin:0 4px">بيتحفظ في الإعدادات ويستخدم بعد كده في كل مطبخ سريع.</p>
+      </div>
+      <button class="btn primary block" type="submit">احسب واعرض</button>
+    </form>
+    ${result ? quickKitchenResultCard(result) : ''}
+    <div style="height:12px"></div>`;
+
+  const form = $('#qkf');
+  const modeSel = $('#qkMode');
+  const countLines = (name, boxId, word) => {
+    const el = form.querySelector(`[name=${name}]`);
+    const box = $(boxId);
+    if (!el || !box) return;
+    const n = String(el.value || '').split(/\n+/).filter((l) => l.trim()).length;
+    box.textContent = n ? `عدد درف ${word}: ${arDigits(n)}` : `عدد درف ${word} = عدد السطور.`;
+  };
+  modeSel.onchange = () => {
+    const m = modeSel.value;
+    $('#qkKitchenBox').hidden = m !== 'kitchen';
+    $('#qkRunCard').hidden = m !== 'run';
+  };
+  const upper = form.querySelector('[name=upperText]');
+  const lower = form.querySelector('[name=lowerText]');
+  if (upper) upper.oninput = () => countLines('upperText', '#qkUpperCount', 'فوق');
+  if (lower) lower.oninput = () => countLines('lowerText', '#qkLowerCount', 'تحت');
+  countLines('upperText', '#qkUpperCount', 'فوق');
+  countLines('lowerText', '#qkLowerCount', 'تحت');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    const input = {
+      mode: String(f.get('mode') || 'kitchen'),
+      shape: String(f.get('shape') || 'straight'),
+      fill: String(f.get('fill') || 'glass'),
+      upperText: String(f.get('upperText') || ''),
+      lowerText: String(f.get('lowerText') || ''),
+      lengthCm: String(f.get('lengthCm') || ''),
+      doorWidthCm: String(f.get('doorWidthCm') || ''),
+      heightCm: String(f.get('heightCm') || ''),
+      extrasText: String(f.get('extrasText') || ''),
+      pricePerM2: String(f.get('pricePerM2') || '')
+    };
+    try {
+      state.quickResult = input.mode === 'kitchen' ? quickKitchen(input) : quickRun(input);
+      state.quickKitchen = { ...input };
+      const priceNum = state.quickResult.pricePerM2 || 0;
+      if (priceNum > 0 && priceNum !== Number((S.pricing || {}).kitchenPerM2)) {
+        state.settings.pricing = { ...(S.pricing || {}), kitchenPerM2: priceNum };
+        await saveWorkshop();
+      }
+      viewQuickKitchen();
+    } catch (err) { toast(err.message || 'راجع الأرقام'); }
+  });
+  const copy = $('#qkCopy');
+  if (copy) copy.onclick = async () => {
+    const text = quickText(state.quickResult, { title: 'مطبخ سريع' });
+    try { await navigator.clipboard.writeText(text); toast('النص اتنسخ'); }
+    catch (e) { void e; toast('النسخ مش متاح — استخدم المشاركة'); }
+  };
+  const share = $('#qkShare');
+  if (share) share.onclick = async () => {
+    const text = quickText(state.quickResult, { title: 'مطبخ سريع' });
+    if (navigator.share) { try { await navigator.share({ text }); } catch (e) { void e; } }
+    else { try { await navigator.clipboard.writeText(text); toast('النص اتنسخ'); } catch (e) { void e; toast('المشاركة مش متاحة'); } }
+  };
+}
+
+const qkLine = (label, qty, size, unit) => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:2px 0">
+        <span class="muted">${label}</span>
+        <span><bdi dir="ltr">${qty} × ${size}</bdi> ${unit}</span>
+      </div>`;
+
+const qkDoorRows = (pieces) => pieces.map((p, i) => `<div style="border-bottom:1px solid var(--line);padding:8px 0">
+        <div style="display:flex;justify-content:space-between"><b>درفة ${arDigits(i + 1)}</b><b><bdi dir="ltr">${p.w} × ${p.h}</bdi> سم</b></div>
+        ${qkLine('قايم', arDigits(p.jambCount), arDigits(p.jambMm), 'مم')}
+        ${qkLine('عارضة', arDigits(p.railCount), arDigits(p.railMm), 'مم')}
+        ${p.glassCount ? qkLine('زجاج', arDigits(p.glassCount), `${arDigits(p.glassWMm)} × ${arDigits(p.glassHMm)}`, 'مم') : ''}
+        ${p.cladCount ? qkLine('كلادينج', arDigits(p.cladCount), `${arDigits(p.cladWMm)} × ${arDigits(p.cladHMm)}`, 'مم') : ''}
+      </div>`).join('');
+
+const qkGroupTotals = (t) => `
+      <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(t.jambM)}</bdi> م</span></div>
+      <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(t.railM)}</bdi> م</span></div>
+      ${t.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(t.glassM2)}</bdi> م²</span></div>` : ''}
+      ${t.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(t.cladM2)}</bdi> م²</span></div>` : ''}
+      <div class="sum"><span>مساحة الدرف</span><b><bdi dir="ltr">${arDigits(t.areaM2)}</bdi> م²</b></div>`;
+
+/** كارت النتيجة: الأرقام اللي البرنامج حسبها الأول، وبعدها القطع والتكلفة. */
+function quickKitchenResultCard(r) {
+  if (r.mode === 'kitchen') {
+    return `
+      <div class="card" id="qkResult">
+        <h2>الأرقام المحسوبة — راجعها قبل الحفظ</h2>
+        <div class="sum"><span>شكل المطبخ</span><b id="qkShapeOut">${esc(r.shapeLabel)}</b></div>
+        <div class="sum"><span>الحشو</span><b id="qkFillOut">${esc(r.fillLabel || 'زجاج')}</b></div>
+        <div class="sum"><span>عدد الدرف كله</span><b id="qkDoors">${arDigits(r.totals.doors)}</b></div>
+        ${r.groups.map((g) => `<div class="sum"><span>${g.label}</span><span>${arDigits(g.totals.doors)} درفة</span></div>`).join('')}
+        <p class="muted" style="font-size:12px;margin:6px 4px 0">مش عاجبك التقسيم؟ عدّل المدخلات واضغط احسب تاني.</p>
+      </div>
+      ${r.groups.map((g) => `<div class="card" data-group="${g.key}">
+        <h2>القطع — ${g.label}</h2>
+        ${qkDoorRows(g.pieces)}
+        ${qkGroupTotals(g.totals)}
+      </div>`).join('')}
+      <div class="card">
+        <h2>التكلفة</h2>
+        <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(r.totals.jambM)}</bdi> م</span></div>
+        <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(r.totals.railM)}</bdi> م</span></div>
+        ${r.totals.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(r.totals.glassM2)}</bdi> م²</span></div>` : ''}
+        ${r.totals.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(r.totals.cladM2)}</bdi> م²</span></div>` : ''}
+        <div class="sum"><span>مساحة الدرف فوق وتحت</span><b><bdi dir="ltr">${arDigits(r.totals.areaM2)}</bdi> م²</b></div>
+        <div class="sum"><span>سعر المتر</span><span>${egp(r.pricePerM2)}</span></div>
+        ${r.cost != null ? `<div class="sum"><span>التكلفة الإجمالية</span><b id="qkCost">${egp(r.cost)}</b></div>` : ''}
+        ${(r.warnings || []).map((w) => `<p class="muted" style="color:#b45309;font-size:12px;margin:4px">${esc(w)}</p>`).join('')}
+        <div class="row" style="margin-top:10px">
+          <button class="btn" type="button" id="qkCopy" style="flex:1">انسخ القايمة</button>
+          <button class="btn primary" type="button" id="qkShare" style="flex:1">شارك</button>
+        </div>
+      </div>`;
+  }
+  const rowsHtml = r.mode === 'doors'
+    ? qkDoorRows(r.pieces)
+    : `<div class="sum"><span>الطول × الارتفاع</span><span><bdi dir="ltr">${r.lengthCm} × ${r.heightCm}</bdi> سم${r.extrasTotal ? ` · زيادة <bdi dir="ltr">${r.extrasTotal}</bdi> سم` : ''}</span></div>
+       <div class="sum"><span>خصم القطاع من العرض</span><span><bdi dir="ltr">${arDigits(r.widthDeductionCm)}</bdi> سم</span></div>
+       <div class="sum"><span>العرض بعد الخصم</span><span><bdi dir="ltr">${arDigits(r.widthAfterDeductionCm)}</bdi> سم</span></div>
+       <div style="padding-top:6px">
+       ${qkLine('قايم الدرفة', arDigits(r.pieces.jambCount), arDigits(r.pieces.jambMm), 'مم')}
+       ${qkLine('عارضة الدرفة', arDigits(r.pieces.railCount), arDigits(r.pieces.railMm), 'مم')}
+       ${r.pieces.glassCount ? qkLine('زجاج', arDigits(r.pieces.glassCount), `${arDigits(r.pieces.glassWMm)} × ${arDigits(r.pieces.glassHMm)}`, 'مم') : ''}
+       ${r.pieces.cladCount ? qkLine('كلادينج', arDigits(r.pieces.cladCount), `${arDigits(r.pieces.cladWMm)} × ${arDigits(r.pieces.cladHMm)}`, 'مم') : ''}
+       </div>`;
+  return `
+    <div class="card" id="qkResult">
+      <h2>الأرقام المحسوبة — راجعها قبل الحفظ</h2>
+      <div class="sum"><span>عدد الدرف</span><b id="qkDoors">${arDigits(r.doors)}</b></div>
+      ${r.mode === 'run' ? `<div class="sum"><span>عرض الدرفة الفعلي</span><b id="qkDoorW"><bdi dir="ltr">${arDigits(r.doorW)}</bdi> سم</b></div>` : ''}
+      <p class="muted" style="font-size:12px;margin:6px 4px 0">مش عاجبك التقسيم؟ عدّل المدخلات واضغط احسب تاني.</p>
+    </div>
+    <div class="card">
+      <h2>القطع</h2>
+      ${rowsHtml}
+      ${qkGroupTotals(r.totals)}
+    </div>
+    <div class="card">
+      <h2>التكلفة</h2>
+      <div class="sum"><span>سعر المتر</span><span>${egp(r.pricePerM2)}</span></div>
+      ${r.cost != null ? `<div class="sum"><span>التكلفة التقديرية</span><b>${egp(r.cost)}</b></div>` : ''}
+      ${(r.warnings || []).map((w) => `<p class="muted" style="color:#b45309;font-size:12px;margin:4px">${esc(w)}</p>`).join('')}
+      <div class="row" style="margin-top:10px">
+        <button class="btn" type="button" id="qkCopy" style="flex:1">انسخ القايمة</button>
+        <button class="btn primary" type="button" id="qkShare" style="flex:1">شارك</button>
+      </div>
+    </div>`;
+}
+
+// ===== الفاتورة =====
+let assistantInvoiceDraft = null;
+function viewInvoiceDraft(id) {
+  const d=assistantInvoiceDraft;
+  if (!d || d.invoice.orderId!==id || d.workshopId!==wid() || !assistantPermissions().invoice) {location.hash='#/orders';return;}
+  viewInvoice(d.invoice.id,d);
+}
+function viewInvoice(id, draft = null) {
+  const found = draft?.invoice || state.invoices.find((i) => i.id === id);
+  if (!found) { location.hash = '#/orders'; return; }
+  // «المدفوع» على الشاشة = مستندات الدفعات، مش رقم مخزّن على الفاتورة
+  const inv = withDocumentedPaid(found, state.payments || []);
+  const order = state.orders.find((o) => o.id === inv.orderId);
+  setHeader(draft ? 'مراجعة فاتورة' : `فاتورة ${inv.number}`, order ? `#/order/${order.id}` : '#/orders');
+  view().innerHTML = `
+    ${draft ? `<div class="card no-print"><h2>راجع قبل الحفظ</h2><p>١. راجع العميل وأمر الشغل. ٢. راجع البنود والضريبة والإجمالي. ٣. أكد الحفظ لو كله تمام.</p><p>أمر الشغل بتاريخ ${esc(arDate(order?.date))}. ${draft.payment ? 'هيتسجل سند عربون من الأمر: '+esc(egp(draft.payment.amount)) : ''}</p><p class="muted">لسه ما اتحفظتش ومش هتتبعت لوحدها.</p></div>` : ''}
+    <div class="paper${draft ? ' no-print' : ''}">
+      <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
+      <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
+      <div style="display:flex;justify-content:space-between;margin-top:8px">
+        <span>فاتورة رقم <b>${inv.number}</b></span><span>${esc(arDate(inv.date))}</span>
+      </div>
+      <div>العميل: <b>${esc(inv.customer.name || '—')}</b>${inv.customer.phone ? ' · ' + esc(inv.customer.phone) : ''}</div>
+      <div id="invScenes" class="row" style="margin-top:10px"></div>
+      <table>
+        <thead><tr><th>البند</th><th>المقاس</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
+        <tbody>
+          ${inv.lines.map((l) => `<tr><td data-label="البند">${esc(l.name)}</td><td data-label="المقاس">${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td data-label="م²">${l.areaM2}</td><td data-label="سعر المتر">${egp(l.pricePerM2)}</td><td data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
+          ${(inv.extras || []).map((e) => `<tr><td data-label="البند">${esc(e.name)}</td><td data-label="المقاس">${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td data-label="م²">—</td><td data-label="سعر المتر">—</td><td data-label="الإجمالي">${egp(e.amount)}</td></tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="sum"><span>إجمالي الشغل</span><span>${egp(inv.itemsTotal)}</span></div>
+      ${inv.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(inv.extrasTotal)}</span></div>` : ''}
+      ${inv.taxAmount ? `<div class="sum"><span>${t('inv.taxLine', { r: arDigits(inv.taxRate) })}</span><span>${egp(inv.taxAmount)}</span></div>` : ''}
+      <div class="sum big"><span>${inv.taxAmount ? t('inv.totalWithTax') : t('inv.total')}</span><span>${egp(inv.total)}</span></div>
+      ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: `<bdi dir="ltr" data-latin>${esc(inv.taxWorkshopNumber || '')}</bdi>`, c: inv.taxCustomerNumber ? `<bdi dir="ltr" data-latin>${esc(inv.taxCustomerNumber)}</bdi>` : esc(t('inv.noCustomerTaxNo')) })}</div>` : ''}
+      ${(!inv.taxAmount && inv.taxReason === 'no-workshop-number') ? `<div class="muted" style="font-size:12px;color:#b45309">${t('inv.taxNoWorkshop')}</div>` : ''}
+      <div class="sum"><span>المدفوع</span><span>${egp(inv.paid)}</span></div>
+      <div class="sum"><span>الباقي</span><span>${egp(inv.remaining)}</span></div>
+      <div style="margin-top:8px"><span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${STATUS_LABEL[inv.status]}</span></div>
+      <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
+    </div>
+    <div class="need no-print" id="need" hidden></div>
+    ${draft ? `<div class="row no-print"><button type="button" class="btn primary" id="askWorkshopCommit">تأكيد حفظ الفاتورة</button><button type="button" class="btn" id="askWorkshopCancel">إلغاء</button></div><p id="draftInvoiceStatus" role="status" class="no-print"></p>` : `<div class="row no-print" style="margin-top:12px">
+      <button class="btn primary" id="printBtn">طباعة / PDF</button>
+      <button class="btn" id="shareBtn">مشاركة</button>
+    </div>
+    <div class="row no-print" style="margin-top:8px">
+      <button class="btn" id="payBtn">تسجيل دفعة</button>
+      <button class="btn" id="thermalBtn">${t('print.thermal')}</button>
+      <a class="btn" href="#/return/sale/${esc(inv.id)}">مرتجع بيع${returnedOfInvoice(state.returns || [], inv.id) ? ' (' + egp(returnedOfInvoice(state.returns || [], inv.id)) + ')' : ''}</a>
+    </div>`}`;
+  if (draft) {
+    $('#askWorkshopCancel').onclick=()=>{assistantInvoiceDraft=null;location.hash=`#/order/${inv.orderId}`;};
+    $('#askWorkshopCommit').onclick=draft.confirm;
+    drawScenes($('#invScenes'),order?.units || [],state.settings,{});return;
+  }
+  $('#printBtn').onclick = () => window.print();
+  blockIfIncomplete(order || inv, { editHash: order ? `#/order/${order.id}/edit` : '#/orders' });
+  $('#shareBtn').onclick = () => shareInvoiceImage({
+    title: `فاتورة ${inv.number}`, workshop: state.settings.workshop, date: arDate(inv.date),
+    customer: inv.customer, lines: inv.lines, extras: inv.extras,
+    total: inv.total, paid: inv.paid, remaining: inv.remaining, units: order ? order.units : [],
+    taxAmount: inv.taxAmount || 0, taxRate: inv.taxRate || 0,
+    taxWorkshopNumber: inv.taxWorkshopNumber || '', taxCustomerNumber: inv.taxCustomerNumber || ''
+  }, state.settings).catch((e) => toast(e.message || 'المشاركة مش متاحة'));
+  $('#payBtn').onclick = () => {
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    sheet.innerHTML = `<div class="sheetbox">
+      <h2 style="margin:0 0 10px">تحصيل من ${esc((inv.customer || {}).name || 'العميل')}</h2>
+      <div class="field"><label>المبلغ</label><input id="payAmount" type="number" inputmode="decimal" value="${esc(inv.remaining || '')}"></div>
+      <div class="field"><label>طريقة الدفع</label>${methodChips(defaultMethod(state.settings), 'payPm')}</div>
+      <button class="btn primary block" id="paySave">تسجيل</button>
+      <button class="btn block" id="payCancel" style="margin-top:8px">إلغاء</button>
+    </div>`;
+    document.body.appendChild(sheet);
+    const getMethod = wireChips(sheet, 'payPm');
+    sheet.querySelector('#payCancel').onclick = () => sheet.remove();
+    sheet.querySelector('#paySave').onclick = async () => {
+      const amount = Number(sheet.querySelector('#payAmount').value);
+      if (!(amount > 0)) { toast('المبلغ لازم أكبر من صفر'); return; }
+      const next = await saveCollection({ amount, method: getMethod(), invoice: inv });
+      sheet.remove();
+      toast(next.status === 'paid' ? 'الفاتورة مدفوعة' : 'تم تسجيل الدفعة');
+      viewInvoice(next.id);
+    };
+  };
+  $('#thermalBtn').onclick = () => printThermal(inv, state.settings, { paperMm: paperMmOf(state.settings) })
+    .then(() => toast(t('print.sent')))
+    .catch((e) => toast(printerError(e)));
+  drawScenes($('#invScenes'), order ? order.units : [], state.settings, {});
+}
+
+// ===== حساب العميل =====
+function viewCustomer(id) {
+  const c = customerOf(id);
+  if (!c) { location.hash = '#/customers'; return; }
+  const acc = customerAccount(id, state.orders, state.invoices, c.openingBalance, state.payments || []);
+  const accNet = netCustomerOutstanding(acc, state.returns || [], id);
+  setHeader(c.name, '#/customers');
+  const phones = [c.phone && `موبايل ${c.phone}`, c.phone2 && `أرضي ${c.phone2}`, c.whatsapp && `واتساب ${c.whatsapp}`].filter(Boolean);
+  view().innerHTML = `
+    <div class="card">
+      <div class="muted">${phones.length ? phones.map(esc).join(' · ') : 'من غير تليفون'}</div>
+      <a class="btn block" href="#/customer/${esc(c.id)}/statement" style="margin-top:8px">كشف حساب مطبوع</a>
+      ${(c.addresses && c.addresses.length) ? c.addresses.map((a, i) => `<div class="muted">${esc(a)}${i === (c.primaryAddress || 0) ? ' <span class="badge">أساسي</span>' : ''}</div>`).join('') : (c.address ? `<div class="muted">${esc(c.address)}</div>` : '')}
+      ${c.taxId ? `<div class="muted">ضريبي: ${esc(c.taxId)}</div>` : ''}
+      ${c.crn ? `<div class="muted">سجل تجاري: ${esc(c.crn)}</div>` : ''}
+      <div style="margin-top:6px"><span class="badge ${c.terms === 'credit' ? 'warn' : ''}">${c.terms === 'credit' ? `آجل${c.creditLimit ? ' · حد ' + egp(c.creditLimit) : ''}` : 'كاش'}</span></div>
+      ${c.notes ? `<div class="muted" style="margin-top:6px">${esc(c.notes)}</div>` : ''}
+      <div class="row" style="margin-top:10px">
+        <a class="btn primary" href="#/order/new" data-new="${esc(c.id)}">أمر شغل جديد</a>
+        <a class="btn" href="tel:${esc(c.phone || '')}">اتصال</a>
+      </div>
+    </div>
+    <div class="card">
+      <h2>${t('sync.title')}</h2>
+      <p class="muted" style="margin:0 4px 8px">${t('sync.openNote')}</p>
+      <div class="sum"><span>${t('sync.state')}</span><b>${statusText().label}</b></div>
+      <a class="btn block" href="#/settings/sync">${t('sync.open')}</a>
+    </div>
+    <div class="card">
+      <h2>${t('tax.title')}</h2>
+      <label class="row" style="align-items:center;gap:6px"><input type="checkbox" id="taxReg" ${c.taxRegistered ? 'checked' : ''}> ${t('tax.registered')}</label>
+      <div class="muted" style="font-size:12px">${c.taxRegistered
+        ? (c.taxId ? t('tax.numberIs', { n: esc(c.taxId) }) : `<span style="color:#b45309">${t('tax.noNumber')}</span>`)
+        : t('tax.offNote')}</div>
+    </div>
+    <div class="card">
+      <h2>الحساب</h2>
+      <div class="sum"><span>إجمالي الفواتير</span><span>${egp(acc.billed)}</span></div>
+      <div class="sum"><span>المدفوع</span><span>${egp(acc.paid)}</span></div>
+      ${acc.opening ? `<div class="sum"><span>رصيد افتتاحي</span><span>${egp(acc.opening)}</span></div>` : ''}
+      <div class="sum"><span>الباقي عليه</span><b>${egp(acc.outstanding)}</b></div>
+    </div>
+    <div class="card">
+      <h2>الفواتير</h2>
+      ${acc.invoices.length ? acc.invoices.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}" style="margin-bottom:6px">
+        <div class="grow"><div class="name">فاتورة ${i.number}</div><div class="sub">${esc(i.date)} · ${STATUS_LABEL[i.status]}</div></div>
+        <div class="amt">${egp(i.total)}</div></a>`).join('') : '<div class="muted">مفيش فواتير</div>'}
+    </div>
+    <div class="card">
+      <h2>أوامر الشغل</h2>
+      ${acc.orders.length ? acc.orders.map((o) => `<a class="item" href="#/order/${esc(o.id)}" style="margin-bottom:6px">
+        <div class="grow"><div class="name">${esc(o.date)}</div><div class="sub">${(o.units || []).length} وحدة · ${statusName(o.status)}${o.invoiceId ? ' · مفوتَرة' : ''}</div></div>
+        <div class="amt">${egp(o.total)}</div></a>`).join('') : '<div class="muted">مفيش أوامر</div>'}
+    </div>`;
+  const nb = view().querySelector('[data-new]');
+  if (nb) nb.onclick = () => { state.draft = emptyDraft(c); };
+  const taxReg = view().querySelector('#taxReg');
+  if (taxReg) {
+    taxReg.onchange = async () => {
+      const rec = { ...c, taxRegistered: !!taxReg.checked };
+      await db.put('customers', rec);
+      const idx = state.customers.findIndex((x) => x.id === c.id);
+      if (idx >= 0) state.customers[idx] = rec;
+      toast(t('tax.saved'));
+      viewCustomer(id);
+    };
+  }
+  // كارت المقاسات المحفوظة
+  if (!view().querySelector('#msrCard')) view().insertAdjacentHTML('beforeend', customerMeasurementsCard(c));
+  // كارت حذف العميل في آخر الشاشة (بنسخة احتياطية إجبارية وتأكيد)
+  if (!view().querySelector('#delCustBtn')) {
+    view().insertAdjacentHTML('beforeend', customerDeleteCard(c));
+    bindCustomerDelete(c, () => viewCustomers());
+  }
+}
+
+// ===== الإعدادات =====
+// ملاحظة الترحيل: سماحية القص القديمة كانت بالسنتيمتر. بتظهر مرة واحدة بعد التصحيح.
+function cutMigratedNote(s) {
+  const m = (s.cut || {}).migrated;
+  if (!m) return '';
+  const cm = Number(m.fromCm) || 0;
+  return `<p class="muted" style="margin:0 4px;font-size:12px;color:#b45309">${esc(t('settings.cutMigrated', { cm: String(cm), mm: String(Math.round(cm * 10)), to: String(m.toMm) }))}</p>`;
+}
+
+function viewSettings() {
+  const s = state.settings;
+  const root0 = view();
+  setHeader('الإعدادات', null);
+  view().innerHTML = `
+    <form id="sf">
+      <div class="card">
+        <h2>الورشة</h2>
+        <div class="field"><label>اسم الورشة</label><input name="wname" value="${esc(s.workshop.name)}"></div>
+        <div class="field"><label>التليفون</label><input name="wphone" inputmode="tel" value="${esc(s.workshop.phone || '')}"></div>
+      </div>
+      <div class="card">
+        <h2>سعر المتر</h2>
+        <div class="field"><label>سعر الورشة العام للمتر</label><input name="salePerM2" type="number" inputmode="decimal" value="${esc(s.pricing.salePerM2)}"></div>
+        ${Object.entries(s.systems).map(([k, d]) => `<div class="field"><label>${esc(d.name)}</label>
+          <input name="type_${esc(k)}" type="number" inputmode="decimal" value="${esc(d.pricePerM2 || 0)}"></div>`).join('')}
+        <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="number" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
+        <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="number" inputmode="decimal" min="0" value="${esc((s.pricing || {}).wastePct != null ? s.pricing.wastePct : 10)}"></div>
+        <div class="row">
+          <div style="flex:1"><label>${t('settings.kerfMm')}</label><input name="kerfMm" type="number" inputmode="decimal" min="0" step="0.5" value="${(s.bar || {}).kerfMm != null && (s.bar || {}).kerfMm !== '' ? esc(s.bar.kerfMm) : ''}" placeholder="—"></div>
+          <div style="flex:1"><label>${t('settings.endTrimMm')}</label><input name="endTrimMm" type="number" inputmode="decimal" min="0" step="1" value="${(s.bar || {}).endTrimMm != null && (s.bar || {}).endTrimMm !== '' ? esc(s.bar.endTrimMm) : ''}" placeholder="—"></div>
+        </div>
+        <div class="field"><label>${t('settings.trimPerSideMm')}</label><input name="trimMm" type="number" inputmode="decimal" min="0" max="5" step="0.5" value="${(s.cut || {}).trimPerSideMm != null ? esc(s.cut.trimPerSideMm) : ''}" placeholder="—"></div>
+        ${cutMigratedNote(s)}
+        <div class="field"><label>أقل طول باقة يتسجل (سم)</label><input name="minOffcutCm" type="number" inputmode="decimal" value="${esc(Math.round(minOffcutMm(s) / 10))}"></div>
+        <div class="field"><label>وحدة العرض</label><select name="unitDisplay">
+          ${UNITS.map((u) => `<option value="${esc(u.key)}" ${unitOf(s).key === u.key ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
+        </select></div>
+        <div class="row">
+          <div style="flex:1"><label>أقل عرض درفة (مم)</label><input name="limMinSashW" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minSashWidthMm) || '')}"></div>
+          <div style="flex:1"><label>أكبر عرض درفة (مم)</label><input name="limMaxSashW" type="number" inputmode="decimal" value="${esc(((s.limits || {}).maxSashWidthMm) || '')}"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>أقل ارتفاع درفة (مم)</label><input name="limMinSashH" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minSashHeightMm) || '')}"></div>
+          <div style="flex:1"><label>أكبر ارتفاع درفة (مم)</label><input name="limMaxSashH" type="number" inputmode="decimal" value="${esc(((s.limits || {}).maxSashHeightMm) || '')}"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>أقصى عدد درف</label><input name="limMaxLeaves" type="number" inputmode="numeric" value="${esc(((s.limits || {}).maxLeaves) || '')}"></div>
+          <div style="flex:1"><label>أقل عرض حلق (مم)</label><input name="limMinFrame" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minFrameMm) || '')}"></div>
+        </div>
+        <p class="muted" style="margin:0 4px">الحدود دي بتحذّر قبل القص على مقاس مش منطقي. سيبها فاضية لو مش عايز تحذير.</p>
+        <p class="muted" style="margin:0 4px">طول القص = الطول الصافي + بدل الزاويه + سماحية القص اللي فوق. جداول التخصيم بتدي مقاس القطعة النهائي، فالسماحية فاضية أو صفر معناها مفيش زيادة.</p>
+        <p class="muted" style="margin:0 4px">الهالك بيتحسب على كمية القطاعات في التكلفة (الكمية + النسبة). مش بيتحسب على الزجاج ولا الإكسسوار.</p>
+      </div>
+      <div class="card">
+        <h2>الهامش وسعر العميل</h2>
+        <div class="row">
+          <div style="flex:1"><label>الهامش ٪ من التكلفة</label><input name="marginPct" type="number" inputmode="decimal" value="${esc(s.pricing.marginPct != null ? s.pricing.marginPct : s.pricing.suggestedMarginPct)}"></div>
+          <div style="flex:1"><label>أو مبلغ ثابت للأمر</label><input name="marginAmount" type="number" inputmode="decimal" value="${esc(s.pricing.marginAmount || 0)}"></div>
+        </div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:10px">
+          <input type="checkbox" name="autoPrice" ${s.pricing.autoPrice ? 'checked' : ''} style="width:auto">
+          <span>احسب سعر العميل من التكلفة + الهامش لما مفيش سعر متر متسجل</span>
+        </label>
+        <p class="muted">التكلفة بتيجي من أسعارك إنت (قطاعات وزجاج وإكسسوار ومصنعية)، والهامش رقمك إنت. الفاتورة للعميل مابتعرضش غير سعره.</p>
+      </div>
+      <div class="card">
+        <h2>بنود المصاريف الإضافية</h2>
+        ${(s.extras || []).map((e, i) => `<div class="row" style="margin-bottom:8px">
+          <div style="flex:2"><label>${esc(e.name)}</label></div>
+          <div><input name="ex_${i}" type="number" inputmode="decimal" value="${esc(e.amount || 0)}" aria-label="${esc(e.name)}"></div>
+        </div>`).join('')}
+        <p class="muted">المبلغ ٠ معناه البند مش بيتحسب.</p>
+      </div>
+      <div class="card" id="accCard">
+        <h2>الإكسسوارات</h2>
+        <p class="muted">سعر الوحدة لكل صنف. صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر ولا كمية: الكمية بتتحدد في أمر الشغل، والصنف اللي من غير كمية ميدخلش في التكلفة.</p>
+        ${Object.entries(s.accessories || {}).map(([k, a], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-accrow="${esc(k)}">
+          <div style="flex:2"><label${i ? ' class="sr"' : ''}>الصنف</label><input data-acc="${esc(k)}" data-af="name" value="${esc(a.name)}"></div>
+          <div style="width:86px"><label${i ? ' class="sr"' : ''}>الوحدة</label><input data-acc="${esc(k)}" data-af="unit" value="${esc(a.unit || '')}"></div>
+          <div style="width:96px"><label${i ? ' class="sr"' : ''}>السعر</label><input data-acc="${esc(k)}" data-af="price" type="number" inputmode="decimal" value="${Number(a.price) > 0 ? esc(a.price) : ''}"></div>
+          <button type="button" class="x" data-accDel="${esc(k)}" aria-label="مسح">✕</button>
+        </div>`).join('')}
+        <div class="row" style="margin-top:10px;align-items:flex-end">
+          <div style="flex:2"><label>صنف جديد</label><input id="accNew" placeholder="مثال: كليبس"></div>
+          <div style="width:86px"><label>الوحدة</label><input id="accNewUnit" placeholder="قطعة"></div>
+          <div style="width:96px"><label>السعر</label><input id="accNewPrice" type="number" inputmode="decimal"></div>
+          <button type="button" class="btn" id="accAdd">إضافة</button>
+        </div>
+      </div>
+      <div class="card" id="glassCard">
+        <h2>الزجاج</h2>
+        <p class="muted">سعر المتر المربع لكل نوع زجاج. صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.</p>
+        ${Object.entries(s.glass || {}).map(([k, g], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-glassrow="${esc(k)}">
+          <div style="flex:2"><label${i ? ' class="sr"' : ''}>النوع</label><input data-glass="${esc(k)}" data-gf="name" value="${esc(g.name)}"></div>
+          <div style="width:110px"><label${i ? ' class="sr"' : ''}>سعر المتر م²</label><input data-glass="${esc(k)}" data-gf="pricePerM2" type="number" inputmode="decimal" value="${Number(g.pricePerM2) > 0 ? esc(g.pricePerM2) : ''}"></div>
+          <button type="button" class="x" data-glassDel="${esc(k)}" aria-label="مسح">✕</button>
+        </div>`).join('')}
+        <div class="row" style="margin-top:10px;align-items:flex-end">
+          <div style="flex:2"><label>نوع جديد</label><input id="glassNew" placeholder="مثال: زجاج حليبي ٦ مم"></div>
+          <div style="width:110px"><label>سعر المتر م²</label><input id="glassNewPrice" type="number" inputmode="decimal"></div>
+          <button type="button" class="btn" id="glassAdd">إضافة</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>${esc(t('settings.language'))}</h2>
+        <p class="muted">${esc(t('settings.languageHint'))}</p>
+        <div class="row">
+          ${LANGS.map((l) => `<label class="btn" style="flex:1;text-align:center">
+            <input type="radio" name="langPick" value="${esc(l.code)}" ${getLang() === l.code ? 'checked' : ''} style="margin-inline-end:6px">${esc(l.name)}
+          </label>`).join('')}
+        </div>
+      </div>
+      <div class="card">
+        <h2>${t('home.backupTitle')}</h2>
+        <p class="muted">البرنامج بيحفظ نسخة كل يوم لوحده جوه الجهاز (آخر ٧ نسخ)، وبتنزّل ملف لما تحب. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين.</p>
+        <div class="sum"><span>آخر نسخة</span><span id="snapLast">—</span></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn" type="button" id="snapNow" style="flex:1">نسخة دلوقتي</button>
+          <button class="btn" type="button" id="snapShare" style="flex:1">مشاركة الملف</button>
+        </div>
+        <button class="btn primary block" type="button" id="secureBackupOpen" style="margin-top:8px">${t('backup.secureOpen')}</button>
+        <button class="btn block" type="button" id="backupBtn" style="margin-top:8px">تنزيل نسخة احتياطية</button>
+        <div id="snapList" class="list" style="margin-top:10px"></div>
+        <a class="btn block" href="#/settings/import" style="margin-top:8px">استيراد من Excel (عملاء/أصناف)</a>
+        <a class="btn block" href="#/settings/danger" style="margin-top:8px">تصفير الدفتر والبدء من جديد</a>
+        <label class="btn block" style="margin-top:8px;text-align:center">استرجاع من ملف
+          <input type="file" id="restoreFile" accept="application/json,.json,.warsha" style="display:none">
+        </label>
+        ${syncConfigured() ? `<div id="cloudSnapBox" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+          <div class="muted" style="font-size:12px;margin-bottom:6px">${t('cloud.title')}</div>
+          <button class="btn block" type="button" id="cloudSnapUp">${t('cloud.up')}</button>
+          <button class="btn block" type="button" id="cloudSnapShow" style="margin-top:6px">${t('cloud.list')}</button>
+          <div id="cloudSnapOut" class="muted" style="font-size:12px;margin-top:6px" role="status"></div>
+          <div id="cloudSnapRows"></div>
+        </div>` : `<p class="muted" style="font-size:12px;margin:8px 4px 0">${t('cloud.needsSync')}</p>`}
+        <div id="restoreOut" class="muted" style="margin-top:8px"></div>
+      </div>
+      <div class="card">
+        <h2>أنواع الشغل والخامات</h2>
+        <a class="btn block" href="#/settings/types">أنواع الشغل</a>
+        <a class="btn block" href="#/settings/materials" style="margin-top:8px">الخامات وقطاعاتها</a>
+      </div>
+      <button class="btn primary block" type="submit">حفظ الإعدادات</button>
+    </form>
+    <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>
+    <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">الإصدار ${esc(APP_VERSION)}</p>`;
+  // الزجاج: سعر المتر لكل نوع، بيتحفظ أول ما تخرج من الخانة
+  const saveGlass = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
+  root0.querySelectorAll('input[name="langPick"]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      state.settings.lang = el.value;
+      setLang(el.value);
+      applyDocumentLang(el.value);
+      applyNavLabels();
+      await saveGlass();
+      viewSettings();
+    });
+  });
+  root0.querySelectorAll('[data-glass]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      const k = el.dataset.glass;
+      if (!state.settings.glass[k]) return;
+      if (el.dataset.gf === 'pricePerM2') state.settings.glass[k].pricePerM2 = Number(el.value) || 0;
+      else state.settings.glass[k].name = el.value.trim() || state.settings.glass[k].name;
+      await saveGlass();
+      toast('اتحفظ');
+    });
+  });
+  root0.querySelectorAll('[data-glassDel]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      if (!confirm('تشيل نوع الزجاج ده؟')) return;
+      delete state.settings.glass[b.dataset.glassDel];
+      await saveGlass();
+      viewSettings();
+    });
+  });
+  root0.querySelectorAll('[data-acc]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      const k = el.dataset.acc;
+      if (!state.settings.accessories[k]) return;
+      if (el.dataset.af === 'price') state.settings.accessories[k].price = Number(el.value) > 0 ? Number(el.value) : null;
+      else if (el.dataset.af === 'unit') state.settings.accessories[k].unit = el.value.trim();
+      else state.settings.accessories[k].name = el.value.trim() || state.settings.accessories[k].name;
+      await saveGlass();
+      toast('اتحفظ');
+    });
+  });
+  root0.querySelectorAll('[data-accDel]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      if (!confirm('تشيل الصنف ده؟')) return;
+      delete state.settings.accessories[b.dataset.accDel];
+      await saveGlass();
+      viewSettings();
+    });
+  });
+  const aAdd = $('#accAdd', root0);
+  if (aAdd) aAdd.addEventListener('click', async () => {
+    const name = ($('#accNew', root0).value || '').trim();
+    if (!name) { toast('اسم الصنف مطلوب'); return; }
+    state.settings.accessories[name] = { name, unit: ($('#accNewUnit', root0).value || 'قطعة').trim(), price: Number($('#accNewPrice', root0).value) > 0 ? Number($('#accNewPrice', root0).value) : null };
+    await saveGlass();
+    viewSettings();
+  });
+  const gAdd = $('#glassAdd', root0);
+  if (gAdd) gAdd.addEventListener('click', async () => {
+    const name = ($('#glassNew', root0).value || '').trim();
+    if (!name) { toast('اسم الزجاج مطلوب'); return; }
+    state.settings.glass[name] = { name, pricePerM2: Number($('#glassNewPrice', root0).value) || 0, thicknessMm: null };
+    await saveGlass();
+    viewSettings();
+  });
+
+  const snapInfo = async () => {
+    const el = $('#snapLast', root0);
+    const box = $('#snapList', root0);
+    try {
+      const all = await listSnapshots();
+      const latest = all[0] || null;
+      state.lastSnapshot = latest;
+      if (el) el.textContent = latest ? `${latest.at.slice(0, 16).replace('T', ' ')} · ${latest.records} سجل` : 'مفيش نسخة لسه';
+      if (box) {
+        box.innerHTML = all.length
+          ? all.map((s) => `<div class="item">
+              <div class="grow"><div class="name">${esc(s.at.slice(0, 16).replace('T', ' '))}</div>
+                <div class="sub">${esc(s.records)} سجل · ${s.kind === 'auto' ? 'تلقائية' : 'يدوية'}</div></div>
+              <button class="btn" type="button" data-snaprestore="${esc(s.id)}">استرجاع</button>
+            </div>`).join('')
+          : '<p class="muted">مفيش نسخ محفوظة لسه.</p>';
+        for (const b of box.querySelectorAll('[data-snaprestore]')) {
+          b.onclick = async () => {
+            const obj = await getSnapshot(b.dataset.snaprestore);
+            if (!obj) { toast('النسخة مش موجودة'); return; }
+            const r = await restorePayload(obj);
+            if (r.ok) { toast('رجعت النسخة'); viewSettings(); }
+            else if (!r.canceled) toast(r.error);
+          };
+        }
+      }
+    } catch (err) { if (el) el.textContent = 'مش قادر أقرا النسخ: ' + err.message; }
+  };
+  snapInfo();
+
+  $('#snapNow', root0).onclick = async () => {
+    try {
+      const rec = await takeSnapshot('manual');
+      toast(`اتعملت نسخة (${rec.bytes} حرف)`);
+      await snapInfo();
+    } catch (err) { toast('النسخة مش اتعملت: ' + err.message); }
+  };
+  $('#snapShare', root0).onclick = async () => {
+    try {
+      const payload = await buildBackupPayload();
+      const r = await downloadBackupFile(payload, { share: true });
+      toast(r.shared ? 'اتفتحت قايمة المشاركة — اختار واتساب' : 'الملف اتنزّل — ابعته من واتساب');
+    } catch (err) { toast('المشاركة مش اتعملت: ' + err.message); }
+  };
+  $('#secureBackupOpen', root0).onclick = () => encryptedBackupSheet();
+  $('#backupBtn', root0).onclick = async () => {
+    try {
+      await takeSnapshot('manual');
+      await downloadBackupFile(await buildBackupPayload());
+      toast('النسخة اتنزّلت');
+      await snapInfo();
+    } catch (err) { toast('النسخة مش اتنزّلت: ' + err.message); }
+  };
+  $('#restoreFile', root0).onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const out = $('#restoreOut', root0);
+    try {
+      e.target.value='';
+      if(file.size>ENCRYPTED_BACKUP_LIMIT)throw new Error(t('backup.fileSize'));
+      const raw=await file.arrayBuffer();
+      if(isEncryptedBackup(raw)){encryptedBackupSheet(raw);return;}
+      const obj = JSON.parse(new TextDecoder().decode(raw));
+      const r = await restorePayload(obj);
+      if (r.ok) { out.textContent = 'تم الاسترجاع · ' + r.summary; toast('رجعت البيانات'); }
+      else if (!r.canceled) out.textContent = r.error;
+    } catch (err) { out.textContent = 'الملف مش مقروء: ' + err.message; }
+  };
+  // ===== النسخة السحابية المشفّرة =====
+  const cloudOut = $('#cloudSnapOut', root0);
+  const cloudRows = $('#cloudSnapRows', root0);
+  const cloudUp = $('#cloudSnapUp', root0);
+  if (cloudUp) cloudUp.onclick = () => cloudPasswordSheet({
+    title: t('cloud.upTitle'), confirmLabel: t('cloud.up'),
+    onSubmit: async (password, say) => {
+      say(t('cloud.preparing'));
+      const payload = await buildBackupPayload();
+      const bytes = await encryptBackup(payload, password);
+      say(t('cloud.uploading'));
+      const res = await cloudSnapshotUpload(bytes);
+      if (cloudOut) cloudOut.textContent = t('cloud.uploaded', { kb: Math.round(res.bytes / 1024), at: String(res.at || '').slice(0, 16).replace('T', ' ') });
+      toast(t('cloud.uploadedToast'));
+    }
+  });
+  const cloudShow = $('#cloudSnapShow', root0);
+  if (cloudShow) cloudShow.onclick = async () => {
+    if (!cloudRows) return;
+    cloudRows.innerHTML = '';
+    if (cloudOut) cloudOut.textContent = t('cloud.loading');
+    try {
+      const list = await cloudSnapshotList();
+      if (!list.length) { if (cloudOut) cloudOut.textContent = t('cloud.empty'); return; }
+      if (cloudOut) cloudOut.textContent = '';
+      cloudRows.innerHTML = list.map((snap) => `<div class="sum" style="gap:8px;align-items:center">
+        <span>${esc(String(snap.created_at || '').slice(0, 16).replace('T', ' '))} · ${t('cloud.size', { kb: arDigits(Math.max(1, Math.round(Number(snap.bytes || 0) / 1024))) })}</span>
+        <button class="btn" type="button" data-cloudrestore="${esc(snap.id)}">${t('cloud.restore')}</button>
+      </div>`).join('');
+      cloudRows.querySelectorAll('[data-cloudrestore]').forEach((b) => {
+        b.onclick = () => cloudPasswordSheet({
+          title: t('cloud.restoreTitle'), confirmLabel: t('cloud.restore'),
+          onSubmit: async (password, say) => {
+            say(t('cloud.downloading'));
+            const bytes = await cloudSnapshotGet(b.dataset.cloudrestore);
+            say(t('cloud.opening'));
+            let payload;
+            try { payload = await decryptBackup(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), password); }
+            catch { throw new Error('cloud-wrong-password'); }
+            const r = await restorePayload(payload);
+            if (r.ok) { toast(t('backup.restored')); location.hash = '#/'; }
+            else if (!r.canceled) throw new Error(r.error || t('cloud.failed'));
+          }
+        });
+      });
+    } catch (err) { if (cloudOut) cloudOut.textContent = err && err.message ? err.message : t('cloud.failed'); }
+  };
+  const settingsForm=$('#sf');
+  const saveSettingsForm=async(leave=false)=>{
+    if(!settingsForm.reportValidity())return false;
+    const f=new FormData(settingsForm);
+    s.workshop.name = f.get('wname') || 'الورشة';
+    s.workshop.phone = f.get('wphone') || '';
+    s.pricing.salePerM2 = Number(f.get('salePerM2')) || 0;
+    s.pricing.suggestedMarginPct = Number(f.get('margin')) || 0;
+    const numOrNull = (v) => (v === '' || v == null ? null : Math.max(0, Number(v) || 0));
+    s.pricing.wastePct = f.get('wastePct') === '' || f.get('wastePct') == null ? 10 : Math.max(0, Number(f.get('wastePct')) || 0);
+    s.bar = { ...(s.bar || {}) };
+    s.bar.kerfMm = numOrNull(f.get('kerfMm'));
+    s.bar.endTrimMm = numOrNull(f.get('endTrimMm'));
+    const trimIn = numOrNull(f.get('trimMm'));
+    if (trimIn != null && trimIn > 5) toast('سماحية القص لكل طرف من ٠ لـ ٥ مم');
+    s.cut = { ...(s.cut || {}), trimPerSideMm: trimIn == null ? 0 : Math.min(5, trimIn) };
+    // وحدة العرض وحدود المقاسات — أرقام في الإعدادات، وفاضية = مش مسجلة
+    s.units = { ...(s.units || {}), display: String(f.get('unitDisplay') || 'cm') };
+    const limNum = (k) => { const v = f.get(k); return v === '' || v == null ? null : Number(v); };
+    s.limits = {
+      minSashWidthMm: limNum('limMinSashW'), maxSashWidthMm: limNum('limMaxSashW'),
+      minSashHeightMm: limNum('limMinSashH'), maxSashHeightMm: limNum('limMaxSashH'),
+      maxLeaves: limNum('limMaxLeaves'), minFrameMm: limNum('limMinFrame')
+    };
+    s.pricing.marginPct = Number(f.get('marginPct')) || 0;
+    s.pricing.marginAmount = Number(f.get('marginAmount')) || 0;
+    s.pricing.autoPrice = !!f.get('autoPrice');
+    for (const k of Object.keys(s.systems)) {
+      const v = f.get('type_' + k);
+      if (v != null) s.systems[k].pricePerM2 = Number(v) || 0;
+    }
+    (s.extras || []).forEach((ex, i) => { const v = f.get('ex_' + i); if (v != null) ex.amount = Number(v) || 0; });
+    await saveWorkshop();
+    await db.saveSettings(s);
+    toast('تم حفظ الإعدادات');
+    if(!leave){permitLeaving();location.hash='#/orders';}
+    return true;
+  };
+  settingsForm.addEventListener('submit',e=>{e.preventDefault();saveSettingsForm().catch(()=>toast(departureCopy.failure));});
+  registerScreenDraft({save:()=>{
+    const other=[...view().querySelectorAll(watchedFields)].some(el=>!settingsForm.contains(el)&&rememberedFields.has(el)&&!el.disabled&&!el.readOnly&&rememberedFields.get(el)!==fieldStamp(el));
+    return other?false:saveSettingsForm(true);
+  }});
+  // كارت العملات
+  if (!view().querySelector('#curCard')) {
+    view().insertAdjacentHTML('beforeend', currenciesCard());
+    bindCurrencies();
+  }
+  // كارت البراند والطباعة
+  if (!view().querySelector('#brandCard')) {
+    view().insertAdjacentHTML('beforeend', brandingCard());
+    bindBranding();
+  }
+}
+
+// ===== ورقة الاتفاق: التصميم والمقاسات والسعر قبل التصنيع =====
+function agreementText(order, computed) {
+  const a = order.agreement || {};
+  const lines = (order.lines || []).map((l) => `${l.name} ${l.size} — ${egp(l.total)}`);
+  const w = orderWarranty(order, state.settings);
+  return [
+    `اتفاق شغل — ${state.settings.workshop.name}`,
+    `العميل: ${(order.customer || {}).name || ''} ${(order.customer || {}).phone || ''}`,
+    `التاريخ: ${arDate(order.date)}`,
+    ...lines,
+    ...(order.extraLines || []).map((e) => `${e.name} — ${egp(e.amount)}`),
+    `الإجمالي: ${egp(order.total)}`,
+    `العربون: ${egp(order.deposit || 0)} · الباقي: ${egp((order.total || 0) - (order.deposit || 0))}`,
+    a.deliveryDate ? `ميعاد التسليم: ${arDate(a.deliveryDate)}` : '',
+    w.registered ? `الضمان: ${w.months} شهر من التسليم` : 'الضمان: مش متسجل',
+    a.receivedBy ? `استلم: ${a.receivedBy}` : '',
+    `الحالة: ${a.status === 'agreed' ? 'متفق عليه' : 'مسودة'}${a.date ? ' — ' + a.date : ''}`
+  ].filter(Boolean).join('\n');
+}
+
+function viewAgreement(orderId) {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const a = o.agreement || {};
+  setHeader('ورقة الاتفاق', `#/order/${orderId}`);
+  const locked = o.priceLocked || !(Number(o.total) > 0);
+  view().innerHTML = `
+    <div class="card">
+      <div class="field"><label>حالة الاتفاق</label>
+        <select id="agStatus">
+          <option value="draft" ${a.status !== 'agreed' ? 'selected' : ''}>مسودة</option>
+          <option value="agreed" ${a.status === 'agreed' ? 'selected' : ''}>متفق عليه</option>
+        </select>
+      </div>
+      <div class="field"><label>تاريخ الاتفاق</label><input id="agDate" type="date" value="${esc(a.date || todayISO())}"></div>
+      <div class="field"><label>ميعاد التسليم</label><input id="agDelivery" type="date" value="${esc(a.deliveryDate || '')}"></div>
+      <div class="field"><label>اسم اللي استلم</label><input id="agBy" value="${esc(a.receivedBy || '')}"></div>
+    </div>
+    <div class="card">
+      <div class="sum"><span>العميل</span><span>${esc((o.customer || {}).name || '—')}</span></div>
+      <div class="sum"><span>الإجمالي</span><b>${o.total == null ? 'السعر مش متسجل' : egp(o.total)}</b></div>
+      <div class="sum"><span>العربون</span><span>${egp(o.deposit || 0)}</span></div>
+      <div class="sum"><span>الباقي</span><span>${o.total == null ? '—' : egp((o.total || 0) - (o.deposit || 0))}</span></div>
+      ${(o.lines || []).map((l) => `<div class="sum"><span>${esc(l.name)} ${esc(l.size)}</span><span>${l.total == null ? 'السعر مش متسجل' : egp(l.total)}</span></div>`).join('')}
+    </div>
+    <div id="sceneBoxAg"></div>
+    ${locked ? '<p class="note">الاتفاق مايتعملش قبل ما السعر يبقى متسجل.</p>' : ''}
+    <button class="btn primary block" id="agSave" ${locked ? 'disabled' : ''}>حفظ الاتفاق</button>
+    <button class="btn block" id="agPrint" style="margin-top:8px" ${locked ? 'disabled' : ''}>طبع</button>
+    <button class="btn block" id="agShare" style="margin-top:8px" ${locked ? 'disabled' : ''}>تشير على واتساب</button>`;
+  const root = view();
+  const scene = $('#sceneBoxAg', root);
+  if (scene) drawScenes(scene, o.units || [], state.settings, {});
+  $('#agSave', root).onclick = async () => {
+    o.agreement = {
+      status: $('#agStatus', root).value,
+      date: $('#agDate', root).value || todayISO(),
+      deliveryDate: $('#agDelivery', root).value || null,
+      receivedBy: $('#agBy', root).value || ''
+    };
+    await db.put('orders', o);
+    toast(o.agreement.status === 'agreed' ? 'اتفقنا — الأمر يقدر يتصنّع' : 'محفوظ كمسودة');
+    location.hash = `#/order/${o.id}`;
+  };
+  const text = () => agreementText(o, null);
+  $('#agPrint', root).onclick = () => {
+    const w = window.open('', '_blank');
+    if (!w) { toast('المتصفح منع فتح نافذة الطبع'); return; }
+    w.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:14px">${esc(text())}</pre>`);
+    w.document.close(); w.focus(); w.print();
+  };
+  $('#agShare', root).onclick = async () => {
+    try {
+      if (navigator.share) await navigator.share({ text: text() });
+      else { await navigator.clipboard.writeText(text()); toast('اتنسخت — الصقها في واتساب'); }
+    } catch (err) { void err; }
+  };
+}
+
+// ===== كارت الضمان =====
+function viewWarranty(orderId) {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const w = warrantyState(o, state.settings);
+  setHeader('كارت الضمان', `#/order/${orderId}`);
+  const lines = [
+    `كارت ضمان — ${state.settings.workshop.name}`,
+    `العميل: ${(o.customer || {}).name || ''}`,
+    `الشغل: ${(o.lines || []).map((l) => l.name + ' ' + l.size).join(' · ')}`,
+    `تاريخ التسليم: ${w.deliveredAt ? arDate(w.deliveredAt) : 'لسه ما اتسلمش'}`,
+    `انتهاء الضمان: ${w.endsAt || 'مش متسجل'}`,
+    ...w.perType.map((p) => `${p.name}: ${p.months == null ? 'المدة مش متسجلة' : p.months + ' شهر'}${p.covered ? ' — شامل: ' + p.covered : ''}${p.excluded ? ' — مستثنى: ' + p.excluded : ''}`)
+  ].join('\n');
+  view().innerHTML = `
+    <div class="card">
+      ${!w.registered ? '<p class="note">مدة الضمان مش متسجلة لنوع الشغل ده — سجّلها من الإعدادات ← أنواع الشغل.</p>' : ''}
+      <div class="sum"><span>تاريخ التسليم</span><span>${w.deliveredAt ? esc(arDate(w.deliveredAt)) : '—'}</span></div>
+      <div class="sum"><span>انتهاء الضمان</span><b>${esc(w.endsAt || 'مش متسجل')}</b></div>
+      ${w.daysLeft != null ? `<div class="sum"><span>الباقي</span><span>${w.daysLeft} يوم</span></div>` : ''}
+    </div>
+    ${w.perType.map((p) => `<div class="card">
+      <h2>${esc(p.name)}</h2>
+      <div class="sum"><span>المدة</span><span>${p.months == null ? 'مش متسجلة' : p.months + ' شهر'}</span></div>
+      <div class="sum"><span>شامل</span><span>${esc(p.covered || '—')}</span></div>
+      <div class="sum"><span>مستثنى</span><span>${esc(p.excluded || '—')}</span></div>
+    </div>`).join('')}
+    <button class="btn block" id="wPrint">طبع الكارت</button>`;
+  $('#wPrint').onclick = () => {
+    const win = window.open('', '_blank');
+    if (!win) { toast('المتصفح منع فتح نافذة الطبع'); return; }
+    win.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:14px">${esc(lines)}</pre>`);
+    win.document.close(); win.focus(); win.print();
+  };
+}
+
+// ===== التحصيل والفلوس: طرق الدفع والتحصيل =====
+function methodChips(selected, idPrefix = 'pm') {
+  const list = methods(state.settings);
+  return `<div class="chips" id="${idPrefix}">
+    ${list.map((m) => `<button type="button" class="chip${m.key === selected ? ' on' : ''}" data-method="${esc(m.key)}">${esc(m.name)}</button>`).join('')}
+  </div>`;
+}
+
+function wireChips(root, idPrefix = 'pm') {
+  const box = root.querySelector(`#${idPrefix}`);
+  if (!box) return () => defaultMethod(state.settings);
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-method]');
+    if (!b) return;
+    box.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === b));
+  });
+  return () => {
+    const on = box.querySelector('.chip.on');
+    return on ? on.dataset.method : defaultMethod(state.settings);
+  };
+}
+
+async function saveCollection({ amount, method, invoice, note }) {
+  const rec = collectionRecord({
+    amount, method, invoiceId: invoice ? invoice.id : null,
+    customerId: invoice ? invoice.customerId : null,
+    orderId: invoice ? invoice.orderId : null,
+    note, workshopId: wid()
+  });
+  await db.put('payments', rec);
+  state.payments = [...(state.payments || []), rec];
+  if (invoice) {
+    // مش بنزوّد «مدفوع» بإيدينا: بنعيد حسابها من المستندات بعد ما المستند اتسجل
+    const next = applyDocumentedPaid(invoice, state.payments || []);
+    next.paymentMethod = method;
+    await db.put('invoices', next);
+    const i = state.invoices.findIndex((x) => x.id === invoice.id);
+    if (i >= 0) state.invoices[i] = next;
+    return next;
+  }
+  return rec;
+}
+
+function viewCollections() {
+  setHeader('التحصيل والفلوس', '#/');
+  const filter = state.payFilter || 'all';
+  const all = (state.payments || []).filter((p) => filter === 'all' || (p.method || 'cash') === filter);
+  const agg = collectionsByMethod(state.payments || [], state.settings, 'all');
+  const shown = collectionsByMethod(all, state.settings, 'all');
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>إجمالي التحصيل</span><b>${egp(agg.total)}</b></div>
+      ${agg.used.length ? agg.used.map((r) => `<div class="sum"><span>${esc(r.name)}</span><span>${egp(r.total)} · ${r.count}</span></div>`).join('') : '<div class="muted">مفيش تحصيل لسه</div>'}
+    </div>
+    <div class="tabs scroll" style="margin:0 4px 10px">
+      <button class="btn" data-pfilter="all" aria-pressed="${filter === 'all'}">الكل</button>
+      ${methods(state.settings).map((m) => `<button class="btn" data-pfilter="${esc(m.key)}" aria-pressed="${filter === m.key}">${esc(m.name)}</button>`).join('')}
+    </div>
+    <div class="list">
+      ${all.length ? [...all].sort((a, b) => String(b.date).localeCompare(String(a.date))).map((p) => {
+        const inv = state.invoices.find((i) => i.id === p.invoiceId);
+        return `<div class="item">
+          <div class="grow"><div class="name">${esc(methodName(state.settings, p.method))}${inv ? ` · فاتورة ${esc(String(inv.number))}` : ''}</div>
+          <div class="sub">${esc(p.date)}${inv ? ' · ' + esc((inv.customer || {}).name || '') : ''}</div></div>
+          <div class="amt">${egp(p.amount)}</div></div>`;
+      }).join('') : '<div class="muted">مفيش حركات</div>'}
+    </div>
+    <div class="muted" style="text-align:center;margin:10px 0">المجموع المعروض: ${egp(shown.total)}</div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelectorAll('[data-pfilter]').forEach((b) => {
+    b.onclick = () => { state.payFilter = b.dataset.pfilter; viewCollections(); };
+  });
+}
+
+// ===== الموردين: حساب لكل مورد وكشف حركة =====
+// ===== مقارنة أسعار الموردين: نفس القطاع عند كل مورد، والأرخص والفرق =====
+function viewPrices() {
+  setHeader('مقارنة أسعار الموردين', '#/suppliers');
+  const S = state.settings;
+  const suppliers = state.suppliers || [];
+  const cmp = compareSuppliers({ suppliers, prices: state.supplierPrices || [], profiles: S.profileSystems || {}, settings: S });
+  const priced = cmp.filter((c) => c.pricedCount > 0);
+  const covered = new Set(priced.map((c) => c.cheapestId).filter(Boolean));
+  const cheapestCount = {};
+  for (const c of priced) if (c.cheapestId) cheapestCount[c.cheapestId] = (cheapestCount[c.cheapestId] || 0) + 1;
+  const best = Object.entries(cheapestCount).sort((a, b) => b[1] - a[1])[0];
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${arDigits(priced.length)} قطاع فيه أسعار موردين</span><span class="muted">${arDigits(suppliers.length)} مورد</span></div>
+      ${best ? `<div class="sum"><span>الأرخص في أكتر قطاعات</span><b>${esc((suppliers.find((s) => s.id === best[0]) || {}).name || '')} · ${arDigits(best[1])} قطاع</b></div>` : ''}
+      <p class="muted" style="margin-top:8px">المقارنة على سعر المتر: سعر العود ÷ طول العود، أو سعر الكيلو × وزن المتر — عشان الأسعار تبقى على نفس الأساس. الأسعار بتتسجل من شاشة المورد، والبرنامج ما بيخترعش سعر مكان اللي مش متسجل.</p>
+    </div>
+    ${priced.length ? priced.map((c) => `<div class="card">
+      <div class="sum"><span><b>${esc(c.name)}</b></span><span class="muted">${arDigits(c.pricedCount)} مورد بسعر</span></div>
+      ${c.cheapestId ? `<div class="sum"><span>الأرخص</span><b>${esc((suppliers.find((s) => s.id === c.cheapestId) || {}).name || '')} · ${egp(c.cheapestPerM)}/م</b></div>` : ''}
+      ${c.spreadPct != null ? `<div class="sum"><span>الفرق بين الأرخص والأغلى</span><span>${arDigits(c.spreadPct)}٪</span></div>` : ''}
+      <div style="margin-top:8px">
+        ${c.rows.map((r) => `<div class="sum">
+          <span>${esc(r.supplierName || 'من غير اسم')}${r.cheapest ? ' <span class="badge">الأرخص</span>' : ''}</span>
+          <span>${r.perM != null ? `${egp(r.perM)}/م${r.diffPct > 0 ? ' · +' + arDigits(r.diffPct) + '٪' : ''}` : esc(r.why || 'مش متسجل')}</span>
+        </div>`).join('')}
+      </div>
+    </div>`).join('') : `<div class="card"><p class="muted">لسه مفيش أسعار موردين. افتح المورد وسجّل سعره لكل قطاع (بالعود أو بالكيلو) — وبعدها الشاشة دي بتوريك الأرخص والفرق.</p>
+      <a class="btn block" href="#/suppliers">الموردين</a></div>`}
+    <div class="card">
+      <h2>توزيع أمر الشراء</h2>
+      <p class="muted">التوزيع على الأرخص بيتعمل جوه أمر الشغل: افتح الأمر → «الشراء والقص» → «توزيع النواقص على الأرخص»، وتقدر تطبّقه على أمر الشراء بضغطة.</p>
+    </div>
+    <div style="height:12px"></div>`;
+}
+
+function viewSuppliers() {
+  setHeader('الموردين', '#/');
+  const list = state.suppliers || [];
+  const f = state.supplierFilter || (state.supplierFilter = { q: '', category: '', balance: '', sort: '' });
+  const movesOf = (s) => supplierTotals(s, (state.supplierMoves || []).filter((m) => m.supplierId === s.id));
+  const res = filterSuppliers(list, movesOf, f);
+  const cats = supplierCategories(list, state.settings);
+  const sel = (v, cur) => (String(cur) === String(v) ? 'selected' : '');
+  view().innerHTML = `
+    <div class="card">
+      <div class="field"><label>بحث</label><input id="sq" value="${esc(f.q)}" placeholder="اسم، تليفون، عنوان، نشاط"></div>
+      <div class="row">
+        <div style="flex:1"><label>النشاط</label><select id="scat">
+          <option value="" ${sel('', f.category)}>كل الأنشطة</option>
+          ${cats.map((c) => `<option value="${esc(c)}" ${sel(c, f.category)}>${esc(c)}</option>`).join('')}
+        </select></div>
+        <div style="flex:1"><label>الرصيد</label><select id="sbal">
+          <option value="" ${sel('', f.balance)}>الكل</option>
+          <option value="due" ${sel('due', f.balance)}>عليه لنا</option>
+          <option value="credit" ${sel('credit', f.balance)}>ليه عندنا</option>
+          <option value="zero" ${sel('zero', f.balance)}>مصفّر</option>
+        </select></div>
+      </div>
+      <div class="sum"><span>النتيجة</span><span>${esc(res.total)} من ${esc(res.all)}</span></div>
+      <div class="sum"><span>عليه لنا في النتيجة</span><b>${egp(res.totalDue)}</b></div>
+      <div class="sum"><span>ليه عندنا في النتيجة</span><span>${egp(Math.abs(res.totalCredit))}</span></div>
+      <a class="btn primary block" href="#/supplier/new" style="margin-top:10px">+ مورد جديد</a>
+    </div>
+    <div class="list">
+      ${res.rows.length ? res.rows.map(({ supplier: s, balance }) => `<a class="item" href="#/supplier/${esc(s.id)}">
+          <div class="grow"><div class="name">${esc(s.name)}${s.category ? ` <span class="muted" style="font-size:12px">· ${esc(s.category)}</span>` : ''}</div>
+          <div class="sub">${esc(s.phone || '')}${s.address ? ` · ${esc(s.address)}` : ''}</div></div>
+          <div class="amt" style="color:${balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(balance)}</div></a>`).join('')
+        : `<div class="muted" style="padding:10px">${list.length ? 'مفيش مورد مطابق للفلتر' : 'مفيش موردين لسه'}</div>`}
+    </div>`;
+  const root = view();
+  const apply = (key, val) => {
+    state.supplierFilter[key] = val;
+    viewSuppliers();
+    if (key === 'q') {
+      const el = view().querySelector('#sq');
+      if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) { /* مش كل المتصفحات */ } }
+    }
+  };
+  root.querySelector('#sq').oninput = (e) => apply('q', e.target.value);
+  root.querySelector('#scat').onchange = (e) => apply('category', e.target.value);
+  root.querySelector('#sbal').onchange = (e) => apply('balance', e.target.value);
+}
+
+function viewSupplierNew() {
+  setHeader('مورد جديد', '#/suppliers');
+  view().innerHTML = `
+    <form id="supf">
+      <div class="card">
+        <div class="field"><label>الاسم</label><input name="name" required></div>
+        <div class="field"><label>التليفون</label><input name="phone" inputmode="tel"></div>
+        <div class="field"><label>العنوان</label><input name="address"></div>
+        <div class="field"><label>النشاط</label><input name="category" list="supCats" placeholder="قطاعات، زجاج، إكسسوار...">
+          <datalist id="supCats">${supplierCategories(state.suppliers || [], state.settings).map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
+        <div class="field"><label>رصيد افتتاحي (عليه لنا)</label><input name="openingBalance" type="number" inputmode="decimal" value="0"></div>
+        <div class="field"><label>ملاحظات</label><input name="notes"></div>
+      </div>
+      <button class="btn primary block" type="submit">حفظ</button>
+    </form>`;
+  $('#supf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const name = String(f.get('name') || '').trim();
+    if (!name) { toast('اسم المورد مطلوب'); return; }
+    const rec = {
+      id: `sup-${Date.now().toString(36)}`, name,
+      phone: String(f.get('phone') || '').trim(), address: String(f.get('address') || '').trim(),
+      notes: String(f.get('notes') || '').trim(),
+      category: String(f.get('category') || '').trim(),
+      openingBalance: Number(f.get('openingBalance')) || 0,
+      workshopId: wid(), createdAt: new Date().toISOString()
+    };
+    await db.put('suppliers', rec);
+    state.suppliers = [...(state.suppliers || []), rec];
+    toast('اتضاف');
+    location.hash = `#/supplier/${rec.id}`;
+  });
+}
+
+function viewSupplier(id) {
+  const s = (state.suppliers || []).find((x) => x.id === id);
+  if (!s) { toast('المورد مش موجود'); location.hash = '#/suppliers'; return; }
+  const moves = (state.supplierMoves || []).filter((m) => m.supplierId === id);
+  const st = supplierStatement(s, moves);
+  const retEff = supplierReturnEffect(st, state.returns || [], s.id);
+  const stNet = { ...st, balance: retEff.balance };
+  setHeader(s.name, '#/suppliers');
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>عليه</span><b>${egp(stNet.balance)}</b></div>
+      ${retEff.credit ? `<div class="sum"><span>مرتجعات آجلة</span><span>${egp(-retEff.credit)}</span></div>` : ''}
+      ${retEff.cash ? `<div class="sum"><span>مرتجعات نقدية (اتردّت)</span><span>${egp(retEff.cash)}</span></div>` : ''}
+      <div class="sum"><span>مشتريات</span><span>${egp(st.purchases)}</span></div>
+      <div class="sum"><span>مدفوع</span><span>${egp(st.paid)}</span></div>
+      ${st.opening ? `<div class="sum"><span>رصيد افتتاحي</span><span>${egp(st.opening)}</span></div>` : ''}
+      ${s.phone ? `<a class="btn block" href="tel:${esc(s.phone)}" style="margin-top:8px">اتصال</a>` : ''}
+    </div>
+    <div class="row" style="margin:0 4px 10px">
+      <button class="btn primary" id="addPurchase" style="flex:1">+ مشتريات</button>
+      <button class="btn" id="addPay" style="flex:1">سند دفع</button>
+      <a class="btn" href="#/return/purchase/${esc(s.id)}" style="flex:1">مرتجع شراء</a>
+    </div>
+    <div class="card">
+      <h2>أسعاره لكل قطاع</h2>
+      <p class="muted">بتتسجل مرة واحدة، وأمر الشراء بيختار الأرخص تلقائي وتقدر تغيّره قبل الطباعة.</p>
+      <a class="btn block" href="#/prices" style="margin:6px 0 10px">قارن أسعاره بباقي الموردين</a>
+      ${Object.entries(state.settings.profileSystems || {}).map(([k, ps]) => {
+        const cur = supplierPrice(state.supplierPrices || [], s.id, k);
+        return `<div class="row" style="margin-bottom:8px;align-items:flex-end">
+          <div style="flex:1.4"><label>${esc(ps.name || k)}</label>
+            <div class="muted" style="font-size:12px">${cur.pricePerBar > 0 || cur.pricePerKg > 0 ? 'مسجّل' : 'مش متسجل'}</div></div>
+          <div style="width:110px"><label>سعر العود</label><input data-sp="${esc(k)}" data-spf="pricePerBar" type="number" inputmode="decimal" value="${cur.pricePerBar > 0 ? esc(cur.pricePerBar) : ''}" placeholder="—"></div>
+          <div style="width:110px"><label>سعر الكيلو</label><input data-sp="${esc(k)}" data-spf="pricePerKg" type="number" inputmode="decimal" value="${cur.pricePerKg > 0 ? esc(cur.pricePerKg) : ''}" placeholder="—"></div>
+        </div>`;
+      }).join('')}
+    </div>
+    <div class="card">
+      <h2>كشف الحساب</h2>
+      ${st.rows.length ? st.rows.map((m) => `<div class="sum" style="align-items:flex-start">
+        <span>${esc(m.date)} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'}${m.kind !== 'purchase' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}
+        ${(m.items || []).length ? `<div class="sub">${m.items.map((it) => `${esc(it.name || 'بند')} ${it.qty || ''}${it.qty ? '×' : ''}${it.unitPrice ? egp(it.unitPrice) : ''}`).join(' · ')}</div>` : ''}</span>
+        <b>${egp(m.amount)} · ${egp(m.balance)}</b></div>`).join('') : '<div class="muted">مفيش حركات</div>'}
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn" id="stXlsx">Excel</button>
+      <button class="btn" id="stPrint">طبع / PDF</button>
+      <button class="btn primary" id="stWa">واتساب</button>
+    </div>`;
+  const root = view();
+  root.querySelectorAll('[data-sp]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      const psId = el.dataset.sp;
+      const field = el.dataset.spf;
+      const row = (state.supplierPrices || []).find((p) => p.supplierId === s.id && p.profileSystem === psId && p.role === '*')
+        || { id: `sp-${s.id}-${psId}`, supplierId: s.id, profileSystem: psId, role: '*', workshopId: wid() };
+      row[field] = pnum(el.value);
+      row.updatedAt = new Date().toISOString();
+      await db.put('supplierPrices', row);
+      state.supplierPrices = [...(state.supplierPrices || []).filter((p) => p.id !== row.id), row];
+      toast('اتحفظ سعر المورد');
+    });
+  });
+  $('#addPurchase', root).onclick = () => openMoveSheet(s, 'purchase');
+  $('#addPay', root).onclick = () => openMoveSheet(s, 'payment');
+  const stRows = [
+    ['التاريخ', 'الحركة', 'طريقة الدفع', 'المبلغ', 'الرصيد', 'ملاحظة', 'البند', 'الكمية', 'سعر الوحدة'],
+    ...st.rows.flatMap((m) => {
+      const head = [m.date, m.kind === 'purchase' ? 'مشتريات' : 'دفع',
+        m.kind === 'purchase' ? '' : methodName(state.settings, m.method), m.amount, m.balance, m.note || ''];
+      const its = (m.items || []).filter((it) => (it.name || '').trim());
+      if (!its.length) return [[...head, '', '', '']];
+      return its.map((it, i) => (i === 0 ? [...head, it.name, it.qty || '', it.unitPrice || '']
+        : ['', '', '', '', '', '', it.name, it.qty || '', it.unitPrice || '']));
+    }),
+    [],
+    ['الرصيد', '', '', '', st.balance]
+  ];
+  const stText = [
+    `كشف حساب — ${s.name}`,
+    `عليه ${egp(st.balance)} · مشتريات ${egp(st.purchases)} · مدفوع ${egp(st.paid)}`,
+    ...st.rows.flatMap((m) => [
+      `${m.date} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'} ${egp(m.amount)} · الرصيد ${egp(m.balance)}`,
+      ...(m.items || []).filter((it) => (it.name || '').trim()).map((it) => `   - ${it.name}${it.qty ? ` × ${it.qty}` : ''}${it.unitPrice ? ` · ${egp(it.unitPrice)}` : ''}`)
+    ])
+  ].join('\n');
+  $('#stXlsx', root).onclick = () => exportXlsx(`كشف-${s.name}`, [{ name: 'كشف الحساب', rows: stRows }]);
+  $('#stPrint', root).onclick = () => printPaper(`كشف حساب — ${s.name}`, stText);
+  $('#stWa', root).onclick = () => shareText(`كشف حساب — ${s.name}`, stText);
+}
+
+function openMoveSheet(supplier, kind) {
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.innerHTML = `<div class="sheetbox">
+    <h2 style="margin:0 0 10px">${kind === 'purchase' ? 'مشتريات من ' : 'سند دفع لـ'}${esc(supplier.name)}</h2>
+    ${kind === 'purchase' ? `
+      <div class="field"><label>بنود المشتريات (الكمية × سعر الوحدة)</label></div>
+      <div id="mvItems"></div>
+      <button class="btn block" id="mvAddItem" style="margin:2px 0 10px">+ بند</button>
+      <div class="sum" style="margin-bottom:10px"><span>إجمالي البنود</span><span id="mvTotal">٠ ج</span></div>
+      <div class="field"><label>أو اكتب المبلغ على طول (من غير بنود)</label><input id="mvAmount" type="number" inputmode="decimal" placeholder="0"></div>
+    ` : `
+      <div class="field"><label>المبلغ</label><input id="mvAmount" type="number" inputmode="decimal" placeholder="0"></div>
+      <div class="field"><label>طريقة الدفع</label>${methodChips(defaultMethod(state.settings), 'mvPm')}</div>
+    `}
+    <div class="field"><label>ملاحظة</label><input id="mvNote"></div>
+    <button class="btn primary block" id="mvSave">حفظ</button>
+    <button class="btn block" id="mvCancel" style="margin-top:8px">إلغاء</button>
+  </div>`;
+  document.body.appendChild(sheet);
+  const getMethod = kind === 'payment' ? wireChips(sheet, 'mvPm') : () => null;
+  // بنود المشتريات: كل بند اسم وكمية وسعر وحدة، والإجمالي بيتحسب لوحده
+  const items = [];
+  const itemsBox = sheet.querySelector('#mvItems');
+  const redraw = () => {
+    if (!itemsBox) return;
+    itemsBox.innerHTML = items.map((it, i) => `<div class="row" data-item="${i}" style="gap:6px;margin-bottom:6px;align-items:flex-end">
+      <div style="flex:2"><input data-f="name" placeholder="اسم البند" value="${esc(it.name || '')}"></div>
+      <div style="flex:1"><input data-f="qty" type="number" inputmode="decimal" placeholder="عدد" value="${it.qty || ''}"></div>
+      <div style="flex:1"><input data-f="unitPrice" type="number" inputmode="decimal" placeholder="سعر" value="${it.unitPrice || ''}"></div>
+      <button class="btn" data-del="${i}" style="padding:6px 10px">×</button>
+    </div>`).join('');
+    const t = purchaseTotal(items);
+    sheet.querySelector('#mvTotal').textContent = t > 0 ? `${egp(t)}` : '٠ ج';
+  };
+  const readItems = () => {
+    if (!itemsBox) return;
+    for (const row of itemsBox.querySelectorAll('[data-item]')) {
+      const it = items[Number(row.dataset.item)];
+      it.name = row.querySelector('[data-f="name"]').value;
+      it.qty = Number(row.querySelector('[data-f="qty"]').value) || 0;
+      it.unitPrice = Number(row.querySelector('[data-f="unitPrice"]').value) || 0;
+    }
+  };
+  if (itemsBox) {
+    itemsBox.oninput = () => { readItems(); redraw(); };
+    itemsBox.onclick = (ev) => {
+      const del = ev.target.closest('[data-del]');
+      if (!del) return;
+      items.splice(Number(del.dataset.del), 1);
+      redraw();
+    };
+    sheet.querySelector('#mvAddItem').onclick = () => { readItems(); items.push({ name: '', qty: 1, unitPrice: 0 }); redraw(); };
+  }
+  sheet.querySelector('#mvCancel').onclick = () => sheet.remove();
+  sheet.querySelector('#mvSave').onclick = async () => {
+    readItems();
+    const clean = items.filter((it) => (it.name || '').trim() || it.qty > 0 || it.unitPrice > 0);
+    const fromItems = purchaseTotal(clean);
+    const typed = Number(sheet.querySelector('#mvAmount')?.value || 0);
+    const amount = fromItems > 0 ? fromItems : typed;
+    if (!(amount > 0)) { toast('المبلغ لازم أكبر من صفر'); return; }
+    const note = sheet.querySelector('#mvNote').value || '';
+    const rec = {
+      id: `sm-${Date.now().toString(36)}`,
+      supplierId: supplier.id, kind, amount,
+      items: kind === 'purchase' ? clean : undefined,
+      date: todayISO(),
+      method: kind === 'payment' ? getMethod() : null,
+      note: note || (clean.length ? purchaseSummary(clean) : ''),
+      workshopId: wid()
+    };
+    await db.put('supplierMoves', rec);
+    state.supplierMoves = [...(state.supplierMoves || []), rec];
+    sheet.remove();
+    toast(kind === 'purchase' ? 'اتسجلت المشتريات' : 'اتسجل سند الدفع');
+    viewSupplier(supplier.id);
+  };
+}
+
+// ===== الرئيسية: شبكة أيقونات لكل حاجة التطبيق بيعملها =====
+// كل كارت بيودّي لشاشته. الكارت اللي محتاج حاجة مش موجودة بيظهر مقفول وبسبب مكتوب.
+
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-6h5v6"/>',
+  plus: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/>',
+  list: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1.2"/><circle cx="4" cy="12" r="1.2"/><circle cx="4" cy="18" r="1.2"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 11a3 3 0 1 0 0-6"/><path d="M17 20c0-2.6 1.3-4.4 4-4.6"/>',
+  layers: '<path d="M12 3.5 3.5 8 12 12.5 20.5 8 12 3.5Z"/><path d="M3.5 12 12 16.5 20.5 12"/><path d="M3.5 16 12 20.5 20.5 16"/>',
+  cube: '<path d="M12 3.2 20 7.6v8.8L12 20.8 4 16.4V7.6l8-4.4Z"/><path d="M4 7.6 12 12l8-4.4M12 12v8.8"/>',
+  bolt: '<path d="M13 3 5 13h5l-1 8 8-10h-5l1-8Z"/>',
+  scissors: '<circle cx="6.5" cy="7" r="2.5"/><circle cx="6.5" cy="17" r="2.5"/><path d="M8.7 8.6 20 19M8.7 15.4 20 5"/>',
+  factory: '<path d="M3 20V9l5 3V9l5 3V9l5 3v8H3Z"/><path d="M6.5 20v-3.5h3V20"/>',
+  doc: '<path d="M6 3.5h7l5 5V20H6V3.5Z"/><path d="M13 3.5V9h5"/><path d="M9 13h6M9 16.5h4"/>',
+  shield: '<path d="M12 3 5 6v6c0 4.2 3 7.3 7 9 4-1.7 7-4.8 7-9V6l-7-3Z"/><path d="m9 12 2 2 4-4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.9 7.8l1.9 1.1M17.2 15.1l1.9 1.1M4.9 16.2l1.9-1.1M17.2 8.9l1.9-1.1"/>',
+  receipt: '<path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2v-17Z"/><path d="M9 8h6M9 12h6"/>',
+  hammer: '<path d="m14 4 6 6-3 3-6-6 3-3Z"/><path d="m11 7-7.5 7.5a2 2 0 0 0 0 3l2 2a2 2 0 0 0 3 0L16 12"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/>',
+  wallet: '<rect x="3" y="6.5" width="18" height="12" rx="3"/><path d="M3 10.5h18"/><circle cx="16.5" cy="14.5" r="1.2"/>',
+  building: '<path d="M4 20V6l8-3 8 3v14"/><path d="M9 20v-5h6v5"/><path d="M8 9h2M14 9h2M8 12.5h2M14 12.5h2"/>',
+  truck: '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/>',
+  wrench: '<path d="M15 3a5 5 0 0 0-4.6 7L4 16.4V20h3.6l6.4-6.4A5 5 0 1 0 15 3Z"/><circle cx="16.5" cy="7.5" r="1.2"/>',
+  image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10.5" r="1.6"/><path d="m4.5 17 5-5 3.5 3.5 2.5-2.5 4 4"/>',
+  scale: '<path d="M12 4v16M7 20h10M4 8h16"/><path d="M4 8 1.5 14h5L4 8Z"/><path d="m20 8-2.5 6h5L20 8Z"/>',
+  box: '<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M3.5 11.5h17M12 7.5v12"/>'
+};
+
+const icon = (name, size = 46, muted = false) => {
+  const glyph = ICONS[name] || ICONS.cube;
+  return `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true" focusable="false">
+    <g filter="url(#tileShadow)"><rect x="4.5" y="4.5" width="39" height="39" rx="12.5" fill="url(#${muted ? 'tileMuted' : 'tileG'})"/></g>
+    <rect x="4.5" y="4.5" width="39" height="39" rx="12.5" fill="url(#glossG)"/>
+    <rect x="5.1" y="5.1" width="37.8" height="37.8" rx="12" fill="none" stroke="#ffffff" stroke-opacity=".3" stroke-width="1"/>
+    <g transform="translate(12,12)" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" filter="url(#glyphShadow)">${glyph}</g>
+  </svg>`;
+};
+
+const openOrders = () => state.orders.filter((o) => !o.invoiceId);
+const firstOrder = (fn) => (state.orders.find(fn) || {}).id;
+
+function homeItems() {
+  const noOrders = state.orders.length ? null : 'مفيش أمر شغل لسه';
+  const noCustomers = state.customers.length ? null : 'مفيش عميل لسه — ابدأ بعميل';
+  return [
+    { key: 'new', name: 'أمر شغل جديد', icon: 'plus', href: '#/order/new', hint: 'مقاس وسعر في دقيقة' },
+    { key: 'quickkitchen', name: 'مطبخ سريع', icon: 'plus', href: '#/kitchen-simple', hint: 'كل درفة ومقاسها — القطع والتكلفة' },
+    { key: 'orders', name: 'أوامر الشغل', icon: 'list', href: '#/orders', hint: `${state.orders.length} أمر` },
+    { key: 'pipeline', name: 'فرص البيع', icon: 'list', href: '#/pipeline', hint: `${(state.leads || []).filter((l) => PIPE_OPEN.includes(l.stage)).length} فرصة مفتوحة` },
+    { key: 'customers', name: 'العملاء', icon: 'users', href: '#/customers', hint: `${state.customers.length} عميل` },
+    { key: 'invoices', name: 'الفواتير', icon: 'receipt', href: '#/invoices', hint: `${state.invoices.length} فاتورة`, blocked: state.invoices.length ? null : 'مفيش فواتير لسه' },
+    { key: 'collections', name: 'التحصيل والفلوس', icon: 'receipt', href: '#/collections', hint: 'نقدي وانستا باي ومحفظة' },
+    { key: 'suppliers', name: 'الموردين', icon: 'truck', href: '#/suppliers', hint: `${(state.suppliers || []).length} مورد` },
+    { key: 'gallery', name: 'معرض الأعمال', icon: 'image', href: '#/gallery', hint: `${(state.gallery || []).length} صورة للعملاء` },
+    { key: 'prices', name: 'مقارنة أسعار الموردين', icon: 'scale', href: '#/prices', hint: 'الأرخص لكل قطاع' },
+    { key: 'types', name: 'أنواع الشغل', icon: 'layers', href: '#/settings/types', hint: 'قياس وسعر وهالك' },
+    { key: 'materials', name: 'الخامات والقطاعات', icon: 'cube', href: '#/settings/materials', hint: 'ألوميتال وPVC وأكريليك' },
+    { key: 'consumables', name: 'المستهلكات', icon: 'bolt', href: '#/settings/consumables', hint: 'مسامير وحشو وكاوتش' },
+    { key: 'accessories', name: 'الإكسسوارات والزجاج', icon: 'box', href: '#/accessories', hint: `${catalogOf(state.settings || {}).length} صنف بالصور` },
+    { key: 'profiles', name: 'القطاعات والتخصيم', icon: 'cube', href: '#/settings/profiles', hint: 'أكواد وأوزان وأسعار' },
+    {
+      key: 'matreport', name: 'تقرير المواد', icon: 'doc',
+      href: noOrders ? null : `#/order/${(openOrders()[0] || state.orders[0]).id}/materials`,
+      hint: 'المواد اللي هتشتريها', blocked: noOrders
+    },
+    {
+      key: 'cut', name: 'قايمة القص', icon: 'scissors',
+      href: noOrders ? null : `#/order/${openOrders()[0] ? openOrders()[0].id : state.orders[0].id}/cut`,
+      hint: 'أطوال وزوايا القص', blocked: noOrders
+    },
+    {
+      key: 'agreement', name: 'ورقة الاتفاق', icon: 'doc',
+      href: noOrders ? null : `#/order/${state.orders[0].id}/agreement`,
+      hint: 'اتفاق قبل التصنيع', blocked: noOrders
+    },
+    {
+      key: 'warranty', name: 'الضمان', icon: 'shield',
+      href: null, hint: 'مدة وكارت ضمان',
+      blocked: state.orders.some((o) => o.deliveredAt) ? null : 'مفيش شغل مسلَّم لسه',
+      onOpen: () => {
+        const o = state.orders.find((x) => x.deliveredAt);
+        if (o) location.hash = `#/order/${o.id}/warranty`;
+      }
+    },
+    { key: 'workshop', name: 'الورشة', icon: 'factory', href: '#/shop', hint: 'حساب وربح الورشة' },
+    { key: 'workers', name: 'الصنايعية', icon: 'hammer', href: '#/workers', hint: `${state.workers.length} صنايعي` },
+    { key: 'attendance', name: 'الحضور والغياب', icon: 'calendar', href: '#/attendance', hint: 'يومية الشهر' },
+    { key: 'expenses', name: 'المصاريف', icon: 'wallet', href: '#/expenses', hint: 'كهربا وإيجار ونقل' },
+    { key: 'maintenance', name: 'الصيانة', icon: 'wrench', href: '#/maintenance', hint: 'طلبات وزيارات' },
+    { key: 'workshops', name: 'الورش المتعددة', icon: 'building', href: '#/workshops', hint: `${state.workshops.length} ورشة` },
+    { key: 'settings', name: 'الإعدادات', icon: 'gear', href: '#/settings', hint: 'بيانات الورشة' }
+  ];
+}
+
+// أسعار ناقصة: الورشة الجديدة تشوف إيه اللي لازم تدخله الأول، مش «مش متسجل» في كل شاشة
+function setupGaps() {
+  const s = state.settings || {};
+  const gaps = [];
+  if (!((s.pricing || {}).salePerM2 > 0)) gaps.push({ name: 'سعر الورشة للمتر', href: '#/settings', why: 'من غيره مفيش سعر عميل' });
+  const profiles = Object.values(s.profileSystems || {});
+  const noPrice = profiles.filter((ps) => !(pnum(ps.pricePerM) > 0) && !(pnum(ps.pricePerKg) > 0));
+  if (noPrice.length) gaps.push({ name: `${noPrice.length} قطاع من غير سعر`, href: '#/settings/profiles', why: 'سعر المتر أو الكيلو' });
+  const acc = Object.values(s.accessories || {});
+  const accNo = acc.filter((a) => !(pnum(a.price) > 0));
+  if (accNo.length) gaps.push({ name: `${accNo.length} مستهلك من غير سعر`, href: '#/settings/consumables', why: 'مسامير وكاوتش وحشو' });
+  const glassNo = Object.values(s.glass || {}).filter((g) => !(pnum(g.pricePerM2) > 0));
+  if (glassNo.length) gaps.push({ name: `${glassNo.length} نوع زجاج من غير سعر`, href: '#/settings/materials', why: 'سعر المتر' });
+  return gaps;
+}
+
+function viewHome() {
+  setHeader(t('nav.home'), null);
+  const items = homeItems();
+  const gaps = setupGaps();
+  const missingPrices = items.length && state.settings && !((state.settings.pricing || {}).salePerM2 > 0);
+  view().innerHTML = `
+    <div class="card" style="padding:14px 14px 6px">
+      <div style="font-size:17px;font-weight:700">${esc((state.settings.workshop || {}).name || t('home.workshopFallback'))}</div>
+      <div class="muted" style="font-size:13px;margin-top:2px">${esc(todayISO())}${missingPrices ? t('home.missingPrices') : ''}</div>
+    </div>
+    ${(() => {
+      const w = backupWarning(state.lastSnapshot || null, { days: 7 });
+      if (!w.show) return '';
+      return `<div class="card" style="border-color:#e0b4b4;background:#fff6f6">
+        <h2>نسخة احتياطية</h2>
+        <p class="muted" style="margin:0 0 8px">${esc(w.text)}</p>
+        <a class="btn block" href="#/settings">${t('home.backupCta')}</a>
+      </div>`;
+    })()}
+    ${(() => {
+      const pu = (state.settings || {}).priceUpdates;
+      if (!pu || !pu.items || !pu.items.length) return '';
+      return `<div class="card" style="border-color:#cfe0dc;background:#f4faf8" id="priceUpdCard">
+        <h2>${pu.source === 'estimate' ? t('prices.estimatedTitle') : t('prices.updatedTitle')}</h2>
+        <p class="muted" style="margin:0 0 8px">${pu.source === 'estimate' ? t('prices.estimatedIntro', { d: arDate(pu.at) }) : t('prices.updatedNote', { d: arDate(pu.at) })}</p>
+        ${pu.items.map((c) => `<div class="sum"><span>${esc(c.name)}</span><span>${c.from == null ? t('prices.newPrice') : egp(c.from) + ' → '}${c.unit === 'kg' ? egp(c.to) + '/كجم' : egp(c.to) + '/م'}</span></div>`).join('')}
+        <button class="btn block" id="priceUpdSeen" style="margin-top:8px">${t('prices.seen')}</button>
+      </div>`;
+    })()}
+    ${gaps.length ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
+      <h2>${t('home.gapsTitle')}</h2>
+      <p class="muted" style="margin:0 0 8px">${t('home.gapsBody')}</p>
+      ${gaps.map((g) => `<a class="item" href="${g.href}" style="margin-bottom:6px;text-decoration:none;color:inherit">
+        <div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(g.why)}</div></div>
+        <div class="amt">›</div></a>`).join('')}
+    </div>` : ''}
+    <div class="homegrid">
+      ${items.map((it) => {
+        const disabled = !!it.blocked;
+        return `<${disabled ? 'div' : 'a'} class="homecard${disabled ? ' off' : ''}" ${disabled ? '' : `href="${esc(it.href || '#')}"`} ${it.onOpen && !disabled ? `data-open="${esc(it.key)}"` : ''}>
+          <span class="hicon">${icon(it.icon, 46, disabled)}</span>
+          <span class="hname">${esc(it.name)}</span>
+          <span class="hhint">${esc(disabled ? it.blocked : it.hint || '')}</span>
+        </${disabled ? 'div' : 'a'}>`;
+      }).join('')}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const seen = root.querySelector('#priceUpdSeen');
+  if (seen) seen.onclick = async () => {
+    state.settings.priceUpdates = null;
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    viewHome();
+  };
+  for (const el of root.querySelectorAll('[data-open]')) {
+    el.onclick = (e) => {
+      e.preventDefault();
+      const it = items.find((x) => x.key === el.dataset.open);
+      if (it && it.onOpen) it.onOpen();
+    };
+  }
+}
+
+// ===== المستهلكات: قايمة بنود بأسمائها ووحداتها وأسعارها =====
+function viewConsumables() {
+  const acc = state.settings.accessories || (state.settings.accessories = {});
+  setHeader('المستهلكات', '#/');
+  const rows = Object.entries(acc).map(([k, a], i) => `<div class="card" data-acc="${esc(k)}" style="margin-bottom:8px">
+    <div class="field"><label>الاسم</label><input data-f="name" value="${esc(a.name || k)}"></div>
+    <div class="row">
+      <div style="flex:1"><label>الوحدة</label><input data-f="unit" value="${esc(a.unit || 'قطعة')}"></div>
+      <div style="flex:1"><label>السعر (فاضي = مش متسجل)</label><input data-f="price" type="number" inputmode="decimal" value="${a.price > 0 ? esc(a.price) : ''}"></div>
+    </div>
+  </div>`).join('');
+  view().innerHTML = `
+    <p class="note" style="margin:0 4px 10px">بنود بتتستهلك مع الشغل. نوع الشغل بيقول كل وحدة بتاخد منها قد إيه.</p>
+    <a class="btn block" href="#/accessories" style="margin-bottom:10px">كتالوج الإكسسوارات والزجاج (صور وأكواد ومخزون)</a>
+    <div id="accList">${rows || '<div class="muted">مفيش بنود</div>'}</div>
+    <div class="card">
+      <h2>بند جديد</h2>
+      <div class="field"><label>الاسم</label><input id="newName" placeholder="مثال: شريط لاصق"></div>
+      <div class="row">
+        <div style="flex:1"><label>الوحدة</label><input id="newUnit" value="قطعة"></div>
+        <div style="flex:1"><label>السعر</label><input id="newPrice" type="number" inputmode="decimal"></div>
+      </div>
+      <button class="btn block" id="addAcc" style="margin-top:10px">+ إضافة</button>
+    </div>
+    <div class="card">
+      <h2>لزق قايمة أسعار</h2>
+      <p class="note" style="margin:0 0 8px">كل سطر: اسم البند وجنبه السعر. بيطابق بالاسم ويحدّث السعر، والجديد بيتضاف.</p>
+      <textarea id="accImport" rows="6" placeholder="كاوتش متر 12.5&#10;شريط لاصق 45&#10;مسامير كيلو 38"></textarea>
+      <button class="btn block" id="accImportBtn" style="margin-top:8px">استورد الأسعار</button>
+      <div class="muted" id="accImportOut" style="margin-top:8px"></div>
+    </div>
+    <button class="btn primary block" id="saveAcc">حفظ</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const save = async () => {
+    for (const card of root.querySelectorAll('[data-acc]')) {
+      const key = card.dataset.acc;
+      const a = acc[key];
+      if (!a) continue;
+      a.name = card.querySelector('[data-f="name"]').value || a.name;
+      a.unit = card.querySelector('[data-f="unit"]').value || a.unit;
+      const p = card.querySelector('[data-f="price"]').value;
+      a.price = p === '' ? null : Number(p);
+    }
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+  };
+  $('#accImportBtn', root).onclick = async () => {
+    await save(); // الأسعار المكتوبة فوق متضيعش قبل الاستيراد
+    const res = parseConsumablePrices($('#accImport', root).value);
+    if (!res.rows.length) {
+      $('#accImportOut', root).textContent = res.errors.length ? res.errors.join(' · ') : 'مفيش سطور فيها سعر';
+      return;
+    }
+    const out = applyConsumablePrices(state.settings.accessories || {}, res.rows);
+    state.settings.accessories = out.accessories;
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    const msg = `اتحدّث ${out.updated} سعر، واتضاف ${out.added} بند${res.errors.length ? ' · ' + res.errors.join(' · ') : ''}`;
+    toast('المستهلكات اتحدّثت');
+    viewConsumables();
+    const box = $('#accImportOut');
+    if (box) box.textContent = msg;
+  };
+  $('#addAcc', root).onclick = async () => {
+    const name = ($('#newName', root).value || '').trim();
+    if (!name) { toast('اسم البند مطلوب'); return; }
+    const price = $('#newPrice', root).value;
+    acc[`a_${Date.now().toString(36)}`] = { name, unit: ($('#newUnit', root).value || 'قطعة').trim(), price: price === '' ? null : Number(price) };
+    await save();
+    toast('اتضاف');
+    viewConsumables();
+  };
+  $('#saveAcc', root).onclick = async () => { await save(); toast('تم الحفظ'); location.hash = '#/'; };
+}
+
+// ===== الفواتير =====
+function viewInvoices() {
+  setHeader(t('inv.title'), '#/');
+  const list = [...state.invoices].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  view().innerHTML = list.length ? `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
+      <div class="grow"><div class="name">${t('inv.no', { n: esc(String(i.number)) })}</div>
+      <div class="sub">${esc(i.date)} · ${esc((i.customer || {}).name || '')} · ${esc(STATUS_LABEL[i.status] || '')}</div></div>
+      <div class="amt">${i.total == null ? '—' : egp(i.total)}</div></a>`).join('')}</div>`
+    : `<div class="card"><p class="muted">${t('inv.empty')}</p></div>`;
+}
+
+// ===== قايمة القص: كل قطعة، طولها الصافي، زاويتها، والطول المطلوب قصه =====
+
+function cutListOf(order) {
+  const computed = computeOrder(applyColourPrices(draftFromOrder(order), state.settings), state.settings);
+  return computed.cut || null;
+}
+
+// ===== رسمة التقطيع: كل عود بأعمدة ملوّنة بطول كل قطعة، والفراغ والباقي =====
+// اللون بيتكرر مع نفس الطول، فالقطعة اللي ليها توأم على نفس العود بتبان بنفس اللون.
+const CUT_COLORS = ['#2f7d7a', '#c98b3a', '#6a8fbf', '#a86b8f', '#7d9a52', '#c25f4d', '#8a7fb5', '#4f8a8b', '#b08968', '#5b7c99'];
+const cmOf = (mm) => Math.round(Number(mm) / 10);
+
+function barDiagram(plan) {
+  const L = Number(plan.barLengthMm) || 1;
+  const byLen = new Map();
+  const parts = [];
+  const trimPct = ((Number(plan.trimMm) || 0) / L) * 100;
+  if (trimPct > 0) parts.push(`<span class="bar-seg trim" style="flex:0 0 ${trimPct}%" title="قص الطرف"></span>`);
+  const n = plan.pieces.length;
+  const perKerf = n > 1 ? (Number(plan.kerfMm) || 0) / (n - 1) : 0;
+  plan.pieces.forEach((p, i) => {
+    if (!byLen.has(p.lengthMm)) byLen.set(p.lengthMm, byLen.size % CUT_COLORS.length);
+    const pct = (p.lengthMm / L) * 100;
+    parts.push(`<span class="bar-seg" style="flex:0 0 ${pct}%;background:${CUT_COLORS[byLen.get(p.lengthMm)]}" title="${cmOf(p.lengthMm)} سم">${pct > 6 ? cmOf(p.lengthMm) : ''}</span>`);
+    if (i < n - 1 && perKerf > 0) parts.push(`<span class="bar-kerf" style="flex:0 0 ${(perKerf / L) * 100}%"></span>`);
+  });
+  const offPct = ((Number(plan.offcutMm) || 0) / L) * 100;
+  if (offPct > 0) {
+    parts.push(`<span class="bar-seg off${plan.reusable ? ' use' : ''}" style="flex:0 0 ${offPct}%" title="باقي ${cmOf(plan.offcutMm)} سم">${offPct > 6 ? cmOf(plan.offcutMm) : ''}</span>`);
+  }
+  return `<div class="bar-strip" dir="ltr">${parts.join('')}</div>`;
+}
+
+function barRow(plan) {
+  return `<div class="bar-row">
+    <div class="bar-meta"><span>عود ${esc(plan.index)}</span>
+      <span class="muted">${esc(plan.method)} · ${plan.pieces.length} قطعة · هالك ${plan.wastePct}٪${plan.reusable ? ' · باقي ينفع' : ''}</span></div>
+    ${barDiagram(plan)}
+  </div>`;
+}
+
+// رسمة اللوح: كل قطعة بمقاسها في مكانها، والباقي هو الهالك
+function sheetDiagram(plan) {
+  const W = Number(plan.sheetW) || 1;
+  const H = Number(plan.sheetH) || 1;
+  return `<div class="sheet-map" dir="ltr">
+    ${plan.sheets.map((sh) => `<div class="sheet-box" style="aspect-ratio:${W} / ${H}">
+      ${sh.pieces.map((p) => `<span class="sheet-piece" style="left:${(p.x / W) * 100}%;top:${(p.y / H) * 100}%;width:${(p.wMm / W) * 100}%;height:${(p.hMm / H) * 100}%">${cmOf(p.wMm)}×${cmOf(p.hMm)}</span>`).join('')}
+      <span class="sheet-tag">لوح ${esc(sh.index)} · هالك ${sh.wastePct}٪</span>
+    </div>`).join('')}
+  </div>`;
+}
+
+function viewCut(orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const computed = computeOrder(applyColourPrices(draftFromOrder(order), state.settings), state.settings);
+  const cut = computed.cut || null;
+  const sheetItems = (computed.items || []).filter((it) => it.kind === 'sheets' && it.sheetPlan);
+  setHeader('قايمة القص', `#/order/${orderId}`);
+  if (!cut && !sheetItems.length) {
+    view().innerHTML = `<div class="card"><p>${esc(computed.error || 'مفيش قطع في الأمر ده — ضيف وحدة بمقاس أول.')}</p>${computed.error?`<a class="btn block" href="#/settings/profile-setup">${t('ded.choose')}</a>`:''}</div>`;
+    return;
+  }
+  const text = cut ? [
+    `قايمة القص — ${(order.customer || {}).name || ''} — ${order.date}`,
+    ...cut.rows.map((r) => `${r.label} ${roleAr(r.role)} | صافي ${r.netMm} مم | زاوية ${r.angleDeg}° | طول القص ${r.cutMm} مم | عدد ${r.count}`),
+    `إجمالي القص ${cut.totalCutM} م (صافي ${cut.totalNetM} م، بدلات ${cut.allowanceM} م) — ${cut.bars} عود`,
+    `الهالك ${cut.wastePct}٪ (${cmOf(cut.wasteMm)} سم قطاعات) — بواقي تنفع ${cmOf(cut.reusableMm)} سم`
+  ].join('\n') : '';
+  const sheetsSummary = sheetItems.length
+    ? `<div class="sum"><span>ألواح</span><b>${sheetItems.reduce((a, s) => a + s.sheets, 0)} لوح</b></div>`
+    : '';
+  view().innerHTML = `
+    ${cut ? `<div class="card">
+      <div class="sum"><span>إجمالي القص</span><b>${cut.totalCutM} م</b></div>
+      <div class="sum"><span>صافي</span><span>${cut.totalNetM} م</span></div>
+      <div class="sum"><span>بدلات الزاويه</span><span>${cut.allowanceM} م</span></div>
+      <div class="sum"><span>أعواد</span><span>${cut.bars} عود</span></div>
+      <div class="sum"><span>الهالك</span><b>${cut.wastePct}٪</b></div>
+      <div class="sum"><span>بواقي تنفع تاني</span><span>${cmOf(cut.reusableMm)} سم</span></div>
+      ${sheetsSummary}
+      <p class="muted">الهالك = قص الأطراف + سماكة المنشار + البواقي اللي مش بتنفع. البواقي اللي بتنفع بتتسجل في المخزون وتنفع أمر تاني.</p>
+    </div>` : `<div class="card">${sheetsSummary}</div>`}
+    ${cut ? cut.packs.filter((pk) => pk.barCount > 0).map((pk) => `<div class="card">
+      <h2>${esc(pk.psName || '')} — ${esc(roleAr(pk.role))}${pk.color ? ' · ' + esc(pk.color) : ''}</h2>
+      <div class="sum"><span>الأعواد</span><span>${pk.barCount} × ${cmOf(pk.barLengthMm)} سم</span></div>
+      <div class="sum"><span>طريقة القص</span><span>${esc([...new Set((pk.plans || []).map((x) => x.method))].join(' · ') || '—')}</span></div>
+      <div class="sum"><span>هالك القطاع</span><b>${pk.wastePct}٪</b></div>
+      ${(pk.plans || []).map((pl) => barRow(pl)).join('')}
+    </div>`).join('') : ''}
+    ${sheetItems.map((it) => `<div class="card">
+      <h2>${esc(it.name)} — ${esc(it.materialName)}</h2>
+      <div class="sum"><span>مقاس الوحدة</span><span>${it.sheetPlan.pieceWCm} × ${it.sheetPlan.pieceHCm} سم</span></div>
+      <div class="sum"><span>القطع</span><span>${it.pieceCount} قطعة</span></div>
+      <div class="sum"><span>الألواح</span><b>${it.sheets} × ${cmOf(it.sheetPlan.sheetW)} × ${cmOf(it.sheetPlan.sheetH)} سم</b></div>
+      <div class="sum"><span>هالك التقطيع</span><b>${it.sheetPlan.wastePct}٪</b></div>
+      ${it.sheetPlan.wastePct > 0 ? sheetDiagram(it.sheetPlan) : ''}
+    </div>`).join('')}
+    ${cut ? `<div class="card">
+      <h2>القطع بالطول والزاوية</h2>
+      ${cut.rows.map((r) => `<div class="item" style="margin-bottom:6px">
+        <div class="grow"><div class="name">${esc(r.label)} — ${esc(roleAr(r.role))}</div>
+        <div class="sub">صافي ${r.netMm} مم · طول القص ${r.cutMm} مم (زاوية ${r.angleDeg}°${r.trimMm > 0 ? ` + سماحية ${r.trimMm} مم لكل طرف` : ''}) · عدد ${r.count}</div></div>
+        <div class="amt">${r.cutMm} مم</div></div>`).join('')}
+    </div>` : ''}
+    ${cut ? `<button class="btn block" id="printCut">طبع</button>
+    <button class="btn primary block" id="xlsxCut" style="margin-top:8px">تصدير Excel</button>
+    <button class="btn block" id="shareCut" style="margin-top:8px">تشير على واتساب</button>` : ''}`;
+  const root = view();
+  if (!cut) return;
+  $('#printCut', root).onclick = () => {
+    const w = window.open('', '_blank');
+    if (!w) { toast('المتصفح منع فتح نافذة الطبع'); return; }
+    w.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:14px">${esc(text)}</pre>`);
+    w.document.close(); w.focus(); w.print();
+  };
+  $('#xlsxCut', root).onclick = () => exportXlsx(`قص-${(order.customer || {}).name || order.date}`, [{
+    name: 'قايمة القص',
+    rows: [['البند', 'الجزء', 'صافي مم', 'زاوية', 'بدل مم', 'القص مم', 'العدد'],
+      ...cut.rows.map((r) => [r.label, roleAr(r.role), r.netMm, r.angleDeg, r.allowanceMm, r.cutMm, r.count]),
+      [],
+      ['الإجمالي', '', cut.totalNetM, '', cut.allowanceM, cut.totalCutM, cut.bars + ' عود']],
+    ...(cut.packs.length ? [{
+      name: 'الأعواد',
+      rows: [['القطاع', 'الجزء', 'عود', 'طريقة القص', 'القطع (سم)', 'باقي (سم)', 'هالك ٪'],
+        ...cut.packs.flatMap((pk) => (pk.plans || []).map((pl) => [
+          pk.psName || '', roleAr(pk.role), pl.index, pl.method,
+          pl.pieces.map((x) => cmOf(x.lengthMm)).join(' · '), cmOf(pl.offcutMm), pl.wastePct
+        ]))],
+    }] : [])
+  }]);
+  $('#shareCut', root).onclick = async () => {
+    try {
+      if (navigator.share) { await navigator.share({ text }); }
+      else { await navigator.clipboard.writeText(text); toast('اتنسخت — الصقها في واتساب'); }
+    } catch (err) { void err; }
+  };
+}
+
+// ===== أنواع الشغل والخامات: كلها بيانات، بتتعدل من هنا من غير كود =====
+function matOf(key) {
+  const list = state.settings.materials || {};
+  return list[key] || null;
+}
+
+// أنواع شغل الخامة. الخامة اللي مالهاش أنواع بتورث أنواع الألوميتال لحد أول تعديل.
+function systemsOf(key) {
+  const m = matOf(key);
+  if (!m) return state.settings.systems;
+  return m.systems || state.settings.systems;
+}
+
+function ensureSystems(key) {
+  const m = matOf(key);
+  if (!m) return state.settings.systems;
+  if (!m.systems) m.systems = JSON.parse(JSON.stringify(state.settings.systems));
+  return m.systems;
+}
+
+const CALC_LABEL = { pieces: 'بالقطعة (خطي/فتحة)', sheets: 'بالمساحة (ألواح/م²)', lines: 'بنود' };
+
+function viewTypes() {
+  setHeader('أنواع الشغل', '#/settings');
+  const mats = materialList(state.settings);
+  const cur = state.typesMaterial || (mats[0] || {}).key || 'aluminium';
+  state.typesMaterial = cur;
+  const systems = systemsOf(cur);
+  view().innerHTML = `
+    <div class="card">
+      <div class="field">
+        <label>الخامة</label>
+        <select id="matSel">
+          ${mats.map((m) => `<option value="${esc(m.key)}" ${m.key === cur ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}
+        </select>
+      </div>
+      <p class="note">كل نوع شغل سجل بيانات: طريقة القياس، الخامة، الهالك، سعر المتر، بنود المستهلكات، المصنعية.</p>
+    </div>
+    ${Object.entries(systems).map(([k, d]) => `<a class="item" href="#/settings/type/${esc(cur)}/${esc(k)}" style="margin-bottom:6px">
+      <div class="grow"><div class="name">${esc(d.name)}</div>
+      <div class="sub">${esc(CALC_LABEL[d.calc || 'pieces'] || d.calc || '')}${d.material ? ' · ' + esc(d.material) : ''}${d.wastePct ? ' · هالك ' + d.wastePct + '٪' : ''} · ${d.pricePerM2 > 0 ? egp(d.pricePerM2) + '/م²' : ((state.settings.pricing || {}).salePerM2 > 0 ? 'سعر الورشة ' + egp(state.settings.pricing.salePerM2) + '/م²' : 'السعر مش متسجل')}</div></div>
+      <div class="amt">›</div></a>`).join('') || '<div class="muted">مفيش أنواع</div>'}
+    <a class="btn block" href="#/settings/type/${esc(cur)}/new" style="margin-top:10px">+ نوع شغل جديد</a>`;
+  $('#matSel').onchange = (e) => { state.typesMaterial = e.target.value; route(); };
+}
+
+function viewTypeEdit(material, key) {
+  const isNew = key === 'new';
+  const systems = isNew ? ensureSystems(material) : systemsOf(material);
+  const d = isNew
+    ? { name: '', calc: 'pieces', pricePerM2: 0, wastePct: 0, billing: 'net', accessories: [], labour: {} }
+    : systems[key];
+  if (!d) { toast('نوع الشغل مش موجود'); location.hash = '#/settings/types'; return; }
+  setHeader(isNew ? 'نوع شغل جديد' : d.name, '#/settings/types');
+  const acc = state.settings.accessories || {};
+  const accRows = (d.accessories || []).map((a, i) => `<div style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #eee" data-accrow="${i}">
+    <div class="row">
+      <div style="flex:1"><select data-acc="${i}" data-f="key">${Object.entries(acc).map(([k, v]) => `<option value="${esc(k)}" ${k === a.key ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></div>
+      <button class="x" data-delacc="${i}" aria-label="مسح">✕</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <div style="flex:1"><input data-acc="${i}" data-f="qty" type="number" inputmode="decimal" value="${esc(a.perM2 || a.perPanel || a.perPerimeterM || a.qty || '')}" aria-label="الكمية" placeholder="الكمية"></div>
+      <div style="flex:1"><select data-acc="${i}" data-f="mode">
+        ${[['perPanel', 'لكل وحدة'], ['perM2', 'لكل م²'], ['perPerimeterM', 'لكل متر'], ['qty', 'كمية ثابتة']].map(([k, n]) => `<option value="${k}" ${(a[k] != null || (k === 'qty' && a.qty != null)) ? 'selected' : ''}>${n}</option>`).join('')}
+      </select></div>
+    </div>
+  </div>`).join('');
+  view().innerHTML = `
+    <form id="tf">
+      <div class="card">
+        <div class="field"><label>اسم نوع الشغل</label><input name="name" value="${esc(d.name)}" required></div>
+        <div class="field"><label>طريقة القياس</label>
+          <select name="calc">${Object.entries(CALC_LABEL).map(([k, n]) => `<option value="${k}" ${(d.calc || 'pieces') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        </div>
+        <div class="field"><label>الخامة (للألواح والمساحة)</label>
+          <select name="material"><option value="">—</option>${Object.entries(state.settings.sheetMaterials || {}).map(([k, v]) => `<option value="${esc(k)}" ${k === d.material ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
+        </div>
+        <div class="field"><label>الهالك ٪</label><input name="wastePct" type="number" inputmode="decimal" value="${esc(d.wastePct || 0)}"></div>
+        <div class="field"><label>سعر المتر المربع (فاضي = مش متسجل)</label><input name="pricePerM2" type="number" inputmode="decimal" value="${d.pricePerM2 > 0 ? esc(d.pricePerM2) : ''}"></div>
+        <div class="field"><label>المقاس الأفقي/الميل (للتندة)</label>
+          <select name="areaMode"><option value="">—</option><option value="flat" ${d.areaMode === 'flat' ? 'selected' : ''}>أفقي (الطول × البروز)</option><option value="slope" ${d.areaMode === 'slope' ? 'selected' : ''}>على الميل</option></select>
+        </div>
+        <div class="field"><label>زاوية الميل (درجة)</label><input name="slopeDeg" type="number" inputmode="decimal" value="${esc(d.slopeDeg || '')}"></div>
+      </div>
+      <div class="card">
+        <h2>الضمان</h2>
+        <div class="field"><label>مدة الضمان (شهر — فاضي = مش متسجل)</label><input name="warrantyMonths" type="number" inputmode="numeric" value="${d.warrantyMonths != null ? esc(d.warrantyMonths) : ''}"></div>
+        <div class="field"><label>اللي شامل (نص حر)</label><input name="warrantyCovered" value="${esc(d.warrantyCovered || '')}"></div>
+        <div class="field"><label>اللي مستثنى (نص حر)</label><input name="warrantyExcluded" value="${esc(d.warrantyExcluded || '')}"></div>
+      </div>
+      <div class="card">
+        <h2>المصنعية للمتر</h2>
+        <div class="field"><label>مصنعية</label><input name="labF" type="number" inputmode="decimal" value="${d.labour && d.labour.fabricationPerM2 != null ? esc(d.labour.fabricationPerM2) : ''}"></div>
+        <div class="field"><label>تركيب</label><input name="labI" type="number" inputmode="decimal" value="${d.labour && d.labour.installPerM2 != null ? esc(d.labour.installPerM2) : ''}"></div>
+        <div class="field"><label>دهان</label><input name="labP" type="number" inputmode="decimal" value="${d.labour && d.labour.paintPerM2 != null ? esc(d.labour.paintPerM2) : ''}"></div>
+      </div>
+      <div class="card">
+        <h2>بنود المستهلكات</h2>
+        <div id="accBox">${accRows}</div>
+        <button class="btn block" type="button" id="addAcc" style="margin-top:8px">+ بند</button>
+        <p class="note">الكمية لكل وحدة أو لكل م² أو لكل متر محيط. أمر الشغل يقدر يعدّلها من غير ما الأصل يتغير.</p>
+      </div>
+      <button class="btn primary block" type="submit">حفظ</button>
+    </form>`;
+  const root = view();
+  const accBox = $('#accBox', root);
+  const readAcc = () => {
+    const out = [];
+    for (const row of accBox.querySelectorAll('[data-accrow]')) {
+      const i = row.dataset.accrow;
+      const key2 = row.querySelector(`[data-acc="${i}"][data-f="key"]`).value;
+      const val = Number(row.querySelector(`[data-acc="${i}"][data-f="qty"]`).value);
+      const mode = row.querySelector(`[data-acc="${i}"][data-f="mode"]`).value;
+      if (!key2 || !(val > 0)) continue;
+      out.push({ key: key2, [mode]: val });
+    }
+    return out;
+  };
+  $('#addAcc', root).onclick = () => {
+    const i = accBox.querySelectorAll('[data-accrow]').length;
+    const first = Object.keys(acc)[0] || '';
+    accBox.insertAdjacentHTML('beforeend', `<div style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #eee" data-accrow="${i}">
+      <div class="row">
+        <div style="flex:1"><select data-acc="${i}" data-f="key">${Object.entries(acc).map(([k, v]) => `<option value="${esc(k)}">${esc(v.name)}</option>`).join('')}</select></div>
+        <button class="x" type="button" data-delacc="${i}" aria-label="مسح">✕</button>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <div style="flex:1"><input data-acc="${i}" data-f="qty" type="number" inputmode="decimal" value="1" aria-label="الكمية" placeholder="الكمية"></div>
+        <div style="flex:1"><select data-acc="${i}" data-f="mode">${[['perPanel', 'لكل وحدة'], ['perM2', 'لكل م²'], ['perPerimeterM', 'لكل متر'], ['qty', 'كمية ثابتة']].map(([k, n]) => `<option value="${k}" ${k === 'perPanel' ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      </div>
+    </div>`);
+    void first;
+  };
+  accBox.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-delacc]');
+    if (b) b.closest('[data-accrow]').remove();
+  });
+  $('#tf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const name = String(f.get('name') || '').trim();
+    if (!name) { toast('اسم نوع الشغل مطلوب'); return; }
+    const target = ensureSystems(material);
+    const id = isNew ? `t_${Date.now().toString(36)}` : key;
+    const num = (v) => (v === '' || v == null ? null : Number(v));
+    const labour = {
+      fabricationPerM2: num(f.get('labF')),
+      installPerM2: num(f.get('labI')),
+      paintPerM2: num(f.get('labP'))
+    };
+    target[id] = {
+      ...d, name,
+      calc: f.get('calc') || 'pieces',
+      material: f.get('material') || undefined,
+      wastePct: Number(f.get('wastePct')) || 0,
+      pricePerM2: Number(f.get('pricePerM2')) || 0,
+      areaMode: f.get('areaMode') || undefined,
+      slopeDeg: num(f.get('slopeDeg')),
+      labour: Object.values(labour).every((v) => v == null) ? undefined : labour,
+      warrantyMonths: f.get('warrantyMonths') === '' ? null : Number(f.get('warrantyMonths')),
+      warrantyCovered: String(f.get('warrantyCovered') || '').trim(),
+      warrantyExcluded: String(f.get('warrantyExcluded') || '').trim(),
+      accessories: readAcc()
+    };
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('تم حفظ نوع الشغل');
+    location.hash = '#/settings/types';
+  });
+}
+
+function viewMaterials() {
+  setHeader('الخامات', '#/settings');
+  const mats = materialList(state.settings);
+  view().innerHTML = `
+    <div class="card">
+      <p class="note">الخامة بُعد في البرنامج: قطاعاتها، أنواع شغلها، وسعر مترها. الأمر بيتحسب بخامة واحدة.</p>
+    </div>
+    ${mats.map((m) => `<a class="item" href="#/settings/material/${esc(m.key)}" style="margin-bottom:6px">
+      <div class="grow"><div class="name">${esc(m.name)}</div>
+      <div class="sub">${m.profiles} قطاع · ${m.salePerM2 > 0 ? egp(m.salePerM2) + '/م²' : 'سعر المتر مش متسجل'}${m.estimated ? ' · تقديري' : ''}</div></div>
+      <div class="amt">›</div></a>`).join('')}`;
+}
+
+function viewMaterialEdit(key) {
+  const m = matOf(key);
+  if (!m) { toast('الخامة مش موجودة'); location.hash = '#/settings/materials'; return; }
+  setHeader(m.name || key, '#/settings/materials');
+  const ps = m.profileSystems || {};
+  const roleNames = { frame: 'قايم/حلق', sash: 'درفة', bead: 'كعب', threshold: 'عتبة' };
+  const psCards = Object.entries(ps).map(([k, p], i) => `<div class="card" data-ps="${esc(k)}">
+    <div class="field"><label>اسم القطاع</label><input data-psf="${esc(k)}" data-f="name" value="${esc(p.name || k)}"></div>
+    <div class="field"><label>سعر الكيلو (فاضي = مش متسجل)</label><input data-psf="${esc(k)}" data-f="pricePerKg" type="number" inputmode="decimal" value="${p.pricePerKg != null ? esc(p.pricePerKg) : ''}"></div>
+    ${Object.entries(p.weights || {}).map(([role, w]) => `<div class="field"><label>وزن ${esc(roleNames[role] || role)} كجم/م</label><input data-psw="${esc(k)}" data-role="${esc(role)}" type="number" inputmode="decimal" value="${esc(w)}"></div>`).join('')}
+  </div>`).join('');
+  view().innerHTML = `
+    <form id="mf">
+      <div class="card">
+        <div class="field"><label>اسم الخامة</label><input name="name" value="${esc(m.name || key)}"></div>
+        <div class="field"><label>سعر المتر للورشة (فاضي = مش متسجل)</label><input name="salePerM2" type="number" inputmode="decimal" value="${m.salePerM2 > 0 ? esc(m.salePerM2) : ''}"></div>
+        <div class="field"><label>سعر الكيلو (فاضي = مش متسجل)</label><input name="pricePerKg" type="number" inputmode="decimal" value="${m.pricePerKg != null ? esc(m.pricePerKg) : ''}"></div>
+        <div class="field"><label>أرقام تقديرية؟</label><select name="estimated"><option value="1" ${m.estimated ? 'selected' : ''}>تقديري</option><option value="0" ${!m.estimated ? 'selected' : ''}>مضبوط</option></select></div>
+      </div>
+      <div class="card">
+        <h2>المصنعية الافتراضية للمتر</h2>
+        <div class="field"><label>مصنعية</label><input name="labF" type="number" inputmode="decimal" value="${m.labour && m.labour.fabricationPerM2 != null ? esc(m.labour.fabricationPerM2) : ''}"></div>
+        <div class="field"><label>تركيب</label><input name="labI" type="number" inputmode="decimal" value="${m.labour && m.labour.installPerM2 != null ? esc(m.labour.installPerM2) : ''}"></div>
+        <div class="field"><label>دهان</label><input name="labP" type="number" inputmode="decimal" value="${m.labour && m.labour.paintPerM2 != null ? esc(m.labour.paintPerM2) : ''}"></div>
+      </div>
+      <h2 style="margin:14px 4px 6px">القطاعات</h2>
+      ${psCards || '<div class="muted">مفيش قطاعات مسجلة للخامة دي</div>'}
+      <a class="btn block" href="#/settings/types" style="margin-top:10px">أنواع شغل الخامة ›</a>
+      <button class="btn primary block" type="submit" style="margin-top:10px">حفظ الخامة</button>
+    </form>`;
+  const root = view();
+  $('#mf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const num = (v) => (v === '' || v == null ? null : Number(v));
+    m.name = String(f.get('name') || key).trim();
+    m.salePerM2 = Number(f.get('salePerM2')) || 0;
+    m.pricePerKg = num(f.get('pricePerKg'));
+    m.estimated = f.get('estimated') === '1';
+    const labour = { fabricationPerM2: num(f.get('labF')), installPerM2: num(f.get('labI')), paintPerM2: num(f.get('labP')) };
+    m.labour = Object.values(labour).every((v) => v == null) ? undefined : labour;
+    for (const card of root.querySelectorAll('[data-ps]')) {
+      const k = card.dataset.ps;
+      const p = m.profileSystems[k];
+      if (!p) continue;
+      const nameIn = card.querySelector(`[data-psf="${k}"][data-f="name"]`);
+      const kgIn = card.querySelector(`[data-psf="${k}"][data-f="pricePerKg"]`);
+      if (nameIn) p.name = nameIn.value || k;
+      if (kgIn) p.pricePerKg = kgIn.value === '' ? null : Number(kgIn.value);
+      for (const w of card.querySelectorAll(`[data-psw="${k}"]`)) {
+        const role = w.dataset.role;
+        if (w.value !== '') p.weights[role] = Number(w.value);
+      }
+    }
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('تم حفظ الخامة');
+    location.hash = '#/settings/materials';
+  });
+}
+
+// ===== المجسم 3D =====
+function drawScenes(box, units, settings, opts = {}) {
+  if (!box || !units || !units.length) return;
+  box.innerHTML = '';
+  for (const u of units.slice(0, 4)) {
+    const wrap = document.createElement('div');
+    wrap.className = 'scene-wrap';
+    const cv = document.createElement('canvas');
+    cv.className = 'scene';
+    wrap.appendChild(cv);
+    box.appendChild(wrap);
+    try { drawUnit(cv, u, settings, opts); } catch (e) { wrap.textContent = 'المجسم مش متاح للمقاس ده'; }
+  }
+}
+
+function showFatal(e) {
+  const err = e && e.reason ? e.reason : e;
+  const msg = (err && (err.message || err)) + '' + (err && err.stack ? '\n' + String(err.stack).split('\n').slice(0, 4).join('\n') : '');
+  console.error('fatal', e);
+  const v = document.getElementById('view');
+  if (v) v.innerHTML = `<div class="card"><b>حصل خطأ في التشغيل</b><div class="muted" style="margin-top:6px;direction:ltr;text-align:left">${esc(msg)}</div>
+    <p class="muted">اقفل التطبيق وافتحه تاني. لو اتكرر، التحديث ممكن يكون ناقص.</p></div>`;
+}
+window.addEventListener('error', (e) => showFatal(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => showFatal(e.reason));
+boot().catch(showFatal);
+
+// ===== الورشة: بوابة الصنايعية والحضور والمصاريف =====
+function viewShop() {
+  const month = todayISO().slice(0, 7);
+  const wsum = workersSummary(state.workers, state.wages);
+  const rep = monthlyReport(state.expenses, month);
+  const todayRec = state.attendance.filter((r) => r.date === todayISO()).length;
+  setHeader('الورشة', null);
+  view().innerHTML = `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><div class="name" style="font-weight:700">${esc(state.settings.workshop.name)}</div>
+        <div class="muted">${state.workshops.length > 1 ? `${state.workshops.length} ورش` : 'الورشة الحالية'}</div></div>
+        <a class="btn" href="#/workshops">الورش</a>
+      </div>
+    </div>
+    <div class="list">
+    <a class="item" href="#/payroll"><div class="grow"><div class="name">شهريات الصنايعية</div>
+      <div class="sub">مستحق الشهر · سلف · مدفوع · صافي</div></div></a>
+    <a class="item" href="#/workers"><div class="grow"><div class="name">الصنايعية</div>
+      <div class="sub">${state.workers.length} صنايعي · ليهم ${egp(wsum.totalBalance)}</div></div></a>
+    <a class="item" href="#/attendance"><div class="grow"><div class="name">الحضور والغياب</div>
+      <div class="sub">${todayRec ? `متسجل النهاردة: ${todayRec}` : 'لسه مفيش تسجيل النهاردة'}</div></div></a>
+    <a class="item" href="#/maintenance"><div class="grow"><div class="name">الصيانة</div>
+      <div class="sub">${(state.maintenance || []).filter((m) => m.status !== 'done').length} طلب مفتوح</div></div></a>
+    <a class="item" href="#/expenses"><div class="grow"><div class="name">المصاريف والتقارير</div>
+      <div class="sub">مصاريف ${month}: ${egp(rep.total)}</div></div></a>
+    <a class="item" href="#/reports"><div class="grow"><div class="name">التقارير</div>
+      <div class="sub">مبيعات وأرباح بفترة · ضريبة · مخزون دوري</div></div></a>
+    <a class="item" href="#/treasury"><div class="grow"><div class="name">الخزنة والبنك</div>
+      <div class="sub">أرصدة وحركة · تحويل وتسوية</div></div></a>
+    <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
+      <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
+    <a class="item" href="#/glass"><div class="grow"><div class="name">طلب الزجاج</div>
+      <div class="sub">تجميع زجاج كل الأوامر المفتوحة في طلب واحد</div></div></a>
+    <a class="item" href="#/reps"><div class="grow"><div class="name">المندوبين والعمولات</div>
+      <div class="sub">${(repsOf(state.settings) || []).length} مندوب · عمولة على المحصّل</div></div></a>
+    <a class="item" href="#/remakes"><div class="grow"><div class="name">الريميك</div>
+      <div class="sub">${(state.remakes || []).length} مستند · قطعة تالفة بتتعاد وتتحسب على أمرها</div></div></a>
+    <a class="item" href="#/bench"><div class="grow"><div class="name">البنش</div>
+      <div class="sub">امسح الباركود وسجّل المرحلة</div></div></a>
+    <a class="item" href="#/waste"><div class="grow"><div class="name">تقرير الهالك</div>
+      <div class="sub">كام راح هالك وفين · بالقطاع واللون والأمر</div></div></a>
+    <a class="item" href="#/arcs"><div class="grow"><div class="name">الأقواس والدورانات</div>
+      <div class="sub">طول القوس · زوايا القص · هدر الدرفلة · زجاج منحني</div></div></a>
+    <a class="item" href="#/dashboard"><div class="grow"><div class="name">لوحة القيادة</div>
+      <div class="sub">الإنتاج والمتأخر والفلوس والمخزون في شاشة</div></div></a>
+    <a class="item" href="#/production"><div class="grow"><div class="name">الإنتاج والجدولة</div>
+      <div class="sub">وعد العميل · مراحل · بنشات · مين هيتأخر</div></div></a>
+    <a class="item" href="#/painting"><div class="grow"><div class="name">الدهان</div>
+      <div class="sub">${(state.paintings || []).filter((b) => !(b.done)).length} دفعة · مرسل ورجوع وتكلفة</div></div></a>
+    <a class="item" href="#/installs"><div class="grow"><div class="name">التسليم والتركيب</div>
+      <div class="sub">مراحل الأوامر · جدول التركيب · حمل كل فريق</div></div></a>
+    <a class="item" href="#/help"><div class="grow"><div class="name">المساعدة</div>
+      <div class="sub">شرح كل شاشة · فيديوهات اختيارية</div></div></a>
+    <a class="item" href="#/export"><div class="grow"><div class="name">تصدير Excel</div>
+      <div class="sub">كل تقرير في ملف CSV بيفتح في Excel</div></div></a>
+    <a class="item" href="#/aging"><div class="grow"><div class="name">أعمار الديون</div>
+      <div class="sub">فلوسك عند العملاء بقالها قد إيه · دفعات مش مربوطة</div></div></a>
+    <a class="item" href="#/colors"><div class="grow"><div class="name">الألوان والتشطيبات</div>
+      <div class="sub">سعر ومخزون لكل لون جوه كل قطاع</div></div></a>
+    <a class="item" href="#/requests"><div class="grow"><div class="name">طلبيات المشتريات</div>
+      <div class="sub">${(state.purchaseRequests || []).length} طلبية · استلام الوارد بيدخل المخزون</div></div></a>
+    <a class="item" href="#/reservations"><div class="grow"><div class="name">المتاح والمحجوز</div>
+      <div class="sub">توزيع المخزون على الأوامر · مين جاهز ومين ناقص</div></div></a>
+    <a class="item" href="#/stock"><div class="grow"><div class="name">المخزون والمشتريات</div>
+      <div class="sub">${(state.deliveries || []).length} توريد · ${(state.offcuts || []).filter((o) => !o.usedBy).length} باقة قص · أمر شراء</div></div></a>
+    <a class="item" href="#/gallery"><div class="grow"><div class="name">معرض الأعمال</div>
+      <div class="sub">${(state.gallery || []).length} صورة · شغلك اللي بتوريه للعميل الجديد</div></div></a>
+    <a class="item" href="#/accessories"><div class="grow"><div class="name">الإكسسوارات والزجاج</div>
+      <div class="sub">${catalogOf(state.settings).length} صنف · كود وصورة وسعر ومخزون</div></div></a>
+    <a class="item" href="#/prices"><div class="grow"><div class="name">مقارنة أسعار الموردين</div>
+      <div class="sub">الأرخص لكل قطاع والفرق بالنسبة</div></div></a>
+    <a class="item" href="#/suppliers"><div class="grow"><div class="name">الموردين</div>
+      <div class="sub">${(state.suppliers || []).length} مورد · أرصدة وكشوف</div></div></a>
+    <a class="item" href="#/settings/users"><div class="grow"><div class="name">المستخدمين والصلاحيات</div>
+      <div class="sub">${lockEnabled(state.settings) ? `قفل مفعّل · ${esc(roleName(session.role))}` : 'قفل الشاشة وأدوار الشغل'}</div></div></a>
+    <a class="item" href="#/settings"><div class="grow"><div class="name">الإعدادات</div>
+      <div class="sub">سعر المتر، الهامش، بيانات الورشة</div></div></a>
+  </div>`;
+}
+
+// ===== الصنايعية =====
+function viewWorkers() {
+  const sum = workersSummary(state.workers, state.wages);
+  setHeader('الصنايعية', '#/shop');
+  view().innerHTML = `
+    <div class="card"><a class="btn primary block" href="#/worker/new">+ صنايعي جديد</a></div>
+    <div class="list">
+      ${state.workers.length ? sum.workers.map((r) => `<a class="item" href="#/worker/${esc(r.worker.id)}">
+        <div class="grow"><div class="name">${esc(r.worker.name)}</div>
+          <div class="sub">${esc((state.settings.wageTypes.find((t) => t.key === r.worker.wageType) || {}).name || '')} · ${esc(r.worker.rate)}${r.worker.wageType === 'percent' ? '٪' : ' ج'}</div></div>
+        <div class="amt" style="color:${r.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(r.balance)}</div></a>`).join('')
+        : '<div class="empty">مفيش صنايعية لسه.</div>'}
+    </div>
+    ${state.workers.length ? `<div class="card" style="margin-top:12px"><div class="sum"><span>إجمالي المستحق</span><b>${egp(sum.totalDue)}</b></div>
+      <div class="sum"><span>إجمالي اللي خدوه</span><span>${egp(sum.totalPaid)}</span></div>
+      <div class="sum"><span>الباقي ليهم</span><b>${egp(sum.totalBalance)}</b></div></div>` : ''}`;
+}
+
+function viewWorkerNew() {
+  setHeader('صنايعي جديد', '#/workers');
+  view().innerHTML = `<form class="card" id="f">
+    <div class="field"><label>الاسم *</label><input name="name" required></div>
+    <div class="field"><label>التليفون</label><input name="phone" inputmode="tel"></div>
+    <div class="field"><label>نوع الأجر</label><select name="wageType">
+      ${state.settings.wageTypes.map((t) => `<option value="${esc(t.key)}">${esc(t.name)}</option>`).join('')}
+    </select></div>
+    <div class="field"><label>القيمة (جنيه في اليوم / للقطعة / للمتر / ٪)</label><input name="rate" type="number" inputmode="decimal" required></div>
+    <button class="btn primary block" type="submit">حفظ</button></form>`;
+  $('#f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const w = { id: uid('w'), name: String(f.get('name')).trim(), phone: String(f.get('phone') || '').trim(),
+      wageType: f.get('wageType'), rate: Number(f.get('rate')) || 0, active: true, workshopId: wid() };
+    if (!w.name) { toast('الاسم مطلوب'); return; }
+    await db.put('workers', w);
+    state.workers.push(w);
+    toast('تم'); location.hash = `#/worker/${w.id}`;
+  });
+}
+
+function viewWorker(id) {
+  const w = state.workers.find((x) => x.id === id);
+  if (!w) { location.hash = '#/workers'; return; }
+  const st = workerStatement(w, state.wages);
+  setHeader(w.name, '#/workers');
+  const typeName = (state.settings.wageTypes.find((t) => t.key === w.wageType) || {}).name || '';
+  view().innerHTML = `
+    <div class="card">
+      <div class="muted">${esc(typeName)} · ${esc(w.rate)}${w.wageType === 'percent' ? '٪' : ' ج'} ${esc(w.phone || '')}</div>
+      <div class="sum" style="margin-top:10px"><span>مستحق</span><span>${egp(st.due)}</span></div>
+      <div class="sum"><span>دفعات</span><span>${egp(st.paid)}</span></div>
+      <div class="sum"><span>سلف</span><span>${egp(st.advances)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>الرصيد</span><span style="color:${st.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(st.balance)}</span></div>
+    </div>
+    <div class="card">
+      <h2>الأجر والساعات</h2>
+      <div class="row">
+        <div style="flex:1"><label>سعر اليومية (ج)</label><input id="wRate" type="number" inputmode="decimal" value="${Number(w.rate) > 0 ? esc(w.rate) : ''}"></div>
+        <div style="flex:1"><label>ساعات العمل القياسية</label><input id="wStd" type="number" inputmode="decimal" value="${esc(stdHoursOf(w, state.settings))}"></div>
+      </div>
+      <button class="btn block" id="wSave" style="margin-top:8px">حفظ</button>
+      ${!(Number(w.rate) > 0) ? '<p class="note">اليومية مش متسجلة — الأجر مش هيتحسب لحد ما تسجلها.</p>' : ''}
+    </div>
+    ${(() => {
+      const pay = attendancePay(w, state.attendance, state.settings, state.day.slice(0, 7));
+      if (!pay.applies || !(pay.dayLines || []).length) return '';
+      return `<div class="card">
+        <h2>أيام الشهر (${esc(state.day.slice(0, 7))})</h2>
+        ${pay.dayLines.map((d) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+          <span>${esc(arDate(d.date))}<br><span class="muted">${esc(d.reason)}</span></span>
+          <b>${egp(d.pay)}</b></div>`).join('')}
+        <div class="sum" style="margin-top:8px"><span>إجمالي الشهر</span><b>${egp(pay.amount)}</b></div>
+      </div>`;
+    })()}
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn" data-add="payment">دفعة</button>
+      <button class="btn" data-add="advance">سلفة</button>
+      <button class="btn" data-add="due">استحقاق</button>
+    </div>
+    <div class="card">
+      <h2>كشف الحساب</h2>
+      ${st.lines.length ? st.lines.map((l) => `<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)">
+        <span>${esc(l.date)} · ${l.label}<br><span class="muted">${esc(l.note || '')}</span></span>
+        <b>${egp(l.delta)}</b></div>`).join('')
+        : '<div class="muted">مفيش حركة لسه</div>'}
+    </div>
+    <button class="btn block" id="printSt">طباعة كشف الحساب</button>`;
+  view().querySelectorAll('[data-add]').forEach((b) => {
+    b.onclick = async () => {
+      const kind = b.dataset.add;
+      const v = prompt(kind === 'due' ? 'المبلغ المستحق' : kind === 'advance' ? 'مبلغ السلفة' : 'مبلغ الدفعة');
+      if (v == null || !(Number(v) > 0)) return;
+      const entry = { id: uid('wg'), workerId: w.id, workerName: w.name, date: todayISO(), kind, amount: Number(v), note: '', workshopId: wid() };
+      await db.put('wages', entry);
+      state.wages.push(entry);
+      toast('تم'); viewWorker(w.id);
+    };
+  });
+  $('#wSave').onclick = async () => {
+    const rate = Number($('#wRate').value);
+    const std = Number($('#wStd').value);
+    w.rate = rate > 0 ? rate : 0;
+    w.stdHours = std > 0 ? std : null;
+    await db.put('workers', w);
+    toast('اتحفظ');
+    viewWorker(w.id);
+  };
+  $('#printSt').onclick = () => window.print();
+}
+
+// ===== الحضور =====
+function viewAttendance() {
+  const month = state.day.slice(0, 7);
+  const sheet = daySheet(state.attendance, state.workers, state.day);
+  const rep = monthAttendance(state.attendance, state.workers, state.settings, month);
+  setHeader('الحضور والغياب', '#/shop');
+  view().innerHTML = `
+    <div class="card">
+      <div class="row">
+        <div><label>اليوم</label><input type="date" id="day" value="${esc(state.day)}"></div>
+        <div style="flex:0 0 auto;display:flex;align-items:flex-end"><button class="btn" id="allPresent">الكل حاضر</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>تسجيل ${esc(state.day)}</h2>
+      ${sheet.rows.length ? sheet.rows.map((r) => `<div class="row" style="align-items:center;margin-bottom:8px">
+        <div style="flex:1.2"><b>${esc(r.name)}</b></div>
+        <div style="flex:1.4"><select data-att="${esc(r.workerId)}">
+          <option value="">—</option>
+          ${state.settings.attendanceStatuses.map((s) => `<option value="${esc(s.key)}" ${r.status === s.key ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+        </select></div>
+        <div style="flex:0 0 86px"><label class="sr">ساعات</label><input data-hours="${esc(r.workerId)}" type="number" inputmode="decimal" placeholder="${esc(String(stdHoursOf(state.workers.find((x) => x.id === r.workerId), state.settings)))}" value="${r.hours == null ? '' : r.hours}"></div>
+      </div>`).join('') : '<div class="muted">مفيش صنايعية — زوّدهم من «الصنايعية» الأول.</div>'}
+      ${sheet.rows.length ? '<button class="btn primary block" id="saveAtt" style="margin-top:8px">حفظ اليوم</button>' : ''}
+    </div>
+    <div class="card">
+      <h2>مستحقات ${esc(month)}</h2>
+      ${rep.rows.filter((r) => r.applies).map((r) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+        <span>${esc(r.name)}<br><span class="muted">حاضر ${r.days.present} · نص ${r.days.half} · غايب ${r.days.absent} · أجازة ${r.days.leave}${r.overtimeHours ? ` · إضافي ${r.overtimeHours} س` : ''}</span></span>
+        <b>${egp(r.amount)}</b></div>`).join('') || '<div class="muted">مفيش تسجيل في الشهر ده</div>'}
+      ${rep.warnings.length ? `<p class="note">${rep.warnings.map(esc).join(' · ')}</p>` : ''}
+      ${state.workers.filter((w) => !(Number(w.rate) > 0)).length
+        ? `<p class="note">ناقص: ${state.workers.filter((w) => !(Number(w.rate) > 0)).map((w) => esc(w.name)).join(' · ')} — اليومية مش متسجلة</p>` : ''}
+      ${rep.rows.some((r) => r.applies) ? `<button class="btn block" id="genWages" style="margin-top:10px">توليد المستحقات في حساب الصنايعية</button>` : ''}
+    </div>`;
+
+  $('#day').onchange = (e) => { state.day = e.target.value || todayISO(); viewAttendance(); };
+  const all = $('#allPresent');
+  if (all) all.onclick = () => {
+    view().querySelectorAll('[data-att]').forEach((s) => { s.value = 'present'; });
+  };
+  const save = $('#saveAtt');
+  if (save) save.onclick = async () => {
+    const marks = [];
+    view().querySelectorAll('[data-att]').forEach((s) => {
+      if (!s.value) return;
+      const hoursEl = view().querySelector(`[data-hours="${s.dataset.att}"]`);
+      marks.push({ workerId: s.dataset.att, status: s.value, hours: hoursEl && hoursEl.value ? Number(hoursEl.value) : null });
+    });
+    if (!marks.length) { toast('اختار حالة لصنايعي واحد على الأقل'); return; }
+    const next = markDay(state.attendance, state.day, marks);
+    for (const m of marks) {
+      const rec = next.find((r) => r.date === state.day && r.workerId === m.workerId);
+      rec.id = `${wid()}-${state.day}-${m.workerId}`;
+      rec.workshopId = wid();
+      await db.put('attendance', rec);
+    }
+    state.attendance = next;
+    toast('تم تسجيل اليوم'); viewAttendance();
+  };
+  const gen = $('#genWages');
+  if (gen) gen.onclick = async () => {
+    const entries = attendanceToWageEntries(state.attendance, state.workers, state.settings, month);
+    if (!entries.length) { toast('مفيش مستحقات تتحسب'); return; }
+    for (const e of entries) { e.workshopId = wid(); await db.put('wages', e); }
+    state.wages = [...state.wages.filter((w) => !entries.some((e) => e.id === w.id)), ...entries];
+    toast(`اتولد ${entries.length} استحقاق`);
+    viewAttendance();
+  };
+}
+
+// ===== المصاريف والتقارير =====
+function workshopMonthProfit(month) {
+  return monthlyProfit({
+    orders: state.orders.map((o) => ({ name: o.customer && o.customer.name, date: o.date, sale: o.total || o.sale || 0, directCost: o.costTotal || 0, m2: o.areaM2 })),
+    expenses: state.expenses, wageEntries: state.wages, month
+  });
+}
+function viewExpenses() {
+  const month = (state.expMonth || todayISO().slice(0, 7));
+  state.expMonth = month;
+  const rep = monthlyReport(state.expenses, month);
+  const oh = overheadForMonth({ expenses: state.expenses, wageEntries: state.wages, month });
+  const profit = workshopMonthProfit(month);
+  setHeader('المصاريف والتقارير', '#/shop');
+  view().innerHTML = `
+    <div class="card">
+      <div class="field"><label>الشهر</label><input type="month" id="month" value="${esc(month)}"></div>
+    </div>
+    <div class="card">
+      <h2>تسجيل مصروف</h2>
+      <div class="row">
+        <div><label>التاريخ</label><input type="date" id="exDate" value="${esc(todayISO())}"></div>
+        <div><label>المبلغ</label><input type="number" inputmode="decimal" id="exAmount" placeholder="0"></div>
+      </div>
+      <div class="field" style="margin-top:8px"><label>النوع</label><select id="exType">
+        ${state.settings.expenseTypes.map((t) => `<option value="${esc(t.key)}">${esc(t.name)}</option>`).join('')}
+      </select></div>
+      <div class="field"><label>ملاحظة</label><input id="exNote"></div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)"><input type="checkbox" id="exRec" style="width:auto;min-height:auto"> متكرر كل شهر</label>
+      <button class="btn primary block" id="addEx" style="margin-top:10px">إضافة المصروف</button>
+    </div>
+    <div class="card">
+      <h2>مصاريف ${esc(month)}</h2>
+      ${rep.byType.length ? rep.byType.map((t) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+        <span>${esc(t.name)} <span class="muted">(${t.count})</span></span><b>${egp(t.amount)}</b></div>`).join('') : '<div class="muted">مفيش مصاريف مسجلة</div>'}
+      <div class="sum" style="margin-top:8px;font-weight:700"><span>إجمالي المصاريف</span><span>${egp(oh.expenses)}</span></div>
+      <div class="sum"><span>أجور من غير أمر شغل</span><span>${egp(oh.wages)}</span></div>
+      <div class="sum" style="font-weight:700"><span>مصاريف الورشة</span><span>${egp(oh.total)}</span></div>
+    </div>
+    <div class="card">
+      <h2>ربح ${esc(month)}</h2>
+      <div class="sum"><span>الإيراد</span><span>${egp(profit.revenue)}</span></div>
+      <div class="sum"><span>− تكلفة مباشرة</span><span>${egp(profit.directCost)}</span></div>
+      <div class="sum"><span>= ربح قبل المصاريف</span><b>${egp(profit.grossProfit)}</b></div>
+      <div class="sum"><span>− مصاريف الورشة</span><span>${egp(profit.overhead.total)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>صافي الربح</span><span style="color:${profit.netProfit >= 0 ? 'var(--ok)' : 'var(--accent)'}">${egp(profit.netProfit)}</span></div>
+      <p class="muted">${profit.m2 ? `${profit.m2} م² · على المتر: ${egp(profit.perM2.revenue)} بيع − ${egp(profit.perM2.directCost)} تكلفة − ${egp(profit.perM2.overhead)} مصاريف (استرشادي)` : 'مفيش شغل في الشهر ده'}</p>
+      ${profit.warnings.length ? `<p class="note">${profit.warnings.map(esc).join(' · ')}</p>` : ''}
+    </div>`;
+  $('#month').onchange = (e) => { state.expMonth = e.target.value || month; viewExpenses(); };
+  $('#addEx').onclick = async () => {
+    const amount = Number($('#exAmount').value);
+    if (!(amount > 0)) { toast('اكتب المبلغ'); return; }
+    const type = state.settings.expenseTypes.find((t) => t.key === $('#exType').value) || { key: 'other', name: 'أخرى' };
+    const list = addExpense(state.expenses, {
+      date: $('#exDate').value || todayISO(), typeKey: type.key, typeName: type.name,
+      amount, note: $('#exNote').value, recurring: $('#exRec').checked, id: uid('exp'), workshopId: wid()
+    });
+    const rec = list[list.length - 1];
+    await db.put('expenses', rec);
+    state.expenses.push(rec);
+    toast('تم'); viewExpenses();
+  };
+}
+
+// ===== الورش =====
+function viewWorkshops() {
+  setHeader('الورش', '#/shop');
+  const cur = state.workshops.find((w) => w.id === wid());
+  view().innerHTML = `
+    <div class="list">
+      ${state.workshops.map((w) => `<div class="item" style="flex-wrap:wrap">
+        <div class="grow"><div class="name">${esc(w.settings.workshop.name || w.name)}${w.id === wid() ? ' <span class="badge">الحالية</span>' : ''}</div>
+          <div class="sub">${esc(w.settings.workshop.phone || 'من غير تليفون')}${w.address ? ' · ' + esc(w.address) : ''}</div></div>
+        ${w.id === wid() ? '' : `<button class="btn" data-sw="${esc(w.id)}">تحويل</button>`}
+      </div>`).join('')}
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h2>بيانات الورشة الحالية</h2>
+      <form id="wf">
+        <div class="field"><label>الاسم</label><input name="name" value="${esc(cur.settings.workshop.name || '')}"></div>
+        <div class="field"><label>التليفون</label><input name="phone" inputmode="tel" value="${esc(cur.settings.workshop.phone || '')}"></div>
+        <div class="field"><label>العنوان</label><input name="address" value="${esc(cur.address || '')}"></div>
+        <div class="field"><label>المسؤول</label><input name="manager" value="${esc(cur.manager || '')}"></div>
+        <div class="row">
+          <div><label>الرقم الضريبي</label><input name="taxId" value="${esc(cur.taxId || '')}"></div>
+          <div><label>السجل التجاري</label><input name="crn" value="${esc(cur.crn || '')}"></div>
+        </div>
+        <button class="btn primary block" type="submit" style="margin-top:10px">حفظ بيانات الورشة</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>ورشة جديدة</h2>
+      <form id="nf">
+        <div class="field"><label>الاسم</label><input name="name" required></div>
+        <div class="field"><label>التليفون</label><input name="phone" inputmode="tel"></div>
+        <div class="field"><label>العنوان</label><input name="address"></div>
+        <div class="row">
+          <div><label>المسؤول</label><input name="manager"></div>
+          <div><label>الرقم الضريبي</label><input name="taxId"></div>
+        </div>
+        <p class="muted">الورشة الجديدة بتبدأ بإعداداتها لوحدها (سعر متر وهامش فاضيين) — كل ورشة بياناتها منفصلة.</p>
+        <button class="btn block" type="submit">إضافة الورشة</button>
+      </form>
+    </div>`;
+
+  view().querySelectorAll('[data-sw]').forEach((b) => {
+    b.onclick = () => switchWorkshop(b.dataset.sw);
+  });
+  $('#wf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const w = state.workshops.find((x) => x.id === wid());
+    w.settings.workshop.name = String(f.get('name') || 'الورشة');
+    w.settings.workshop.phone = String(f.get('phone') || '');
+    w.name = w.settings.workshop.name;
+    w.address = String(f.get('address') || '');
+    w.manager = String(f.get('manager') || '');
+    w.taxId = String(f.get('taxId') || '');
+    w.crn = String(f.get('crn') || '');
+    await saveWorkshop();
+    await db.saveSettings(w.settings);
+    toast('تم حفظ بيانات الورشة');
+    viewWorkshops();
+  });
+  $('#nf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const name = String(f.get('name') || '').trim();
+    if (!name) { toast('اسم الورشة مطلوب'); return; }
+    const settings = cloneSettings(DEFAULT_SETTINGS);
+    settings.workshop = { name, phone: String(f.get('phone') || '') };
+    const w = {
+      id: uid('ws'), name, phone: settings.workshop.phone,
+      address: String(f.get('address') || ''), manager: String(f.get('manager') || ''),
+      taxId: String(f.get('taxId') || ''), crn: '', createdAt: new Date().toISOString(), settings
+    };
+    await db.put('workshops', w);
+    state.workshops.push(w);
+    toast('اتضافت — بتحوّل عليها دلوقتي');
+    permitLeaving();await switchWorkshop(w.id);
+  });
+}
+
+// ===== الصيانة =====
+function viewMaintenance() {
+  setHeader('الصيانة', '#/shop');
+  const list = [...(state.maintenance || [])].sort((a, b) => String(b.visitDate || '').localeCompare(String(a.visitDate || '')));
+  view().innerHTML = `
+    <div class="card">
+      <a class="btn primary block" href="#/maintenance/new">+ طلب صيانة</a>
+    </div>
+    <div class="list">
+      ${list.length ? list.map((m) => {
+        const tot = maintenanceTotals(m);
+        return `<a class="item" href="#/maintenance/${esc(m.id)}">
+          <div class="grow"><div class="name">${esc(m.customer.name || '—')}</div>
+            <div class="sub">${esc(m.visitDate || '')} · ${esc(m.fault || '')} · ${maintenanceStatusName(m.status)}</div></div>
+          <div class="amt">${egp(tot.total)}</div></a>`;
+      }).join('') : '<div class="empty">مفيش طلبات صيانة.</div>'}
+    </div>`;
+}
+
+function viewMaintenanceNew() { /* مسار مختصر: بيستخدم نفس شاشة التفاصيل بطلب جديد */
+  if (!state.maintDraft) {
+    state.maintDraft = { id: uid('mt'), customerId: state.customers[0] ? state.customers[0].id : null,
+      customer: state.customers[0] ? { ...state.customers[0] } : { name: '' },
+      address: (state.customers[0] && state.customers[0].address) || '', fault: '',
+      visitDate: todayISO(), workerId: state.workers[0] ? state.workers[0].id : null,
+      status: 'open', labor: '', parts: [], visits: [], notes: '' };
+  }
+  return state.maintDraft;
+}
+
+function viewMaintenanceItem(id) {
+  const isNew = id === 'new';
+  const m = isNew ? viewMaintenanceNew() : (state.maintenance || []).find((x) => x.id === id);
+  if (!m) { location.hash = '#/maintenance'; return; }
+  const tot = maintenanceTotals(m);
+  setHeader(isNew ? 'طلب صيانة' : 'صيانة', '#/maintenance');
+  view().innerHTML = `
+    <div class="card">
+      <div class="field"><label>العميل</label>
+        <select data-m="customerId">${state.customers.map((c) => `<option value="${esc(c.id)}" ${c.id === m.customerId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+      <div class="field"><label>العنوان</label><input data-m="address" value="${esc(m.address || '')}"></div>
+      <div class="field"><label>وصف العيب</label><input data-m="fault" value="${esc(m.fault || '')}"></div>
+      <div class="row">
+        <div><label>تاريخ الزيارة</label><input type="date" data-m="visitDate" value="${esc(m.visitDate || '')}"></div>
+        <div><label>الصنايعي</label><select data-m="workerId">
+          <option value="">—</option>
+          ${state.workers.map((w) => `<option value="${esc(w.id)}" ${w.id === m.workerId ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
+        </select></div>
+      </div>
+      ${isNew ? '' : `<div class="tabs" style="margin-top:10px">
+        ${MAINT_STATUS.map((s) => `<button class="btn" data-ms="${s.key}" aria-pressed="${(m.status || 'open') === s.key}">${s.name}</button>`).join('')}
+      </div>`}
+    </div>
+    <div class="card">
+      <h2>التسعير</h2>
+      <div class="field"><label>أجرة اليد</label><input type="number" inputmode="decimal" data-m="labor" value="${esc(m.labor || '')}"></div>
+      <h2 style="margin-top:10px">قطع ومصلحات</h2>
+      <div id="parts">${(m.parts || []).map((p, i) => `<div class="row" style="margin-bottom:8px">
+        <div style="flex:2"><input data-p="${i}" data-f="name" value="${esc(p.name || '')}" placeholder="اسم القطعة"></div>
+        <div><input data-p="${i}" data-f="qty" type="number" inputmode="decimal" value="${esc(p.qty == null ? 1 : p.qty)}" placeholder="عدد"></div>
+        <div><input data-p="${i}" data-f="price" type="number" inputmode="decimal" value="${esc(p.price || '')}" placeholder="سعر"></div>
+        <button class="x" data-delp="${i}">✕</button></div>`).join('')}</div>
+      <button class="btn block" id="addPart">+ قطعة</button>
+      <div class="sum" style="margin-top:10px"><span>القطع</span><span>${egp(tot.partsTotal)}</span></div>
+      <div class="sum"><span>أجرة اليد</span><span>${egp(tot.labor)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(tot.total)}</span></div>
+    </div>
+    <button class="btn primary block" id="saveM">${isNew ? 'حفظ الطلب' : 'حفظ التعديلات'}</button>
+    ${isNew ? '' : `<button class="btn block" id="mToInvoice" style="margin-top:8px">تحويل لفاتورة</button>`}`;
+
+  const root = view();
+  const refresh = () => viewMaintenanceItem(isNew ? 'new' : m.id);
+  root.addEventListener('input', (e) => {
+    const t2 = e.target;
+    if (t2.dataset.m) { m[t2.dataset.m] = t2.value; if (t2.dataset.m === 'customerId') { const c = customerOf(t2.value); m.customer = c ? { ...c } : m.customer; m.address = (c && c.address) || m.address; } }
+    else if (t2.dataset.p != null) { const i = Number(t2.dataset.p); m.parts[i] = { ...(m.parts[i] || {}), [t2.dataset.f]: t2.value }; }
+  });
+  root.addEventListener('change', (e) => { if (e.target.dataset.m === 'customerId') refresh(); });
+  root.addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'addPart') { m.parts = [...(m.parts || []), { name: '', qty: 1, price: '' }]; refresh(); }
+    if (b.dataset.delp != null) { m.parts.splice(Number(b.dataset.delp), 1); refresh(); }
+    if (b.dataset.ms) { m.status = b.dataset.ms; refresh(); }
+    if (b.id === 'saveM') {
+      const t3 = maintenanceTotals(m);
+      if (!m.customerId) { toast('اختار العميل'); return; }
+      if (!(t3.total > 0)) { toast('اكتب أجرة يد أو قطعة'); return; }
+      const rec = { ...m, parts: t3.parts, total: t3.total, workshopId: wid() };
+      if (!rec.customer || !rec.customer.name) { const c = customerOf(rec.customerId); rec.customer = c ? { ...c } : rec.customer; }
+      await db.put('maintenance', rec);
+      state.maintenance = [...(state.maintenance || []).filter((x) => x.id !== rec.id), rec];
+      state.maintDraft = null;
+      toast('تم'); location.hash = `#/maintenance/${rec.id}`;
+    }
+    if (b.id === 'mToInvoice') {
+      if (m.invoiceId) { toast('الطلب ده اتفوتر قبل كده'); return; }
+      const t3 = maintenanceTotals(m);
+      const number = nextInvoiceNumber(state.invoices, state.counters.invoice);
+      const pseudo = {
+        id: m.id, customerId: m.customerId, customer: m.customer, total: t3.total,
+        itemsTotal: t3.labor, extrasTotal: t3.partsTotal, areaM2: 0, deposit: 0,
+        lines: [{ name: 'صيانة', size: '—', areaM2: 0, pricePerM2: 0, total: t3.labor, count: 1 }],
+        extraLines: t3.parts.map((p) => ({ name: p.name, qty: p.qty, unit: 'قطعة', amount: p.amount }))
+      };
+      const inv = { ...invoiceFromOrder(pseudo, number), workshopId: wid(), kind: 'maintenance', sourceId: m.id };
+      await db.put('invoices', inv); state.invoices.push(inv);
+      state.counters.invoice = number;
+      await db.put('settings', { key: 'counters', value: state.counters });
+      m.invoiceId = inv.id; await db.put('maintenance', m);
+      toast('تم إنشاء الفاتورة ' + number);
+      location.hash = `#/invoice/${inv.id}`;
+    }
+  });
+}
+
+// ===== تصدير Excel: كل تقرير بيطلع ورقة xlsx تفتح على الموبايل =====
+function exportXlsx(base, sheets) {
+  try {
+    const bytes = buildXlsx(sheets);
+    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = xlsxFileName(base);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('ملف Excel اتنزّل');
+  } catch (e) { toast('التصدير مش متاح: ' + e.message); }
+}
+
+// ===== رسم القطاع: مربع الحلق وجواه الدرفة =====
+function profileSvg(ps, size = 46) {
+  const v = ps.visual || {};
+  const f = pnum(v.frameMm) || pnum(ps.widthMm) || 40;
+  const sa = pnum(v.sashMm) || Math.round(f * 0.7);
+  const d = pnum(v.depthMm) || f;
+  const max = Math.max(f, d, 1);
+  const scale = 28 / max;
+  const W = Math.max(11, Math.round(f * scale));
+  const H = Math.max(11, Math.round(d * scale));
+  const I = Math.max(6, Math.round(Math.min(sa * scale, W - 6)));
+  const x = (44 - W) / 2, y = (44 - H) / 2;
+  const ix = x + 3, iy = y + 3, iw = Math.max(4, W - 6), ih = Math.max(4, H - 6);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 44 44" aria-hidden="true" style="color:var(--ink);flex:0 0 auto">
+    <rect x="${x}" y="${y}" width="${W}" height="${H}" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/>
+    <rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" rx="1.5" fill="none" stroke="currentColor" stroke-width="1" opacity=".3"/>
+    <rect x="${(44 - I) / 2}" y="${(44 - I) / 2}" width="${I}" height="${I}" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7" opacity=".75"/>
+  </svg>`;
+}
+
+// ===== تقرير المواد الخام: نماذج ومشروع =====
+function materialsOf(order) {
+  const settings = settingsForMaterial(state.settings, order.material || 'aluminium');
+  return { report: materialsReport(draftFromOrder(order), settings), settings };
+}
+
+function viewMaterialsReport(orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) { location.hash = '#/orders'; return; }
+  const { report } = materialsOf(order);
+  const mode = viewMaterialsReport.mode || 'models';
+  setHeader('المواد الخام', `#/order/${orderId}`);
+
+  const tabs = `<div class="tabs" style="margin-bottom:10px">
+    <button class="btn" data-mode="models" aria-pressed="${mode === 'models'}">النماذج</button>
+    <button class="btn" data-mode="project" aria-pressed="${mode === 'project'}">المشروع</button>
+  </div>`;
+
+  const totalCard = `<div class="card">
+    <div class="sum"><span>الوحدات</span><b>${report.totals.units}</b></div>
+    <div class="sum"><span>القطع</span><span>${report.totals.pieces}</span></div>
+    <div class="sum"><span>الأعواد</span><span>${report.totals.bars}</span></div>
+    <div class="sum"><span>الهالك</span><span>${report.totals.wastePct}٪</span></div>
+    <div class="sum"><span>الأمتار</span><span>${report.totals.meters} م</span></div>
+    <div class="sum"><span>الكيلو</span><span>${report.totals.kg}</span></div>
+    <div class="sum"><span>تكلفة المواد</span><b>${report.totals.materialsCost != null ? egp(report.totals.materialsCost) : 'مش متسجل'}</b></div>
+  </div>`;
+
+  const pieceRows = (pieces) => pieces.map((p) => `<div class="item" style="margin-bottom:6px">
+      <div class="grow"><div class="name">${p.count} × ${p.netMm} مم</div>
+      <div class="sub">${esc(p.method)} · قص ${p.cutMm} مم${p.allowanceMm ? ` · بدل ${p.allowanceMm}` : ''}</div></div>
+      <div class="amt">${p.cutMm} مم</div></div>`).join('');
+
+  let body = '';
+  if (!report.units.length) {
+    body = `<div class="card"><p>مفيش وحدات بمقاس في الأمر ده — ضيف وحدة الأول.</p></div>`;
+  } else if (mode === 'models') {
+    body = report.units.map((u) => `<div class="card">
+      <div class="prow">
+        <div class="pinfo"><div class="pname">${esc(u.name)}</div>
+        <div class="muted">${esc(u.size)} سم × ${u.count} · ${u.areaM2} م²</div></div>
+        <div class="pamt">${u.kind === 'sheets' ? u.sheets.sheets + ' لوح' : u.bars + ' عود'}</div>
+      </div>
+      ${u.kind === 'sheets'
+        ? `<div class="muted" style="margin-top:8px">${esc(u.sheets.material)} — ${u.sheets.sheets} لوح · هالك ${u.sheets.wastePct}٪</div>`
+        : u.groups.map((g) => `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+            <div class="row" style="justify-content:space-between"><b>${esc(g.psName)}${g.code ? ' — ' + esc(g.code) : ' — كود مش متسجل'}</b>
+            <span class="muted">${esc(g.roleName)} · ${g.count} قطعة · ${g.bars} عود ${g.barLengthMm}</span></div>
+            ${pieceRows(g.pieces)}
+          </div>`).join('')}
+    </div>`).join('');
+  } else {
+    body = report.groups.map((g) => `<div class="card">
+      <div class="prow">
+        ${profileSvg(g, 42)}
+        <div class="pinfo"><div class="pname">${esc(g.psName)}</div>
+          <div class="muted">${g.code ? 'كود ' + esc(g.code) : 'كود مش متسجل'} · ${esc(g.materialName)}</div></div>
+        <div class="pamt">${g.bars} عود</div>
+      </div>
+      <div class="sum"><span>${esc(g.roleName)}</span><span>${g.count} قطعة · ${esc(g.method)}</span></div>
+      <div class="sum"><span>الأمتار</span><span>${g.meters} م × ${g.barLengthMm} مم</span></div>
+      <div class="sum"><span>الحزمة</span><span>${g.packs != null ? g.packs + ' حزمة (' + g.bundleBars + ' عود)' : 'مش متسجلة'}</span></div>
+      <div class="sum"><span>الكيلو</span><span>${g.kg != null ? g.kg : 'مش متسجل'}</span></div>
+      <div class="sum"><span>التكلفة</span><b>${g.cost != null ? egp(g.cost) : 'السعر مش متسجل'}</b></div>
+      <div style="margin-top:8px">${pieceRows(g.pieces)}</div>
+    </div>`).join('');
+
+    if (report.glass.length) {
+      body += `<div class="card"><h2>الزجاج</h2>${report.glass.map((g) => `<div class="sum"><span>${esc(g.name)} ${g.wCm}×${g.hCm} × ${g.qty}</span><b>${g.cost != null ? egp(g.cost) : 'السعر مش متسجل'}</b></div>`).join('')}</div>`;
+    }
+    if (report.accessories.length) {
+      body += `<div class="card"><h2>الإكسسوار</h2>${report.accessories.map((a) => `<div class="sum"><span>${esc(a.name)} — ${a.qty} ${esc(a.unit)}</span><b>${a.cost != null ? egp(a.cost) : 'السعر مش متسجل'}</b></div>`).join('')}</div>`;
+    }
+    if (report.missing.length) {
+      body += `<div class="card"><h2>ناقص أسعار</h2>${report.missing.map((m) => `<div class="muted">• ${esc(m)}</div>`).join('')}
+        <a class="btn block" href="#/settings/profiles" style="margin-top:8px">افتح القطاعات وسجّل الأسعار</a></div>`;
+    }
+    if (report.warnings.length) {
+      body += `<div class="card"><h2>ملاحظات</h2>${report.warnings.map((w) => `<div class="muted">• ${esc(w)}</div>`).join('')}</div>`;
+    }
+  }
+
+  view().innerHTML = `${tabs}${totalCard}${body}
+    <button class="btn primary block" id="xlsxMat">تصدير Excel</button>
+    <button class="btn block" id="printMat" style="margin-top:8px">طبع / PDF</button>
+    <button class="btn block" id="waMat" style="margin-top:8px">واتساب</button>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  root.querySelectorAll('[data-mode]').forEach((b) => {
+    b.onclick = () => { viewMaterialsReport.mode = b.dataset.mode; viewMaterialsReport(orderId); };
+  });
+  $('#xlsxMat', root).onclick = () => exportXlsx(`مواد-${(order.customer || {}).name || order.date}`, reportSheets(report));
+  $('#waMat', root).onclick = () => {
+    const rows = (mode === 'models' ? modelsRows(report) : projectRows(report));
+    const text = [
+      `المواد الخام — ${(order.customer || {}).name || order.date}`,
+      `الأعواد ${report.totals.bars} · الأمتار ${report.totals.meters} م · الكيلو ${report.totals.kg}`,
+      ...rows.slice(2).filter((r) => r && r.length && r[0]).map((r) => r.filter((x) => x !== '' && x != null).join(' · '))
+    ].join('\n');
+    shareText('تقرير المواد الخام', text);
+  };
+  $('#printMat', root).onclick = () => {
+    const rows = (mode === 'models' ? modelsRows(report) : projectRows(report))
+      .map((r) => (r || []).join(' | ')).join('\n');
+    const w = window.open('', '_blank');
+    if (!w) { toast('المتصفح منع فتح نافذة الطبع'); return; }
+    w.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:12px;white-space:pre-wrap">${esc(rows)}</pre>`);
+    w.document.close(); w.focus(); w.print();
+  };
+}
+
+// ===== القطاعات والتخصيم: كتالوج مفتوح =====
+// الأسعار التقديرية: أي رقم تقديري بيدخل الحساب لازم يبان — مينا يعرف إنه مش من فاتورة شراء
+function estimatedPriceNote(order, settings) {
+  const profiles = (settings && settings.profileSystems) || {};
+  const keys = [...new Set(((order && order.units) || []).map((u) => u.profileSystem).filter(Boolean))];
+  const est = keys
+    .map((k) => ({ key: k, p: profiles[k] }))
+    .filter((x) => x.p && ['estimate', LISTED_SOURCE].includes(x.p.priceSource || (x.p.source === 'estimate' ? 'estimate' : '')));
+  if (!est.length) return '';
+  const names = est.map((x) => `${x.p.name || x.key}${x.p.priceAsOf ? ' (' + arDate(x.p.priceAsOf) + ')' : ''}`).join(' · ');
+  const listed = est.filter((x) => (x.p.priceSource || '') === LISTED_SOURCE);
+  const key = listed.length === est.length ? 'prices.listedNote' : 'prices.estimatedNote';
+  return `<p class="muted" style="font-size:12px;color:#b45309">${t(key, { n: names })}</p>`;
+}
+
+// إعدادات التكلفة: أجور منشورة بمداها، ونسب ورشة افتراضيها صفر (مش متسجل)
+function viewCosts() {
+  setHeader(t('cost2.title'), '#/settings');
+  const S = state.settings;
+  const costs = S.costs || {};
+  const wages = costs.wages || {};
+  const m2PerDay = costs.m2PerDay || '';
+  const rates = overheadRates(S);
+  const sug = suggestedLabour(S);
+  const scrap = scrapSuggestion(state.deliveries || [], state.offcuts || []);
+  const flags = costFlags(S);
+  const wageRows = wagesOf(S);
+  const warns = wageRows.map((w) => ({ w, warn: wageWarning(w.value, { days: DEFAULT_WORK_DAYS, date: todayISO() }) }));
+  view().innerHTML = `
+    <div class="card">
+      <p class="note" style="margin:0 4px 8px">${t('cost2.intro')}</p>
+      ${flags.estimated ? `<p class="muted" style="font-size:12px;color:#b45309">${t('cost2.flag')}</p>` : ''}
+    </div>
+    <div class="card">
+      <h2>${t('cost2.wages')}</h2>
+      ${warns.map(({ w, warn }) => `<div class="field">
+        <label>${esc(w.name)} — ${t('cost2.perDay')}</label>
+        <div class="row">
+          <input data-wage="${esc(w.key)}" type="number" inputmode="decimal" value="${esc(w.value)}" placeholder="${t('cost2.notRecorded')}" style="flex:1">
+          <button class="btn" data-pub="${esc(w.key)}">${t('cost2.usePublished', { p: egp(w.published) })}</button>
+        </div>
+        <div class="muted" style="font-size:12px">${t('cost2.range', { a: egp(w.min), b: egp(w.max) })} · ${esc(w.source)}</div>
+        ${w.isDefault ? `<div class="muted" style="font-size:12px">${t('cost2.defaultWage', { l: DEFAULT_WAGE_LABEL })}</div>` : ''}
+        ${warn.below ? `<div class="muted" style="font-size:11px;color:var(--accent,#c00)">${t('cost2.belowFloor', { m: egp(warn.monthly), f: egp(warn.floor) })}</div>` : ''}
+      </div>`).join('')}
+      <div class="field"><label>${t('cost2.m2PerDay')}</label>
+        <input id="m2PerDay" type="number" inputmode="decimal" value="${esc(m2PerDay)}" placeholder="${t('cost2.m2PerDayHint')}">
+        <div class="muted" style="font-size:11px">${t('cost2.m2PerDayNote')}</div>
+      </div>
+      <div class="sum"><span>${t('cost2.suggestedFab')}</span><b>${sug.ready ? egp(sug.fabricationPerM2) + '/م²' : t('cost2.notRecorded')}</b></div>
+      ${sug.ready ? `<button class="btn block" id="applyFab" style="margin-top:8px">${t('cost2.applyFab', { p: egp(sug.fabricationPerM2) })}</button>` : ''}
+    </div>
+    <div class="card">
+      <h2>${t('cost2.overheads')}</h2>
+      <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('cost2.overheadsNote')}</p>
+      ${rates.map((r) => `<div class="field">
+        <label>${t('cost2.overheadLabel', { n: esc(r.name) })}</label>
+        <input data-oh="${esc(r.key)}" type="number" inputmode="decimal" value="${r.pct > 0 ? esc(r.pct) : ''}" placeholder="${t('cost2.notRecorded')}">
+        <div class="muted" style="font-size:11px">${esc(r.exampleNote)}${r.examplePct ? ' · ' + t('cost2.examplePct', { p: r.examplePct }) : ''}</div>
+      </div>`).join('')}
+      <div class="sum"><span>${t('cost2.overheadTotal')}</span><b>${t('cost2.pctValue', { p: overheadTotal(S) })}</b></div>
+    </div>
+    <div class="card">
+      <h2>${t('cost2.scrap')}</h2>
+      <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('cost2.scrapNote')}</p>
+      <div class="sum"><span>${t('cost2.scrapNow')}</span><b>${scrap.pct == null ? t('cost2.notRecorded') : scrap.pct + '٪'}</b></div>
+      ${scrap.pct != null ? `<button class="btn block" id="applyScrap" style="margin-top:8px">${t('cost2.applyScrap', { p: scrap.pct })}</button>` : ''}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const save = async () => {
+    S.costs = S.costs || {};
+    S.costs.wages = S.costs.wages || {};
+    S.costs.overheads = S.costs.overheads || {};
+    // م²/يوم بيتكتب من الخانة نفسها بس — لو اتكتب هنا بالرقم القديم بيمسح اللي المستخدم كتبه
+    await saveWorkshop();
+    await db.saveSettings(S);
+  };
+  root.querySelectorAll('[data-wage]').forEach((inp) => {
+    inp.addEventListener('change', async () => {
+      S.costs = S.costs || {};
+      S.costs.wages = S.costs.wages || {};
+      S.costs.wages[inp.dataset.wage] = Number(inp.value) || null;
+      await save();
+      viewCosts();
+    });
+  });
+  root.querySelectorAll('[data-pub]').forEach((b) => {
+    b.onclick = async () => {
+      const w = WAGE_KINDS.find((x) => x.key === b.dataset.pub);
+      S.costs = S.costs || {};
+      S.costs.wages = S.costs.wages || {};
+      S.costs.wages[w.key] = w.published;
+      await save();
+      toast(t('cost2.saved'));
+      viewCosts();
+    };
+  });
+  root.querySelectorAll('[data-oh]').forEach((inp) => {
+    inp.addEventListener('change', async () => {
+      S.costs = S.costs || {};
+      S.costs.overheads = S.costs.overheads || {};
+      S.costs.overheads[inp.dataset.oh] = Number(inp.value) || 0;
+      await save();
+      viewCosts();
+    });
+  });
+  const m2 = root.querySelector('#m2PerDay');
+  if (m2) m2.addEventListener('change', async () => {
+    S.costs = S.costs || {};
+    S.costs.m2PerDay = Number(m2.value) || null;
+    await save();
+    viewCosts();
+  });
+  const applyFab = root.querySelector('#applyFab');
+  if (applyFab) applyFab.onclick = async () => {
+    S.labour = S.labour || {};
+    S.labour.fabricationPerM2 = sug.fabricationPerM2;
+    await save();
+    toast(t('cost2.appliedFab'));
+    viewCosts();
+  };
+  const applyScrap = root.querySelector('#applyScrap');
+  if (applyScrap) applyScrap.onclick = async () => {
+    S.pricing = S.pricing || {};
+    S.pricing.wastePct = scrap.pct;
+    await save();
+    toast(t('cost2.appliedScrap'));
+    viewCosts();
+  };
+}
+
+// إعدادات الضريبة: النسبة ورقم الورشة الضريبي. من غير الرقم، فاتورة العميل
+// المسجل بتطلع بلا سطر ضريبة (وده مقصود، مش خطأ).
+function viewTaxSettings() {
+  setHeader(t('tax.settingsTitle'), '#/settings');
+  const S = state.settings;
+  const tax = S.tax || {};
+  const rate = tax.rate == null ? DEFAULT_TAX_RATE : tax.rate;
+  const number = tax.number || '';
+  const rateNum = Number(rate);
+  view().innerHTML = `
+    <div class="card">
+      <p class="note" style="margin:0 4px 8px">${t('tax.settingsIntro')}</p>
+      <div class="field"><label>${t('tax.rate')}</label>
+        <input id="taxRate" type="number" inputmode="decimal" value="${esc(rate)}">
+        <div class="muted" style="font-size:12px">${t('tax.rateNote')}</div>
+      </div>
+      <div class="field"><label>${t('tax.number')}</label>
+        <input id="taxNumber" value="${esc(number)}" data-keep-latin placeholder="${t('tax.numberHint')}">
+        <div class="muted" style="font-size:12px">${t('tax.numberNote')}</div>
+      </div>
+      ${!String(number).trim() ? `<p class="muted" style="font-size:12px;color:#b45309">${t('tax.missingNumber')}</p>` : ''}
+      ${!(rateNum > 0) ? `<p class="muted" style="font-size:12px;color:#b45309">${t('tax.zeroRate')}</p>` : ''}
+      <button class="btn primary block" id="taxSave" style="margin-top:8px">${t('tax.save')}</button>
+    </div>
+    <div class="card">
+      <h2>${t('tax.howItWorks')}</h2>
+      <div class="muted" style="font-size:12px">${t('tax.rules')}</div>
+    </div>`;
+  const save = async () => {
+    S.tax = S.tax || {};
+    await saveWorkshop();
+    await db.saveSettings(S);
+  };
+  $('#taxSave').onclick = async () => {
+    const r = Number($('#taxRate').value);
+    S.tax = S.tax || {};
+    S.tax.rate = Number.isFinite(r) && r >= 0 ? r : DEFAULT_TAX_RATE;
+    S.tax.number = String($('#taxNumber').value || '').trim();
+    await save();
+    toast(t('tax.savedSettings'));
+    viewTaxSettings();
+  };
+}
+
+// المزامنة مع السيرفر: اختيارية بالكامل. لو مقفولة أو مفيش نت، الشاشة دي
+// بتقول الحالة وبس، والتطبيق شغال زي ما هو.
+function viewSyncSettings() {
+  setHeader(t('sync.title'), '#/settings');
+  const info = syncInfo();
+  const st = statusText();
+  const conflicts = conflictsList().filter((c) => !c.resolved);
+  const last = (() => {
+    if (!info.lastSync) return '';
+    const d = new Date(info.lastSync);
+    if (Number.isNaN(d.getTime())) return '';
+    const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    return arTime(hm) + ' · ' + arDate(iso);
+  })();
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${t('sync.state')}</span><b>${st.label}</b></div>
+      ${last ? `<div class="sum"><span>${t('sync.lastAt')}</span><span>${esc(last)}</span></div>` : ''}
+      ${info.pending ? `<div class="sum"><span>${t('sync.pending', { n: arDigits(info.pending) })}</span><span></span></div>` : ''}
+      ${info.configured ? `<button class="btn primary block" id="syncNow" style="margin-top:8px">${t('sync.now')}</button>` : ''}
+      <p class="muted" style="font-size:12px;margin:8px 4px 0">${info.configured ? (info.lastError ? t('sync.offlineNote') : t('sync.onNote')) : t('sync.offNote')}</p>
+    </div>
+    ${info.configured ? `
+    <div class="card">
+      <h2>${t('sync.account')}</h2>
+      <div class="sum"><span>${t('sync.workshop')}</span><span>${esc(info.workshopName || '—')}</span></div>
+      <label class="row" style="align-items:center;gap:6px;margin-top:6px"><input type="checkbox" id="syncAuto" ${info.auto ? 'checked' : ''}> ${t('sync.auto')}</label>
+      <div class="muted" style="font-size:12px">${t('sync.autoNote')}</div>
+      <button class="btn block" id="syncSignOut" style="margin-top:8px">${t('sync.signOut')}</button>
+    </div>
+    <div class="card">
+      <button class="btn block" id="syncPairMore">${t('sync.addDevice')}</button>
+      <p id="syncMsg" class="muted" role="status"></p>
+      <input id="syncInvite" hidden readonly autocomplete="off" data-keep-latin>
+      <button id="syncCopyInvite" class="btn" hidden>${t('sync.copyCode')}</button>
+      <details id="syncDevices"><summary>${t('sync.devices')}</summary><div id="syncDeviceList"></div></details>
+    </div>` : `
+    <div class="card">
+      <h2>${t('sync.signIn')}</h2>
+      <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('sync.pairNote')}</p>
+      <div class="field"><label for="syncActivateCode">${t('sync.activateCode')}</label><input id="syncActivateCode" type="password" autocomplete="off" data-keep-latin></div>
+      <button class="btn primary block" id="syncActivate">${t('sync.activate')}</button>
+      <div class="field" style="margin-top:12px"><label for="syncCode">${t('sync.pairCode')}</label><input id="syncCode" type="password" autocomplete="off" data-keep-latin></div>
+      <button class="btn block" id="syncEnter">${t('sync.linkDevice')}</button>
+      <p class="muted" id="syncMsg" style="font-size:12px"></p>
+      <p class="muted" style="font-size:12px;margin:10px 4px 0">${t('sync.needsAccount')}</p>
+    </div>`}
+    ${conflicts.length ? `
+    <div class="card">
+      <h2>${t('sync.conflictTitle')}</h2>
+      <p class="muted" style="font-size:12px">${t('sync.conflictNote')}</p>
+      ${conflicts.map((c) => `<div class="field">
+        <div class="sum"><span>${esc(c.kind || '')} · ${esc(String(c.docId || '').slice(0, 12))}</span><span class="muted">${esc(arDate(c.at || todayISO()))}</span></div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn" data-keep-local="${esc(c.id)}">${t('sync.keepLocal')}</button>
+          <button class="btn" data-keep-server="${esc(c.id)}">${t('sync.keepServer')}</button>
+        </div>
+      </div>`).join('')}
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  // لو الشاشة اتفتحت قبل ما إعدادات المزامنة تتحمّل، بنستنى التحميل ونعيد الرسم
+  // (من غير ده الشاشة بتقول «مش مفعّل» وهي مفعّلة، وده لبس للمستخدم)
+  if (!info.configured) {
+    syncBoot().then(() => { if (syncConfigured()) viewSyncSettings(); }).catch(() => {});
+  }
+  const msg = (txt) => { const el = root.querySelector('#syncMsg'); if (el) el.textContent = txt; };
+  const now = root.querySelector('#syncNow');
+  if (now) now.onclick = async () => {
+    now.disabled = true; now.textContent = t('sync.working');
+    await syncNow({ reason: 'manual' });
+    viewSyncSettings();
+  };
+  const stillHere = () => !!root.querySelector('#syncMsg') && location.hash === '#/settings/sync';
+  const act = root.querySelector('#syncActivate');
+  if (act) act.onclick = async () => {
+    const input = root.querySelector('#syncActivateCode');
+    const code = input.value.trim();
+    if (!code) { msg(t('sync.needActivateCode')); return; }
+    act.disabled = true;
+    msg(t('sync.activating'));
+    try {
+      const j = await activateDevice(code, '', wid());
+      input.value = '';
+      msg(t('sync.activated', { name: j.workshop.name }));
+      await syncNow({ reason: 'first' });
+      viewSyncSettings();
+    } catch (e) {
+      act.disabled = false;
+      msg(t(e.message === 'activate-denied' ? 'sync.badActivate' : e.message === 'pair-existing' ? 'sync.alreadyPaired' : 'sync.activateFailed'));
+    }
+  };
+  const enter = root.querySelector('#syncEnter');
+  if (enter) enter.onclick = async () => {
+    const input=root.querySelector('#syncCode');
+    const code=input.value.trim();
+    if (!code) { msg(t('sync.needPairCode')); return; }
+    const localId=wid();
+    if (!confirm(t('sync.pairConfirm'))) return;
+    enter.disabled=true;
+    try {
+      await pairDevice(code, '', localId);
+      input.value='';
+      await syncNow({reason:'first'});
+      if (stillHere()) viewSyncSettings();
+    } catch (e) { if (stillHere()) msg(t(e.message === 'pair-denied' ? 'sync.badPair' : e.message === 'pair-existing' ? 'sync.alreadyPaired' : 'sync.pairFailed')); }
+    finally { enter.disabled=false; }
+  };
+  const add=root.querySelector('#syncPairMore');
+  if (add) add.onclick=async()=>{
+    const field=root.querySelector('#syncInvite'),copy=root.querySelector('#syncCopyInvite');
+    add.disabled=true;
+    try {
+      const r=await createPairing(); if (!stillHere()) return;
+      field.value=r.code;field.hidden=false;copy.hidden=false;
+      msg(t('sync.inviteNote'));
+      setTimeout(()=>{field.value='';field.hidden=true;copy.hidden=true;},Math.max(0,r.expiresAt-Date.now()));
+    } catch { if(stillHere()) msg(t('sync.pairFailed')); }
+    finally {add.disabled=false;}
+  };
+  const copy=root.querySelector('#syncCopyInvite');
+  if(copy) copy.onclick=async()=>{ try {await navigator.clipboard.writeText(root.querySelector('#syncInvite').value);msg(t('sync.copied'));} catch {root.querySelector('#syncInvite').select();} };
+  const devices=root.querySelector('#syncDevices');
+  async function listDevices() {
+    const target=root.querySelector('#syncDeviceList');
+    const r=await remoteDevices();
+    target.innerHTML=r.devices.map(d=>`<div class="sum"><span>${esc(d.label)}</span>${d.id===r.current ? t('sync.thisDevice') : `<button class="btn" data-revoke-device="${esc(d.id)}">${t('sync.unlink')}</button>`}</div>`).join('');
+    target.onclick=async e=>{const id=e.target.closest('[data-revoke-device]')?.dataset.revokeDevice;if(!id || !confirm(t('sync.revokeConfirm')))return;try{await revokeDevice(id);await listDevices();}catch{msg(t('sync.pairFailed'));}};
+  }
+  if(devices) devices.ontoggle=()=>{if(devices.open) listDevices().catch(()=>msg(t('sync.pairFailed')));};
+  const auto = root.querySelector('#syncAuto');
+  if (auto) auto.onchange = async () => { await setAutoSync(auto.checked); toast(t('sync.saved')); };
+  const out = root.querySelector('#syncSignOut');
+  if (out) out.onclick = async () => {
+    if (!confirm(t('sync.revokeConfirm'))) return;
+    try {await signOutSync();viewSyncSettings();} catch {msg(t('sync.pairFailed'));}
+  };
+  root.querySelectorAll('[data-keep-local]').forEach((b) => {
+    b.onclick = async () => {
+      const c = conflictsList().find((x) => x.id === b.dataset.keepLocal);
+      const idx = conflictsList().indexOf(c);
+      resolveConflict(idx, 'local');
+      await syncNow({ reason: 'conflict' });
+      toast(t('sync.saved'));
+      viewSyncSettings();
+    };
+  });
+  root.querySelectorAll('[data-keep-server]').forEach((b) => {
+    b.onclick = async () => {
+      const c = conflictsList().find((x) => x.id === b.dataset.keepServer);
+      const idx = conflictsList().indexOf(c);
+      resolveConflict(idx, 'server');
+      await syncNow({ reason: 'conflict' });
+      toast(t('sync.saved'));
+      viewSyncSettings();
+    };
+  });
+}
+
+// كتالوج السوق: قايمة اختيار أوف لاين — كل سعر معلَّم «سعر معلن» بتاريخه ومصدره
+function viewCatalog() {
+  setHeader(t('cat.title'), '#/settings/profiles');
+  const q = state.catQuery || '';
+  const section = state.catSection || '';
+  const system = state.catSystem || '';
+  const { sections, systems } = catalogFacets();
+  const rows = searchCatalog(null, { q, section, system });
+  const shown = rows.slice(0, 60);
+  const notFound = notFoundList();
+  view().innerHTML = `
+    <div class="card">
+      <p class="note" style="margin:0 4px 8px">${t('cat.intro')}</p>
+      <input id="catQ" placeholder="${t('cat.search')}" value="${esc(q)}">
+      <div class="row" style="margin-top:8px">
+        <select id="catSection" style="flex:1"><option value="">${t('cat.allSections')}</option>
+          ${sections.map((x) => `<option value="${esc(x)}" ${x === section ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+        <select id="catSystem" style="flex:1"><option value="">${t('cat.allSystems')}</option>
+          ${systems.map((x) => `<option value="${esc(x)}" ${x === system ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:6px">${t('cat.count', { n: rows.length, total: 306 })}</div>
+    </div>
+    <div class="list">
+      ${shown.map((it) => {
+        const sale = isSaleOnly(it);
+        const warned = isWarned(it);
+        const priced = hasPrice(it);
+        const label = it.price_label || listedLabel(it.read_date);
+        return `<div class="item" style="align-items:flex-start">
+          <div class="grow">
+            <div class="name">${esc(it.name_ar || it.name_en || it.id)}${warned ? ' ⚠' : ''}</div>
+            <div class="sub">${esc(it.code || '')}${it.brand ? ' · ' + esc(it.brand) : ''}${it.unit ? ' · ' + esc(it.unit) : ''}</div>
+            <div class="sub" style="font-size:11px">${esc(label)}${it.source_name ? ' · ' + esc(it.source_name) : ''}</div>
+            ${it.note ? `<div class="sub" style="font-size:11px">${esc(it.note)}</div>` : ''}
+          </div>
+          <div class="amt">${(() => {
+            const d = catalogDisplay(it);
+            if (!priced || d.rate == null) return t('cat.noPrice');
+            if (sale) return `${egp(it.price)}<div class="muted" style="font-size:11px">${esc(it.unit || '')}</div>`;
+            return `${egp(d.rate)}<span class="muted" style="font-size:11px"> /${esc(d.unitLabel)}</span>
+              ${d.barLine ? `<div class="muted" style="font-size:11px">${t('cat.barLine', { u: esc(d.barLine.unit), p: egp(d.barLine.price) })}</div>` : ''}`;
+          })()}
+            ${priced && catalogDisplay(it).rate != null && !catalogDisplay(it).perUnit ? `<div style="margin-top:6px">${sale
+              ? `<button class="btn" data-sale="${esc(it.id)}">${t('cat.asSale')}</button>`
+              : `<button class="btn" data-use="${esc(it.id)}">${t('cat.useRate', { p: egp(catalogDisplay(it).rate), u: catalogDisplay(it).unitLabel })}</button>`}</div>` : ''}
+          </div>
+        </div>`;
+      }).join('')}
+    </div>
+    ${notFound.length ? `<div class="card">
+      <h2>${t('cat.notFound')}</h2>
+      <p class="muted" style="margin:0 4px 8px">${t('cat.notFoundNote')}</p>
+      ${notFound.map((n) => `<div class="sum"><span>${esc(n.item)}</span></div><div class="muted" style="font-size:11px;margin:0 2px 8px">${esc(n.detail)}</div>`).join('')}
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  const qIn = root.querySelector('#catQ');
+  if (qIn) qIn.addEventListener('input', () => { state.catQuery = qIn.value; viewCatalog(); const n = $('#catQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } });
+  const sec = root.querySelector('#catSection');
+  if (sec) sec.addEventListener('change', () => { state.catSection = sec.value; viewCatalog(); });
+  const sys = root.querySelector('#catSystem');
+  if (sys) sys.addEventListener('change', () => { state.catSystem = sys.value; viewCatalog(); });
+  root.querySelectorAll('[data-use],[data-sale]').forEach((b) => {
+    b.onclick = async () => {
+      const id = b.dataset.use || b.dataset.sale;
+      const item = searchCatalog().find((i) => i.id === id);
+      if (!item) return;
+      const res = applyCatalogItem(item, state.settings, { date: item.read_date });
+      if (res.result === 'refused') {
+        toast(res.reason === 'unit-mismatch' ? t('cat.whyUnit')
+          : res.reason === 'user-price' ? t('cat.whyUser')
+          : res.reason === 'no-profile' ? t('cat.whyNoProfile')
+            : res.reason === 'no-price' ? t('cat.whyNoPrice') : t('cat.whyNoRate'));
+        return;
+      }
+      state.settings = res.settings;
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast(res.result === 'sale' ? t('cat.savedSale') : t('cat.savedProfile', { n: state.settings.profileSystems[res.key].name }));
+      viewCatalog();
+    };
+  });
+}
+
+const deductionTypeLabels={sliding:'شباك سحّاب',casement:'شباك مفصلي',door:'باب مفصلي',sliding_door:'باب سحّاب',kitchen:'درفة مطبخ'};
+function deductionSelector(setup=false){
+  const S=state.settings;
+  const types=[...Object.entries(deductionTypeLabels).map(([type,label])=>['aluminium',type,label]),['pvc','sliding','UPVC · شباك سحّاب'],['pvc','casement','UPVC · شباك مفصلي']];
+  return `<div class="card" id="deductionPreferences"><h2>${t(setup?'ded.choose':'ded.title')}</h2><p class="muted">${t(setup?'ded.setupIntro':'ded.note')}</p>
+    <a class="btn block" style="margin-bottom:12px" href="#/settings/deduction-compare${setup?'/setup':''}">${t('ded.compare')}</a>
+    ${types.map(([material,type,label])=>{
+      const M=settingsForMaterial(S,material), all=Object.entries(M.profileSystems||{});
+      const current=S.profileChoicesConfirmed===true ? M.defaultProfileSystemByType?.[type]||'' : '';
+      const items=all.filter(([id,p])=>id===current||p.rules?.[type]);
+      return `<label for="ded-${material}-${type}">${esc(label)}</label><select id="ded-${material}-${type}" data-material="${material}" data-default-ded="${type}" style="margin-bottom:8px"><option value="">${t('ded.unset')}</option>${items.map(([id,p])=>`<option value="${esc(id)}" ${id===current?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
+    }).join('')}
+    <button type="button" class="btn primary block" id="saveDeductionDefaults">${t('ded.save')}</button></div>`;
+}
+function bindDeductionPreferences(root,setup=false){
+  const button=$('#saveDeductionDefaults',root);
+  button.onclick=async()=>{
+    const fields=[...root.querySelectorAll('[data-default-ded]')];
+    if(!fields.some(el=>el.value)){toast(t('ded.pickOne'));return;}
+    if(!confirm(t('ded.confirmDefault')))return;
+    const workshop=wid(), old=state.settings, next=structuredClone(old);
+    next.defaultProfileSystem=null;next.defaultProfileSystemByType={};
+    if(next.materials?.pvc){next.materials.pvc.defaultProfileSystem=null;next.materials.pvc.defaultProfileSystemByType={};}
+    for(const el of fields){
+      const id=el.value,key=el.dataset.defaultDed,material=el.dataset.material;
+      if(!id)continue;
+      if(!settingsForMaterial(old,material).profileSystems?.[id]){toast(t('ded.unset'));return;}
+      (material==='pvc'?next.materials.pvc.defaultProfileSystemByType:next.defaultProfileSystemByType)[key]=id;
+    }
+    next.profileChoicesConfirmed=true;
+    button.disabled=true;
+    try{
+      const w=state.workshops.find(row=>row.id===workshop);
+      if(!w || workshop!==wid())return;
+      const updated={...w,settings:next};await db.put('workshops',updated);
+      if(workshop!==wid())return;
+      w.settings=next;state.settings=next;
+      await db.saveSettings(next).catch(()=>{});
+      permitLeaving();toast(t('ded.saved'));
+      if(setup)location.hash='#/order/new';else viewProfiles();
+    }catch{toast(departureCopy.failure);}finally{button.disabled=false;}
+  };
+}
+function viewProfileSetup(){
+  session.profileSetupSeen ||= new Set();session.profileSetupSeen.add(wid());
+  setHeader(t('ded.setupTitle'),'#/orders');
+  view().innerHTML=deductionSelector(true)
+    +`<label class="btn block" style="margin-top:8px;text-align:center">${t('backup.restoreNewDevice')}
+        <input type="file" id="setupRestore" accept="application/json,.json,.warsha" style="display:none"></label>`
+    +`<p class="muted" style="font-size:12px;margin:4px 4px 0">${t('backup.restoreNewDeviceNote')}</p>`
+    +`<a class="btn block" href="#/order/new" style="margin-top:8px">${t('ded.later')}</a>`;
+  bindDeductionPreferences(view(),true);
+  // جهاز جديد: استرجاع النسخة من الملف قبل أي إعداد — بيستبدل بيانات الورشة كلها بعد تأكيد
+  const inp = $('#setupRestore');
+  if (inp) inp.onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      e.target.value = '';
+      if (file.size > ENCRYPTED_BACKUP_LIMIT) throw new Error(t('backup.fileSize'));
+      const raw = await file.arrayBuffer();
+      if (isEncryptedBackup(raw)) { encryptedBackupSheet(raw); return; }
+      const obj = JSON.parse(new TextDecoder().decode(raw));
+      const r = await restorePayload(obj);
+      if (r.ok) { toast(t('backup.restored')); location.hash = '#/'; }
+      else if (!r.canceled) toast(r.error);
+    } catch (err) { toast(t('backup.unreadable')); }
+  };
+}
+function viewDeductionCompare(fromSetup=false){
+  setHeader(t('ded.compare'),fromSetup?'#/settings/profile-setup':'#/settings/profiles');
+  const S=state.settings;
+  const sample=[['جامبو ١٠٠','jumbo100',2],['تانجو ٦٠','tango60',2],['سوناتا ٤٥ (مفصلي)','sonata45',2],['Aluminco SL200','aluminco_sl200',2],['Aluminco SL2700','aluminco_sl2700',4],['كاترا برو Red S120','katrapro',2],['كاترا برو Red C70 (مفصلي)','katra_c70',2],['PS كبير','ps_large',2],['سوناتا ٤٥ (محوري أفقي)','sonata45_pivot_h',1],['سوناتا ٤٥ (محوري رأسي)','sonata45_pivot_v',1]];
+  const number=n=>n==null?t('ded.blank'):arDigits(String(Math.round(n*10)/10).replace('.', '٫'));
+  const pair=(w,h)=>[number(w),number(h)];
+  const sampleRows=sample.map(([name,id,n])=>{const r=quickCut(id,n,1200,1200);return [name,n,pair(r.sashW,r.sashH),pair(r.glassW,r.glassH),r.basis];});
+  let custom;
+  try {custom=buildItem({system:'sliding',widthCm:120,heightCm:120,leaves:2,profileSystem:'mena_custom'},S);}catch{}
+  const rule=S.profileSystems.mena_custom?.rules?.sliding?.[2];
+  if(custom&&rule?.glassW&&rule?.glassH){const vals={W:120,H:120};vals.sashW=evalLen(rule.sashW,vals,2);vals.sashH=evalLen(rule.sashH,vals,2);
+     sampleRows.unshift([S.profileSystems.mena_custom.name,2,pair(vals.sashW*10,vals.sashH*10),pair(evalLen(rule.glassW,vals,2)*10,evalLen(rule.glassH,vals,2)*10),'frame']);}
+  view().innerHTML=`<div class="card"><h2>${t('ded.sample')}</h2><p class="muted">${t('ded.compareNote')}</p>${sampleRows.map(([name,n,sash,glass,basis])=>`<div class="sum" style="gap:12px;align-items:flex-start"><b>${esc(name)}</b><div><span>${arDigits(n)} درفة · ${t(basis==='opening'?'ded.opening':'ded.frame')}</span><br>${t('ded.sash')}: ${t('ded.width')} ${esc(sash[0])} · ${t('ded.height')} ${esc(sash[1])}<br>${t('ded.glass')}: ${t('ded.width')} ${esc(glass[0])} · ${t('ded.height')} ${esc(glass[1])}</div></div>`).join('')}<p class="muted">${t('ded.beadNote')}</p><a class="btn block" href="#/settings/profile/mac_sonata45">${t('ded.pivot')}</a></div>`;
+}
+
+function viewProfiles() {
+  const list = [...profileList(state.settings),...Object.entries(state.settings.materials?.pvc?.profileSystems||{}).filter(([id])=>id.startsWith('katra_')&&!state.settings.profileSystems[id]).map(([id,p])=>({...p,id}))];
+  setHeader('القطاعات والتخصيم', '#/settings');
+  // إشعار الدمج الظاهر: «مكسم» بقى Maxim، وعدد المستندات القديمة اللي لسه باسمه
+  const mergeRefs = countRefs({ orders: state.orders || [], deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const mergeTotal = movedTotal(mergeRefs);
+  const mergedLine = mergeTotal
+    ? `<div class="card" style="border-color:#cfe0dc;background:#f4faf8"><p class="muted" style="margin:0">${t('merge.note', { n: arDigits(mergeTotal) })}</p></div>`
+    : '';
+  view().innerHTML = `
+    ${mergedLine}
+    ${deductionSelector()}
+    <p class="note" style="margin:0 4px 10px">أي قطاع بيتضاف من هنا أو بلزق قايمة أسعار، وبيدخل التخصيم وتقرير المواد على طول.</p>
+    ${list.map((ps) => `<a class="card" href="#/settings/profile/${esc(ps.id)}" style="display:block;margin-bottom:8px;text-decoration:none;color:inherit">
+      <div class="prow">
+        ${profileSvg(ps, 40)}
+        <div class="pinfo">
+          <div class="pname">${esc(ps.name)}</div>
+          <div class="muted">${esc(materialName(ps.material || 'aluminium'))}${ps.code ? ' · كود ' + esc(ps.code) : ' · كود مش متسجل'}${ps.widthMm ? ' · ' + ps.widthMm + ' مم' : ''}${ps.verified === false ? ' · <b style="color:#b45309">تقدير</b>' : ''}</div>
+        </div>
+        <div class="pamt">${pnum(ps.pricePerM) > 0 ? egp(ps.pricePerM) + '/م' : (pnum(ps.pricePerKg) > 0 ? egp(ps.pricePerKg) + '/كجم' : 'مش متسجل')}
+          <div class="muted" style="font-size:11px;font-weight:400">${esc(priceSourceLabel(ps))}${ps.priceAsOf ? ' · ' + esc(arDate(ps.priceAsOf)) : ''}</div>
+        </div>
+      </div></a>`).join('')}
+    <div class="card">
+      <h2>${t('cost2.title')}</h2>
+      <p class="muted" style="margin:0 4px 8px">${t('cost2.openNote')}</p>
+      <a class="btn block" href="#/settings/costs">${t('cost2.open')}</a>
+    </div>
+    <div class="card">
+      <h2>${t('laser.title')}</h2>
+      <p class="muted" style="margin:0 4px 8px">${bluetoothSupported() ? t('laser.supported') : t('laser.unsupported')}</p>
+      <p class="muted" style="margin:0 4px 8px;font-size:12px">${t('laser.androidOnly')}</p>
+      ${LASER_PROFILES.map((p) => `<div class="sum"><span>${esc(p.brand)}${p.models && p.models[0] !== '—' ? ' · ' + esc(p.models.join(' / ')) : ''}</span><span class="muted" style="font-size:11px">${p.status === LASER_STATUS.needsDevice ? t('laser.needsDevice') : t('laser.ready')}</span></div>`).join('')}
+      <p class="muted" style="margin:8px 4px 0;font-size:11px">${t('laser.manual')}</p>
+    </div>
+    <div class="card">
+      <h2>${t('tax.title')}</h2>
+      <p class="muted" style="margin:0 4px 8px">${t('tax.openNote')}</p>
+      <a class="btn block" href="#/settings/tax">${t('tax.open')}</a>
+    </div>
+    <div class="card">
+      <h2>${t('cat.openTitle')}</h2>
+      <p class="muted" style="margin:0 4px 8px">${t('cat.openNote')}</p>
+      <a class="btn block" href="#/settings/catalog">${t('cat.open')}</a>
+    </div>
+    <div class="card">
+      <h2>قطاع جديد</h2>
+      <div class="field"><label>الاسم</label><input id="pName" placeholder="مثال: مكسم"></div>
+      <div class="row">
+        <div style="flex:1"><label>الكود</label><input id="pCode" placeholder="9642"></div>
+        <div style="flex:1"><label>الخامة</label><select id="pMat">${MATERIAL_KINDS.map((m) => `<option value="${m.key}">${esc(m.name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>عرض القطاع مم</label><input id="pWidth" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>سعر المتر</label><input id="pPerM" type="number" inputmode="decimal" placeholder="فاضي = مش متسجل"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>وزن المتر كجم</label><input id="pWeight" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>طول العود مم</label><input id="pBar" type="number" inputmode="decimal" placeholder="6000"></div>
+      </div>
+      <button class="btn block" id="addProfile" style="margin-top:10px">+ إضافة قطاع</button>
+    </div>
+    <div class="card">
+      <h2>كتالوجي على تليفون تاني</h2>
+      <p class="muted" style="margin:0 4px 8px">كتالوج البرنامج بييجي مع كل تحديث لوحده. اللي بتضيفه أو تعدّله انت بيتصدّر هنا وينزل على أي تليفون.</p>
+      <div class="row" style="gap:8px">
+        <button class="btn" id="catExport" style="flex:1">صدّر كتالوجي</button>
+        <button class="btn" id="catExportAll" style="flex:1">صدّر الكل</button>
+      </div>
+      <div class="field" style="margin-top:10px"><label>استيراد ملف كتالوج</label><input type="file" id="catFile" accept=".json,application/json"></div>
+      <div id="catOut" class="muted" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>لزق قايمة أسعار</h2>
+      <p class="muted">كل سطر قطاع. لو فيه عناوين (كود، اسم، عرض، سعر المتر، وزن المتر، طول العود) البرنامج بيفهم ترتيبها، ومن غير عناوين الترتيب: كود، اسم، عرض، سعر المتر، وزن المتر، طول العود.</p>
+      <textarea id="importText" rows="6" style="width:100%" placeholder="9642	PS صغير	40	145	1.1	6000"></textarea>
+      <button class="btn block" id="doImport" style="margin-top:10px">استورد القايمة</button>
+      <div id="importOut" class="muted" style="margin-top:8px"></div>
+    </div>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const save = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
+  bindDeductionPreferences(root);
+  $('#addProfile', root).onclick = async () => {
+    const name = ($('#pName', root).value || '').trim();
+    if (!name) { toast('اسم القطاع مطلوب'); return; }
+    const ps = newProfile({
+      name, code: $('#pCode', root).value, material: $('#pMat', root).value,
+      widthMm: $('#pWidth', root).value, pricePerM: $('#pPerM', root).value,
+      weightPerM: $('#pWeight', root).value, barLengthMm: $('#pBar', root).value
+    });
+    state.settings.profileSystems[ps.id] = ps;
+    await save();
+    toast('اتضاف: ' + ps.name);
+    viewProfiles();
+  };
+  const downloadCatalog = (all) => {
+    const data = exportCatalog(state.settings, { all });
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `كتالوج-${(state.settings.workshopName || 'ورشة').replace(/\s+/g, '-')}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast(`اتصدّر ${data.profiles.length} قطاع`);
+  };
+  $('#catExport', root).onclick = () => downloadCatalog(false);
+  $('#catExportAll', root).onclick = () => downloadCatalog(true);
+  $('#catFile', root).onchange = async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const text = await file.text();
+    const res = parseCatalog(text);
+    if (!res.ok) { $('#catOut', root).textContent = res.errors.join(' · ') || 'الملف مش مقروء'; return; }
+    const plan = planImport(state.settings, res.catalog);
+    const lines = [
+      `${plan.added.length} قطاع جديد، ${plan.updated.length} هيتحدّث، ${plan.same.length} زي ما هو`,
+      ...plan.priceChanges.slice(0, 8).map((c) => `سعر ${c.name}: ${egp(c.from)} → ${egp(c.to)}`)
+    ];
+    if (plan.priceChanges.length > 8) lines.push(`و${plan.priceChanges.length - 8} تغيير سعر كمان`);
+    const box = $('#catOut', root);
+    box.innerHTML = `${lines.map((l) => `<div>${esc(l)}</div>`).join('')}
+      <button class="btn primary block" id="catApply" style="margin-top:8px">استورد ${plan.added.length + plan.updated.length} قطاع</button>
+      <button class="btn block" id="catSkip" style="margin-top:6px">استورد الجديد بس (من غير تغيير أسعار)</button>`;
+    const run = async (skip) => {
+      const done = applyImport(state.settings, res.catalog, { skipUpdates: skip });
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast(`اتاستورد: ${done.added.length} جديد${skip ? '' : ' و' + done.updated.length + ' تحديث'}`);
+      viewProfiles();
+    };
+    $('#catApply', root).onclick = () => run(false);
+    $('#catSkip', root).onclick = () => run(true);
+  };
+  $('#doImport', root).onclick = async () => {
+    const res = parsePriceList($('#importText', root).value);
+    if (!res.profiles.length) {
+      $('#importOut', root).textContent = res.errors.length ? res.errors.join(' · ') : 'مفيش سطور تتحوّل لقطاعات';
+      return;
+    }
+    let added = 0;
+    for (const ps of res.profiles) {
+      const exists = profileList(state.settings).find((p) => (ps.code && p.code === ps.code) || p.name === ps.name);
+      if (exists) { Object.assign(state.settings.profileSystems[exists.id], ps, { id: exists.id }); }
+      else { state.settings.profileSystems[ps.id] = ps; added++; }
+    }
+    await save();
+    $('#importOut', root).textContent = `اتضاف ${added} قطاع، واتحدّث ${res.profiles.length - added}${res.errors.length ? ' · ' + res.errors.join(' · ') : ''}`;
+    toast('الكتالوج اتحدّث');
+  };
+  // كارت أنظمة السوق اللي لسه مش مضافة
+  if (!view().querySelector('#newProfCard')) {
+    view().insertAdjacentHTML('beforeend', newProfilesCard());
+    bindNewProfiles();
+  }
+}
+
+function viewProfileEdit(id) {
+  const id0 = id;
+  const ps = state.settings.materials?.pvc?.profileSystems?.[id] || state.settings.profileSystems?.[id];
+  if (!ps) { location.hash = '#/settings/profiles'; return; }
+  setHeader(ps.name, '#/settings/profiles');
+  const w = ps.weights || {};
+  const lib = deductionFor(ps, (ps.suits || [])[0]);
+  const sysEntries = ps.deductionId ? bySystem(ps.deductionId) : [];
+  const typeName = (t) => ((state.settings.systems || {})[t] || DEFAULT_SETTINGS.systems[t] || {}).name || t;
+  const RULE_TARGETS = [['sashW', 'عرض الضرفة'], ['sashH', 'ارتفاع الضرفة'], ['glassW', 'عرض الزجاج'], ['glassH', 'ارتفاع الزجاج']];
+  const BASE_OPTS = [['W', 'العرض'], ['H', 'الارتفاع'], ['sashW', 'عرض الضرفة'], ['sashH', 'ارتفاع الضرفة'], ['H1','H1']];
+  const mmOf = (cm) => (cm == null || cm === '' ? '' : Math.round(Number(cm) * 100) / 10);
+  // كل مجموعة تخصيم (نوع + عدد درف) بتظهر بأرقامها بالمليمتر، وأي تعديل بيسجّل مصدره «مخصص للورشة»
+  const ruleBox = (kind, lk, r) => `<div style="border:1px solid #e6eceb;border-radius:10px;padding:8px;margin:6px 0">
+      <div class="sum"><span>${lk === 'n' ? 'كل عدد درف' : esc(String(lk)) + ' درفة'}</span>
+        <span class="muted" style="font-size:12px">${esc(SOURCES[r.source] ? SOURCES[r.source].label : 'مخصص للورشة')}</span></div>
+      ${RULE_TARGETS.map(([k, label]) => {
+        const raw=r[k];
+        const spec=raw && !raw.estimated ? raw : {};
+        return `<div class="row" style="margin-bottom:6px;align-items:flex-end">
+          <div style="flex:1.3"><label>${esc(label)}</label>
+            <select data-rb="${esc(kind)}|${esc(String(lk))}|${k}">${BASE_OPTS.map(([b, n]) => `<option value="${b}" ${spec.base === b ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+          <div style="width:78px"><label>إزاحة مم</label><input data-ro="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${esc(mmOf(spec.offset ?? (raw&&!raw.estimated?0:null)))}" placeholder="${t('ded.blank')}"></div>
+          <div style="width:58px"><label>÷</label><input data-rd="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.div ? esc(spec.div) : ''}" placeholder="—"></div>
+          <div style="width:58px"><label>+قبل</label><input data-rp="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.preAdd ? esc(mmOf(spec.preAdd)) : ''}" placeholder="—"></div>
+          <div style="width:58px"><label>−بعد</label><input data-rq="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.postAdd ? esc(mmOf(spec.postAdd)) : ''}" placeholder="—"></div>
+        </div>`;
+      }).join('')}
+      <div class="field" style="margin-top:2px"><label>مصدر المجموعة (بيتكتب على شاشة الوحدة)</label>
+        <input data-rs="${esc(kind)}|${esc(String(lk))}" value="${esc(r.sourceLabel || '')}" placeholder="مثال: كتالوج الجامبو ١٠٠ ص.١٢"></div>
+    </div>`;
+  const deductionCard = `
+    <div class="card">
+      <h2>جدول التخصيم</h2>
+      ${sysEntries.length ? `
+        <div class="muted" style="margin:0 4px 10px">النظام: <b>${esc(sysEntries[0].systemName || sysEntries[0].name)}</b> — الجدول بيتختار من نوع الشغل في أمر الشغل.</div>
+        ${sysEntries.map((d) => `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
+          <div class="sum"><span>${esc(typeName(systemKeyFor(d.id)))}</span><b>${esc((SOURCES[d.source] || {}).label || '')}</b></div>
+          <div class="muted" style="font-size:12px;margin-bottom:6px">${esc(d.sourceLabel || '')}</div>
+          ${d.parts?.map(([code,role,formula,count])=>`<div class="sum"><span><bdi dir="ltr" data-latin>${esc(code)}</bdi> ${esc(role)}</span><span>${esc(formula)} · ${esc(count)}</span></div>`).join('')||''}
+          ${tableRows(d.id).map((r) => `<div class="sum"><span>${r.leaves} درفة</span><span>درفة ${esc(r.sashW)} × ${esc(r.sashH)} · زجاج ${esc(r.glassW)} × ${esc(r.glassH)}</span></div>`).join('')}
+          ${(d.notes || []).length ? `<div class="muted" style="font-size:12px;margin-top:4px">${esc(d.notes[0])}</div>` : ''}
+          ${d.parts?'':`<button type="button" class="btn block" data-applyded="${esc(d.id)}" style="margin-top:8px">استخدم الجدول ده على ${esc(typeName(systemKeyFor(d.id)))}</button>`}
+        </div>`).join('')}`
+      : `<div class="muted" style="margin:0 4px 8px">القطاع ده مش مربوط بجدول منشور — أرقامه <b>مخصصة للورشة</b> أو عرف ورش.</div>
+         <button type="button" class="btn block" id="goCalibrate" style="margin-bottom:10px">معايرة على وحدة جاهزة</button>
+         <div class="field"><label>اربطه بجدول منشور</label><select id="pickDeduction">
+           ${DEDUCTIONS.map((d) => `<option value="${esc(d.id)}">${esc(d.systemName || d.name)} — ${esc(typeName(systemKeyFor(d.id)))} · ${esc((SOURCES[d.source] || {}).label || '')}</option>`).join('')}
+         </select></div>
+         <button type="button" class="btn block" id="applyDeduction">استخدم الجدول المختار</button>`}
+    </div>`;
+  const ruleTypes = Object.keys(ps.rules || {});
+  view().innerHTML = `
+    <form id="pf">
+      ${deductionCard}
+      <div class="card">
+        <div class="row" style="gap:10px;align-items:center;margin-bottom:10px">${profileSvg(ps, 54)}
+          <div class="muted">${esc(materialName(ps.material || 'aluminium'))}</div></div>
+        <div class="field"><label>الاسم</label><input name="name" value="${esc(ps.name)}"></div>
+        <div class="row">
+          <div style="flex:1"><label>الكود</label><input name="code" value="${esc(ps.code || '')}" placeholder="9642"></div>
+          <div style="flex:1"><label>المورد</label><input name="vendor" value="${esc(ps.vendor || '')}"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>الخامة</label><select name="material">${MATERIAL_KINDS.map((m) => `<option value="${m.key}" ${(ps.material || 'aluminium') === m.key ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>
+          <div style="flex:1"><label>عرض القطاع مم</label><input name="widthMm" type="number" inputmode="decimal" value="${ps.widthMm != null ? esc(ps.widthMm) : ''}"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>سعر المتر</label><input name="pricePerM" type="number" inputmode="decimal" value="${pnum(ps.pricePerM) != null ? esc(ps.pricePerM) : ''}"></div>
+          <div style="flex:1"><label>سعر الكيلو</label><input name="pricePerKg" type="number" inputmode="decimal" value="${pnum(ps.pricePerKg) != null ? esc(ps.pricePerKg) : ''}"></div>
+          <div style="width:130px"><label>${t('prices.unit')}</label><select name="priceUnit">
+            <option value="" ${!ps.priceUnit ? 'selected' : ''}>${t('prices.unitAuto')}</option>
+            <option value="kg" ${ps.priceUnit === 'kg' ? 'selected' : ''}>${t('prices.kg')}</option>
+            <option value="m" ${ps.priceUnit === 'm' ? 'selected' : ''}>${t('prices.m')}</option>
+          </select></div>
+        </div>
+        <div class="muted" style="font-size:12px;margin:-2px 2px 8px">${t('prices.sourceLine', { s: priceSourceLabel(ps), d: ps.priceAsOf ? arDate(ps.priceAsOf) : t('prices.noDate') })}</div>
+        <div class="row">
+          <div style="flex:1"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" value="${pnum(ps.barLengthMm) != null ? esc(ps.barLengthMm) : ''}" placeholder="${esc((state.settings.bar || {}).lengthMm || 6000)}"></div>
+          <div style="flex:1"><label>عدد الأعواد في الحزمة</label><input name="bundleBars" type="number" inputmode="decimal" value="${pnum(ps.bundleBars) != null ? esc(ps.bundleBars) : ''}"></div>
+        </div>
+        <div class="field"><label>ملاحظة على القطاع</label><textarea name="note" rows="2">${esc(ps.note || '')}</textarea></div>
+      </div>
+      <div class="card" id="finCard">
+        <h2>الألوان والإنهاءات</h2>
+        <p class="muted">كل لون في القطاع ده صنف لوحده: له سعره للمتر ومخزونه. السعر صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.</p>
+        <p class="muted">دوس على المربع اللي جنب اللون وحط صورته من الكاميرا أو من المعرض — الصورة بتتصغّر وبتتخزن على الجهاز، وبتظهر في اختيار اللون وفي الـ3D كخامة. من غير صورة، لون الـhex بيفضل هو اللي بيتعرض.</p>
+        <div class="field" style="max-width:260px"><label>سعر الألوان السادة (للمتر)</label>
+          <input id="plainPrice" type="number" inputmode="decimal" value="${plainPrice(state.settings, id) != null ? esc(plainPrice(state.settings, id)) : ''}">
+        </div>
+        <p class="muted" style="margin:0 4px 10px">الأبيض والأسود والرصاصي بياخدوا السعر ده. الخشبي والذهبي وأي لون خاص ليه سعره تحت.</p>
+        <div id="finRows">
+          ${finishesOf(state.settings, id).map((f, i) => `<div class="finrow" data-finrow="${esc(f.key)}">
+            <div class="row" style="align-items:center;gap:8px">
+              <button type="button" class="finphoto" data-finphoto="${esc(f.key)}" style="background:${esc(f.hex || '#f7f9f9')}" aria-label="صورة اللون">
+                <img data-photo="${esc(f.photoId || '')}" alt="">
+                <span class="finphotoplus" aria-hidden="true">+</span>
+              </button>
+              <div style="flex:2"><label${i ? ' class="sr"' : ''}>اللون</label><input data-fin="${esc(f.key)}" data-f="name" value="${esc(f.name)}"></div>
+              <input type="file" accept="image/*" capture="environment" data-fincam="${esc(f.key)}" hidden>
+            </div>
+            <div class="row" style="margin-top:6px;align-items:flex-end">
+              <div style="flex:1"><label${i ? ' class="sr"' : ''}>سعر المتر</label>${finishKind(f) === 'plain'
+                ? `<div class="muted" style="padding:9px 2px;font-size:12px">سعر السادة</div>`
+                : `<input data-fin="${esc(f.key)}" data-f="pricePerM2" type="number" inputmode="decimal" value="${Number(f.pricePerM2) > 0 ? esc(f.pricePerM2) : ''}">`}</div>
+              <div style="width:92px"><label${i ? ' class="sr"' : ''}>مخزون (م)</label><input data-fin="${esc(f.key)}" data-f="stockM" type="number" inputmode="decimal" value="${Number(f.stockM) > 0 ? esc(f.stockM) : ''}" placeholder="0"></div>
+              ${f.photoId ? `<button type="button" class="btn" data-finphotoDel="${esc(f.key)}" style="flex:0 0 auto">شيل الصورة</button>` : ''}
+              <button type="button" class="x" data-finDel="${esc(f.key)}" aria-label="مسح" style="flex:0 0 auto">✕</button>
+            </div>
+          </div>`).join('')}
+        </div>
+        <div class="row" style="margin-top:10px;align-items:flex-end">
+          <div style="flex:2"><label>لون جديد</label><input id="finNew" placeholder="مثال: خشبي فاتح"></div>
+          <div style="width:120px"><label>سعر المتر</label><input id="finNewPrice" type="number" inputmode="decimal"></div>
+          <button type="button" class="btn" id="finAdd">إضافة</button>
+        </div>
+        <p class="muted" style="margin-top:8px">الأسعار والمخزون بيتحفظوا لوحدهم أول ما تخرج من الخانة.</p>
+      </div>
+      <div class="card">
+        <h2>وزن العود لكل جزء (كجم)</h2>
+        <p class="muted">الوزن بيتغير من عود للتاني، فاكتب وزن العود اللي عندك. البرنامج بيحسب كجم/متر من وزن العود ÷ طوله.</p>
+        ${['frame', 'sash', 'interlock', 'kick', 'screen'].map((r) => {
+          const barM = (Number(ps.barLengthMm) || 6000) / 1000;
+          const bw = ps.barWeights && pnum(ps.barWeights[r]) != null ? pnum(ps.barWeights[r]) : (pnum(w[r]) != null ? Math.round(pnum(w[r]) * barM * 100) / 100 : null);
+          const perM = pnum(w[r]);
+          return `<div class="row" style="margin-bottom:8px;align-items:flex-end">
+            <div style="flex:1"><label>${esc(roleAr(r))}</label>
+              <div class="muted" style="font-size:12px">${perM != null ? esc(perM) + ' كجم/م' : 'مش متسجل'}</div></div>
+            <div style="width:130px"><input name="bw_${r}" type="number" inputmode="decimal" value="${bw != null ? esc(bw) : ''}" placeholder="وزن العود كجم"></div>
+          </div>`;
+        }).join('')}
+        <p class="muted">${ps.weightsSource === 'supplier' ? 'الأوزان دي من المورد' + (ps.weightsNote ? ' — ' + esc(ps.weightsNote) : '') : 'الأوزان دي تقدير — بتتظبط من كتالوج المورد أو بوزن عود فعلي.'}${pnum(ps.pricePerM) != null ? ' · سعر المتر متسجل، فالتكلفة بتحسب بالمتر مش بالوزن.' : ''}</p>
+      </div>
+      <div class="card">
+        <h2>أرقام التخصيم (تعديل الورشة)</h2>
+        <p class="muted">كل رقم هنا بيخص القطاع ده لوحده. أي تعديل بيمشي على أوامر الشغل الجديدة، والمصدر بيتسجّل «مخصص للورشة» لحد ما ترجّعه لجدول منشور.</p>
+        ${ruleTypes.length ? ruleTypes.map((t) => `<div style="margin-bottom:12px">
+          <b>${esc(typeName(t))}</b>
+          ${Object.entries(ps.rules[t] || {}).map(([lk, r]) => ruleBox(t, lk, r)).join('')}
+          <div class="row" style="margin-top:6px;align-items:flex-end">
+            <div style="width:110px"><label>عدد درف</label><input id="newLeaves_${esc(t)}" type="number" inputmode="numeric" placeholder="3"></div>
+            <button type="button" class="btn" data-addleaves="${esc(t)}">أضف مجموعة</button>
+          </div>
+        </div>`).join('') : '<p class="muted">مفيش تخصيم خاص بالقطاع ده — بياخد تخصيم النوع العام، وبيتنبّه على الشاشة.</p>'}
+        <button type="button" class="btn primary block" id="saveRules">حفظ أرقام التخصيم</button>
+      </div>
+      <button class="btn primary block" type="submit">حفظ</button>
+    </form>
+
+    <div class="card" id="calCard">
+      <h2>صحّح التخصيم على وحدة عيّنة</h2>
+      <p class="muted">قيس وحدة عملتها فعلًا، واكتب المقاسات الحقيقية اللي طلعت. البرنامج يحسب الإزاحة اللي تخلي التخصيم يطلع نفس المقاسات، ويحفظها في القطاع.</p>
+      <div class="row">
+        <div style="flex:1"><label>نوع الشغل</label><select id="calType">${Object.keys(state.settings.systems).map((k) => `<option value="${esc(k)}">${esc(state.settings.systems[k].name)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>عدد الدرف</label><input id="calLeaves" type="number" inputmode="numeric" value="2"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>عرض الفتحة سم</label><input id="calW" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>ارتفاع الفتحة سم</label><input id="calH" type="number" inputmode="decimal"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>عرض الدرفة اللي قستها</label><input id="calSashW" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>ارتفاع الدرفة</label><input id="calSashH" type="number" inputmode="decimal"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>عرض الزجاج</label><input id="calGlassW" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>ارتفاع الزجاج</label><input id="calGlassH" type="number" inputmode="decimal"></div>
+      </div>
+      <button class="btn block" id="calSave" style="margin-top:10px">احسب واحفظ التخصيم</button>
+      <div id="calOut" class="muted" style="margin-top:8px"></div>
+    </div>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  $('#calSave', root).onclick = async () => {
+    const type = $('#calType', root).value;
+    const def = state.settings.systems[type] || {};
+    const leaves = Number($('#calLeaves', root).value) || 1;
+    try {
+      const spec = ((ps.rules || {})[type] || {})[String(leaves)] || def.leaves || {};
+      const res = calibrate({
+        def, spec, leaves,
+        widthCm: $('#calW', root).value, heightCm: $('#calH', root).value,
+        measurements: {
+          sashWCm: $('#calSashW', root).value, sashHCm: $('#calSashH', root).value,
+          glassWCm: $('#calGlassW', root).value, glassHCm: $('#calGlassH', root).value
+        }
+      });
+      ps.rules = ps.rules || {};
+      ps.rules[type] = ps.rules[type] || {};
+      ps.rules[type][String(leaves)] = res.rules;
+      ps.verified = true;
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      $('#calOut', root).textContent = 'اتحفظ · ' + res.notes.join(' · ') + (res.warnings.length ? ' · ' + res.warnings.join(' · ') : '');
+      toast('التخصيم اتعاير');
+    } catch (err) { $('#calOut', root).textContent = err.message; }
+  };
+  const goCal = $('#goCalibrate', root);
+  if (goCal) goCal.onclick = () => {
+    const card = $('#calCard', root);
+    if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); card.style.outline = '2px solid #0f3d3e'; setTimeout(() => { card.style.outline = ''; }, 1800); }
+  };
+  // تطبيق جدول منشور على القطاع: كل عدد درف عنده بيتكتب بأرقامه ومصدره
+  const applyEntry = async (id) => {
+    const entry = deductionById(id);
+    const sys = systemKeyFor(id);
+    if (!entry || !sys || entry.parts || (ps.deductionId && ps.deductionId!==(entry.system||id))) { toast(t('ded.wrongProfile')); return; }
+    if(!confirm(t('ded.confirmTable')))return;
+    ps.rules = ps.rules || {};
+    ps.rules[sys] = ps.rules[sys] || {};
+    for (const n of Object.keys(entry.tables)) {
+      const r = toRules(id, Number(n));
+      if (!r) continue;
+      r.source = entry.source;
+      r.sourceLabel = entry.sourceLabel;
+      ps.rules[sys][n] = r;
+    }
+    ps.deductionId = entry.system || id;
+    ps.basis = entry.basis || 'frame';
+    ps.frameGrowMm = entry.frameGrowMm || 0;
+    ps.verified = entry.source === 'official';
+    if(entry.source==='official')ps.strictDeductions=true;
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast(`اتطبق ${entry.name}`);
+    viewProfileEdit(id0);
+  };
+  root.querySelectorAll('[data-applyded]').forEach((b) => { b.onclick = () => applyEntry(b.dataset.applyded); });
+  const applyBtn = $('#applyDeduction', root);
+  if (applyBtn) applyBtn.onclick = () => applyEntry($('#pickDeduction', root).value);
+
+  // حفظ أرقام التخصيم من الشاشة: الإزاحة مكتوبة بالمليمتر وبتتحفظ بالسنتيمتر زي المحرك
+  const saveRulesBtn = $('#saveRules', root);
+  if (saveRulesBtn) saveRulesBtn.onclick = async () => {
+    const sets = [];
+    root.querySelectorAll('[data-rs]').forEach((el) => {
+      const [t, lk] = el.dataset.rs.split('|');
+      const oldSet = ((ps.rules || {})[t] || {})[lk] || {};
+      const spec = {};
+      for (const k of ['sashW', 'sashH', 'glassW', 'glassH']) {
+        const b = root.querySelector(`[data-rb="${t}|${lk}|${k}"]`);
+        const o = root.querySelector(`[data-ro="${t}|${lk}|${k}"]`);
+        const d = root.querySelector(`[data-rd="${t}|${lk}|${k}"]`);
+        const pr = root.querySelector(`[data-rp="${t}|${lk}|${k}"]`);
+        const q = root.querySelector(`[data-rq="${t}|${lk}|${k}"]`);
+        if (!b || !o) continue;
+        const off = pnum(o.value);
+        const div = d && d.value !== '' ? (d.value === 'leaves' ? 'leaves' : pnum(d.value)) : null;
+        const pre = pr && pr.value !== '' ? pnum(pr.value) : null;
+        const post = q && q.value !== '' ? pnum(q.value) : null;
+        if (off == null && !div && !pre && !post) continue;
+        spec[k] = {
+          base: b.value, offset: (off || 0) / 10,
+          ...(div ? { div } : {}), ...(pre ? { preAdd: pre / 10 } : {}), ...(post ? { postAdd: post / 10 } : {}),
+          ...(oldSet[k] && oldSet[k].perJoint ? {perJoint:oldSet[k].perJoint} : {}),
+          ...(oldSet[k] && oldSet[k].addPerLeaf ? {addPerLeaf:oldSet[k].addPerLeaf} : {})
+        };
+      }
+      sets.push([t, lk, spec, el.value.trim(), oldSet]);
+    });
+    if (!sets.length) { toast('مفيش أرقام تتحفظ'); return; }
+    for (const [t, lk, spec, label, oldSet] of sets) {
+      ps.rules[t] = ps.rules[t] || {};
+      const sameLabel = label && label === oldSet.sourceLabel && ['sashW','sashH','glassW','glassH'].every(k=>{const a=spec[k],b=oldSet[k];return !a&&!b || a&&b&&a.base===b.base&&(a.offset||0)===(b.offset||0)&&(a.div||1)===(b.div||1)&&(a.preAdd||0)===(b.preAdd||0)&&(a.postAdd||0)===(b.postAdd||0);});
+      ps.rules[t][lk] = {
+        ...spec,
+        source: sameLabel && oldSet.source ? oldSet.source : 'workshop',
+        sourceLabel:sameLabel?label:((label && label!==oldSet.sourceLabel)?label:'عرف ورش — من أرقام الورشة'),
+        ...(oldSet.glassNote && !sameLabel ? { glassNote: oldSet.glassNote } : {})
+      };
+    }
+    touchProfile(ps);
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('اتحفظت أرقام التخصيم');
+    viewProfileEdit(id);
+  };
+
+  // مجموعة تخصيم جديدة لعدد درف مش مسجّل: بتتنسخ من أول مجموعة وتتعدّل
+  root.querySelectorAll('[data-addleaves]').forEach((b) => {
+    b.onclick = async () => {
+      const tot = b.dataset.addleaves;
+      const box = root.querySelector('#newLeaves_' + tot);
+      const n = String(Math.round(Number(box && box.value)));
+      if (!(Number(n) > 0)) { toast('اكتب عدد الدرف'); return; }
+      const byLeaves = (ps.rules || {})[tot] || {};
+      if (byLeaves[n]) {toast(t('ded.existing'));return;}
+      const first={};
+      ps.rules[tot] = byLeaves;
+      ps.rules[tot][n] = { ...JSON.parse(JSON.stringify(first)), source: 'workshop', sourceLabel: 'مخصص للورشة' };
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      viewProfileEdit(id);
+    };
+  });
+  // الألوان والإنهاءات: بتتحفظ أول ما تخرج من الخانة، من غير ما تحتاج زرار حفظ
+  const saveFin = async () => { touchProfile(ps); await saveWorkshop(); await db.saveSettings(state.settings); };
+  // صورة اللون: من الكاميرا أو من المعرض، بتتصغّر لـ٨٠٠px وبتتخزن على الجهاز،
+  // واللون بيحتفظ بمعرّفها بس — والـhex بيفضل احتياطي لو مفيش صورة.
+  root.querySelectorAll('[data-finphoto]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const cam = root.querySelector(`[data-fincam="${b.dataset.finphoto}"]`);
+      if (cam) cam.click();
+    });
+  });
+  root.querySelectorAll('[data-fincam]').forEach((inp) => {
+    inp.addEventListener('change', async () => {
+      const file = inp.files && inp.files[0];
+      if (!file) return;
+      try {
+        const id = await savePhotoFile(file, { id: mediaId('fin') });
+        setFinish(state.settings, id0, inp.dataset.fincam, { photoId: id });
+        await saveFin();
+        toast('صورة اللون اتحفظت');
+        viewProfileEdit(id0);
+      } catch (err) { toast(err.message || 'الصورة مش مقبولة'); }
+    });
+  });
+  root.querySelectorAll('[data-finphotoDel]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const f = finishesOf(state.settings, id0).find((x) => x.key === b.dataset.finphotoDel);
+      if (!f) return;
+      const old = f.photoId;
+      setFinish(state.settings, id0, f.key, { photoId: '' });
+      await saveFin();
+      if (old) await dropPhoto(old);
+      toast('اتشالت');
+      viewProfileEdit(id0);
+    });
+  });
+  hydratePhotos(root);
+  root.querySelectorAll('[data-fin]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      try {
+        setFinish(state.settings, id, el.dataset.fin, { [el.dataset.f]: el.value });
+        await saveFin();
+        toast('اتحفظ');
+      } catch (err) { toast(err.message); }
+    });
+  });
+  root.querySelectorAll('[data-finDel]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      if (!confirm('تشيل اللون ده من القطاع؟ الأوامر القديمة هتفضل باسمه.')) return;
+      removeFinish(state.settings, id, b.dataset.finDel);
+      await saveFin();
+      viewProfileEdit(id);
+    });
+  });
+  const plain = $('#plainPrice', root);
+  if (plain) plain.addEventListener('change', async () => {
+    try { setPlainPrice(state.settings, id, plain.value); await saveFin(); toast('اتحفظ'); }
+    catch (err) { toast(err.message); }
+  });
+  const finAdd = $('#finAdd', root);
+  if (finAdd) finAdd.addEventListener('click', async () => {
+    try {
+      addFinish(state.settings, id, {
+        name: $('#finNew', root).value,
+        pricePerM2: $('#finNewPrice', root).value
+      });
+      await saveFin();
+      viewProfileEdit(id);
+    } catch (err) { toast(err.message); }
+  });
+
+  $('#pf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    ps.name = (f.get('name') || ps.name).trim();
+    ps.code = (f.get('code') || '').trim();
+    ps.vendor = (f.get('vendor') || '').trim();
+    ps.material = f.get('material') || 'aluminium';
+    const beforeM = pnum(ps.pricePerM);
+    const beforeKg = pnum(ps.pricePerKg);
+    for (const k of ['widthMm', 'pricePerM', 'pricePerKg', 'barLengthMm', 'bundleBars']) {
+      const v = f.get(k);
+      ps[k] = v === '' || v == null ? null : pnum(v);
+    }
+    // الوحدة: لو اختار كيلو، سعر المتر بيتشال والعكس — عشان مايتخلطوش في التكلفة
+    const unitPick = String(f.get('priceUnit') || '');
+    ps.priceUnit = unitPick || '';
+    if (unitPick === 'kg') ps.pricePerM = null;
+    if (unitPick === 'm') ps.pricePerKg = null;
+    // أي تعديل سعر بإيد مينا = أرقامه هو، وبيتسجل بتاريخه
+    if (pnum(ps.pricePerM) !== beforeM || pnum(ps.pricePerKg) !== beforeKg) {
+      ps.priceSource = 'workshop';
+      ps.priceSourceLabel = WORKSHOP_PRICE_LABEL;
+      ps.priceAsOf = todayISO();
+      if (!ps.priceUnit) ps.priceUnit = pnum(ps.pricePerM) > 0 ? 'm' : 'kg';
+    }
+    ps.weights = ps.weights || {};
+    ps.barWeights = ps.barWeights || {};
+    const barM2 = (Number(ps.barLengthMm) || 6000) / 1000;
+    for (const r of ['frame', 'sash', 'interlock', 'kick', 'screen']) {
+      const v = f.get('bw_' + r);
+      if (v === '' || v == null) { delete ps.barWeights[r]; continue; }
+      ps.barWeights[r] = pnum(v);
+      // كجم/متر = وزن العود ÷ طول العود بالمتر
+      ps.weights[r] = Math.round((pnum(v) / barM2) * 10000) / 10000;
+    }
+    ps.note = String(f.get('note') || '').trim();
+    if (ps.widthMm) ps.visual = { ...(ps.visual || {}), frameMm: ps.widthMm };
+    touchProfile(ps);
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('تم الحفظ');
+    location.hash = '#/settings/profiles';
+  });
+}
+
+
+// ===== ترقية الإعدادات: الجديد في النسخة بيتضاف من غير ما يمس اللي الورشة عدّلته =====
+/**
+ * أوزان المورد: بتتطبق مرة واحدة على PS صغير. لو الورشة سجلت أوزان مورد بنفسها، مش بنلمسها.
+ * غير كده بنحط أرقام المورد ونسيب التشابك والكعب زي ما هما (تقدير).
+ */
+function applySupplierWeights(settings) {
+  if (!settings) return false;
+  settings.migrations = settings.migrations || {};
+  if (settings.migrations.supplierWeightsPsSmall) return false;
+  settings.migrations.supplierWeightsPsSmall = 1;
+  const ps = (settings.profileSystems || {}).ps_small;
+  const def = ((DEFAULT_SETTINGS.profileSystems || {}).ps_small) || {};
+  if (!ps || !def.weights) return true;
+  if (ps.weightsSource === 'supplier') return true;
+  ps.barWeights = { ...(ps.barWeights || {}), ...(def.barWeights || {}) };
+  if (!ps.barLengthMm) ps.barLengthMm = def.barLengthMm;
+  const barM = (Number(ps.barLengthMm) || 6000) / 1000;
+  for (const [role, kg] of Object.entries(ps.barWeights)) {
+    if (Number(kg) > 0 && barM > 0) ps.weights = { ...(ps.weights || {}), [role]: Math.round((Number(kg) / barM) * 10000) / 10000 };
+  }
+  ps.weightsSource = 'supplier';
+  ps.weightsNote = def.weightsNote;
+  if (!ps.note) ps.note = def.note;
+  return true;
+}
+
+/**
+ * أسعار إكسسوار المورد (١١ ديسمبر): بتتطبق مرة واحدة.
+ * بتحدّث السعر لو الورشة ما غيّرتوش، وبتضيف الأصناف الجديدة، ومش بتلمس أي صنف عدّلته الورشة.
+ */
+function applySupplierAccessories(settings) {
+  if (!settings) return false;
+  settings.migrations = settings.migrations || {};
+  if (settings.migrations.supplierAccessories) return false;
+  settings.migrations.supplierAccessories = 1;
+  const acc = settings.accessories || (settings.accessories = {});
+  const supplier = [
+    ['عجل', 'عجل', 'قطعة', 95, 70],
+    ['سبالونة_جرار', 'سبالونة جرار', 'قطعة', 145, null],
+    ['سكاك', 'سكاك', 'قطعة', 75, null],
+    ['سبالونة_مفصلي', 'سبالونة مفصلي', 'قطعة', 55, null],
+    ['عصفورة', 'عصفورة', 'قطعة', 60, null],
+    ['كالون_اشارة', 'كالون إشارة', 'قطعة', 450, null]
+  ];
+  for (const [key, name, unit, price, oldPrice] of supplier) {
+    const cur = acc[key];
+    if (!cur) { acc[key] = { name, unit, price }; continue; }
+    if (cur.price === oldPrice || cur.price == null) cur.price = price;
+  }
+  // الكاوتش بقى بالكيلو
+  const rubber = acc.كاوتش;
+  if (rubber && (rubber.price === 25 || rubber.price == null) && (rubber.unit === 'متر' || !rubber.unit)) {
+    rubber.unit = 'كجم';
+    rubber.price = 130;
+  }
+  return true;
+}
+
+/** تصحيح الأوزان: الأرقام اللي جت من المورد أوزان عود (٦ م) مش أوزان متر. بتتحول مرة واحدة. */
+function applyBarWeights(settings) {
+  if (!settings) return false;
+  settings.migrations = settings.migrations || {};
+  if (settings.migrations.barWeights) return false;
+  settings.migrations.barWeights = 1;
+  const ps = (settings.profileSystems || {}).ps_small;
+  const def = ((DEFAULT_SETTINGS.profileSystems || {}).ps_small) || {};
+  if (!ps || !def.barWeights) return true;
+  ps.barWeights = { ...(ps.barWeights || {}), ...def.barWeights };
+  if (!ps.barLengthMm) ps.barLengthMm = def.barLengthMm || 6000;
+  const barM = (Number(ps.barLengthMm) || 6000) / 1000;
+  ps.weights = ps.weights || {};
+  for (const [role, kg] of Object.entries(ps.barWeights)) {
+    if (Number(kg) > 0) ps.weights[role] = Math.round((Number(kg) / barM) * 10000) / 10000;
+  }
+  ps.weightsSource = 'supplier';
+  ps.weightsNote = def.weightsNote;
+  return true;
+}
+
+/** قاعدة مينا للجرار: عرض الضرفة = (العرض ÷ ٢) − ٦ مم — بتتطبق مرة واحدة على PS صغير. */
+function applyMenaSashRule(settings) {
+  if (!settings) return false;
+  settings.migrations = settings.migrations || {};
+  if (settings.migrations.menaSash) return false;
+  settings.migrations.menaSash = 1;
+  const ps = (settings.profileSystems || {}).ps_small;
+  if (!ps || !ps.rules) return true;
+  const def = ((DEFAULT_SETTINGS.profileSystems || {}).ps_small || {}).rules || {};
+  for (const [type, byLeaves] of Object.entries(def)) {
+    ps.rules[type] = ps.rules[type] || {};
+    for (const [leaves, set] of Object.entries(byLeaves)) {
+      const cur = ps.rules[type][leaves];
+      if (!cur) { ps.rules[type][leaves] = JSON.parse(JSON.stringify(set)); continue; }
+      // مينا أكد عرض ضرفة الجرار درفتين بس؛ الباقي بنسجّل مصدره من غير ما نلمس أرقامه
+      if (type === 'sliding' && leaves === '2' && cur.sashW) cur.sashW.offset = -0.6;
+      // «ضرفتين داخل ضرفتين»: + ٥ مم على العرض قبل القسمة (من مينا)
+      if (type === 'sliding' && leaves === '4' && cur.sashW) { cur.sashW.preAdd = 0.5; cur.sashW.offset = 0; }
+      cur.source = set.source || cur.source;
+      cur.sourceLabel = set.sourceLabel || cur.sourceLabel;
+    }
+  }
+  return true;
+}
+
+/**
+ * الجدول الموثق (١٢ ديسمبر): النظام بقى بيانات لكل قطاع، والافتراضي MAC.
+ * - أرقام مينا القديمة بتتنقل لنظام باسمه (mena_custom) وبتبقى اختيار، مش الافتراضي.
+ * - PS صغير بيرجع لجدوله المجتمعي المطبوع.
+ * - الافتراضي لكل نوع شغل بقى نظام MAC (مرة واحدة؛ بعد كده اختيار الورشة هو اللي يمشي).
+ */
+function applyDocumentedDefaults(settings) {
+  if(!settings)return false;
+  const D=DEFAULT_SETTINGS;
+  const old=settings.migrations?.documentedSystems;
+  if(settings.migrations?.profileBasisV2)return false;
+  settings.migrations={...(settings.migrations||{}),profileBasisV2:1};
+  settings.profileSystems ||= {};
+  if(!old && settings.profileSystems.ps_small?.rules && !settings.profileSystems.mena_custom){
+    settings.profileSystems.mena_custom={...structuredClone(D.profileSystems.mena_custom),rules:structuredClone(settings.profileSystems.ps_small.rules)};
+  }
+  const custom=settings.profileSystems.mena_custom;
+  if(custom){custom.name=custom.name==='نظام مينا — مخصص للورشة'?D.profileSystems.mena_custom.name:custom.name;
+    custom.rules ||= {};custom.rules.sliding_door ||= structuredClone(D.profileSystems.mena_custom.rules.sliding_door);}
+  settings.materials ||= {};settings.materials.pvc ||= structuredClone(D.materials.pvc);
+  const profiles=settings.materials.pvc.profileSystems;
+  if(profiles){for(const id of ['katra_s120','katra_c70']){
+    profiles[id] ||= structuredClone(D.materials.pvc.profileSystems[id]);
+    profiles[id].frameGrowMm=116;profiles[id].strictDeductions=true;
+  }}
+  for(const id of ['katra_s120','katra_c70'])if(settings.profileSystems[id]){settings.profileSystems[id].strictDeductions=true;settings.profileSystems[id].frameGrowMm=116;}
+  // Leave all saved orders and all recorded profile choices alone.
+  return true;
+}
+
+function mergeNewDefaults(settings) {
+  if (!settings) return false;
+  const D = DEFAULT_SETTINGS;
+  let changed = false;
+  const mergeMap = (key, defaults) => {
+    if (!defaults) return;
+    settings[key] = settings[key] || {};
+    for (const [k, v] of Object.entries(defaults)) {
+      if (!(k in settings[key])) {
+        settings[key][k] = JSON.parse(JSON.stringify(v));
+        changed = true;
+      }
+    }
+  };
+  mergeMap('profileSystems', D.profileSystems);
+  // القطاع الموجود قبل كده بياخد الحقول الجديدة اللي مش موجودة عنده بس
+  for (const [k, def] of Object.entries(D.profileSystems || {})) {
+    const ps = settings.profileSystems[k];
+    if (!ps) continue;
+    for (const [f, v] of Object.entries(def)) {
+      if (ps[f] === undefined) { ps[f] = JSON.parse(JSON.stringify(v)); changed = true; }
+    }
+  }
+  mergeMap('tax', D.tax);
+  mergeMap('systems', D.systems);
+  mergeMap('accessories', D.accessories);
+  mergeMap('glass', D.glass);
+  return changed;
+}
+
+
+// ===== الربح: للورشة بس، مابيظهرش في ورقة العميل ولا الفاتورة =====
+// التكلفة بتتحسب من نفس دالة الأمر (مش حساب تاني هنا) عشان الورشة تشوف الرقم جاي منين،
+// والمصنعية والإكسسوار والأجور بيظهروا كبنود تكلفة. ولو أي سعر شراء أو أجرة مش متسجل،
+// الربح «مش معروف» ومكتوب ناقص إيه — البرنامج مش بيفترض صفر.
+function profitCard(o) {
+  let comp = null;
+  try { comp = computeOrder(applyColourPrices(draftFromOrder(o), state.settings), state.settings); } catch (e) { comp = null; }
+  const c = (comp && comp.cost) || null;
+  const costMissing = (Array.isArray(o.costMissing) && o.costMissing.length)
+    ? o.costMissing
+    : ((c && Array.isArray(c.missing)) ? c.missing : []);
+  const knownByRecord = typeof o.costKnown === 'boolean' ? o.costKnown : !!(c && c.known);
+  const costKnown = knownByRecord && Number(o.costTotal) > 0;
+  const cost = costKnown ? Number(o.costTotal) : null;
+  const sale = o.total == null || o.total === '' ? null : Number(o.total);
+  const profitKnown = costKnown && sale != null;
+  const r2n = (n) => Math.round(n * 100) / 100;
+  const profit = profitKnown ? r2n(sale - cost) : null;
+  const pct = profitKnown && sale ? Math.round((Math.abs(profit) / sale) * 1000) / 10 : null;
+  const profitText = !profitKnown ? t('profit.unknown')
+    : profit < 0 ? t('profit.lossAmount', { amount: egp(Math.abs(profit)), pct: pct != null ? pct + '٪' : '' })
+      : `${egp(profit)}${pct != null ? ' · ' + pct + '٪' : ''}`;
+  const estimated = Object.entries(state.settings.profileSystems || {})
+    .filter(([, p]) => (p.pricePerKg != null && p.pricePerKg !== '') && p.source === 'estimate')
+    .map(([, p]) => Number(p.pricePerKg));
+  const estPrice = estimated.length ? Math.max(...estimated) : null;
+  return `<div class="card">
+    <h2>${t('profit.title')}</h2>
+    <div class="sum"><span>${t('profit.cost')}</span><b>${cost == null ? t('profit.unknown') : egp(cost)}</b></div>
+    ${c ? `<div class="muted" style="font-size:12px">
+      ${t('profit.alu')} ${c.known ? egp(c.aluminium) : '—'} · ${t('profit.waste')} ${c.known ? egp(c.waste.amount) : '—'} (${pctLabel(c.waste.pct)}) · ${t('profit.glass')} ${c.known ? egp(c.glass) : '—'} · ${t('profit.acc')} ${c.known ? egp(c.accessories) : '—'} · ${t('profit.labour')} ${c.known ? egp(c.labour) : '—'}${c.wages ? ` · ${t('profit.wages')} ${egp(c.wages)}` : ''}${c.sheets ? ` · ${t('profit.sheets')} ${c.known ? egp(c.sheets) : '—'}` : ''}${c.extras ? ` · ${t('profit.extras')} ${egp(c.extras)}` : ''}
+      = <b>${c.known ? egp(c.total) : t('profit.unknown')}</b>
+    </div>
+    ${c.known && cost != null && Math.abs(c.total - cost) > 1 ? `<p class="muted" style="font-size:12px">${t('profit.drift', { a: egp(cost), b: egp(c.total) })}</p>` : ''}` : ''}
+    ${costMissing.length ? `<p class="muted" style="font-size:12px;color:#b45309">${t('profit.missing', { list: costMissing.slice(0, 6).join(' · ') })}</p>` : ''}
+    ${estimatedPriceNote(o, state.settings)}
+    ${(() => { const f = costFlags(state.settings); return f.estimated ? `<p class="muted" style="font-size:12px;color:#b45309">${t('cost2.profitFlag', { r: f.reasons.map((x) => x === 'wages' ? t('cost2.wages') : t('cost2.overheads')).join(' + ') })} <a href="#/settings/costs">${t('cost2.open')}</a></p>` : ''; })()}
+    <div class="sum"><span>${t('profit.sale')}</span><b>${sale == null ? t('profit.unknown') : egp(sale)}</b></div>
+    <div class="sum"><span>${profitKnown && profit < 0 ? t('profit.loss') : t('profit.profit')}</span><b style="color:${profitKnown && profit < 0 ? 'var(--accent)' : 'var(--ok)'}">${profitText}</b></div>
+    ${profitKnown && profit < 0 ? `<p class="muted" style="color:var(--accent)">${t('profit.below')}</p>` : ''}
+    ${!profitKnown ? `<p class="muted" style="font-size:12px">${t('profit.unknownNote')}</p>` : ''}
+    ${estPrice != null && profitKnown && profit < 0 ? `<p class="muted" style="font-size:12px">${t('profit.estimate', { n: estimated.length, p: estPrice })}</p>` : ''}
+    <p class="muted">${t('profit.note')}</p>
+  </div>`;
+}
+
+// ===== كتالوج الإكسسوارات والزجاج: كود وصورة ووحدة وسعر ومخزون، ويدخل تكلفة أمر الشغل =====
+function viewAccessories() {
+  setHeader('الإكسسوارات والزجاج', '#/');
+  const S = state.settings;
+  const items = catalogOf(S);
+  const cat = state.accCat || 'all';
+  const linked = items.filter((i) => i.linkType && i.linkKey).length;
+  const empty = items.filter((i) => !(Number(i.stock) > 0)).length;
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${arDigits(items.length)} صنف · ${arDigits(linked)} داخل التكلفة</span><span class="muted">${arDigits(empty)} مخزونه صفر</span></div>
+      <div class="field" style="margin-top:8px"><label>دوّر بالاسم أو الكود</label>
+        <input id="accq" value="${esc(state.accQuery || '')}" placeholder="مفصلة"></div>
+      <div class="chips" style="margin-top:8px">
+        <button type="button" class="chip ${cat === 'all' ? 'on' : ''}" data-acat="all">الكل</button>
+        ${CATEGORIES.map((c) => `<button type="button" class="chip ${cat === c.key ? 'on' : ''}" data-acat="${esc(c.key)}">${esc(c.name)}</button>`).join('')}
+      </div>
+    </div>
+    <button class="btn primary block" id="accAdd" style="margin-bottom:10px">+ صنف جديد</button>
+    <div id="acclist"></div>
+    <p class="muted" style="margin:10px 6px 0">الصنف اللي بتربطه ببند تكلفة (مفصلة، مقبض، نوع زجاج) سعره هنا هو اللي بيتحسب في أمر الشغل، والمخزون بيتقارن بالمطلوب في «الشراء والقص».</p>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const box = $('#acclist', root);
+  const draw = () => {
+    const q = String(state.accQuery || '').trim().toLowerCase();
+    const list = catalogOf(S).filter((it) => (cat === 'all' || it.category === cat)
+      && (!q || `${it.name} ${it.code} ${categoryName(it.category)}`.toLowerCase().includes(q)))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+    box.innerHTML = list.length ? `<div class="acclist">${list.map((it) => `<div class="acccard" data-acc="${esc(it.id)}">
+      <div class="accphoto"><img data-photo="${esc(it.photoId || '')}" alt=""></div>
+      <div class="accinfo">
+        <div class="accname">${esc(it.name)}</div>
+        <div class="accsub">${esc(categoryName(it.category))}${it.code ? ' · ' + esc(it.code) : ''} · ${esc(it.unit)}</div>
+        <div class="accmeta">${Number(it.price) > 0 ? egp(it.price) : 'السعر مش متسجل'} · مخزون ${arDigits(it.stock || 0)}
+          ${it.linkType && it.linkKey ? ' · <span class="badge">في التكلفة</span>' : ''}
+          ${!(Number(it.stock) > 0) ? ' · <span class="badge warn">مخزون صفر</span>' : ''}</div>
+      </div>
+      <div class="accamt">›</div>
+    </div>`).join('')}</div>` : `<div class="card"><p class="muted">${catalogOf(S).length
+      ? 'مفيش أصناف بالفلتر ده.' : 'لسه مفيش أصناف. ضيف مفصلات ومقابض وزجاج وسيلكون بأكوادها وأسعارها ومخزونها، وحط صورة لكل صنف.'}</p></div>`;
+    hydratePhotos(box);
+  };
+  draw();
+
+  $('#accq', root).addEventListener('input', (e) => { state.accQuery = e.target.value; draw(); });
+  root.querySelectorAll('[data-acat]').forEach((b) => {
+    b.onclick = () => { state.accCat = b.dataset.acat; viewAccessories(); };
+  });
+  $('#accAdd', root).onclick = () => openAccessorySheet(null);
+  box.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-acc]');
+    if (!card) return;
+    openAccessorySheet(catalogOf(S).find((x) => x.id === card.dataset.acc));
+  });
+}
+
+/** شيت صنف: إضافة أو تعديل — الاسم والكود والتصنيف والوحدة والسعر والمخزون والصورة والربط بالتكلفة. */
+function openAccessorySheet(item) {
+  const S = state.settings;
+  const rec = item ? { ...item } : newCatalogItem({ unit: 'قطعة' });
+  const cur = linkValue(rec);
+  const accOpts = Object.entries(S.accessories || {})
+    .map(([k, a]) => `<option value="accessory:${esc(k)}" ${cur === 'accessory:' + k ? 'selected' : ''}>مستهلك — ${esc(a.name || k)}</option>`).join('');
+  const glassOpts = Object.entries(S.glass || {})
+    .map(([k, g]) => `<option value="glass:${esc(k)}" ${cur === 'glass:' + k ? 'selected' : ''}>زجاج — ${esc(g.name || k)}</option>`).join('');
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.innerHTML = `<div class="sheetbox">
+    <h2 style="margin:0 0 10px">${item ? 'تعديل صنف' : 'صنف جديد'}</h2>
+    <div class="row" style="align-items:center;gap:10px;margin-bottom:10px">
+      <button type="button" class="finphoto" id="acPhoto" style="width:64px;height:64px" aria-label="صورة الصنف">
+        <img data-photo="${esc(rec.photoId || '')}" alt=""><span class="finphotoplus" aria-hidden="true">+</span>
+      </button>
+      <input type="file" accept="image/*" capture="environment" id="acFile" hidden>
+      <div class="muted" style="font-size:12px">صورة الصنف من الكاميرا أو المعرض — بتتصغّر وبتتخزن على الجهاز.</div>
+    </div>
+    <div class="field"><label>الاسم</label><input id="acName" value="${esc(item ? rec.name : '')}" placeholder="مثال: مفصلة هيدروليك"></div>
+    <div class="row">
+      <div style="flex:1"><label>الكود</label><input id="acCode" value="${esc(rec.code)}" placeholder="HF-01"></div>
+      <div style="flex:1"><label>التصنيف</label><select id="acCat">${CATEGORIES.map((c) => `<option value="${esc(c.key)}" ${rec.category === c.key ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+    </div>
+    <div class="row">
+      <div style="flex:1"><label>الوحدة</label><input id="acUnit" value="${esc(rec.unit)}"></div>
+      <div style="flex:1"><label>السعر (فاضي = مش متسجل)</label><input id="acPrice" type="number" inputmode="decimal" value="${Number(rec.price) > 0 ? esc(rec.price) : ''}" placeholder="—"></div>
+      <div style="flex:1"><label>المخزون</label><input id="acStock" type="number" inputmode="decimal" value="${rec.stock ? esc(rec.stock) : ''}" placeholder="0"></div>
+    </div>
+    <div class="field"><label>يدخل التكلفة كـ</label>
+      <select id="acLink"><option value="" ${cur ? '' : 'selected'}>من غير ربط</option>
+        ${accOpts ? `<optgroup label="مستهلكات">${accOpts}</optgroup>` : ''}
+        ${glassOpts ? `<optgroup label="زجاج">${glassOpts}</optgroup>` : ''}
+      </select>
+      <div class="muted" style="font-size:12px">لما تربطه، سعر الصنف ده هو اللي بيتحسب في أمر الشغل.</div>
+    </div>
+    <div class="field"><label>ملاحظة</label><input id="acNote" value="${esc(rec.note)}"></div>
+    <button class="btn primary block" id="acSave" style="margin-top:8px">حفظ</button>
+    ${item ? `<button class="btn danger block" id="acDel" style="margin-top:6px">امسح الصنف</button>` : ''}
+    <button class="btn block" id="acCancel" style="margin-top:6px">إلغاء</button>
+  </div>`;
+  document.body.appendChild(sheet);
+  hydratePhotos(sheet);
+  let newPhoto = null;
+  const photoBtn = sheet.querySelector('#acPhoto');
+  const fileInput = sheet.querySelector('#acFile');
+  photoBtn.onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    try {
+      newPhoto = await savePhotoFile(file, { id: mediaId('acc') });
+      rec.photoId = newPhoto;
+      const img = photoBtn.querySelector('img');
+      img.src = await photoUrl(newPhoto);
+      img.classList.remove('noimg');
+    } catch (e) { toast(e.message || 'الصورة مش مقبولة'); }
+  };
+  const close = async () => {
+    if (newPhoto && (!item || item.photoId !== newPhoto)) await dropPhoto(newPhoto);
+    sheet.remove();
+  };
+  sheet.querySelector('#acCancel').onclick = close;
+  sheet.querySelector('#acSave').onclick = async () => {
+    const name = String(sheet.querySelector('#acName').value || '').trim();
+    if (!name) { toast('اسم الصنف مطلوب'); return; }
+    const link = parseLink(sheet.querySelector('#acLink').value);
+    upsertItem(S, {
+      ...rec, name,
+      code: sheet.querySelector('#acCode').value,
+      category: sheet.querySelector('#acCat').value,
+      unit: sheet.querySelector('#acUnit').value || 'قطعة',
+      price: sheet.querySelector('#acPrice').value,
+      stock: sheet.querySelector('#acStock').value,
+      note: sheet.querySelector('#acNote').value,
+      photoId: rec.photoId || null,
+      linkType: link.linkType, linkKey: link.linkKey
+    });
+    // سعر الصنف بيدخل التكلفة من غير ما تفتح مكان تاني
+    const applied = applyCatalogPrices(S);
+    await saveWorkshop();
+    await db.saveSettings(S);
+    newPhoto = null;
+    sheet.remove();
+    toast(applied.changed.length ? `اتحفظ · التكلفة اتحدّثت (${applied.changed.length})` : 'اتحفظ');
+    viewAccessories();
+  };
+  const del = sheet.querySelector('#acDel');
+  if (del) del.onclick = async () => {
+    if (!confirm('تمسح الصنف ده من الكتالوج؟')) return;
+    removeCatalogItem(S, rec.id);
+    await saveWorkshop();
+    await db.saveSettings(S);
+    if (rec.photoId) await dropPhoto(rec.photoId);
+    sheet.remove();
+    toast('اتمسح');
+    viewAccessories();
+  };
+}
+
+// ===== معرض الأعمال: كل صورة للعميل بتتحفظ لوحدها، وتتشارك واحدة أو مجموعة =====
+async function saveOrderToGallery(order, canvas) {
+  const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.85));
+  if (!blob) return null;
+  const imageId = await putPhoto(mediaId('gal'), blob);
+  const rec = galleryRecord({ order: { ...order, workshopId: wid() }, imageId });
+  await db.put(GALLERY_STORE, rec);
+  state.gallery = [...(state.gallery || []), rec];
+  return rec;
+}
+
+function viewGallery() {
+  setHeader('معرض الأعمال', '#/');
+  const all = state.gallery || [];
+  const st = galleryStats(all);
+  const picked = state.galleryPicked || [];
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${arDigits(st.count)} صورة · ${arDigits(st.customers)} عميل</span><span class="muted">محفوظة على الجهاز</span></div>
+      <div class="field" style="margin-top:8px"><label>دوّر باسم العميل أو التاريخ</label>
+        <input id="gq" value="${esc(state.galleryQuery || '')}" placeholder="اسم العميل"></div>
+      <div class="chips" style="margin-top:8px">
+        ${[[0, 'الكل'], [7, 'آخر ٧ أيام'], [30, 'آخر ٣٠ يوم']].map(([d, n]) => `<button type="button" class="chip ${Number(state.galleryDays) === d ? 'on' : ''}" data-gdays="${d}">${n}</button>`).join('')}
+      </div>
+    </div>
+    <div id="galgrid"></div>
+    <div id="galempty"></div>
+    ${picked.length ? `<div class="galshare">
+      <button class="btn primary block" id="gshare">شارك المختار (${arDigits(picked.length)})</button>
+      <button class="btn block" id="gclear" style="margin-top:6px">إلغاء الاختيار</button></div>` : ''}
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const grid = $('#galgrid', root);
+  const drawGrid = () => {
+    const list = filterGallery(state.gallery || [], { q: state.galleryQuery, days: state.galleryDays });
+    const sel = state.galleryPicked || [];
+    grid.innerHTML = list.length ? `<div class="galgrid">${list.map((g) => `
+      <div class="galcard${sel.includes(g.id) ? ' picked' : ''}" data-gal="${esc(g.id)}">
+        <button type="button" class="galpick" data-gpick="${esc(g.id)}" aria-label="اختار الصورة">${sel.includes(g.id) ? '✓' : ''}</button>
+        <div class="galthumb"><img data-photo="${esc(g.imageId || '')}" alt=""></div>
+        <div class="galinfo"><div class="gname">${esc(g.customerName || 'من غير اسم')}</div>
+          <div class="gsub">${esc(arDate(g.date))} · ${esc(g.sizes)}</div></div>
+      </div>`).join('')}</div>` : '';
+    const empty = $('#galempty', root);
+    empty.innerHTML = list.length ? '' : `<div class="card"><p class="muted">${(state.gallery || []).length
+      ? 'مفيش صور بالفلتر ده.'
+      : 'لسه مفيش صور في المعرض. من أمر شغل → تصميم الغرفة → «صورة التصميم للعميل»: الصورة بتتحفظ هنا لوحدها مع اسم العميل والمقاسات.'}</p></div>`;
+    hydratePhotos(grid);
+  };
+  drawGrid();
+
+  $('#gq', root).addEventListener('input', (e) => { state.galleryQuery = e.target.value; drawGrid(); });
+  root.querySelectorAll('[data-gdays]').forEach((b) => {
+    b.onclick = () => { state.galleryDays = Number(b.dataset.gdays) || 0; viewGallery(); };
+  });
+  grid.addEventListener('click', (e) => {
+    const pick = e.target.closest('[data-gpick]');
+    if (pick) {
+      const id = pick.dataset.gpick;
+      const cur = state.galleryPicked || [];
+      state.galleryPicked = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+      viewGallery();
+      return;
+    }
+    const card = e.target.closest('[data-gal]');
+    if (card) openGallerySheet((state.gallery || []).find((g) => g.id === card.dataset.gal));
+  });
+  const share = $('#gshare', root);
+  if (share) share.onclick = () => shareGallery((state.gallery || []).filter((g) => (state.galleryPicked || []).includes(g.id)));
+  const clear = $('#gclear', root);
+  if (clear) clear.onclick = () => { state.galleryPicked = []; viewGallery(); };
+}
+
+/** صورة واحدة كبيرة + مشاركة + مسح. */
+function openGallerySheet(rec) {
+  if (!rec) return;
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.innerHTML = `<div class="sheetbox">
+    <h2 style="margin:0 0 10px">${esc(rec.customerName || 'تصميم')}</h2>
+    <div class="galbig"><img data-photo="${esc(rec.imageId || '')}" alt=""></div>
+    <div class="sum"><span>التاريخ</span><span>${esc(rec.date)}</span></div>
+    <div class="sum"><span>المقاسات</span><span>${esc(rec.sizes)}</span></div>
+    ${rec.total != null ? `<div class="sum"><span>قيمة الأمر</span><span>${egp(rec.total)}</span></div>` : ''}
+    <button class="btn primary block" id="gsh" style="margin-top:10px">شارك الصورة للعميل</button>
+    ${rec.orderId ? `<a class="btn block" href="#/order/${esc(rec.orderId)}/design" style="margin-top:6px">افتح التصميم</a>` : ''}
+    <button class="btn danger block" id="gdel" style="margin-top:6px">امسح من المعرض</button>
+    <button class="btn block" id="gclose" style="margin-top:6px">إغلاق</button>
+  </div>`;
+  document.body.appendChild(sheet);
+  hydratePhotos(sheet);
+  sheet.querySelector('#gsh').onclick = () => shareGallery([rec]);
+  sheet.querySelector('#gclose').onclick = () => sheet.remove();
+  sheet.querySelector('#gdel').onclick = async () => {
+    if (!confirm('تمسح الصورة دي من المعرض؟')) return;
+    await db.del(GALLERY_STORE, rec.id);
+    state.gallery = (state.gallery || []).filter((g) => g.id !== rec.id);
+    state.galleryPicked = (state.galleryPicked || []).filter((x) => x !== rec.id);
+    if (rec.imageId) await dropPhoto(rec.imageId);
+    sheet.remove();
+    toast('اتشالت من المعرض');
+    viewGallery();
+  };
+}
+
+/** مشاركة صورة أو مجموعة: ملفات مرة واحدة لو المتصفح يقدر، وإلا تنزيل. */
+async function shareGallery(recs = []) {
+  const files = [];
+  for (const r of recs) {
+    const f = await photoFile(r.imageId, galleryFileName(r));
+    if (f) files.push(f);
+  }
+  if (!files.length) { toast('مفيش صورة تشارك'); return; }
+  try {
+    if (navigator.canShare && navigator.canShare({ files })) {
+      await navigator.share({ files, title: files.length > 1 ? 'معرض الأعمال' : 'تصميم' });
+      return;
+    }
+  } catch (e) { void e; }
+  for (const f of files) {
+    const url = URL.createObjectURL(f);
+    const a = document.createElement('a');
+    a.href = url; a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 6000);
+  }
+  toast(files.length > 1 ? `اتنزّل ${arDigits(files.length)} صور` : 'الصورة اتنزّلت');
+}
+
+// ===== تصميم الغرفة: ٢D و٣D، والوحدة هي نفس وحدة أمر الشغل =====
+/** صور ألوان القطاعات المستخدمة في الأمر: {اسم اللون: صورة} — للـ3D. */
+async function loadDesignPhotos(order) {
+  const map = {};
+  for (const u of order.units || []) {
+    for (const f of finishesOf(state.settings, u.profileSystem)) {
+      if (!f.photoId || map[f.name]) continue;
+      const img = await photoImage(f.photoId);
+      if (img) map[f.name] = img;
+    }
+  }
+  return map;
+}
+
+const assistantDesignBanner=`<div id="designAssistantGuide" class="card no-print"><h2>مساعد التصميم خطوة بخطوة</h2><p id="designAssistantStep" role="status"></p><div class="row"><button class="btn" id="designAssistantShow">وريني مكانها</button><button class="btn primary" id="designAssistantNext">الخطوة اللي بعدها</button></div><button class="btn" id="designAssistantExit" style="margin-top:8px">إلغاء المساعدة</button></div>`;
+const assistantDesignText = {
+  locked: 'الأمر اتحوّل لفاتورة. افتح أمر شغل من غير فاتورة عشان تعدّل التصميم.',
+  catalogue: 'في المساعدة اختار حاجة متسجلة. لو عايز تضيف كود جديد افتح التصميم العادي.',
+  save: 'تأكيد حفظ التصميم',
+  next: 'الخطوة اللي بعدها',
+  select: 'اختار وحدة واضغط «عدّل» الأول، أو عدّي لو الاختيار مش موجود.',
+  leave: 'تسيب تعديلات التصميم من غير حفظ؟',
+  changed: 'الأمر اتغير. ارجع وافتحه تاني قبل الحفظ.',
+  saved: 'التصميم اتحفظ.',
+  failed: 'التصميم ما اتحفظش. حاول تاني.',
+};
+const assistantDesignSteps=[
+      ['اختار الوحدة اللي عايز تعدّلها. دوس عليها في الرسم، ولو أنت في ٣D اختار «عدّل». ممكن تبدأ بوحدة متسجلة من «+ وحدة».','#designStage'],
+      ['راجع العرض والارتفاع واكتب المقاس اللي قسته. متحطش مقاس من عندك.','#selW'],
+      ['اختار لون من الألوان اللي ظاهرة. لو مفيش اللون المطلوب، سيبه زي ما هو.','#designColors'],
+      ['لو دي وحدة مطبخ، اختار الحشو المتسجل للوش. لو الاختيار مش موجود، عدّي الخطوة.','#designPart-panel'],
+      ['اختار المقبض المتسجل أو مدمج في القطاع لو ده اللي اخترته. لو مش موجود، سيبه.','#designPart-handle'],
+      ['راجع كل التعديلات على الرسم. لسه مفيش حاجة اتحفظت. لو كده تمام، اضغط تأكيد حفظ التصميم.','#designStage']
+    ];
+async function viewDesign(orderId, guided = false) {
+  const savedOrder = state.orders.find((o) => o.id === orderId);
+  const order = guided && savedOrder ? structuredClone(savedOrder) : savedOrder;
+  if (!order) { location.hash = '#/orders'; return; }
+  if (guided && order.invoiceId) {toast(assistantDesignText.locked);location.replace(`#/order/${orderId}`);return;}
+  setHeader('تصميم الغرفة', `#/order/${orderId}`);
+  const original=guided?JSON.stringify(savedOrder):null;
+  const workshop=wid(), guidePath=location.hash;
+  if(guided)registerScreenDraft({dirty:()=>JSON.stringify(order)!==original});
+  const room = (order.design && order.design.room) || {};
+  const windowLabel = key => t('touch3.position.' + key);
+  view().innerHTML = `
+    ${guided ? assistantDesignBanner : ''}
+    <div class="tabs" style="margin-bottom:10px">
+      <button class="btn" data-mode="2d" aria-pressed="true">٢D</button>
+      <button class="btn" data-mode="3d" aria-pressed="false">٣D</button>
+      <button class="btn" id="measureBtn">قياس</button>
+    </div>
+    <div class="card" style="padding:10px">
+      <div id="designStage" style="position:relative"><canvas id="designCanvas" style="width:100%;display:block;border-radius:12px;touch-action:none"></canvas>
+      <div id="designTapMenu" hidden style="position:absolute;inset-inline:6px;top:6px;z-index:2;background:var(--card);padding:10px;border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 16px #0003"></div></div>
+      <p id="designTapHint" class="muted" hidden style="margin:8px 0 0">${t('touch3.hint')}</p>
+      <p id="designPlanHint" class="muted" style="margin:8px 0 0">اسحب الوحدة بإصبعك عشان تحركها. دوس عليها تختارها.</p>
+      <div id="designColors" hidden style="margin-top:8px"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+        <button class="btn primary" type="button" id="designAddQuick">${t('touch3.addUnit')}</button>
+        <button class="btn" type="button" id="designCamera">${t('touch3.camera')}</button>
+        <input type="file" id="designCameraFile" accept="image/*" capture="environment" hidden>
+        <button class="btn" type="button" id="designRemovePhoto" hidden>${t('touch3.removePhoto')}</button>
+      </div>
+      <p id="designCameraNote" class="muted" style="margin:6px 0 0" hidden>${t('touch3.cameraNote')}</p>
+    </div>
+    <div class="card" id="selCard" hidden>
+      <h2>الوحدة المختارة</h2>
+      <div id="selName" class="muted"></div>
+      <div class="row" style="margin-top:8px">
+        <div style="flex:1"><label>العرض سم</label><input id="selW" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>الارتفاع سم</label><input id="selH" type="number" inputmode="decimal"></div>
+      </div>
+      <p id="designGapNote" class="muted" hidden>${t('touch3.gapNote')}</p>
+      <div id="designUnitParts" style="margin-top:8px"></div>
+      <div id="designQuickSizes" style="margin-top:8px">
+        <div class="muted">${t('touch3.quickWidths')}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${[60, 70, 80, 90, 100].map(w => `<button type="button" class="btn" data-design-width="${w}" aria-pressed="false" style="min-width:48px;min-height:44px">${arDigits(w)}</button>`).join('')}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button type="button" class="btn" data-design-measure="selW" style="min-height:44px">${t('touch3.measureWidth')}</button>
+          <button type="button" class="btn" data-design-measure="selH" style="min-height:44px">${t('touch3.measureHeight')}</button>
+        </div>
+        <p class="muted" style="margin:6px 0 0">${t(bluetoothSupported() ? 'touch3.measureLaser' : 'touch3.measureNoLaser')}</p>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div style="flex:1"><label for="selTier">${t('touch3.position')}</label><select id="selTier">${KITCHEN_TIERS.map((t) => `<option value="${t.key}">${esc(windowLabel(t.key))}</option>`).join('')}</select></div>
+        <div style="flex:1"><label for="selKind">${t('touch3.whatUnit')}</label><select id="selKind">${KITCHEN_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div style="flex:1"><label for="selOpen">${t('touch3.doorOpens')}</label><select id="selOpen"><option value="right">↪ ${t('touch3.right')}</option><option value="left">↩ ${t('touch3.left')}</option></select></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="rotBtn" style="flex:1">لف ٩٠°</button>
+        <button class="btn danger" id="delUnit" style="flex:1">شيل من الغرفة</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>الغرفة</h2>
+      <div class="row">
+        <div style="flex:1"><label>العرض سم</label><input id="roomW" type="number" inputmode="decimal" value="${esc(room.widthCm || 400)}"></div>
+        <div style="flex:1"><label>العمق سم</label><input id="roomD" type="number" inputmode="decimal" value="${esc(room.depthCm || 350)}"></div>
+        <div style="flex:1"><label>الارتفاع سم</label><input id="roomH" type="number" inputmode="decimal" value="${esc(room.heightCm || 300)}"></div>
+      </div>
+      <button class="btn block" id="roomSave" style="margin-top:8px">تطبيق مقاس الغرفة</button>
+    </div>
+    <div class="card">
+      <h2>${t('touch3.opening')}</h2>
+      <div class="row">
+        <div style="flex:1"><label>الحيطة</label><select id="opWall">${WALLS.map((w) => `<option value="${w.key}">${esc(w.name)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>النوع</label><select id="opKind">${OPENING_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div style="flex:1"><label>بعدها عن أول الحيطة سم</label><input id="opOff" type="number" inputmode="decimal" value="50"></div>
+        <div style="flex:1"><label>عرضها سم</label><input id="opW" type="number" inputmode="decimal" value="120"></div>
+        <div style="flex:1"><label>ارتفاعها سم</label><input id="opH" type="number" inputmode="decimal" value="140"></div>
+      </div>
+      <button class="btn block" id="opAdd" style="margin-top:8px">+ إضافة فتحة</button>
+    </div>
+    <button class="btn primary block" id="shareDesign">صورة التصميم للعميل</button>
+    <p class="muted" style="margin:6px 4px 0">الصورة بتتحفظ في «معرض الأعمال» لوحدها مع اسم العميل والتاريخ والمقاسات.</p>
+    <button class="btn block" id="kitchenVideo" style="margin-top:8px">فيديو المطبخ (١٥ ثانية · ٩:١٦ للسوشيال)</button>
+    <button class="btn block" id="storeVideo" style="margin-top:8px">فيديو المتجر (٤٠ ثانية · 1080×720)</button>
+    <button class="btn block" id="storeCover" style="margin-top:8px">غلاف المتجر (١٢٨٠×٧٢٠)</button>
+    <div style="height:68px"></div>
+    <div id="designPriceBar" class="no-print" style="position:fixed;z-index:4;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));inset-inline:0;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -3px 12px #0001">
+      <div style="margin:auto;max-width:750px;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px" role="status"><div><span id="designPriceLabel">${t('touch3.price')}</span><div class="muted">${t('touch3.pricePrivate')}</div></div><b id="designPriceAmount" style="font-size:20px;white-space:nowrap"></b></div>
+    </div>`;
+
+  const root = view();
+  let lastDesignWrite=Promise.resolve();
+  const storeDesign=()=>guided ? Promise.resolve() : (lastDesignWrite=db.put('orders',order));
+  let editing3d = false;
+  let attachedPhotoId = null;
+  const photoKey = `design-room-photo:${wid()}:${order.id}`;
+  const menu = $('#designTapMenu', root);
+  const stage = $('#designStage', root);
+  function refreshOrderAmounts() {
+    if (order.invoiceId) return;
+    const q = computeOrder(order, state.settings);
+    const total = q.error || q.problems.length ? null : q.total;
+    Object.assign(order, { areaM2:q.areaM2, itemsTotal:q.itemsTotal, extrasTotal:q.extrasTotal, total,
+      priceLocked:q.priceLocked || total == null, missingPrices:q.missingPrices,
+      lines:q.lines, extraLines:q.extras, costTotal:q.cost?.total || 0 });
+  }
+  let mountDesign;
+  try { ({mountDesign}=await loadDesignModule()); } catch {if(stage.isConnected)toast('التصميم ما فتحش. جرّب تاني.');return;}
+  if(!stage.isConnected||guidePath!==location.hash)return;
+  const api = mountDesign(root, {
+    order,
+    settings: guided ? structuredClone(state.settings) : state.settings,
+    labelOf: (u) => ((state.settings.systems || {})[u.system] || {}).name || u.system,
+    onChange: async (design) => {
+      order.design = design;
+      refreshOrderAmounts();
+      try { await storeDesign(); } catch (e) { void e; }
+      syncSel();
+    },
+    // الوحدات اللي بتتضاف من شريط الأنواع بتتحفظ في أمر الشغل نفسه
+    onUnitsChange: async () => {
+      refreshOrderAmounts();
+      try { await storeDesign(); } catch (e) { void e; }
+      syncSel();
+    },
+    onSettings: async () => {
+      if (guided) return;
+      try { await db.saveSettings(state.settings); } catch (e) { void e; }
+    },
+    cutList: () => { try { return cutListOf(order); } catch (e) { void e; return null; } },
+    onSelect: () => syncSel(),
+    onSceneTap: (spot) => { editing3d = false; syncSel(); paintMenu(spot); }
+  });
+  disposeDesign=()=>api.destroy();
+  // صور الألوان بقت خامة في الـ3D: بنجيبها من الجهاز وندفعها للمشهد بعد ما يتركب
+  loadDesignPhotos(order).then((photos) => { if(!stage.isConnected)return;try { if(Object.keys(photos).length)api.setPhotos(photos); } catch (e) { void e; } }).catch(() => {});
+
+  function paintMenu(spot, chooseType = false) {
+    menu.hidden = false;
+    const buttons = spot.id
+      ? [['edit', t('touch3.edit')], ['remove', t('touch3.remove')]]
+      : chooseType ? api.unitTypes().map(u => ['type:' + u.key, u.name])
+      : [['unit', t('touch3.unit')], ['door', t('touch3.door')], ['window', t('touch3.window')]];
+    const heading = spot.id ? t('touch3.selected') : t('touch3.add');
+    menu.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>${heading}</b><button type="button" class="btn" data-touch-action="close" aria-label="${t('touch3.close')}" style="width:44px;min-width:44px;min-height:44px;padding:0">×</button></div>
+      <div style="display:flex;gap:6px;overflow-x:auto">${buttons.map(([id,label]) => `<button type="button" class="btn ${id === 'edit' || id === 'unit' ? 'primary' : ''}" style="min-height:44px;flex:0 0 auto" data-touch-action="${esc(id)}">${esc(label)}</button>`).join('')}</div>`;
+    menu.onclick = (ev) => {
+      const action = ev.target.closest('[data-touch-action]')?.dataset.touchAction;
+      if (!action) return;
+      if (action === 'unit') { paintMenu(spot, true); return; }
+      if (action === 'remove' && !confirm(t('touch3.confirm'))) return;
+      menu.hidden = true;
+      if (action === 'edit') { editing3d = true; syncSel(); $('#selCard', root).scrollIntoView({ block: 'nearest' }); }
+      if (action === 'remove') { api.remove(); syncSel(); }
+      if (action.startsWith('type:')) { api.addAt(action.slice(5), spot); }
+      if (action === 'door' || action === 'window') {
+        const walls = ['north', 'east', 'south', 'west'];
+        const wall = walls[spot.wall];
+        const wallLength = spot.wall % 2 ? api.room.depthCm : api.room.widthCm;
+        const width = Math.min(wallLength, Number($('#opW', root).value) || 0);
+        if (wall) {
+          $('#opWall', root).value = wall;
+          $('#opOff', root).value = Math.round(Math.max(0, Math.min(wallLength - width, spot.along - width / 2)));
+        }
+        $('#opKind', root).value = action;
+        $('#opAdd', root).scrollIntoView({ block: 'center' });
+        $('#opW', root).focus({ preventScroll: true });
+      }
+    };
+  }
+
+  function paintDesignPrice() {
+    // السعر تقدير من حاسبة الأمر نفسها، من غير تعديل أي فاتورة أو عرض سعر محفوظ.
+    const locked = !!order.invoiceId;
+    const draft = locked ? null : computeOrder(order, state.settings);
+    const amount = locked ? state.invoices.find(i => i.id === order.invoiceId)?.total : draft?.total;
+    const available = locked ? Number.isFinite(amount) : draft && !draft.error && !draft.problems.length && draft.lines.length && Number.isFinite(amount);
+    $('#designPriceLabel', root).textContent = t(locked ? 'touch3.invoicePrice' : 'touch3.price');
+    $('#designPriceAmount', root).textContent = available ? new Intl.NumberFormat(getLang() === 'ar' ? 'ar-EG' : 'en-EG', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount) + ' ' + (getLang() === 'ar' ? 'ج' : 'EGP') : t('touch3.priceMissing');
+  }
+  paintDesignPrice();
+
+  function syncSel() {
+    paintDesignPrice();
+    const sel = api.selection;
+    const card = $('#selCard', root);
+    const colors = $('#designColors', root);
+    if (!sel) { card.hidden = colors.hidden = true; return; }
+    const u = (order.units || []).find((x) => x.id === sel.unitId);
+    if (!u) { card.hidden = colors.hidden = true; return; }
+    const direct = api.mode === '3d' && api.webgl3d;
+    card.hidden = direct && !editing3d;
+    colors.hidden = (!(guided && !direct) && (!direct || !editing3d)) || isApplianceGap(u);
+    $('#delUnit', root).style.display = direct ? 'none' : '';
+    const gap = isApplianceGap(u);
+    $('#designGapNote', root).hidden = !gap;
+    const typeName = gap ? GAP_NAMES[u.kind] || t('touch3.gap') : (((state.settings.systems || {})[u.system] || {}).name || u.system);
+    $('#selName', root).textContent = `${typeName}${u.leaves > 1 ? ' ' + u.leaves + ' درفة' : ''} · ${u.widthCm} × ${u.heightCm} سم`;
+    $('#selW', root).value = u.widthCm;
+    $('#selH', root).value = u.heightCm;
+    root.querySelectorAll('[data-design-width]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.designWidth) === Number(u.widthCm))));
+    const tierSel = $('#selTier', root), kindSel = $('#selKind', root);
+    if (tierSel) tierSel.value = u.tier || 'base';
+    if (kindSel) kindSel.value = u.kind || 'door';
+    const openSel = $('#selOpen', root);
+    if (openSel) openSel.value = u.opensFrom || 'right';
+    const partFields = $('#designUnitParts', root);
+    const choices = gap ? [] : [['profile', 'profileFinishId'], ['handle', 'handleChoice'], ...(u.system === 'kitchen' ? [['panel', 'panelId'], ['cladding','claddingId']] : ['cladding','facade','screen'].includes(u.system) ? [['cladding','claddingId']] : [])];
+    partFields.innerHTML = choices.map(([type, key]) => {
+      const list = designParts(state.settings, type), current = u[key] || '';
+      return `<div style="margin:8px 0"><label for="designPart-${type}">${t('touch3.part.' + type)}</label>
+        <div style="display:flex;gap:6px"><select id="designPart-${type}" data-design-part="${key}">
+          <option value="">${t('touch3.part.current')}</option>
+          ${type === 'handle' ? `<option value="${INTEGRATED_HANDLE}" ${current === INTEGRATED_HANDLE ? 'selected' : ''}>${t('touch3.part.integrated')}</option>` : ''}
+          ${current && current !== INTEGRATED_HANDLE && !list.some(p => p.id === current) ? `<option selected value="${esc(current)}">${t('touch3.part.unavailable')}</option>` : ''}
+          ${list.map(p => `<option value="${esc(p.id)}" ${current === p.id ? 'selected' : ''}>${esc([p.brand,p.code,p.name].filter(Boolean).join(' · '))}${p.unverified ? ' · ' + t('touch3.part.unverified') : ''}</option>`).join('')}
+        </select><button class="btn" type="button" data-new-design-part="${type}" style="flex:0 0 auto">${t('touch3.part.add')}</button></div></div>`;
+    }).join('');
+    const options = finishesOf(settingsForMaterial(state.settings, order.material || 'aluminium'), u.profileSystem);
+    const palette = options.length ? options : BUNDLED_FINISHES;
+    colors.innerHTML = `<div class="muted">${t('touch3.colors')}</div><div class="chips colorchips" style="margin-top:4px">${palette.map(f => {
+      const hex = /^#[0-9a-f]{6}$/i.test(f.hex) ? f.hex : '#cccccc';
+      const active = f.name === u.color;
+      return `<button type="button" data-design-color="${esc(f.name)}" aria-pressed="${active}" class="chip colorchip ${active ? 'on' : ''}" style="min-height:44px"><span class="swatch" style="background:${hex}"></span><span>${esc(f.name)}</span></button>`;
+    }).join('')}</div>`;
+  }
+
+  function changeMode(mode) {
+    root.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.mode === mode)));
+    editing3d = false;
+    menu.hidden = true;
+    api.setMode(mode);
+    const direct = mode === '3d' && api.webgl3d;
+    $('#designTapHint', root).hidden = !direct;
+    $('#designPlanHint', root).hidden = direct;
+    syncSel();
+  }
+  root.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => changeMode(b.dataset.mode); });
+  changeMode(!guided && api.webgl3d ? '3d' : '2d');
+  $('#designAddQuick', root).onclick = () => { stage.scrollIntoView({ block: 'nearest' }); paintMenu({}, true); };
+  const fileInput = $('#designCameraFile', root);
+  const photoButton = $('#designCamera', root);
+  const removePhotoButton = $('#designRemovePhoto', root);
+  const onDesign = () => stage.isConnected;
+  async function showDesignPhoto(id) {
+    const image = id ? await photoImage(id) : null;
+    if (!onDesign() || id !== attachedPhotoId) return;
+    api.setRoomPhoto(image);
+    $('#designCameraNote', root).hidden = !image;
+    removePhotoButton.hidden = !id;
+  }
+  photoButton.disabled = true;
+  photoButton.onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file || photoButton.disabled) return;
+    photoButton.disabled = removePhotoButton.disabled = true;
+    const oldId = attachedPhotoId;
+    let newId;
+    try {
+      newId = await savePhotoFile(file, { id: mediaId('design-room'), maxSide: 1440 });
+      if (!onDesign()) { await dropPhoto(newId); return; }
+      try { await db.put('settings', { key: photoKey, value: newId }); }
+      catch (err) { await dropPhoto(newId); throw err; }
+      attachedPhotoId = newId;
+      if (oldId) await dropPhoto(oldId);
+      if (onDesign() && api.webgl3d) changeMode('3d');
+      await showDesignPhoto(newId);
+    } catch { if (onDesign()) toast(t('touch3.photoError')); }
+    finally { photoButton.disabled = removePhotoButton.disabled = false; }
+  };
+  removePhotoButton.onclick = async () => {
+    const oldId = attachedPhotoId;
+    if (!oldId) return;
+    photoButton.disabled = removePhotoButton.disabled = true;
+    try {
+      await db.del('settings', photoKey);
+      attachedPhotoId = null;
+      await showDesignPhoto(null);
+      await dropPhoto(oldId);
+    } catch { if (onDesign()) toast(t('touch3.photoError')); }
+    finally { photoButton.disabled = removePhotoButton.disabled = false; }
+  };
+  db.get('settings', photoKey).then(row => {
+    if (!onDesign()) return;
+    attachedPhotoId = row?.value || null;
+    return showDesignPhoto(attachedPhotoId);
+  }).catch(() => {}).finally(() => { if (!guided && onDesign()) photoButton.disabled = !api.webgl3d; });
+  root.querySelectorAll('[data-design-width]').forEach(b => {
+    b.onclick = () => { api.resize(Number(b.dataset.designWidth), 0); syncSel(); };
+  });
+  root.querySelectorAll('[data-design-measure]').forEach(b => {
+    b.onclick = () => {
+      const field = root.querySelector('#' + b.dataset.designMeasure);
+      field.focus();
+      if (bluetoothSupported()) laserRead(field);
+      if (typeof field.select === 'function') field.select();
+    };
+  });
+  $('#measureBtn', root).onclick = () => { api.measureStart(); toast('دوس على وحدة، وبعدها على وحدة تانية'); };
+  $('#rotBtn', root).onclick = () => { api.rotate(); syncSel(); };
+  $('#delUnit', root).onclick = async () => {
+    api.remove();
+    await storeDesign();
+    toast('اتشالت من الغرفة ومن الأمر');
+    syncSel();
+  };
+  $('#selW', root).onchange = () => { api.resize(Number($('#selW', root).value), 0); syncSel(); };
+  $('#selH', root).onchange = () => { api.resize(0, Number($('#selH', root).value)); syncSel(); };
+  const applyRoomSize=()=>{
+    api.setRoom({
+      widthCm: Number($('#roomW', root).value), depthCm: Number($('#roomD', root).value),
+      heightCm: Number($('#roomH', root).value)
+    });
+    for(const key of ['roomW','roomD','roomH']){const el=$('#'+key,root);rememberedFields.set(el,fieldStamp(el));}
+    toast('مقاس الغرفة اتظبط');
+  };
+  $('#roomSave',root).onclick=applyRoomSize;
+  if(!guided)registerScreenDraft({save:async()=>{
+    const pending=[...root.querySelectorAll(watchedFields)].filter(el=>!el.disabled && !el.readOnly && rememberedFields.has(el)&&rememberedFields.get(el)!==fieldStamp(el));
+    if(!pending.length||pending.some(el=>!['roomW','roomD','roomH'].includes(el.id)))return false;
+    await lastDesignWrite.catch(()=>{});applyRoomSize();await lastDesignWrite;return true;
+  }});
+  $('#opAdd', root).onclick = () => {
+    try {
+      api.addOpening({
+        wall: $('#opWall', root).value, kind: $('#opKind', root).value,
+        offsetCm: Number($('#opOff', root).value), widthCm: Number($('#opW', root).value),
+        heightCm: Number($('#opH', root).value)
+      });
+      toast('الفتحة اتضافت');
+    } catch (e) { toast(e.message); }
+  };
+  const saveUnitField = async (field, value) => {
+    const sel = api.selection;
+    if (!sel) return;
+    const u = (order.units || []).find((x) => x.id === sel.unitId);
+    if (!u) return;
+    u[field] = value;
+    if (value && field === 'panelId') u.claddingId = '';
+    if (value && field === 'claddingId') u.panelId = '';
+    if (value && field === 'color') u.profileFinishId = '';
+    if (value && field === 'profileFinishId') {
+      const chosen = designParts(state.settings,'profile').find(p=>p.id===value);
+      if (chosen) u.color = [chosen.brand,chosen.code,chosen.name].filter(Boolean).join(' · ');
+    }
+    refreshOrderAmounts();
+    try { await storeDesign(); } catch (e) { void e; }
+    api.render();
+    syncSel();
+  };
+  $('#designColors', root).onclick = ev => {
+    const b = ev.target.closest('[data-design-color]');
+    if (b) saveUnitField('color', b.dataset.designColor);
+  };
+  const partPicker = $('#designUnitParts', root);
+  partPicker.onchange = ev => {
+    if (ev.target.dataset.designPart) saveUnitField(ev.target.dataset.designPart, ev.target.value);
+  };
+  partPicker.onclick = ev => {
+    const type = ev.target.closest('[data-new-design-part]')?.dataset.newDesignPart;
+    if (!type) return;
+    if (guided) { toast(assistantDesignText.catalogue); return; }
+    const unitId = api.selection?.unitId;
+    const list = catalogueParts(designCatalogue,type).filter(r=>!r.integrated);
+    const groups = {panel:'panels',handle:'handles',profile:'profileFinishes',cladding:'claddingFinishes'};
+    const fields = {panel:'panelId',handle:'handleChoice',profile:'profileFinishId',cladding:'claddingId'};
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    sheet.innerHTML = `<form class="sheetbox">
+      <h2>${t('touch3.part.new.' + type)}</h2>
+      <div class="field"><label for="dpCatalog">${t('touch3.part.catalog')}</label><input id="dpSearch" placeholder="${t('touch3.part.search')}"><select id="dpCatalog" data-latin></select><div id="dpSource" class="muted"></div></div>
+      <div class="row"><div><label for="dpBrand">${t('touch3.part.brand')}</label><input id="dpBrand" maxlength="60"></div><div><label for="dpCode">${t('touch3.part.code')}</label><input id="dpCode" maxlength="40" data-keep-latin></div></div>
+      <div class="field"><label for="dpName">${t('touch3.part.name')}</label><input id="dpName" name="name" maxlength="80" required></div>
+      <div class="field"><label for="dpColor">${t('touch3.colors')}</label><input id="dpColor" name="color" type="color" value="#b0b5b9"></div>
+      ${type === 'handle' ? `<div class="field"><label for="dpLook">${t('touch3.part.look')}</label><select id="dpLook" name="look"><option value="bar">${t('touch3.part.bar')}</option><option value="round">${t('touch3.part.round')}</option></select></div>` : ''}
+      <div class="field"><label for="dpCost">${t('touch3.part.cost.' + type)}</label><input id="dpCost" name="cost" inputmode="decimal" data-keep-latin></div>
+      <div class="field"><label for="dpSale">${t('touch3.part.sale.' + type)}</label><input id="dpSale" name="sale" inputmode="decimal" data-keep-latin></div>
+      <p class="muted" id="dpError" role="status">${t('touch3.part.priceNote')}</p>
+      <div class="row"><button class="btn primary" type="submit">${t('sync.save')}</button><button class="btn" type="button" id="dpClose">${t('touch3.close')}</button></div>
+    </form>`;
+    document.body.appendChild(sheet);
+    sheet.querySelector('#dpClose').onclick = () => sheet.remove();
+    const listBox = sheet.querySelector('#dpCatalog'), search = sheet.querySelector('#dpSearch');
+    const paintCatalogue = () => {
+      const q = search.value.trim().toLowerCase();
+      listBox.innerHTML = `<option value="">${t('touch3.part.own')}</option>` + list.map((r,i)=>({r,i})).filter(({r})=>!q || [r.name,r.code,r.brand,r.family].join(' ').toLowerCase().includes(q)).map(({r,i})=>`<option value="${i}">${esc([r.brand,r.code,r.name].filter(Boolean).join(' · '))}${r.unverified ? ' · ' + t('touch3.part.unverified') : ''}</option>`).join('');
+    };
+    let source = null;
+    paintCatalogue();
+    search.oninput = paintCatalogue;
+    listBox.onchange = () => {
+      source = listBox.value === '' ? null : list[Number(listBox.value)];
+      sheet.querySelector('#dpName').value = source?.name || '';
+      sheet.querySelector('#dpBrand').value = source?.brand || '';
+      sheet.querySelector('#dpCode').value = source?.code || '';
+      const link = source?.source && /^https:\/\//.test(source.source) ? `<a href="${esc(source.source)}" target="_blank" rel="noopener noreferrer">${t('touch3.part.source')}</a>` : '';
+      sheet.querySelector('#dpSource').innerHTML = `${source?.unverified ? t('touch3.part.unverified') + ': ' : ''}${esc(source?.note || '')} ${link}`;
+    };
+    sheet.querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      const name = sheet.querySelector('#dpName').value.trim();
+      const rawCost = sheet.querySelector('#dpCost').value.trim(), rawSale = sheet.querySelector('#dpSale').value.trim();
+      const asPrice = v => v ? partPrice(v.replace(/[٠-٩]/g,d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.')) : null;
+      const cost = asPrice(rawCost), sale = asPrice(rawSale);
+      if (!name || (rawCost && cost == null) || (rawSale && sale == null) || designParts(state.settings,type).some(p => p.name === name && (p.brand || '') === sheet.querySelector('#dpBrand').value.trim() && (p.code || '') === sheet.querySelector('#dpCode').value.trim())) {
+        sheet.querySelector('#dpError').textContent = t('touch3.part.invalid'); return;
+      }
+      const button = sheet.querySelector('[type="submit"]'); button.disabled = true;
+      const item = { id: uid(type), name, brand:sheet.querySelector('#dpBrand').value.trim(), code:sheet.querySelector('#dpCode').value.trim(), source:source?.source || '', unverified:!!source?.unverified, hex: sheet.querySelector('#dpColor').value, look: sheet.querySelector('#dpLook')?.value || '', cost, sale };
+      const group = groups[type];
+      const previous = state.settings.kitchen;
+      state.settings.kitchen = { ...previous, [group]: [...designParts(state.settings, type), item] };
+      try {
+        await saveWorkshop();
+        sheet.remove();
+        if (stage.isConnected && api.selection?.unitId === unitId) await saveUnitField(fields[type], item.id);
+        else if (stage.isConnected) syncSel();
+      } catch { state.settings.kitchen = previous; button.disabled = false; sheet.querySelector('#dpError').textContent = t('touch3.part.failed'); }
+    };
+  };
+  $('#selTier', root).onchange = () => saveUnitField('tier', $('#selTier', root).value);
+  $('#selKind', root).onchange = () => saveUnitField('kind', $('#selKind', root).value);
+  $('#selOpen', root).onchange = () => saveUnitField('opensFrom', $('#selOpen', root).value);
+  if (guided) {
+    for (const id of ['shareDesign','kitchenVideo','storeVideo','storeCover','designCamera','designRemovePhoto']) {
+      const el=$('#'+id,root);if(el)el.style.display='none';
+    }
+    const steps=assistantDesignSteps;
+    let step=0;
+    const note=$('#designAssistantStep',root),next=$('#designAssistantNext',root);
+    const stepPaint=()=>{note.textContent=`الخطوة ${arDigits(step+1)} من ${arDigits(steps.length)}: ${steps[step][0]}`;next.textContent=step===steps.length-1?assistantDesignText.save:assistantDesignText.next;};
+    $('#designAssistantShow',root).onclick=()=>{
+      const field=$(steps[step][1],root);
+      if (!field || !field.getClientRects().length || field.closest('[hidden]')) {toast(assistantDesignText.select);return;}
+      field.scrollIntoView({block:'center'});if(field.matches('input,select'))field.focus({preventScroll:true});
+    };
+    $('#designAssistantExit',root).onclick=()=>location.hash=`#/order/${orderId}/design`;
+    next.onclick=async()=>{
+      if(step<steps.length-1){step++;stepPaint();return;}
+      if(next.disabled || guidePath!==location.hash || workshop!==wid() || isLocked() || !canAccess(session.role,'/order')) return;
+      next.disabled=true;
+      try {
+        const fresh=await db.get('orders',orderId);
+        if(guidePath!==location.hash || workshop!==wid() || !fresh || JSON.stringify(fresh)!==original){note.textContent=assistantDesignText.changed;return;}
+        await db.put('orders',order);
+        const index=state.orders.findIndex(o=>o.id===orderId);if(index>=0)state.orders[index]=order;
+        if(guidePath===location.hash){permitLeaving();location.replace(`#/order/${orderId}/design`);toast(assistantDesignText.saved);}
+      } catch {note.textContent=assistantDesignText.failed;}
+      finally {next.disabled=false;}
+    };
+    stepPaint();
+  }
+  $('#kitchenVideo', root).onclick = async () => {
+    const btn = $('#kitchenVideo', root);
+    btn.disabled = true;
+    const wasText = btn.textContent;
+    btn.textContent = 'بيسجل… استنى ١٥ ثانية';
+    try {
+      const blob = await api.recordVideo({seconds:15,width:720,height:1280});
+      if (!blob) { toast('الفيديو مش متاح على الجهاز ده'); return; }
+      const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+      const file = new File([blob], `فيديو-المطبخ.${ext}`, { type: blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'فيديو المطبخ' });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `فيديو-المطبخ.${ext}`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 8000);
+        toast('الفيديو اتنزّل');
+      }
+    } catch (e) { console.warn('design video',e);toast('حصل خطأ في التسجيل'); }
+    finally { btn.disabled = false; btn.textContent = wasText; }
+  };
+  $('#storeVideo', root).onclick = async () => {
+    const btn = $('#storeVideo', root);
+    const wasText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'بيسجل… ٤٠ ثانية · سيب الشاشة مفتوحة';
+    try {
+      const blob = await api.recordVideo({ seconds: 40, width: 1080, height: 720, title: true, titleSeconds: 10 });
+      if (!blob) { toast('الفيديو مش متاح على الجهاز ده'); return; }
+      const ext=blob.type.includes('mp4')?'mp4':'webm';
+      const file = new File([blob], `فيديو-المتجر.${ext}`, { type: blob.type });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'فيديو المتجر' });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = file.name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 8000);
+        toast('فيديو المتجر اتنزّل');
+      }
+    } catch (e) { console.warn('design video',e);toast('حصل خطأ في التسجيل'); }
+    finally { btn.disabled = false; btn.textContent = wasText; }
+  };
+  $('#storeCover', root).onclick = async () => {
+    const cv = api.coverImage(1280);
+    if (!cv) { toast('الغلاف مش جاهز'); return; }
+    const out = document.createElement('canvas');
+    out.width = 1280; out.height = 720;
+    out.getContext('2d').drawImage(cv, 0, 0, 1280, 720);
+    const url = out.toDataURL('image/jpeg', 0.9);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'غلاف-المتجر.jpg';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('الغلاف اتنزّل');
+  };
+  $('#shareDesign', root).onclick = async () => {
+    // نفس كادر الكاميرا اللي على الشاشة، بمقاس الورقة ١٢٠٠×٨٠٠
+    const cv = (await api.snapshot(1200, 800)) || api.image(1400);
+    try {
+      order.design = order.design || {};
+      order.design.image = cv.toDataURL('image/jpeg', 0.85);
+      order.design.imageAt = new Date().toISOString();
+      await storeDesign();
+    } catch (e) { void e; }
+    // كل صورة للعميل بتتحفظ في المعرض تلقائي: صورة + اسم العميل + التاريخ + المقاسات
+    try { await saveOrderToGallery(order, cv); } catch (e) { void e; }
+    cv.toBlob(async (blob) => {
+      if (!blob) { toast('الصورة مش جاهزة'); return; }
+      const file = new File([blob], 'تصميم-الغرفة.png', { type: 'image/png' });
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: 'تصميم الغرفة' });
+        } else {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'تصميم-الغرفة.png';
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          toast('الصورة اتنزّلت');
+        }
+      } catch (e) { void e; }
+    }, 'image/png');
+  };
+}
+
+
+// ===== مشاركة نصية (واتساب) وطبع ورقة — نفس الشكل لكل الأوراق =====
+async function shareText(title, text) {
+  try {
+    if (navigator.share) { await navigator.share({ title, text }); return; }
+    await navigator.clipboard.writeText(text);
+    toast('اتنسخ — الصقه في واتساب');
+  } catch (e) { void e; }
+}
+
+function printPaper(title, text) {
+  const w = window.open('', '_blank');
+  if (!w) { toast('المتصفح منع فتح نافذة الطبع'); return; }
+  w.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:13px;white-space:pre-wrap">${esc(title)}\n\n${esc(arDigitsKeepingPhones(arDatesInText(text)))}</pre>`);
+  w.document.close(); w.focus(); w.print();
+}
+// ===== المخزون والمشتريات: توريد، رصيد من المستندات، بواقي قص =====
+const costMethodOf = (S = {}) => (S.stockCostMethod === 'lifo' ? 'lifo' : 'fifo');
+
+/** توزيع المخزون على الأوامر المفتوحة — مصدر واحد لشاشة المخزون وشاشة الأمر. */
+function reservationsNow() {
+  const S = state.settings || {};
+  const open = (state.orders || []).filter((o) => o.status !== 'done');
+  return allocateReservations(open, {
+    reportOf: (o) => { try { return materialsOf(o).report; } catch (e) { return null; } },
+    deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+    adjustments: state.adjustments || [], returns: state.returns || [],
+    kerfMm: (S.bar || {}).kerfMm || 4, endTrimMm: (S.bar || {}).endTrimMm || 10
+  });
+}
+
+function viewStock() {
+  setHeader('المخزون والمشتريات', '#/shop');
+  const S = state.settings;
+  const psList = Object.entries(S.profileSystems || {});
+  const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
+  const roleLabel = (k) => roleAr(k);
+  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const resNow = reservationsNow();
+  const resAvail = reservedByGroup(resNow.rows, bal);
+  const freeOffcuts = (state.offcuts || []).filter((o) => !o.usedBy);
+  const os = offcutStats(state.offcuts || [], S);
+  view().innerHTML = `
+    <div class="card">
+      <h2>توريد جديد</h2>
+      <p class="muted">سجّل اللي وصل من المورد: عدد الأعواد، وزنها الفعلي، وسعرها. الوزن الفعلي هو اللي بيحسب التكلفة، مش الوزن المرجعي.</p>
+      <form id="dlvf">
+        <div class="row">
+          <div style="flex:1"><label>المورد</label><select name="supplierId">
+            <option value="">— من غير مورد —</option>
+            ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
+          </select></div>
+          <div style="width:130px"><label>${t('common.date')}</label><input name="date" type="date" value="${todayISO()}"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>القطاع</label><select name="profileSystem">
+            ${psList.map(([k, p]) => `<option value="${esc(k)}" ${k === S.defaultProfileSystem ? 'selected' : ''}>${esc(p.name || k)}</option>`).join('')}
+          </select></div>
+          <div style="flex:1"><label>الجزء</label><select name="role">
+            ${roles.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}
+          </select></div>
+          <div style="flex:1"><label>اللون</label><input name="color" placeholder="أبيض"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>عدد الأعواد</label><input name="bars" type="number" inputmode="decimal" required></div>
+          <div style="flex:1"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" value="${esc((S.bar || {}).lengthMm || 6000)}"></div>
+          <div style="flex:1"><label>الوزن الفعلي كجم</label><input name="totalKg" type="number" inputmode="decimal" placeholder="وزن التوريد"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>سعر الكيلو</label><input name="pricePerKg" type="number" inputmode="decimal"></div>
+          <div style="flex:1"><label>أو سعر العود</label><input name="pricePerBar" type="number" inputmode="decimal"></div>
+          <div style="width:120px"><label>${t('cur.doc')}</label><select name="currency" id="dlvCur">
+            ${currenciesOf(S).map((c) => `<option value="${esc(c.code)}" ${c.base ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}
+          </select></div>
+          <div style="flex:1"><label>الدفع</label><select name="terms">
+            ${TERMS.map((t) => `<option value="${t.key}">${esc(t.name)}</option>`).join('')}
+          </select></div>
+        </div>
+        <div class="muted" id="dlvFxNote" style="font-size:12px;margin-top:4px"></div>
+        <div class="field"><label>رقم فاتورة المورد (اختياري)</label><input name="invoiceNo"></div>
+        <button class="btn primary block" type="submit">سجّل التوريد</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>أسعار الموردين</h2>
+      <p class="muted">سعر المتر لكل مورد لكل قطاع، والأرخص والفرق بالنسبة — من نفس أسعار شاشة المورد.</p>
+      <a class="btn block" href="#/prices">مقارنة أسعار الموردين</a>
+    </div>
+
+    <div class="card">
+      <h2>رصيد المخزون (من المستندات)</h2>
+      <p class="muted">الرصيد = التوريد − الصرف لأوامر الشغل. مفيش رقم مخزّن بيتعدّل في مكانه.</p>
+      ${bal.length ? `<div class="sum"><span>القطاع / الجزء / اللون</span><span>وارد · صرف · باقي</span></div>
+        ${bal.map((r) => `<div class="sum">
+          <span>${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(roleLabel(r.role))}${r.color ? ' · ' + esc(r.color) : ''}</span>
+          <span>${r.barsIn} · ${r.barsOut} · <b>${r.barsLeft}</b> عود${(() => {
+            const a = (resAvail || []).find((x) => x.profileSystem === r.profileSystem && x.role === r.role && (x.color || '') === (r.color || ''));
+            return a && a.reserved ? ` · محجوز ${a.reserved} · متاح ${a.available}` : '';
+          })()}${r.kgLeft ? ' · ' + r.kgLeft + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
+        </div>`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
+    </div>
+
+    ${(() => {
+      const method = costMethodOf(S);
+      const val = stockValuation({ deliveries: state.deliveries || [], issues: state.issues || [], returns: state.returns || [], adjustments: state.adjustments || [] }, method);
+      return `<div class="card">
+      <h2>${t('cost.title')}</h2>
+      <p class="muted" style="margin:0 0 8px;font-size:12px">${t('cost.sub')}</p>
+      <div class="tabs" style="margin-bottom:8px">
+        ${COST_METHODS.map((m) => `<button class="btn" data-cost="${m.key}" aria-pressed="${m.key === method}">${esc(m.name)}</button>`).join('')}
+      </div>
+      <div class="sum"><span>${t('cost.remainingValue')}</span><b>${egp(val.totals.remainingValue)}</b></div>
+      <div class="sum"><span>${t('cost.consumedCost')}</span><span>${egp(val.totals.consumedCost)}</span></div>
+      ${val.totals.unknownBars ? `<div class="muted" style="font-size:12px">${t('cost.unknown', { n: val.totals.unknownBars })}</div>` : ''}
+      ${val.groups.filter((g) => g.barsLeft || g.consumedCost).map((g) => `<div class="sum">
+        <span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem)} · ${esc(roleLabel(g.role))}${g.color ? ' · ' + esc(g.color) : ''}</span>
+        <span>${t('cost.row', { n: g.barsLeft, v: egp(g.remainingValue) })}</span>
+      </div>`).join('')}
+      ${val.groups.some((g) => g.shortBars) ? `<div class="muted" style="font-size:12px;color:var(--accent)">${t('cost.short')}</div>` : ''}
+    </div>`;
+    })()}
+
+    ${(() => {
+      const whs = warehousesOf(state.warehouses || [], wid());
+      const allDocs = {
+        deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+        returns: state.returns || [], adjustments: state.adjustments || [], stockTransfers: state.stockTransfers || []
+      };
+      const per = whs.map((w) => {
+        const b = stockBalances({ ...allDocs, warehouseId: w.id });
+        return { w, bars: b.reduce((a, x) => a + (Number(x.barsLeft) || 0), 0), kinds: b.filter((x) => x.barsLeft).length };
+      });
+      return `<div class="card">
+        <h2>${t('wh.title')}</h2>
+        <p class="muted" style="margin:0 0 8px;font-size:12px">${t('wh.sub')}</p>
+        ${per.map((x) => `<div class="sum"><span>${esc(x.w.name)}${x.w.id === MAIN_WAREHOUSE_ID ? ' · ' + t('wh.main') : ''}</span><b>${arDigits(t('wh.count', { n: x.bars, k: x.kinds }))}</b></div>`).join('')}
+        <div class="row" style="margin-top:8px">
+          <input id="whName" placeholder="${t('wh.newName')}" style="flex:1">
+          <button class="btn" id="whAdd">${t('wh.add')}</button>
+        </div>
+        ${whs.length > 1 ? `<div class="field" style="margin-top:12px"><label>${t('wh.transfer')}</label>
+          <div class="row">
+            <select id="wtFrom" style="flex:1">${whs.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('')}</select>
+            <select id="wtTo" style="flex:1">${whs.map((w) => `<option value="${esc(w.id)}" ${w.id !== MAIN_WAREHOUSE_ID ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
+          </div>
+          <div class="row" style="margin-top:6px">
+            <select id="wtPs" style="flex:1">${Object.entries(S.profileSystems || {}).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name || k)}</option>`).join('')}</select>
+            <select id="wtRole" style="width:110px">${roles.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select>
+          </div>
+          <div class="row" style="margin-top:6px">
+            <input id="wtColor" placeholder="${t('wh.color')}" style="flex:1">
+            <input id="wtBars" type="number" inputmode="decimal" placeholder="${t('wh.bars')}" style="width:90px">
+          </div>
+          <button class="btn block" id="wtSave" style="margin-top:8px">${t('wh.transferSave')}</button>
+        </div>` : `<p class="muted" style="font-size:12px">${t('wh.oneOnly')}</p>`}
+      </div>`;
+    })()}
+
+    <div class="card">
+      <h2>تحت الحد الأدنى</h2>
+      ${(() => {
+        const low = lowStock(bal, S);
+        return low.length
+          ? low.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>باقي ${l.barsLeft} · الحد ${l.min} · <b>ناقص ${l.short}</b></span></div>`).join('')
+          : '<p class="muted">مفيش صنف تحت الحد الأدنى (الحد بيتسجل من الجرد تحت).</p>';
+      })()}
+    </div>
+
+    <div class="card">
+      <h2>جرد فعلي وتسوية</h2>
+      <p class="muted">عدّ اللي في المخزن فعلًا. الفرق بيتسجل مستند تسوية، والرصيد بيتظبط بيه — مش بنكتب رقم على طول.</p>
+      ${bal.length ? `<form id="cntf">
+        ${bal.map((b, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
+          <div style="flex:2"><label>${esc((S.profileSystems[b.profileSystem] || {}).name || b.profileSystem)} · ${esc(roleAr(b.role))}${b.color ? ' · ' + esc(b.color) : ''}</label>
+            <div class="muted" style="font-size:12px">المحسوب ${b.barsLeft}</div></div>
+          <div style="width:80px"><label>المعدود</label><input data-cnt="${i}" type="number" inputmode="decimal" value="${b.barsLeft}"></div>
+          <div style="width:80px"><label>حد أدنى</label><input data-min="${i}" type="number" inputmode="decimal" value="${minOf(S, b) || ''}" placeholder="—"></div>
+        </div>`).join('')}
+        <button class="btn primary block" type="submit">احفظ الجرد والتسوية</button>
+      </form>` : '<p class="muted">مفيش أصناف في المخزون لسه.</p>'}
+      ${(() => { const lc = lastCount(state.counts || []); return lc ? `<div class="muted" style="font-size:12px;margin-top:6px">آخر جرد: ${esc(lc.date)} · ${lc.lines.length} صنف</div>` : ''; })()}
+    </div>
+
+    <div class="card">
+      <h2>بواقي القص (البواكي)</h2>
+      <p class="muted">كل باقة باقية من أمر شغل بتنفع لأمر تاني بنفس القطاع والجزء واللون، وبتتعرض الأول في أمر الشراء قبل أي عود جديد. الباقة اللي أقل من الحد ما تتسجلش.</p>
+      <div class="field"><label>أقل طول باقة يتسجل (سم)</label>
+        <input id="offMin" type="number" inputmode="decimal" value="${Math.round(minOffcutMm(S) / 10)}">
+        <div class="muted" style="font-size:12px">الافتراضي ٥٠ سم — رقم في إعداداتك، مش مثبت في البرنامج.</div></div>
+      <div class="sum"><span>باقات متاحة</span><b>${esc(os.free)}</b></div>
+      <div class="sum"><span>إجمالي أطوالها</span><span>${Math.round(os.totalMm / 10)} سم</span></div>
+      <div class="sum"><span>اتستخدمت قبل كده</span><span>${esc(os.used)}</span></div>
+      ${freeOffcuts.length ? freeOffcuts
+        .sort((a, b) => b.lengthMm - a.lengthMm)
+        .map((o) => `<div class="sum"><span>${esc((S.profileSystems[o.profileSystem] || {}).name || o.profileSystem)} · ${esc(roleAr(o.role))}${o.color ? ' · ' + esc(o.color) : ''}<br><span class="muted" style="font-size:12px">${o.orderId ? 'من أمر ' + esc(String(o.orderId).slice(-6)) + ' · ' : ''}${esc(o.date || '')}</span></span><span>${Math.round(o.lengthMm / 10)} سم</span></div>`).join('')
+        : '<p class="muted">مفيش بواقي متاحة.</p>'}
+      ${(state.offcuts || []).filter((o) => o.usedBy).length ? `<p class="muted" style="font-size:12px">فيه ${(state.offcuts || []).filter((o) => o.usedBy).length} باقة اتستخدمت في أوامر تانية.</p>` : ''}
+    </div>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const offMinEl = $('#offMin', root);
+  if (offMinEl) offMinEl.onchange = async () => {
+    const cm = Number(offMinEl.value);
+    S.cut = S.cut || {};
+    S.cut.minOffcutMm = cm > 0 ? Math.round(cm * 10) : 500;
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast(`أقل باقة ${Math.round(S.cut.minOffcutMm / 10)} سم`);
+    viewStock();
+  };
+  const cntForm = $('#cntf', root);
+  if (cntForm) cntForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const lines = [];
+    bal.forEach((b, i) => {
+      const el = root.querySelector(`[data-cnt="${i}"]`);
+      const minEl = root.querySelector(`[data-min="${i}"]`);
+      if (minEl) setMin(S, b, minEl.value);
+      if (el) lines.push({ profileSystem: b.profileSystem, role: b.role, color: b.color, counted: el.value });
+    });
+    const count = countRecord({ date: todayISO(), lines });
+    count.workshopId = wid();
+    await db.put('counts', count);
+    state.counts = [...(state.counts || []), count];
+    const adj = adjustmentsFromCount(count, bal).map((a) => ({ ...a, workshopId: wid() }));
+    for (const a of adj) await db.put('adjustments', a);
+    state.adjustments = [...(state.adjustments || []), ...adj];
+    await saveWorkshop();
+    await db.saveSettings(S);
+    toast(adj.length ? `اتسجل ${adj.length} تسوية` : 'الجرد مطابق — مفيش تسوية');
+    viewStock();
+  });
+  const whAdd = root.querySelector('#whAdd');
+  if (whAdd) whAdd.onclick = async () => {
+    const name = (root.querySelector('#whName') || {}).value || '';
+    if (!name.trim()) { toast(t('wh.needName')); return; }
+    const rec = warehouseRecord({ name, workshopId: wid() });
+    await db.put('warehouses', rec);
+    state.warehouses = [...(state.warehouses || []), rec];
+    toast(t('wh.added'));
+    viewStock();
+  };
+  const wtSave = root.querySelector('#wtSave');
+  if (wtSave) wtSave.onclick = async () => {
+    const doc = stockTransferRecord({
+      fromId: (root.querySelector('#wtFrom') || {}).value,
+      toId: (root.querySelector('#wtTo') || {}).value,
+      date: todayISO(),
+      lines: [{
+        profileSystem: (root.querySelector('#wtPs') || {}).value,
+        role: (root.querySelector('#wtRole') || {}).value,
+        color: (root.querySelector('#wtColor') || {}).value || '',
+        bars: Number((root.querySelector('#wtBars') || {}).value) || 0
+      }]
+    });
+    const problems = transferProblems(doc);
+    if (problems.length) { toast(t('wh.p.' + problems[0])); return; }
+    // مينفعش نحول أكتر من اللي في المستودع المصدر
+    const src = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [], stockTransfers: state.stockTransfers || [], warehouseId: doc.fromId });
+    const line = doc.lines[0];
+    const have = (src.find((x) => x.profileSystem === line.profileSystem && x.role === line.role && (x.color || '') === (line.color || '')) || {}).barsLeft || 0;
+    if (line.bars > have) { toast(t('wh.notEnough', { n: have })); return; }
+    doc.workshopId = wid();
+    await db.put('stockTransfers', doc);
+    state.stockTransfers = [...(state.stockTransfers || []), doc];
+    toast(t('wh.moved', { n: transferBars(doc) }));
+    viewStock();
+  };
+  root.querySelectorAll('[data-cost]').forEach((b) => {
+    b.onclick = async () => {
+      S.stockCostMethod = b.dataset.cost === 'lifo' ? 'lifo' : 'fifo';
+      await saveWorkshop();
+      await db.saveSettings(S);
+      toast(t('cost.saved'));
+      viewStock();
+    };
+  });
+  const curSel = $('#dlvCur', root);
+  const fxNote = $('#dlvFxNote', root);
+  const showFx = () => {
+    if (!curSel || !fxNote) return;
+    const code = curSel.value;
+    if (code === BASE_CODE) { fxNote.textContent = ''; return; }
+    const c = currencyOf(S, code);
+    const rate = rateOf(S, code);
+    fxNote.textContent = rate > 0
+      ? `${t('cur.docNote')}: ١ ${code} = ${egp(rate)}`
+      : t('cur.noRate');
+  };
+  if (curSel) { curSel.addEventListener('change', showFx); showFx(); }
+  $('#dlvf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const code = String(f.get('currency') || BASE_CODE);
+    const rate = rateOf(S, code);
+    let perKg = f.get('pricePerKg');
+    let perBar = f.get('pricePerBar');
+    let fx = null;
+    if (code !== BASE_CODE) {
+      if (!(rate > 0)) { toast(t('cur.noRate')); return; }
+      const kIn = pnum(perKg) > 0 ? Number(perKg) : 0;
+      const bIn = pnum(perBar) > 0 ? Number(perBar) : 0;
+      perKg = kIn > 0 ? toBase(kIn, code, S) : '';
+      perBar = bIn > 0 ? toBase(bIn, code, S) : '';
+      fx = { code, rate, pricePerKg: kIn || null, pricePerBar: bIn || null };
+    }
+    const rec = deliveryRecord({
+      supplierId: f.get('supplierId') || null,
+      date: f.get('date'), profileSystem: f.get('profileSystem'), role: f.get('role'),
+      color: String(f.get('color') || '').trim() || 'أبيض',
+      bars: f.get('bars'), barLengthMm: f.get('barLengthMm'),
+      totalKg: f.get('totalKg'), pricePerKg: perKg, pricePerBar: perBar,
+      terms: f.get('terms'), invoiceNo: f.get('invoiceNo')
+    });
+    if (fx) { rec.fx = fx; rec.amountFx = rec.amount > 0 ? Math.round((rec.amount / fx.rate) * 100) / 100 : 0; }
+    if (!(rec.bars > 0)) { toast('اكتب عدد الأعواد'); return; }
+    rec.workshopId = wid();
+    // التوريد بينزل على المستودع الرئيسي للفرع (التحويل بينقل بين المستودعات بعد كده)
+    rec.warehouseId = (f.get('warehouseId') || '') || MAIN_WAREHOUSE_ID;
+    await db.put('deliveries', rec);
+    state.deliveries = [...(state.deliveries || []), rec];
+    // الفاتورة بتتسجل على المورد: آجل = علينا، نقدي = علينا ودفعناه
+    if (rec.supplierId && rec.amount > 0) {
+      const base = { supplierId: rec.supplierId, date: rec.date, amount: rec.amount, note: rec.invoiceNo || 'توريد', workshopId: wid() };
+      const purchase = { ...base, id: `mv-${Date.now().toString(36)}p`, kind: 'purchase' };
+      await db.put('supplierMoves', purchase);
+      state.supplierMoves = [...(state.supplierMoves || []), purchase];
+      if (rec.terms === 'cash') {
+        const paid = { ...base, id: `mv-${Date.now().toString(36)}q`, kind: 'payment' };
+        await db.put('supplierMoves', paid);
+        state.supplierMoves = [...state.supplierMoves, paid];
+      }
+    }
+    // الوزن الفعلي بيتحدّث على القطاع (وزن العود ÷ طوله)
+    const ps = (S.profileSystems || {})[rec.profileSystem];
+    if (ps && rec.kgPerM > 0) {
+      ps.weights = { ...(ps.weights || {}), [rec.role]: rec.kgPerM };
+      ps.barWeights = { ...(ps.barWeights || {}), [rec.role]: rec.kgPerBar };
+      ps.weightsSource = 'delivery';
+      ps.weightsNote = `وزن فعلي من توريد ${rec.date}`;
+      await saveWorkshop();
+      await db.saveSettings(S);
+    }
+    toast('اتسجل التوريد');
+    viewStock();
+  });
+}
+
+// ===== أمر الشراء + قايمة الزجاج + خريطة القص لأمر شغل =====
+function viewBuy(orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) { location.hash = '#/orders'; return; }
+  setHeader('الشراء والقص', `#/order/${orderId}`);
+  const S = state.settings;
+  const report = materialsReport(order, S);
+  const plan = planOrder(report, {
+    deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+    returns: state.returns || [], adjustments: state.adjustments || [], kerfMm: (S.bar || {}).kerfMm || 4, endTrimMm: (S.bar || {}).endTrimMm || 10
+  });
+  const suppliers = state.suppliers || [];
+  const prices = {};
+  for (const p of state.supplierPrices || []) prices[`${p.supplierId}|${p.profileSystem}|${p.role}`] = p;
+  // توزيع النواقص على الأرخص: أسعار الموردين المسجلة بس، ومن غير أي سعر متخترع
+  const split = cheapestSplit({
+    needs: plan.rows, suppliers, prices: state.supplierPrices || [],
+    profiles: S.profileSystems || {}, settings: S
+  });
+  const po = purchaseOrder(plan, { suppliers, prices, assignment: order.poAssignment || {} });
+  // المطلوب من كتالوج الإكسسوارات لأمر الشغل ده (بنود الوحدات + ألواح الزجاج)
+  let accNeed = { rows: [], cost: 0, shortCount: 0 };
+  try {
+    const comp = computeOrder(order, S);
+    accNeed = needsForItems(comp.items || [], S);
+  } catch (e) { void e; }
+  const gl = glassList(report);
+  const cm = cutMap(report, {
+    kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm
+  });
+  const issued = (state.issues || []).find((i) => i.orderId === orderId);
+  view().innerHTML = `
+    <div class="card">
+      <h2>النواقص = المطلوب − (المخزون + بواقي القص)</h2>
+      ${plan.rows.length ? plan.rows.map((r) => `<div class="sum">
+        <span>${esc(r.profileName || '')} · ${esc(r.roleName)}${r.color ? ' · ' + esc(r.color) : ''}</span>
+        <span>${r.pieces} قطعة · من البواقي ${r.offcutsUsed} · مطلوب ${r.barsNeeded} · من المخزون ${r.barsFromStock} · <b>يتشرى ${r.barsToBuy}</b></span>
+      </div>`).join('') : '<p class="muted">مفيش قطع في الأمر ده.</p>'}
+      <div class="sum"><span>الإجمالي</span><b>${plan.totals.barsToBuy} عود</b></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="issueBtn">${issued ? 'حدّث صرف المخزون' : 'اخصم من المخزون (صرف)'}</button>
+        <button class="btn" id="offcutBtn">سجّل بواقي القص</button>
+        <button class="btn" id="printBtn">طباعة</button>
+      </div>
+      ${issued ? `<p class="muted">اتصرف للأمر ده في ${esc(issued.date)}: ${issued.lines.map((l) => `${esc(roleAr(l.role))} ${l.bars}`).join(' · ')}</p>` : ''}
+    </div>
+
+    <div class="card">
+      <h2>أمر شراء لكل مورد</h2>
+      ${po.orders.length ? po.orders.map((o) => {
+        const sup = suppliers.find((s) => s.id === o.supplierId) || {};
+        return `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
+          <div class="sum"><span>${esc(sup.name || 'من غير مورد')}</span><b>${o.bars} عود${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
+          ${o.lines.map((l) => `<div class="sum"><span>${esc(l.profileName || '')}${l.code ? ' (' + esc(l.code) + ')' : ''} · ${esc(l.roleName)}${l.color ? ' · ' + esc(l.color) : ''}</span>
+            <span>${l.barsToBuy} عود × ${esc(l.barLengthMm / 10)} سم${l.pricePerBar ? ' · ' + egp(l.pricePerBar) : ' · السعر مش متسجل'}</span></div>`).join('')}
+        </div>`;
+      }).join('') : '<p class="muted">مفيش نواقص — المخزون والبواقي كافيين.</p>'}
+      <p class="muted">${esc(po.note)}</p>
+      ${po.orders.length ? `<div class="field"><label>سعر المورد لكل قطاع (مرة واحدة)</label><p class="muted">السعر بيتسجل من شاشة المورد.</p></div>` : ''}
+    </div>
+
+    <div class="card">
+      <h2>توزيع النواقص على الأرخص</h2>
+      <p class="muted">لكل بند: المورد اللي سعر المتر عنده أقل (سعر العود ÷ طول العود، أو سعر الكيلو × وزن المتر). الأرقام من أسعارك المسجلة في شاشة المورد.</p>
+      ${split.orders.length ? split.orders.map((o) => `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
+        <div class="sum"><span>${esc(o.supplierName || 'من غير مورد')}</span><b>${arDigits(o.bars)} عود${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
+        ${o.lines.map((l) => `<div class="sum"><span>${esc(l.profileName)} · ${esc(l.roleName || l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span>
+          <span>${arDigits(l.bars)} عود · ${egp(l.perM)}/م${l.pricePerBar ? ' · ' + egp(l.pricePerBar) + ' للعود' : ''}</span></div>`).join('')}
+      </div>`).join('') : '<p class="muted">مفيش سعر مورد مسجّل للنواقص دي — سجّل أسعار الموردين وشوف الفرق.</p>'}
+      ${split.unpriced.length ? `<p class="muted">${arDigits(split.unpriced.length)} بند من غير سعر عند أي مورد: ${split.unpriced.map((r) => esc(`${r.profileName || r.profileSystem} · ${r.roleName || roleAr(r.role)}`)).join(' · ')}</p>` : ''}
+      ${split.total > 0 ? `<div class="sum"><span>إجمالي التوزيع</span><b>${egp(split.total)}</b></div>` : ''}
+      ${split.saving > 0 ? `<div class="sum"><span>الفرق عن الأغلى</span><b>${egp(split.saving)} · ${arDigits(split.savingPct)}٪</b></div>` : ''}
+      ${split.orders.length ? `<button class="btn block" id="applySplit" style="margin-top:10px">${Object.keys(order.poAssignment || {}).length ? 'حدّث أمر الشراء على الأرخص' : 'طبّق التوزيع على أمر الشراء'}</button>` : ''}
+      ${Object.keys(order.poAssignment || {}).length ? `<button class="btn block" id="resetSplit" style="margin-top:6px">رجّع التوزيع التلقائي</button>` : ''}
+    </div>
+
+    <div class="card">
+      <h2>الإكسسوارات والزجاج المطلوب</h2>
+      <p class="muted">من كتالوج الإكسسوارات: الكمية اللي الأمر محتاجها، المخزون اللي عندك، والناقص.</p>
+      ${accNeed.rows.length ? accNeed.rows.map((r) => `<div class="sum">
+        <span>${esc(r.name)}${r.code ? ' · ' + esc(r.code) : ''}</span>
+        <span>${arDigits(r.qty)} ${esc(r.unit)}${Number(r.stock) > 0 ? ' · مخزون ' + arDigits(r.stock) : ''}${r.short > 0 ? ` · <span class="badge warn">ناقص ${arDigits(r.short)}</span>` : ' · <span class="badge">متاح</span>'}</span>
+      </div>`).join('') : '<p class="muted">مفيش أصناف مربوطة بالأمر ده. اربط أصناف الكتالوج ببنود التكلفة (مفصلة، مقبض، نوع زجاج) من شاشة الإكسسوارات.</p>'}
+      ${accNeed.cost > 0 ? `<div class="sum"><span>تكلفة المطلوب</span><b>${egp(accNeed.cost)}</b></div>` : ''}
+      <a class="btn block" href="#/accessories" style="margin-top:8px">كتالوج الإكسسوارات والزجاج</a>
+    </div>
+
+    <div class="card">
+      <h2>قايمة الزجاج</h2>
+      ${gl.rows.length ? gl.rows.map((g) => `<div class="sum"><span>${esc(g.name)}</span><span>${esc(g.wCm)} × ${esc(g.hCm)} سم · ${g.qty} قطعة · ${g.areaM2} م²</span></div>`).join('') : '<p class="muted">مفيش زجاج في الأمر.</p>'}
+      ${gl.totalAreaM2 ? `<div class="sum"><span>إجمالي الزجاج</span><b>${gl.totalAreaM2} م²</b></div>` : ''}
+    </div>
+
+    <div class="card">
+      <h2>خريطة القص (${cm.count} عود · هالك ${cm.wastePct}٪)</h2>
+      ${cm.bars.slice(0, 60).map((b) => `<div class="sum"><span>${esc(b.group)} · عود ${b.index} · ${esc(b.method || '')}</span><span>${b.pieces.map((p) => Math.round(p / 10)).join(' · ')} سم · هالك ${b.wastePct}٪${b.offcutUsableMm >= 30 ? ' · باقي ' + Math.round(b.offcutUsableMm / 10) + ' سم' : ''}</span></div>`).join('')}
+      ${cm.count > 60 ? `<p class="muted">وفيه ${cm.count - 60} عود كمان — بتطلع في الطباعة كاملة.</p>` : ''}
+      <a class="btn block" href="#/order/${esc(orderId)}/cut" style="margin-top:8px">الرسمة الكاملة في قايمة القص</a>
+    </div>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const applySplit = $('#applySplit', root);
+  if (applySplit) applySplit.onclick = async () => {
+    order.poAssignment = split.assignment || {};
+    await db.put('orders', order);
+    toast('أمر الشراء اتوزّع على الأرخص');
+    viewBuy(orderId);
+  };
+  const resetSplit = $('#resetSplit', root);
+  if (resetSplit) resetSplit.onclick = async () => {
+    delete order.poAssignment;
+    await db.put('orders', order);
+    toast('رجع التوزيع التلقائي');
+    viewBuy(orderId);
+  };
+  $('#issueBtn', root).onclick = async () => {
+    const rec = issueRecord({
+      orderId, orderLabel: `${order.customer && order.customer.name ? order.customer.name + ' · ' : ''}${order.date || ''}`,
+      date: todayISO(), lines: issueLinesFromPlan(plan)
+    });
+    rec.workshopId = wid();
+    await db.put('issues', rec);
+    state.issues = [...(state.issues || []).filter((i) => i.orderId !== orderId), rec];
+    // البواكي اللي الخطة حسبتها بتتعلّم مستخدمة بالأمر ده، فما تتعرضش لأمر تاني
+    const usedIds = (plan.rows || []).flatMap((r) => r.offcutIds || []);
+    if (usedIds.length) {
+      const before = new Map((state.offcuts || []).map((o) => [o.id, o]));
+      const after = markOffcutsUsed(state.offcuts || [], usedIds, orderId, todayISO());
+      for (const o of after) {
+        if (before.get(o.id) !== o) await db.put('offcuts', o);
+      }
+      state.offcuts = after;
+    }
+    toast(usedIds.length ? `اتصرف من المخزون · اتستخدم ${usedIds.length} باقة` : 'اتصرف من المخزون');
+    viewBuy(orderId);
+  };
+  $('#offcutBtn', root).onclick = async () => {
+    const drafts = offcutsToRecord(cm.bars, report.groups, S, { orderId, date: todayISO() });
+    const made = drafts.map((d) => {
+      const rec = offcutRecord({ profileSystem: d.profileSystem, role: d.role, color: d.color, lengthMm: d.lengthMm, orderId, date: todayISO() });
+      rec.barLengthMm = d.barLengthMm;
+      rec.workshopId = wid();
+      return rec;
+    });
+    if (!made.length) { toast(`مفيش بواقي ≥ ${Math.round(minOffcutMm(S) / 10)} سم في الأمر ده`); return; }
+    for (const r of made) await db.put('offcuts', r);
+    state.offcuts = [...(state.offcuts || []), ...made];
+    toast(`اتسجل ${made.length} باقة`);
+    viewBuy(orderId);
+  };
+  $('#printBtn', root).onclick = () => window.print();
+}
+// ===== مرتجع بيع: مستند بيقلّل اللي على العميل وبيرجّع الأعواد لو الوحدة اتفكّت =====
+function viewSaleReturn(invoiceId) {
+  const inv = state.invoices.find((i) => i.id === invoiceId);
+  if (!inv) { location.hash = '#/invoices'; return; }
+  setHeader('مرتجع بيع', `#/invoice/${invoiceId}`);
+  const S = state.settings;
+  const left = returnableOfInvoice(inv, state.returns || []);
+  const done = returnedOfInvoice(state.returns || [], invoiceId);
+  const mine = (state.returns || []).filter((r) => r.kind === 'sale' && r.invoiceId === invoiceId);
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>فاتورة ${esc(inv.number)}</span><b>${egp(inv.total)}</b></div>
+      ${Number(inv.taxAmount) > 0 ? `<div class="sum"><span>${t('inv.taxLine', { r: arDigits(inv.taxRate) })}</span><span>${egp(inv.taxAmount)}</span></div>` : ''}
+      <div class="sum"><span>اترجّع قبل كده</span><span>${egp(done)}</span></div>
+      <div class="sum"><span>الباقي اللي ينفع يترجع</span><b>${egp(left)}</b></div>
+      ${left <= 0 ? '<p class="muted">الفاتورة دي اترجعت بالكامل.</p>' : `
+      <form id="retf" class="no-print">
+        <div class="row">
+          <div style="flex:1"><label>${t('ret.grossAmount')}</label><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" max="${left}" value="${left}" required></div>
+          <div style="flex:1"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+        </div>
+        <div class="field"><label>${t('ret.cashAsk')}</label><select name="refund">
+          <option value="account">${t('ret.cashNo')}</option>
+          <option value="cash">${t('ret.cashYes')}</option>
+        </select>
+          <div class="muted" style="font-size:12px;margin-top:4px">${t('ret.cashNote')}</div>
+        </div>
+        <div class="field"><label>${t('ret.method')}</label><select name="method">
+          ${methods(S).map((m) => `<option value="${esc(m.key)}">${esc(m.name)}</option>`).join('')}
+        </select></div>
+        <div class="field"><label>السبب</label><input name="reason" placeholder="مقاس غلط، عيب، إلغاء..."></div>
+        <div class="field"><label>أعواد رجعت للمخزون (لو الوحدة اتفكّت)</label>
+          <div class="row">
+            <div style="flex:1"><select name="profileSystem">
+              ${Object.entries(S.profileSystems || {}).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name || k)}</option>`).join('')}
+            </select></div>
+            <div style="flex:1"><select name="role">
+              <option value="frame">حلق</option><option value="sash">درفة</option><option value="interlock">تشابك</option>
+            </select></div>
+            <div style="width:90px"><input name="bars" type="number" inputmode="decimal" placeholder="عدد"></div>
+          </div>
+        </div>
+        <div class="muted" role="status" id="returnTaxPreview"></div>
+        <button class="btn primary block" type="submit">سجّل المرتجع</button>
+      </form>`}
+    </div>
+    <div class="card">
+      <h2>مرتجعات الفاتورة</h2>
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.reason || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · رجّع ' + r.restock.map((x) => x.bars).join('+') + ' عود' : ''}${r.taxAppliedFromInvoice || Number(r.taxAmount) > 0 ? ' · ' + t('ret.paperSplit', { base:egp(r.taxBase ?? (Number(r.amount)-Number(r.taxAmount))), vat:egp(r.taxAmount), r:arDigits(r.taxRate || inv.taxRate) }) : ''}</span><b>${egp(r.amount)}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
+    </div>
+    <button class="btn block no-print" id="returnPrint">${t('ret.print')}</button>`;
+  $('#returnPrint').onclick=()=>window.print();
+  const root = view();
+  const f = $('#retf', root);
+  if (!f) return;
+  const amountField=f.elements.namedItem('amount');
+  const preview=$('#returnTaxPreview',root), submit=f.querySelector('button[type=submit]');
+  const totals=rt=>t('ret.split',{base:egp(rt.base),vat:egp(rt.amount),gross:egp(rt.gross)});
+  const paint=()=>{
+    const rt=grossReturnTax(inv,amountField.value,mine);
+    submit.disabled=!rt||!!rt.legacyMismatch;
+    preview.textContent=rt?.legacyMismatch?t('ret.reviewLegacy'):rt?totals(rt):'';
+  };
+  amountField.addEventListener('input',paint);paint();
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();if(submit.disabled)return;
+    const fd = new FormData(f), workshop=wid(), priorPath=location.hash;
+    const enteredAmount=amountField.value;
+    const bars=Number(f.elements.namedItem('bars').value)||0;
+    const requested=grossReturnTax(inv,enteredAmount,mine);
+    if(!requested||requested.legacyMismatch)return;
+    if(!confirm(totals(requested)+'\n'+t('ret.confirmSave')))return;
+    submit.disabled=true;
+    try{
+      const rec=await db.commitSaleReturn(invoiceId,(fresh,prior)=>{
+        if(!fresh||!inWs(fresh)||workshop!==wid()||priorPath!==location.hash||isLocked()||!canAccess(session.role,`/return/sale/${invoiceId}`))return null;
+        const rt=grossReturnTax(fresh,enteredAmount,prior.filter(inWs));
+        if(!rt||rt.legacyMismatch||JSON.stringify(rt)!==JSON.stringify(requested))return null;
+        const row=saleReturnRecord({invoiceId,orderId:fresh.orderId,customerId:fresh.customerId,date:fd.get('date'),
+          method:fd.get('method'),reason:fd.get('reason'),refund:fd.get('refund'),
+          lines:[{name:`مرتجع فاتورة ${fresh.number}`,qty:1,amount:rt.gross}],
+          restock:bars>0?[{profileSystem:fd.get('profileSystem'),role:fd.get('role'),color:'أبيض',bars}]:[]});
+        row.workshopId=workshop;row.taxBase=rt.base;row.taxRate=rt.rate;row.taxAppliedFromInvoice=rt.applied;row.taxAmount=rt.amount;
+        if(row.refund==='cash')row.accountId=defaultAccountId(S);
+        return row;
+      });
+      if(wid()!==workshop||location.hash!==priorPath)return;
+      if(!rec){preview.textContent=t('ret.changed');return;}
+      await loadAll();toast('اتسجل المرتجع');viewSaleReturn(invoiceId);
+    }catch{preview.textContent=t('ret.failed');}finally{submit.disabled=false;}
+  });
+}
+
+// ===== مرتجع شراء: أعواد بترجع للمورد =====
+function viewPurchaseReturn(supplierId) {
+  const s = (state.suppliers || []).find((x) => x.id === supplierId);
+  if (!s) { location.hash = '#/suppliers'; return; }
+  setHeader('مرتجع شراء', `#/supplier/${supplierId}`);
+  const S = state.settings;
+  const mine = (state.returns || []).filter((r) => r.kind === 'purchase' && r.supplierId === supplierId);
+  view().innerHTML = `
+    <div class="card">
+      <h2>مرتجع لمورد: ${esc(s.name)}</h2>
+      <form id="pretf">
+        <div class="row">
+          <div style="flex:1"><label>القطاع</label><select name="profileSystem">
+            ${Object.entries(S.profileSystems || {}).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name || k)}</option>`).join('')}
+          </select></div>
+          <div style="flex:1"><label>الجزء</label><select name="role">
+            <option value="frame">حلق</option><option value="sash">درفة</option><option value="interlock">تشابك</option>
+          </select></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>اللون</label><input name="color" placeholder="أبيض"></div>
+          <div style="flex:1"><label>عدد الأعواد</label><input name="bars" type="number" inputmode="decimal" required></div>
+          <div style="flex:1"><label>سعر العود</label><input name="pricePerBar" type="number" inputmode="decimal"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+          <div style="flex:1"><label>التسوية</label><select name="terms">
+            <option value="credit">آجل — بيقلّل اللي علينا</option>
+            <option value="cash">نقدي — المورد رجّع الفلوس</option>
+          </select></div>
+        </div>
+        <div class="field"><label>السبب</label><input name="reason" placeholder="عيب في العود، مقاس غلط..."></div>
+        <button class="btn primary block" type="submit">سجّل مرتجع الشراء</button>
+      </form>
+      <p class="muted">المرتجع بيطلّع الأعواد من المخزون، وآجله بيقلّل رصيد المورد.</p>
+    </div>
+    <div class="card">
+      <h2>مرتجعات المورد</h2>
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.reason || 'مرتجع')} · ${r.terms === 'cash' ? 'نقدي' : 'آجل'}</span><b>${r.amount != null ? egp(r.amount) : 'السعر مش متسجل'}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات.</p>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  $('#pretf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const bars = Number(fd.get('bars')) || 0;
+    if (!(bars > 0)) { toast('اكتب عدد الأعواد'); return; }
+    const rec = purchaseReturnRecord({
+      supplierId, date: fd.get('date'), terms: fd.get('terms'), reason: fd.get('reason'),
+      lines: [{
+        profileSystem: fd.get('profileSystem'), role: fd.get('role'),
+        color: String(fd.get('color') || '').trim() || 'أبيض',
+        bars, pricePerBar: fd.get('pricePerBar')
+      }]
+    });
+    rec.workshopId = wid();
+    await db.put('returns', rec);
+    state.returns = [...(state.returns || []), rec];
+    toast('اتسجل مرتجع الشراء');
+    viewPurchaseReturn(supplierId);
+  });
+}
+// ===== فواتير الشراء: مستند المورد اللي بيدخل المخزون =====
+function viewPurchases() {
+  setHeader(t('pur.title'), '#/shop');
+  const S = state.settings;
+  const list = purchasesSummary(state.purchases || []);
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${t('pur.count')}</span><b>${list.count}</b></div>
+      <div class="sum"><span>${t('pur.total')}</span><b>${list.total == null ? t('pur.someNoPrice') : egp(list.total)}</b></div>
+      <div class="sum"><span>${t('pur.bars')}</span><span>${list.bars}</span></div>
+      <a class="btn primary block" href="#/purchase/new" style="margin-top:8px">${t('pur.new')}</a>
+    </div>
+    <div class="list">
+      ${list.invoices.length ? list.invoices.map((i) => {
+        const sup = (state.suppliers || []).find((s) => s.id === i.supplierId) || {};
+        return `<a class="item" href="#/purchase/${esc(i.id)}">
+          <div class="grow"><div class="name">${t('inv.no', { n: esc(i.number || '—') })} · ${esc(sup.name || t('pur.noSupplier'))}</div>
+          <div class="sub">${esc(i.date)} · ${t('pur.barsCount', { n: i.bars })} · ${i.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</div></div>
+          <b>${i.amount == null ? t('common.notRecorded') : egp(i.amount)}</b>
+        </a>`;
+      }).join('') : `<div class="empty">${t('pur.empty')}</div>`}
+    </div>
+    <div style="height:12px"></div>`;
+}
+
+function viewPurchaseNew() {
+  setHeader('فاتورة شراء جديدة', '#/purchases');
+  const S = state.settings;
+  const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
+  const line = (i, v = {}) => `<div style="border:1px solid #e6eceb;border-radius:10px;padding:8px;margin-bottom:8px" data-line="${i}">
+    <div class="row">
+      <div style="flex:1.4"><label>القطاع</label><select data-lf="profileSystem" data-i="${i}">
+        ${Object.entries(S.profileSystems || {}).map(([k, p]) => `<option value="${esc(k)}" ${k === (v.profileSystem || S.defaultProfileSystem) ? 'selected' : ''}>${esc(p.name || k)}</option>`).join('')}
+      </select></div>
+      <div style="flex:1"><label>الجزء</label><select data-lf="role" data-i="${i}">
+        ${roles.map(([k, n]) => `<option value="${k}" ${k === (v.role || 'frame') ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+      </select></div>
+      <div style="width:90px"><label>اللون</label><input data-lf="color" data-i="${i}" value="${esc(v.color || 'أبيض')}"></div>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <div style="flex:1"><label>أعواد</label><input data-lf="bars" data-i="${i}" type="number" inputmode="decimal"></div>
+      <div style="flex:1"><label>وزن كجم</label><input data-lf="totalKg" data-i="${i}" type="number" inputmode="decimal" placeholder="اختياري"></div>
+      <div style="flex:1"><label>سعر الكيلو</label><input data-lf="pricePerKg" data-i="${i}" type="number" inputmode="decimal" placeholder="—"></div>
+      <div style="flex:1"><label>أو سعر العود</label><input data-lf="pricePerBar" data-i="${i}" type="number" inputmode="decimal" placeholder="—"></div>
+    </div>
+  </div>`;
+  view().innerHTML = `
+    <form id="pif">
+      <div class="card">
+        <div class="row">
+          <div style="flex:1"><label>المورد</label><select name="supplierId">
+            <option value="">— من غير مورد —</option>
+            ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
+          </select></div>
+          <div style="width:130px"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+        </div>
+        <div class="row">
+          <div style="flex:1"><label>رقم فاتورة المورد</label><input name="supplierInvoiceNo"></div>
+          <div style="flex:1"><label>الدفع</label><select name="terms">
+            <option value="credit">آجل</option><option value="cash">نقدي</option>
+          </select></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>السطور</h2>
+        <div id="lines">${line(0)}${line(1)}</div>
+        <button type="button" class="btn block" id="addLine">+ سطر</button>
+        <p class="muted">كل سطر بيدخل المخزون كتوريد. لو السعر مش مسجّل، الفاتورة بتقول «مش متسجل» ومش بتخترع رقم.</p>
+      </div>
+      <div class="field"><label>ملاحظة</label><input name="note"></div>
+      <button class="btn primary block" type="submit">حفظ الفاتورة</button>
+    </form>
+    <div style="height:12px"></div>`;
+  const root = view();
+  let count = 2;
+  $('#addLine', root).onclick = () => {
+    $('#lines', root).insertAdjacentHTML('beforeend', line(count++));
+  };
+  $('#pif', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const rows = [];
+    root.querySelectorAll('[data-line]').forEach((box) => {
+      const get = (f) => {
+        const el = box.querySelector(`[data-lf="${f}"]`);
+        return el ? el.value : '';
+      };
+      if (!(Number(get('bars')) > 0)) return;
+      rows.push({
+        profileSystem: get('profileSystem'), role: get('role'), color: get('color'),
+        bars: get('bars'), totalKg: get('totalKg'), pricePerKg: get('pricePerKg'), pricePerBar: get('pricePerBar'),
+        barLengthMm: (S.bar || {}).lengthMm || 6000
+      });
+    });
+    if (!rows.length) { toast('مفيش سطور بأعواد'); return; }
+    const inv = purchaseInvoiceRecord({
+      supplierId: fd.get('supplierId') || null,
+      number: nextPurchaseNumber(state.purchases || []),
+      supplierInvoiceNo: fd.get('supplierInvoiceNo'),
+      date: fd.get('date'), terms: fd.get('terms'), note: fd.get('note'), lines: rows
+    });
+    inv.workshopId = wid();
+    await db.put('purchases', inv);
+    state.purchases = [...(state.purchases || []), inv];
+    // كل سطر بيدخل المخزون
+    const dlvs = deliveriesOfPurchase(inv, { makeDelivery: deliveryRecord });
+    for (const d of dlvs) {
+      d.workshopId = wid();
+      await db.put('deliveries', d);
+      state.deliveries = [...(state.deliveries || []), d];
+    }
+    // وعلى المورد: آجل = علينا، نقدي = علينا ودفعناه
+    if (inv.supplierId && inv.amount > 0) {
+      const base = { supplierId: inv.supplierId, date: inv.date, amount: inv.amount, note: `فاتورة شراء ${inv.number}`, workshopId: wid() };
+      const purchase = { ...base, id: `mv-${Date.now().toString(36)}p`, kind: 'purchase' };
+      await db.put('supplierMoves', purchase);
+      state.supplierMoves = [...(state.supplierMoves || []), purchase];
+      if (inv.terms === 'cash') {
+        const paid = { ...base, id: `mv-${Date.now().toString(36)}q`, kind: 'payment' };
+        await db.put('supplierMoves', paid);
+        state.supplierMoves = [...state.supplierMoves, paid];
+      }
+    }
+    toast('اتحفظت الفاتورة ودخلت المخزون');
+    location.hash = `#/purchase/${inv.id}`;
+  });
+}
+
+function viewPurchase(id) {
+  const inv = (state.purchases || []).find((p) => p.id === id);
+  if (!inv) { location.hash = '#/purchases'; return; }
+  const sup = (state.suppliers || []).find((s) => s.id === inv.supplierId) || {};
+  const S = state.settings;
+  setHeader(t('pur.doc', { n: inv.number || '' }), '#/purchases');
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${t('pur.supplier')}</span><b>${esc(sup.name || t('pur.noSupplier'))}</b></div>
+      <div class="sum"><span>${t('common.date')}</span><span>${esc(inv.date)}</span></div>
+      <div class="sum"><span>${t('pur.supplierInvoice')}</span><span>${esc(inv.supplierInvoiceNo || '—')}</span></div>
+      <div class="sum"><span>${t('pur.payment')}</span><span>${inv.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</span></div>
+      ${inv.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${t('pur.barsCount', { n: l.bars })}${l.totalKg ? t('pur.kg', { n: l.totalKg }) : ''}${l.amount != null ? ' · ' + egp(l.amount) : t('pur.noPrice')}</span></div>`).join('')}
+      ${inv.lines.some((l) => l.fx) ? `<div class="sum"><span>${t('cur.doc')}</span><span>${inv.lines.filter((l) => l.fx).map((l) => `${esc(l.fx.code)} × ${egp(l.fx.rate)}`).join(' · ')}</span></div>` : ''}
+      <div class="sum"><span>${t('common.total')}</span><b>${inv.amount == null ? t('pur.priceNotRecorded') : egp(inv.amount)}</b></div>
+      ${inv.note ? `<p class="muted">${esc(inv.note)}</p>` : ''}
+      <button class="btn block" id="pPrint" style="margin-top:8px">${t('pur.print')}</button>
+    </div>
+    <div style="height:12px"></div>`;
+  $('#pPrint', view()).onclick = () => window.print();
+}
+// ===== الخزنة والبنك: أرصدة من المستندات، تحويل، وتسوية =====
+function treasuryDocs() {
+  return {
+    payments: state.payments || [],
+    supplierMoves: state.supplierMoves || [],
+    expenses: state.expenses || [],
+    returns: state.returns || [],
+    transfers: state.transfers || [],
+    reconciliations: state.reconciliations || []
+  };
+}
+
+function viewTreasury() {
+  setHeader(t('tr.title'), '#/shop');
+  const S = state.settings;
+  const ledger = treasuryLedger(S, treasuryDocs());
+  const accounts = accountsOf(S);
+  // «إلى» مابيبدأش على نفس حساب «من»
+  const secondAccountId = accounts.length > 1 ? accounts[1].id : '';
+  view().innerHTML = `
+    <div class="card">
+      <h2>${t('tr.balances')}</h2>
+      ${ledger.accounts.map((a) => `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))}</span>
+        <b style="${a.balance < 0 ? 'color:#a33' : ''}">${egp(a.balance)}</b></div>
+        <div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: egp(a.opening), i: egp(a.in), x: egp(a.out) })}</div>`).join('')}
+      <div class="sum"><span>${t('common.total')}</span><b>${egp(ledger.total)}</b></div>
+      <div class="muted" style="font-size:12px">${t('tr.cashBank', { c: egp(ledger.cash), b: egp(ledger.bank) })}</div>
+    </div>
+
+    <div class="card">
+      <h2>${t('tr.transfer')}</h2>
+      <form id="trf">
+        <div class="row">
+          <div style="flex:1"><label>${t('tr.from')}</label><select name="fromId" id="trFrom">
+            ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
+          </select></div>
+          <div style="flex:1"><label>${t('tr.to')}</label><select name="toId" id="trTo">
+            <option value="">${t('tr.pickTo')}</option>
+            ${accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === secondAccountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+          </select></div>
+        </div>
+        <div class="muted" id="trWarn" style="font-size:12px;color:var(--danger,#c00);margin-top:4px"></div>
+        <div class="row">
+          <div style="flex:1"><label>${t('tr.amount')}</label><input name="amount" type="number" inputmode="decimal" required></div>
+          <div style="flex:1"><label>${t('common.date')}</label><input name="date" type="date" value="${todayISO()}"></div>
+        </div>
+        <div class="field"><label>${t('common.note')}</label><input name="note" placeholder="${t('tr.noteHint')}"></div>
+        <button class="btn primary block" type="submit">${t('tr.saveTransfer')}</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>${t('tr.reconcile')}</h2>
+      <p class="muted">${t('tr.reconcileNote')}</p>
+      <form id="recf">
+        <div class="row">
+          <div style="flex:1"><label>${t('tr.account')}</label><select name="accountId">
+            ${ledger.accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${egp(a.balance)}</option>`).join('')}
+          </select></div>
+          <div style="flex:1"><label>${t('tr.counted')}</label><input name="counted" type="number" inputmode="decimal" required></div>
+          <div style="width:130px"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+        </div>
+        <div class="field"><label>${t('common.note')}</label><input name="note"></div>
+        <button class="btn block" type="submit">${t('tr.saveReconcile')}</button>
+      </form>
+      ${(state.reconciliations || []).slice(-5).reverse().map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.note || t('tr.reconcileWord'))}</span><span>${r.difference === 0 ? t('tr.match') : egp(r.difference)}</span></div>`).join('')}
+    </div>
+
+    <div class="card">
+      <h2>${t('tr.newAccount')}</h2>
+      <form id="accf">
+        <div class="row">
+          <div style="flex:1"><label>${t('tr.name')}</label><input name="name" placeholder="${t('tr.nameHint')}" required></div>
+          <div style="width:110px"><label>${t('tr.kind')}</label><select name="kind">
+            ${ACCOUNT_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}
+          </select></div>
+          <div style="width:120px"><label>${t('tr.opening')}</label><input name="opening" type="number" inputmode="decimal" value="0"></div>
+        </div>
+        <button class="btn block" type="submit">${t('tr.addAccount')}</button>
+      </form>
+    </div>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const trf = $('#trf', root);
+  const fromSel = $('#trFrom', root);
+  const toSel = $('#trTo', root);
+  const trWarn = $('#trWarn', root);
+  const trBtn = trf ? trf.querySelector('button[type="submit"]') : null;
+  const checkTransferUi = () => {
+    if (!fromSel || !toSel) return true;
+    const same = !toSel.value || fromSel.value === toSel.value;
+    if (trWarn) trWarn.textContent = !toSel.value ? t('tr.pickToWarn') : (same ? t('tr.sameAccount') : '');
+    if (trBtn) trBtn.disabled = same;
+    return !same;
+  };
+  if (fromSel) fromSel.addEventListener('change', checkTransferUi);
+  if (toSel) toSel.addEventListener('change', checkTransferUi);
+  checkTransferUi();
+  trf.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const amount = Number(fd.get('amount')) || 0;
+    if (!fd.get('toId') || fd.get('fromId') === fd.get('toId')) { toast(t('tr.sameAccount')); return; }
+    const check = canTransfer(ledger, fd.get('fromId'), fd.get('toId'), amount);
+    if (!check.ok) { toast(check.reason); return; }
+    const rec = transferRecord({ fromId: fd.get('fromId'), toId: fd.get('toId'), amount, date: fd.get('date'), note: fd.get('note') });
+    rec.workshopId = wid();
+    await db.put('transfers', rec);
+    state.transfers = [...(state.transfers || []), rec];
+    toast(t('tr.saved'));
+    viewTreasury();
+  });
+  $('#recf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const accId = fd.get('accountId');
+    const acc = ledger.accounts.find((a) => a.id === accId);
+    const rec = reconcileRecord({
+      accountId: accId, date: fd.get('date'), counted: fd.get('counted'),
+      computed: acc ? acc.balance : 0, note: fd.get('note')
+    });
+    rec.workshopId = wid();
+    await db.put('reconciliations', rec);
+    state.reconciliations = [...(state.reconciliations || []), rec];
+    toast(rec.difference === 0 ? t('tr.matchToast') : t('tr.diffToast', { d: egp(rec.difference) }));
+    viewTreasury();
+  });
+  $('#accf', root).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const acc = accountRecord({ name: fd.get('name'), kind: fd.get('kind'), opening: fd.get('opening') });
+    if (!acc.name) { toast(t('tr.nameRequired')); return; }
+    S.treasury = { ...(S.treasury || {}), accounts: [...accounts, acc] };
+    await saveWorkshop();
+    await db.saveSettings(S);
+    toast(t('tr.accountAdded'));
+    viewTreasury();
+  });
+}
+// ===== كشف حساب العميل: مطبوع/PDF وواتساب =====
+function viewCustomerStatement(id) {
+  const c = customerOf(id);
+  if (!c) { location.hash = '#/customers'; return; }
+  const invoices = (state.invoices || []).filter((i) => i.customerId === id);
+  const payments = (state.payments || []).filter((p) => p.customerId === id);
+  const returns = (state.returns || []).filter((r) => r.customerId === id);
+  const orders = (state.orders || []).filter((o) => o.customerId === id);
+  // الفواتير بتعرض المدفوع من مستندات الدفعات، مش من رقم مخزّن على الفاتورة
+  const st = customerStatement({ customer: c, invoices: invoices.map((i) => withDocumentedPaid(i, state.payments)), payments, returns, orders });
+  setHeader(`كشف حساب — ${c.name}`, `#/customer/${id}`);
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${esc(c.name)}</span><b>${c.phone ? esc(c.phone) : ''}</b></div>
+      <div class="sum"><span>عدد الأوامر</span><span>${st.totals.orders}${st.totals.uninvoiced ? ` (${st.totals.uninvoiced} من غير فاتورة)` : ''}</span></div>
+      <div class="sum"><span>إجمالي الفواتير</span><span>${egp(st.totals.invoices)}</span></div>
+      <div class="sum"><span>مدفوع</span><span>${egp(st.totals.paid + st.totals.collections)}</span></div>
+      <div class="sum"><span>مرتجعات</span><span>${egp(st.totals.returns)}</span></div>
+      ${st.totals.refundsCash ? `<div class="sum"><span>${t('st.refundsCash')}</span><span>${egp(st.totals.refundsCash)}</span></div>` : ''}
+      <div class="sum"><span>المستحق</span><b>${egp(st.closing)}</b></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="csPrint">طباعة / PDF</button>
+        <button class="btn primary" id="csWa">واتساب</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>الحركة</h2>
+      ${st.rows.length ? st.rows.map((r) => `<div class="sum" style="align-items:flex-start">
+        <span>${esc(r.date || '—')} · ${esc(r.label)}</span>
+        <span>${r.debit ? egp(r.debit) : egp(-(r.credit || 0))} · <b>${egp(r.balance)}</b></span>
+      </div>`).join('') : '<p class="muted">مفيش حركة على العميل ده.</p>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  $('#csPrint', root).onclick = () => window.print();
+  $('#csWa', root).onclick = () => {
+    const txt = statementText(c, st, (state.settings.workshop || {}).name || '');
+    shareText(`كشف حساب — ${c.name}`, txt);
+  };
+}
+// ===== التقارير: فترة مخصصة · ضريبة · مخزون دوري =====
+function viewReports() {
+  setHeader('التقارير', '#/shop');
+  const S = state.settings;
+  const month = todayISO().slice(0, 7);
+  const from = state.reportFrom || `${month}-01`;
+  const to = state.reportTo || todayISO();
+  const docs = {
+    invoices: state.invoices || [], orders: state.orders || [], payments: state.payments || [],
+    expenses: state.expenses || [], returns: state.returns || [], purchases: state.purchases || [],
+    supplierMoves: state.supplierMoves || []
+  };
+  const r = rangeReport({ from, to }, docs);
+  const tot = taxReport({ from, to }, docs, S);
+  const st = stockPeriodReport({ from, to }, {
+    deliveries: state.deliveries || [], issues: state.issues || [],
+    returns: state.returns || [], adjustments: state.adjustments || []
+  });
+  view().innerHTML = `
+    <div class="card">
+      <h2>الفترة</h2>
+      <div class="row">
+        <div style="flex:1"><label>من</label><input id="repFrom" type="date" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label><input id="repTo" type="date" value="${esc(to)}"></div>
+      </div>
+      <div class="row no-print" style="margin-top:8px">
+        <button class="btn" data-q="month">الشهر الحالي</button>
+        <button class="btn" data-q="last">الشهر اللي فات</button>
+        <button class="btn" data-q="year">السنة</button>
+        <button class="btn" id="repPrint">طباعة / PDF</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>مبيعات وأرباح</h2>
+      <div class="sum"><span>المبيعات</span><b>${egp(r.sales)}</b></div>
+      <div class="sum"><span>مرتجعات</span><span>${egp(-r.saleReturns)}</span></div>
+      <div class="sum"><span>صافي المبيعات</span><b>${egp(r.netSales)}</b></div>
+      <div class="sum"><span>التكلفة</span><span>${egp(r.cost)}</span></div>
+      <div class="sum"><span>الربح الإجمالي</span><b>${egp(r.gross)}${r.marginPct != null ? ' · ' + pctLabel(r.marginPct) : ''}</b></div>
+      <div class="sum"><span>مصاريف الورشة</span><span>${egp(-r.expenses)}</span></div>
+      <div class="sum"><span>الربح الصافي</span><b>${egp(r.net)}</b></div>
+      <div class="muted" style="font-size:12px">${r.counts.invoices} فاتورة · ${r.counts.orders} أمر · ${r.counts.expenses} مصروف${r.missingCost ? ` · ${r.missingCost} أمر من غير تكلفة مسجلة` : ''}</div>
+    </div>
+
+    <div class="card">
+      <h2>تحصيل ومشتريات</h2>
+      <div class="sum"><span>تحصيل من العملاء</span><b>${egp(r.collections)}</b></div>
+      <div class="sum"><span>فواتير شراء</span><span>${egp(r.purchasesTotal)}</span></div>
+      <div class="sum"><span>مدفوع للموردين</span><span>${egp(r.supplierPaid)}</span></div>
+    </div>
+
+    <div class="card">
+      <h2>${t('tax.rep.title')}</h2>
+      <div class="sum"><span>${t('tax.rep.taxableSales')}</span><span>${egp(tot.salesTotal)}</span></div>
+      <div class="sum"><span>${t('tax.rep.grossOutput')}</span><span>${egp(tot.outputGross)}</span></div>
+      ${tot.returnsTax ? `<div class="sum"><span>${t('tax.rep.returnsTax')}</span><span>${egp(-tot.returnsTax)}</span></div>` : ''}
+      <div class="sum"><span>${t('tax.rep.output')}</span><b>${egp(tot.output)}</b></div>
+      <div class="sum"><span>${t('tax.rep.input')}</span><span>${egp(tot.input)}</span></div>
+      <div class="sum"><span>${t('tax.rep.payable')}</span><b>${egp(tot.payable)}</b></div>
+      <div class="muted" style="font-size:12px">${t('tax.rep.counts', { n: arDigits(tot.invoicesWithTax), m: arDigits(tot.invoicesWithoutTax) })} · ${t('tax.rep.notRevenue')}</div>
+      <div class="muted" style="font-size:12px">${t('tax.rep.inputNote')}${tot.unknownPurchases ? ' ' + t('tax.rep.unknownPurchases', { n: arDigits(tot.unknownPurchases) }) : ''}</div>
+    </div>
+
+    <div class="card">
+      <h2>المخزون الدوري</h2>
+      ${st.rows.length ? st.rows.map((x) => `<div class="sum"><span>${esc((S.profileSystems[x.profileSystem] || {}).name || x.profileSystem)} · ${esc(x.role)}${x.color ? ' · ' + esc(x.color) : ''}</span><span>${x.opening} + ${x.in} − ${x.out} = <b>${x.closing}</b></span></div>`).join('') : '<p class="muted">مفيش حركة مخزون في الفترة.</p>'}
+      <div class="sum"><span>الإجمالي</span><b>${st.totals.opening} + ${st.totals.in} − ${st.totals.out} = ${st.totals.closing}</b></div>
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const go = () => {
+    state.reportFrom = $('#repFrom', root).value;
+    state.reportTo = $('#repTo', root).value;
+    viewReports();
+  };
+  $('#repFrom', root).onchange = go;
+  $('#repTo', root).onchange = go;
+  root.querySelectorAll('[data-q]').forEach((b) => {
+    b.onclick = () => {
+      const q = b.dataset.q;
+      const now = todayISO();
+      const y = Number(now.slice(0, 4));
+      const m = Number(now.slice(5, 7));
+      if (q === 'month') { state.reportFrom = `${now.slice(0, 7)}-01`; state.reportTo = now; }
+      if (q === 'last') {
+        const lm = m === 1 ? 12 : m - 1;
+        const ly = m === 1 ? y - 1 : y;
+        const mm = String(lm).padStart(2, '0');
+        state.reportFrom = `${ly}-${mm}-01`;
+        state.reportTo = `${ly}-${mm}-${new Date(ly, lm, 0).getDate()}`;
+      }
+      if (q === 'year') { state.reportFrom = `${y}-01-01`; state.reportTo = now; }
+      viewReports();
+    };
+  });
+  $('#repPrint', root).onclick = () => window.print();
+}
+// ===== شاشة القفل =====
+function viewLock() {
+  setHeader(t('acc.lockTitle'), null);
+  const pins = usersOf(state.settings).filter((u) => u.pinHash);
+  view().innerHTML = `
+    <div class="card" style="margin-top:24px">
+      <h2>${t('acc.lockH2')}</h2>
+      <p class="note" style="margin:0 4px 10px">${t('acc.lockBody')}</p>
+      <div class="field"><label>${t('acc.user')}</label><select id="lkUser">
+        ${pins.map((u) => `<option value="${esc(u.id)}">${esc(u.name)} · ${esc(roleName(u.role))}</option>`).join('')}
+      </select></div>
+      <div class="field"><label>${t('acc.pin')}</label><input id="lkPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
+      <div class="muted" id="lkErr" style="margin:0 4px 8px;color:var(--danger,#c00)"></div>
+      <button class="btn primary block" id="lkGo">${t('acc.login')}</button>
+    </div>`;
+  const root = view();
+  const go = async () => {
+    const id = $('#lkUser', root).value;
+    const pin = $('#lkPin', root).value;
+    const user = pins.find((u) => u.id === id);
+    const ok = await verifyPin(user, pin);
+    if (!ok) {
+      $('#lkErr', root).textContent = t('acc.wrongPin');
+      $('#lkPin', root).value = '';
+      return;
+    }
+    session.userId = user.id;
+    session.role = user.role;
+    session.name = user.name;
+    toast(t('acc.welcome', { n: user.name }));
+    route();
+  };
+  $('#lkGo', root).onclick = go;
+  $('#lkPin', root).onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  setTimeout(() => { const i = $('#lkPin', root); if (i) i.focus(); }, 50);
+}
+
+// ===== شاشة ممنوع =====
+function viewDenied(path) {
+  setHeader(t('acc.deniedTitle'), '#/');
+  view().innerHTML = `
+    <div class="card" style="margin-top:24px">
+      <h2>${t('acc.deniedH2')}</h2>
+      <p class="note" style="margin:0 4px 10px">${t('acc.deniedBody', { role: esc(roleName(session.role)), path: esc(path) })}</p>
+      <a class="btn primary block" href="#/">${t('acc.backHome')}</a>
+      ${lockEnabled(state.settings) ? `<button class="btn block" id="dnLock" style="margin-top:8px">${t('acc.switchUser')}</button>` : ''}
+    </div>`;
+  const b = $('#dnLock');
+  if (b) b.onclick = () => { session.userId = null; session.role = 'owner'; location.hash = '#/'; route(); };
+}
+
+// ===== المستخدمين والصلاحيات =====
+function viewUsers() {
+  setHeader('المستخدمين والصلاحيات', '#/shop');
+  const users = usersOf(state.settings);
+  const me = currentUser();
+  const locked = lockEnabled(state.settings);
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>الحالة</span><b>${locked ? 'مقفول' : 'مفتوح من غير بين'}</b></div>
+      <div class="sum"><span>الداخل دلوقتي</span><span>${esc(me ? `${me.name} · ${roleName(me.role)}` : 'من غير مستخدم')}</span></div>
+      ${locked ? '<button class="btn block" id="lockNow" style="margin-top:10px">اقفل البرنامج</button>' : ''}
+    </div>
+    <div class="list">
+      ${users.length ? users.map((u) => `<div class="item">
+        <div class="grow"><div class="name">${esc(u.name || 'بدون اسم')}</div>
+          <div class="sub">${esc(roleName(u.role))} · ${u.pinHash ? 'عنده بين' : 'بدون بين'}</div></div>
+        ${canRemoveUser(state.settings, u.id) ? `<button class="btn" data-del="${esc(u.id)}">حذف</button>` : '<span class="muted">مقفّل</span>'}
+      </div>`).join('') : '<div class="empty">مفيش مستخدمين لسه. البرنامج بيفتح على صلاحية صاحب الورشة.</div>'}
+    </div>
+    <div class="card">
+      <h2>مستخدم جديد</h2>
+      <div class="field"><label>الاسم *</label><input id="uName" placeholder="مثال: محمود المحاسب"></div>
+      <div class="field"><label>الصلاحية</label><select id="uRole">
+        ${ROLES.map((r) => `<option value="${esc(r.key)}">${esc(r.name)}</option>`).join('')}
+      </select></div>
+      <div class="field"><label>بين (٤ أرقام أو أكتر — فاضي = بدون قفل)</label>
+        <input id="uPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
+      <button class="btn primary block" id="uAdd" style="margin-top:8px">+ إضافة</button>
+      <div class="muted" id="uOut" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>كل دور بيشوف إيه</h2>
+      <div class="sum"><span>صاحب الورشة</span><span>كل الشاشات</span></div>
+      <div class="sum"><span>محاسب</span><span>أوامر، عملاء، فواتير، تحصيل، موردين، خزنة، تقارير، مخزون</span></div>
+      <div class="sum"><span>فني</span><span>أوامر، تصميم، قص، عملاء، صنايعية، صيانة</span></div>
+      <div class="sum"><span>أمين مخزن</span><span>مخزون، فواتير شراء، موردين، أوامر</span></div>
+    </div>
+    <p class="note" style="margin:8px 4px 24px">القفل ده قفل استخدام: بيمنع اللي واقف على الجهاز من إنه يفتح شاشات مش من شغله. مش تشفير — البيانات محفوظة على الجهاز، وأي حد بيفتح أدوات المتصفح يقدر يشوفها. لو عايز سرية حقيقية، دي حاجة تانية.</p>`;
+  const root = view();
+  const b = $('#lockNow', root);
+  if (b) b.onclick = () => { session.userId = null; session.role = 'owner'; location.hash = '#/'; route(); };
+  root.querySelectorAll('[data-del]').forEach((el) => {
+    el.onclick = async () => {
+      removeUser(state.settings, el.dataset.del);
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      if (session.userId === el.dataset.del) { session.userId = null; session.role = 'owner'; }
+      viewUsers();
+    };
+  });
+  $('#uAdd', root).onclick = async () => {
+    const name = $('#uName', root).value.trim();
+    const role = $('#uRole', root).value;
+    const pin = $('#uPin', root).value.trim();
+    if (!name) { $('#uOut', root).textContent = 'اكتب الاسم'; return; }
+    if (pin && pin.length < 4) { $('#uOut', root).textContent = 'البين لازم ٤ أرقام على الأقل'; return; }
+    if (usersOf(state.settings).some((u) => u.name === name)) { $('#uOut', root).textContent = 'فيه مستخدم بنفس الاسم'; return; }
+    addUser(state.settings, await userRecord({ name, role, pin }));
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('المستخدم اتضاف');
+    viewUsers();
+  };
+}
+// ===== شهريات الصنايعية =====
+function viewPayroll() {
+  const months = monthsWithWork(state.wages, state.attendance);
+  const month = (state.payrollMonth && /^\d{4}-\d{2}$/.test(state.payrollMonth))
+    ? state.payrollMonth
+    : (months[0] || todayISO().slice(0, 7));
+  state.payrollMonth = month;
+  const p = monthPayroll(state.workers, state.wages, state.attendance, state.settings, month);
+  setHeader('شهريات الصنايعية', '#/shop');
+  view().innerHTML = `
+    <div class="card">
+      <div class="field"><label>الشهر</label><input id="pmMonth" type="month" value="${esc(month)}"></div>
+      <div class="sum"><span>عدد الصنايعية</span><span>${esc(p.totals.workers)}</span></div>
+      <div class="sum"><span>مستحق الشهر</span><b>${egp(p.totals.dueTotal)}</b></div>
+      <div class="sum"><span>منهم حضور لسه ما اترحّلش</span><span>${egp(p.totals.attendanceUnposted)}</span></div>
+      <div class="sum"><span>سلف</span><span>${egp(p.totals.advances)}</span></div>
+      <div class="sum"><span>مدفوع</span><span>${egp(p.totals.paid)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>صافي الشهر</span>
+        <span style="color:${p.totals.net > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(p.totals.net)}</span></div>
+    </div>
+    <div class="list">
+      ${p.rows.length ? p.rows.map((r) => `<div class="item" data-row="${esc(r.workerId)}">
+        <div class="grow">
+          <div class="name">${esc(r.name)}</div>
+          <div class="sub">${esc(r.wageTypeName)} · أيام ${esc(r.days.present)}${r.days.half ? ` + نص ${esc(r.days.half)}` : ''}${r.days.overtime ? ` · إضافي ${esc(r.overtimeHours)} س` : ''}${r.days.absent ? ` · غياب ${esc(r.days.absent)}` : ''}</div>
+          <div class="sub">مستحق ${egp(r.dueTotal)} · سلف ${egp(r.advances)} · مدفوع ${egp(r.paid)}</div>
+          ${r.note ? `<div class="sub muted">${esc(r.note)}</div>` : ''}
+          ${r.warnings && r.warnings.length ? `<div class="sub" style="color:var(--danger,#c00)">${esc(r.warnings[0])}</div>` : ''}
+        </div>
+        <div style="text-align:left">
+          <div class="amt" style="color:${r.net > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(r.net)}</div>
+          <button class="btn" data-pay="${esc(r.workerId)}" style="margin-top:6px">دفعة</button>
+        </div>
+      </div>`).join('') : '<div class="empty">مفيش صنايعية لسه. ضيفهم من «الصنايعية».</div>'}
+    </div>
+    <p class="note" style="margin:8px 4px">مستحق الشهر = حضور الشهر (لليومية) + حركات الاستحقاق المرتبطة بأوامر الشغل. السلف والدفعات بتتخصم. الحضور اللي اترحّل لحركة استحقاق مايتحسبش مرتين. رصيد كل صنايعي من أول الشغل بيظهر في كشف حسابه.</p>
+    <button class="btn block" id="pmPrint">طباعة كشف الشهر</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  $('#pmMonth', root).onchange = (e) => { state.payrollMonth = e.target.value; viewPayroll(); };
+  root.querySelectorAll('[data-pay]').forEach((b) => {
+    b.onclick = async () => {
+      const w = state.workers.find((x) => x.id === b.dataset.pay);
+      if (!w) return;
+      const v = prompt(`دفعة لـ ${w.name} (ج)`);
+      if (v == null || !(Number(v) > 0)) return;
+      const entry = { id: uid('wg'), workerId: w.id, workerName: w.name, date: todayISO(), kind: 'payment', amount: Number(v), note: 'من شاشة الشهريات', workshopId: wid() };
+      await db.put('wages', entry);
+      state.wages.push(entry);
+      toast('اتسجلت الدفعة');
+      viewPayroll();
+    };
+  });
+  $('#pmPrint', root).onclick = () => window.print();
+}
+// ===== المتاح والمحجوز والناقص لكل أمر =====
+function viewReservations() {
+  setHeader('المتاح والمحجوز', '#/stock');
+  const S = state.settings;
+  const open = (state.orders || []).filter((o) => o.status !== 'done');
+  const res = allocateReservations(open, {
+    reportOf: (o) => {
+      try { return materialsOf(o).report; } catch (e) { return null; }
+    },
+    deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+    adjustments: state.adjustments || [], returns: state.returns || [],
+    kerfMm: (S.bar || {}).kerfMm || 4, endTrimMm: (S.bar || {}).endTrimMm || 10
+  });
+  const tot = res.totals;
+  view().innerHTML = `
+    <div class="card">
+      <h2>توزيع المخزون على الأوامر</h2>
+      <p class="muted">الأوامر بالترتيب: الأقدم بيحجز الأول من المخزون والبواكي، واللي بعده ياخد اللي فضل. عشان كده رقم «المتاح» هنا هو اللي فعلًا متاح للأمر ده، مش رصيد المخزن كله.</p>
+      <div class="sum"><span>أوامر مفتوحة</span><b>${esc(tot.orders)}</b></div>
+      <div class="sum"><span>أوامر جاهزة بالكامل</span><span>${esc(tot.ready)}</span></div>
+      <div class="sum"><span>أوامر جزئية</span><span>${esc(tot.partial)}</span></div>
+      <div class="sum"><span>أوامر واقفة (مفيش حاجة متاحة)</span><span>${esc(tot.blocked)}</span></div>
+      <div class="sum"><span>مطلوب</span><span>${esc(tot.need)} عود</span></div>
+      <div class="sum"><span>محجوز</span><span>${esc(tot.reserved)} عود</span></div>
+      <div class="sum" style="font-weight:700"><span>ناقص</span><span style="color:${tot.short > 0 ? 'var(--accent)' : 'var(--ok)'}">${esc(tot.short)} عود</span></div>
+      ${res.closed ? `<p class="muted" style="font-size:12px">${esc(res.closed)} أمر اتصرف له مخزون خلاص واتقفل من التوزيع.</p>` : ''}
+    </div>
+    <div class="list">
+      ${res.rows.length ? res.rows.map((r) => `<div class="item">
+        <div class="grow">
+          <div class="name">${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
+          <div class="sub">${esc(r.date || '')} · مطلوب ${esc(r.need)} · محجوز ${esc(r.reserved)} · ${r.short > 0 ? `ناقص ${esc(r.short)}` : 'جاهز'}${r.offcutsUsed ? ` · ${esc(r.offcutsUsed)} باقة` : ''}</div>
+          ${r.groups.map((g) => `<div class="sub" style="font-size:12px">${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem)} · ${esc(g.roleName || g.role)}${g.color ? ' · ' + esc(g.color) : ''} — متاح ${esc(g.available)} · محجوز ${esc(g.reserved)}${g.short ? ` · ناقص ${esc(g.short)}` : ''}</div>`).join('')}
+        </div>
+        <a class="btn" href="#/order/${esc(r.orderId)}/buy">الشراء</a>
+      </div>`).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+}
+// ===== طلبيات المشتريات =====
+function viewRequests() {
+  setHeader('طلبيات المشتريات', '#/stock');
+  const sum = poSummary(state.purchaseRequests || [], state.deliveries || []);
+  view().innerHTML = `
+    <div class="card">
+      <h2>الطلبيات</h2>
+      <p class="muted">الطلبية مستند للمورد. لما البضاعة توصل بتسجّل استلام، والاستلام بيعمل توريد بيدخل المخزون — الرصيد مايتكتبش بإيد.</p>
+      <div class="sum"><span>مفتوحة (لسه فيها متبقي)</span><b>${esc(sum.open)}</b></div>
+      <div class="sum"><span>مطلوب</span><span>${esc(sum.totals.ordered)} عود</span></div>
+      <div class="sum"><span>مستلم</span><span>${esc(sum.totals.received)} عود</span></div>
+      <div class="sum"><span>متبقي</span><span>${esc(sum.totals.remaining)} عود</span></div>
+      <a class="btn primary block" href="#/request/new" style="margin-top:10px">+ طلبية جديدة</a>
+    </div>
+    <div class="list">
+      ${sum.rows.length ? sum.rows.map(({ po, statusName, ordered, received, remaining, amount }) => `<a class="item" href="#/request/${esc(po.id)}">
+        <div class="grow"><div class="name">${esc((state.suppliers || []).find((s) => s.id === po.supplierId) ? state.suppliers.find((s) => s.id === po.supplierId).name : 'من غير مورد')}</div>
+          <div class="sub">${esc(po.date)} · ${esc(statusName)} · ${esc(received)}/${esc(ordered)} عود${remaining ? ` · متبقي ${esc(remaining)}` : ''}${amount ? ' · ' + egp(amount) : ''}</div></div>
+        <div class="amt">›</div></a>`).join('') : '<div class="empty">مفيش طلبيات لسه.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+}
+
+function viewRequestNew() {
+  setHeader('طلبية جديدة', '#/requests');
+  const S = state.settings;
+  const psList = Object.entries(S.profileSystems || {});
+  const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
+  const draft = state.poDraft || (state.poDraft = { supplierId: '', date: todayISO(), lines: [], note: '' });
+  const rows = draft.lines.map((l, i) => `<div class="sum" data-line="${i}">
+    <span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc((roles.find((r) => r[0] === l.role) || [0, l.role])[1])}${l.color ? ' · ' + esc(l.color) : ''}</span>
+    <span>${esc(l.bars)} عود${l.pricePerBar ? ' · ' + egp(l.pricePerBar) : ' · السعر مش متسجل'} <button class="btn" data-del="${i}" style="margin-inline-start:6px">حذف</button></span>
+  </div>`).join('');
+  view().innerHTML = `
+    <div class="card">
+      <div class="row">
+        <div style="flex:1"><label>المورد</label><select id="poSup">
+          <option value="">— من غير مورد —</option>
+          ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}" ${draft.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+        </select></div>
+        <div style="width:140px"><label>التاريخ</label><input id="poDate" type="date" value="${esc(draft.date)}"></div>
+      </div>
+      <div class="field"><label>ملاحظة</label><input id="poNote" value="${esc(draft.note)}" placeholder="مثال: تسليم يوم الأحد"></div>
+    </div>
+    <div class="card">
+      <h2>بند جديد</h2>
+      <div class="row">
+        <div style="flex:1.3"><label>القطاع</label><select id="poPs">${psList.map(([k, d]) => `<option value="${esc(k)}">${esc(d.name || k)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>الجزء</label><select id="poRole">${roles.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>اللون</label><input id="poColor" placeholder="أبيض"></div>
+        <div style="width:90px"><label>عدد الأعواد</label><input id="poBars" type="number" inputmode="numeric" value="1"></div>
+        <div style="width:110px"><label>سعر العود</label><input id="poPrice" type="number" inputmode="decimal"></div>
+      </div>
+      <button class="btn block" id="poAdd" style="margin-top:8px">+ أضف للطلبية</button>
+    </div>
+    <div class="card">
+      <h2>بنود الطلبية (${draft.lines.length})</h2>
+      ${rows || '<p class="muted">لسه مفيش بنود.</p>'}
+    </div>
+    <button class="btn primary block" id="poSave" ${draft.lines.length ? '' : 'disabled'}>حفظ الطلبية</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#poAdd').onclick = () => {
+    const bars = Number(root.querySelector('#poBars').value);
+    if (!(bars > 0)) { toast('عدد الأعواد لازم يكون أكبر من صفر'); return; }
+    const price = root.querySelector('#poPrice').value;
+    draft.lines = [...draft.lines, {
+      profileSystem: root.querySelector('#poPs').value,
+      role: root.querySelector('#poRole').value,
+      color: root.querySelector('#poColor').value.trim(),
+      bars, barLengthMm: 6000, pricePerBar: price === '' ? null : Number(price)
+    }];
+    viewRequestNew();
+  };
+  root.querySelectorAll('[data-del]').forEach((b) => {
+    b.onclick = () => { draft.lines = draft.lines.filter((_, i) => i !== Number(b.dataset.del)); viewRequestNew(); };
+  });
+  const save = root.querySelector('#poSave');
+  if (save) save.onclick = async () => {
+    const po = purchaseRequest({
+      supplierId: root.querySelector('#poSup').value || null,
+      date: root.querySelector('#poDate').value || todayISO(),
+      note: root.querySelector('#poNote').value,
+      lines: draft.lines
+    });
+    po.workshopId = wid();
+    await db.put('purchaseRequests', po);
+    state.purchaseRequests = [...(state.purchaseRequests || []), po];
+    state.poDraft = null;
+    toast('الطلبية اتحفظت');
+    location.hash = `#/request/${po.id}`;
+  };
+}
+
+function viewRequest(id) {
+  const po = (state.purchaseRequests || []).find((p) => p.id === id);
+  if (!po) { toast('الطلبية مش موجودة'); location.hash = '#/requests'; return; }
+  const prog = poProgress(po, state.deliveries || []);
+  const sup = (state.suppliers || []).find((s) => s.id === po.supplierId);
+  setHeader('طلبية', '#/requests');
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>المورد</span><span>${esc(sup ? sup.name : 'من غير مورد')}</span></div>
+      <div class="sum"><span>التاريخ</span><span>${esc(po.date)}</span></div>
+      <div class="sum"><span>الحالة</span><b>${esc(prog.statusName)}</b></div>
+      <div class="sum"><span>مستلم من مطلوب</span><span>${esc(prog.received)} من ${esc(prog.ordered)} عود</span></div>
+      ${prog.amount ? `<div class="sum"><span>المبلغ</span><span>${egp(prog.amount)}</span></div>` : '<div class="sum"><span>المبلغ</span><span>السعر مش متسجل</span></div>'}
+      ${po.note ? `<p class="muted">${esc(po.note)}</p>` : ''}
+      ${po.status === 'draft' ? '<button class="btn block" id="poSend" style="margin-top:8px">علّمها مرسلة للمورد</button>' : ''}
+    </div>
+    <div class="card">
+      <h2>البنود</h2>
+      ${prog.lines.map((l) => `<div class="sum"><span>${esc((state.settings.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span>
+        <span>${esc(l.received)}/${esc(l.bars)}${l.remaining ? ` · متبقي ${esc(l.remaining)}` : ' · كامل'}</span></div>`).join('')}
+    </div>
+    ${prog.remaining > 0 ? `<div class="card">
+      <h2>استلام وارد</h2>
+      <p class="muted">اكتب اللي وصل فعلًا. كل استلام بيعمل مستند توريد بيدخل المخزون بنفس القطاع واللون.</p>
+      <form id="rcv">
+        ${prog.lines.filter((l) => l.remaining > 0).map((l, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
+          <div style="flex:2"><label>${esc((state.settings.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</label>
+            <div class="muted" style="font-size:12px">متبقي ${esc(l.remaining)}</div></div>
+          <div style="width:80px"><label>وصل</label><input data-bars="${i}" type="number" inputmode="numeric" value="0"></div>
+          <div style="width:90px"><label>كجم</label><input data-kg="${i}" type="number" inputmode="decimal" placeholder="—"></div>
+        </div>`).join('')}
+        <button class="btn primary block" type="submit">سجّل الاستلام</button>
+      </form>
+    </div>` : ''}
+    <button class="btn block" id="poPrint">طباعة الطلبية</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const send = root.querySelector('#poSend');
+  if (send) send.onclick = async () => {
+    po.status = 'sent';
+    await db.put('purchaseRequests', po);
+    toast('اتعلّمت مرسلة');
+    viewRequest(id);
+  };
+  const rcv = root.querySelector('#rcv');
+  if (rcv) rcv.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const open = prog.lines.filter((l) => l.remaining > 0);
+    const arrived = open.map((l, i) => ({
+      ...l,
+      bars: Number(root.querySelector(`[data-bars="${i}"]`).value) || 0,
+      totalKg: root.querySelector(`[data-kg="${i}"]`).value === '' ? null : Number(root.querySelector(`[data-kg="${i}"]`).value)
+    })).filter((l) => l.bars > 0);
+    if (!arrived.length) { toast('مفيش كميات اتكتبت'); return; }
+    const made = receiveInto(po, arrived, { deliveries: state.deliveries || [], date: todayISO() });
+    for (const d of made) { d.workshopId = wid(); await db.put('deliveries', d); }
+    state.deliveries = [...(state.deliveries || []), ...made];
+    const after = poProgress(po, state.deliveries);
+    po.status = after.remaining > 0 ? 'partial' : 'received';
+    await db.put('purchaseRequests', po);
+    toast(`اتسجل توريد ${made.reduce((a, d) => a + d.bars, 0)} عود`);
+    viewRequest(id);
+  });
+  root.querySelector('#poPrint').onclick = () => window.print();
+}
+// ===== الألوان: سعر ومخزون لكل لون =====
+function viewColours() {
+  setHeader('الألوان والتشطيبات', '#/stock');
+  const S = state.settings;
+  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const m = colourMatrix(S, bal);
+  const priced = m.rows.filter((r) => !r.missing).length;
+  if (!priced) {
+    // مفيش ولا سعر متر متسجل: بدل حيطة «مش متسجل» بنطلب السعر مرة واحدة لكل قطاع.
+    const systems = Object.entries(S.profileSystems || {});
+    view().innerHTML = `
+      <div class="card">
+        <h2>ابدأ بأسعارك</h2>
+        <p class="muted">مفيش سعر متر متسجل لسه. اكتب سعر المتر لكل قطاع مرة واحدة، وبعدها شاشة الألوان كلها بتحسب.</p>
+        ${systems.map(([k, ps]) => `<div class="row" style="align-items:flex-end">
+          <div style="flex:2"><label>${esc(ps.name || k)}</label><input type="number" inputmode="decimal" data-pm="${esc(k)}" value="${ps.pricePerM > 0 ? esc(ps.pricePerM) : ''}" placeholder="سعر المتر (ج)"></div>
+        </div>`).join('')}
+        <button class="btn primary block" id="pmSave" style="margin-top:10px">حفظ الأسعار</button>
+        <p class="muted" style="font-size:12px">ده سعر القطاع نفسه؛ زيادة اللون بتتسجل بعد كده في شاشة الألوان.</p>
+      </div>
+      <div style="height:12px"></div>`;
+    const root0 = view();
+    root0.querySelector('#pmSave').onclick = async () => {
+      const next = { ...(state.settings || {}) };
+      next.profileSystems = { ...(next.profileSystems || {}) };
+      let n = 0;
+      root0.querySelectorAll('[data-pm]').forEach((inp) => {
+        const k = inp.dataset.pm;
+        const v = inp.value === '' ? 0 : Number(inp.value);
+        if (Number.isFinite(v) && v >= 0) {
+          next.profileSystems[k] = { ...(next.profileSystems[k] || {}), pricePerM: v };
+          if (v > 0) n += 1;
+        }
+      });
+      state.settings = next;
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast(n ? `اتسجل سعر ${n} قطاع` : 'مفيش أسعار اتسجلت');
+      viewColours();
+    };
+    return;
+  }
+  view().innerHTML = `
+    <div class="card">
+      <h2>سعر المتر لكل لون</h2>
+      <p class="muted">سعر المتر للون = سعر القطاع + زيادة اللون. الزيادة رقم بيتسجل هنا (مش مثبت في البرنامج)، وتقدر تختلف من قطاع لقطاع. الرصيد جانب كل لون من توريداته هو.</p>
+    </div>
+    <div class="list">
+      ${m.rows.map((r) => `<div class="item">
+        <div class="grow"><div class="name">${esc(r.profileName)} · ${esc(r.colour)}</div>
+          <div class="sub">${r.missing ? 'سعر القطاع مش متسجل' : `${egp(r.pricePerM2)}/م² (${r.base ? egp(r.base) : '—'} + ${egp(r.extraPerM2)})`} · ${r.hasStock ? `${esc(r.barsLeft)} عود` : 'مفيش رصيد'}</div>
+          ${r.missing ? '' : `<div class="sub muted" style="font-size:12px">مصدر الزيادة: ${esc(r.source)}</div>`}
+        </div>
+        <div style="width:96px"><input type="number" inputmode="decimal" data-ex="${esc(r.profileSystem)}|${esc(r.colour)}" value="${esc(r.extraPerM2)}" placeholder="0"></div>
+      </div>`).join('')}
+    </div>
+    <div class="card">
+      <h2>لون جديد</h2>
+      <div class="row">
+        <div style="flex:1"><label>اسم اللون</label><input id="colName" placeholder="مثال: رمادي مطفي"></div>
+        <div style="width:110px"><label>زيادة المتر</label><input id="colExtra" type="number" inputmode="decimal" value="0"></div>
+      </div>
+      <button class="btn primary block" id="colAdd" style="margin-top:8px">+ أضف اللون</button>
+      <p class="muted" style="font-size:12px">الزيادة بتنطبق على كل القطاعات، وأي قطاع عايز رقم مختلف بتكتبه في خانته فوق.</p>
+    </div>
+    <button class="btn block" id="colSave">حفظ الزيادات</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#colAdd').onclick = async () => {
+    const name = root.querySelector('#colName').value.trim();
+    if (!name) { toast('اكتب اسم اللون'); return; }
+    state.settings = setColourExtra(state.settings, name, Number(root.querySelector('#colExtra').value) || 0);
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('اللون اتضاف');
+    viewColours();
+  };
+  root.querySelector('#colSave').onclick = async () => {
+    let next = state.settings;
+    root.querySelectorAll('[data-ex]').forEach((inp) => {
+      const [ps, colour] = inp.dataset.ex.split('|');
+      const val = inp.value === '' ? 0 : Number(inp.value);
+      const cur = colourExtra(next, ps, colour).extraPerM2;
+      if (Number(cur) !== Number(val)) next = setColourExtra(next, colour, val, ps);
+    });
+    state.settings = next;
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('الزيادات اتحفظت');
+    viewColours();
+  };
+}
+// ===== ورقة تعليمات لكل مرحلة =====
+function viewStageGuide(orderId, stage) {
+  const order = (state.orders || []).find((o) => o.id === orderId);
+  if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const key = STAGE_KEYS.includes(stage) ? stage : 'cut';
+  setHeader(`ورقة تعليمات — ${STAGE_NAMES[key]}`, `#/order/${orderId}`);
+  // أسماء الأنظمة بالعربي في الورقة (زي باقي المستندات)
+  const guideUnits = (order.units || []).map((u) => ({ ...u, systemName: systemName(u.system) }));
+  const guide = guideFor(key, { guides: (state.settings || {}).stageGuides || null, order, units: guideUnits });
+  const doc = printDocument({
+    kind: 'workorder',
+    settings: state.settings,
+    lang: state.docLang || getLang(),
+    title: guide.title,
+    meta: [
+      { label: 'الأمر', value: guide.orderLabel },
+      { label: 'العميل', value: guide.customer },
+      { label: 'المرحلة', value: guide.stageName },
+      { label: 'التاريخ', value: todayISO() }
+    ],
+    head: ['المرحلة', 'النوع', 'البند', 'تم', 'ملاحظة'],
+    rows: guideRows(guide),
+    note: `عدد الوحدات: ${guide.units.length}. الصنايعي بيوقّع بعد ما يخلص التأكيدات: ______________  ·  المسؤول: ______________`
+  });
+  view().innerHTML = `
+    <div class="card">
+      <h2>المرحلة</h2>
+      <div class="row">
+        ${STAGE_KEYS.map((k) => `<a class="btn" href="#/order/${esc(orderId)}/guide/${k}" style="flex:1;${k === key ? 'font-weight:700' : ''}"><span style="font-size:18px;font-weight:700;letter-spacing:0.4px">${esc(STAGE_NAMES[k])}</span></a>`).join('')}
+      </div>
+      <p class="muted" style="font-size:12px;margin-top:8px">الخطوات والقايمة قابلة للتعديل من إعدادات الورشة، والأرقام بتيجي من الأمر نفسه.</p>
+    </div>
+    ${guide.units.length ? `<div class="card">
+      <h2>الوحدات في الورقة</h2>
+      ${guide.units.map((u) => `<div class="sum"><span>وحدة ${esc(u.no)}${u.systemName ? ' · ' + esc(u.systemName) : ''}${u.color ? ' · ' + esc(u.color) : ''}</span><span>${esc(u.size)}${u.leaves ? ' · ' + esc(u.leaves) + ' درفة' : ''}</span></div>`).join('')}
+    </div>` : ''}
+    <div class="card">
+      <h2>معاينة الورقة</h2>
+      <div style="border:1px solid #ddd;border-radius:8px;padding:10px;background:#fff">${doc.html}</div>
+    </div>
+    <button class="btn primary block" id="doPrintGuide">اطبع الورقة</button>
+    <div style="height:12px"></div>`;
+  view().querySelector('#doPrintGuide').onclick = () => openPrintDoc(doc);
+}
+
+// ===== ملصقات الوحدات + قايمة القص المرقّمة =====
+function viewOrderLabels(orderId) {
+  const order = (state.orders || []).find((o) => o.id === orderId);
+  if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const S = state.settings;
+  const labels = orderLabels(order, S);
+  let cut = { rows: [], byBar: [], total: 0 };
+  try {
+    const rep = materialsOf(order).report;
+    const cm = cutMap(rep, {
+      kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm
+    });
+    cut = numberedCutList(cm.bars, { trimMm: 0 });
+  } catch (e) { void e; }
+  setHeader('ملصقات وقايمة قص', `#/order/${orderId}`);
+  view().innerHTML = `
+    <div class="card">
+      <h2>ملصقات الوحدات (${labels.length})</h2>
+      <p class="muted">ملصق على كل وحدة: العميل، المقاس، اللون، القطاع، وباركود بيرجّع كود الوحدة.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        ${labels.length ? labels.map((l) => {
+          const bc = barcodeSvg(l.code, { narrow: 2, height: 44 });
+          return `<div style="border:1px dashed #9bb;border-radius:8px;padding:8px;width:46%;min-width:150px;page-break-inside:avoid">
+            <div style="font-weight:700;font-size:13px">${esc(l.customer || 'من غير عميل')}</div>
+            <div style="font-size:12px">${esc(l.unitName)} ${l.wCm ? `· ${esc(l.wCm)}×${esc(l.hCm)} سم` : ''}</div>
+            <div style="font-size:12px">${esc(l.colour || '')}${l.profileCode ? ' · ' + esc(l.profileCode) : ''}</div>
+            <div style="font-size:11px" class="muted">${esc(l.orderLabel)} · ${esc(l.date)}</div>
+            <div style="margin-top:4px">${bc.svg}</div>
+          </div>`;
+        }).join('') : '<p class="muted">الأمر ده مفيش فيه وحدات متسجلة.</p>'}
+      </div>
+    </div>
+    <div class="card">
+      <h2>قايمة القص المرقّمة (${cut.total} قطعة)</h2>
+      <p class="muted">كل قطعة برقم متسلسل ورقم العود اللي بتتقص منه. الصنايعي بيمشي بالترتيب، ولو حصل غلط نعرف رقم القطعة.</p>
+      ${cut.byBar.length ? cut.byBar.map((b) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
+        <div class="sum"><span>عود ${esc(b.bar)} · ${esc(b.group)}</span><span>${b.rows.length} قطعة</span></div>
+        ${b.rows.map((r) => `<div class="sum" style="font-size:13px"><span>#${esc(r.seq)} · قطعة ${esc(r.piece)}</span><span>${esc(r.lengthCm)} سم</span></div>`).join('')}
+      </div>`).join('') : '<p class="muted">مفيش قطع محسوبة للأمر ده.</p>'}
+    </div>
+    <button class="btn primary block" id="lblPrint">طباعة الملصقات والقايمة</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#lblPrint').onclick = () => window.print();
+}
+// ===== أعمار الديون =====
+function viewAging() {
+  setHeader(t('ag.title'), '#/collections');
+  const rep = agingReport(state.invoices || [], state.payments || [], todayISO());
+  const openAll = (state.invoices || []).map((i) => withDocumentedPaid(i, state.payments || []));
+  const open = openAll.filter((i) => Number(i.total) > Number(i.paid || 0));
+  view().innerHTML = `
+    <div class="card">
+      <h2>${t('ag.h2')}</h2>
+      <p class="muted">${t('ag.note')}</p>
+      <div class="sum"><span>${esc(BUCKETS[0].name)}</span><b>${egp(rep.totals.d0)}</b></div>
+      <div class="sum"><span>${esc(BUCKETS[1].name)}</span><b>${egp(rep.totals.d31)}</b></div>
+      <div class="sum"><span>${esc(BUCKETS[2].name)}</span><b>${egp(rep.totals.d61)}</b></div>
+      <div class="sum"><span>${esc(BUCKETS[3].name)}</span><b style="color:var(--accent)">${egp(rep.totals.d90)}</b></div>
+      <div class="sum" style="font-weight:700"><span>${t('common.total')}</span><span>${egp(rep.totals.total)}</span></div>
+    </div>
+    <div class="list">
+      ${rep.customers.length ? rep.customers.map((c) => `<div class="item">
+        <div class="grow"><div class="name">${esc(c.customerName || t('ag.noName'))}</div>
+          <div class="sub">${t('ag.line', { n: esc(c.invoices), d: esc(c.oldestDays) })}</div>
+          <div class="sub" style="font-size:12px">${BUCKETS.map((b) => (c[b.key] ? `${esc(b.name)}: ${egp(c[b.key])}` : '')).filter(Boolean).join(' · ')}</div>
+        </div>
+        <div class="amt">${egp(c.total)}</div>
+      </div>`).join('') : `<div class="empty">${t('ag.empty')}</div>`}
+    </div>
+    <div class="card">
+      <h2>${t('ag.unlinkedTitle', { n: rep.unlinked.length })}</h2>
+      <p class="muted">${t('ag.unlinkedNote')}</p>
+      ${rep.unlinked.length ? rep.unlinked.map((p) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+        <div class="sum"><span>${esc(p.date)} · ${esc(p.method || '')}${p.note ? ' · ' + esc(p.note) : ''}</span><b>${egp(p.amount)}</b></div>
+        <div class="row" style="margin-top:6px">
+          <div style="flex:1"><select data-pay="${esc(p.id)}">
+            <option value="">${t('ag.pickInvoice')}</option>
+            ${open.map((i) => `<option value="${esc(i.id)}">${esc((i.customer && i.customer.name) || '')} · ${esc(i.date)} · باقي ${egp(Math.max(0, Number(i.total) - Number(i.paid || 0)))}</option>`).join('')}
+          </select></div>
+          <button class="btn" data-link="${esc(p.id)}">اربط</button>
+        </div>
+      </div>`).join('') : '<p class="muted">كل الدفعات مربوطة.</p>'}
+    </div>
+    <button class="btn block" id="agPrint">طباعة أعمار الديون</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelectorAll('[data-link]').forEach((b) => {
+    b.onclick = async () => {
+      const payId = b.dataset.link;
+      const sel = root.querySelector(`[data-pay="${payId}"]`);
+      const invId = sel && sel.value;
+      if (!invId) { toast('اختار فاتورة الأول'); return; }
+      const pay = (state.payments || []).find((p) => p.id === payId);
+      const inv = (state.invoices || []).find((i) => i.id === invId);
+      if (!pay || !inv) return;
+      pay.invoiceId = inv.id;
+      pay.customerId = pay.customerId || inv.customerId || null;
+      await db.put('payments', pay);
+      const pi = (state.payments || []).findIndex((p) => p.id === payId);
+      if (pi >= 0) state.payments[pi] = pay; else state.payments = [...(state.payments || []), pay];
+      // بعد الربط: «مدفوع» بتتحسب من المستندات، مش بجمع يدوي
+      const nextInv = applyDocumentedPaid(inv, state.payments || []);
+      await db.put('invoices', nextInv);
+      const ii = (state.invoices || []).findIndex((x) => x.id === inv.id);
+      if (ii >= 0) state.invoices[ii] = nextInv;
+      toast('الدفعة اتربطت بالفاتورة');
+      viewAging();
+    };
+  });
+  root.querySelector('#agPrint').onclick = () => window.print();
+}
+// ===== التسليم والتركيب =====
+function viewInstalls() {
+  setHeader('التسليم والتركيب', '#/shop');
+  const orders = state.orders || [];
+  const sum = stageSummary(orders);
+  const sched = installSchedule(orders);
+  const crews = (state.workers || []).map((w) => ({ id: w.id, name: w.name }));
+  const load = crewLoad(orders, crews);
+  const pending = pendingInstall(orders);
+  view().innerHTML = `
+    <div class="card">
+      <h2>المراحل</h2>
+      <p class="muted">كل أمر بيمشي: قيد التصنيع → جاهز → اتسلّم → اتركّب. الحالة على الأمر نفسه.</p>
+      ${sum.rows.map((r) => `<div class="sum"><span>${esc(r.name)}</span><b>${esc(r.count)}</b></div>`).join('')}
+    </div>
+    <div class="card">
+      <h2>جدول التركيب</h2>
+      ${sched.days.length ? sched.days.map((d) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+        <div class="sum"><span><b>${esc(d.date)}</b></span><span>${d.rows.length} تركيب</span></div>
+        ${d.rows.map((r) => `<div class="sum" style="font-size:13px"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span>
+          <span>${esc((crews.find((c) => c.id === r.crewId) || {}).name || 'من غير فريق')} · ${esc(stageName(r.stage))}</span></div>`).join('')}
+      </div>`).join('') : '<p class="muted">مفيش تركيبات مجدولة.</p>'}
+      ${load.unassigned ? `<p class="muted">${esc(load.unassigned)} تركيب مجدول من غير فريق.</p>` : ''}
+      ${load.rows.filter((r) => r.overDays.length).map((r) => `<p class="muted" style="color:var(--accent)">${esc(r.crewName)}: ${esc(r.overDays.length)} يوم فوق الحد (${esc(load.perDayMax)} في اليوم).</p>`).join('')}
+    </div>
+    <div class="list">
+      ${pending.length ? pending.map((o) => {
+        const d = deliveryOf(o);
+        return `<div class="item">
+          <div class="grow"><div class="name">${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
+            <div class="sub">${esc(stageName(d.stage))}${d.scheduledFor ? ` · مجدول ${esc(d.scheduledFor)}` : ''}${d.crewId ? ` · ${esc((crews.find((c) => c.id === d.crewId) || {}).name || '')}` : ''}</div>
+            <div class="row" style="margin-top:6px">
+              <div style="flex:1"><input type="date" data-date="${esc(o.id)}" value="${esc(d.scheduledFor || '')}"></div>
+              <div style="flex:1"><select data-crew="${esc(o.id)}">
+                <option value="">فريق</option>
+                ${crews.map((c) => `<option value="${esc(c.id)}" ${d.crewId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+              </select></div>
+              <button class="btn" data-sched="${esc(o.id)}">جدول</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            ${STAGES.filter((s) => stageIndex(s.key) > stageIndex(d.stage)).map((s) => `<button class="btn" data-stage="${esc(o.id)}|${esc(s.key)}">${esc(s.name)}</button>`).join('')}
+          </div>
+        </div>`;
+      }).join('') : '<div class="empty">مفيش أوامر معلّقة.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const saveOrder = async (next) => { await db.put('orders', next); state.orders = state.orders.map((x) => (x.id === next.id ? next : x)); };
+  root.querySelectorAll('[data-stage]').forEach((b) => {
+    b.onclick = async () => {
+      const [id, stage] = b.dataset.stage.split('|');
+      const o = state.orders.find((x) => x.id === id);
+      if (!o) return;
+      const crewSel = root.querySelector(`[data-crew="${id}"]`);
+      const next = setStage(o, stage, { date: todayISO(), crewId: crewSel ? crewSel.value || null : undefined });
+      await saveOrder(next);
+      toast(`الأمر بقى: ${stageName(stage)}`);
+      viewInstalls();
+    };
+  });
+  root.querySelectorAll('[data-sched]').forEach((b) => {
+    b.onclick = async () => {
+      const id = b.dataset.sched;
+      const o = state.orders.find((x) => x.id === id);
+      const date = root.querySelector(`[data-date="${id}"]`).value;
+      const crewId = root.querySelector(`[data-crew="${id}"]`).value;
+      if (!date) { toast('اختار يوم التركيب'); return; }
+      await saveOrder(scheduleInstall(o, { date, crewId }));
+      toast('اتجدول');
+      viewInstalls();
+    };
+  });
+}
+// ===== الدهان =====
+function viewPainting() {
+  setHeader('الدهان', '#/shop');
+  const batches = state.paintings || [];
+  const rets = state.paintingReturns || [];
+  const sum = paintingSummary(batches, rets);
+  const S = state.settings;
+  const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب']];
+  const draft = state.paintDraft || (state.paintDraft = { supplierId: '', date: todayISO(), dueDate: '', pricePerBar: '', lines: [] });
+  view().innerHTML = `
+    <div class="card">
+      <h2>الدهان</h2>
+      <p class="muted">كل دفعة بتطلع فيها أعواد للدهان، ولما ترجع بتسجّل المقبول والمرفوض. التكلفة على المقبول بس، والعود المرفوض مايرجعش مخزون.</p>
+      <div class="sum"><span>دفعات مفتوحة</span><b>${esc(sum.open)}</b></div>
+      <div class="sum"><span>مرسل</span><span>${esc(sum.totals.sent)} عود</span></div>
+      <div class="sum"><span>رجع مقبول</span><span>${esc(sum.totals.accepted)} عود</span></div>
+      <div class="sum"><span>مرفوض</span><span>${esc(sum.totals.rejected)} عود</span></div>
+      <div class="sum"><span>تكلفة الدهان</span><b>${egp(sum.totals.cost)}</b></div>
+      ${sum.totals.missingCost ? `<p class="muted">${esc(sum.totals.missingCost)} دفعة من غير سعر مسجل.</p>` : ''}
+    </div>
+    <div class="list">
+      ${sum.rows.length ? sum.rows.map((r) => `<div class="item">
+        <div class="grow"><div class="name">${esc((state.suppliers || []).find((s) => s.id === r.batch.supplierId) ? state.suppliers.find((s) => s.id === r.batch.supplierId).name : 'من غير مورد')}</div>
+          <div class="sub">${esc(r.batch.date)}${r.dueDate ? ' · وعد ' + esc(r.dueDate) : ''} · ${esc(r.statusName)}</div>
+          <div class="sub" style="font-size:12px">مرسل ${esc(r.sent)} · رجع ${esc(r.accepted)} · مرفوض ${esc(r.rejected)} · عند الدهان ${esc(r.pending)}${r.cost != null ? ' · ' + egp(r.cost) : ' · السعر مش متسجل'}</div>
+          ${r.pending > 0 ? `<form data-ret="${esc(r.batch.id)}" style="margin-top:6px">
+            ${r.lines.filter((l) => l.pending > 0).map((l, i) => `<div class="row" style="margin-bottom:4px">
+              <div style="flex:2"><span class="muted" style="font-size:12px">${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))} · ${esc(l.color || '')} (${esc(l.pending)})</span></div>
+              <div style="width:70px"><input data-acc="${i}" type="number" inputmode="numeric" placeholder="مقبول"></div>
+              <div style="width:70px"><input data-rej="${i}" type="number" inputmode="numeric" placeholder="مرفوض"></div>
+            </div>`).join('')}
+            <button class="btn block" type="submit">سجّل الرجوع</button>
+          </form>` : ''}
+        </div>
+      </div>`).join('') : '<div class="empty">مفيش دفعات دهان.</div>'}
+    </div>
+    <div class="card">
+      <h2>دفعة جديدة</h2>
+      <div class="row">
+        <div style="flex:1"><label>ورشة/مورد الدهان</label><select id="pnSup">
+          <option value="">— من غير —</option>
+          ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
+        </select></div>
+        <div style="width:130px"><label>التاريخ</label><input id="pnDate" type="date" value="${esc(draft.date)}"></div>
+        <div style="width:130px"><label>وعد الرجوع</label><input id="pnDue" type="date" value="${esc(draft.dueDate || '')}"></div>
+      </div>
+      <div class="field"><label>سعر العود (ج)</label><input id="pnPrice" type="number" inputmode="decimal"></div>
+      <div class="row">
+        <div style="flex:1.3"><label>القطاع</label><select id="pnPs">${Object.entries(S.profileSystems || {}).map(([k, d]) => `<option value="${esc(k)}">${esc(d.name || k)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>الجزء</label><select id="pnRole">${roles.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>اللون</label><input id="pnColor" value="أبيض"></div>
+        <div style="width:90px"><label>عدد الأعواد</label><input id="pnBars" type="number" inputmode="numeric" value="1"></div>
+      </div>
+      <button class="btn block" id="pnAddLine" style="margin-top:8px">+ أضف بند</button>
+      ${draft.lines.length ? `<div style="margin-top:8px">${draft.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))} · ${esc(l.color || '')}</span><span>${esc(l.bars)} عود</span></div>`).join('')}</div>` : ''}
+      <button class="btn primary block" id="pnSave" style="margin-top:8px" ${draft.lines.length ? '' : 'disabled'}>حفظ الدفعة</button>
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#pnAddLine').onclick = () => {
+    const bars = Number(root.querySelector('#pnBars').value);
+    if (!(bars > 0)) { toast('عدد الأعواد لازم أكبر من صفر'); return; }
+    draft.lines = [...draft.lines, {
+      profileSystem: root.querySelector('#pnPs').value, role: root.querySelector('#pnRole').value,
+      color: root.querySelector('#pnColor').value.trim(), bars, barLengthMm: 6000
+    }];
+    draft.date = root.querySelector('#pnDate').value || draft.date;
+    draft.dueDate = root.querySelector('#pnDue').value;
+    draft.pricePerBar = root.querySelector('#pnPrice').value;
+    viewPainting();
+  };
+  const save = root.querySelector('#pnSave');
+  if (save) save.onclick = async () => {
+    const b = paintingBatch({
+      supplierId: root.querySelector('#pnSup').value || null,
+      date: root.querySelector('#pnDate').value || todayISO(),
+      dueDate: root.querySelector('#pnDue').value || null,
+      pricePerBar: root.querySelector('#pnPrice').value,
+      lines: draft.lines
+    });
+    b.workshopId = wid();
+    await db.put('paintings', b);
+    state.paintings = [...(state.paintings || []), b];
+    state.paintDraft = null;
+    toast('الدفعة اتحفظت');
+    viewPainting();
+  };
+  root.querySelectorAll('[data-ret]').forEach((form) => {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const batchId = form.dataset.ret;
+      const batch = state.paintings.find((x) => x.id === batchId);
+      const prog = batchProgress(batch, state.paintingReturns || []);
+      const open = prog.lines.filter((l) => l.pending > 0);
+      const lines = open.map((l, i) => ({
+        profileSystem: l.profileSystem, role: l.role, color: l.color, barLengthMm: l.barLengthMm,
+        accepted: Number(form.querySelector(`[data-acc="${i}"]`).value) || 0,
+        rejected: Number(form.querySelector(`[data-rej="${i}"]`).value) || 0
+      })).filter((l) => l.accepted > 0 || l.rejected > 0);
+      if (!lines.length) { toast('مفيش كميات اتكتبت'); return; }
+      const r = paintingReturn({ batchId, date: todayISO(), lines });
+      r.workshopId = wid();
+      await db.put('paintingReturns', r);
+      state.paintingReturns = [...(state.paintingReturns || []), r];
+      toast('الرجوع اتسجل');
+      viewPainting();
+    });
+  });
+}
+// ===== عرض السعر: نسخ وموافقة =====
+function viewQuote(orderId) {
+  const order = (state.orders || []).find((o) => o.id === orderId);
+  if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const versions = versionsOf(orderId, state.quotes || []);
+  const st = quoteStatus(versions);
+  const diff = st.approved && st.latest && st.stale ? diffVersions(st.approved, st.latest) : null;
+  setHeader('عرض السعر', `#/order/${orderId}`);
+  view().innerHTML = `
+    ${(() => {
+      const plan = order.instalments;
+      if (!plan || !(plan.lines || []).length) return '';
+      const inv = (state.invoices || []).find((i) => i.orderId === order.id);
+      const paid = inv ? paidFromDocs(inv.id, state.payments || []) : 0;
+      const rows = instalmentStatus(plan, paid, todayISO());
+      return `<div class="card">
+        <h2>${t('inst.title')}</h2>
+        <div class="sum"><span>${t('inst.total')}</span><b>${egp(planTotal(plan))}</b></div>
+        <div class="sum"><span>${t('inst.paid')}</span><span>${egp(paid)}</span></div>
+        ${overdueAmount(plan, paid, todayISO()) ? `<div class="sum"><span>${t('inst.overdue')}</span><b style="color:var(--accent)">${egp(overdueAmount(plan, paid, todayISO()))}</b></div>` : ''}
+        ${rows.map((l) => `<div class="sum"><span>${t('inst.row', { n: l.no, d: l.due })}</span><span>${egp(l.amount)} · ${t('inst.st.' + l.status)}</span></div>`).join('')}
+        <a class="btn block" href="#/order/${esc(orderId)}/instalments" style="margin-top:8px">${t('inst.edit')}</a>
+      </div>`;
+    })()}
+    ${estimatedPriceNote(order, state.settings) ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">${estimatedPriceNote(order, state.settings)}</div>` : ''}
+    <div class="card">
+      <h2>العرض الحالي</h2>
+      <div class="sum"><span>عدد النسخ</span><span>${esc(st.count)}</span></div>
+      <div class="sum"><span>أحدث نسخة</span><span>${st.latest ? `نسخة ${esc(st.latest.version)} · ${esc(st.latest.date)}${st.latest.total != null ? ' · ' + egp(st.latest.total) : ''}` : 'مفيش'}</span></div>
+      <div class="sum"><span>النسخة المعتمدة</span><b>${st.approved ? `نسخة ${esc(st.approved.version)} · ${esc(st.approved.approved.by)} · ${esc(st.approved.approved.at)}` : 'لسه مفيش موافقة'}</b></div>
+      ${st.stale ? '<p class="muted" style="color:var(--accent)">فيه تعديل بعد الموافقة — محتاج موافقة جديدة من العميل.</p>' : ''}
+      <button class="btn primary block" id="qNew" style="margin-top:8px">اعمل نسخة عرض من الحساب الحالي</button>
+      ${st.approved && !quoteUsedInOrder(st.approved, state.orders || []) ? '<button class="btn block" id="qToOrder" style="margin-top:8px">اعمل أمر شغل من العرض المعتمد</button>' : ''}
+      ${st.approved && quoteUsedInOrder(st.approved, state.orders || []) ? '<p class="muted" style="font-size:12px">العرض ده اتعمل منه أمر شغل خلاص.</p>' : ''}
+    </div>
+    ${diff ? `<div class="card">
+      <h2>اللي اتغير بعد الموافقة</h2>
+      <div class="sum"><span>الإجمالي</span><span>${egp(diff.totalFrom)} → ${egp(diff.totalTo)}</span></div>
+      <div class="sum"><span>الفرق</span><b>${diff.totalDelta > 0 ? '+' : ''}${egp(diff.totalDelta)}</b></div>
+      ${diff.added.map((it) => `<div class="sum"><span>+ ${esc(it.name)}</span><span>${it.total != null ? egp(it.total) : ''}</span></div>`).join('')}
+      ${diff.removed.map((it) => `<div class="sum"><span>− ${esc(it.name)}</span><span>${it.total != null ? egp(it.total) : ''}</span></div>`).join('')}
+      ${diff.changed.map((c) => `<div class="sum"><span>~ ${esc(c.item.name)}</span><span>${c.fields.map((f) => `${esc(f.field)}: ${esc(f.from)} → ${esc(f.to)}`).join(' · ')}</span></div>`).join('')}
+    </div>` : ''}
+    <div class="list">
+      ${versions.length ? [...versions].reverse().map((v) => `<div class="item">
+        <div class="grow"><div class="name">نسخة ${esc(v.version)} · ${esc(v.date)}</div>
+          <div class="sub">${v.total != null ? egp(v.total) : 'السعر مش متسجل'}${v.perM2 ? ` · ${egp(v.perM2)}/م²` : ''} · ${esc(v.items.length)} بند</div>
+          <div class="sub" style="font-size:12px">${v.approved ? `معتمدة: ${esc(v.approved.by)} · ${esc(v.approved.at)}${v.approved.channel ? ' · ' + esc(v.approved.channel) : ''}` : 'مش معتمدة'}</div>
+        </div>
+        ${v.approved ? '<span class="muted">✓</span>' : `<button class="btn" data-ok="${esc(v.id)}">موافقة</button>`}
+      </div>`).join('') : '<div class="empty">مفيش نسخ لسه. اعمل أول نسخة.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#qNew').onclick = async () => {
+    let computed = {};
+    try { computed = computeOrder(applyColourPrices(draftFromOrder(order), state.settings), state.settings); } catch (e) { void e; }
+    const v = quoteVersion(order, computed, { version: nextVersionNumber(versions), terms: (order.terms && order.terms.name) || '' });
+    v.workshopId = wid();
+    await db.put('quotes', v);
+    state.quotes = [...(state.quotes || []), v];
+    toast(`نسخة ${v.version} اتحفظت`);
+    viewQuote(orderId);
+  };
+  const toOrder = root.querySelector('#qToOrder');
+  if (toOrder) toOrder.onclick = async () => {
+    const q = st.approved;
+    if (!q) return;
+    if (!confirm(`أمر شغل جديد من عرض نسخة ${q.version}؟`)) return;
+    state.draft = draftFromQuote(q, state.settings, { customerId: order.customerId });
+    location.hash = '#/order/new';
+  };
+  root.querySelectorAll('[data-ok]').forEach((b) => {
+    b.onclick = async () => {
+      const v = (state.quotes || []).find((q) => q.id === b.dataset.ok);
+      if (!v) return;
+      const by = prompt('مين وافق؟', (order.customer && order.customer.name) || 'العميل');
+      if (by == null) return;
+      const channel = prompt('الموافقة جت إزاي؟ (واتساب / تليفون / توقيع)', 'واتساب') || '';
+      const next = approveQuote(v, { by, channel, date: todayISO() });
+      await db.put('quotes', next);
+      state.quotes = state.quotes.map((q) => (q.id === next.id ? next : q));
+      toast('الموافقة اتسجلت');
+      viewQuote(orderId);
+    };
+  });
+}
+// ===== تجميع طلب الزجاج =====
+function viewGlassOrder() {
+  setHeader('طلب الزجاج', '#/shop');
+  const open = (state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed');
+  const g = glassOrderFor(open, (o) => {
+    try { return materialsOf(o).report; } catch (e) { return null; }
+  }, state.settings);
+  const buy = g.purchase;
+  view().innerHTML = `
+    <div class="card">
+      <h2>زجاج كل الأوامر المفتوحة</h2>
+      <p class="muted">نفس النوع والمقاس بيتجمعوا في سطر واحد بعدد إجمالي، عشان تتشرى مرة واحدة. الهالك ${esc(buy.wastePct)}٪ (رقم في الإعدادات).</p>
+      <div class="sum"><span>أوامر</span><span>${esc(g.orders)}</span></div>
+      <div class="sum"><span>قطع زجاج</span><span>${esc(g.totals.pieces)}</span></div>
+      <div class="sum"><span>مساحة</span><b>${esc(g.totals.areaM2)} م²</b></div>
+      <div class="sum"><span>المطلوب شراؤه (+هالك)</span><b>${esc(buy.totalBuy)} م²</b></div>
+      ${buy.totalAmount != null ? `<div class="sum"><span>تقدير المبلغ</span><b>${egp(buy.totalAmount)}</b></div>` : '<p class="muted">فيه نوع زجاج من غير سعر مسجل.</p>'}
+    </div>
+    <div class="card">
+      <h2>قايمة الشراء</h2>
+      ${buy.rows.length ? buy.rows.map((r) => `<div class="sum"><span>${esc(r.glassName)}</span>
+        <span>${esc(r.pieces)} قطعة · ${esc(r.areaM2)} م² · يتشرى ${esc(r.buyM2)} م²${r.pricePerM2 ? ' · ' + egp(r.pricePerM2) + '/م²' : ' · السعر مش متسجل'}</span></div>`).join('')
+        : '<p class="muted">مفيش زجاج في الأوامر المفتوحة.</p>'}
+    </div>
+    <div class="card">
+      <h2>التفصيل بالمقاس</h2>
+      ${g.lines.length ? g.lines.map((l) => `<div class="sum"><span>${esc(l.glassName)} · ${esc(l.wCm)}×${esc(l.hCm)} سم<br><span class="muted" style="font-size:12px">${l.orders.map((o) => esc(o.orderLabel) + ' (' + esc(o.qty) + ')').join(' · ')}</span></span><span>${esc(l.qty)} قطعة · ${esc(l.areaM2)} م²</span></div>`).join('')
+        : '<p class="muted">مفيش بنود.</p>'}
+    </div>
+    <button class="btn block" id="glPrint">طباعة طلب الزجاج</button>
+    <div style="height:12px"></div>`;
+  view().querySelector('#glPrint').onclick = () => window.print();
+}
+// ===== نسخة احتياطية إجبارية + عمليات خطيرة =====
+async function downloadBackupNow(fileName) {
+  const data = { settings: state.settings, counters: state.counters };
+  for (const name of BACKUP_STORES) data[name] = await db.getAll(name);
+  const payload = makeBackup(data, { workshop: (state.settings.workshop || {}).name || '' });
+  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName || backupFileName((state.settings.workshop || {}).name);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return true;
+}
+
+// ===== حذف عميل (من شاشة العميل) =====
+function customerDeleteCard(customer) {
+  const cascade = customerCascade(customer.id, {
+    customers: state.customers, orders: state.orders, invoices: state.invoices, payments: state.payments,
+    returns: state.returns, quotes: state.quotes, issues: state.issues, offcuts: state.offcuts
+  });
+  return `<div class="card" style="border:1px solid #e0b4b4">
+    <h2>حذف العميل</h2>
+    <p class="muted">هيتشال: ${esc(cascadeSummary(cascade))}. الأول بتتنزّل نسخة احتياطية، وبعدها تكتب «${esc(CUSTOMER_DELETE_WORD)}».</p>
+    <button class="btn block" id="delCustBtn">احذف العميل ومستنداته</button>
+    <div class="muted" id="delCustOut" style="margin-top:6px"></div>
+  </div>`;
+}
+
+function bindCustomerDelete(customer, rerender) {
+  const root = view();
+  const btn = root.querySelector('#delCustBtn');
+  if (!btn) return;
+  btn.onclick = async () => {
+    const cascade = customerCascade(customer.id, {
+      customers: state.customers, orders: state.orders, invoices: state.invoices, payments: state.payments,
+      returns: state.returns, quotes: state.quotes, issues: state.issues, offcuts: state.offcuts
+    });
+    if (!confirm(`هيتشال: ${cascadeSummary(cascade)}\n\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
+    await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
+    const typed = prompt(`اكتب «${CUSTOMER_DELETE_WORD}» للتأكيد النهائي`);
+    if (!confirmWord(typed, CUSTOMER_DELETE_WORD)) { toast('الحذف اتلغى'); return; }
+    const out = root.querySelector('#delCustOut');
+    if (out) out.textContent = 'بيتشال...';
+    for (const id of cascade.ids.payments) await db.del('payments', id);
+    for (const id of cascade.ids.returns) await db.del('returns', id);
+    for (const id of cascade.ids.quotes) await db.del('quotes', id);
+    for (const id of cascade.ids.issues) await db.del('issues', id);
+    for (const id of cascade.ids.offcuts) await db.del('offcuts', id);
+    for (const id of cascade.ids.invoices) await db.del('invoices', id);
+    for (const id of cascade.ids.orders) await db.del('orders', id);
+    await db.del('customers', customer.id);
+    state.payments = (state.payments || []).filter((x) => !cascade.ids.payments.includes(x.id));
+    state.returns = (state.returns || []).filter((x) => !cascade.ids.returns.includes(x.id));
+    state.quotes = (state.quotes || []).filter((x) => !cascade.ids.quotes.includes(x.id));
+    state.issues = (state.issues || []).filter((x) => !cascade.ids.issues.includes(x.id));
+    state.offcuts = (state.offcuts || []).filter((x) => !cascade.ids.offcuts.includes(x.id));
+    state.invoices = (state.invoices || []).filter((x) => !cascade.ids.invoices.includes(x.id));
+    state.orders = (state.orders || []).filter((x) => !cascade.ids.orders.includes(x.id));
+    state.customers = (state.customers || []).filter((x) => x.id !== customer.id);
+    toast('العميل ومستنداته اتشالوا');
+    location.hash = '#/customers';
+    rerender && rerender();
+  };
+}
+
+// ===== تصفير الدفتر (من الإعدادات) =====
+function viewDanger() {
+  setHeader('تصفير الدفتر', '#/settings');
+  const plan = resetPlan({
+    customers: state.customers, orders: state.orders, invoices: state.invoices, payments: state.payments,
+    returns: state.returns, quotes: state.quotes, issues: state.issues, offcuts: state.offcuts,
+    deliveries: state.deliveries, supplierMoves: state.supplierMoves, purchaseRequests: state.purchaseRequests,
+    paintings: state.paintings, paintingReturns: state.paintingReturns, counts: state.counts,
+    adjustments: state.adjustments, expenses: state.expenses, attendance: state.attendance,
+    wages: state.wages, maintenance: state.maintenance, transfers: state.transfers,
+    reconciliations: state.reconciliations, gallery: state.gallery
+  });
+  // ===== ترحيل العربون: فواتير اتسجل عليها مدفوع من غير مستند =====
+  const migPlan = planDepositMigration({ invoices: state.invoices || [], payments: state.payments || [] });
+  const migLog = (state.settings.activity || []).filter((e) => e.kind === 'deposit-migration').slice(0, 3);
+  view().innerHTML = `
+    <div class="card">
+      <h2>ترحيل العربون</h2>
+      <p class="muted">بعض الفواتير القديمة اتسجل عليها «مدفوع» من غير مستند دفعة، فالفلوس بتظهر في كشف الحساب وتغيب عن الخزنة. الترحيل بيعمل مستند دفعة بالفرق بتاريخ الفاتورة وملاحظة «عربون كان متسجل على الفاتورة بس». مفيش حاجة بتتغير غير لما تدوس الزر، والتشغيل التاني مش بيكرر مستند.</p>
+      ${migPlan.rows.length ? `
+        <div class="sum" style="font-weight:700"><span>الفواتير اللي هتترحّل</span><span>${migPlan.count}</span></div>
+        <div class="sum"><span>إجمالي الفرق</span><b>${egp(migPlan.totalDiff)}</b></div>
+        <div style="overflow-x:auto;margin-top:8px">
+          <table style="width:100%;border-collapse:collapse;font-size:12.5px">
+            <tr class="muted"><th style="text-align:right;padding:4px">فاتورة</th><th style="text-align:right;padding:4px">العميل</th><th style="text-align:right;padding:4px">التاريخ</th><th style="text-align:right;padding:4px">مدفوع مخزّن</th><th style="text-align:right;padding:4px">مستندات</th><th style="text-align:right;padding:4px">الفرق</th><th style="text-align:right;padding:4px">اللي هيتعمل</th></tr>
+            ${migPlan.rows.map((r) => `<tr style="border-top:1px solid var(--line)">
+              <td style="padding:4px">${esc(r.number || r.invoiceId)}</td>
+              <td style="padding:4px">${esc(r.customer || '—')}</td>
+              <td style="padding:4px">${esc(r.date || '—')}</td>
+              <td style="padding:4px">${egp(r.stored)}</td>
+              <td style="padding:4px">${egp(r.docs)}</td>
+              <td style="padding:4px"><b>${egp(r.diff)}</b></td>
+              <td style="padding:4px">${r.action === 'create' ? 'يتعمل مستند دفعة' : 'حالة شاذة — مش هتتلمس'}</td>
+            </tr>`).join('')}
+          </table>
+        </div>
+        ${migPlan.anomalies.length ? `<p class="muted" style="color:#a8681b">${migPlan.anomalies.length} فاتورة مستنداتها أكبر من المدفوع المخزّن — بتتعرض للمراجعة ومش بتتعدل.</p>` : ''}
+        <button class="btn primary block" id="migRun" style="margin-top:10px" ${migPlan.count ? '' : 'disabled'}>نفّذ الترحيل (${migPlan.count} فاتورة)</button>
+      ` : `<p class="muted">مفيش فواتير محتاجة ترحيل — كل مدفوع على الفواتير ليه مستند دفعة.</p>`}
+      <div class="muted" id="migOut" style="margin-top:6px"></div>
+      ${migLog.length ? `<div class="muted" style="font-size:12px;margin-top:8px">آخر تشغيل: ${migLog.map((e) => `${esc(String(e.at).slice(0, 10))} — ${esc(e.created)} مستند · ${egp(e.totalDiff)}`).join(' · ')}</div>` : ''}
+    </div>
+    <div class="card" style="border:1px solid #e0b4b4">
+      <h2>تصفير الدفتر</h2>
+      <p class="muted">بيشيل كل المستندات ويسيب الإعدادات (الأسعار والقطاعات والألوان والصنايعية والموردين والمستخدمين). قبل التنفيذ بتنزّل نسخة احتياطية إجبارية.</p>
+      ${plan.rows.map((r) => `<div class="sum"><span>${esc(r.store)}</span><span>${esc(r.count)}</span></div>`).join('') || '<p class="muted">مفيش مستندات أصلاً.</p>'}
+      <div class="sum" style="font-weight:700"><span>الإجمالي</span><span>${esc(plan.total)} سجل</span></div>
+      <p class="muted" style="font-size:12px">بيتبقى: ${esc(plan.kept.join(' · '))}</p>
+      <button class="btn block" id="resetBtn" ${plan.total ? '' : 'disabled'}>نزّل نسخة احتياطية وابدأ من جديد</button>
+      <div class="muted" id="resetOut" style="margin-top:6px"></div>
+    </div>`;
+  const root = view();
+  const migBtn = root.querySelector('#migRun');
+  if (migBtn) {
+    migBtn.onclick = async () => {
+      const plan = planDepositMigration({ invoices: state.invoices || [], payments: state.payments || [] });
+      if (!plan.count) return;
+      if (!confirm(`هيتعمل ${plan.count} مستند دفعة بإجمالي ${egp(plan.totalDiff)}. نكمل؟`)) return;
+      migBtn.disabled = true;
+      const out = root.querySelector('#migOut');
+      if (out) out.textContent = 'بيتنفذ...';
+      const result = applyDepositMigration({ invoices: state.invoices || [], payments: state.payments || [] }, {
+        accountId: defaultAccountId(state.settings), workshopId: wid()
+      });
+      for (const rec of result.created) {
+        await db.put('payments', rec);
+        state.payments.push(rec);
+      }
+      state.settings.activity = addActivity(state.settings.activity || [], migrationLogEntry(result));
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      if (out) out.textContent = `اتعمل ${result.created.length} مستند بإجمالي ${egp(result.totalDiff)}${result.plan.anomalies.length ? ` · ${result.plan.anomalies.length} حالة شاذة اتسابت` : ''}`;
+      toast('الترحيل خلص');
+      viewDanger();
+    };
+  }
+  root.querySelector('#resetBtn').onclick = async () => {
+    if (!confirm(`هيتشال ${plan.total} سجل من ${plan.rows.length} نوع.\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
+    await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
+    const typed = prompt(`اكتب «${RESET_WORD}» للتأكيد النهائي`);
+    if (!confirmWord(typed, RESET_WORD)) { toast('التصفير اتلغى'); return; }
+    const out = root.querySelector('#resetOut');
+    if (out) out.textContent = 'بيتمسح...';
+    for (const store of RESET_STORES) {
+      try { await db.clearStore(store); } catch (e) { void e; }
+    }
+    for (const store of RESET_STORES) {
+      const key = store;
+      if (Array.isArray(state[key])) state[key] = [];
+    }
+    state.counters = { invoice: 0 };
+    toast('الدفتر اتفضّى');
+    location.hash = '#/';
+  };
+}
+// ===== كارت مقاسات العميل =====
+function customerMeasurementsCard(customer) {
+  const last = lastMeasurements(customer.id, state.measurements || []);
+  const sug = suggestOpenings(customer.id, state.measurements || []);
+  if (!last) return '';
+  return `<div class="card" id="msrCard">
+    <h2>آخر المقاسات</h2>
+    <p class="muted">${esc(sug.note)} · ${esc(measurementsSummary(last))}</p>
+    ${(sug.openings || []).map((o) => `<div class="sum"><span>${esc(o.name)}${o.colour ? ' · ' + esc(o.colour) : ''}${o.timesUsed > 1 ? ` <span class="muted">(اتقالت ${esc(o.timesUsed)} مرات)</span>` : ''}</span>
+      <span>${o.wCm ? esc(o.wCm) + '×' + esc(o.hCm) + ' سم' : ''} · ${esc(o.qty)}</span></div>`).join('')}
+    <p class="muted" style="font-size:12px">بتتحفظ لوحدها مع كل أمر. لما تعمل أمر جديد للعميل ده، المقاسات دي موجودة في سجل مقاساته.</p>
+  </div>`;
+}
+// ===== تصدير Excel لكل تقرير =====
+function viewExport() {
+  setHeader('تصدير Excel', '#/reports');
+  const S = state.settings;
+  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const month = todayISO().slice(0, 7);
+  const helpers = {
+    stockBalances: bal,
+    aging: agingReport(state.invoices || [], state.payments || [], todayISO()),
+    payroll: monthPayroll(state.workers || [], state.wages || [], state.attendance || [], S, month),
+    reservations: allocateReservations((state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed'), {
+      reportOf: (o) => { try { return materialsOf(o).report; } catch (e) { return null; } },
+      deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+      adjustments: state.adjustments || [], returns: state.returns || []
+    }),
+    glass: glassOrderFor((state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed'),
+      (o) => { try { return materialsOf(o).report; } catch (e) { return null; } }, S),
+    painting: paintingSummary(state.paintings || [], state.paintingReturns || [])
+  };
+  const ds = datasets(state, helpers);
+  view().innerHTML = `
+    <div class="card">
+      <h2>تصدير</h2>
+      <p class="muted">كل تقرير بيتنزّل ملف CSV بيفتح في Excel بالعربي على طول (بترميز UTF-8). الأعمدة بأسماء عربية، والأرقام زي ما هي على الشاشة.</p>
+    </div>
+    <div class="list">
+      ${ds.map((d) => `<div class="item">
+        <div class="grow"><div class="name">${esc(d.name)}</div>
+          <div class="sub">${esc(d.rows.length)} صف · ${esc(d.columns.length)} عمود</div></div>
+        <button class="btn" data-ds="${esc(d.key)}" ${d.rows.length ? '' : 'disabled'}>تنزيل</button>
+      </div>`).join('')}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelectorAll('[data-ds]').forEach((b) => {
+    b.onclick = () => {
+      const d = ds.find((x) => x.key === b.dataset.ds);
+      if (!d) return;
+      const csv = toCSV(d.columns, d.rows);
+      const blob = new Blob([csvBlobText(csv)], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = csvFileName(d.name, todayISO());
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast(`${d.name}: ${d.rows.length} صف`);
+    };
+  });
+}
+const assistantPermissions = () => {
+  const role = session.role;
+  return { stock: canAccess(role,'/stock'), help: canAccess(role,'/help'), design: canAccess(role,'/order'),
+    debt: ['owner','acc'].includes(role), invoice: ['owner','acc'].includes(role),
+    supplier: ['owner','acc','store'].includes(role), profit: role === 'owner' };
+};
+
+function openGlobalAssistant() {
+  if (isLocked() || $('#globalAsst').hidden || $('#askWorkshop')) return;
+  const hash = location.hash;
+  const contextKey = () => JSON.stringify([location.hash,wid(),session.userId,session.role]);
+  const context = contextKey();
+  const valid = () => !isLocked() && context === contextKey();
+  const permitted = assistantPermissions();
+  const dialog = document.createElement('dialog');
+  dialog.id = 'askWorkshop';
+  dialog.className = 'no-print';
+  dialog.setAttribute('aria-labelledby','askWorkshopTitle');
+  dialog.innerHTML = `<div class="row" style="justify-content:space-between"><h2 id="askWorkshopTitle">مساعد الورشة</h2><button type="button" class="btn" id="askWorkshopClose">اقفل</button></div>
+    <form id="askWorkshopForm"><label for="askWorkshopInput">عايز تسأل عن إيه؟</label><div class="row">
+    <input id="askWorkshopInput" maxlength="160" autocomplete="off" placeholder="مثال: مين عليه فلوس؟" required><button class="btn primary" type="submit">اسأل</button></div></form>
+    <p class="muted" id="askWorkshopExamples">${esc([permitted.debt && 'مين عليه فلوس؟',permitted.stock && 'فاضل كام من جامبو 100؟',permitted.invoice && 'اعمل فاتورة لاسم العميل'].filter(Boolean).join(' · '))}</p>
+    <div id="askWorkshopStatus" aria-live="polite"></div>`;
+  document.body.append(dialog);
+  const q = $('#askWorkshopInput',dialog), out = $('#askWorkshopStatus',dialog);
+  const close = () => { if (dialog.open) dialog.close(); dialog.remove(); };
+  dialog.addEventListener('close', () => dialog.remove(), {once:true});
+  $('#askWorkshopClose',dialog).onclick = close;
+  const row = (name,value) => `<div class="sum"><span>${esc(name)}</span><b>${esc(value)}</b></div>`;
+  const link = (path,name) => canAccess(session.role,path) ? `<a class="btn block" style="margin-top:8px" href="#${esc(path)}" data-asst-link>${esc(name)}</a>` : '';
+  const msg = text => `<p class="muted">${esc(text)}</p>`;
+  const orderId = hash.match(/^#\/order\/([^/]+)(?:\/|$)/)?.[1];
+  const customerId = hash.match(/^#\/customer\/([^/]+)(?:\/|$)/)?.[1];
+  const supplierId = hash.match(/^#\/supplier\/([^/]+)(?:\/|$)/)?.[1];
+  const currentOrder = state.orders.find(o => o.id === orderId);
+  const displayName = o => customerOf(o.customerId)?.name || o.customer?.name || '';
+  function show(html) {
+    if (!valid()) { close(); return; }
+    out.innerHTML = html;
+    out.querySelectorAll('[data-asst-link]').forEach(a => a.addEventListener('click',e=>{e.preventDefault();const target=a.getAttribute('href');close();location.hash=target;}));
+  }
+  const orderScreen = id => id ? `/order/${encodeURIComponent(id)}` : '/orders';
+  const invoiceLink = inv => msg('الأمر ده ليه فاتورة بالفعل. ماعملتش فاتورة تانية.') + link(`/invoice/${encodeURIComponent(inv.id)}`,'افتح الفاتورة رقم '+inv.number);
+  const existingInvoice = o => state.invoices.find(i=>i.orderId===o.id);
+  function choose(rows, label, render, prompt) {
+    show(msg(prompt) + rows.map((r,i)=>`<button type="button" class="btn block" style="margin-bottom:6px" data-asst-choice="${i}">${esc(label(r))}</button>`).join(''));
+    out.querySelectorAll('[data-asst-choice]').forEach(b=>b.onclick=()=>{if(valid()) render(rows[Number(b.dataset.asstChoice)]);});
+  }
+  function invoicePreview(o) {
+    if (!valid() || !permitted.invoice) return;
+    const old = existingInvoice(o);
+    if (old) {show(invoiceLink(old)); return;}
+    const issues = orderChecklist(o,{priceLocked:o.priceLocked});
+    if (!displayName(o) || !o.lines?.length || o.invoiceId || !(Number(o.total)>0) || issues.length || o.lines.some(l=>!l.name || l.missingPrice || !(Number(l.pricePerM2)>0) || !(Number(l.total)>0))) {
+      show(msg('الأمر ناقص أو السعر مش مسجل. ماحفظتش فاتورة.') + link(orderScreen(o.id),'افتح أمر الشغل')); return;
+    }
+    const propose = (order, invoices, counter, settings=state.settings, customer=customerOf(order.customerId)||order.customer) => {
+      const invoice = {...invoiceFromOrder(order,nextInvoiceNumber(invoices,counter),{customer,settings}),workshopId:wid()};
+      const payment = depositRecord(invoice,{accountId:defaultAccountId(settings),workshopId:wid(),amount:Number(order.deposit)||0});
+      return {invoice,payment};
+    };
+    const stable = ({invoice,payment}) => JSON.stringify([invoice.number,invoice.date,invoice.orderId,invoice.customerId,invoice.customer,invoice.lines,invoice.extras,invoice.total,invoice.taxAmount,invoice.taxRate,invoice.taxReason,invoice.taxWorkshopNumber,invoice.taxCustomerNumber,payment?.amount,payment?.accountId]);
+    const draft = propose(o,state.invoices,state.counters.invoice);
+    const path=`#/invoice/draft/${encodeURIComponent(o.id)}`;
+    const invoiceSession=JSON.stringify([wid(),session.userId,session.role]);
+    const same=()=>!isLocked() && location.hash===path && assistantInvoiceDraft===draft && invoiceSession===JSON.stringify([wid(),session.userId,session.role]) && assistantPermissions().invoice;
+    const draftStatus=text=>{const el=$('#draftInvoiceStatus');if(el)el.textContent=text;};
+    draft.workshopId=wid();
+    draft.confirm=async()=>{
+      const commit=$('#askWorkshopCommit');
+      if (!commit || commit.disabled || !same()) return;
+      commit.disabled=true;
+      try {
+        const result = await db.commitAssistantInvoice(o.id,({order,invoices,counters,workspaces,customers}) => {
+          if (!same() || !commit.isConnected || !order || !inWs(order)) return {status:'cancelled'};
+          const taken = invoices.find(i=>i.orderId===o.id && inWs(i));
+          if (taken) return {status:'existing',existing:taken};
+          if (order.invoiceId || JSON.stringify(order)!==JSON.stringify(o)) return {status:'changed'};
+          const settings=workspaces.find(w=>w.id===wid())?.settings || state.settings;
+          const user=usersOf(settings).find(u=>u.id===session.userId);
+          if (lockEnabled(settings) && !['owner','acc'].includes(user?.role)) return {status:'changed'};
+          const customer=order.customerId ? customers.find(c=>c.id===order.customerId && inWs(c)) : order.customer;
+          if (!customer) return {status:'changed'};
+          const fresh = propose(order,invoices.filter(inWs),counters.invoice,settings,customer);
+          if (stable(fresh)!==stable(draft)) return {status:'changed'};
+          return {status:'save',invoice:fresh.invoice,payment:fresh.payment};
+        });
+        if (result.status==='save') {
+          if (same()) { await loadAll(); state.counters.invoice=result.invoice.number; assistantInvoiceDraft=null;location.replace(`#/invoice/${encodeURIComponent(result.invoice.id)}`);toast('الفاتورة اتحفظت.'); }
+        } else if (same() && result.status==='existing') {assistantInvoiceDraft=null;location.replace(`#/invoice/${encodeURIComponent(result.existing.id)}`);}
+        else if (same() && result.status==='changed') draftStatus('الأمر أو رقم الفاتورة اتغير. ارجع للأمر وراجع قبل ما تحاول تاني. ماحفظتش فاتورة.');
+      } catch { if(same()) draftStatus('الحفظ ماكملش. افتح أمر الشغل واتأكد قبل ما تحاول تاني.'); }
+      finally {commit.disabled=false;}
+    };
+    assistantInvoiceDraft=draft;close();location.hash=path;
+  }
+  function invoiceRequest(query) {
+    const here = currentOrder || state.orders.find(o=>o.customerId===customerId);
+    const hereCustomer = here ? customerOf(here.customerId) || {id:here.customerId,name:displayName(here)} : null;
+    const defaultHere = !query || /^(العميل ده|عميل ده|امر ده|الامر ده|الامر الحالي)$/.test(query);
+    if (defaultHere && currentOrder) {invoicePreview(currentOrder);return;}
+    const customers = defaultHere ? (hereCustomer ? [hereCustomer] : []) : requestMatches(query,state.customers);
+    const forCustomer = c => {
+      const orders=state.orders.filter(o=>(o.customerId ? o.customerId===c.id : !!c.name && displayName(o)===c.name));
+      if (currentOrder && orders.includes(currentOrder)) {invoicePreview(currentOrder);return;}
+      const pending=orders.filter(o=>!o.invoiceId && !existingInvoice(o));
+      const options=pending.length ? pending : orders;
+      if (options.length===1) {invoicePreview(options[0]);return;}
+      if (options.length) {choose(options,o=>`${c.name} · ${arDate(o.date)} · ${egp(o.total)} · ${o.id}`,invoicePreview,'تقصد أنهي أمر شغل؟');return;}
+      show(msg('مش لاقي أمر شغل متسجل للعميل ده. ماعملتش فاتورة.')+link('/orders','افتح أوامر الشغل'));
+    };
+    if (customers.length===1) forCustomer(customers[0]);
+    else if(customers.length>1) choose(customers,c=>`${c.name}${c.phone?' · '+c.phone:''}`,forCustomer,'تقصد أنهي عميل؟');
+    else show(msg('مش لاقي العميل أو أمر الشغل. افتح الأمر أو اكتب اسم العميل زي ما هو متسجل.')+link('/orders','افتح أوامر الشغل'));
+  }
+  function stockRequest(query) {
+    const balances=stockBalances({deliveries:state.deliveries,issues:state.issues,offcuts:state.offcuts,returns:state.returns,adjustments:state.adjustments});
+    const rows=reservedByGroup(reservationsNow().rows,balances);
+    const name = r=>state.settings.profileSystems?.[r.profileSystem]?.name || r.profileSystem;
+    const sectors = [...new Map(rows.map(r=>[r.profileSystem,r])).values()];
+    const label=r=>`${name(r)} · ${roleAr(r.role)}${r.color?' · '+r.color:''}`;
+    const print = hits => show(hits.map(r=>row(label(r),`${r.onHand} عود في المخزن · ${r.available} متاح${r.reserved?` · ${r.reserved} محجوز`:''}`)).join('')+link('/stock','افتح المخزون والمشتريات'));
+    if (!query && sectors.length) {choose(sectors,name,r=>print(rows.filter(x=>x.profileSystem===r.profileSystem)),'تقصد أنهي قطاع؟');return;}
+    const hits=requestMatches(query,rows,r=>`${name(r)} ${r.profileSystem} ${roleAr(r.role)} ${r.color}`);
+    if (!hits.length) {show(msg('مش لاقي البند ده في رصيد القطاعات المتسجل. ماقدرش أقول إن الرصيد صفر.')+link('/stock','افتح المخزون والمشتريات'));return;}
+    if (new Set(hits.map(r=>r.profileSystem)).size>1) {choose(sectors.filter(s=>hits.some(r=>r.profileSystem===s.profileSystem)),name,s=>print(hits.filter(r=>r.profileSystem===s.profileSystem)),'تقصد أنهي قطاع؟');return;}
+    print(hits);
+  }
+  function answer(request) {
+    if (request.kind !== 'help' && !permitted[request.kind]) {show(msg('مش متاح للصلاحية دي.'));return;}
+    if (request.kind==='invoice') {invoiceRequest(request.query);return;}
+    if (request.kind==='stock') {stockRequest(request.query);return;}
+    if (request.kind==='debt') {
+      const named = request.query.replace(/(?:^| )(?:مين|عليه|عليهم|علي|فلوس|اللي|العميل|عميل|العملاء|المديونين|مديون|مديونيات|عندي|كام|مبلغ|متبقي|عند)(?= |$)/g,' ').trim();
+      const cHere = customerOf(customerId || currentOrder?.customerId);
+      const customers = named ? requestMatches(named,state.customers) : request.query.includes('مين') ? state.customers : cHere ? [cHere] : state.customers;
+      const balances=customers.map(c=>({c, amount:netCustomerOutstanding(customerAccount(c.id,state.orders,state.invoices,c.openingBalance,state.payments),state.returns,c.id).outstanding}));
+      const owed=balances.filter(r=>r.amount>0).sort((a,b)=>b.amount-a.amount);
+      show((!customers.length?msg('مش لاقي عميل بالاسم ده.'):!owed.length?msg('مفيش مبالغ مستحقة في الحسابات دي.'):owed.map(r=>row(r.c.name,egp(r.amount))).join(''))+link('/aging','افتح أعمار الديون')+link('/customers','افتح العملاء'));return;
+    }
+    if (request.kind==='supplier') {
+      const named=request.query.replace(/(?:^| )(?:عليا|علي|كام|للمورد|المورد|مورد|للموردين|مستحق|ايه|بتاع|ده)(?= |$)/g,' ').trim();
+      const suppliers=named?requestMatches(named,state.suppliers):state.suppliers.filter(s=>s.id===supplierId);
+      const paint=s=>{const st=supplierStatement(s,state.supplierMoves.filter(m=>m.supplierId===s.id));const b=supplierReturnEffect(st,state.returns,s.id).balance;
+        show(row(s.name,b>0?`${egp(b)} علينا للمورد`:b<0?`${egp(-b)} رصيد لينا`:'مفيش رصيد مستحق')+link(`/supplier/${encodeURIComponent(s.id)}`,'افتح كشف حساب المورد'));};
+      if(suppliers.length===1) paint(suppliers[0]);
+      else if(suppliers.length>1 || (!named && state.suppliers.length)) choose(suppliers.length?suppliers:state.suppliers,s=>s.name,paint,'تقصد أنهي مورد؟');
+      else show(msg('مش لاقي المورد ده.')+link('/suppliers','افتح الموردين'));
+      return;
+    }
+    if (request.kind==='profit') {
+      if (!/^(?:صافي )?(?:الربح|ربح|المكسب|مكسب)(?: (?:الشهر|شهر|ده|الحالي|كام|السنه))*$/.test(request.query) || /السنه/.test(request.query)) {show(msg('أقدر أقولك صافي ربح الشهر الحالي. للفترة التانية افتح المصاريف والتقارير.')+link('/expenses','افتح المصاريف والتقارير'));return;}
+      const month=todayISO().slice(0,7), p=workshopMonthProfit(month);
+      show(row('صافي ربح '+month,egp(p.netProfit))+(p.warnings||[]).map(msg).join('')+link('/expenses','افتح المصاريف والتقارير'));return;
+    }
+    if (request.kind==='design') {
+      if (!currentOrder) {show(msg('افتح أمر الشغل اللي عايز تصممه، وبعدها قول «ساعدني في التصميم».')+link('/orders','افتح أوامر الشغل'));return;}
+      const path=`/order/${encodeURIComponent(currentOrder.id)}/design/guide`;
+      show(msg('نبدأ من شاشة التصميم: هنختار الوحدة، ونراجع مقاسها ولونها، وبعدها الحشو والمقبض لو متسجلين.')+link(path,'افتح التصميم'));return;
+    }
+    if (request.kind==='help' && /^(ازاي|طريقه|فين|ليه)( |$)/.test(request.query)) {
+      const buyerInvoice=state.invoices.find(i=>i.id===hash.match(/^#\/invoice\/([^/]+)/)?.[1]);
+      const map={start:['/settings','افتح الإعدادات'],orders:['/orders','افتح أوامر الشغل'],stock:['/stock','افتح المخزون'],
+        money:['/invoices','افتح الفواتير'],reports:['/reports','افتح التقارير'],customers:['/customer/new','افتح عميل جديد'],
+        returns:[supplierId?`/return/purchase/${encodeURIComponent(supplierId)}`:buyerInvoice?`/return/sale/${encodeURIComponent(buyerInvoice.id)}`:'/invoices','افتح شاشة المرتجع أو الفواتير'],
+        cut:[currentOrder?`/order/${encodeURIComponent(currentOrder.id)}/cut`:'/orders','افتح قايمة القص أو أوامر الشغل'],
+        design:[currentOrder?`/order/${encodeURIComponent(currentOrder.id)}/design`:'/orders','افتح التصميم أو أوامر الشغل'],safety:['/settings','افتح الإعدادات']};
+      const query=request.query.replace(/^(ازاي|طريقه|فين|ليه) ?/,'').replace(/^(اعمل|اروح|افتح) ?/,'');
+      const matches=ask(query,guidesWithVideos(state.settings),{limit:4,steps:2}).filter(r=>map[r.key]&&canAccess(session.role,map[r.key][0]));
+      if (matches.length && (matches[0].score>=3 || matches.length===1)) {
+        const best=matches[0];show(`<h3>${esc(best.name)}</h3>`+best.steps.map(msg).join('')+link(...map[best.key]));return;
+      }
+    }
+    show(msg('مفهمتش الطلب ده. ماعملتش أي تغيير.')+link('/help','افتح المساعدة')+link('/orders','افتح أوامر الشغل')+link('/stock','افتح المخزون والمشتريات'));
+  }
+  $('#askWorkshopForm',dialog).onsubmit=e=>{e.preventDefault();if(valid()) answer(requestIntent(q.value));};
+  dialog.showModal();
+}
+
+// ===== المساعدة =====
+// أرقام المساعد: بتتحسب بنفس دوال الشاشات، وكل رقم جنبه الشاشة اللي جاي منها
+function workshopFacts() {
+  const S = state.settings;
+  const bal = stockBalances({
+    deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+    returns: state.returns || [], adjustments: state.adjustments || []
+  });
+  const barsLeft = bal.reduce((a, r) => a + (Number(r.barsLeft) || 0), 0);
+  const led = treasuryLedger(S, {
+    payments: state.payments || [], supplierMoves: state.supplierMoves || [], expenses: state.expenses || [],
+    returns: state.returns || [], transfers: state.transfers || [], reconciliations: state.reconciliations || []
+  });
+  const openOrders = (state.orders || []).filter((o) => o.status !== 'done').length;
+  let receivables = 0;
+  for (const c of state.customers || []) {
+    const acc = customerAccount(c.id, state.orders, state.invoices, c.openingBalance, state.payments || []);
+    const net = netCustomerOutstanding(acc, state.returns || [], c.id);
+    receivables += Number(net.outstanding) || 0;
+  }
+  return {
+    stockBars: { value: barsLeft, source: 'شاشة المخزون والمشتريات — من التوريد والصرف والتسويات' },
+    cash: { value: led.cash, source: 'شاشة الخزنة والبنك — من المستندات' },
+    openOrders: { value: openOrders, source: 'شاشة أوامر الشغل' },
+    receivables: { value: Math.round(receivables * 100) / 100, source: 'شاشة العملاء وأعمار الديون — من الفواتير والمدفوعات' }
+  };
+}
+
+function viewHelp() {
+  setHeader(t('help.title'), '#/');
+  const guides = guidesWithVideos(state.settings);
+  view().innerHTML = `
+    <div class="card">
+      <h2>${t('asst.title')}</h2>
+      <p class="muted" style="margin:0 0 8px">${t('asst.sub')}</p>
+      <input id="asstQ" placeholder="${t('asst.placeholder')}" value="${esc(state.asstQuery || '')}">
+      <div id="asstOut" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>${t('help.title')}</h2>
+      <p class="muted">${t('help.sub')}</p>
+    </div>
+    ${guides.map((g) => `<div class="card" data-guide="${esc(g.key)}">
+      <h2>${esc(g.name)}</h2>
+      ${g.steps.map((s, i) => `<div class="sum"><span>${esc(i + 1)}. ${esc(s)}</span></div>`).join('')}
+      ${g.video ? `<a class="btn block" href="${esc(g.video)}" target="_blank" rel="noopener" style="margin-top:8px">شوف الفيديو</a>`
+        : `<div class="row" style="margin-top:8px"><div style="flex:1"><input data-vid="${esc(g.key)}" placeholder="رابط فيديو يوتيوب (اختياري)"></div>
+           <button class="btn" data-savevid="${esc(g.key)}">حفظ</button></div>`}
+    </div>`).join('')}
+    <div style="height:12px"></div>`;
+  const root = view();
+  const qIn = root.querySelector('#asstQ');
+  const paint = () => {
+    const box = root.querySelector('#asstOut');
+    if (!box) return;
+    const q = String(state.asstQuery || '').trim();
+    if (!q) {
+      box.innerHTML = SUGGESTIONS.map((x) => `<button class="btn block" data-ask="${esc(x)}" style="margin-bottom:6px;text-align:start">${esc(x)}</button>`).join('');
+      box.querySelectorAll('[data-ask]').forEach((b) => { b.onclick = () => { state.asstQuery = b.dataset.ask; if (qIn) qIn.value = state.asstQuery; paint(); }; });
+      return;
+    }
+    const data = dataAnswer(q, workshopFacts(), { format: (n) => egp(n) });
+    const dataHtml = data ? `<div style="border:1px solid #cfe0dc;background:#f4faf8;border-radius:10px;padding:8px;margin-bottom:8px">
+      <div style="font-weight:700">${esc(data.label)}</div>
+      <div style="font-size:20px;font-weight:800;margin:2px 0">${data.value == null ? esc(t('asst.noNumber')) : esc(data.money ? egp(data.value) : arDigits(data.value) + (data.unit === 'bars' ? ' ' + t('asst.bars') : data.unit === 'order' ? ' ' + t('asst.orders') : ''))}</div>
+      <div class="muted" style="font-size:11px">${esc(data.value == null ? data.text : t('asst.source', { s: data.source }))}</div>
+    </div>` : '';
+    const hits = ask(q, guides);
+    if (!hits.length) { box.innerHTML = dataHtml + `<div class="empty">${t('asst.noMatch')}</div>`; return; }
+    box.innerHTML = dataHtml + hits.map((h) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+      <div class="name" style="font-weight:700">${esc(h.name)}</div>
+      ${h.steps.map((st) => `<div class="sub" style="font-size:12px;margin-top:2px">• ${esc(st)}</div>`).join('')}
+      <a class="btn" href="#" data-goto="${esc(h.key)}" style="margin-top:6px">${t('asst.open')}</a>
+    </div>`).join('');
+    box.querySelectorAll('[data-goto]').forEach((b) => {
+      b.onclick = (e) => {
+        e.preventDefault();
+        const card = root.querySelector(`[data-guide="${b.dataset.goto}"]`);
+        if (card) card.scrollIntoView({ block: 'start' });
+      };
+    });
+  };
+  if (qIn) {
+    qIn.addEventListener('input', () => { state.asstQuery = qIn.value; paint(); });
+  }
+  paint();
+  root.querySelectorAll('[data-savevid]').forEach((b) => {
+    b.onclick = async () => {
+      const key = b.dataset.savevid;
+      const inp = root.querySelector(`[data-vid="${key}"]`);
+      state.settings = setVideo(state.settings, key, inp ? inp.value : '');
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast('اتحفظ');
+      viewHelp();
+    };
+  });
+}
+// ===== أنظمة قطاعات من الكتالوج (مش مضافة لسه) =====
+function newProfilesCard() {
+  const pend = pendingProfiles(state.settings);
+  if (!pend.length) return '';
+  return `<div class="card" id="newProfCard">
+    <h2>أنظمة السوق اللي لسه مش مضافة</h2>
+    <p class="muted">الأنظمة دي بيطلبها السوق. اللي له جدول منشور بيتضاف بأرقامه ومصدره، واللي مفيش له جدول بيتضاف كاسم وخامة بس — من غير أي رقم مخترع.</p>
+    ${pend.map((p) => `<div class="sum" style="align-items:flex-start">
+      <span>${esc(p.name)}<br><span class="muted" style="font-size:12px">${esc(p.sourceLabel)}${p.sourceUrl ? ' · <a href="' + esc(p.sourceUrl) + '" target="_blank" rel="noopener">الدليل</a>' : ''}</span>
+        ${p.basisNote ? `<br><span class="muted" style="font-size:12px">${esc(p.basisNote)}</span>` : ''}</span>
+      <button class="btn" data-addp="${esc(p.key)}">أضف</button>
+    </div>`).join('')}
+  </div>`;
+}
+
+function bindNewProfiles() {
+  const root = view();
+  const card = root.querySelector('#newProfCard');
+  if (!card) return;
+  root.querySelectorAll('[data-addp]').forEach((b) => {
+    b.onclick = async () => {
+      const entry = pendingProfiles(state.settings).find((p) => p.key === b.dataset.addp);
+      if (!entry) return;
+      const warn = profileAddWarning(entry);
+      if (warn && !confirm(`${warn}\n\nنضيف النظام؟`)) return;
+      state.settings = addProfile(state.settings, entry);
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast('النظام اتضاف');
+      viewProfiles();
+    };
+  });
+}
+// ===== الإنتاج: وعد، مراحل، بنشات، وتقرير اللي هيتأخر =====
+function viewProduction() {
+  setHeader('الإنتاج', '#/shop');
+  const S = state.settings;
+  const orders = state.orders || [];
+  const benches = (S.benches && S.benches.length ? S.benches : [{ id: 'b1', name: 'بنش ١', perDay: 2 }]);
+  const plan = benchPlan(orders, benches, { today: todayISO() });
+  const risk = deliveryRisk(orders, plan, { today: todayISO() });
+  const open = openForProduction(orders);
+  view().innerHTML = `
+    <div class="card">
+      <h2>حالة الإنتاج</h2>
+      <div class="sum"><span>أوامر مفتوحة</span><b>${esc(risk.totals.all - risk.totals.done)}</b></div>
+      <div class="sum"><span>متأخر</span><b style="color:var(--accent)">${esc(risk.totals.late)}</b></div>
+      <div class="sum"><span>في الخطر</span><span>${esc(risk.totals.atRisk)}</span></div>
+      <div class="sum"><span>مظبوط</span><span>${esc(risk.totals.onTrack)}</span></div>
+      <div class="sum"><span>من غير وعد</span><span>${esc(risk.totals.noDue)}</span></div>
+      <p class="muted" style="font-size:12px">الوعد = التاريخ اللي وعدت بيه العميل. «في الخطر» يعني الخطة بتحسب إن الأمر هيخلص بعد الوعد.</p>
+    </div>
+    ${risk.late.length ? `<div class="card" style="border:1px solid #e0b4b4">
+      <h2>فات وعده (${risk.late.length})</h2>
+      ${risk.late.map((r) => `<div class="sum"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span><span>وعد ${esc(r.dueDate)} · ${esc(r.doneCount)} من ٤ مراحل</span></div>`).join('')}
+    </div>` : ''}
+    <div class="card">
+      <h2>خطة البنشات</h2>
+      <p class="muted">الترتيب بالأقرب وعد. الطاقة اليومية لكل بنش رقم في الإعدادات.</p>
+      ${plan.days.length ? plan.days.map((d) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
+        <div class="sum"><span><b>${esc(d.date)}</b></span><span>${d.items.length} أمر</span></div>
+        ${d.items.map((it) => `<div class="sum" style="font-size:13px"><span>${esc(it.label)} · ${esc((benches.find((b) => b.id === it.bench) || {}).name || it.bench)}</span><span>${it.dueDate ? 'وعد ' + esc(it.dueDate) : 'من غير وعد'}</span></div>`).join('')}
+      </div>`).join('') : '<p class="muted">مفيش أوامر مفتوحة.</p>'}
+    </div>
+    <div class="list">
+      ${open.length ? open.map((o) => {
+        const p = productionOf(o);
+        const r = risk.rows.find((x) => x.orderId === o.id) || {};
+        return `<div class="item">
+          <div class="grow"><div class="name">${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
+            <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · وعد ' + esc(p.dueDate) : ''} · ${esc(p.doneCount)}/4</div>
+            <div class="row" style="margin-top:6px">
+              <div style="flex:1"><input type="date" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
+              <div style="flex:1"><select data-bench="${esc(o.id)}"><option value="">بنش</option>
+                ${benches.map((b) => `<option value="${esc(b.id)}" ${p.bench === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>
+              <button class="btn" data-save="${esc(o.id)}">حفظ</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            ${p.nextStage ? `<button class="btn" data-stage="${esc(o.id)}|${esc(p.nextStage)}">خلص ${esc(prodStageName(p.nextStage))}</button>` : ''}
+            ${PROD_STAGES.map((s) => `<span class="muted" style="font-size:11px">${esc(s.name)}: ${p.stages[s.key] ? '✓' : '—'}</span>`).join('')}
+          </div>
+        </div>`;
+      }).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const saveOrder = async (next) => {
+    await db.put('orders', next);
+    state.orders = state.orders.map((x) => (x.id === next.id ? next : x));
+  };
+  root.querySelectorAll('[data-save]').forEach((b) => {
+    b.onclick = async () => {
+      const id = b.dataset.save;
+      const o = state.orders.find((x) => x.id === id);
+      if (!o) return;
+      const due = root.querySelector(`[data-due="${id}"]`).value;
+      const bench = root.querySelector(`[data-bench="${id}"]`).value;
+      await saveOrder(setBench(setDueDate(o, due), bench));
+      toast('اتحفظ');
+      viewProduction();
+    };
+  });
+  root.querySelectorAll('[data-stage]').forEach((b) => {
+    b.onclick = async () => {
+      const [id, stage] = b.dataset.stage.split('|');
+      const o = state.orders.find((x) => x.id === id);
+      if (!o) return;
+      await saveOrder(markStage(o, stage, { at: todayISO() }));
+      toast(`${prodStageName(stage)} خلص`);
+      viewProduction();
+    };
+  });
+}
+// ===== البنش: مسح الباركود =====
+function viewBench() {
+  setHeader('البنش', '#/shop');
+  const orders = openForProduction(state.orders || []);
+  const board = benchBoard(orders, state.scans || [], { today: todayISO() });
+  const camOk = typeof window !== 'undefined' && 'BarcodeDetector' in window;
+  view().innerHTML = `
+    <div class="card">
+      <h2>امسح كود الوحدة</h2>
+      <p class="muted">الكود على ملصق الوحدة. المسح بيسجل إن المرحلة اللي بعد آخر مسحة خلصت. لو مفيش كاميرا، اكتب الكود بإيدك أو استخدم سكانر USB (بيكتب ويدوس Enter).</p>
+      <div class="row">
+        <div style="flex:2"><input id="scanIn" placeholder="ABC12345-01" autocomplete="off"></div>
+        <div style="flex:1"><select id="scanStage">
+          <option value="">المرحلة اللي بعد الأخيرة</option>
+          ${BENCH_STAGES.map((s) => `<option value="${esc(s)}">${esc(prodStageName(s))}</option>`).join('')}
+        </select></div>
+      </div>
+      <button class="btn primary block" id="scanGo" style="margin-top:8px">سجّل المسحة</button>
+      ${camOk ? '<button class="btn block" id="scanCam" style="margin-top:8px">افتح الكاميرا وامسح</button><div id="camBox" style="margin-top:8px"></div>' : '<p class="muted" style="font-size:12px">المتصفح ده مش بيدعم قراءة الباركود بالكاميرا — استخدم سكانر أو اكتب الكود.</p>'}
+      <div class="muted" id="scanOut" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>النهاردة</h2>
+      <div class="sum"><span>مسحات</span><b>${esc(board.totals.scansToday)}</b></div>
+      ${(() => {
+        const rows = BENCH_STAGES.map((s) => ({ s, n: Number(board.totals.byStage[s] || 0) }));
+        const live = rows.filter((r) => r.n > 0);
+        if (!live.length) return '<p class="muted">مفيش مسحات النهاردة — أول مسحة بتبدأ العد.</p>';
+        return live.map((r) => `<div class="sum"><span>${esc(prodStageName(r.s))}</span><span>${esc(r.n)}</span></div>`).join('');
+      })()}
+    </div>
+    <div class="card">
+      <h2>آخر المسحات</h2>
+      ${board.recent.length ? board.recent.map((s) => `<div class="sum"><span>${esc(String(s.at).slice(11, 16))} · ${esc(s.orderLabel || s.orderId)}${s.unit ? ' · وحدة ' + esc(s.unit) : ''}</span><span>${esc(prodStageName(s.stage))}</span></div>`).join('') : '<p class="muted">مفيش مسحات لسه.</p>'}
+    </div>
+    <div class="list">
+      ${board.open.length ? board.open.map((r) => `<div class="item">
+        <div class="grow"><div class="name">${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
+          <div class="sub">${BENCH_STAGES.map((s) => `${esc(prodStageName(s))}: ${r.stages[s] ? '✓' : '—'}`).join(' · ')}</div></div>
+        ${r.nextStage ? `<span class="muted" style="font-size:12px">بعدها: ${esc(prodStageName(r.nextStage))}</span>` : ''}
+      </div>`).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const doScan = async (raw) => {
+    const parsed = parseScan(raw, state.orders || []);
+    const out = root.querySelector('#scanOut');
+    if (!parsed.ok) { if (out) out.textContent = parsed.reason; return; }
+    const chosen = root.querySelector('#scanStage').value;
+    const stage = chosen || nextStageFor(parsed.orderId, state.scans || []) || 'cut';
+    const rec = scanRecord(parsed, stage, { at: new Date().toISOString(), workshopId: wid() });
+    await db.put('scans', rec);
+    state.scans = [...(state.scans || []), rec];
+    const o = (state.orders || []).find((x) => x.id === parsed.orderId);
+    if (o) {
+      const next = markStage(o, stage, { at: todayISO() });
+      await db.put('orders', next);
+      state.orders = state.orders.map((x) => (x.id === next.id ? next : x));
+    }
+    toast(`${parsed.orderLabel} · ${prodStageName(stage)} خلص`);
+    viewBench();
+  };
+  const go = root.querySelector('#scanGo');
+  go.onclick = () => {
+    const v = root.querySelector('#scanIn').value;
+    if (!v) { toast('امسح أو اكتب الكود'); return; }
+    doScan(v);
+  };
+  const inp = root.querySelector('#scanIn');
+  inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); doScan(inp.value); } };
+  setTimeout(() => inp.focus(), 50);
+  const cam = root.querySelector('#scanCam');
+  if (cam) cam.onclick = async () => {
+    const box = root.querySelector('#camBox');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const video = document.createElement('video');
+      video.autoplay = true;
+      video.playsInline = true;
+      video.style.width = '100%';
+      video.srcObject = stream;
+      box.innerHTML = '';
+      box.appendChild(video);
+      const detector = new window.BarcodeDetector();
+      const tick = async () => {
+        try {
+          const codes = await detector.detect(video);
+          if (codes && codes.length) {
+            stream.getTracks().forEach((t) => t.stop());
+            doScan(codes[0].rawValue);
+            return;
+          }
+        } catch (e) { void e; }
+        setTimeout(tick, 400);
+      };
+      video.onloadeddata = () => tick();
+    } catch (err) {
+      box.textContent = 'الكاميرا مش متاحة: ' + err.message;
+    }
+  };
+}
+// ===== الريميك =====
+function viewRemakes() {
+  setHeader('الريميك', '#/shop');
+  const list = state.remakes || [];
+  const from = state.remakeFrom || '';
+  const to = state.remakeTo || '';
+  const rep = remakeReport(list, { from: from || undefined, to: to || undefined });
+  const orders = state.orders || [];
+  const draft = state.remakeDraft || (state.remakeDraft = { orderId: '', lines: [] });
+  const reasons = remakeReasons(state.settings);
+  view().innerHTML = `
+    <div class="card">
+      <h2>الريميك</h2>
+      <p class="muted">قطعة تالفة بتتعاد وبتتحسب على أمرها. التكلفة على البنود، واللي مش متسجل بيقول «مش متسجل» مش صفر.</p>
+      <div class="row">
+        <div style="flex:1"><label>من</label><input id="rmFrom" type="date" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label><input id="rmTo" type="date" value="${esc(to)}"></div>
+      </div>
+      <div class="sum"><span>مستندات</span><b>${esc(rep.documents)}</b></div>
+      <div class="sum"><span>قطع</span><span>${esc(rep.totals.pieces)}</span></div>
+      <div class="sum"><span>التكلفة</span><b>${egp(rep.totals.cost)}</b></div>
+      ${rep.totals.missing ? `<p class="muted">${esc(rep.totals.missing)} بند من غير تكلفة مسجلة.</p>` : ''}
+    </div>
+    ${rep.byReason.length ? `<div class="card">
+      <h2>السبب بياكل كام</h2>
+      ${rep.byReason.map((r) => `<div class="sum"><span>${esc(r.reason)}</span><span>${egp(r.cost)}</span></div>`).join('')}
+    </div>` : ''}
+    <div class="card">
+      <h2>ريميك جديد</h2>
+      <div class="field"><label>أمر الشغل</label><select id="rmOrder">
+        <option value="">— اختار أمر —</option>
+        ${orders.slice(0, 60).map((o) => `<option value="${esc(o.id)}" ${draft.orderId === o.id ? 'selected' : ''}>${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</option>`).join('')}
+      </select></div>
+      <div class="row">
+        <div style="flex:2"><label>القطعة</label><input id="rmName" placeholder="درفة شباك"></div>
+        <div style="width:80px"><label>عرض</label><input id="rmW" type="number" inputmode="decimal"></div>
+        <div style="width:80px"><label>ارتفاع</label><input id="rmH" type="number" inputmode="decimal"></div>
+      </div>
+      <div class="row">
+        <div style="width:80px"><label>عدد</label><input id="rmQty" type="number" inputmode="numeric" value="1"></div>
+        <div style="flex:1"><label>السبب</label><select id="rmReason">${reasons.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('')}</select></div>
+        <div style="width:110px"><label>التكلفة</label><input id="rmCost" type="number" inputmode="decimal"></div>
+      </div>
+      <button class="btn block" id="rmAdd" style="margin-top:8px">+ أضف بند</button>
+      ${draft.lines.length ? `<div style="margin-top:8px">${draft.lines.map((l) => `<div class="sum"><span>${esc(l.name)} · ${esc(l.reason)}</span><span>${esc(l.qty)}${l.cost != null ? ' · ' + egp(l.cost) : ' · مش متسجل'}</span></div>`).join('')}</div>` : ''}
+      <button class="btn primary block" id="rmSave" style="margin-top:8px" ${draft.lines.length && draft.orderId ? '' : 'disabled'}>احفظ الريميك</button>
+    </div>
+    <div class="list">
+      ${rep.rows.length ? rep.rows.map((r) => {
+        const c = remakeCost(r);
+        const o = orders.find((x) => x.id === r.orderId);
+        return `<div class="item"><div class="grow">
+          <div class="name">${esc((o && (o.label || o.id)) || r.orderId || '—')}${o && o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
+          <div class="sub">${esc(r.date)} · ${esc(c.pieces)} قطعة · ${c.total != null ? egp(c.total) : 'التكلفة مش متسجلة'}</div>
+          <div class="sub" style="font-size:12px">${(r.lines || []).map((l) => esc(l.name) + ' (' + esc(l.reason) + ')').join(' · ')}</div>
+        </div></div>`;
+      }).join('') : '<div class="empty">مفيش ريميك مسجل.</div>'}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#rmFrom').onchange = (e) => { state.remakeFrom = e.target.value; viewRemakes(); };
+  root.querySelector('#rmTo').onchange = (e) => { state.remakeTo = e.target.value; viewRemakes(); };
+  root.querySelector('#rmOrder').onchange = (e) => { draft.orderId = e.target.value; };
+  root.querySelector('#rmAdd').onclick = () => {
+    const name = root.querySelector('#rmName').value.trim();
+    if (!name) { toast('اكتب اسم القطعة'); return; }
+    draft.lines = [...draft.lines, {
+      name,
+      wCm: root.querySelector('#rmW').value,
+      hCm: root.querySelector('#rmH').value,
+      qty: Number(root.querySelector('#rmQty').value) || 1,
+      reason: root.querySelector('#rmReason').value,
+      cost: root.querySelector('#rmCost').value
+    }];
+    viewRemakes();
+  };
+  const save = root.querySelector('#rmSave');
+  if (save) save.onclick = async () => {
+    const rec = remakeRecord({ orderId: draft.orderId, date: todayISO(), lines: draft.lines });
+    rec.workshopId = wid();
+    await db.put('remakes', rec);
+    state.remakes = [...(state.remakes || []), rec];
+    state.remakeDraft = null;
+    toast('الريميك اتسجل');
+    viewRemakes();
+  };
+}
+// ===== المندوبين والعمولات =====
+function viewReps() {
+  setHeader('المندوبين والعمولات', '#/shop');
+  const S = state.settings;
+  const reps = repsOf(S);
+  const from = state.repFrom || '';
+  const to = state.repTo || '';
+  const rep = commissionReport(state.payments || [], S, { from: from || undefined, to: to || undefined });
+  view().innerHTML = `
+    <div class="card">
+      <h2>العمولات</h2>
+      <p class="muted">العمولة على المحصّل مش على الفاتورة: الفلوس اللي دخلت هي اللي بتستحق عمولة.</p>
+      <div class="row">
+        <div style="flex:1"><label>من</label><input id="rpFrom" type="date" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label><input id="rpTo" type="date" value="${esc(to)}"></div>
+      </div>
+      <div class="sum"><span>محصّل</span><b>${egp(rep.totals.collected)}</b></div>
+      <div class="sum"><span>عمولات</span><b>${egp(rep.totals.commission)}</b></div>
+      <div class="sum"><span>دفعات مش منسوبة</span><span>${esc(rep.totals.unassignedPayments)} · ${egp(rep.totals.unassignedAmount)}</span></div>
+    </div>
+    <div class="list">
+      ${rep.rows.length ? rep.rows.map((r) => `<div class="item">
+        <div class="grow"><div class="name">${esc(r.repName)}</div>
+          <div class="sub">${esc(r.ratePct)}٪${r.flat ? ' + ' + egp(r.flat) : ''} · ${esc(r.payments)} دفعة · محصّل ${egp(r.collected)}</div></div>
+        <div class="amt">${egp(r.commission)}</div>
+      </div>`).join('') : '<div class="empty">مفيش مندوبين مسجلين.</div>'}
+    </div>
+    <div class="card">
+      <h2>مندوب جديد</h2>
+      <div class="row">
+        <div style="flex:2"><label>الاسم</label><input id="rpName" placeholder="مثال: منى"></div>
+        <div style="width:90px"><label>النسبة ٪</label><input id="rpPct" type="number" inputmode="decimal" value="0"></div>
+        <div style="width:100px"><label>ثابت</label><input id="rpFlat" type="number" inputmode="decimal" value="0"></div>
+      </div>
+      <button class="btn primary block" id="rpAdd" style="margin-top:8px">+ أضف</button>
+    </div>
+    ${rep.unassigned.length ? `<div class="card">
+      <h2>دفعات مش منسوبة (${rep.unassigned.length})</h2>
+      ${rep.unassigned.slice(0, 20).map((p) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
+        <div class="sum"><span>${esc(String(p.date).slice(0, 10))} · ${esc(p.method || '')}</span><b>${egp(p.amount)}</b></div>
+        <div class="row" style="margin-top:4px"><div style="flex:1"><select data-pr="${esc(p.id)}">
+          <option value="">اختار مندوب</option>
+          ${reps.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}
+        </select></div><button class="btn" data-pl="${esc(p.id)}">انسب</button></div>
+      </div>`).join('')}
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#rpFrom').onchange = (e) => { state.repFrom = e.target.value; viewReps(); };
+  root.querySelector('#rpTo').onchange = (e) => { state.repTo = e.target.value; viewReps(); };
+  root.querySelector('#rpAdd').onclick = async () => {
+    const name = root.querySelector('#rpName').value.trim();
+    if (!name) { toast('اكتب اسم المندوب'); return; }
+    const rec = repRecord({ name, ratePct: root.querySelector('#rpPct').value, flat: root.querySelector('#rpFlat').value });
+    state.settings.reps = [...repsOf(state.settings), rec];
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('المندوب اتضاف');
+    viewReps();
+  };
+  root.querySelectorAll('[data-pl]').forEach((b) => {
+    b.onclick = async () => {
+      const id = b.dataset.pl;
+      const sel = root.querySelector(`[data-pr="${id}"]`);
+      const repId = sel && sel.value;
+      if (!repId) { toast('اختار مندوب'); return; }
+      const pay = (state.payments || []).find((p) => p.id === id);
+      if (!pay) return;
+      const next = assignRep(pay, repId);
+      await db.put('payments', next);
+      state.payments = state.payments.map((p) => (p.id === next.id ? next : p));
+      toast('الدفعة اتنسبت');
+      viewReps();
+    };
+  });
+}
+// ===== مقارنة البدائل =====
+function viewAlternatives(orderId) {
+  const order = (state.orders || []).find((o) => o.id === orderId);
+  if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const S = state.settings;
+  const draft = applyColourPrices(draftFromOrder(order), S);
+  let baseComputed = null;
+  try { baseComputed = computeOrder(draft, S); } catch (e) { baseComputed = {}; }
+  const unitType = (order.units && order.units[0] && order.units[0].type) || null;
+  const profiles = alternativeProfiles(S, unitType);
+  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const colours = alternativeColours(S, bal.map((b) => b.color));
+  const chosen = state.altPick || (state.altPick = { profileSystem: '', colour: '' });
+  const withAlt = (opt) => {
+    const d = JSON.parse(JSON.stringify(draft));
+    d.units = (d.units || []).map((u) => ({
+      ...u,
+      profileSystem: opt.profileSystem || u.profileSystem,
+      color: opt.colour || u.color
+    }));
+    return computeOrder(applyColourPrices(d, S), S);
+  };
+  const options = [];
+  if (chosen.profileSystem || chosen.colour) {
+    options.push({ profileSystem: chosen.profileSystem, colour: chosen.colour });
+  }
+  const table = alternativesTable(baseComputed, options, withAlt);
+  setHeader('مقارنة البدائل', `#/order/${orderId}`);
+  view().innerHTML = `
+    <div class="card">
+      <h2>نفس الأمر بقطاع أو لون تاني</h2>
+      <p class="muted">الحساب بنفس محرك الأمر — مفيش حساب موازي. الأرخص للعميل مش دايمًا أعلى ربح للورشة، والجدول بيوريك الاتنين.</p>
+      <div class="row">
+        <div style="flex:1.4"><label>القطاع</label><select id="altPs">
+          <option value="">زي ما هو</option>
+          ${profiles.map((p) => `<option value="${esc(p.key)}" ${chosen.profileSystem === p.key ? 'selected' : ''}>${esc(p.name)}${p.vendor ? ' · ' + esc(p.vendor) : ''}</option>`).join('')}
+        </select></div>
+        <div style="flex:1"><label>اللون</label><select id="altColor">
+          <option value="">زي ما هو</option>
+          ${colours.map((c) => `<option value="${esc(c)}" ${chosen.colour === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+        </select></div>
+      </div>
+      <button class="btn primary block" id="altGo" style="margin-top:8px">احسب البديل</button>
+    </div>
+    <div class="card">
+      <h2>المقارنة</h2>
+      ${table.rows.map((r, i) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+        <div class="sum"><span><b>${esc(r.label)}</b></span><span>${r.sale != null ? egp(r.sale) : 'السعر مش متسجل'}${r.perM2 != null ? ` · ${egp(r.perM2)}/م²` : ''}</span></div>
+        <div class="sum" style="font-size:13px"><span>التكلفة ${r.cost != null ? egp(r.cost) : 'مش متسجلة'} · الربح ${r.profit != null ? egp(r.profit) : 'مش معروف'}</span>
+          <span>${i === 0 ? '' : `${r.saleDelta != null ? 'فرق السعر ' + egp(r.saleDelta) : ''} ${r.profitDelta != null ? ' · فرق الربح ' + egp(r.profitDelta) : ''}`}</span></div>
+        ${r.failed ? '<div class="muted" style="font-size:12px">الحساب ما كملش (بيانات ناقصة)</div>' : ''}
+      </div>`).join('')}
+      ${table.bestProfit ? `<p class="muted">أعلى ربح: ${esc(table.bestProfit.label)} · ${table.bestProfit.profit != null ? egp(table.bestProfit.profit) : '—'}</p>` : ''}
+      ${table.cheapest ? `<p class="muted">أرخص للعميل: ${esc(table.cheapest.label)} · ${table.cheapest.sale != null ? egp(table.cheapest.sale) : '—'}</p>` : ''}
+    </div>
+    ${options.length && table.rows[1] && !table.rows[1].failed ? `<button class="btn block" id="altUse">استخدم البديل على الأمر</button>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#altPs').onchange = (e) => { chosen.profileSystem = e.target.value; };
+  root.querySelector('#altColor').onchange = (e) => { chosen.colour = e.target.value; };
+  root.querySelector('#altGo').onclick = () => { viewAlternatives(orderId); };
+  const use = root.querySelector('#altUse');
+  if (use) use.onclick = async () => {
+    if (!confirm('هيتغير القطاع/اللون على كل وحدات الأمر. نكمل؟')) return;
+    const next = {
+      ...order,
+      units: (order.units || []).map((u) => ({
+        ...u,
+        profileSystem: chosen.profileSystem || u.profileSystem,
+        color: chosen.colour || u.color
+      }))
+    };
+    await db.put('orders', next);
+    state.orders = state.orders.map((x) => (x.id === next.id ? next : x));
+    toast('الأمر اتحدّث بالبديل');
+    location.hash = `#/order/${orderId}`;
+  };
+}
+// ===== استيراد من Excel/CSV =====
+function viewImport() {
+  setHeader('استيراد من Excel', '#/settings');
+  const st = state.importState || (state.importState = { text: '', kind: 'customers', preview: null, result: null, report: null });
+  view().innerHTML = `
+    <div class="card">
+      <h2>استيراد</h2>
+      <p class="muted">صدّر من Excel ملف CSV (UTF-8) وحطه هنا، أو الزق المحتوى. البرنامج بيعرض معاينة الأول، وما بيكتبش حاجة غير لما تدوس «استورد».</p>
+      <div class="field"><label>نوع البيانات</label><select id="imKind">
+        <option value="customers" ${st.kind === 'customers' ? 'selected' : ''}>عملاء</option>
+        <option value="items" ${st.kind === 'items' ? 'selected' : ''}>أصناف (إكسسوارات/زجاج)</option>
+      </select></div>
+      <div class="field"><label>ملف CSV</label><input id="imFile" type="file" accept=".csv,text/csv"></div>
+      <div class="field"><label>أو الزق المحتوى</label><textarea id="imText" rows="6" placeholder="الاسم,التليفون,الرصيد">${esc(st.text || '')}</textarea></div>
+      <button class="btn primary block" id="imPreview" style="margin-top:8px">معاينة</button>
+    </div>
+    ${st.preview ? `<div class="card">
+      <h2>معاينة (${esc(st.preview.count)} سطر)</h2>
+      <div class="sum"><span>الأعمدة اللي اتعرّفت</span><span>${esc(Object.keys(st.preview.columns).join(' · ') || 'مفيش')}</span></div>
+      ${st.preview.missing && st.preview.missing.length ? `<p class="muted" style="color:var(--accent)">ناقص: ${esc(st.preview.missing.join(' · '))}</p>` : ''}
+      <div style="overflow:auto"><table style="width:100%;font-size:12px">
+        <tr>${(st.preview.header || []).map((h) => `<th style="text-align:right;padding:4px;border-bottom:1px solid #ddd">${esc(h)}</th>`).join('')}</tr>
+        ${(st.preview.rows || []).slice(0, 6).map((r) => `<tr>${r.map((c) => `<td style="padding:4px;border-bottom:1px solid #eee">${esc(c)}</td>`).join('')}</tr>`).join('')}
+      </table></div>
+      ${st.preview.missing && st.preview.missing.length ? '' : '<button class="btn primary block" id="imGo" style="margin-top:10px">استورد</button>'}
+    </div>` : ''}
+    ${st.report ? `<div class="card">
+      <h2>تقرير المطابقة</h2>
+      <div class="sum"><span>اتضاف</span><b>${esc(st.report.added)}</b></div>
+      <div class="sum"><span>اتحدّث</span><span>${esc(st.report.updated)}</span></div>
+      <div class="sum"><span>اتخطى</span><span>${esc(st.report.skipped)}</span></div>
+      <div class="sum"><span>العدد قبل → بعد</span><span>${esc(st.report.beforeCount)} → ${esc(st.report.afterCount)}</span></div>
+      <div class="sum"><span>إجمالي الأرصدة المستوردة</span><span>${egp(st.report.importedTotal)}</span></div>
+      ${(st.report.errors || []).length ? `<p class="muted">${esc(st.report.errors.slice(0, 6).join(' · '))}</p>` : ''}
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#imFile').onchange = (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      st.text = String(reader.result || '');
+      root.querySelector('#imText').value = st.text;
+      toast('الملف اتقرا — دوس معاينة');
+    };
+    reader.readAsText(f, 'utf-8');
+  };
+  root.querySelector('#imKind').onchange = (e) => { st.kind = e.target.value; st.preview = null; st.report = null; viewImport(); };
+  root.querySelector('#imPreview').onclick = () => {
+    st.text = root.querySelector('#imText').value;
+    st.preview = previewImport(st.text);
+    st.report = null;
+    viewImport();
+  };
+  const go = root.querySelector('#imGo');
+  if (go) go.onclick = async () => {
+    if (!confirm(`استيراد ${st.preview.count} سطر؟`)) return;
+    if (st.kind === 'customers') {
+      const before = { count: (state.customers || []).length, total: (state.customers || []).reduce((a, c) => a + Number(c.openingBalance || 0), 0) };
+      const res = importCustomers(st.preview, state.customers || [], { updateExisting: true });
+      for (const c of res.added) {
+        const rec = { ...c, id: `cust-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`, workshopId: wid() };
+        await db.put('customers', rec);
+        state.customers.push(rec);
+      }
+      for (const c of res.updated) {
+        await db.put('customers', c);
+        state.customers = state.customers.map((x) => (x.id === c.id ? c : x));
+      }
+      st.report = reconcileReport(res, before);
+    } else {
+      const cat = state.settings.accessories || {};
+      const existing = Object.entries(cat).map(([key, v]) => ({ id: key, code: v.code || '', name: v.name || key, category: v.category || '', unit: v.unit || '', price: v.price }));
+      const res = importItems(st.preview, existing);
+      const next = { ...cat };
+      let seq = 0;
+      for (const it of res.added) {
+        const key = `acc-${Date.now().toString(36)}-${++seq}`;
+        next[key] = { name: it.name, unit: it.unit || 'قطعة', price: it.price, code: it.code, category: it.category };
+      }
+      for (const it of res.updated) next[it.id] = { ...(cat[it.id] || {}), name: it.name, unit: it.unit || 'قطعة', price: it.price, code: it.code, category: it.category };
+      state.settings.accessories = next;
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      st.report = reconcileReport(res, { count: existing.length, total: 0 });
+    }
+    toast('الاستيراد خلص');
+    viewImport();
+  };
+}
+// ===== لوحة القيادة =====
+function viewDashboard() {
+  setHeader('لوحة القيادة', '#/shop');
+  const S = state.settings;
+  const month = todayISO().slice(0, 7);
+  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const benches = (S.benches && S.benches.length ? S.benches : [{ id: 'b1', name: 'بنش ١', perDay: 2 }]);
+  const plan = benchPlan(state.orders || [], benches, { today: todayISO() });
+  const d = dashboardData(state, {
+    deliveryRisk: () => deliveryRisk(state.orders || [], plan, { today: todayISO() }),
+    stockBalances: bal,
+    lowStock: (b) => lowStock(b, S),
+    agingReport: () => agingReport(state.invoices || [], state.payments || [], todayISO()),
+    monthlyReport: (exp) => monthlyReport(exp, month),
+    salesReport: () => {
+      try {
+        const r = rangeReport({ from: `${month}-01`, to: todayISO() }, {
+          invoices: state.invoices || [], orders: state.orders || [], expenses: state.expenses || [],
+          purchases: state.purchases || [], returns: state.returns || [], wages: state.wages || [],
+          deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+          adjustments: state.adjustments || []
+        });
+        return { profit: r.profit != null ? r.profit : (r.revenue != null && r.cost != null ? r.revenue - r.cost : null) };
+      } catch (e) { return null; }
+    },
+    benchBoard: () => benchBoard(openForProduction(state.orders || []), state.scans || [], { today: todayISO() }),
+    remakeReport: () => remakeReport(state.remakes || [], { from: `${month}-01`, to: todayISO() })
+  }, { today: todayISO(), month });
+  view().innerHTML = `
+    <div class="card">
+      <h2>النهاردة — ${esc(arDate(todayISO()))}</h2>
+      <p class="muted">كل رقم هنا محسوب من المستندات في اللحظة، بنفس دوال الشاشات التانية.</p>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px">
+      ${d.cards.map((c) => `<a class="card" href="${esc(c.href)}" style="margin:0;text-decoration:none">
+        <div class="muted" style="font-size:12px">${esc(c.label)}</div>
+        <div style="font-size:20px;font-weight:700;color:${c.alert ? 'var(--accent)' : 'inherit'}">${c.value == null ? '—' : (c.kind === 'money' ? egp(c.value) : esc(c.value))}</div>
+      </a>`).join('')}
+    </div>
+    ${d.lateOrders.length ? `<div class="card" style="border:1px solid #e0b4b4">
+      <h2>متأخر (${d.lateOrders.length})</h2>
+      ${d.lateOrders.slice(0, 6).map((r) => `<div class="sum"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span><span>وعد ${esc(r.dueDate)}</span></div>`).join('')}
+    </div>` : ''}
+    ${d.lowStock.length ? `<div class="card">
+      <h2>تحت الحد الأدنى</h2>
+      ${d.lowStock.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>ناقص ${esc(l.short)}</span></div>`).join('')}
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+}
+// ===== فرص البيع =====
+function viewPipeline() {
+  setHeader('فرص البيع', '#/orders');
+  const leads = state.leads || [];
+  const by = leadsByStage(leads);
+  const tot = pipelineTotals(leads);
+  const due = needsFollowUp(leads, { today: new Date(), days: 7 });
+  const card = (l) => `<div class="item">
+      <div class="grow">
+        <div class="name">${esc(l.name)}${l.phone ? ' · ' + esc(l.phone) : ''}</div>
+        <div class="sub">${l.value != null ? egp(l.value) : 'القيمة مش متسجلة'}${l.followUpAt ? ' · متابعة ' + esc(String(l.followUpAt).slice(0, 10)) : ''}${l.orderId ? ' · أمر ' + esc(l.orderId) : ''}</div>
+        ${l.note ? `<div class="sub muted" style="font-size:12px">${esc(l.note)}</div>` : ''}
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        ${PIPE_OPEN.includes(l.stage) ? `<button class="btn" type="button" data-leadnext="${esc(l.id)}">المرحلة اللي بعدها</button>` : ''}
+        ${canConvert(l) ? `<button class="btn primary" type="button" data-leadorder="${esc(l.id)}">حوّل لأمر شغل</button>` : ''}
+        ${PIPE_OPEN.includes(l.stage) ? `<button class="btn" type="button" data-leadlost="${esc(l.id)}">خسارة</button>` : ''}
+      </div>
+    </div>`;
+  view().innerHTML = `
+    <div class="card">
+      <h2>المسار</h2>
+      <p class="muted" style="margin:0 0 8px">فرصة بتبدأ عميل محتمل، وبتتنقل عرض ← تفاوض ← فوز أو خسارة. كل نقلة بتتسجل بتاريخها، والفرصة اللي فازت بتتحوّل أمر شغل بضغطة.</p>
+      <div class="sum"><span>فرص مفتوحة</span><b>${esc(tot.openCount)}</b></div>
+      <div class="sum"><span>قيمة الفرص المفتوحة</span><b>${tot.openValue ? egp(tot.openValue) : 'مفيش قيمة مسجلة'}</b></div>
+      ${tot.missingValues ? `<div class="sum" style="color:#b03030"><span>فرص من غير قيمة</span><b>${esc(tot.missingValues)}</b></div>` : ''}
+      ${due.length ? `<div class="sum" style="color:#b03030"><span>محتاجة متابعة</span><b>${esc(due.length)}</b></div>` : ''}
+    </div>
+    <div class="card">
+      <h2>فرصة جديدة</h2>
+      <div class="row">
+        <div style="flex:2"><label>الاسم</label><input id="leadName" placeholder="اسم العميل"></div>
+        <div style="flex:1"><label>التليفون</label><input id="leadPhone" inputmode="tel" placeholder="01..."></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>القيمة (ج)</label><input id="leadValue" type="number" inputmode="decimal" placeholder="مش متسجلة"></div>
+        <div style="flex:1"><label>المصدر</label><input id="leadSource" placeholder="توصية / واتساب / معرض"></div>
+      </div>
+      <div class="field"><label>ملاحظة</label><input id="leadNote" placeholder="اللي العميل عايزه"></div>
+      <button class="btn primary block" id="leadAdd">+ أضف الفرصة</button>
+    </div>
+    ${PIPE_STAGES.map((st) => `<div class="card">
+      <h2>${esc(st.name)} (${esc((by[st.key] || []).length)})</h2>
+      ${(by[st.key] || []).length ? (by[st.key] || []).map(card).join('') : '<p class="muted">مفيش فرص في المرحلة دي.</p>'}
+    </div>`).join('')}
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#leadAdd').onclick = async () => {
+    const lead = newLead({
+      name: root.querySelector('#leadName').value,
+      phone: root.querySelector('#leadPhone').value,
+      value: root.querySelector('#leadValue').value,
+      source: root.querySelector('#leadSource').value,
+      note: root.querySelector('#leadNote').value
+    });
+    if (!lead) { toast('اكتب اسم العميل'); return; }
+    await saveLeads([...(state.leads || []), lead]);
+    toast('الفرصة اتسجلت');
+    viewPipeline();
+  };
+  const nextStage = (stage) => {
+    const i = PIPE_OPEN.indexOf(stage);
+    if (i < 0) return 'won';
+    return i < PIPE_OPEN.length - 1 ? PIPE_OPEN[i + 1] : 'won';
+  };
+  for (const b of root.querySelectorAll('[data-leadnext]')) {
+    b.onclick = async () => {
+      const l = (state.leads || []).find((x) => x.id === b.dataset.leadnext);
+      if (!l) return;
+      await replaceLead(moveStage(l, nextStage(l.stage), { by: (currentUser() || {}).name || '' }));
+      viewPipeline();
+    };
+  }
+  for (const b of root.querySelectorAll('[data-leadlost]')) {
+    b.onclick = async () => {
+      const l = (state.leads || []).find((x) => x.id === b.dataset.leadlost);
+      if (!l) return;
+      const why = prompt('سبب الخسارة (اختياري)') || '';
+      await replaceLead(moveStage(l, 'lost', { note: why, by: (currentUser() || {}).name || '' }));
+      viewPipeline();
+    };
+  }
+  for (const b of root.querySelectorAll('[data-leadorder]')) {
+    b.onclick = async () => {
+      const l = (state.leads || []).find((x) => x.id === b.dataset.leadorder);
+      if (!l || !canConvert(l)) return;
+      const existing = (state.customers || []).find((c) => c.name === l.name && (l.phone ? c.phone === l.phone : true));
+      let customer = existing;
+      if (!customer) {
+        customer = { id: `c-${Date.now().toString(36)}`, name: l.name, phone: l.phone, address: '', workshopId: wid() };
+        await db.put('customers', customer);
+        state.customers.push(customer);
+      }
+      state.draft = emptyDraft(customer);
+      await replaceLead(linkOrder(l, state.draft.id || 'new', {}));
+      location.hash = '#/order/new';
+    };
+  }
+}
+
+// ===== الأقواس والدورانات =====
+function viewArcs() {
+  setHeader('الأقواس والدورانات', '#/shop');
+  const S = state.settings;
+  const st = state.arcState || (state.arcState = { W: 2000, H: 800, pieces: 2, thickness: 6 });
+  const unit = archUnit({ W: st.W, H: st.H, pieces: st.pieces, glassThicknessMm: st.thickness }, S);
+  view().innerHTML = `
+    <div class="card">
+      <h2>فتحة مقوّسة</h2>
+      <p class="muted">من عرض الفتحة (الوتر) وارتفاع القوس بنحسب نصف القطر والزاوية وطول القوس — هندسة دايرة معروفة، مش رقم من عندنا.</p>
+      <div class="row">
+        <div style="flex:1"><label>عرض الفتحة (مم)</label><input id="arcW" type="number" inputmode="decimal" value="${esc(st.W)}"></div>
+        <div style="flex:1"><label>ارتفاع القوس (مم)</label><input id="arcH" type="number" inputmode="decimal" value="${esc(st.H)}"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>عدد القطع في القوس</label><input id="arcPieces" type="number" inputmode="numeric" value="${esc(st.pieces)}"></div>
+        <div style="flex:1"><label>سماكة الزجاج (مم)</label><input id="arcTh" type="number" inputmode="decimal" value="${esc(st.thickness)}"></div>
+      </div>
+      <button class="btn primary block" id="arcGo" style="margin-top:8px">احسب</button>
+    </div>
+    ${unit.ok ? `<div class="card">
+      <h2>الناتج</h2>
+      <div class="sum"><span>نصف القطر</span><b>${esc(unit.arc.radiusMm)} مم</b></div>
+      <div class="sum"><span>الزاوية</span><span>${esc(unit.arc.angleDeg)}°</span></div>
+      <div class="sum"><span>طول القوس المفرود</span><b>${esc(unit.arc.arcLengthMm)} مم (${esc(Math.round(unit.arc.arcLengthMm / 10))} سم)</b></div>
+      <div class="sum"><span>طول القوس للقطعة الواحدة</span><span>${esc(Math.round(unit.perPieceArcMm / 10))} سم</span></div>
+      <div class="sum"><span>زاوية القص لكل طرف</span><span>${esc(unit.cut.cutEachEndDeg)}°</span></div>
+    </div>
+    <div class="card">
+      <h2>القطاع المطلوب قبل الدرفلة</h2>
+      ${unit.roll.neededMm != null
+        ? `<div class="sum"><span>طول القوس</span><span>${esc(Math.round(unit.roll.arcLengthMm / 10))} سم</span></div>
+           <div class="sum"><span>هدر الدرفلة (${esc(unit.roll.wastePct)}٪)</span><span>${esc(Math.round(unit.roll.wasteMm / 10))} سم</span></div>
+           <div class="sum"><span>أطراف الربط</span><span>${esc(Math.round(unit.roll.endsMm / 10))} سم</span></div>
+           <div class="sum" style="font-weight:700"><span>المطلوب</span><span>${esc(Math.round(unit.roll.neededMm / 10))} سم</span></div>`
+        : `<p class="muted">${esc(unit.roll.note)} — سجّل نسبة هدر الدرفلة من الإعدادات.</p>`}
+    </div>
+    <div class="card">
+      <h2>الزجاج المنحني</h2>
+      ${unit.glass.ok == null ? `<p class="muted">${esc(unit.glass.reason)}</p>` : unit.glass.checks.map((c) => `<div class="sum"><span>${esc(c.rule)} (${esc(c.limit)})</span><span style="color:${c.pass ? 'var(--ok)' : 'var(--accent)'}">${esc(c.value)} · ${c.pass ? 'ماشي' : 'بره الحد'}</span></div>`).join('')}
+    </div>` : `<div class="card"><p class="muted">${esc(unit.reason || 'المقاسات مش مكتملة')}</p></div>`}
+    <div class="card">
+      <h2>إعدادات القوس</h2>
+      <div class="row">
+        <div style="flex:1"><label>هدر الدرفلة ٪</label><input id="arcWaste" type="number" inputmode="decimal" value="${esc((S.rolling || {}).wastePct != null ? S.rolling.wastePct : '')}"></div>
+        <div style="flex:1"><label>أطراف الربط (مم)</label><input id="arcEnds" type="number" inputmode="decimal" value="${esc((S.rolling || {}).endsMm != null ? S.rolling.endsMm : 0)}"></div>
+      </div>
+      <div class="row">
+        <div style="flex:1"><label>أقل نصف قطر للزجاج (مم)</label><input id="arcMinR" type="number" inputmode="decimal" value="${esc((S.curvedGlass || {}).minRadiusMm != null ? S.curvedGlass.minRadiusMm : '')}" placeholder="من كتالوج المورد"></div>
+        <div style="flex:1"><label>أكبر سماكة (مم)</label><input id="arcMaxT" type="number" inputmode="decimal" value="${esc((S.curvedGlass || {}).maxThicknessMm != null ? S.curvedGlass.maxThicknessMm : '')}" placeholder="من كتالوج المورد"></div>
+      </div>
+      <button class="btn block" id="arcSave" style="margin-top:8px">حفظ الإعدادات</button>
+      <p class="muted" style="font-size:12px">حدود الزجاج المنحني بتتسجل من كتالوج المورد — البرنامج ما بيخترعش حدود.</p>
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#arcGo').onclick = () => {
+    st.W = Number(root.querySelector('#arcW').value) || 0;
+    st.H = Number(root.querySelector('#arcH').value) || 0;
+    st.pieces = Number(root.querySelector('#arcPieces').value) || 1;
+    st.thickness = Number(root.querySelector('#arcTh').value) || 0;
+    viewArcs();
+  };
+  root.querySelector('#arcSave').onclick = async () => {
+    const waste = root.querySelector('#arcWaste').value;
+    const ends = root.querySelector('#arcEnds').value;
+    const minR = root.querySelector('#arcMinR').value;
+    const maxT = root.querySelector('#arcMaxT').value;
+    state.settings.rolling = { wastePct: waste === '' ? null : Number(waste), endsMm: Number(ends) || 0 };
+    state.settings.curvedGlass = { minRadiusMm: minR === '' ? null : Number(minR), maxThicknessMm: maxT === '' ? null : Number(maxT) };
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('اتحفظ');
+    viewArcs();
+  };
+}
+// ===== تقرير الهالك =====
+function viewWaste() {
+  setHeader('تقرير الهالك', '#/reports');
+  const S = state.settings;
+  const from = state.wasteFrom || `${todayISO().slice(0, 7)}-01`;
+  const to = state.wasteTo || todayISO();
+  const orders = (state.orders || []).filter((o) => (!from || String(o.date) >= from) && (!to || String(o.date) <= to));
+  const rows = [];
+  for (const o of orders) {
+    try {
+      const rep = materialsOf(o).report;
+      const cm = cutMap(rep, {
+        kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm
+      });
+      const groups = [];
+      const byGroup = new Map();
+      for (const b of cm.bars || []) {
+        const key = b.group || '';
+        if (!byGroup.has(key)) byGroup.set(key, []);
+        byGroup.get(key).push(b);
+      }
+      for (const [key, bars] of byGroup) {
+        const g = (rep.groups || []).find((x) => `${x.label} · ${x.roleName}${x.color ? ' · ' + x.color : ''}` === key) || {};
+        groups.push({ profileSystem: g.profileSystem || g.psId || '', color: g.color || '', bars });
+      }
+      rows.push({ orderId: o.id, label: o.label || o.id, date: o.date, groups });
+    } catch (e) { void e; }
+  }
+  const rep = wasteReport(rows, { from: from || undefined, to: to || undefined });
+  view().innerHTML = `
+    <div class="card">
+      <h2>الهالك</h2>
+      <p class="muted">من خريطة القص نفسها. البواقي الصالحة (≥ الحد) مش هالك — بترجع مخزون. الهالك = اللي مش هينفع تاني.</p>
+      <div class="row">
+        <div style="flex:1"><label>من</label><input id="wsFrom" type="date" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label><input id="wsTo" type="date" value="${esc(to)}"></div>
+      </div>
+      <div class="sum"><span>أوامر</span><span>${esc(rep.totals.orders)}</span></div>
+      <div class="sum"><span>أعواد</span><span>${esc(rep.totals.bars)}</span></div>
+      <div class="sum"><span>هالك</span><b>${esc(Math.round(rep.totals.wasteMm / 10))} سم · ${esc(rep.totals.wastePct)}٪</b></div>
+      <div class="sum"><span>بواقي صالحة</span><span>${esc(Math.round(rep.totals.reusableMm / 10))} سم</span></div>
+    </div>
+    <div class="card">
+      <h2>بالقطاع واللون</h2>
+      ${rep.groups.length ? rep.groups.map((g) => `<div class="sum"><span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem || '—')}${g.color ? ' · ' + esc(g.color) : ''}</span><span>${esc(Math.round(g.wasteMm / 10))} سم · ${esc(g.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش بيانات.</p>'}
+    </div>
+    <div class="card">
+      <h2>بالأمر (الأسوأ الأول)</h2>
+      ${rep.byOrder.length ? rep.byOrder.slice(0, 20).map((o) => `<div class="sum"><span>${esc(o.label)} · ${esc(o.date)}</span><span>${esc(Math.round(o.wasteMm / 10))} سم · ${esc(o.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش أوامر في الفترة.</p>'}
+    </div>
+    <button class="btn block" id="wsPrint">طباعة</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelector('#wsFrom').onchange = (e) => { state.wasteFrom = e.target.value; viewWaste(); };
+  root.querySelector('#wsTo').onchange = (e) => { state.wasteTo = e.target.value; viewWaste(); };
+  root.querySelector('#wsPrint').onclick = () => window.print();
+}
+// ===== طباعة بالبراند: عرض سعر وأمر تشغيل =====
+function openPrintDoc(doc) {
+  const root = document.createElement('div');
+  root.id = 'printHost';
+  root.innerHTML = doc.html;
+  document.body.appendChild(root);
+  const style = document.createElement('style');
+  style.id = 'printStyle';
+  style.textContent = '@media print{body>*{display:none!important}#printHost{display:block!important}@page{size:A4;margin:12mm}}';
+  document.head.appendChild(style);
+  setTimeout(() => {
+    window.print();
+    setTimeout(() => { root.remove(); style.remove(); }, 500);
+  }, 100);
+}
+
+function viewPrintDoc(orderId, kind) {
+  const order = (state.orders || []).find((o) => o.id === orderId);
+  if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const S = state.settings;
+  const customer = order.customer || {};
+  const units = order.units || [];
+  const quotes = versionsOf(orderId, state.quotes || []);
+  const st = quoteStatus(quotes);
+  const approved = st.approved;
+  // لغة المستند: بتختار لكل مستند لوحده، وأول مرة بتاخد لغة البرنامج
+  const docLang = state.docLang || getLang();
+  const tl = (k) => t(k, null, docLang);
+  setHeader(kind === 'workorder' ? 'أمر تشغيل' : 'عرض سعر مطبوع', `#/order/${orderId}`);
+  let doc = null;
+  if (kind === 'workorder') {
+    let cut = { rows: [] };
+    try {
+      const rep = materialsOf(order).report;
+      const cm = cutMap(rep, { kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm });
+      cut = numberedCutList(cm.bars, { trimMm: 0 });
+    } catch (e) { void e; }
+    doc = printDocument({
+      kind: 'workorder',
+      settings: S,
+      lang: docLang,
+      title: tl('doc.workOrder'),
+      meta: [
+        { label: docLang === 'en' ? 'Order' : 'الأمر', value: order.label || order.id },
+        { label: tl('common.customer'), value: customer.name || '' },
+        { label: tl('common.date'), value: order.date || '' },
+        { label: docLang === 'en' ? 'Due' : 'الوعد', value: (order.production || {}).dueDate || '' }
+      ],
+      head: WORK_ORDER_HEAD,
+      rows: workOrderRows(cut.rows),
+      note: `عدد القطع: ${cut.rows.length}. اتبع الأرقام بالترتيب — كل رقم قطعة على العود المكتوب جانبها.`
+    });
+  } else {
+    const src = approved || st.latest;
+    const items = (src && src.items) || units.map((u) => ({ name: u.name || systemName(u.system), wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null }));
+    doc = printDocument({
+      kind: 'quote',
+      settings: S,
+      lang: docLang,
+      title: `${tl('doc.quote')}${src ? ` — ${docLang === 'en' ? 'v' : 'نسخة'} ${src.version}` : ''}`,
+      meta: [
+        { label: tl('common.customer'), value: customer.name || '' },
+        { label: tl('common.phone'), value: customer.phone || '' },
+        { label: tl('common.date'), value: (src && src.date) || order.date || '' }
+      ],
+      head: [tl('doc.item'), tl('doc.size'), tl('common.count'), tl('doc.pricePerM2'), tl('common.total')],
+      rows: items.map((it) => ({
+        cells: [
+          it.name || '',
+          it.wCm ? `${it.wCm}×${it.hCm}` : '',
+          it.qty || 1,
+          it.pricePerM2 != null ? egp(it.pricePerM2) : 'مش متسجل',
+          it.total != null ? egp(it.total) : 'مش متسجل'
+        ]
+      })),
+      totals: [
+        { label: 'الإجمالي', value: src && src.total != null ? egp(src.total) : 'مش متسجل' },
+        { label: 'سعر المتر', value: src && src.perM2 != null ? egp(src.perM2) : '' },
+        ...(((order.instalments || {}).lines || []).map((l) => ({
+          label: `${docLang === 'en' ? 'Instalment' : 'قسط'} ${l.no} — ${l.due}`,
+          value: egp(l.amount)
+        })))
+      ],
+      note: (src && src.terms) || ''
+    });
+  }
+  view().innerHTML = `
+    <div class="card no-print">
+      <h2>معاينة الطباعة</h2>
+      <p class="muted">اللوجو والبيانات من الإعدادات. لو مفيش لوجو مرفوع، المستند بيطلع بالاسم بس.</p>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn" type="button" id="docLangAr" style="flex:1;${docLang === 'ar' ? 'font-weight:700' : ''}">عربي</button>
+        <button class="btn" type="button" id="docLangEn" style="flex:1;${docLang === 'en' ? 'font-weight:700' : ''}">English</button>
+      </div>
+    </div>
+    <div class="card" id="docPaper" style="border-radius:8px;background:#fff">${doc.html}</div>
+    <button class="btn primary block no-print" id="doPrint">اطبع</button>
+    <div class="no-print" style="height:12px"></div>`;
+  view().querySelector('#doPrint').onclick = () => openPrintDoc(doc);
+  view().querySelector('#docLangAr').onclick = () => { state.docLang = 'ar'; viewPrintDoc(orderId, kind); };
+  view().querySelector('#docLangEn').onclick = () => { state.docLang = 'en'; viewPrintDoc(orderId, kind); };
+}
+
+// ===== إعدادات البراند =====
+function brandingCard() {
+  const S = state.settings;
+  const b = S.branding || {};
+  return `<div class="card" id="brandCard">
+    <h2>البراند والطباعة</h2>
+    <div class="sum"><span>اللوجو</span><span>${b.logo ? 'مرفوع' : 'مش مرفوع'}</span></div>
+    <div class="field"><label>لوجو الورشة (PNG/JPG، أقل من ٣٠٠ كيلو)</label><input id="logoFile" type="file" accept="image/*"></div>
+    ${b.logo ? `<img src="${esc(b.logo)}" alt="logo" style="height:60px;object-fit:contain;margin-bottom:8px">` : ''}
+    <div class="field"><label>عنوان الورشة (بيظهر في الترويسة)</label><input id="brandAddr" value="${esc(b.address || '')}"></div>
+    <div class="field"><label>سطر أسفل المستند</label><input id="brandFooter" value="${esc(b.footer || '')}" placeholder="مثال: الأسعار سارية ١٥ يوم"></div>
+    <div class="field"><label>قالب عرض السعر</label><select id="tplQuote">
+      ${TEMPLATES.map((t) => `<option value="${esc(t.key)}" ${((b.templates || {}).quote || 'classic') === t.key ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+    </select></div>
+    <div class="field"><label>قالب أمر التشغيل</label><select id="tplWork">
+      ${TEMPLATES.map((t) => `<option value="${esc(t.key)}" ${((b.templates || {}).workorder || 'classic') === t.key ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+    </select></div>
+    <button class="btn block" id="brandSave">حفظ البراند</button>
+  </div>`;
+}
+
+function bindBranding() {
+  const root = view();
+  const card = root.querySelector('#brandCard');
+  if (!card) return;
+  const file = root.querySelector('#logoFile');
+  if (file) file.onchange = () => {
+    const f = file.files && file.files[0];
+    if (!f) return;
+    const chk = checkLogoFile(f);
+    if (!chk.ok) { toast(chk.reason); return; }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      state.settings.branding = { ...(state.settings.branding || {}), logo: String(reader.result) };
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast('اللوجو اتحفظ');
+      viewSettings();
+    };
+    reader.readAsDataURL(f);
+  };
+  root.querySelector('#brandSave').onclick = async () => {
+    state.settings.branding = {
+      ...(state.settings.branding || {}),
+      address: root.querySelector('#brandAddr').value,
+      footer: root.querySelector('#brandFooter').value,
+      templates: { quote: root.querySelector('#tplQuote').value, workorder: root.querySelector('#tplWork').value }
+    };
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast('البراند اتحفظ');
+    viewSettings();
+  };
+}
+
+
+// ===== المعاينة الميدانية: قياس الفتحة على الطبيعة =====
+// القياس بيتسجل جانب الأمر، والأمر (ومعه القص والسعر) مش بيتغيّر غير بزرار «طبّق».
+function viewOrderField(id) {
+  const order = state.orders.find((o) => o.id === id);
+  if (!order) { location.hash = '#/orders'; return; }
+  setHeader(t('field.title'), `#/order/${id}`);
+  const units = order.units || [];
+  const prog = fieldProgress(order, {});
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${t('field.progress', { n: prog.measured, total: prog.total })}</span><b>${pctLabel(prog.total ? (prog.measured / prog.total) * 100 : 0)}</b></div>
+      <p class="muted" style="margin:8px 0 0;font-size:12px">${t('field.sub')}</p>
+    </div>
+    ${units.length ? units.map((u, i) => {
+      const key = fieldKey(u, i);
+      const rec = fieldRecord(order, key);
+      const warn = sizeWarning(u, rec);
+      const design = sizeLabel(u.widthCm, u.heightCm) || t('common.notRecorded');
+      const stateLine = warn
+        ? (warn.level === 'warn' ? t('field.diff', { mm: warn.diffMm }) : t('field.match'))
+        : t('field.notMeasured');
+      const stateColor = warn && warn.level === 'warn' ? 'var(--accent)' : (warn ? 'var(--ok)' : 'var(--muted)');
+      return `<div class="card">
+        <h2>${esc(u.name || t('field.unit', { n: i + 1 }))}</h2>
+        <div class="muted" style="font-size:12px">${t('field.design')}: ${esc(design)}</div>
+        <div class="row" style="margin-top:8px">
+          <div style="flex:1"><label>${t('field.width')}</label><input data-field-w="${esc(key)}" type="number" inputmode="decimal" value="${rec.wCm ? esc(rec.wCm) : ''}" placeholder="${t('field.typeHint')}"></div>
+          <div style="flex:1"><label>${t('field.height')}</label><input data-field-h="${esc(key)}" type="number" inputmode="decimal" value="${rec.hCm ? esc(rec.hCm) : ''}" placeholder="${t('field.typeHint')}"></div>
+        </div>
+        <div class="field" style="margin-top:8px"><label>${t('field.note')}</label><input data-field-n="${esc(key)}" value="${esc(rec.note || '')}"></div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px"><input data-field-c="${esc(key)}" type="checkbox" ${rec.checkedAt ? 'checked' : ''} style="width:auto">${t('field.checked')}</label>
+        <div style="margin-top:8px;font-size:13px;color:${stateColor}">${stateLine}</div>
+      </div>`;
+    }).join('') : `<div class="card"><p class="muted">${t('field.empty')}</p></div>`}
+    ${units.length ? `<button class="btn primary block" id="fieldApply">${t('field.apply')}</button>` : ''}
+    <div style="height:12px"></div>`;
+
+  const saveField = async (key, patch) => {
+    const fresh = state.orders.find((o) => o.id === id) || order;
+    const next = setField(fresh, key, patch);
+    await db.put('orders', next);
+    const i = state.orders.findIndex((o) => o.id === id);
+    if (i >= 0) state.orders[i] = next;
+  };
+  const root = view();
+  root.querySelectorAll('[data-field-w],[data-field-h],[data-field-n],[data-field-c]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      const key = el.dataset.fieldW || el.dataset.fieldH || el.dataset.fieldN || el.dataset.fieldC;
+      const patch = el.dataset.fieldW ? { wCm: el.value }
+        : el.dataset.fieldH ? { hCm: el.value }
+          : el.dataset.fieldN ? { note: el.value } : { checked: el.checked };
+      await saveField(key, patch);
+      toast(t('field.saved'));
+      viewOrderField(id);
+    });
+  });
+  const applyBtn = root.querySelector('#fieldApply');
+  if (applyBtn) applyBtn.onclick = async () => {
+    const fresh = state.orders.find((o) => o.id === id) || order;
+    const applied = applyToUnits(fresh);
+    if (!applied.changes.length) { toast(t('field.noChanges')); return; }
+    // المقاس بيمس الأمتار والسعر: بنعيد الحساب من نفس دالة الأمر، مش بجمع بإيدينا
+    const comp = computeOrder(applied.order, state.settings);
+    if (comp.error || (comp.problems || []).length) {
+      toast(comp.error || t('field.notMeasured'));
+      return;
+    }
+    const merged = { ...applied.order, ...orderRecord(applied.order, comp) };
+    const ask = `${t('field.applyAsk', { n: applied.changes.length })}\n${egp(fresh.total)} ← ${egp(merged.total)}`;
+    if (!confirm(ask)) return;
+    await db.put('orders', merged);
+    const i = state.orders.findIndex((o) => o.id === id);
+    if (i >= 0) state.orders[i] = merged;
+    toast(t('field.applied', { n: applied.changes.length }));
+    viewOrderField(id);
+  };
+}
+
+
+// ===== التقسيمات الحرة: أي تقسيم للفتحة — صفوف فوق بعض، كل صف درف أو ثابت =====
+let divDraft = null;
+function viewOrderDivisions(id) {
+  const order = state.orders.find((o) => o.id === id);
+  if (!order) { location.hash = '#/orders'; return; }
+  if (!divDraft || divDraft.orderId !== id) {
+    divDraft = { orderId: id, units: (order.units || []).map((u) => ({ id: u.id, rows: divisionRows(u) })) };
+  }
+  setHeader(t('div.title'), `#/order/${id}`);
+  const units = order.units || [];
+  const draw = () => {
+    view().innerHTML = `
+      <div class="card">
+        <p class="muted" style="margin:0;font-size:12px">${t('div.sub')}</p>
+      </div>
+      ${units.map((u, i) => {
+        const d = divDraft.units[i];
+        const leaves = d.rows.filter((r) => !r.fixed).reduce((a, r) => a + (Number(r.leaves) || 0), 0);
+        return `<div class="card">
+          <h2>${esc(u.name || t('field.unit', { n: i + 1 }))}</h2>
+          <div class="muted" style="font-size:12px">${t('field.design')}: ${esc(sizeLabel(u.widthCm, u.heightCm) || t('common.notRecorded'))} · ${t('div.leavesTotal', { n: leaves })}</div>
+          ${d.rows.map((r, j) => `<div class="row" style="margin-top:8px;align-items:flex-end">
+            <div style="width:90px"><label>${t('div.share')}</label><input data-div-share="${i}-${j}" type="number" inputmode="decimal" value="${esc(r.share)}"></div>
+            <div style="width:90px"><label>${t('div.leaves')}</label><input data-div-leaves="${i}-${j}" type="number" inputmode="numeric" value="${r.fixed ? 0 : esc(r.leaves)}" ${r.fixed ? 'disabled' : ''}></div>
+            <label style="flex:1;display:flex;gap:6px;align-items:center;font-size:13px"><input data-div-fixed="${i}-${j}" type="checkbox" ${r.fixed ? 'checked' : ''} style="width:auto">${t('div.fixed')}</label>
+            ${d.rows.length > 1 ? `<button class="btn" data-div-del="${i}-${j}">${t('common.delete')}</button>` : ''}
+          </div>`).join('')}
+          <div class="row" style="margin-top:8px">
+            <button class="btn" data-div-add="${i}">${t('div.addRow')}</button>
+          </div>
+          <div class="muted" style="margin-top:6px;font-size:12px">${divisionHeights({ ...u, div: d.rows }).map((h, j) => `${t('div.row', { n: j + 1 })}: ${h == null ? t('common.notRecorded') : h + ' ' + t('div.cm')}`).join(' · ')}</div>
+        </div>`;
+      }).join('')}
+      ${units.length ? `<button class="btn primary block" id="divSave">${t('div.apply')}</button>` : `<div class="card"><p class="muted">${t('field.empty')}</p></div>`}
+      <div style="height:12px"></div>`;
+    wire();
+  };
+  const wire = () => {
+    const root = view();
+    root.querySelectorAll('[data-div-share],[data-div-leaves],[data-div-fixed]').forEach((el) => {
+      el.addEventListener('change', () => {
+        const [i, j] = (el.dataset.divShare || el.dataset.divLeaves || el.dataset.divFixed).split('-').map(Number);
+        const row = divDraft.units[i].rows[j];
+        if (el.dataset.divShare) row.share = el.value;
+        else if (el.dataset.divLeaves) row.leaves = el.value;
+        else row.fixed = el.checked;
+        draw();
+      });
+    });
+    root.querySelectorAll('[data-div-add]').forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.divAdd);
+        divDraft.units[i].rows.push({ share: 0, leaves: 1, fixed: false });
+        draw();
+      };
+    });
+    root.querySelectorAll('[data-div-del]').forEach((b) => {
+      b.onclick = () => {
+        const [i, j] = b.dataset.divDel.split('-').map(Number);
+        divDraft.units[i].rows.splice(j, 1);
+        draw();
+      };
+    });
+    const save = root.querySelector('#divSave');
+    if (save) save.onclick = async () => {
+      const nextUnits = [];
+      const problems = [];
+      units.forEach((u, i) => {
+        const res = setDivisionRows(u, divDraft.units[i].rows);
+        res.problems.forEach((p) => problems.push(`${u.name || t('field.unit', { n: i + 1 })}: ${t('div.p.' + p)}`));
+        nextUnits.push(res.unit);
+      });
+      if (problems.length) { toast(problems[0]); return; }
+      const draftOrder = { ...order, units: nextUnits };
+      const comp = computeOrder(draftOrder, state.settings);
+      if (comp.error || (comp.problems || []).length) { toast(comp.error || t('field.notMeasured')); return; }
+      const merged = { ...draftOrder, ...orderRecord(draftOrder, comp) };
+      if (!confirm(`${t('div.applyAsk')}\n${egp(order.total)} ← ${egp(merged.total)}`)) return;
+      await db.put('orders', merged);
+      const idx = state.orders.findIndex((o) => o.id === id);
+      if (idx >= 0) state.orders[idx] = merged;
+      divDraft = null;
+      toast(t('div.applied'));
+      viewOrderDivisions(id);
+    };
+  };
+  draw();
+}
+
+
+// ===== الأقساط: جدول دفعات بيتحسب من إجمالي الأمر، وحالته من مستندات الدفع =====
+function viewOrderInstalments(id) {
+  const order = state.orders.find((o) => o.id === id);
+  if (!order) { location.hash = '#/orders'; return; }
+  setHeader(t('inst.title'), `#/order/${id}`);
+  const inv = (state.invoices || []).find((i) => i.orderId === order.id);
+  const paid = inv ? paidFromDocs(inv.id, state.payments || []) : 0;
+  const saved = order.instalments || null;
+  const total = Number(order.total) || 0;
+  const draw = (form) => {
+    const f = form || {
+      count: saved ? saved.lines.length : 3,
+      firstDate: (saved && saved.lines[0] && saved.lines[0].due) || todayISO(),
+      deposit: saved ? saved.deposit : (Number(order.deposit) || 0),
+      every: (saved && saved.every) || 'month',
+      everyDays: (saved && saved.everyDays) || 30
+    };
+    const plan = instalmentPlan({ total, count: f.count, firstDate: f.firstDate, deposit: f.deposit, every: f.every, everyDays: f.everyDays });
+    const rows = plan.problems.length ? [] : instalmentStatus(plan, paid, todayISO());
+    view().innerHTML = `
+      <div class="card">
+        <p class="muted" style="margin:0;font-size:12px">${t('inst.sub')}</p>
+        <div class="sum"><span>${t('inst.total')}</span><b>${egp(total)}</b></div>
+        <div class="row" style="margin-top:8px">
+          <div style="flex:1"><label>${t('inst.count')}</label><input id="insCount" type="number" inputmode="numeric" value="${esc(f.count)}"></div>
+          <div style="flex:1"><label>${t('inst.first')}</label><input id="insFirst" type="date" value="${esc(f.firstDate)}"></div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div style="flex:1"><label>${t('inst.deposit')}</label><input id="insDep" type="number" inputmode="decimal" value="${esc(f.deposit)}"></div>
+          <div style="flex:1"><label>${t('inst.every')}</label><select id="insEvery">
+            <option value="month" ${f.every === 'month' ? 'selected' : ''}>${t('inst.monthly')}</option>
+            <option value="days" ${f.every === 'days' ? 'selected' : ''}>${t('inst.days')}</option>
+          </select></div>
+          ${f.every === 'days' ? `<div style="width:110px"><label>${t('inst.everyDays')}</label><input id="insDays" type="number" inputmode="numeric" value="${esc(f.everyDays)}"></div>` : ''}
+        </div>
+        ${plan.problems.length ? `<p class="muted" style="color:var(--accent);font-size:12px">${plan.problems.map((x) => t('inst.p.' + x)).join(' · ')}</p>` : ''}
+      </div>
+      ${rows.length ? `<div class="card">
+        <h2>${t('inst.table')}</h2>
+        <div class="sum"><span>${t('inst.total')}</span><b>${egp(planTotal(plan))}</b></div>
+        <div class="sum"><span>${t('inst.paid')}</span><span>${egp(paid)}</span></div>
+        ${rows.map((l) => `<div class="sum"><span>${t('inst.row', { n: l.no, d: l.due })}</span><span>${egp(l.amount)} · ${t('inst.st.' + l.status)}${l.remaining ? ' · ' + t('inst.left', { v: egp(l.remaining) }) : ''}</span></div>`).join('')}
+        <button class="btn primary block" id="insSave" style="margin-top:8px">${t('inst.save')}</button>
+      </div>` : ''}
+      <div style="height:12px"></div>`;
+    const root = view();
+    const read = () => ({
+      count: Number(($('#insCount', root) || {}).value) || 0,
+      firstDate: ($('#insFirst', root) || {}).value || '',
+      deposit: Number(($('#insDep', root) || {}).value) || 0,
+      every: ($('#insEvery', root) || {}).value || 'month',
+      everyDays: Number(($('#insDays', root) || {}).value) || 30
+    });
+    ['insCount', 'insFirst', 'insDep', 'insEvery', 'insDays'].forEach((k) => {
+      const el = root.querySelector('#' + k);
+      if (el) el.addEventListener('change', () => draw(read()));
+    });
+    const save = root.querySelector('#insSave');
+    if (save) save.onclick = async () => {
+      const f2 = read();
+      const p2 = instalmentPlan({ total, count: f2.count, firstDate: f2.firstDate, deposit: f2.deposit, every: f2.every, everyDays: f2.everyDays });
+      if (p2.problems.length) { toast(t('inst.p.' + p2.problems[0])); return; }
+      if (planTotal(p2) !== total) { toast(t('inst.p.total')); return; }
+      const next = { ...order, instalments: { lines: p2.lines, deposit: p2.deposit, every: f2.every, everyDays: f2.everyDays, savedAt: new Date().toISOString() } };
+      await db.put('orders', next);
+      const i = state.orders.findIndex((o) => o.id === id);
+      if (i >= 0) state.orders[i] = next;
+      toast(t('inst.saved'));
+      viewOrderInstalments(id);
+    };
+  };
+  draw(null);
+}
+
+
+// ===== العملات: الجنيه أساس الحساب، والباقي بسعر تحويل =====
+function currenciesCard() {
+  const S = state.settings;
+  const list = currenciesOf(S);
+  return `<div class="card" id="curCard">
+    <h2>${t('cur.title')}</h2>
+    <p class="muted" style="margin:0 0 8px;font-size:12px">${t('cur.sub')}</p>
+    ${list.map((c) => `<div class="row" style="align-items:flex-end;margin-top:6px">
+      <div style="flex:1"><label>${esc(c.name)} (${esc(c.code)})</label>
+        ${c.base ? `<div class="sum"><span>${t('cur.base')}</span><b>1</b></div>`
+          : `<input data-cur="${esc(c.code)}" type="number" inputmode="decimal" value="${esc(c.rate)}">`}
+      </div>
+    </div>`).join('')}
+    <div class="row" style="margin-top:10px">
+      <input id="curCode" placeholder="${t('cur.code')}" style="width:90px">
+      <input id="curRate" type="number" inputmode="decimal" placeholder="${t('cur.rate')}" style="flex:1">
+      <button class="btn" id="curAdd">${t('cur.add')}</button>
+    </div>
+    <div class="field" style="margin-top:12px"><label>${t('cur.convert')}</label>
+      <div class="row">
+        <input id="convAmount" type="number" inputmode="decimal" value="100" style="flex:1">
+        <select id="convFrom" style="flex:1">${list.map((c) => `<option value="${esc(c.code)}">${esc(c.code)}</option>`).join('')}</select>
+        <select id="convTo" style="flex:1">${list.map((c) => `<option value="${esc(c.code)}" ${c.base ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}</select>
+      </div>
+      <div class="sum" style="margin-top:6px"><span>${t('cur.result')}</span><b id="convOut">—</b></div>
+    </div>
+  </div>`;
+}
+
+function bindCurrencies() {
+  const root = view();
+  const S = state.settings;
+  const calc = () => {
+    const amt = Number((root.querySelector('#convAmount') || {}).value) || 0;
+    const from = (root.querySelector('#convFrom') || {}).value || BASE_CODE;
+    const to = (root.querySelector('#convTo') || {}).value || BASE_CODE;
+    const base = toBase(amt, from, S);
+    const out = base == null ? null : (to === BASE_CODE ? base : fromBase(base, to, S));
+    const el = root.querySelector('#convOut');
+    if (el) el.textContent = out == null ? t('cur.noRate') : egp(out);
+  };
+  ['#convAmount', '#convFrom', '#convTo'].forEach((sel) => {
+    const el = root.querySelector(sel);
+    if (el) el.addEventListener('input', calc);
+    if (el) el.addEventListener('change', calc);
+  });
+  calc();
+  root.querySelectorAll('[data-cur]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      const code = el.dataset.cur;
+      S.currencies = currenciesOf(S).map((c) => (c.code === code ? { ...c, rate: Number(el.value) || 0 } : c));
+      await saveWorkshop();
+      await db.saveSettings(S);
+      toast(t('cur.saved'));
+      viewSettings();
+    });
+  });
+  const add = root.querySelector('#curAdd');
+  if (add) add.onclick = async () => {
+    const code = String((root.querySelector('#curCode') || {}).value || '').trim().toUpperCase();
+    const rate = Number((root.querySelector('#curRate') || {}).value) || 0;
+    if (!code || code.length > 4) { toast(t('cur.badCode')); return; }
+    if (!(rate > 0)) { toast(t('cur.badRate')); return; }
+    if (currenciesOf(S).some((c) => c.code === code)) { toast(t('cur.exists')); return; }
+    S.currencies = [...currenciesOf(S), { code, name: code, symbol: '', rate }];
+    await saveWorkshop();
+    await db.saveSettings(S);
+    toast(t('cur.added'));
+    viewSettings();
+  };
+}

@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {encryptBackup,decryptBackup,isEncryptedBackup,backupRecordsWithMedia,validatedRestoreData} from '../backup.js';
+const inputs={workshops:[{id:'ws-main',name:'Synthetic hidden workshop'}],settings:[{key:'main',value:{}},{key:'unrelated-secret',value:'not copied'}],orders:[{id:'o1',total:14820}],invoices:[{id:'i1',orderId:'o1',total:14820}],payments:[{id:'p1',invoiceId:'i1',amount:5000}],media:[{id:'synthetic',blob:new Blob([Uint8Array.of(255,216,0,255)],{type:'image/jpeg'})}]};
+const pass='كلمة اختبار قوية 91';
+const bundle=await backupRecordsWithMedia(inputs);
+assert.deepEqual(bundle.stores.settings.map(r=>r.key),['main']);
+const sealed=await encryptBackup(bundle,pass),second=await encryptBackup(bundle,pass);
+assert(isEncryptedBackup(sealed));assert.notDeepEqual(sealed,second);assert(!Buffer.from(sealed).includes(Buffer.from('Synthetic hidden workshop')));
+await assert.rejects(decryptBackup(sealed,'another password'));
+const changed=sealed.slice();changed[changed.length-2]^=2;
+await assert.rejects(decryptBackup(changed,pass));
+await assert.rejects(encryptBackup(bundle,'short'));
+const restored=validatedRestoreData(await decryptBackup(sealed,pass),Object.keys(inputs));
+assert.deepEqual(restored.invoices,inputs.invoices);assert.deepEqual(restored.payments,inputs.payments);
+assert.equal(restored.invoices[0].total-restored.payments[0].amount,9820);
+assert.deepEqual(new Uint8Array(await restored.media[0].blob.arrayBuffer()),Uint8Array.of(255,216,0,255));
+console.log('Encrypted backup round trip passed: invoice 14820, payment 5000, balance 9820, binary photo, wrong password and tamper rejected');

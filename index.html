@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>الورشة</title>
+<meta name="description" content="ألوميتال، PVC، أكريليك — مقاسات وقطاعات وفواتير، شغال من غير نت">
+<meta name="theme-color" content="#0f3d3e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="الورشة">
+<link rel="modulepreload" href="./app.js?v=187">
+<link rel="stylesheet" href="styles.css?v=119">
+</head>
+<body>
+<header id="topbar">
+  <button id="back" class="ghost" hidden aria-label="رجوع">‹</button>
+  <h1 id="title">الرئيسية</h1>
+  <button id="globalAsst" class="btn" type="button" hidden>المساعد</button>
+  <span id="net" class="net" title="حالة الشبكة"></span>
+</header>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+  <linearGradient id="tileG" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#357c79"/><stop offset=".55" stop-color="#1a5654"/><stop offset="1" stop-color="#0c3a38"/>
+  </linearGradient>
+  <linearGradient id="tileMuted" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#b9c3c2"/><stop offset=".55" stop-color="#98a5a3"/><stop offset="1" stop-color="#7c8a88"/>
+  </linearGradient>
+  <linearGradient id="glossG" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffffff" stop-opacity=".42"/><stop offset=".55" stop-color="#ffffff" stop-opacity=".06"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+  </linearGradient>
+  <filter id="tileShadow" x="-40%" y="-40%" width="180%" height="180%">
+    <feDropShadow dx="0" dy="2.2" stdDeviation="2" flood-color="#082827" flood-opacity=".38"/>
+  </filter>
+  <filter id="glyphShadow" x="-40%" y="-40%" width="180%" height="180%">
+    <feDropShadow dx="0" dy="1" stdDeviation=".7" flood-color="#04211f" flood-opacity=".5"/>
+  </filter>
+</defs></svg>
+<main id="view" aria-live="polite"><div class="skel" aria-hidden="true">
+  <div class="skel-card"><span class="skel-line w40"></span><span class="skel-line w70"></span></div>
+  <div class="skel-grid"><span class="skel-tile"></span><span class="skel-tile"></span><span class="skel-tile"></span><span class="skel-tile"></span></div>
+  <div class="skel-card"><span class="skel-line w60"></span><span class="skel-line w90"></span><span class="skel-line w50"></span></div>
+</div></main>
+
+<nav id="tabs">
+  <a href="#/" data-tab="home">الرئيسية</a>
+  <a href="#/orders" data-tab="orders">الأوامر</a>
+  <a href="#/customers" data-tab="customers">العملاء</a>
+  <a href="#/shop" data-tab="shop">الورشة</a>
+  <a href="#/settings" data-tab="settings">الإعدادات</a>
+</nav>
+
+<div id="toast" hidden></div>
+
+<script type="module">
+// بنحمّل التطبيق من هنا (مش بـ src) عشان نقدر نجرّب تاني لو التحميل وقع.
+// السبب: ملفات الموديولات مالهاش رقم نسخة في اسمها، فالمتصفح ممكن يلقط نسخة قديمة
+// من كاشه في أول دقايق بعد أي رفعة، وساعتها الموديول بيفشل والتطبيق يطلع شاشة بيضا.
+// هنا بنجيب ملفات الكود من الشبكة بالإجبار ونجرب تاني مرة واحدة قبل ما نستسلم.
+const V = '187';
+const start = (q) => import('./app.js?v=' + V + q);
+start('').catch(async () => {
+  try {
+    const sw = await (await fetch('./sw.js', { cache: 'reload' })).text();
+    const urls = (sw.match(/'\.\/[^']+\.js'/g) || []).map((u) => u.slice(1, -1));
+    await Promise.all(urls.map((u) => fetch(u, { cache: 'reload' }).catch(() => null)));
+  } catch (e) { void e; }
+  start('&r=1').catch(() => {
+    const v = document.getElementById('view');
+    if (v) v.innerHTML = '<div class="card"><p>التطبيق مالوش نفس يفتح. اقفل الصفحة وافتحها تاني.</p></div>';
+  });
+});
+</script>
+</body>
+</html>

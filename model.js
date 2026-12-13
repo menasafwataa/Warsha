@@ -1,0 +1,502 @@
+import { isApplianceGap } from './designparts.js';
+// طبقة المنطق: بتحوّل اللي الورشة بتدخله على الشاشة إلى حساب من غير أي DOM.
+// كل الحساب في src/، وهنا بس التجميع والتحقق — عشان الشاشات تبقى رقيقة وتتختبر لوحدها.
+
+import { quote } from './cost.js';
+import { settingsForMaterial } from './materials.js';
+import { finishPrice, findFinish } from './finishes.js';
+
+export const todayISO = (d = new Date()) => {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+/** أرقام عربية زي باقي البرنامج: 2026 → ٢٠٢٦ */
+export const arDigits = (v) => String(v == null ? '' : v).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+
+/** تاريخ الورق اللي بيطلع للعميل: 2026-12-09 → ٩ ديسمبر ٢٠٢٦ */
+export function arDate(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(iso || '');
+  const name = AR_MONTHS[Number(m[2]) - 1];
+  if (!name) return String(iso || '');
+  return `${arDigits(String(Number(m[3])))} ${name} ${arDigits(m[1])}`;
+}
+
+/** وقت مقروء للعميل: 14:30 → ٢:٣٠ م */
+export function arTime(hhmm) {
+  const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return String(hhmm || '');
+  const h = Number(m[1]);
+  const suffix = h < 12 ? 'ص' : 'م';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${arDigits(h12)}:${arDigits(m[2])} ${suffix}`;
+}
+
+/** عدد الأيام بالعربي الصح: يوم واحد، يومين، ٣ أيام، ١١ يوم */
+export function arDays(n) {
+  const v = Math.abs(Number(n) || 0);
+  if (v === 1) return 'يوم واحد';
+  if (v === 2) return 'يومين';
+  if (v <= 10) return arDigits(v) + ' أيام';
+  return arDigits(v) + ' يوم';
+}
+
+export const uid = (prefix = 'id') =>
+  `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+// ===== عرض الأرقام: مكان واحد لكل شاشة وورق وطباعة =====
+// فاصل الآلاف العربي (٬) بيتلخبط مع النقط في بعض الخطوط — بنستخدم فاصلة عادية.
+const arNumber = (n) => new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 })
+  .format(Math.round(Math.abs(Number(n) || 0))).replace(/\u066C/g, ',');
+
+/**
+ * السالب بين قوسين: علامة الطرح لو اتكتبت قبل رقم عربي بتطلع في آخر الرقم
+ * («٨٦٠-») وبتتقري غلط، والقوسين عُرف محاسبي ومقروء في العربي والإنجليزي وعلى الورق.
+ * الصفر بيتعرض «٠» من غير أي علامة.
+ */
+export const egpDigits = (n) => {
+  const v = Number(n) || 0;
+  const s = arNumber(v);
+  return v < 0 ? `(${s})` : s;
+};
+
+/**
+ * أي تاريخ مكتوب 2026-12-11 في نص معروض بيتحول لـ«١١ ديسمبر ٢٠٢٦» — شكل واحد في البرنامج كله.
+ * (الحقول اللي بيكتب فيها المستخدم مش بتعدي من هنا.)
+ */
+export const arDatesInText = (text) => String(text == null ? '' : text)
+  .replace(/(\d{4})-(\d{2})-(\d{2})/g, (m) => arDate(m));
+
+/** تليفون: بيفضل لاتيني عشان يتطلب أو يتبعت واتساب من الورق والشاشة. */
+export const looksLikePhone = (v) => {
+  const t = String(v == null ? '' : v).replace(/[\s()\-]/g, '');
+  return /^(\+\d{9,}|0\d{7,})$/.test(t);
+};
+
+/**
+ * تحويل نص للعرض: كل الأرقام عربية، ما عدا التليفونات (بتتطلب وبتتبعت واتساب)
+ * والأكواد المختلطة (حروف لاتينية + أرقام) اللي بتفضل زي ما هي.
+ */
+export const arDigitsKeepingPhones = (text) => {
+  const s = String(text == null ? '' : text);
+  if (!s || !/[0-9]/.test(s)) return s;
+  if (looksLikeCode(s)) return s;
+  const parts = s.split(/(\+?\d[\d\s()\-]{5,}\d)/g);
+  return parts.map((part, i) => {
+    if (i % 2 === 0) return arDigits(part);
+    const digits = part.replace(/\D/g, '');
+    const isPhone = part.trim().startsWith('+') ? digits.length >= 9 : (digits.length >= 9 && digits.startsWith('0'));
+    return isPhone ? part : arDigits(part);
+  }).join('');
+};
+
+/** كود صنف أو رقم مرجعي (حروف لاتينية + أرقام): بيفضل لاتيني زي ما هو. */
+export const looksLikeCode = (v) => {
+  const t = String(v == null ? '' : v);
+  return /[A-Za-z]/.test(t) && /[0-9]/.test(t);
+};
+
+export const egp = (n) => {
+  const v = Number(n) || 0;
+  return v < 0 ? `(${arNumber(v)} ج)` : `${arNumber(v)} ج`;
+};
+
+/** نسبة مئوية آمنة في الاتجاه: السالب بين قوسين، والأرقام عربية زي باقي الشاشة. */
+export const pctLabel = (n) => {
+  const v = Number(n);
+  if (n == null || !Number.isFinite(v)) return '';
+  const digits = String(Math.abs(v).toFixed(1)).replace(/\.0$/, '');
+  const shown = digits.replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+  return v < 0 ? `(${shown}٪)` : `${shown}٪`;
+};
+
+/** عميل جديد — الاسم مطلوب، والتليفون بيتحقق منه لو اتكتب. */
+export function validateCustomer(c = {}) {
+  const errors = [];
+  const str = (v) => String(v == null ? '' : v).trim();
+  const name = str(c.name);
+  if (!name) errors.push('اسم العميل مطلوب');
+  const phoneOk = (p) => !p || /^[0-9+\s-]{8,}$/.test(p);
+  const phone = str(c.phone), phone2 = str(c.phone2), whatsapp = str(c.whatsapp);
+  if (!phoneOk(phone)) errors.push('رقم الموبايل مش مظبوط');
+  if (!phoneOk(phone2)) errors.push('رقم الأرضي مش مظبوط');
+  if (!phoneOk(whatsapp)) errors.push('رقم الواتساب مش مظبوط');
+  const terms = c.terms === 'credit' ? 'credit' : 'cash';
+  const creditLimit = Number(c.creditLimit);
+  if (terms === 'credit' && c.creditLimit !== '' && c.creditLimit != null && !(creditLimit >= 0)) errors.push('حد الائتمان لازم رقم');
+  // العناوين: واحد أساسي على الأقل لو فيه عناوين
+  let addresses = Array.isArray(c.addresses) ? c.addresses.map((a) => str(a)).filter(Boolean) : [];
+  if (!addresses.length && str(c.address)) addresses = [str(c.address)];
+  const primary = Math.max(0, Math.min(Number(c.primaryAddress) || 0, addresses.length - 1));
+  return {
+    ok: errors.length === 0, errors,
+    value: {
+      name, phone, phone2, whatsapp,
+      addresses, address: addresses[primary] || '',
+      primaryAddress: addresses.length ? primary : 0,
+      taxId: str(c.taxId), crn: str(c.crn), notes: str(c.notes),
+      // مسجل في القيمة المضافة؟ افتراضي مقفول، ورقم العميل الضريبي هو نفس خانة taxId
+      taxRegistered: c.taxRegistered === true || c.taxRegistered === 'on' || c.taxRegistered === 'true',
+      terms, creditLimit: terms === 'credit' && Number.isFinite(creditLimit) ? creditLimit : null,
+      openingBalance: Number(c.openingBalance) || 0
+    }
+  };
+}
+
+export function emptyDraft(customer = null, material = 'aluminium') {
+  return {
+    id: null, date: todayISO(), material,
+    customerId: customer ? customer.id : null,
+    customer: customer ? { name: customer.name, phone: customer.phone, address: customer.address } : { name: '', phone: '', address: '' },
+    units: [], extras: [],
+    pricePerM2: '', priceByType: {}, deposit: '', note: '',
+    deliveryDate: '', deliveryTime: ''
+  };
+}
+
+/** وحدة جديدة بالمقاسات الافتراضية للنوع. */
+export function defaultUnit(settings, system = 'sliding') {
+  const def = (settings.systems || {})[system] || {};
+  const unit = {
+    id: uid('u'), system,
+    widthCm: '', heightCm: '', count: 1,
+    profileSystem: (settings.defaultProfileSystemByType || {})[system] || settings.defaultProfileSystem || '',
+    color: 'أبيض', glass: 'سنجل 6',
+    // المطبخ: حيطة (١–٤) ودور (base/wall_low/wall_high/tall) ونوع الوحدة
+    wall: 1, tier: 'base', kind: 'door', opensFrom: 'right'
+  };
+  if (def.leavesCount != null) unit.leaves = def.leavesCount;
+  else if (def.leaves) unit.leaves = system === 'door' ? 1 : 2;
+  if (def.calc === 'sheets') unit.material = def.material;
+  return unit;
+}
+
+/** الوحدة زي ما المحرك بيقراها: أرقام مش نصوص. */
+export function unitInput(u) {
+  const out = {
+    system: u.system,
+    widthCm: Number(u.widthCm), heightCm: Number(u.heightCm),
+    count: Number(u.count) || 1,
+    color: u.color || 'أبيض', glass: u.glass || 'سنجل 6',
+    profileSystem: u.profileSystem
+  };
+  if (u.weldAllowanceMm!=='' && u.weldAllowanceMm!=null)out.weldAllowanceMm=Number(u.weldAllowanceMm);
+  if (Number(u.deductionH1Mm)>0) out.deductionH1Mm=Number(u.deductionH1Mm);
+  if (u.profileFinishId) out.profileFinishId = String(u.profileFinishId);
+  if (u.claddingId) out.claddingId = String(u.claddingId);
+  if (u.panelId) out.panelId = String(u.panelId);
+  if (u.handleChoice) out.handleChoice = String(u.handleChoice);
+  if (u.leaves != null) out.leaves = Number(u.leaves);
+  if (u.material) out.material = u.material;
+  if (u.accessoryQty && Object.keys(u.accessoryQty).length) out.accessoryQty = { ...u.accessoryQty };
+  if (Array.isArray(u.accessoryExtra) && u.accessoryExtra.length) out.accessoryExtra = u.accessoryExtra.map((e) => ({ ...e }));
+  if (u.cutAngle != null && u.cutAngle !== '') out.cutAngle = Number(u.cutAngle);
+  if (u.areaMode) out.areaMode = u.areaMode;
+  if (u.slopeDeg != null && u.slopeDeg !== '') out.slopeDeg = Number(u.slopeDeg);
+  // سعر اللون في القطاع ده: القطاع + اللون بيدّوا سعر مع بعض
+  if (u.finishPricePerM2 > 0) out.finishPricePerM2 = Number(u.finishPricePerM2);
+  return out;
+}
+
+/**
+ * حالة مقاس الوحدة من ناحية الشاشة: لسه محدش كتب حاجة، ولا كتب ناحية ونسي التانية، ولا تمام.
+ * الشاشة بتفرّق بينهم: الوحدة الجديدة الفاضية مش «غلط»، هي بس مستنية المقاس.
+ */
+export function unitSizeState(u) {
+  const w = String(u && u.widthCm != null ? u.widthCm : '').trim();
+  const h = String(u && u.heightCm != null ? u.heightCm : '').trim();
+  if (!w && !h) return 'empty';
+  if (!(Number(u.widthCm) > 0) || !(Number(u.heightCm) > 0)) return 'partial';
+  return 'ok';
+}
+
+/**
+ * اللي ناقص في الأمر: نفس القايمة بتشتغل في مكانين — شريط فوق زرار الحفظ في شاشة الأمر،
+ * ومنع الطباعة والمشاركة في ورقة العميل والفاتورة. مفتاح واحد، عشان ما يبقاش في منطقتين بيتناقضوا.
+ * كل بند: key (للتتبع)، label (اللي بيتقال للورشة)، fix (الشاشة اللي بتصلحه).
+ */
+export function orderChecklist(draft, computed) {
+  const d = draft || {};
+  const out = [];
+  if (!d.customerId && !(d.customer && d.customer.name)) {
+    out.push({ key: 'customer', label: 'العميل', fix: 'customer' });
+  }
+  const units = d.units || [];
+  if (!units.some(u => !isApplianceGap(u))) out.push({ key: 'units', label: 'مفيش وحدة', fix: 'addUnit' });
+  units.forEach((u, i) => {
+    if (isApplianceGap(u)) return;
+    if(!u.profileSystem)out.push({key:'profile:'+u.id,label:'القطاع مش متسجل',fix:'settingsProfile'});
+    const st = unitSizeState(u);
+    if (st === 'ok') return;
+    const n = units.length > 1 ? ' ' + (i + 1) : '';
+    out.push({ key: 'size:' + u.id, label: st === 'empty' ? 'مقاس الوحدة' + n : 'مقاس الوحدة' + n + ' ناقص', fix: 'unit:' + u.id });
+  });
+  if (computed && computed.priceLocked) {
+    out.push({ key: 'price', label: 'سعر المتر مش متسجل', fix: 'settings' });
+  }
+  return out;
+}
+
+/** هل الوحدة مكمّلة؟ بيرجع سبب لو ناقصة. */
+export function unitProblem(u) {
+  if (!(Number(u.widthCm) > 0) || !(Number(u.heightCm) > 0)) return 'المقاس ناقص';
+  if (Number(u.widthCm) < 20 || Number(u.heightCm) < 20) return 'مقاس أقل من ٢٠ سم';
+  if (Number(u.count) > 0 && !Number.isInteger(Number(u.count))) return 'العدد لازم صحيح';
+  return null;
+}
+
+/**
+ * حساب الأمر: بنود كل وحدة بسعر المتر، والمصاريف الإضافية، والإجمالي.
+ * الوحدات الناقصة بتتخطى وبتتعدّ، مش بتوقف الحساب.
+ */
+export function computeOrder(draft, settings) {
+  const units = (draft.units || []).filter(u => !isApplianceGap(u));
+  const material = draft.material || 'aluminium';
+  const S = settingsForMaterial(settings, material);
+  const usable = [], problems = [];
+  let missingProfile=false;
+  for (const u of units) {
+    const id=u.profileSystem;
+    const missing=!id || !S.profileSystems?.[id];
+    if(missing)missingProfile=true;
+    const reason=missing?'القطاع مش متسجل للورشة. اختار القطاع قبل حساب القص.':unitProblem(u);
+    if(reason)problems.push({unitId:u.id,reason});else usable.push(u);
+  }
+  const empty = {
+    material, lines: [], itemsTotal: 0, extras: [], extrasTotal: 0, total: 0,
+    areaM2: 0, cost: null, profit: null, warnings: [], problems, error: null, suggested: false,
+    priceLocked: false, missingPrices: []
+  };
+  if(missingProfile)return {...empty,total:null,priceLocked:true,error:'القطاع مش متسجل للورشة. اختار القطاع قبل حساب القص.'};
+  if (!usable.length) return empty;
+
+  let q;
+  try {
+    const withFinish = usable.map((u) => {
+      const inp = unitInput(u);
+      const fp = finishPrice(S, u.profileSystem, u.color);
+      if (fp) inp.finishPricePerM2 = fp;
+      return inp;
+    });
+    q = quote(withFinish, S, {
+      customer: draft.customer || {},
+      order: {
+        pricePerM2: draft.pricePerM2 === '' ? null : draft.pricePerM2,
+        priceByType: draft.priceByType || {},
+        extras: (draft.extras || []).map((e) => ({
+          // لو الاسم مطابق لبند في الإعدادات، البند بياخد حالته (بالمبلغ أو بتكلفة + هامش) من هناك
+          key: ((settings.extras || []).find((d) => d.name === e.name) || {}).key || e.key,
+          name: e.name, amount: e.amount, qty: e.qty,
+          chargedTo: e.chargedTo, note: e.note
+        }))
+      }
+    });
+  } catch (e) {
+    return { ...empty, error: e.message };
+  }
+
+  const lines = q.price.lines.map((l, i) => {
+    const u = usable[i];
+    return {
+      unitId: u.id, system: u.system, name: l.name, source: l.source,
+      size: `${u.widthCm} × ${u.heightCm}`,
+      color: u.color || '',
+      // نسخة اللون المختارة من الكتالوج وقت الأمر: الكود والماركة بيتطبعوا زي ما اتفق عليهم
+      colourRef: u.colourRef ? { ...u.colourRef } : null,
+      profileSystem: u.profileSystem || '',
+      count: Number(u.count) || 1,
+      areaM2: l.areaM2, pricePerM2: l.pricePerM2, total: l.total,
+      missingPrice: !!l.missingPrice
+    };
+  });
+  const extras = (q.extras.lines || [])
+    .filter((e) => e.chargedTo === 'customer' && e.sale > 0)
+    .map((e) => ({ name: e.name, qty: e.qty, unit: e.unit, amount: e.sale, note: e.note }));
+  const extrasTotal = extras.reduce((a, e) => a + e.amount, 0);
+  const itemsTotal = lines.reduce((a, l) => a + (l.total || 0), 0);
+  const priceLocked = !!q.price.locked;
+  const missingPrices = q.price.missing || [];
+
+  return {
+    material, settings: S, items: q.items,
+    lines, itemsTotal: Math.round(itemsTotal * 100) / 100,
+    extras, extrasTotal: Math.round(extrasTotal * 100) / 100,
+    // مفيش سعر نهائي طالما فيه بند سعره مش متسجل
+    total: priceLocked ? null : Math.round((itemsTotal + extrasTotal) * 100) / 100,
+    areaM2: q.billableM2, cost: q.cost, profit: q.profit || null, warnings: q.warnings || [],
+    problems, error: null, suggested: q.price.suggested,
+    priceLocked, missingPrices, cut: q.cut || null,
+    flatM2: (q.items.find((it) => it.flatM2 != null) || {}).flatM2,
+    slopeM2: (q.items.find((it) => it.slopeM2 != null) || {}).slopeM2
+  };
+}
+
+/** الشكل اللي بيتحفظ على الجهاز: الحساب محفوظ مع الأمر، فلو الأسعار اتغيرت الأمر القديم ما بيتحركش. */
+/** نسخة كاملة من بيانات عادية (وحدات، بنود، نسخة لون). */
+const deepCopy = (v) => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
+
+export function orderRecord(draft, computed) {
+  return {
+    id: draft.id || uid('o'),
+    date: draft.date || todayISO(),
+    customerId: draft.customerId,
+    customer: { ...draft.customer },
+    material: draft.material || 'aluminium',
+    // نسخة كاملة (مش سطحية): اللون والقطع والأرقام بتاعت الأمر نفسه، فتعديل البند أو الكتالوج بعدين
+    // مش بيغيّر أمر متفق عليه ولا ورقة مطبوعة.
+    units: draft.units.map((u) => deepCopy(u)),
+    extras: (draft.extras || []).map((e) => deepCopy(e)),
+    pricePerM2: draft.pricePerM2 === '' ? null : draft.pricePerM2,
+    priceByType: { ...(draft.priceByType || {}) },
+    deposit: draft.deposit === '' ? null : Number(draft.deposit),
+    note: draft.note || '',
+    deliveryDate: draft.deliveryDate || '',
+    deliveryTime: draft.deliveryTime || '',
+    status: stageOf(draft),
+    stage: stageOf(draft),
+    stageHistory: Array.isArray(draft.stageHistory) ? draft.stageHistory.map((h) => ({ ...h })) : [],
+    areaM2: computed.areaM2, itemsTotal: computed.itemsTotal,
+    extrasTotal: computed.extrasTotal, total: computed.total,
+    priceLocked: !!computed.priceLocked, missingPrices: computed.missingPrices || [],
+    lines: computed.lines, extraLines: computed.extras,
+    // التكلفة والربح: الرقم بيتحفظ، ومعاه علامة «معروف». لو الأسعار ناقصة، الربح مش معروف — مش صفر.
+    costTotal: computed.cost ? computed.cost.total : null,
+    costKnown: computed.cost ? computed.cost.known !== false : false,
+    costMissing: computed.cost && Array.isArray(computed.cost.missing) ? computed.cost.missing.slice() : [],
+    profit: computed.profit ? computed.profit.amount : null,
+    profitKnown: !!(computed.profit && computed.profit.known),
+    savedAt: new Date().toISOString()
+  };
+}
+
+/**
+ * الضمان: المدة لكل نوع شغل من الإعدادات (فاضية = مش متسجل، مش صفر).
+ * بيبدأ من تاريخ التسليم (تاريخ «خلص») ويتحفظ على الأمر.
+ */
+export function orderWarranty(order = {}, settings = {}) {
+  const systems = (order.material && settings.materials && settings.materials[order.material] && settings.materials[order.material].systems) || settings.systems || {};
+  const types = [...new Set((order.lines || []).map((l) => l.system).filter(Boolean))];
+  const perType = types.map((t) => {
+    const d = systems[t] || {};
+    return {
+      system: t, name: d.name || t,
+      months: d.warrantyMonths != null && d.warrantyMonths !== '' ? Number(d.warrantyMonths) : null,
+      covered: d.warrantyCovered || '',
+      excluded: d.warrantyExcluded || ''
+    };
+  });
+  const months = perType.reduce((a, p) => (p.months != null ? Math.max(a, p.months) : a), 0);
+  const deliveredAt = order.deliveredAt || null;
+  let endsAt = null;
+  if (deliveredAt && months > 0) {
+    // حساب بالـUTC عشان التاريخ ما يتزحلقش ساعتين بسبب التوقيت المحلي
+    const [y, m, dd] = deliveredAt.split('-').map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + months, dd));
+    endsAt = d.toISOString().slice(0, 10);
+  }
+  return { perType, months: months || null, deliveredAt, endsAt, registered: months > 0 };
+}
+
+/** الضمان خلص ولا لسه، وكام يوم باقي. */
+export function warrantyState(order = {}, settings = {}, today = todayISO()) {
+  const w = orderWarranty(order, settings);
+  if (!w.endsAt) return { ...w, state: w.registered ? 'not-delivered' : 'unregistered', daysLeft: null };
+  const days = Math.round((new Date(`${w.endsAt}T00:00:00`) - new Date(`${today}T00:00:00`)) / 86400000);
+  return { ...w, daysLeft: days, state: days < 0 ? 'expired' : (days <= 30 ? 'soon' : 'active') };
+}
+
+/**
+ * مراحل أمر الشغل: مقاس ← تصنيع ← تركيب ← تم.
+ * المفاتيح القديمة (new / making / installing / done) لسه شغالة زي ما هي، فالأوامر المحفوظة
+ * قبل المراحل بتظهر في مكانها الصح من غير ترحيل.
+ */
+export const ORDER_STAGES = [
+  { key: 'new', name: 'مقاس' },
+  { key: 'making', name: 'تصنيع' },
+  { key: 'installing', name: 'تركيب' },
+  { key: 'done', name: 'تم' }
+];
+const STAGE_ALIASES = { measure: 'new', fabricate: 'making', install: 'installing', finished: 'done' };
+
+/** مرحلة الأمر زي ما هي محفوظة (بترجع مفتاح من ORDER_STAGES دايمًا). */
+export function stageOf(order = {}) {
+  const raw = String((order && (order.stage || order.status)) || 'new').trim();
+  if (ORDER_STAGES.some((s) => s.key === raw)) return raw;
+  return STAGE_ALIASES[raw] || 'new';
+}
+
+export const stageNameOf = (key) => (ORDER_STAGES.find((s) => s.key === stageOf({ status: key })) || ORDER_STAGES[0]).name;
+
+export const stageIndex = (key) => ORDER_STAGES.findIndex((s) => s.key === stageOf({ status: key }));
+
+/** المرحلة اللي بعدها، أو null لو الأمر خلص. */
+export function nextStageOf(key) {
+  const i = stageIndex(key);
+  return i >= 0 && i < ORDER_STAGES.length - 1 ? ORDER_STAGES[i + 1].key : null;
+}
+
+/**
+ * نقل الأمر لمرحلة: بيرجع نسخة جديدة فيها المرحلة وتاريخها.
+ * السجل مش بيتكرر لو نفس المرحلة اتنقلت تاني، والتاريخ بيتسجل وقت النقل.
+ */
+export function moveOrderStage(order = {}, to, when = new Date().toISOString()) {
+  const raw = String(to || '').trim();
+  const stage = ORDER_STAGES.some((s) => s.key === raw) ? raw : (STAGE_ALIASES[raw] || '');
+  if (!stage) throw new Error('مرحلة غير معروفة');
+  const history = Array.isArray(order.stageHistory) ? order.stageHistory.map((h) => ({ ...h })) : [];
+  const last = history[history.length - 1];
+  if (!last || last.stage !== stage) history.push({ stage, at: String(when) });
+  const next = { ...order, stage, status: stage, stageHistory: history };
+  if (stage === 'done' && !next.deliveredAt) next.deliveredAt = String(when).slice(0, 10);
+  return next;
+}
+
+/** طلب صيانة: أجرة يد + بنود قطع بالكمية والسعر. مش حساب قطاعات ومتر. */
+export const MAINT_STATUS = [
+  { key: 'open', name: 'مفتوح' }, { key: 'doing', name: 'جاري' }, { key: 'done', name: 'خلص' }
+];
+
+export function maintenanceTotals(m = {}) {
+  const parts = (m.parts || []).map((p) => ({
+    name: String(p.name || '').trim(),
+    qty: Number(p.qty) || 0,
+    price: Number(p.price) || 0,
+    amount: Math.round((Number(p.qty) || 0) * (Number(p.price) || 0) * 100) / 100
+  })).filter((p) => p.name && p.amount >= 0);
+  const partsTotal = Math.round(parts.reduce((a, p) => a + p.amount, 0) * 100) / 100;
+  const labor = Math.round((Number(m.labor) || 0) * 100) / 100;
+  return { parts, partsTotal, labor, total: Math.round((partsTotal + labor) * 100) / 100 };
+}
+
+export const maintenanceStatusName = (k) => (MAINT_STATUS.find((s) => s.key === k) || MAINT_STATUS[0]).name;
+
+/** قايمة الأوامر: الأحدث الأول، وملخص لكل واحد. */
+export function ordersSummary(orders = []) {
+  return [...orders]
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.savedAt || '').localeCompare(String(a.savedAt || '')))
+    .map((o) => ({
+      id: o.id, date: o.date, customerName: (o.customer || {}).name || '—',
+      units: (o.units || []).length, areaM2: o.areaM2, total: o.total,
+      deliveryDate: o.deliveryDate || '', deliveryTime: o.deliveryTime || '',
+      status: o.status || 'new'
+    }));
+}
+
+/**
+ * ميعاد التسليم: متأخر / قرب (أقل من يومين) / تمام / مفيش ميعاد.
+ * بيستخدمه كارت الأمر وقايمة الأوامر وفلتر «متأخر» — حساب واحد في مكان واحد.
+ */
+export function deliveryState(o, now = new Date()) {
+  const d = (o && o.deliveryDate) || '';
+  if (!d) return { key: 'none', label: 'مفيش ميعاد تسليم', days: null };
+  const t = (o && o.deliveryTime) || '23:59';
+  const due = new Date(`${d}T${String(t).length === 5 ? t : '23:59'}:00`);
+  if (Number.isNaN(due.getTime())) return { key: 'none', label: 'مفيش ميعاد تسليم', days: null };
+  const ms = due.getTime() - now.getTime();
+  const days = Math.ceil(ms / 86400000);
+  if (ms < 0) return { key: 'late', label: 'متأخر ' + arDays(Math.floor(Math.abs(ms) / 86400000)), days };
+  if (days <= 2) return { key: 'soon', label: days <= 0 ? 'التسليم النهاردة' : 'التسليم بعد ' + arDays(days), days };
+  return { key: 'ok', label: 'التسليم ' + arDate(d), days };
+}

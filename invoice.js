@@ -1,0 +1,136 @@
+// الفاتورة: أمر الشغل بيتحوّل لفاتورة مرة واحدة، بترقيم متسلسل محفوظ على الجهاز.
+// الفاتورة بتاخد صورة كاملة من الأمر (البنود والمقاسات والأمتار وسعر المتر والمصاريف والإجمالي)،
+// فلو الأسعار اتغيرت بعد كده الفاتورة القديمة ما بتتحركش.
+
+import { uid, todayISO } from './model.js';
+
+const r2 = (n) => Math.round(n * 100) / 100;
+
+/** الرقم الجاي: أكبر رقم استخدم قبل كده + ١ — مايتكررش ومايرجعش لورا. */
+import { computeTax } from './tax.js';
+
+export function nextInvoiceNumber(invoices = [], counter = 0) {
+  const max = invoices.reduce((a, i) => Math.max(a, Number(i.number) || 0), 0);
+  return Math.max(max, Number(counter) || 0) + 1;
+}
+
+export function invoiceStatus(inv) {
+  const total = Number(inv.total) || 0;
+  const paid = Number(inv.paid) || 0;
+  if (paid >= total - 0.01) return 'paid';
+  return paid > 0 ? 'partial' : 'unpaid';
+}
+
+export const STATUS_LABEL = { paid: 'مدفوعة', partial: 'مدفوعة جزئي', unpaid: 'عليها باقي' };
+
+/** أمر الشغل → فاتورة. بترفض لو الأمر اتحوّل قبل كده. */
+export function invoiceFromOrder(order, number, opts = {}) {
+  if (!order) throw new Error('مفيش أمر شغل');
+  if (order.invoiceId) throw new Error('الأمر ده اتحوّل لفاتورة قبل كده');
+  if (!(Number(order.total) > 0)) throw new Error('الأمر من غير إجمالي — احسبه الأول');
+  const total = r2(Number(order.total) || 0);
+  // العربون مش بيتحسب «مدفوع» هنا: بيتسجل مستند دفعة حقيقي وقت إنشاء الفاتورة،
+  // والمستندات هي المصدر الوحيد للمدفوع. (opts.paid موجود للاختبارات والاستيراد بس)
+  const paid = r2(Number(opts.paid != null ? opts.paid : 0) || 0);
+  const inv = {
+    id: uid('inv'),
+    number: Number(number),
+    orderId: order.id,
+    date: opts.date || todayISO(),
+    customerId: order.customerId || null,
+    customer: { ...(order.customer || {}) },
+    areaM2: order.areaM2,
+    lines: (order.lines || []).map((l) => ({ ...l })),
+    extras: (order.extraLines || []).map((e) => ({ ...e })),
+    itemsTotal: r2(order.itemsTotal || 0),
+    extrasTotal: r2(order.extrasTotal || 0),
+    total,
+    paid,
+    remaining: r2(total - paid),
+    note: opts.note || order.note || '',
+    createdAt: new Date().toISOString()
+  };
+  // الضريبة: على مستوى العميل، وبس لو رقم الورشة الضريبي متسجل.
+  // الإجمالي بيبقى شامل الضريبة، والقيمة قبلها بتتحفظ في taxBase.
+  const tax = computeTax({ base: total, customer: opts.customer || order.customer || {}, settings: opts.settings || {} });
+  inv.taxBase = tax.base;
+  inv.taxApplies = tax.applies;
+  inv.taxReason = tax.reason;
+  if (tax.applies && tax.amount > 0) {
+    inv.taxRate = tax.rate;
+    inv.taxAmount = tax.amount;
+    inv.taxWorkshopNumber = tax.workshopTaxNumber;
+    inv.taxCustomerNumber = tax.customerTaxNumber;
+    inv.total = tax.total;
+    inv.remaining = r2(inv.total - paid);
+  }
+  inv.status = invoiceStatus(inv);
+  return inv;
+}
+
+/** تسجيل دفعة: بيحدّث المدفوع والباقي والحالة. */
+export function addPayment(inv, amount) {
+  const paid = r2((Number(inv.paid) || 0) + (Number(amount) || 0));
+  const next = { ...inv, paid, remaining: r2((Number(inv.total) || 0) - paid) };
+  next.status = invoiceStatus(next);
+  return next;
+}
+
+/**
+ * المدفوع على فاتورة = مجموع مستندات الدفعات المربوطة بيها.
+ * مفيش رقم «مدفوع» مخزّن بيتعدّل بإيد: الفاتورة بتعرض اللي المستندات بتقوله.
+ */
+export function paidFromDocs(invoiceId, payments = []) {
+  if (!invoiceId) return 0;
+  return r2(payments
+    .filter((p) => p && p.invoiceId === invoiceId)
+    .reduce((a, p) => a + (Number(p.amount) || 0), 0));
+}
+
+/** نسخة من الفاتورة بأرقامها محسوبة من المستندات (paid / remaining / status). */
+export function withDocumentedPaid(inv = {}, payments = []) {
+  const paid = paidFromDocs(inv.id, payments);
+  const next = { ...inv, paid, remaining: r2((Number(inv.total) || 0) - paid) };
+  next.status = invoiceStatus(next);
+  return next;
+}
+
+/** كشف حساب العميل: أوامره وفواتيره وإجمالي اللي عليه. */
+/**
+ * المرآة الوحيدة المسموح بيها لـ invoice.paid: مجموع مستندات الدفع المرتبطة بالفاتورة.
+ * أي كتابة على «مدفوع» لازم تعدي من هنا، عشان الرقم ما يختلفش عن كشف الحساب والخزنة.
+ */
+export function applyDocumentedPaid(inv = {}, payments = []) {
+  return withDocumentedPaid(inv, payments);
+}
+
+/** حساب العميل: المدفوع بيتحسب من مستندات الدفعات، مش من رقم مخزّن على الفاتورة. */
+export function customerAccount(customerId, orders = [], invoices = [], customerOpening = 0, payments = []) {
+  const myOrders = orders.filter((o) => o.customerId === customerId);
+  const myInvoices = invoices
+    .filter((i) => i.customerId === customerId)
+    .map((i) => withDocumentedPaid(i, payments))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.number - b.number);
+  const billed = r2(myInvoices.reduce((a, i) => a + (Number(i.total) || 0), 0));
+  const paid = r2(myInvoices.reduce((a, i) => a + (Number(i.paid) || 0), 0));
+  const opening = r2(Number(customerOpening || 0) || 0);
+  return {
+    orders: myOrders.sort((a, b) => String(b.date).localeCompare(String(a.date))),
+    invoices: myInvoices,
+    billed, paid, opening,
+    outstanding: r2(billed - paid + opening),
+    uninvoiced: myOrders.filter((o) => !o.invoiceId)
+  };
+}
+
+/** ملخص كل الفواتير: للتقارير وللترقيم. */
+export function invoicesSummary(invoices = []) {
+  const sorted = [...invoices].sort((a, b) => b.number - a.number);
+  return {
+    count: sorted.length,
+    billed: r2(sorted.reduce((a, i) => a + (Number(i.total) || 0), 0)),
+    paid: r2(sorted.reduce((a, i) => a + (Number(i.paid) || 0), 0)),
+    outstanding: r2(sorted.reduce((a, i) => a + (Number(i.remaining) || 0), 0)),
+    invoices: sorted
+  };
+}

@@ -1,0 +1,155 @@
+// استيراد من Excel/CSV + تقرير مطابقة.
+//
+// البرنامج بيقرا ملف CSV اللي Excel بيصدّره (UTF-8 أو بترميز الويندوز، بفاصلة أو فاصلة منقوطة)،
+// وبيمطابق الأعمدة بأسمائها العربية أو الإنجليزية، وبيديك معاينة قبل أي كتابة:
+//   عملاء    : الاسم، التليفون، العنوان، رصيد افتتاحي
+//   أصناف    : الكود، الاسم، التصنيف، الوحدة، السعر
+//   أرصدة    : اسم العميل + الرصيد
+//
+// تقرير المطابقة: بعد الاستيراد بيقولك كام اتضاف، كام اتحدّث، كام اتخطى وليه، وإجمالي
+// الأرصدة اللي دخلت — عشان تتأكد إن اللي في البرنامج القديم هو اللي في الجديد.
+//
+// ما بيكتبش على طول: كل دالة بترجع نتيجة، والشاشة هي اللي بتحفظ بعد تأكيدك.
+
+const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+const r2 = (n) => Math.round(n * 100) / 100;
+
+/** قارئ CSV بسيط بيتعامل مع التنصيص والفاصلة والفواصل الجديدة. */
+export function parseCSV(text, opts = {}) {
+  const raw = String(text || '').replace(/^\uFEFF/, '');
+  const delim = opts.delimiter || (raw.split(';').length > raw.split(',').length ? ';' : ',');
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (quoted) {
+      if (ch === '"' && raw[i + 1] === '"') { cell += '"'; i++; continue; }
+      if (ch === '"') { quoted = false; continue; }
+      cell += ch;
+      continue;
+    }
+    if (ch === '"') { quoted = true; continue; }
+    if (ch === delim) { row.push(cell); cell = ''; continue; }
+    if (ch === '\r') continue;
+    if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; continue; }
+    cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+}
+
+const norm = (v) => String(v == null ? '' : v).replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim().toLowerCase();
+
+export const FIELD_ALIASES = {
+  name: ['الاسم', 'اسم', 'اسم العميل', 'العميل', 'name', 'customer'],
+  phone: ['التليفون', 'تليفون', 'الهاتف', 'هاتف', 'الموبايل', 'موبايل', 'phone', 'mobile', 'tel'],
+  address: ['العنوان', 'عنوان', 'address'],
+  balance: ['الرصيد', 'رصيد', 'رصيد افتتاحي', 'الرصيد الافتتاحي', 'balance', 'opening', 'opening balance'],
+  code: ['الكود', 'كود', 'code', 'sku'],
+  category: ['التصنيف', 'تصنيف', 'النشاط', 'category', 'type'],
+  unit: ['الوحدة', 'وحدة', 'unit'],
+  price: ['السعر', 'سعر', 'price']
+};
+
+/** خريطة الأعمدة من صف العنوان. */
+export function mapColumns(headerRow = []) {
+  const map = {};
+  headerRow.forEach((h, i) => {
+    const key = norm(h);
+    for (const [field, aliases] of Object.entries(FIELD_ALIASES)) {
+      if (map[field] != null) continue;
+      if (aliases.some((a) => norm(a) === key)) { map[field] = i; return; }
+    }
+  });
+  return map;
+}
+
+/** معاينة: الأعمدة اللي اتعرّفت واللي ضاعت. */
+export function previewImport(text) {
+  const rows = parseCSV(text);
+  if (!rows.length) return { rows: [], columns: {}, missing: ['الملف فاضي'], header: [] };
+  const header = rows[0];
+  const columns = mapColumns(header);
+  const needed = ['name'];
+  const missing = needed.filter((f) => columns[f] == null).map((f) => (f === 'name' ? 'عمود الاسم' : f));
+  return { header, columns, rows: rows.slice(1), missing, count: rows.length - 1 };
+}
+
+/** استيراد عملاء: بيرجّع النتيجة والصفوف الجديدة (مفيش كتابة). */
+export function importCustomers(preview, existing = [], opts = {}) {
+  const cols = preview.columns || {};
+  const added = [];
+  const updated = [];
+  const errors = [];
+  let openingTotal = 0;
+  for (const [i, row] of (preview.rows || []).entries()) {
+    const name = String(row[cols.name] || '').trim();
+    if (!name) { errors.push(`سطر ${i + 2}: من غير اسم`); continue; }
+    const phone = cols.phone != null ? String(row[cols.phone] || '').trim() : '';
+    const address = cols.address != null ? String(row[cols.address] || '').trim() : '';
+    const balance = cols.balance != null ? num(String(row[cols.balance] || '').replace(/[^\d.\-]/g, '')) : 0;
+    const hit = existing.find((c) => norm(c.name) === norm(name) && (!phone || !c.phone || norm(c.phone) === norm(phone)));
+    if (hit) {
+      if (opts.updateExisting) {
+        updated.push({ ...hit, phone: phone || hit.phone, address: address || hit.address, openingBalance: balance || hit.openingBalance || 0 });
+        openingTotal += balance;
+      }
+      continue;
+    }
+    added.push({ name, phone, address, openingBalance: balance });
+    openingTotal += balance;
+  }
+  return { added, updated, errors, openingTotal: r2(openingTotal) };
+}
+
+/** استيراد أصناف (إكسسوارات/زجاج): كود + اسم + تصنيف + وحدة + سعر. */
+export function importItems(preview, existing = []) {
+  const cols = preview.columns || {};
+  const added = [];
+  const updated = [];
+  const errors = [];
+  for (const [i, row] of (preview.rows || []).entries()) {
+    const name = String(row[cols.name] || '').trim();
+    if (!name) { errors.push(`سطر ${i + 2}: من غير اسم`); continue; }
+    const code = cols.code != null ? String(row[cols.code] || '').trim() : '';
+    const category = cols.category != null ? String(row[cols.category] || '').trim() : '';
+    const unit = cols.unit != null ? String(row[cols.unit] || '').trim() : '';
+    const price = cols.price != null ? num(String(row[cols.price] || '').replace(/[^\d.\-]/g, '')) : null;
+    const hit = existing.find((x) => (code && x.code && norm(x.code) === norm(code)) || norm(x.name) === norm(name));
+    if (hit) { updated.push({ ...hit, name, code: code || hit.code, category: category || hit.category, unit: unit || hit.unit, price: price != null ? price : hit.price }); continue; }
+    added.push({ code, name, category, unit, price });
+  }
+  return { added, updated, errors };
+}
+
+/**
+ * تقرير المطابقة: بيقارن اللي في الملف باللي في البرنامج.
+ * imported = نتيجة الاستيراد، before = الحالة قبل
+ */
+export function reconcileReport(imported = {}, before = {}, opts = {}) {
+  const added = (imported.added || []).length;
+  const updated = (imported.updated || []).length;
+  const errors = imported.errors || [];
+  const beforeCount = num(before.count);
+  const afterCount = beforeCount + added;
+  const importedTotal = r2(imported.openingTotal || 0);
+  const beforeTotal = r2(num(before.total));
+  return {
+    added, updated, skipped: errors.length, errors,
+    beforeCount, afterCount,
+    beforeTotal, importedTotal,
+    afterTotal: r2(beforeTotal + importedTotal),
+    ok: errors.length === 0,
+    label: opts.label || 'مطابقة الاستيراد'
+  };
+}
+
+/** نص المطابقة اللي بيتقال للمستخدم. */
+export function reconcileText(rep = {}) {
+  const bits = [`اتضاف ${rep.added}`, `اتحدّث ${rep.updated}`];
+  if (rep.skipped) bits.push(`اتخطى ${rep.skipped}`);
+  bits.push(`الأرصدة: ${rep.beforeTotal} + ${rep.importedTotal} = ${rep.afterTotal}`);
+  return bits.join(' · ');
+}

@@ -1,0 +1,187 @@
+// التخزين على الجهاز نفسه: IndexedDB. مفيش سيرفر ومفيش نت — كل حاجة على الموبايل.
+// لو المتصفح رافض التخزين (وضع خاص، مساحة مقفولة، متصفح قديم)، بنكمل في الذاكرة
+// والتطبيق بيقول للمستخدم إن البيانات مش هتتحفظ — أحسن من إنه يعلّق أو يضيّع الشغل في صمت.
+const DB_NAME = 'sanaie-alumetal';
+// ١٤: مخازن المزامنة (سجل عمليات، نسخ المستندات، تعارضات، إعداداتها)
+// ١٣: مخازن المستودعات والتحويل بينها
+// ١٢: إضافة مخازن scans و remakes — من غير رفع الرقم الأجهزة القديمة بتفضل ناقصاها
+// والتطبيق بيقف عند أول قراءة. أي مخزن جديد لازم يرفع الرقم معاه.
+const VERSION = 14;
+// media = صور الألوان وصور المعرض (Blob لوحده عشان النسخة الاحتياطية تفضل صغيرة)
+// gallery = سطور معرض الأعمال (بيانات الصورة: العميل والتاريخ والمقاسات)
+const STORES = ['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'scans', 'remakes', 'media', 'gallery', 'warehouses', 'stockTransfers', 'syncops', 'syncdocs', 'syncconflicts', 'syncmeta'];
+
+let dbPromise = null;
+let memory = null;
+let failReason = null;
+
+export const isPersistent = () => !memory;
+export const persistenceInfo = () => ({ persistent: !memory, reason: failReason });
+
+function mem() {
+  if (!memory) memory = Object.fromEntries(['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'scans', 'remakes', 'media', 'gallery', 'warehouses', 'stockTransfers', 'syncops', 'syncdocs', 'syncconflicts', 'syncmeta'].map((n) => [n, new Map()]));
+  return memory;
+}
+
+function withTimeout(promise, ms, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout: ' + label)), ms))
+  ]);
+}
+
+export function openDB() {
+  if (dbPromise) return dbPromise;
+  // ?nodb=1 = تشغيل في الذاكرة (للاختبار والمراجعة على بيئة مافيهاش تخزين)
+  if (new URLSearchParams(location.search).has('nodb')) { failReason = 'nodb'; mem(); dbPromise = Promise.resolve(null); return dbPromise; }
+  dbPromise = withTimeout(new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) { reject(new Error('no indexeddb')); return; }
+    const req = indexedDB.open(DB_NAME, VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      for (const name of STORES) {
+        if (!db.objectStoreNames.contains(name)) {
+          db.createObjectStore(name, { keyPath: name === 'settings' ? 'key' : 'id' });
+        }
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      // تاب تاني محتاج يرفع نسخة القاعدة؟ نسيب الاتصال فورًا عشان مايعطّلوش.
+      // من غير ده، جهاز فيه تاب قديم مفتوح بيفضل على النسخة القديمة للأبد.
+      db.onversionchange = () => { try { db.close(); } catch (e) { void e; } dbPromise = null; };
+      resolve(db);
+    };
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('blocked'));
+  }), 2500, 'open').catch((e) => { failReason = (e && (e.name || e.message)) || 'unknown'; mem(); return null; });
+  return dbPromise;
+}
+
+const keyOf = (store, value) => (store === 'settings' ? value.key : value.id);
+
+async function run(store, mode, fn) {
+  const db = await openDB();
+  if (!db) {                       // تخزين مؤقت في الذاكرة
+    const m = mem()[store];
+    const r = fn({
+      put: (v) => { m.set(keyOf(store, v), v); return v; },
+      get: (k) => m.get(k),
+      getAll: () => [...m.values()],
+      delete: (k) => { m.delete(k); },
+      clear: () => m.clear()
+    });
+    // في الذاكرة القيمة نفسها جوه __req (مش request)، فبنفكها على طول
+    return r && Object.prototype.hasOwnProperty.call(r, '__req') ? r.__req : r;
+  }
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(store, mode);
+    const s = t.objectStore(store);
+    let result;
+    try { result = fn(s); } catch (e) { reject(e); return; }
+    t.oncomplete = () => resolve(result && result.__req ? result.__req.result : result);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+  });
+}
+
+const reqOf = (req) => ({ __req: req });
+
+// كل كتابة بتعدي من هنا: التطبيق بيسجّلها في سجل المزامنة (لو المزامنة مفعّلة)
+let writeHook = null;
+export function onWrite(fn) { writeHook = fn; }
+function notifyWrite(store, value, deleted) {
+  if (!writeHook) return;
+  try { writeHook(store, value, deleted); } catch (e) { void e; }
+}
+export const put = (store, value, opts = {}) => run(store, 'readwrite', (s) => reqOf(s.put(value)))
+  .then((r) => { if (opts.sync !== false) notifyWrite(store, value, false); return r; });
+export const get = (store, key) => run(store, 'readonly', (s) => reqOf(s.get(key)));
+export const getAll = (store) => run(store, 'readonly', (s) => reqOf(s.getAll()));
+export const del = (store, key, opts = {}) => run(store, 'readwrite', (s) => reqOf(s.delete(key)))
+  .then((r) => { if (opts.sync !== false) notifyWrite(store, { id: key }, true); return r; });
+export const clearStore = (store) => run(store, 'readwrite', (s) => reqOf(s.clear()));
+
+export async function loadSettings() {
+  const row = await get('settings', 'main');
+  return row ? row.value : null;
+}
+export function saveSettings(value) {
+  return put('settings', { key: 'main', value });
+}
+
+/** Confirm the exact preview against current local records, then write all documents together. */
+export async function commitAssistantInvoice(orderId, decide) {
+  const db = await openDB();
+  if (!db) throw new Error('persistent-storage-required');
+  const names = ['orders','invoices','payments','settings','customers','workshops'];
+  const written=[];
+  const result=await new Promise((resolve,reject)=>{
+    const tx=db.transaction(names,'readwrite');
+    const stores=Object.fromEntries(names.map(n=>[n,tx.objectStore(n)]));
+    const order=stores.orders.get(orderId), invoices=stores.invoices.getAll(), counters=stores.settings.get('counters');
+    let plan, failure;
+    tx.oncomplete=()=>resolve(plan);
+    tx.onabort=()=>reject(failure || tx.error || new Error('invoice-aborted'));
+    const workspaces=stores.workshops.getAll(), customers=stores.customers.getAll();
+    customers.onsuccess=()=>{
+      try {
+        plan=decide({order:order.result,invoices:invoices.result,counters:counters.result?.value || {},workspaces:workspaces.result,customers:customers.result});
+        if (plan.status!=='save') return;
+        const put=(name,value,add=false)=>{stores[name][add?'add':'put'](value);written.push([name,value]);};
+        put('invoices',plan.invoice,true);
+        if (plan.payment) put('payments',plan.payment,true);
+        put('orders',{...order.result,invoiceId:plan.invoice.id});
+        put('settings',{key:'counters',value:{...counters.result?.value,invoice:plan.invoice.number}});
+      } catch (err) {failure=err;tx.abort();}
+    };
+  });
+  for (const [name,value] of written) notifyWrite(name,value,false);
+  return result;
+}
+
+// Backups deliberately exclude all sync credentials, ops, cursors and conflicts.
+export const BACKUP_DATA_STORES=STORES.filter(n=>!n.startsWith('sync'));
+export async function readBackupData(){
+  const db=await openDB();
+  if(!db)throw new Error('persistent-storage-required');
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(BACKUP_DATA_STORES,'readonly');
+    const reqs=BACKUP_DATA_STORES.map(n=>[n,tx.objectStore(n).getAll()]);
+    tx.oncomplete=()=>resolve(Object.fromEntries(reqs.map(([n,req])=>[n,req.result])));
+    tx.onabort=()=>reject(tx.error || new Error('backup-aborted'));
+  });
+}
+export async function mergeBackupData(stores){
+  const db=await openDB();
+  if(!db)throw new Error('persistent-storage-required');
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(BACKUP_DATA_STORES,'readwrite');
+    let failure;
+    tx.oncomplete=()=>resolve();
+    tx.onabort=()=>reject(failure || tx.error || new Error('restore-aborted'));
+    try {
+      for(const name of BACKUP_DATA_STORES){
+        for(const item of (stores[name]||[])) tx.objectStore(name).put(item);
+      }
+    }catch(e){failure=e;tx.abort();}
+  });
+}
+
+/** Recheck prior credits under the same transaction that records the new credit. */
+export async function commitSaleReturn(id, build){
+  const db=await openDB();
+  if(!db)throw new Error('persistent-storage-required');
+  const record=await new Promise((resolve,reject)=>{
+    const tx=db.transaction(['invoices','returns'],'readwrite');
+    const store=tx.objectStore('returns'), inv=tx.objectStore('invoices').get(id), prior=store.getAll();
+    let result,failure;
+    tx.oncomplete=()=>resolve(result);
+    tx.onabort=()=>reject(failure||tx.error||new Error('return-aborted'));
+    prior.onsuccess=()=>{
+      try{result=build(inv.result,prior.result);if(result?.id)store.add(result);}catch(e){failure=e;tx.abort();}
+    };
+  });
+  if(record?.id)notifyWrite('returns',record,false);
+  return record;
+}
