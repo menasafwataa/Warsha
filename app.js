@@ -2,12 +2,12 @@ import designCatalogue from './design-catalogue.js';
 import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceGap, GAP_NAMES } from './designparts.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
-import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape } from './quickkitchen.js';
-import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel } from './model.js';
+import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
+import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
 import { shareInvoiceImage } from './share.js';
-import { printThermal } from './thermal.js';
+import { printThermal, printWorkOrderThermal, printerError, paperMmOf, PAPER_WIDTHS } from './thermal.js';
 import { shareUnitVideo, videoSupported } from './video.js';
 import { wageAmount, workerStatement, workersSummary, wageSplit } from './workers.js';
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
@@ -301,13 +301,8 @@ const KITCHEN_KINDS = [
   { key: 'cupboard', name: 'دولاب' }
 ];
 
-const ORDER_STATUS = [
-  { key: 'new', name: 'جديد' },
-  { key: 'making', name: 'تصنيع' },
-  { key: 'installing', name: 'تركيب' },
-  { key: 'done', name: 'تم' }
-];
-const statusName = (k) => (ORDER_STATUS.find((s) => s.key === k) || ORDER_STATUS[0]).name;
+const ORDER_STATUS = ORDER_STAGES;
+const statusName = (k) => stageNameOf(k);
 
 // نسخة من كتالوج البرنامج وقت التحميل — عشان لو الإعدادات اتغيّرت في الذاكرة
 // يفضل تعليم «ده من الكتالوج» شغال
@@ -1016,7 +1011,7 @@ function viewOrders() {
     if (filter === 'all') return true;
     if (filter === 'late') return deliveryState(r).key === 'late';
     const o = state.orders.find((x) => x.id === r.id);
-    return (o && (o.status || 'new')) === filter;
+    return !!o && stageOf(o) === filter;
   });
   const total = rows.reduce((a, r) => a + (Number(r.total) || 0), 0);
   view().innerHTML = `
@@ -1782,8 +1777,15 @@ function viewOrder(id) {
       <div class="muted">${esc(o.customer.phone || '')} ${o.customer.address ? '· ' + esc(o.customer.address) : ''}</div>
       <div class="muted">${esc(o.date)} · ${o.areaM2} م²</div>
       <div class="tabs" style="margin:10px 0 0">
-        ${ORDER_STATUS.map((s) => `<button class="btn" data-status="${s.key}" aria-pressed="${(o.status || 'new') === s.key}">${s.name}</button>`).join('')}
+        ${ORDER_STAGES.map((st) => `<button class="btn" data-status="${st.key}" aria-pressed="${stageOf(o) === st.key}">${st.name}</button>`).join('')}
       </div>
+      ${nextStageOf(stageOf(o))
+        ? `<button class="btn primary block" type="button" id="stageNext" style="margin-top:8px">${esc(t('ord.nextStage', { stage: stageNameOf(nextStageOf(stageOf(o))) }))}</button>`
+        : `<div class="muted" style="margin-top:8px">${t('ord.stageDone')}</div>`}
+      ${Array.isArray(o.stageHistory) && o.stageHistory.length
+        ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(t('ord.stageHistory', { list: o.stageHistory.map((h) => stageNameOf(h.stage) + ' ' + String(h.at || '').slice(0, 10)).join(' · ') }))}</div>`
+        : ''}
+      <div class="muted" style="font-size:12px;margin-top:6px">${t('ord.snapshot')}</div>
     </div>
     <div class="row" style="margin-bottom:8px">
       <a class="btn" href="#/order/${esc(o.id)}/agreement" style="flex:1">${t('ord.agreement')}${o.agreement && o.agreement.status === 'agreed' ? ' ✓' : ''}</a>
@@ -1795,6 +1797,12 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/print/quote" style="flex:1">${t('ord.printedQuote')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/print/workorder" style="flex:1">${t('ord.workOrder')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/guide/cut" style="flex:1">${t('ord.guideSheet')}</a>
+    </div>
+    <div class="row" style="margin-bottom:8px;gap:6px;align-items:center">
+      <button class="btn primary" type="button" id="orderThermal" style="flex:2;height:46px">${t('print.thermal')}</button>
+      <select id="orderPaper" aria-label="${esc(t('print.paper'))}" style="flex:1;height:46px">
+        ${PAPER_WIDTHS.map((mm) => `<option value="${mm}" ${paperMmOf(state.settings) === mm ? 'selected' : ''}>${arDigits(mm)} مم</option>`).join('')}
+      </select>
     </div>
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">${t('ord.materialsReport')}</a>
     <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">${t('ord.designRoom')}</a>
@@ -1883,21 +1891,38 @@ function viewOrder(id) {
       } catch (err) { toast('الرجوع مش اتعمل: ' + err.message); }
     };
   });
+  const goStage = async (next) => {
+    if (!next) return;
+    const agreed = o.agreement && o.agreement.status === 'agreed';
+    if ((next === 'making' || next === 'done') && !agreed) {
+      toast(t('ord.needAgreement'));
+      return;
+    }
+    Object.assign(o, moveOrderStage(o, next));
+    await db.put('orders', o);
+    viewOrder(o.id);
+    toast(t('ord.stageToast', { stage: stageNameOf(o) }));
+  };
   view().querySelectorAll('[data-status]').forEach((b) => {
-    b.onclick = async () => {
-      const next = b.dataset.status;
-      const agreed = o.agreement && o.agreement.status === 'agreed';
-      if ((next === 'making' || next === 'done') && !agreed) {
-        toast('مايصحش يتصنّع قبل ما الاتفاق يبقى «متفق عليه»');
-        return;
-      }
-      if (next === 'done' && !o.deliveredAt) o.deliveredAt = todayISO();
-      o.status = next;
-      await db.put('orders', o);
-      viewOrder(o.id);
-      toast('الحالة: ' + statusName(o.status));
-    };
+    b.onclick = () => goStage(b.dataset.status);
   });
+  const stageNext = $('#stageNext');
+  if (stageNext) stageNext.onclick = () => goStage(nextStageOf(stageOf(o)));
+  const thermal = $('#orderThermal');
+  if (thermal) thermal.onclick = () => {
+    const paper = $('#orderPaper');
+    const paperMm = Number(paper && paper.value) || paperMmOf(state.settings);
+    printWorkOrderThermal(o, state.settings, { paperMm })
+      .then(() => toast(t('print.sent')))
+      .catch((e) => toast(printerError(e)));
+  };
+  const paperSel = $('#orderPaper');
+  if (paperSel) paperSel.onchange = async () => {
+    const mm = Number(paperSel.value);
+    state.settings = { ...state.settings, print: { ...(state.settings.print || {}), paperMm: mm } };
+    await saveWorkshop();
+    toast(t('print.paperSaved', { mm: arDigits(mm) }));
+  };
   const toInv = $('#toInvoice');
   if (toInv) toInv.onclick = async () => {
     if (toInv.disabled) return;
@@ -2173,6 +2198,23 @@ function viewKitchenSimple() {
     if (navigator.share) { try { await navigator.share({ text }); } catch (e) { void e; } }
     else { try { await navigator.clipboard.writeText(text); toast('النص اتنسخ'); } catch (e) { void e; toast('المشاركة مش متاحة'); } }
   };
+  const toOrder = $('#ksToOrder');
+  if (toOrder) toOrder.onclick = () => {
+    const r = state.kitchenResult;
+    if (!r) return;
+    const specs = kitchenOrderSpecs(r);
+    if (!specs.length) { toast(t('ord.noDoors')); return; }
+    const S = state.settings || {};
+    const profKey = (S.kitchen && S.kitchen.profile) || 'monia25';
+    const units = specs.map((sp) => ({
+      ...defaultUnit(S, 'kitchen'),
+      widthCm: sp.w, heightCm: sp.h, count: 1, leaves: sp.doors,
+      tier: sp.tier, wall: 1, kind: 'door', profileSystem: profKey
+    }));
+    // الأمر بياخد نسخته من الأرقام وقت التحويل، ومش بيرجع لشاشة المطبخ بعد كده
+    state.draft = { ...emptyDraft(state.customers[0] || null, 'aluminium'), units };
+    location.hash = '#/order/new';
+  };
 }
 
 /** نص جاهز للواتساب من الشاشة البسيطة. */
@@ -2362,6 +2404,7 @@ function kitchenSimpleResult(r) {
         <button class="btn" type="button" id="ksCopy" style="flex:1">انسخ القايمة</button>
         <button class="btn primary" type="button" id="ksShare" style="flex:1">شارك</button>
       </div>
+      <button class="btn primary block" type="button" id="ksToOrder" style="margin-top:8px;height:48px">${t('ord.toWorkOrder')}</button>
     </div>`;
 }
 
@@ -2628,7 +2671,7 @@ function viewInvoice(id, draft = null) {
     </div>
     <div class="row no-print" style="margin-top:8px">
       <button class="btn" id="payBtn">تسجيل دفعة</button>
-      <button class="btn" id="thermalBtn">طابعة حرارية</button>
+      <button class="btn" id="thermalBtn">${t('print.thermal')}</button>
       <a class="btn" href="#/return/sale/${esc(inv.id)}">مرتجع بيع${returnedOfInvoice(state.returns || [], inv.id) ? ' (' + egp(returnedOfInvoice(state.returns || [], inv.id)) + ')' : ''}</a>
     </div>`}`;
   if (draft) {
@@ -2667,7 +2710,9 @@ function viewInvoice(id, draft = null) {
       viewInvoice(next.id);
     };
   };
-  $('#thermalBtn').onclick = () => printThermal(inv, state.settings).catch((e) => toast(e.message || 'الطابعة مش متاحة'));
+  $('#thermalBtn').onclick = () => printThermal(inv, state.settings, { paperMm: paperMmOf(state.settings) })
+    .then(() => toast(t('print.sent')))
+    .catch((e) => toast(printerError(e)));
   drawScenes($('#invScenes'), order ? order.units : [], state.settings, {});
 }
 
@@ -5250,13 +5295,13 @@ function viewCatalog() {
             ${it.note ? `<div class="sub" style="font-size:11px">${esc(it.note)}</div>` : ''}
           </div>
           <div class="amt">${(() => {
-            if (!priced) return t('cat.noPrice');
-            if (sale) return `${egp(it.price)}<div class="muted" style="font-size:11px">${esc(it.unit || '')}</div>`;
             const d = catalogDisplay(it);
+            if (!priced || d.rate == null) return t('cat.noPrice');
+            if (sale) return `${egp(it.price)}<div class="muted" style="font-size:11px">${esc(it.unit || '')}</div>`;
             return `${egp(d.rate)}<span class="muted" style="font-size:11px"> /${esc(d.unitLabel)}</span>
               ${d.barLine ? `<div class="muted" style="font-size:11px">${t('cat.barLine', { u: esc(d.barLine.unit), p: egp(d.barLine.price) })}</div>` : ''}`;
           })()}
-            ${priced ? `<div style="margin-top:6px">${sale
+            ${priced && catalogDisplay(it).rate != null && !catalogDisplay(it).perUnit ? `<div style="margin-top:6px">${sale
               ? `<button class="btn" data-sale="${esc(it.id)}">${t('cat.asSale')}</button>`
               : `<button class="btn" data-use="${esc(it.id)}">${t('cat.useRate', { p: egp(catalogDisplay(it).rate), u: catalogDisplay(it).unitLabel })}</button>`}</div>` : ''}
           </div>

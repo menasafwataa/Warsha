@@ -70,15 +70,47 @@ export function catalogFacets(items) {
 }
 
 /** اللي بيتعرض على الشاشة واللي هيتسجل: نفس الرقم ونفس الوحدة. */
+/** نوع الوحدة من نص البند: متر / كجم / م² / قطعة. */
+export function unitKindOf(text) {
+  const u = String(text || '');
+  if (/كيلو|كجم|kg/i.test(u)) return 'kg';
+  if (/م\s*[²2]|متر\s*مربع|m2|m²/i.test(u)) return 'm2';
+  if (/بار|متر|^m$|\bm\b/i.test(u)) return 'm';
+  if (/قطعة|قطعه|عدد|piece|pcs/i.test(u)) return 'piece';
+  return '';
+}
+
+export const UNIT_LABELS = { m: 'متر', kg: 'كجم', m2: 'م²', piece: 'قطعة' };
+
+/**
+ * عرض سعر بند من الكتالوج بوحدته هو: سعر المتر لو البند بالمتر، وغير كده سعر القطعة/الكيلو/المتر المربع.
+ * البند اللي مفيش له سعر معلن بيرجع rate: null — والشاشة بتكتب «سعر مش معلن»، مش صفر.
+ */
 export function catalogDisplay(item = {}) {
   const { rate, unit } = profileRateFrom(item);
   const bar = Number(item.price) > 0 && unit === 'm' && /بار/.test(String(item.unit || '')) && Math.abs(rate - Number(item.price)) > 0.01;
-  return {
-    rate,
-    unit,
-    unitLabel: unit === 'm' ? 'متر' : unit === 'kg' ? 'كجم' : '',
-    barLine: bar ? { price: Number(item.price), unit: String(item.unit || '') } : null
-  };
+  if (rate > 0) {
+    return {
+      rate,
+      unit,
+      unitLabel: UNIT_LABELS[unit] || '',
+      barLine: bar ? { price: Number(item.price), unit: String(item.unit || '') } : null,
+      perUnit: false
+    };
+  }
+  // مش سعر متر: بنعرض سعر البند نفسه بوحدته (قطعة / كيلو / م²)
+  const price = Number(item.price);
+  const kind = unitKindOf(item.unit);
+  if (price > 0) {
+    return {
+      rate: price,
+      unit: kind || 'piece',
+      unitLabel: UNIT_LABELS[kind] || String(item.unit || '').trim() || UNIT_LABELS.piece,
+      barLine: null,
+      perUnit: true
+    };
+  }
+  return { rate: null, unit: kind, unitLabel: UNIT_LABELS[kind] || '', barLine: null, perUnit: true };
 }
 
 export function matchProfileKey(settings, item = {}) {

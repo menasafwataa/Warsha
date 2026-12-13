@@ -480,3 +480,23 @@ export function quickText(r, opts = {}) {
 
 export const quickRunText = quickText;
 export const quickKitchenText = quickText;
+
+/**
+ * وحدات أمر الشغل من شاشة المطبخ البسيطة: كل سطر (وحدة) بيبقى وحدة في الأمر بنفس العرض
+ * والارتفاع وعدد درفها. درف فوق ← دور حيطة، ودرف تحت ← دور أرضي.
+ * السطور الفاضية مش بتتحول، والأمر بياخد نسخته من الأرقام وقت التحويل.
+ */
+export function kitchenOrderSpecs(result = {}) {
+  const out = [];
+  const runs = Array.isArray(result.runs) ? result.runs : [];
+  for (const run of runs) {
+    for (const sec of run.sections || []) {
+      const tier = sec.key === 'upper' ? 'wall_low' : 'base';
+      for (const row of sec.rows || []) {
+        if (!(row.w > 0) || !(row.h > 0)) continue;
+        out.push({ w: row.w, h: row.h, doors: row.doors || 1, tier, section: sec.key, run: run.label || '' });
+      }
+    }
+  }
+  return out;
+}
