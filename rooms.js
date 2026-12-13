@@ -229,3 +229,42 @@ export function allPlaced(room) {
   for (const w of room.walls || []) for (const p of w.placed || []) out.push({ ...p, wallId: w.id });
   return out;
 }
+
+/** أقرب حيطة لنقطة في المسقط (بالمسافة للسنتيمتر) — للسحب بالإصبع. */
+export function nearestWall(room, x, y) {
+  let best = null;
+  for (const w of room.walls || []) {
+    const ax = Number(w.ax), ay = Number(w.ay), bx = Number(w.bx), by = Number(w.by);
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+    const px = ax + dx * t, py = ay + dy * t;
+    const dist = Math.hypot(x - px, y - py);
+    if (!best || dist < best.dist) best = { wallId: w.id, dist, atCm: t * Math.sqrt(len2) };
+  }
+  return best;
+}
+
+/**
+ * تحريك وحدة موضوعة: على نفس الحيطة أو على حيطة تانية.
+ * بيرجع {ok, walls, placed} — والوحدة بتحتفظ بنفس الرقم والمقاسات.
+ */
+export function movePlacedToWall(room, placedId, targetWallId, offsetCm) {
+  const from = (room.walls || []).find((w) => (w.placed || []).some((p) => p.id === placedId));
+  const target = (room.walls || []).find((w) => w.id === targetWallId);
+  if (!from || !target) return { ok: false, error: 'الوحدة مش موجودة' };
+  const unit = from.placed.find((p) => p.id === placedId);
+  const len = wallLengthCm(target);
+  if (unit.widthCm > len) return { ok: false, error: `عرض الوحدة ${unit.widthCm} سم أكبر من الحيطة (${len} سم)` };
+  const offset = r1(Math.max(0, Math.min(Number(offsetCm) || 0, len - unit.widthCm)));
+  const clash = (target.placed || []).some((p) => p.id !== placedId && !(offset + unit.widthCm <= p.offsetCm || offset >= p.offsetCm + p.widthCm));
+  if (clash) return { ok: false, error: 'فيه وحدة واقفة في المكان ده' };
+  const moved = { ...unit, offsetCm: offset };
+  const walls = room.walls.map((w) => {
+    if (w.id === from.id && w.id === target.id) return { ...w, placed: (w.placed || []).map((p) => (p.id === placedId ? moved : p)) };
+    if (w.id === from.id) return { ...w, placed: (w.placed || []).filter((p) => p.id !== placedId) };
+    if (w.id === target.id) return { ...w, placed: [...(w.placed || []), moved] };
+    return w;
+  });
+  return { ok: true, walls, placed: moved };
+}

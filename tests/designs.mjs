@@ -1,6 +1,6 @@
 // التصميم: بنود من الأوضة، سعر من نفس computeOrder، بصمة بتتغير مع التعديل، وأمر شغل منه.
 import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign } from '../designs.js';
-import { placeUnit, addOpening } from '../rooms.js';
+import { placeUnit, addOpening, roomAreaM2 } from '../rooms.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 import { makeBackup, checkBackup, encryptBackup, decryptBackup, backupRecordsWithMedia, validatedRestoreData } from '../backup.js';
 
@@ -12,6 +12,7 @@ const S = DEFAULT_SETTINGS;
 let d = newDesign({ name: 'مطبخ النور', customer: { name: 'ورشة النور' }, widthCm: 400, heightCm: 300 });
 const wall0 = d.room.walls[0];
 const withOp = addOpening(wall0, { kind: 'window', widthCm: 120, heightCm: 140, offsetCm: 0 });
+ok('مساحة الأوضة ١٢ م² مش مساحة الوحدات', roomAreaM2(d.room) === 12, String(roomAreaM2(d.room)));
 ok('الفتحة اتضافت على الحيطة', withOp.ok, withOp.error || '');
 d.room.walls = d.room.walls.map((w) => (w.id === wall0.id ? withOp.wall : w));
 const withUnit = placeUnit(d.room.walls[0], { kind: 'base', widthCm: 60, heightCm: 85 });
