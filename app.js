@@ -11015,14 +11015,25 @@ function drawPlan(canvas, room) {
       const ax = X(Number(w.ax)), ay = Y(Number(w.ay)), bx = X(Number(w.bx)), by = Y(Number(w.by));
       const x0 = ax + (bx - ax) * t0, y0 = ay + (by - ay) * t0;
       const x1 = ax + (bx - ax) * t1, y1 = ay + (by - ay) * t1;
+      // عمق الوحدة الحقيقي بنفس مقياس الرسم — الوحدة بتترسم بحجمها، مش شريط ثابت
+      const th = Math.max(6, (Number(p.depthCm) || 60) * scale);
       ctx.strokeStyle = 'rgba(18,63,58,.9)'; ctx.lineWidth = 2;
-      ctx.fillStyle = p.tier === 'wall_low' ? 'rgba(47,111,159,.25)' : 'rgba(18,63,58,.18)';
+      ctx.fillStyle = p.tier === 'wall_low' ? 'rgba(47,111,159,.32)' : 'rgba(18,63,58,.26)';
       ctx.beginPath();
       ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
-      const th = 10;
       ctx.lineTo(x1 + (-(by - ay) / len) * th, y1 + ((bx - ax) / len) * th);
       ctx.lineTo(x0 + (-(by - ay) / len) * th, y0 + ((bx - ax) / len) * th);
       ctx.closePath(); ctx.fill(); ctx.stroke();
+      // عرض الوحدة جوّه المستطيل لو فيه مساحة
+      const widthPx = Math.hypot(x1 - x0, y1 - y0);
+      if (widthPx >= 34 && th >= 12) {
+        const ux = -((by - ay) / len), uy = (bx - ax) / len;
+        ctx.save();
+        ctx.fillStyle = '#123f3a';
+        ctx.font = '600 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(`${arDigits(p.widthCm)}`, (x0 + x1) / 2 + ux * th * 0.5, (y0 + y1) / 2 + uy * th * 0.5);
+        ctx.restore();
+      }
     }
   }
   // تحويل الشاشة للسنتيمتر (للسحب)
