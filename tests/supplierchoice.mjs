@@ -77,3 +77,16 @@ t('التوزيع الكامل بيختار الأرخص لكل بند ويحس�
 });
 
 console.log(`\n${pass} اختبار ناجح (مقارنة الموردين لكل بند)`);
+
+// سعر العود على أساس واحد: مورد مسجّل بالكيلو بس — بنحوّله لسعر عود بنفس طول العود
+{
+  const p3 = [{ supplierId: 's2', profileSystem: 'mac', role: 'frame', pricePerKg: 200 }];
+  const r = needSupplierOptions({ need, suppliers, prices: p3, profiles, settings: S });
+  // الوزن ١.٢٥ كجم/م × ٦ م = ٧.٥ كجم للعود × ٢٠٠ = ١٥٠٠ ج/عود
+  const o = r.options[0];
+  if (!(o && Math.abs(o.perBarEquiv - 1500) < 1)) { console.error('  ✗ تحويل الكيلو لسعر عود', JSON.stringify(o)); process.exit(1); }
+  if (!(Math.abs(o.amount - 15000) < 1)) { console.error('  ✗ إجمالي البند من سعر الكيلو', o.amount); process.exit(1); }
+  pass++; console.log('  ✓ مورد مسجّل بالكيلو بيتحوّل لسعر عود على نفس الطول');
+}
+
+console.log(`\n${pass} اختبار ناجح (مقارنة الموردين لكل بند) — نهائي`);

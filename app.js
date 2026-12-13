@@ -7985,8 +7985,16 @@ function viewBuy(orderId) {
         ${c.options.map((o) => `<div class="sum"><span>${esc(o.supplierName || '')}${o.cheapest ? ` <span class="badge">${t('sup.cheapest')}</span>` : ''}${c.assignedId === o.supplierId ? ` <b>· ${t('sup.chosen')}</b>` : ''}</span>
           <span>${egp(o.amount)}${o.perBar ? ` · ${t('sup.perBar', { p: egp(o.perBar) })}` : ''}${o.diffAmount > 0 ? ` · +${egp(o.diffAmount)} (+${t('sup.pct', { n: arDigits(o.diffPct) })})` : ''}</span></div>`).join('')}
         ${c.unpriced.map((u) => `<div class="sum"><span>${esc(u.supplierName || '')}</span><span class="muted">${t('sup.priceMissing')}</span></div>`).join('')}
-        ${(() => { const cc = costOf(c); return cc != null && c.cheapestAmount != null ? `<div class="sum"><span>${t('sup.costComputed')}</span><span>${egp(cc)}</span></div>
-          <div class="sum"><span>${t('sup.diff')} (${t('sup.buyTotal')})</span><b>${egp(Math.round((cc - c.cheapestAmount) * 100) / 100)}</b></div>` : ''; })()}
+        ${(() => {
+          const cc = costOf(c);
+          if (cc == null || c.bars <= 0 || c.cheapestPerBar == null) return '';
+          const perBarCost = Math.round((cc / c.bars) * 100) / 100;
+          const diffBar = Math.round((c.cheapestPerBar - perBarCost) * 100) / 100;
+          const diffAll = Math.round(diffBar * c.bars * 100) / 100;
+          return `<div class="sum"><span>${t('sup.costPerBar')}</span><span>${egp(perBarCost)}</span></div>
+            <div class="sum"><span>${t('sup.buyPerBar')}</span><span>${egp(c.cheapestPerBar)}</span></div>
+            <div class="sum"><span>${t('sup.diffOnBars', { n: arDigits(c.bars) })}</span><b>${egp(diffAll)}</b></div>`;
+        })()}
         ${c.savingVsAssigned > 0 ? `<div class="sum"><span>${t('sup.savingVsChosen')}</span><b>${egp(c.savingVsAssigned)} · ${t('sup.pct', { n: arDigits(c.savingPctVsAssigned) })}</b></div>` : ''}
         ${c.cheapestId && c.assignedId !== c.cheapestId ? `<button class="btn block" data-pickcheap="${esc(c.key)}" style="margin-top:6px">${t('sup.pickCheapest')}</button>` : ''}
       </div>`).join('') : `<p class="muted">${t('sup.noSuppliers')}</p>`}
