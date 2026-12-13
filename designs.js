@@ -40,6 +40,7 @@ function unitFromPlaced(placed, wall, index, profileSystem) {
     run: `حيطة ${index + 1}`,
     kind: 'door',
     profileSystem: profileSystem || '',
+    color: placed.color || '',
     fromDesign: placed.id
   };
 }
