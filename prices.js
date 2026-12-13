@@ -143,8 +143,11 @@ export function needSupplierOptions({ need = {}, suppliers = [], prices = [], pr
     const calc = pricePerMeter(price, ps, settings, role);
     if (!(calc.perM > 0)) { unpriced.push({ supplierId: s.id, supplierName: s.name || '', why: calc.why || 'السعر مش متسجل' }); continue; }
     const perBar = Number(price.pricePerBar) > 0 ? Number(price.pricePerBar) : null;
-    const amount = perBar ? r2(bars * perBar) : r2(bars * barMeters(ps, settings) * calc.perM);
-    options.push({ supplierId: s.id, supplierName: s.name || '', perM: calc.perM, perBar, amount, basis: calc.basis });
+    const barM = barMeters(ps, settings);
+    // سعر العود على أساس واحد: سعر العود المسجّل، أو سعر المتر × طول العود
+    const perBarEquiv = perBar != null ? perBar : r2(calc.perM * barM);
+    const amount = r2(bars * perBarEquiv);
+    options.push({ supplierId: s.id, supplierName: s.name || '', perM: calc.perM, perBar, perBarEquiv, amount, basis: calc.basis });
   }
   options.sort((a, b) => a.amount - b.amount || a.perM - b.perM);
   const best = options[0] || null;
@@ -161,6 +164,7 @@ export function needSupplierOptions({ need = {}, suppliers = [], prices = [], pr
     options, unpriced,
     cheapestId: best ? best.supplierId : null,
     cheapestAmount: best ? best.amount : null,
+    cheapestPerBar: best ? best.perBarEquiv : null,
     assignedId: assignedId || null,
     assignedAmount: chosen ? chosen.amount : null,
     savingVsAssigned: chosen && best ? r2(chosen.amount - best.amount) : null,
