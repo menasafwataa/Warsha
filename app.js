@@ -3259,6 +3259,17 @@ function viewSettings() {
         <a class="btn block" href="#/settings/sync" style="margin-top:8px">${t('sync.open')}</a>`}
         <div id="restoreOut" class="muted" style="margin-top:8px"></div>
       </div>
+      ${(() => {
+        const est = (s.marketEstimates || null);
+        if (!est || !(est.rows || []).length) return '';
+        return `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
+          <h2>${t('est.title')}</h2>
+          <p class="muted" style="font-size:12px">${t('est.note', { d: est.checkedAt })}</p>
+          ${est.rows.map((r) => `<div class="sum"><span>${esc(r.label)}</span><span><b>${esc(r.value)}</b> <span class="badge warn">${t('est.tag')}</span></span></div>
+            <div class="muted" style="font-size:11px;margin:0 0 6px">${esc(r.source)}</div>`).join('')}
+          ${(est.unknown || []).length ? `<p class="muted" style="font-size:12px;margin-top:6px">${t('est.unknown', { list: est.unknown.join(' · ') })}</p>` : ''}
+        </div>`;
+      })()}
       <div class="card">
         <h2>أنواع الشغل والخامات</h2>
         <a class="btn block" href="#/settings/types">أنواع الشغل</a>
@@ -6790,6 +6801,17 @@ function mergeNewDefaults(settings) {
 // التكلفة بتتحسب من نفس دالة الأمر (مش حساب تاني هنا) عشان الورشة تشوف الرقم جاي منين،
 // والمصنعية والإكسسوار والأجور بيظهروا كبنود تكلفة. ولو أي سعر شراء أو أجرة مش متسجل،
 // الربح «مش معروف» ومكتوب ناقص إيه — البرنامج مش بيفترض صفر.
+// تحذير واحد لكل مكان فيه فلوس: لو فيه بند سعره مش معروف، الربح/العرض مش حقيقي
+function costWarningBanner(missing = [], kind = 'profit') {
+  const list = (missing || []).filter(Boolean);
+  if (!list.length) return '';
+  return `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
+    <b>${t('money.unknownTitle')}</b>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">${t(kind === 'quote' ? 'money.unknownQuote' : 'money.unknownProfit')}</p>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">${esc(list.slice(0, 6).join(' · '))}</p>
+  </div>`;
+}
+
 function profitCard(o) {
   let comp = null;
   try { comp = computeOrder(applyColourPrices(draftFromOrder(o), state.settings), state.settings); } catch (e) { comp = null; }
@@ -6812,7 +6834,7 @@ function profitCard(o) {
     .filter(([, p]) => (p.pricePerKg != null && p.pricePerKg !== '') && p.source === 'estimate')
     .map(([, p]) => Number(p.pricePerKg));
   const estPrice = estimated.length ? Math.max(...estimated) : null;
-  return `<div class="card">
+  return `${costWarningBanner(costMissing, 'profit')}<div class="card">
     <h2>${t('profit.title')}</h2>
     <div class="sum"><span>${t('profit.cost')}</span><b>${cost == null ? t('profit.unknown') : egp(cost)}</b></div>
     ${c ? `<div class="muted" style="font-size:12px">
@@ -9755,6 +9777,7 @@ function viewQuote(orderId) {
         <a class="btn block" href="#/order/${esc(orderId)}/instalments" style="margin-top:8px">${t('inst.edit')}</a>
       </div>`;
     })()}
+    ${(() => { const miss = (order.missingPrices || []).filter(Boolean); return miss.length ? costWarningBanner(miss, 'quote') : ''; })()}
     ${estimatedPriceNote(order, state.settings) ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">${estimatedPriceNote(order, state.settings)}</div>` : ''}
     <div class="card">
       <h2>العرض الحالي</h2>
