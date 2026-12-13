@@ -122,6 +122,33 @@ t('الباقة اللي أمر خدها ما تروحش لأمر تاني', () 
   assert.equal(res.rows[1].short, 1);
 });
 
+
+t('أمر من غير خطة قص: أرقامه «مش معروفة» مش أصفار', () => {
+  const noPlan = { id: 'o9', date: '2026-12-01', label: 'أمر بلا خطة', report: { groups: [] } };
+  const res = allocateReservations([noPlan], { reportOf: (o) => o.report, deliveries: [delivery(5)] });
+  assert.equal(res.rows.length, 1);
+  assert.equal(res.rows[0].known, false);
+  assert.equal(res.rows[0].need, null);
+  assert.equal(res.rows[0].reserved, null);
+  assert.equal(res.rows[0].short, null);
+  assert.equal(res.rows[0].ready, false);
+  assert.equal(res.totals.unknown, 1);
+  assert.equal(res.totals.need, 0);
+  assert.equal(res.totals.ready, 0);
+});
+
+t('أمر معروف وأمر مش معروف مع بعض: المجاميع للمعروف بس', () => {
+  const known = order('o1', '2026-12-01', 2);
+  const noPlan = { id: 'o9', date: '2026-12-02', label: 'بلا خطة', report: { groups: [] } };
+  const res = allocateReservations([known, noPlan], { reportOf: (o) => o.report, deliveries: [delivery(4)] });
+  assert.equal(res.rows.length, 2);
+  assert.equal(res.totals.need, 2);
+  assert.equal(res.totals.unknown, 1);
+  const unknownRow = res.rows.find((r) => r.orderId === 'o9');
+  assert.equal(unknownRow.known, false);
+  assert.equal(unknownRow.need, null);
+});
+
 t('مفيش أوامر = صفر', () => {
   const res = allocateReservations([], { reportOf, deliveries: [delivery(5)] });
   assert.equal(res.rows.length, 0);

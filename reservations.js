@@ -69,15 +69,19 @@ export function allocateReservations(orders = [], opts = {}) {
         if (idx >= 0) pool[idx].usedBy = order.id;
       }
     }
+    // الأمر اللي مفيش له خطة قص (قطاعه مش مسجل أو طول العود مش متحدد) أرقامه مش معروفة،
+    // مش أصفار — صفر عود لوحدة حقيقية رقم كاذب.
+    const hasPlan = (plan.rows || []).length > 0;
     rows.push({
       orderId: order.id,
       label: order.label || order.id,
       date: order.date || '',
       customer: (order.customer && order.customer.name) || order.customerName || '',
-      need,
-      reserved,
-      short: r2(need - reserved),
-      ready: need > 0 && reserved >= need,
+      need: hasPlan ? need : null,
+      reserved: hasPlan ? reserved : null,
+      short: hasPlan ? r2(need - reserved) : null,
+      ready: hasPlan && need > 0 && reserved >= need,
+      known: hasPlan,
       offcutsUsed: (plan.rows || []).reduce((a, g) => a + num(g.offcutsUsed), 0),
       groups
     });
@@ -88,12 +92,14 @@ export function allocateReservations(orders = [], opts = {}) {
     closed: orders.length - queue.length,
     totals: {
       orders: rows.length,
-      need: rows.reduce((a, r) => a + r.need, 0),
-      reserved: rows.reduce((a, r) => a + r.reserved, 0),
-      short: r2(rows.reduce((a, r) => a + r.short, 0)),
+      // المجاميع بتحسب الأوامر المعروفة بس، واللي مش معروف بيتعد لوحده
+      need: rows.reduce((a, r) => a + (r.known ? num(r.need) : 0), 0),
+      reserved: rows.reduce((a, r) => a + (r.known ? num(r.reserved) : 0), 0),
+      short: r2(rows.reduce((a, r) => a + (r.known ? num(r.short) : 0), 0)),
       ready: rows.filter((r) => r.ready).length,
-      partial: rows.filter((r) => r.reserved > 0 && r.short > 0).length,
-      blocked: rows.filter((r) => r.reserved === 0 && r.short > 0).length
+      partial: rows.filter((r) => r.known && r.reserved > 0 && r.short > 0).length,
+      blocked: rows.filter((r) => r.known && r.reserved === 0 && r.short > 0).length,
+      unknown: rows.filter((r) => !r.known).length
     }
   };
 }

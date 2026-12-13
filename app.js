@@ -2120,6 +2120,16 @@ function viewOrder(id) {
     ${(() => {
       const r = reservationsNow().rows.find((x) => x.orderId === o.id);
       if (!r) return '';
+      // أمر مفيش له خطة قص: أرقامه مش معروفة، ومنعرضش أصفار مكانها
+      if (r.known === false) {
+        return `<div class="card"><h2>${t('res.title')}</h2>
+          <div class="sum"><span>${t('res.need')}</span><span>${t('res.unknown')}</span></div>
+          <div class="sum"><span>${t('res.reserved')}</span><span>${t('res.unknown')}</span></div>
+          <div class="sum"><span>${t('res.short')}</span><span>${t('res.unknown')}</span></div>
+          <p class="muted" style="font-size:12px">${t('res.unknownWhy')}</p>
+          <a class="btn block" href="#/settings/profile-setup" style="margin-top:8px">${t('res.pickProfile')}</a>
+        </div>`;
+      }
       return `<div class="card"><h2>${t('res.title')}</h2>
         <div class="sum"><span>${t('res.need')}</span><span>${r.need} عود</span></div>
         <div class="sum"><span>${t('res.reserved')}</span><b>${r.reserved} عود</b></div>
