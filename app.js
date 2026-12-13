@@ -5710,7 +5710,14 @@ function viewSyncSettings() {
   // التعارضات بتتحمل من المخزن بعد أول رسم: من غير إعادة الرسم دي المستخدم بيفتح الشاشة
   // ومش شايف التعارض اللي مستني قراره.
   if (!conflicts.length) {
-    syncBoot().then(() => { if (conflictsList().some((c) => !c.resolved) && location.hash === '#/settings/sync') viewSyncSettings(); }).catch(() => {});
+    let tries = 0;
+    const waitConflicts = () => {
+      if (location.hash !== '#/settings/sync') return;
+      if (conflictsList().some((c) => !c.resolved)) { viewSyncSettings(); return; }
+      if (++tries < 10) setTimeout(waitConflicts, 400);
+    };
+    syncBoot().catch(() => {});
+    setTimeout(waitConflicts, 200);
   }
   const msg = (txt) => { const el = root.querySelector('#syncMsg'); if (el) el.textContent = txt; };
   const now = root.querySelector('#syncNow');
