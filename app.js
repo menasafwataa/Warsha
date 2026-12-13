@@ -40,7 +40,7 @@ let disposeDesign;
 const loadDesignModule=()=>designModule ||= import('./design.js').catch(err=>{designModule=null;throw err;});
 import { savePhotoFile, dropPhoto, hydratePhotos, photoImage, photoUrl, putPhoto, photoFile, mediaId } from './media.js';
 import { attachOrderPhoto, listOrderPhotos, groupByOpening, deleteOrderPhoto } from './openingphotos.js';
-import { snapshotOf, diffSnapshots, summarize as summarizeDesign, addRevision, revisionsOf, revisionById, shouldLog } from './designlog.js';
+import { snapshotOf, diffSnapshots, summarize as summarizeDesign, addRevision, revisionsOf, revisionById, shouldLog, compareRevisions } from './designlog.js';
 import { STAGE_KEYS, STAGE_NAMES, guideFor, guideRows } from './stageguide.js';
 import { STAGES as PIPE_STAGES, OPEN_STAGES as PIPE_OPEN, newLead, moveStage, setFollowUp, linkOrder, canConvert, leadsByStage, pipelineTotals, needsFollowUp, stageName as pipeStageName } from './pipeline.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
@@ -454,6 +454,8 @@ const wid = () => state.current;
 
 // ===== نسخة الرسم (سجل إصدارات التصميم) =====
 const designLogKey = () => `designLog:${wid()}`;
+// حد أقصى للنسخ لكل تصميم — الأقدم بتتشال لما يزيد
+const DESIGN_VERSION_CAP = 20;
 const leadsKey = () => `pipeline:${wid()}`;
 
 async function loadLeads() {
@@ -495,7 +497,7 @@ async function logDesignRevision(prevOrder, nextOrder, { kind = 'edit' } = {}) {
   if (!shouldLog(changes)) return null;
   const log = await loadDesignLog();
   const u = currentUser();
-  const rev = addRevision(log, {
+  const res = addRevision(log, {
     at: new Date().toISOString(),
     orderId: nextOrder.id,
     by: (u && u.name) || (state.settings.workshop || {}).name || 'الورشة',
@@ -505,8 +507,9 @@ async function logDesignRevision(prevOrder, nextOrder, { kind = 'edit' } = {}) {
     summary: summarizeDesign(changes),
     snapshot: before
   });
-  await saveDesignLog(rev);
-  return rev[0];
+  await saveDesignLog(res.log);
+  state.designPruned = res.pruned || 0;
+  return res.entry;
 }
 
 /** هل التصميم اتعدل بعد الاعتماد؟ */
@@ -2015,15 +2018,29 @@ function viewOrder(id) {
         <h2>${t('ord.drawingVersion')}</h2>
         <p class="muted" style="margin:0 0 8px">${t('ord.drawingNote')}</p>
         <div class="sum"><span>${t('ord.versionsCount')}</span><b>${esc(revs.length)}</b></div>
+        <div class="muted" style="font-size:12px">${t('ver.capNote', { n: arDigits(DESIGN_VERSION_CAP) })}</div>
+        ${state.designPruned ? `<div class="sum" style="color:#b06a00"><span>${t('ver.pruned')}</span><b>${arDigits(state.designPruned)}</b></div>` : ''}
         ${badge}`;
       if (!revs.length) return head + `<p class="muted">${t('ord.noVersions')}</p></div>`;
-      return head + revs.map((r, i) => `<div class="item">
+      const opts = revs.map((r, i) => `<option value="${esc(r.id)}">${t('ord.versionNo', { n: arDigits(revs.length - i) })} · ${esc(String(r.at).slice(0, 16).replace('T', ' '))}</option>`).join('');
+      const cmp = state.versionCompare && state.versionCompare.orderId === o.id ? state.versionCompare : null;
+      return head + `<div class="row" style="gap:6px;align-items:flex-end;margin:8px 0">
+          <div style="flex:1"><label>${t('ver.from')}</label><select id="verFrom">${opts}</select></div>
+          <div style="flex:1"><label>${t('ver.to')}</label><select id="verTo">${opts}</select></div>
+        </div>
+        <button class="btn block" type="button" id="verCompare">${t('ver.compare')}</button>
+        ${cmp ? `<div id="verDiff" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px">
+          <div class="muted" style="font-size:12px">${esc(String(cmp.result.from.at).slice(0, 16).replace('T', ' '))} → ${esc(String(cmp.result.to.at).slice(0, 16).replace('T', ' '))}</div>
+          ${cmp.result.diff.length ? cmp.result.diff.map((d) => `<div class="sum"><span>${esc(d.unitKey ? t('ver.unit', { u: d.unitKey }) + ' · ' : '')}${esc(d.label)}</span><span>${esc(String(d.from))} → ${esc(String(d.to))}</span></div>`).join('') : `<p class="muted">${t('ver.same')}</p>`}
+        </div>` : ''}
+        ${revs.map((r, i) => `<div class="item">
           <div class="grow">
             <div class="name">${t('ord.versionNo', { n: esc(revs.length - i) })} · ${esc(String(r.at).slice(0, 16).replace('T', ' '))}</div>
             <div class="sub">${esc(r.by)} · ${esc(r.summary)}</div>
           </div>
           <button class="btn" type="button" data-revrestore="${esc(r.id)}">${t('ord.restore')}</button>
-        </div>`).join('') + '</div>';
+        </div>`).join('')}
+      </div>`;
     })()}
     ${(() => {
       const tot = orderTakeoff(o, state.settings);
@@ -2107,6 +2124,14 @@ function viewOrder(id) {
     try { await db.put('orders', next); } catch (err) { console.warn('design-notice', err); }
     const ix = state.orders.findIndex((x) => x.id === o.id);
     if (ix >= 0) state.orders[ix] = next;
+    viewOrder(o.id);
+  };
+  const verCompare = view().querySelector('#verCompare');
+  if (verCompare) verCompare.onclick = () => {
+    const a = (view().querySelector('#verFrom') || {}).value;
+    const b2 = (view().querySelector('#verTo') || {}).value;
+    const result = a && b2 ? compareRevisions(state.designLog || [], a, b2) : null;
+    state.versionCompare = result ? { orderId: o.id, result } : null;
     viewOrder(o.id);
   };
   view().querySelectorAll('[data-revrestore]').forEach((b) => {

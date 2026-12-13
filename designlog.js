@@ -83,8 +83,12 @@ export function summarize(diff = [], { max = 3 } = {}) {
   return parts.join(' · ');
 }
 
-/** نسخة جديدة للسجل. بيرجع السجل الجديد (مش بيعدّل الأصل). */
-export function addRevision(log = [], revision, { max = 50 } = {}) {
+/**
+ * نسخة جديدة للسجل. بيرجع { log, pruned, entry } — السجل الجديد (مش بيعدّل الأصل).
+ * الحد الأقصى لكل أمر/تصميم لوحده (مش للسجل كله)، عشان أمر قديم مايضيّعش تاريخه
+ * لما أمر تاني يتعدل كتير. اللي يزيد عن الحد بتتشال أقدم نسخة منه هو بس.
+ */
+export function addRevision(log = [], revision, { maxPerOrder = 20, max = null } = {}) {
   const entry = {
     id: revision.id || `rev-${Date.parse(revision.at) || Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     at: revision.at || new Date().toISOString(),
@@ -96,7 +100,26 @@ export function addRevision(log = [], revision, { max = 50 } = {}) {
     summary: revision.summary || summarize(revision.changes || []),
     snapshot: revision.snapshot || null
   };
-  return [entry, ...log].slice(0, max);
+  const rest = (log || []).filter((r) => r && r.orderId !== entry.orderId);
+  const mine = (log || []).filter((r) => r && r.orderId === entry.orderId);
+  const cap = maxPerOrder != null ? maxPerOrder : (max != null ? max : 20);
+  const kept = [entry, ...mine].slice(0, Math.max(1, cap));
+  const pruned = Math.max(0, mine.length + 1 - kept.length);
+  return { log: [...kept, ...rest].sort((a, b) => (a.at < b.at ? 1 : -1)), pruned, entry };
+}
+
+/** مقارنة نسختين: الفرق بين حالتين محفوظتين. */
+export function compareRevisions(log = [], idA, idB) {
+  const a = revisionById(log, idA);
+  const b = revisionById(log, idB);
+  if (!a || !b) return null;
+  const older = String(a.at) <= String(b.at) ? a : b;
+  const newer = older === a ? b : a;
+  return {
+    from: { id: older.id, at: older.at, by: older.by },
+    to: { id: newer.id, at: newer.at, by: newer.by },
+    diff: diffSnapshots(older.snapshot || { units: [], rooms: [] }, newer.snapshot || { units: [], rooms: [] })
+  };
 }
 
 export function revisionsOf(log = [], orderId) {
