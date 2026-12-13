@@ -44,7 +44,7 @@ import { snapshotOf, diffSnapshots, summarize as summarizeDesign, addRevision, r
 import { STAGE_KEYS, STAGE_NAMES, guideFor, guideRows } from './stageguide.js';
 import { STAGES as PIPE_STAGES, OPEN_STAGES as PIPE_OPEN, newLead, moveStage, setFollowUp, linkOrder, canConvert, leadsByStage, pipelineTotals, needsFollowUp, stageName as pipeStageName } from './pipeline.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
-import { compareSuppliers, cheapestSplit, pricePerMeter } from './prices.js';
+import { compareSuppliers, cheapestSplit, needSupplierOptions, pricePerMeter } from './prices.js';
 import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
@@ -7862,6 +7862,25 @@ function viewBuy(orderId) {
     profiles: S.profileSystems || {}, settings: S
   });
   const po = purchaseOrder(plan, { suppliers, prices, assignment: order.poAssignment || {} });
+  const assigned = order.poAssignment || {};
+  const choices = (plan.rows || [])
+    .filter((r) => Number(r.barsToBuy) > 0)
+    .map((r) => needSupplierOptions({ need: r, suppliers, prices: state.supplierPrices || [], profiles: S.profileSystems || {}, settings: S, assignedId: assigned[`${r.profileSystem}|${r.role || 'frame'}`] || null }));
+  const pricedChoices = choices.filter((c) => c.options.length);
+  const assignedTotal = pricedChoices.reduce((a, c) => a + (c.assignedAmount != null ? c.assignedAmount : c.cheapestAmount || 0), 0);
+  const cheapestTotal = pricedChoices.reduce((a, c) => a + (c.cheapestAmount || 0), 0);
+  const savingVsAssigned = Math.round((assignedTotal - cheapestTotal) * 100) / 100;
+  // كلفة العود من الحصر نفسه (مش من حساب كلي): بنقارن بند ببند، والبند اللي كلفته مش معروفة مايتعرضش
+  const costPerBar = {};
+  for (const g of report.groups || []) {
+    const b = Number(g.bars) || 0;
+    if (b > 0 && g.cost != null) costPerBar[`${g.profileSystem}|${g.role}|${g.color || ''}`] = g.cost / b;
+  }
+  const costOf = (c) => {
+    const k = `${c.profileSystem}|${c.role}|${c.color || ''}`;
+    const per = costPerBar[k] != null ? costPerBar[k] : null;
+    return per != null && c.bars > 0 ? Math.round(per * c.bars * 100) / 100 : null;
+  };
   // المطلوب من كتالوج الإكسسوارات لأمر الشغل ده (بنود الوحدات + ألواح الزجاج)
   let accNeed = { rows: [], cost: 0, shortCount: 0 };
   try {
@@ -7959,6 +7978,21 @@ function viewBuy(orderId) {
       <button class="btn primary block" id="makePoAll">${t('poAll.make')}</button>
     </div>
 
+    <div class="card" id="supplierCompare">
+      <h2>${t('sup.compareTitle')}</h2>
+      ${pricedChoices.length ? pricedChoices.map((c) => `<div style="border-top:1px solid var(--line);padding:8px 0">
+        <div class="sum"><span><b>${esc(c.profileName)} · ${esc(c.roleName || roleAr(c.role))}${c.color ? ' · ' + esc(c.color) : ''}</b></span><span style="white-space:nowrap">${t('sup.bars', { n: arDigits(c.bars) })}</span></div>
+        ${c.options.map((o) => `<div class="sum"><span>${esc(o.supplierName || '')}${o.cheapest ? ` <span class="badge">${t('sup.cheapest')}</span>` : ''}${c.assignedId === o.supplierId ? ` <b>· ${t('sup.chosen')}</b>` : ''}</span>
+          <span>${egp(o.amount)}${o.perBar ? ` · ${t('sup.perBar', { p: egp(o.perBar) })}` : ''}${o.diffAmount > 0 ? ` · +${egp(o.diffAmount)} (+${t('sup.pct', { n: arDigits(o.diffPct) })})` : ''}</span></div>`).join('')}
+        ${c.unpriced.map((u) => `<div class="sum"><span>${esc(u.supplierName || '')}</span><span class="muted">${t('sup.priceMissing')}</span></div>`).join('')}
+        ${(() => { const cc = costOf(c); return cc != null && c.cheapestAmount != null ? `<div class="sum"><span>${t('sup.costComputed')}</span><span>${egp(cc)}</span></div>
+          <div class="sum"><span>${t('sup.diff')} (${t('sup.buyTotal')})</span><b>${egp(Math.round((cc - c.cheapestAmount) * 100) / 100)}</b></div>` : ''; })()}
+        ${c.savingVsAssigned > 0 ? `<div class="sum"><span>${t('sup.savingVsChosen')}</span><b>${egp(c.savingVsAssigned)} · ${t('sup.pct', { n: arDigits(c.savingPctVsAssigned) })}</b></div>` : ''}
+        ${c.cheapestId && c.assignedId !== c.cheapestId ? `<button class="btn block" data-pickcheap="${esc(c.key)}" style="margin-top:6px">${t('sup.pickCheapest')}</button>` : ''}
+      </div>`).join('') : `<p class="muted">${t('sup.noSuppliers')}</p>`}
+      ${savingVsAssigned > 0 ? `<div class="sum" style="margin-top:8px"><span>${t('sup.savingVsChosen')}</span><b>${egp(savingVsAssigned)}</b></div>` : ''}
+
+    </div>
     <div class="card" id="supplyCard">
       <h2>${t('po.title')}</h2>
       <p class="muted" style="margin:0 0 8px">${t('po.note')}</p>
@@ -7982,8 +8016,23 @@ function viewBuy(orderId) {
     <div style="height:12px"></div>`;
 
   const root = view();
+  root.querySelectorAll('[data-pickcheap]').forEach((b) => {
+    b.onclick = async () => {
+      const key = b.dataset.pickcheap;
+      const c = choices.find((x) => x.key === key);
+      if (!c || !c.cheapestId) return;
+      order.poAssignment = { ...(order.poAssignment || {}), [key]: c.cheapestId };
+      await db.put('orders', order);
+      toast(t('sup.pickCheapest'));
+      viewBuy(orderId);
+    };
+  });
   const applySplit = $('#applySplit', root);
   if (applySplit) applySplit.onclick = async () => {
+    if ((split.orders || []).length > 1) {
+      const list = split.orders.map((o) => t('sup.splitLine', { name: o.supplierName || '-', bars: arDigits(o.bars), amount: egp(o.amount) })).join('\n');
+      if (!confirm(t('sup.splitAsk', { n: arDigits(split.orders.length), list, saving: egp(split.saving || 0) }))) return;
+    }
     order.poAssignment = split.assignment || {};
     await db.put('orders', order);
     toast('أمر الشراء اتوزّع على الأرخص');
