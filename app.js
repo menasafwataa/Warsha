@@ -55,6 +55,7 @@ import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, 
 import { allocateReservations, reservedByGroup } from './reservations.js';
 import { purchaseRequest, purchaseFromOrder, purchaseLinesFromOrder, poProgress, receiveInto, poSummary } from './purchaseorders.js';
 import { orderReadiness } from './readiness.js';
+import { todaySummary } from './today.js';
 import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, colourChoiceLabel, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
@@ -4024,6 +4025,24 @@ function setupGaps() {
   return gaps;
 }
 
+// ملخص النهاردة: مستحق اليوم، متأخر، جاهز يبدأ، ومستني خامات — كله من بيانات الأوامر
+function todayCardHtml() {
+  let s = null;
+  try { s = todaySummary({ orders: state.orders || [], requests: state.purchaseRequests || [], deliveries: state.deliveries || [], settings: state.settings || {}, today: todayISO() }); } catch (e) { void e; return ''; }
+  if (!s) return '';
+  const group = (label, rows, detail) => rows.length ? `<div style="margin-top:8px"><div class="muted" style="font-size:12px">${label} (${arDigits(rows.length)})</div>
+    ${rows.slice(0, 4).map((r) => `<a class="item" href="#/order/${esc(r.id)}" style="text-decoration:none;color:inherit">
+      <div class="grow"><div class="name">${esc(r.name)}</div><div class="sub">${esc(detail(r))}</div></div><div class="amt">›</div></a>`).join('')}</div>` : '';
+  const body = group(t('today.due'), s.dueToday, (r) => (r.at ? r.at : t('today.due')))
+    + group(t('today.late'), s.late, (r) => r.detail)
+    + group(t('today.ready'), s.ready, () => t('today.ready'))
+    + group(t('today.waiting'), s.waiting, (r) => t('today.open', { n: arDigits(r.open) }));
+  return `<div class="card" id="todayCard">
+    <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('today.title')}</h2><a href="#/orders" style="font-size:13px">${t('today.all')}</a></div>
+    ${body || `<p class="muted" style="margin:8px 0 0">${t('today.none')}</p>`}
+  </div>`;
+}
+
 function viewHome() {
   setHeader(t('nav.home'), null);
   const items = homeItems();
@@ -4034,6 +4053,7 @@ function viewHome() {
       <div style="font-size:17px;font-weight:700">${esc((state.settings.workshop || {}).name || t('home.workshopFallback'))}</div>
       <div class="muted" style="font-size:13px;margin-top:2px">${esc(todayISO())}${missingPrices ? t('home.missingPrices') : ''}</div>
     </div>
+    ${todayCardHtml()}
     ${(() => {
       const w = backupWarning(state.lastSnapshot || null, { days: 7 });
       if (!w.show) return '';
