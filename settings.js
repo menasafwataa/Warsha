@@ -903,6 +903,28 @@ export const DEFAULT_SETTINGS = {
   // في البرنامج الحقيقي دول بيتقروا من قاعدة البيانات، وهنا بيتبعتوا مع أمر الشغل.
   customers: {},
 
+  // أرقام سوق تقديرية (بحث نوفمبر ٢٠٢٦) — للمراجعة بس، مش بتدخل أي حساب لوحدها.
+  // الورشة تقرر تحطها في أسعارها أو لأ، واللي مش معروف بيفضل مش معروف.
+  marketEstimates: {
+    checkedAt: '2026-12-14',
+    note: 'أرقام سوق تقديرية للمراجعة — مش أسعار الورشة.',
+    rows: [
+      { key: 'aluKgWindow', label: 'كيلو قطاعات شبابيك', value: '182–196 ج/كجم', source: 'elmotaoston.com', confidence: 'medium' },
+      { key: 'aluKgDoor', label: 'كيلو قطاعات أبواب', value: '184–198 ج/كجم', source: 'elmotaoston.com', confidence: 'medium' },
+      { key: 'aluKgKitchen', label: 'كيلو قطاعات مطابخ', value: '188–205 ج/كجم', source: 'elmotaoston.com', confidence: 'medium' },
+      { key: 'm2Jumbo', label: 'متر جامبو (توريد وتركيب)', value: '5,900–7,100 ج', source: 'elmotaoston.com · tashe-decor.com', confidence: 'high' },
+      { key: 'm2Tango', label: 'متر تانجو', value: '4,800–5,750 ج', source: 'elmotaoston.com · tashe-decor.com', confidence: 'high' },
+      { key: 'm2PsLarge', label: 'متر BS كبير', value: '3,500 ج', source: 'elmotaoston.com', confidence: 'medium' },
+      { key: 'm2PsSmall', label: 'متر BS صغير', value: '2,900 ج', source: 'elmotaoston.com', confidence: 'medium' },
+      { key: 'glassSec6', label: 'زجاج سيكوريت ٦ مم', value: '900 ج/م²', source: 'securitglass.com (2026-08-14)', confidence: 'medium' },
+      { key: 'glassSec8', label: 'زجاج سيكوريت ٨ مم', value: '1,100 ج/م²', source: 'securitglass.com', confidence: 'medium' },
+      { key: 'glassSec10', label: 'زجاج سيكوريت ١٠ مم', value: '1,310 ج/م²', source: 'securitglass.com', confidence: 'medium' },
+      { key: 'glassSec12', label: 'زجاج سيكوريت ١٢ مم', value: '1,950 ج/م²', source: 'securitglass.com', confidence: 'medium' },
+      { key: 'barLength', label: 'طول العود القياسي', value: '6000 مم', source: 'عرف السوق', confidence: 'high' }
+    ],
+    unknown: ['إكسسوارات (بكرة/كالون/مفصلة/مقبض/شبك)', 'نسبة الهالك', 'سماحية القص', 'أجرة تصنيع المتر منفصلة']
+  },
+
   // كتالوج الرخام: الورشة بتسجّل النوع واللون، وبعدها بيظهر في خانة الرخامة في التصميم
   marble: {}
 };
