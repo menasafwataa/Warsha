@@ -4,19 +4,38 @@
 // الملف JSON عادي، ومكتوب فيه رقم النسخة والتاريخ، والاسترجاع بيرفض أي ملف مش
 // من البرنامج أو ناقص، وبيسأل قبل ما يمسح اللي موجود.
 
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 
+// كل ستورز الورشة ما عدا الستورز المشتقة من التزامن (sync*) — اللي بتتبني تاني من السيرفر.
+// القائمة دي هي اللي بتتحفظ في النسخة اليومية، فأي ستور جديد لازم يتضاف هنا (tests/restore-full.mjs بيحرس ده).
 export const BACKUP_STORES = [
-  'workshops', 'customers', 'orders', 'invoices', 'workers', 'wages',
-  'attendance', 'expenses', 'maintenance', 'payments', 'suppliers', 'supplierMoves',
-  // مسقط الأوضة والتصاميم: لازم يكونوا في النسخة الاحتياطية، وإلا الاسترجاع بيرفض الملف
-  'rooms', 'designs'
+  'customers', 'orders', 'invoices', 'settings', 'workers', 'wages',
+  'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves',
+  'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers',
+  'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns',
+  'quotes', 'measurements', 'rooms', 'designs', 'scans', 'remakes', 'media', 'gallery',
+  'warehouses', 'stockTransfers'
 ];
 
-/** بيعمل ملف النسخة من اللي في الذاكرة. */
+/** أسماء عربية للعرض في ملخص النسخة والاسترجاع. */
+export const BACKUP_STORE_NAMES = {
+  customers: 'عميل', orders: 'أمر شغل', invoices: 'فاتورة', workers: 'صنايعي',
+  wages: 'أجر', attendance: 'حضور', expenses: 'مصروف', maintenance: 'صيانة',
+  payments: 'تحصيل', suppliers: 'مورد', supplierMoves: 'حركة مورد', workshops: 'ورشة',
+  settings: 'إعداد', deliveries: 'استلام', issues: 'مشكلة', offcuts: 'فضلة',
+  supplierPrices: 'سعر مورد', returns: 'مرتجع', purchases: 'مشتريات', transfers: 'تحويل',
+  reconciliations: 'مطابقة', counts: 'جرد', adjustments: 'تسوية', purchaseRequests: 'طلب شراء',
+  paintings: 'دهان', paintingReturns: 'مرتجع دهان', quotes: 'عرض سعر', measurements: 'مقايسة',
+  rooms: 'مسقط', designs: 'تصميم', scans: 'سكان', remakes: 'إعادة عمل', media: 'صورة',
+  gallery: 'معرض', warehouses: 'مخزن', stockTransfers: 'تحويل مخزن'
+};
+
+/** بيعمل ملف النسخة من اللي في الذاكرة. الصور بتفضل Blob هنا، والتحويل لملف في encodeBackupFile. */
 export function makeBackup(data = {}, meta = {}) {
   const stores = {};
   for (const name of BACKUP_STORES) stores[name] = Array.isArray(data[name]) ? data[name] : [];
+  // صفوف الإعدادات الحساسة مش بتطلع في النسخة (نفس اللي بيتعمل في النسخة المشفّرة)
+  stores.settings = stores.settings.filter((r) => allowedBackupSetting(r?.key));
   return {
     app: 'sanaie-alumetal',
     version: BACKUP_VERSION,
@@ -26,6 +45,75 @@ export function makeBackup(data = {}, meta = {}) {
     counters: data.counters || null,
     stores
   };
+}
+
+// الصور بتتكتب base64 في الملف — أي Blob في أي ستور بيتحوّل، ومفيش Blob بيطلع كائن فاضي
+const B64 = '__b64', BLOB_MIME = '__mime';
+// حد لحجم الصور في الملف العادي: اللي يعدّه بيتعد ويتقال، مش بيتكتب فاضي
+export const PHOTO_BUDGET_BYTES = 40 * 1024 * 1024;
+
+function bytesToBase64(bytes) {
+  let str = '';
+  for (let i = 0; i < bytes.length; i += 8192) str += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(str);
+}
+function base64ToBytes(str) {
+  const bin = atob(str);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function encodeDeep(v, budget) {
+  if (typeof Blob !== 'undefined' && v instanceof Blob) {
+    if (budget && v.size > budget.left) { budget.skipped += 1; return undefined; }
+    if (budget) budget.left -= v.size;
+    const bytes = new Uint8Array(await v.arrayBuffer());
+    return { [B64]: bytesToBase64(bytes), [BLOB_MIME]: v.type || '' };
+  }
+  if (Array.isArray(v)) {
+    const out = [];
+    for (const item of v) { const e = await encodeDeep(item, budget); if (e !== undefined) out.push(e); }
+    return out;
+  }
+  if (v && typeof v === 'object' && !(v instanceof Date)) {
+    const out = {};
+    for (const [k, val] of Object.entries(v)) { const e = await encodeDeep(val, budget); if (e !== undefined) out[k] = e; }
+    return out;
+  }
+  return v;
+}
+
+function decodeDeep(v) {
+  if (Array.isArray(v)) return v.map(decodeDeep);
+  if (v && typeof v === 'object') {
+    if (typeof v[B64] === 'string') {
+      try { return new Blob([base64ToBytes(v[B64])], { type: v[BLOB_MIME] || '' }); } catch { return undefined; }
+    }
+    const out = {};
+    for (const [k, val] of Object.entries(v)) { const d = decodeDeep(val); if (d !== undefined) out[k] = d; }
+    return out;
+  }
+  return v;
+}
+
+/** بتحوّل النسخة لملف JSON آمن: الصور base64، واللي عدّى الحد بيتعد. */
+export async function encodeBackupFile(payload) {
+  const budget = { left: PHOTO_BUDGET_BYTES, skipped: 0 };
+  const stores = await encodeDeep(payload.stores || {}, budget);
+  return { ...payload, version: Math.max(BACKUP_VERSION, Number(payload.version) || 0), stores, skippedPhotos: budget.skipped };
+}
+
+/** بترجّع الصور Blob تاني قبل ما تتكتب في البرنامج (ملفات النسخة القديمة بتعدّ زي ما هي). */
+export function decodeBackupPayload(payload) {
+  if (!payload || typeof payload !== 'object') return payload;
+  return { ...payload, stores: decodeDeep(payload.stores || {}) };
+}
+
+/** الستورز اللي مش موجودة في الملف — ملفات النسخة القديمة (١٤ ستور) بتنقص ستورز كتير. */
+export function backupMissingStores(obj) {
+  const stores = obj?.stores || {};
+  return BACKUP_STORES.filter((n) => !Array.isArray(stores[n]));
 }
 
 /** فحص ملف قبل الاسترجاع. بيرجع {ok, error, counts}. */
@@ -50,12 +138,7 @@ export function backupSummary(obj) {
   const c = checkBackup(obj);
   if (!c.ok) return c.error;
   const parts = [];
-  const names = {
-    customers: 'عميل', orders: 'أمر شغل', invoices: 'فاتورة', workers: 'صنايعي',
-    wages: 'أجر', attendance: 'حضور', expenses: 'مصروف', maintenance: 'صيانة',
-    payments: 'تحصيل', suppliers: 'مورد', supplierMoves: 'حركة مورد', workshops: 'ورشة'
-  };
-  for (const [k, v] of Object.entries(c.counts)) if (v) parts.push(`${v} ${names[k] || k}`);
+  for (const [k, v] of Object.entries(c.counts)) if (v) parts.push(`${v} ${BACKUP_STORE_NAMES[k] || 'سجل'}`);
   return `${parts.join(' · ')} — اتصدّرت ${c.exportedAt.slice(0, 10)}`;
 }
 
@@ -117,7 +200,9 @@ export async function backupRecordsWithMedia(stores){
     for(let i=0;i<bytes.length;i+=8192) str+=String.fromCharCode(...bytes.subarray(i,i+8192));
     out.media.push({...item,photo:btoa(str),mime:blob.type});
   }
-  return {app:'sanaie-alumetal-complete',version:1,exportedAt:new Date().toISOString(),stores:out};
+  // أي Blob في أي ستور بيتكتب base64 — مفيش Blob بيطلع كائن فاضي في أي مسار
+  const encoded = await encodeDeep(out, null);
+  return {app:'sanaie-alumetal-complete',version:1,exportedAt:new Date().toISOString(),stores:encoded};
 }
 export function validatedRestoreData(obj,names){
   if(obj?.app!=='sanaie-alumetal-complete' || obj.version!==1 || !obj.stores || !obj.stores.workshops?.length || Object.keys(obj.stores).length!==names.length) throw new Error('backup-format');
@@ -130,7 +215,7 @@ export function validatedRestoreData(obj,names){
       const id=name==='settings'?row?.key:row?.id;
       if(typeof id!=='string'||!id||ids.has(id)||(name==='settings'&&!allowedBackupSetting(id)))throw new Error('backup-row');
       ids.add(id);
-      if(name!=='media')return row;
+      if(name!=='media')return decodeDeep(row);
       if(typeof row.photo!=='string'||typeof row.mime!=='string')throw new Error('backup-photo');
       const {photo,mime,...item}=row;
       return {...item,blob:new Blob([Uint8Array.from(atob(photo),c=>c.charCodeAt(0))],{type:mime})};

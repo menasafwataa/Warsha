@@ -32,7 +32,7 @@ import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, 
 import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, applyImport, touchProfile } from './catalog.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
-import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES, encryptBackup, decryptBackup, isEncryptedBackup, ENCRYPTED_BACKUP_LIMIT, backupRecordsWithMedia, validatedRestoreData } from './backup.js';
+import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES, BACKUP_STORE_NAMES, encryptBackup, decryptBackup, isEncryptedBackup, ENCRYPTED_BACKUP_LIMIT, backupRecordsWithMedia, validatedRestoreData, encodeBackupFile, decodeBackupPayload, backupMissingStores } from './backup.js';
 import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapshot, daysSince, needsAutoSnapshot, backupWarning } from './snapshots.js';
 import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum, hasKey } from './i18n.js';
 let designModule;
@@ -557,9 +557,15 @@ async function autoSnapshot() {
 async function restorePayload(obj) {
   const c = checkBackup(obj);
   if (!c.ok) return { ok: false, error: c.error };
-  if (!confirm('استرجاع: ' + backupSummary(obj) + '\nهيتضافوا/يتحدّثوا في البرنامج. نكمل؟')) return { ok: false, canceled: true };
+  const missing = backupMissingStores(obj);
+  const skippedPhotos = Number(obj.skippedPhotos) || 0;
+  let warn = '';
+  if (missing.length) warn += '\nالملف ده نسخة قديمة — مش فيه: ' + missing.map((n) => BACKUP_STORE_NAMES[n] || 'سجل').join('، ') + '.';
+  if (skippedPhotos) warn += `\nفيه ${arDigits(skippedPhotos)} صورة مش داخلة في الملف (عدّت حد الحجم).`;
+  if (!confirm('استرجاع: ' + backupSummary(obj) + warn + '\nهيتضافوا/يتحدّثوا في البرنامج. نكمل؟')) return { ok: false, canceled: true };
+  const data = decodeBackupPayload(obj);
   for (const name of BACKUP_STORES) {
-    for (const rec of obj.stores[name] || []) {
+    for (const rec of data.stores[name] || []) {
       try { await db.put(name, rec); } catch (err) { void err; }
     }
   }
@@ -571,7 +577,7 @@ async function restorePayload(obj) {
   }
   if (obj.counters) { state.counters = obj.counters; await db.put('settings', { key: 'counters', value: state.counters }); }
   await loadAll();
-  return { ok: true, summary: backupSummary(obj) };
+  return { ok: true, summary: backupSummary(obj), missing, skippedPhotos };
 }
 
 function encryptedBackupSheet(raw = null) {
@@ -651,7 +657,9 @@ function encryptedBackupSheet(raw = null) {
 /** تنزيل نسخة كملف (وتشارك من الموبايل لو المتصفح بيدعم). */
 async function downloadBackupFile(payload, { share = false } = {}) {
   const name = backupFileName((state.settings.workshop || {}).name);
-  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+  // الصور بتتكتب base64: أي صورة مش بتتحول لكائن فاضي، واللي عدّى الحد بيتعد ويتقال
+  const encoded = await encodeBackupFile(payload);
+  const blob = new Blob([JSON.stringify(encoded)], { type: 'application/json' });
   if (share && navigator.canShare && navigator.share) {
     try {
       const file = new File([blob], name, { type: 'application/json' });
@@ -669,7 +677,7 @@ async function downloadBackupFile(payload, { share = false } = {}) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
-  return { shared: false, name };
+  return { shared: false, name, skippedPhotos: encoded.skippedPhotos || 0 };
 }
 const inWs = (r) => (r.workshopId || (state.workshops[0] && state.workshops[0].id)) === wid();
 
@@ -3287,7 +3295,12 @@ function viewSettings() {
       if(isEncryptedBackup(raw)){encryptedBackupSheet(raw);return;}
       const obj = JSON.parse(new TextDecoder().decode(raw));
       const r = await restorePayload(obj);
-      if (r.ok) { out.textContent = 'تم الاسترجاع · ' + r.summary; toast('رجعت البيانات'); }
+      if (r.ok) {
+        const tail = (r.missing && r.missing.length ? ' · ' + t('backup.missingInFile', { list: r.missing.map((n) => BACKUP_STORE_NAMES[n] || t('backup.record')).join(t('common.listSep')) }) : '')
+          + (r.skippedPhotos ? ' · ' + t('backup.photosSkipped', { n: arDigits(r.skippedPhotos) }) : '');
+        out.textContent = t('backup.restoredOk') + ' · ' + r.summary + tail;
+        toast('رجعت البيانات');
+      }
       else if (!r.canceled) out.textContent = r.error;
     } catch (err) { out.textContent = 'الملف مش مقروء: ' + err.message; }
   };
@@ -9516,7 +9529,7 @@ function viewGlassOrder() {
 async function downloadBackupNow(fileName) {
   const data = { settings: state.settings, counters: state.counters };
   for (const name of BACKUP_STORES) data[name] = await db.getAll(name);
-  const payload = makeBackup(data, { workshop: (state.settings.workshop || {}).name || '' });
+  const payload = await encodeBackupFile(makeBackup(data, { workshop: (state.settings.workshop || {}).name || '' }));
   const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
