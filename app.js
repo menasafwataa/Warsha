@@ -58,7 +58,7 @@ import { purchaseRequest, purchaseFromOrder, purchaseLinesFromOrder, poProgress,
 import { orderReadiness } from './readiness.js';
 import { orderProfit } from './orderprofit.js';
 import { todaySummary } from './today.js';
-import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, colourChoiceLabel, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
+import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, searchMakers, colourChoiceLabel, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
 import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
@@ -1731,9 +1731,16 @@ function viewEditor(orderId) {
       let body = '';
       if (query.trim()) {
         const rows = searchColours(query, 60);
-        body = rows.length
-          ? `<p class="muted" style="font-size:12px;margin:0 0 6px">${esc(t('colour.results', { n: arDigits(rows.length) }))}</p>` + rows.map((it) => row(it)).join('')
-          : `<p class="muted">${t('colour.noMatch')}</p>`;
+        const makerHits = searchMakers(query, 6);
+        const hitBtn = (m) => `<button type="button" class="btn" data-cpmakerhit="${esc(m.type)}" data-cpmakerhitname="${esc(m.maker)}"
+          style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;height:auto;min-height:44px;padding:9px 10px;margin-bottom:6px;text-align:start">
+          <span style="flex:1">${esc(m.maker)}</span>
+          <span class="muted" style="font-size:12px">${t('colour.noPublishedCatalogue')}</span>
+        </button>`;
+        body = (makerHits.length ? `<div class="muted" style="font-size:12px;margin:0 0 6px">${t('colour.makersTitle')}</div>` + makerHits.map(hitBtn).join('') : '')
+          + (rows.length
+            ? `<p class="muted" style="font-size:12px;margin:0 0 6px">${esc(t('colour.results', { n: arDigits(rows.length) }))}</p>` + rows.map((it) => row(it)).join('')
+            : (makerHits.length ? '' : `<p class="muted">${t('colour.noMatch')}</p>`));
       } else if (current) {
         const notes = (current.notes || []).map((n) => `<p class="muted" style="font-size:12px;margin:2px 0 8px">${esc(n)}</p>`).join('');
         const groups = (current.groups || []).filter((g) => (g.items || []).length);
@@ -1788,6 +1795,9 @@ function viewEditor(orderId) {
         clearTimeout(timer);
         timer = setTimeout(() => { render(); const s2 = dialog.querySelector('#cpSearch'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }, 180);
       };
+      dialog.querySelectorAll('[data-cpmakerhit]').forEach((b) => {
+        b.onclick = () => { type = b.dataset.cpmakerhit; maker = b.dataset.cpmakerhitname; query = ''; render(); };
+      });
       dialog.querySelectorAll('[data-cpcode],[data-cplegacy]').forEach((b) => {
         b.onclick = () => {
           if (b.dataset.cplegacy) { pickLegacy(b.dataset.cplegacy); return; }
