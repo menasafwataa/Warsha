@@ -5714,7 +5714,7 @@ function viewSyncSettings() {
     const waitConflicts = () => {
       if (location.hash !== '#/settings/sync') return;
       if (conflictsList().some((c) => !c.resolved)) { viewSyncSettings(); return; }
-      if (++tries < 25) setTimeout(waitConflicts, 400);
+      if (++tries < 60) setTimeout(waitConflicts, 500);
     };
     syncBoot().catch(() => {});
     setTimeout(waitConflicts, 200);
