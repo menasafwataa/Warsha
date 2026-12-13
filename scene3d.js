@@ -8,7 +8,28 @@ const COLORS = {
   'خشبي': '#8a5a2b', 'ذهبي': '#c9a227', 'اخضر': '#3d6b4f', 'أخضر': '#3d6b4f',
   'ازرق': '#2f5d8a', 'أزرق': '#2f5d8a', 'نحاسي': '#a4673a'
 };
-const colorOf = (name) => COLORS[String(name || '').trim()] || '#e6e6e6';
+// كتالوج الإنهاءات المسجّل في البرنامج هو المصدر: اسم اللون ← الـhex المسجّل.
+// لو الاسم مش في الكتالوج، بنرجع للجدول القديم (ألوان أساسية)، وإلا رمادي محايد.
+function catalogueHex(settings) {
+  const map = new Map();
+  const put = (f) => {
+    const name = String((f && (f.name || f.key)) || '').trim();
+    const hex = String((f && f.hex) || '');
+    if (name && /^#[0-9a-f]{6}$/i.test(hex)) map.set(name, hex);
+  };
+  const S = settings || {};
+  for (const ps of Object.values(S.profileSystems || {})) for (const f of (ps && ps.finishes) || []) put(f);
+  for (const f of Array.isArray(S.colors) ? S.colors : []) put(f);
+  return map;
+}
+
+export function colorOf(name, settings) {
+  const key = String(name || '').trim();
+  if (!key) return '#e6e6e6';
+  const hit = catalogueHex(settings).get(key);
+  if (hit) return hit;
+  return COLORS[key] || '#e6e6e6';
+}
 
 const shade = (hex, k) => {
   const n = parseInt(hex.slice(1), 16);
@@ -16,6 +37,14 @@ const shade = (hex, k) => {
   const g = Math.min(255, Math.round(((n >> 8) & 255) * k));
   const b = Math.min(255, Math.round((n & 255) * k));
   return `rgb(${r},${g},${b})`;
+};
+
+const shadeHex = (hex, k) => {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const ch = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
+  return `#${[ch((n >> 16) & 255), ch((n >> 8) & 255), ch(n & 255)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 };
 
 function meshPattern(ctx) {
@@ -40,7 +69,7 @@ export function buildBoxes(unit, settings) {
   const depth = (vis.depthMm || 60) / 10;       // عمق القطاع سم
   const sashT = (vis.sashMm || 45) / 10;
   const leaves = Math.max(1, Math.min(6, Number(unit.leaves) || def.leavesCount || 1));
-  const boxColor = colorOf(unit.color);
+  const boxColor = colorOf(unit.color, S);
   const glassCol = '#bcd7e2';
   const boxes = [];
   const add = (x, y, z, w, h, d, color, extra = {}) =>
@@ -59,19 +88,25 @@ export function buildBoxes(unit, settings) {
   const innerH = H - (sides === 'all' ? 2 * t : sides === 'top' ? t : 0);
   const innerCY = sides === 'all' ? 0 : sides === 'top' ? -t / 2 : 0;
 
+  // وحدة مطبخ: الدرفة وش سادة بلون التشطيب (مش زجاج)، وبينها فراغ ٢ مم
+  const kitchenFace = unit.system === 'kitchen' && !unit.glass;
   if (def.leaves) {
     const leafW = innerW / leaves;
+    const gap = kitchenFace ? 0.2 : 0;
     for (let i = 0; i < leaves; i++) {
       const cx = -innerW / 2 + leafW * (i + 0.5);
-      const zOff = leaves > 1 ? (i % 2 === 0 ? -depth * 0.28 : depth * 0.28) : 0;
-      const st = sashT;
-      // إطار الدرفة
-      add(cx, innerCY + innerH / 2 - st / 2, zOff, leafW, st, depth * 0.75, boxColor);
-      add(cx, innerCY - innerH / 2 + st / 2, zOff, leafW, st, depth * 0.75, boxColor);
-      add(cx - leafW / 2 + st / 2, innerCY, zOff, st, innerH - 2 * st, depth * 0.75, boxColor);
-      add(cx + leafW / 2 - st / 2, innerCY, zOff, st, innerH - 2 * st, depth * 0.75, boxColor);
-      // الزجاج
-      add(cx, innerCY, zOff, leafW - 2 * st, innerH - 2 * st, 1.2, glassCol, { glass: true });
+      const zOff = kitchenFace ? 0 : leaves > 1 ? (i % 2 === 0 ? -depth * 0.28 : depth * 0.28) : 0;
+      const st = kitchenFace ? 1.2 : sashT;
+      if (kitchenFace) {
+        add(cx, innerCY, depth * 0.32, leafW - gap, innerH - gap, 1.8, boxColor);
+        add(cx, innerCY, depth * 0.32 + 1.1, leafW - gap - 8, innerH - gap - 8, 0.6, shadeHex(boxColor, 0.92));
+      } else {
+        add(cx, innerCY + innerH / 2 - st / 2, zOff, leafW, st, depth * 0.75, boxColor);
+        add(cx, innerCY - innerH / 2 + st / 2, zOff, leafW, st, depth * 0.75, boxColor);
+        add(cx - leafW / 2 + st / 2, innerCY, zOff, st, innerH - 2 * st, depth * 0.75, boxColor);
+        add(cx + leafW / 2 - st / 2, innerCY, zOff, st, innerH - 2 * st, depth * 0.75, boxColor);
+        add(cx, innerCY, zOff, leafW - 2 * st, innerH - 2 * st, 1.2, glassCol, { glass: true });
+      }
     }
     // المقبض على الجهة الحرة: لو المفصلة يمين، المقبض على الشمال
     if (unit.openDir === 'left' || unit.openDir === 'right') {
@@ -411,7 +446,12 @@ export function renderRoomScene(canvas, boxes, opts = {}) {
   canvas.height = Math.round(cssH * dpr);
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = opts.background || '#f7f4ee';
+  // خلفية بسيطة متدرجة عشان المشهد يبان له عمق
+  const bg = opts.background || '#f7f4ee';
+  const grad = ctx.createLinearGradient(0, 0, 0, cssH);
+  grad.addColorStop(0, '#fbf9f4');
+  grad.addColorStop(1, bg);
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, cssW, cssH);
   if (!boxes.length) return;
 
@@ -468,6 +508,7 @@ export function renderRoomScene(canvas, boxes, opts = {}) {
   const ox = cssW / 2 - (focal * (minSx + maxSx)) / 2 + (Number(opts.panX) || 0);
   const oy = cssH * 0.62 + (focal * (minSy + maxSy)) / 2 + (Number(opts.panY) || 0);
   const light = norm({ x: -0.4, y: 0.8, z: 0.45 });
+  const fill = norm({ x: 0.65, y: 0.45, z: -0.35 }); // ضوء تاني خفيف عشان الجوانب ما تبقاش سودة
   const faces = [];
 
 
@@ -500,7 +541,7 @@ export function renderRoomScene(canvas, boxes, opts = {}) {
         const toCenter = { x: focus.x - wp[0].x, y: 0, z: focus.z - wp[0].z };
         if (dot({ x: n.x, y: 0, z: n.z }, toCenter) <= 0) continue;
       }
-      const lam = Math.max(0, dot(n, light));
+      const lam = Math.max(0, dot(n, light)) + 0.35 * Math.max(0, dot(n, fill));
       const pts = cp.map((p) => ({ x: ox + focal * p.x / p.z, y: oy - focal * p.y / p.z }));
       faces.push({
         pts, depth: (cp[0].z + cp[1].z + cp[2].z + cp[3].z) / 4,

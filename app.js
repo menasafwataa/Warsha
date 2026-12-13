@@ -11031,6 +11031,22 @@ function viewRoomPlan(id) {
   });
 }
 
+// كل الألوان المسجّلة في البرنامج (إنهاءات القطاعات + جدول الألوان) — مصدر الـ3D.
+function allFinishes(S = {}) {
+  const seen = new Map();
+  for (const ps of Object.values(S.profileSystems || {})) {
+    for (const f of (ps && ps.finishes) || []) {
+      const name = String((f && f.name) || '').trim();
+      if (name && !seen.has(name)) seen.set(name, { name, hex: f.hex || '' });
+    }
+  }
+  for (const f of Array.isArray(S.colors) ? S.colors : []) {
+    const name = String((f && (f.name || f.key)) || '').trim();
+    if (name && !seen.has(name)) seen.set(name, { name, hex: f.hex || '' });
+  }
+  return seen.size ? [...seen.values()] : BUNDLED_FINISHES;
+}
+
 function renderRoomPlan(room, opts = {}) {
   planCtx = { room, opts };
   const chain = dimensionChain(room);
@@ -11081,6 +11097,13 @@ function renderRoomPlan(room, opts = {}) {
             <div style="flex:1"><label>${t('room.height')}</label><input type="number" inputmode="decimal" data-puh="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.heightCm)}"></div>
             <div style="flex:1"><label>${t('room.at')}</label><input type="number" inputmode="decimal" data-puo="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.offsetCm)}"></div>
             <button class="btn" type="button" data-delpu="${esc(p.id)}" data-wall="${esc(p.wallId)}">${t('room.remove')}</button>
+          </div>
+          <div style="margin-top:6px"><label>${t('room.finish')}</label>
+            <div class="chips" style="margin-top:4px">${allFinishes(state.settings || {}).map((f) => {
+              const hex = /^#[0-9a-f]{6}$/i.test(f.hex) ? f.hex : '#cccccc';
+              const on = (p.color || '') === f.name;
+              return `<button type="button" class="chip ${on ? 'on' : ''}" data-pucol="${esc(p.id)}" data-wall="${esc(p.wallId)}" data-col="${esc(f.name)}" style="min-height:40px"><span class="swatch" style="background:${esc(hex)}"></span>${esc(f.name)}</button>`;
+            }).join('')}</div>
           </div>
         </div>`;
       }).join('')}</div>` : `<p class="muted" style="margin-top:8px">${t('room.noUnits')}</p>`}
@@ -11231,6 +11254,16 @@ function renderRoomPlan(room, opts = {}) {
     await save();
     rerender();
   };
+  view().querySelectorAll('[data-pucol]').forEach((el) => {
+    el.onclick = async () => {
+      const w = room.walls.find((x) => x.id === el.dataset.wall);
+      const p = w && (w.placed || []).find((x) => x.id === el.dataset.pucol);
+      if (!p) return;
+      p.color = el.dataset.col;
+      await save();
+      rerender();
+    };
+  });
   view().querySelectorAll('[data-puw]').forEach((el) => { el.onchange = () => applyResize(el, 'w'); });
   view().querySelectorAll('[data-puh]').forEach((el) => { el.onchange = () => applyResize(el, 'h'); });
   view().querySelectorAll('[data-puo]').forEach((el) => { el.onchange = () => applyResize(el, 'o'); });

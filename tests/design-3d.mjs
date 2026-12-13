@@ -1,5 +1,5 @@
 // مجسم التصميم: أوضة كاملة (أرضية وحيطان) والوحدات قاعدة عليها بمقاسها الحقيقي.
-import { buildRoomScene, designYaw } from '../scene3d.js';
+import { buildRoomScene, designYaw, buildBoxes, colorOf } from '../scene3d.js';
 import { newDesign, syncDesignUnits } from '../designs.js';
 import { placeUnit, newRoom } from '../rooms.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
@@ -60,6 +60,23 @@ const lp = placeUnit(lw, { kind: 'base', widthCm: 60 });
 const L2 = { ...L, walls: L.walls.map((w) => (w.id === lw.id ? lp.wall : w)) };
 const dL = { ...newDesign({ name: 'L' }), room: L2, units: syncDesignUnits({ ...newDesign({ name: 'L' }), room: L2 }, S) };
 ok('أوضة L بتتعمل من غير كسر', Array.isArray(buildRoomScene(dL, S)) && buildRoomScene(dL, S).length > 0);
+
+// وش الوحدة: الدرفة بلون التشطيب من الكتالوج، مش زجاج
+const kitchen = { id: 'u1', system: 'kitchen', widthCm: 60, heightCm: 85, leaves: 2, color: 'خشبي', profileSystem: '' };
+const kb = buildBoxes(kitchen, S);
+ok('وحدة المطبخ ليها درفة بلون التشطيب (مش زجاج)', kb.filter((b) => b.glass).length === 0);
+const woodHex = colorOf('خشبي', S);
+ok('اللون من الكتالوج مش مخترع', /^#[0-9a-f]{6}$/i.test(woodHex), woodHex);
+ok('الدرفة لونها نفس لون الكتالوج', kb.some((b) => String(b.color).toLowerCase() === woodHex.toLowerCase()));
+ok('لو الوحدة زجاج بيفضل زجاج', buildBoxes({ ...kitchen, glass: true }, S).some((b) => b.glass));
+
+// اللون بيمشي من الرسم للـ3D
+const withColor = { ...d, room: { ...d.room, walls: d.room.walls.map((w) => ({ ...w, placed: (w.placed || []).map((p) => ({ ...p, color: 'أسود' })) })) } };
+withColor.units = syncDesignUnits(withColor, S);
+ok('لون الوحدة في الرسم بيوصل للـ3D', (() => {
+  const hex = colorOf('أسود', S);
+  return buildRoomScene(withColor, S).some((b) => String(b.color).toLowerCase() === hex.toLowerCase());
+})());
 
 console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);
 if (fails.length) process.exit(1);
