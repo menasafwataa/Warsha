@@ -1,6 +1,6 @@
 // كتالوج السوق: قايمة اختيار أوف لاين. كل سعر معلَّم بمصدره، وسعر مينا مابيتداسش عليه،
 // وبنود «مفيش سعر» مابتدخلش بسعر، وبنود «سعر بيع للعميل» مابتلمسش تكلفة القطاعات.
-import { applyCatalogItem, searchCatalog, catalogFacets, isSaleOnly, isWarned, hasPrice, notFoundList, listedLabel, profileRateFrom, matchProfileKey, catalogDisplay } from '../catalogpick.js';
+import { applyCatalogItem, searchCatalog, catalogFacets, isSaleOnly, isWarned, hasPrice, notFoundList, listedLabel, profileRateFrom, matchProfileKey, catalogDisplay, unitKindOf } from '../catalogpick.js';
 import { CATALOG_ITEMS } from '../market-catalog.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 
@@ -130,4 +130,53 @@ if (fails.length) {
   for (const f of fails) console.error('  - ' + f);
   process.exit(1);
 }
+
+// ===== ٢١) السعر بيتعرض بوحدته، ومفيش بند بيظهر بصفر وهو ليه سعر =====
+{
+  const eq = (a, b, n) => ok(String(a) === String(b), n, `متوقع ${b}، طلع ${a}`);
+  const zeroShown = [];
+  const lost = [];
+  const noUnit = [];
+  const madeUp = [];
+  for (const it of CATALOG_ITEMS) {
+    const d = catalogDisplay(it);
+    const stored = Number(it.price) > 0 || Number(it.price_per_meter) > 0;
+    if (d.rate === 0) zeroShown.push(it.name_ar);
+    if (stored && !(d.rate > 0)) lost.push(it.name_ar);
+    if (!stored && d.rate != null) madeUp.push(it.name_ar);
+    if (d.rate > 0 && !d.unitLabel) noUnit.push(it.name_ar);
+  }
+  eq(zeroShown.length, 0, 'مفيش بند بيتعرض بصفر', zeroShown.slice(0, 3).join(' · '));
+  eq(lost.length, 0, 'كل بند له سعر معلن بيتعرض بسعره', lost.slice(0, 3).join(' · '));
+  eq(madeUp.length, 0, 'مفيش سعر متألّف لبند مش معلن', madeUp.slice(0, 3).join(' · '));
+  eq(noUnit.length, 0, 'كل سعر معاه وحدته', noUnit.slice(0, 3).join(' · '));
+
+  const kalon = CATALOG_ITEMS.find((i) => /كالون/.test(i.name_ar) && Number(i.price) > 0);
+  const dk = catalogDisplay(kalon);
+  eq(dk.rate, Number(kalon.price), 'سعر الكالون زي ما هو');
+  eq(dk.unitLabel, 'قطعة', 'الكالون بالقطعة');
+  ok(dk.perUnit === true, 'بند بالقطعة مش سعر متر');
+
+  const glass = CATALOG_ITEMS.find((i) => /زجاج سيكوريت/.test(i.name_ar));
+  const dg = catalogDisplay(glass);
+  eq(dg.rate, Number(glass.price), 'الزجاج بسعره');
+  eq(dg.unitLabel, 'م²', 'الزجاج بالمتر المربع');
+
+  const kilo = CATALOG_ITEMS.find((i) => /كيلو/.test(String(i.unit)) && Number(i.price) > 0);
+  const dkg = catalogDisplay(kilo);
+  eq(dkg.rate, Number(kilo.price), 'الكيلو بسعره');
+  eq(dkg.unitLabel, 'كجم', 'الكيلو بالكجم');
+
+  const bar = CATALOG_ITEMS.find((i) => Number(i.price_per_meter) > 0);
+  const db = catalogDisplay(bar);
+  eq(db.rate, Number(bar.price_per_meter), 'القطاع بسعر المتر');
+  eq(db.unitLabel, 'متر', 'القطاع بالمتر');
+  ok(db.perUnit === false, 'القطاع سعر متر');
+
+  const none = catalogDisplay({ name_ar: 'بند', unit: 'قطعة', price: 0 });
+  ok(none.rate === null, 'بند من غير سعر = null مش صفر');
+  eq(unitKindOf('كارت/أنبوبة'), '', 'وحدة مش معروفة مابتتخمّنش');
+  eq(unitKindOf('متر مربع'), 'm2', 'متر مربع');
+}
+
 console.log(`✓ ${pass} اختبار ناجح (كتالوج السوق)`);

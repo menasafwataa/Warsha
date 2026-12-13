@@ -5295,13 +5295,13 @@ function viewCatalog() {
             ${it.note ? `<div class="sub" style="font-size:11px">${esc(it.note)}</div>` : ''}
           </div>
           <div class="amt">${(() => {
-            if (!priced) return t('cat.noPrice');
-            if (sale) return `${egp(it.price)}<div class="muted" style="font-size:11px">${esc(it.unit || '')}</div>`;
             const d = catalogDisplay(it);
+            if (!priced || d.rate == null) return t('cat.noPrice');
+            if (sale) return `${egp(it.price)}<div class="muted" style="font-size:11px">${esc(it.unit || '')}</div>`;
             return `${egp(d.rate)}<span class="muted" style="font-size:11px"> /${esc(d.unitLabel)}</span>
               ${d.barLine ? `<div class="muted" style="font-size:11px">${t('cat.barLine', { u: esc(d.barLine.unit), p: egp(d.barLine.price) })}</div>` : ''}`;
           })()}
-            ${priced ? `<div style="margin-top:6px">${sale
+            ${priced && catalogDisplay(it).rate != null && !catalogDisplay(it).perUnit ? `<div style="margin-top:6px">${sale
               ? `<button class="btn" data-sale="${esc(it.id)}">${t('cat.asSale')}</button>`
               : `<button class="btn" data-use="${esc(it.id)}">${t('cat.useRate', { p: egp(catalogDisplay(it).rate), u: catalogDisplay(it).unitLabel })}</button>`}</div>` : ''}
           </div>
