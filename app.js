@@ -5666,6 +5666,7 @@ function viewMarbleSettings() {
     const res = addMarble(state.settings || {}, { name, hex });
     if (!res.ok) { msg(t(res.code === 'duplicate' ? 'marble.duplicate' : 'marble.needName')); return; }
     state.settings = res.settings;
+    await saveWorkshop();
     await db.saveSettings(state.settings);
     toast(t('marble.saved'));
     viewMarbleSettings();
@@ -5674,6 +5675,7 @@ function viewMarbleSettings() {
     b.onclick = async () => {
       if (!confirm(t('marble.removeConfirm'))) return;
       state.settings = removeMarble(state.settings || {}, b.dataset.mbdel);
+      await saveWorkshop();
       await db.saveSettings(state.settings);
       viewMarbleSettings();
     };
