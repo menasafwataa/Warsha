@@ -784,6 +784,15 @@ export const DEFAULT_SETTINGS = {
         acryl_sheet: { name: 'أكريليك', calc: 'sheets', material: 'اكريليك', wastePct: 10, billing: 'net', pricePerM2: 0, accessories: [] }
       }
     },
+    // خامات وحدات المطابخ اللي بتتختار في التصميم — من غير سعر، فالتكلفة بتقول «مش معروف»
+    melamine: {
+      name: 'ميلامين', pricePerKg: null, salePerM2: 0, estimated: true,
+      labour: { fabricationPerM2: null, installPerM2: null, paintPerM2: null }
+    },
+    whitewood: {
+      name: 'خشب أبيض', pricePerKg: null, salePerM2: 0, estimated: true,
+      labour: { fabricationPerM2: null, installPerM2: null, paintPerM2: null }
+    },
     ceiling: {
       name: 'سقف معلق', pricePerKg: null, salePerM2: 0, estimated: true,
       labour: { fabricationPerM2: null, installPerM2: null, paintPerM2: null },
@@ -892,7 +901,10 @@ export const DEFAULT_SETTINGS = {
 
   // عميل بسعره الخاص. الشكل: { 'اسم': { pricePerM2, priceByType: { sliding: 3200 } } }
   // في البرنامج الحقيقي دول بيتقروا من قاعدة البيانات، وهنا بيتبعتوا مع أمر الشغل.
-  customers: {}
+  customers: {},
+
+  // كتالوج الرخام: الورشة بتسجّل النوع واللون، وبعدها بيظهر في خانة الرخامة في التصميم
+  marble: {}
 };
 
 /**

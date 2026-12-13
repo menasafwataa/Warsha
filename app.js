@@ -22,6 +22,7 @@ import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, tran
 import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE } from './currencies.js';
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
+import { marbleList, addMarble, removeMarble } from './marble.js';
 import { BUNDLED_FINISHES, finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement } from './payments.js';
@@ -881,6 +882,7 @@ const routes = [
   [/^\/settings\/costs$/, () => viewCosts()],
   [/^\/settings\/tax$/, () => viewTaxSettings()],
   [/^\/settings\/sync$/, () => viewSyncSettings()],
+  [/^\/settings\/marble$/, () => viewMarbleSettings()],
   [/^\/settings\/profile\/([^/]+)$/, (m) => viewProfileEdit(m[1])],
   [/^\/order\/([^/]+)\/agreement$/, (m) => viewAgreement(m[1])],
   [/^\/order\/([^/]+)\/warranty$/, (m) => viewWarranty(m[1])],
@@ -3240,6 +3242,7 @@ function viewSettings() {
         <h2>أنواع الشغل والخامات</h2>
         <a class="btn block" href="#/settings/types">أنواع الشغل</a>
         <a class="btn block" href="#/settings/materials" style="margin-top:8px">الخامات وقطاعاتها</a>
+        <a class="btn block" href="#/settings/marble" style="margin-top:8px">${t('marble.open')}</a>
       </div>
       <button class="btn primary block" type="submit">حفظ الإعدادات</button>
     </form>
@@ -5631,6 +5634,50 @@ function syncDocName(row) {
   const kindName = t(kindKey);
   const name = kindName === kindKey ? (row.kind || t('sync.doc.other')) : kindName;
   return row.number ? `${name} ${t('sync.docNo', { n: arDigits(row.number) })}` : name;
+}
+
+// شاشة تسجيل أنواع الرخام: اسم + لون، وبتظهر على طول في خانة الرخامة في التصميم
+function viewMarbleSettings() {
+  setHeader(t('marble.title'), '#/settings');
+  const rows = marbleList(state.settings || {});
+  view().innerHTML = `
+    <div class="card">
+      <h2>${t('marble.title')}</h2>
+      <p class="muted" style="font-size:12px">${t('marble.note')}</p>
+      <div class="field"><label for="mbName">${t('marble.name')}</label><input id="mbName" type="text" autocomplete="off" placeholder="${esc(t('marble.namePh'))}"></div>
+      <div class="field"><label for="mbHex">${t('marble.color')}</label>
+        <input id="mbHex" type="color" value="#e8e3d9" style="height:48px;width:100%">
+      </div>
+      <button class="btn primary block" id="mbAdd">${t('marble.add')}</button>
+      <p class="muted" id="mbMsg" style="font-size:12px" role="status"></p>
+    </div>
+    <div class="list">
+      ${rows.length ? rows.map((m) => `<div class="item">
+        <div class="grow"><div class="name"><span class="swatch" style="background:${esc(m.hex || '#cccccc')};display:inline-block;width:14px;height:14px;border-radius:3px;margin-inline-end:6px"></span>${esc(m.name)}</div></div>
+        <button class="btn" data-mbdel="${esc(m.key)}">${t('marble.remove')}</button>
+      </div>`).join('') : `<div class="empty">${t('marble.empty')}</div>`}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const msg = (txt) => { const el = root.querySelector('#mbMsg'); if (el) el.textContent = txt; };
+  root.querySelector('#mbAdd').onclick = async () => {
+    const name = (root.querySelector('#mbName') || {}).value || '';
+    const hex = (root.querySelector('#mbHex') || {}).value || '';
+    const res = addMarble(state.settings || {}, { name, hex });
+    if (!res.ok) { msg(t(res.code === 'duplicate' ? 'marble.duplicate' : 'marble.needName')); return; }
+    state.settings = res.settings;
+    await db.saveSettings(state.settings);
+    toast(t('marble.saved'));
+    viewMarbleSettings();
+  };
+  root.querySelectorAll('[data-mbdel]').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm(t('marble.removeConfirm'))) return;
+      state.settings = removeMarble(state.settings || {}, b.dataset.mbdel);
+      await db.saveSettings(state.settings);
+      viewMarbleSettings();
+    };
+  });
 }
 
 function viewSyncSettings() {
@@ -11330,11 +11377,9 @@ function viewRooms() {
 let planCtx = null;
 function rerenderPlan() { if (planCtx) renderRoomPlan(planCtx.room, planCtx.opts); }
 
-// كتالوج الرخام: بيتقرا من الكتالوجات المسجلة بس (settings.marble لو الورشة سجلته) — مفيش قايمة مخترعة
+// كتالوج الرخام: بيتقرا من الكتالوج المسجّل بس (settings.marble) — مفيش قايمة مخترعة
 function marbleOptions(settings) {
-  const list = (settings || {}).marble;
-  if (!list || typeof list !== 'object') return [];
-  return Object.entries(list).map(([key, m]) => ({ key, name: (m && m.name) || key })).filter((m) => m.name);
+  return marbleList(settings);
 }
 
 // سطر التشطيب زي ما بيتطبع: خامة · لون · رخامة — الأجزاء الفاضية بتتشال
