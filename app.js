@@ -11069,7 +11069,13 @@ function renderRoomPlan(room, opts = {}) {
           <div style="flex:1"><label>${t('room.angle')}</label><input type="number" inputmode="decimal" data-wallang="${esc(d.id)}" value="${esc(d.angleDeg)}"></div>
         </div>
         ${(room.walls[i].openings || []).map((o) => `<div class="sum"><span>${esc((ROOM_OPENING_KINDS.find((k) => k.key === o.kind) || {}).name || '')} ${arDigits(o.widthCm)}×${arDigits(o.heightCm)} ${t('unit.cm')}</span>
-          <span class="muted">${t('room.at')} ${arDigits(o.offsetCm)} ${t('unit.cm')}</span></div>`).join('')}
+          <span class="muted">${t('room.at')} ${arDigits(o.offsetCm)} ${t('unit.cm')}</span></div>
+          <div class="row" style="gap:6px;margin:4px 0 2px;align-items:flex-end">
+            <div style="flex:1"><label>${t('room.glass')}</label><select data-opglass="${esc(o.id)}" data-wall="${esc(d.id)}">
+              <option value="">${t('room.glassDefault')}</option>
+              ${Object.keys((state.settings || {}).glass || {}).map((g) => `<option value="${esc(g)}" ${(o.glass || '') === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
+            </select></div>
+          </div>`).join('')}
         <div class="row" style="gap:6px;margin-top:6px;align-items:flex-end">
           <div style="flex:1.2"><label>${t('room.openingKind')}</label><select data-opkind="${esc(d.id)}">${ROOM_OPENING_KINDS.map((k) => `<option value="${esc(k.key)}">${esc(k.name)}</option>`).join('')}</select></div>
           <div style="flex:1"><label>${t('room.width')}</label><input type="number" inputmode="decimal" data-opw="${esc(d.id)}" value="120"></div>
@@ -11097,6 +11103,23 @@ function renderRoomPlan(room, opts = {}) {
             <div style="flex:1"><label>${t('room.height')}</label><input type="number" inputmode="decimal" data-puh="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.heightCm)}"></div>
             <div style="flex:1"><label>${t('room.at')}</label><input type="number" inputmode="decimal" data-puo="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.offsetCm)}"></div>
             <button class="btn" type="button" data-delpu="${esc(p.id)}" data-wall="${esc(p.wallId)}">${t('room.remove')}</button>
+          </div>
+          <div class="row" style="gap:6px;margin-top:6px;align-items:flex-end">
+            <div style="flex:1"><label>${t('room.leaves')}</label><input type="number" inputmode="numeric" min="1" max="6" data-puleaves="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.leaves == null ? 2 : p.leaves)}"></div>
+            <div style="flex:1"><label>${t('room.glass')}</label><select data-puglass="${esc(p.id)}" data-wall="${esc(p.wallId)}">
+              <option value="">${t('room.glassDefault')}</option>
+              ${Object.keys((state.settings || {}).glass || {}).map((g) => `<option value="${esc(g)}" ${(p.glass || '') === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
+            </select></div>
+          </div>
+          <div style="margin-top:6px"><label>${t('room.openDir')}</label>
+            <div class="chips" style="margin-top:4px">
+              ${[['right', t('open.right')], ['left', t('open.left')], ['sliding', t('open.sliding')]].map(([k, n]) => `<button type="button" class="chip ${((p.openDir || 'right') === k) ? 'on' : ''}" data-pudir="${esc(p.id)}" data-wall="${esc(p.wallId)}" data-dir="${k}" style="min-height:40px">${esc(n)}</button>`).join('')}
+            </div>
+          </div>
+          <div style="margin-top:6px"><label>${t('room.hinge')}</label>
+            <div class="chips" style="margin-top:4px">
+              ${[['right', t('open.right')], ['left', t('open.left')]].map(([k, n]) => `<button type="button" class="chip ${((p.hinge || 'right') === k) ? 'on' : ''}" data-puhinge="${esc(p.id)}" data-wall="${esc(p.wallId)}" data-hinge="${k}" style="min-height:40px">${esc(n)}</button>`).join('')}
+            </div>
           </div>
           <div style="margin-top:6px"><label>${t('room.finish')}</label>
             <div class="chips" style="margin-top:4px">${allFinishes(state.settings || {}).map((f) => {
@@ -11254,6 +11277,57 @@ function renderRoomPlan(room, opts = {}) {
     await save();
     rerender();
   };
+  const placedOf = (el) => {
+    const w = room.walls.find((x) => x.id === el.dataset.wall);
+    return w && (w.placed || []).find((x) => x.id === el.dataset.puleaves || x.id === el.dataset.puglass || x.id === el.dataset.pudir || x.id === el.dataset.puhinge || x.id === el.dataset.pucol);
+  };
+  view().querySelectorAll('[data-puleaves]').forEach((el) => {
+    el.onchange = async () => {
+      const p = placedOf(el);
+      if (!p) return;
+      p.leaves = Math.max(1, Math.min(6, Number(el.value) || 2));
+      p.leafWidthsCm = []; // تقسيمة جديدة بالتساوي
+      await save();
+      rerender();
+    };
+  });
+  view().querySelectorAll('[data-puglass]').forEach((el) => {
+    el.onchange = async () => {
+      const p = placedOf(el);
+      if (!p) return;
+      p.glass = el.value;
+      await save();
+      rerender();
+    };
+  });
+  view().querySelectorAll('[data-pudir]').forEach((el) => {
+    el.onclick = async () => {
+      const p = placedOf(el);
+      if (!p) return;
+      p.openDir = el.dataset.dir;
+      await save();
+      rerender();
+    };
+  });
+  view().querySelectorAll('[data-puhinge]').forEach((el) => {
+    el.onclick = async () => {
+      const p = placedOf(el);
+      if (!p) return;
+      p.hinge = el.dataset.hinge;
+      await save();
+      rerender();
+    };
+  });
+  view().querySelectorAll('[data-opglass]').forEach((el) => {
+    el.onchange = async () => {
+      const w = room.walls.find((x) => x.id === el.dataset.wall);
+      const o = w && (w.openings || []).find((x) => x.id === el.dataset.opglass);
+      if (!o) return;
+      o.glass = el.value;
+      await save();
+      rerender();
+    };
+  });
   view().querySelectorAll('[data-pucol]').forEach((el) => {
     el.onclick = async () => {
       const w = room.walls.find((x) => x.id === el.dataset.wall);
@@ -11415,6 +11489,35 @@ function drawPlan(canvas, room) {
       ctx.lineTo(x1 + (-(by - ay) / len) * th, y1 + ((bx - ax) / len) * th);
       ctx.lineTo(x0 + (-(by - ay) / len) * th, y0 + ((bx - ax) / len) * th);
       ctx.closePath(); ctx.fill(); ctx.stroke();
+      // تقسيمة الدرف: خط على كل حد بين درفتين، وقوس صغير على جهة المفصلة
+      {
+        const n = Math.max(1, Math.min(6, Number(p.leaves) || 2));
+        const widths = (Array.isArray(p.leafWidthsCm) && p.leafWidthsCm.length === n)
+          ? (() => { const sum = p.leafWidthsCm.reduce((a, b) => a + Number(b || 0), 0) || 1; return p.leafWidthsCm.map((x) => (Number(x) / sum) * p.widthCm); })()
+          : Array.from({ length: n }, () => p.widthCm / n);
+        const ux2 = (bx - ax) / len, uy2 = (by - ay) / len;
+        const nx2 = -(by - ay) / len, ny2 = (bx - ax) / len;
+        let along = Number(p.offsetCm);
+        ctx.strokeStyle = 'rgba(18,63,58,.55)'; ctx.lineWidth = 1;
+        for (let i = 0; i < n - 1; i++) {
+          along += widths[i];
+          const t2 = along / len;
+          const px = ax + (bx - ax) * t2, py = ay + (by - ay) * t2;
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + nx2 * th, py + ny2 * th); ctx.stroke();
+        }
+        // المفصلة: قوس عند الطرف اللي عليه المفصلة
+        if (p.openDir !== 'sliding') {
+          const hingeLeft = (p.hinge || 'right') !== 'right';
+          const hx = hingeLeft ? x0 : x1, hy = hingeLeft ? y0 : y1;
+          const spanPx = Math.hypot(x1 - x0, y1 - y0);
+          const r = Math.min(18, Math.max(8, (spanPx / Math.max(2, n)) * 0.6));
+          ctx.strokeStyle = 'rgba(18,63,58,.7)'; ctx.lineWidth = 1;
+          ctx.beginPath();
+          const a0 = Math.atan2(ny2, nx2);
+          ctx.arc(hx, hy, r, hingeLeft ? a0 : a0 - Math.PI / 2, hingeLeft ? a0 + Math.PI / 2 : a0);
+          ctx.stroke();
+        }
+      }
       // تسمية الوحدة: اسمها وعرضها، جوّه المستطيل لو فيه مساحة
       const widthPx = Math.hypot(x1 - x0, y1 - y0);
       const ux = -((by - ay) / len), uy = (bx - ax) / len;
