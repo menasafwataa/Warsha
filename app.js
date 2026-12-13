@@ -53,7 +53,7 @@ import { monthPayroll, monthsWithWork } from './payroll.js';
 import { filterSuppliers, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
 import { allocateReservations, reservedByGroup } from './reservations.js';
-import { purchaseRequest, poProgress, receiveInto, poSummary } from './purchaseorders.js';
+import { purchaseRequest, purchaseFromOrder, purchaseLinesFromOrder, poProgress, receiveInto, poSummary } from './purchaseorders.js';
 import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, colourChoiceLabel, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
@@ -7807,17 +7807,6 @@ function viewBuy(orderId) {
     kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm
   });
   const issued = (state.issues || []).find((i) => i.orderId === orderId);
-  // طلب شراء للمورد من الزجاج والإكسسوار الناقص
-  const makePo = $('#makePo');
-  if (makePo) makePo.onclick = async () => {
-    const rec = supplyRequest({ orderId, needs: accNeed, glass: gl, supplierId: '' });
-    if (!rec.lines.length) { toast(t('po.empty')); return; }
-    rec.workshopId = wid();
-    await db.put('purchaseRequests', rec);
-    state.purchaseRequests = [...(state.purchaseRequests || []), rec];
-    toast(t('po.saved'));
-    viewBuy(orderId);
-  };
   view().innerHTML = `
     <div class="card">
       <h2>النواقص = المطلوب − (المخزون + بواقي القص)</h2>
@@ -7880,6 +7869,30 @@ function viewBuy(orderId) {
       ${gl.totalAreaM2 ? `<div class="sum"><span>إجمالي الزجاج</span><b>${gl.totalAreaM2} م²</b></div>` : ''}
     </div>
 
+    <div class="card" id="poAllCard">
+      <h2>${t('poAll.title')}</h2>
+      <p class="muted" style="margin:0 0 8px">${t('poAll.note')}</p>
+      ${(() => {
+        const pre = purchaseLinesFromOrder(order, S);
+        if (!pre.count) return `<p class="muted">${t('po.empty')}</p>`;
+        const groups = [['profile', t('poAll.profiles')], ['glass', t('poAll.glass')], ['accessory', t('poAll.accessories')]];
+        return groups.map(([k, label]) => {
+          const rows = pre.lines.filter((l) => (l.kind || 'profile') === k);
+          if (!rows.length) return '';
+          return `<div style="border-top:1px solid var(--line);padding:8px 0">
+            <div class="sum"><span><b>${esc(label)}</b></span><span>${arDigits(rows.length)} ${t('poAll.lines')}</span></div>
+            ${rows.map((l) => `<div class="sum"><span>${esc(l.label || l.profileSystem || '')}</span><span>${arDigits(l.qty)} ${esc(l.unit)}</span></div>`).join('')}
+          </div>`;
+        }).join('');
+      })()}
+      <div class="field" style="margin-top:8px"><label>${t('poAll.supplier')}</label>
+        <select id="poAllSupplier"><option value="">${t('poAll.noSupplier')}</option>
+          ${(state.suppliers || []).map((sp) => `<option value="${esc(sp.id)}">${esc(sp.name || '')}</option>`).join('')}
+        </select>
+      </div>
+      <button class="btn primary block" id="makePoAll">${t('poAll.make')}</button>
+    </div>
+
     <div class="card" id="supplyCard">
       <h2>${t('po.title')}</h2>
       <p class="muted" style="margin:0 0 8px">${t('po.note')}</p>
@@ -7936,6 +7949,31 @@ function viewBuy(orderId) {
       state.offcuts = after;
     }
     toast(usedIds.length ? `اتصرف من المخزون · اتستخدم ${usedIds.length} باقة` : 'اتصرف من المخزون');
+    viewBuy(orderId);
+  };
+  // أمر شراء واحد مجمّع: قطاعات + زجاج + إكسسوار
+  const makePoAll = $('#makePoAll');
+  if (makePoAll) makePoAll.onclick = async () => {
+    if (makePoAll.disabled) return;
+    makePoAll.disabled = true; // ضغطة واحدة = مستند واحد
+    const supId = ($('#poAllSupplier') || {}).value || '';
+    const rec = purchaseFromOrder(order, S, { supplierId: supId });
+    if (!rec.lines.length) { makePoAll.disabled = false; toast(t('po.empty')); return; }
+    rec.workshopId = wid();
+    await db.put('purchaseRequests', rec);
+    state.purchaseRequests = [...(state.purchaseRequests || []), rec];
+    toast(t('poAll.saved'));
+    viewBuy(orderId);
+  };
+  // طلب شراء للمورد من الزجاج والإكسسوار الناقص
+  const makePo = $('#makePo');
+  if (makePo) makePo.onclick = async () => {
+    const rec = supplyRequest({ orderId, needs: accNeed, glass: gl, supplierId: '' });
+    if (!rec.lines.length) { toast(t('po.empty')); return; }
+    rec.workshopId = wid();
+    await db.put('purchaseRequests', rec);
+    state.purchaseRequests = [...(state.purchaseRequests || []), rec];
+    toast(t('po.saved'));
     viewBuy(orderId);
   };
   $('#offcutBtn', root).onclick = async () => {
