@@ -151,7 +151,11 @@ export function openingsToUnits(room) {
       out.push({
         wallId: w.id, openingId: o.id, kind: o.kind,
         widthCm: o.widthCm, heightCm: o.heightCm,
-        system: o.kind === 'window' || o.kind === 'balcony' ? 'sliding' : 'door'
+        system: o.kind === 'window' || o.kind === 'balcony' ? 'sliding' : 'door',
+        leaves: o.kind === 'door' ? 1 : 2,
+        openDir: o.openDir || (o.kind === 'door' ? 'right' : 'sliding'),
+        hinge: o.hinge || 'right',
+        glass: o.glass || ''
       });
     }
   }
@@ -198,7 +202,13 @@ export function placeUnit(wall, { kind = 'base', widthCm, heightCm, depthCm, off
   const placed = {
     id: uid('pu'), kind: k.key, name: k.name, tier: k.tier,
     widthCm: width, heightCm: height, depthCm: depth,
-    offsetCm: r1(offset), unitId: null
+    offsetCm: r1(offset), unitId: null,
+    // تفاصيل الوحدة: عدد الدرف وتقسيمتها، اتجاه الفتح والمفصلة، والزجاج
+    leaves: k.tier === 'base' || k.tier === 'tall' ? 2 : 2,
+    leafWidthsCm: [],
+    openDir: 'right',
+    hinge: 'right',
+    glass: ''
   };
   return { ok: true, wall: { ...wall, placed: [...(wall.placed || []), placed] }, placed };
 }

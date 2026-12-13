@@ -1,11 +1,13 @@
+import assert from 'node:assert/strict';
 // مجسم التصميم: أوضة كاملة (أرضية وحيطان) والوحدات قاعدة عليها بمقاسها الحقيقي.
-import { buildRoomScene, designYaw, buildBoxes, colorOf } from '../scene3d.js';
-import { newDesign, syncDesignUnits } from '../designs.js';
+import { buildRoomScene, designYaw, buildBoxes, colorOf, leafWidthsOf, glassThicknessCm } from '../scene3d.js';
+import { newDesign, syncDesignUnits, orderDraftFromDesign } from '../designs.js';
 import { placeUnit, newRoom } from '../rooms.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 
 let pass = 0; const fails = [];
 const ok = (n, c, x = '') => { c ? pass++ : fails.push(n + (x ? ' — ' + x : '')); };
+const t2 = (n, fn) => { try { fn(); pass++; } catch (e) { fails.push(n + ' — ' + e.message); } };
 const S = DEFAULT_SETTINGS;
 
 const d = newDesign({ name: 'مطبخ', widthCm: 400, heightCm: 300 });
@@ -77,6 +79,54 @@ ok('لون الوحدة في الرسم بيوصل للـ3D', (() => {
   const hex = colorOf('أسود', S);
   return buildRoomScene(withColor, S).some((b) => String(b.color).toLowerCase() === hex.toLowerCase());
 })());
+
+// تفاصيل الوحدة: عدد الدرف وتقسيمتها، الفتح والمفصلة، سماكة الزجاج
+t2('تقسيمة الدرف بالتساوي لو مش متسجلة', () => {
+  const w = leafWidthsOf({}, 2, 58);
+  assert.equal(w.length, 2);
+  assert.ok(Math.abs(w[0] - 29) < 0.001 && Math.abs(w[1] - 29) < 0.001, w.join(','));
+});
+t2('تقسيمة الدرف من التصميم', () => {
+  const w = leafWidthsOf({ leafWidthsCm: [40, 20] }, 2, 60);
+  assert.ok(Math.abs(w[0] - 40) < 0.001 && Math.abs(w[1] - 20) < 0.001, w.join(','));
+});
+t2('سماكة الزجاج من نوع الزجاج', () => {
+  assert.equal(glassThicknessCm('سنجل 6'), 0.6);
+  assert.equal(glassThicknessCm('دوبل 8'), 0.8);
+  assert.equal(glassThicknessCm(''), 0.6);
+});
+t2('الزجاج في الـ3D بياخد سماكته', () => {
+  const thin = buildBoxes({ system: 'sliding', widthCm: 120, heightCm: 140, leaves: 2, glass: 'سنجل 4' }, S).filter((b) => b.glass);
+  const thick = buildBoxes({ system: 'sliding', widthCm: 120, heightCm: 140, leaves: 2, glass: 'دوبل 10' }, S).filter((b) => b.glass);
+  assert.ok(thin.length && thick.length);
+  assert.ok(thick[0].d > thin[0].d, `${thin[0].d} → ${thick[0].d}`);
+});
+t2('عدد الدرف بيغيّر عدد الأوش', () => {
+  const two = buildBoxes({ system: 'kitchen', widthCm: 120, heightCm: 85, leaves: 2, color: 'أبيض' }, S);
+  const three = buildBoxes({ system: 'kitchen', widthCm: 120, heightCm: 85, leaves: 3, color: 'أبيض' }, S);
+  assert.ok(three.length > two.length, `${two.length} → ${three.length}`);
+});
+t2('اتجاه الفتح بيغيّر مكان المقبض', () => {
+  const right = buildBoxes({ system: 'sliding', widthCm: 120, heightCm: 140, leaves: 2, openDir: 'right', hinge: 'right' }, S).find((b) => b.w === 2.6);
+  const left = buildBoxes({ system: 'sliding', widthCm: 120, heightCm: 140, leaves: 2, openDir: 'left', hinge: 'left' }, S).find((b) => b.w === 2.6);
+  assert.ok(right && left);
+  assert.ok(Math.sign(right.x) !== Math.sign(left.x), `${right.x} / ${left.x}`);
+});
+
+t2('تفاصيل الوحدة بتوصل لأمر الشغل من غير مراجعة', () => {
+  const dd = newDesign({ name: 'مطبخ' });
+  const w0 = dd.room.walls[0];
+  const pl = placeUnit(w0, { kind: 'base', widthCm: 90 });
+  const wall = { ...pl.wall, placed: [{ ...pl.placed, leaves: 3, openDir: 'left', hinge: 'left', glass: 'دوبل 6' }] };
+  dd.room.walls = dd.room.walls.map((w) => (w.id === w0.id ? wall : w));
+  dd.units = syncDesignUnits(dd, S);
+  const draft = orderDraftFromDesign(dd);
+  const u = draft.units[0];
+  assert.equal(u.leaves, 3);
+  assert.equal(u.openDir, 'left');
+  assert.equal(u.hinge, 'left');
+  assert.equal(u.glass, 'دوبل 6');
+});
 
 console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);
 if (fails.length) process.exit(1);

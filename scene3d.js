@@ -39,6 +39,24 @@ const shade = (hex, k) => {
   return `rgb(${r},${g},${b})`;
 };
 
+/** تقسيمة عرض الدرف: من التصميم لو متسجلة وصح، وإلا بالتساوي. */
+export function leafWidthsOf(unit = {}, leaves = 1, innerW = 0) {
+  const n = Math.max(1, Math.min(6, Number(leaves) || 1));
+  const given = Array.isArray(unit.leafWidthsCm) ? unit.leafWidthsCm.map(Number).filter((x) => x > 0) : [];
+  if (given.length === n) {
+    const sum = given.reduce((a, b) => a + b, 0);
+    if (sum > 0) return given.map((w) => (w / sum) * innerW);
+  }
+  return Array.from({ length: n }, () => innerW / n);
+}
+
+/** سماكة الزجاج بالسنتيمتر من نوع الزجاج المسجّل (مثال: «سنجل 6» ← ٠٫٦ سم). */
+export function glassThicknessCm(glass) {
+  const m = /(\d+(?:\.\d+)?)/.exec(String(glass || ''));
+  const mm = m ? Number(m[1]) : 6;
+  return Math.max(0.4, Math.min(3, (Number.isFinite(mm) ? mm : 6) / 10));
+}
+
 const shadeHex = (hex, k) => {
   const m = /^#([0-9a-f]{6})$/i.exec(String(hex || ''));
   if (!m) return hex;
@@ -90,11 +108,16 @@ export function buildBoxes(unit, settings) {
 
   // وحدة مطبخ: الدرفة وش سادة بلون التشطيب (مش زجاج)، وبينها فراغ ٢ مم
   const kitchenFace = unit.system === 'kitchen' && !unit.glass;
+  // تقسيمة الدرف: من التصميم لو متسجلة، وإلا بالتساوي
+  const widths = leafWidthsOf(unit, leaves, innerW);
+  const glassCm = glassThicknessCm(unit.glass);
   if (def.leaves) {
-    const leafW = innerW / leaves;
     const gap = kitchenFace ? 0.2 : 0;
+    let cursor = -innerW / 2;
     for (let i = 0; i < leaves; i++) {
-      const cx = -innerW / 2 + leafW * (i + 0.5);
+      const leafW = widths[i];
+      const cx = cursor + leafW / 2;
+      cursor += leafW;
       const zOff = kitchenFace ? 0 : leaves > 1 ? (i % 2 === 0 ? -depth * 0.28 : depth * 0.28) : 0;
       const st = kitchenFace ? 1.2 : sashT;
       if (kitchenFace) {
@@ -105,12 +128,12 @@ export function buildBoxes(unit, settings) {
         add(cx, innerCY - innerH / 2 + st / 2, zOff, leafW, st, depth * 0.75, boxColor);
         add(cx - leafW / 2 + st / 2, innerCY, zOff, st, innerH - 2 * st, depth * 0.75, boxColor);
         add(cx + leafW / 2 - st / 2, innerCY, zOff, st, innerH - 2 * st, depth * 0.75, boxColor);
-        add(cx, innerCY, zOff, leafW - 2 * st, innerH - 2 * st, 1.2, glassCol, { glass: true });
+        add(cx, innerCY, zOff, leafW - 2 * st, innerH - 2 * st, glassCm, glassCol, { glass: true });
       }
     }
     // المقبض على الجهة الحرة: لو المفصلة يمين، المقبض على الشمال
-    if (unit.openDir === 'left' || unit.openDir === 'right') {
-      const side = unit.openDir === 'left' ? 1 : -1;
+    if ((unit.hinge || unit.openDir) === 'left' || (unit.hinge || unit.openDir) === 'right') {
+      const side = (unit.hinge || unit.openDir) === 'left' ? 1 : -1;
       add(side * (innerW / 2 - 7), innerCY - innerH * 0.05, depth * 0.5, 2.6, 16, 3.4, '#8b9296');
     }
   } else if (def.glass) {
