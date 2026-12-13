@@ -3037,12 +3037,6 @@ function viewCustomer(id) {
       </div>
     </div>
     <div class="card">
-      <h2>${t('sync.title')}</h2>
-      <p class="muted" style="margin:0 4px 8px">${t('sync.openNote')}</p>
-      <div class="sum"><span>${t('sync.state')}</span><b>${statusText().label}</b></div>
-      <a class="btn block" href="#/settings/sync">${t('sync.open')}</a>
-    </div>
-    <div class="card">
       <h2>${t('tax.title')}</h2>
       <label class="row" style="align-items:center;gap:6px"><input type="checkbox" id="taxReg" ${c.taxRegistered ? 'checked' : ''}> ${t('tax.registered')}</label>
       <div class="muted" style="font-size:12px">${c.taxRegistered
@@ -3226,7 +3220,9 @@ function viewSettings() {
           <button class="btn block" type="button" id="cloudSnapShow" style="margin-top:6px">${t('cloud.list')}</button>
           <div id="cloudSnapOut" class="muted" style="font-size:12px;margin-top:6px" role="status"></div>
           <div id="cloudSnapRows"></div>
-        </div>` : `<p class="muted" style="font-size:12px;margin:8px 4px 0">${t('cloud.needsSync')}</p>`}
+          <a class="btn block" href="#/settings/sync" style="margin-top:8px">${t('sync.open')}</a>
+        </div>` : `<p class="muted" style="font-size:12px;margin:8px 4px 0">${t('cloud.needsSync')}</p>
+        <a class="btn block" href="#/settings/sync" style="margin-top:8px">${t('sync.open')}</a>`}
         <div id="restoreOut" class="muted" style="margin-top:8px"></div>
       </div>
       <div class="card">
