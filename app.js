@@ -572,7 +572,7 @@ async function restorePayload(obj) {
 
 function encryptedBackupSheet(raw = null) {
   if ($('#secureBackupDialog') || isLocked() || session.role!=='owner') return;
-  const active=()=>location.hash==='#/settings' && !isLocked() && session.role==='owner' && dialog.isConnected && dialog.open;
+  const active=()=>['#/settings','#/settings/profile-setup'].includes(location.hash) && !isLocked() && session.role==='owner' && dialog.isConnected && dialog.open;
   const dialog=document.createElement('dialog');
   dialog.id='secureBackupDialog';dialog.className='card no-print';
   dialog.style.cssText='width:min(92%,480px);max-height:85dvh;border:1px solid var(--line);color:var(--ink);background:var(--card)';
@@ -5164,6 +5164,7 @@ function viewSyncSettings() {
       <div class="field"><label for="syncCode">${t('sync.pairCode')}</label><input id="syncCode" type="password" autocomplete="off" data-keep-latin></div>
       <button class="btn primary block" id="syncEnter">${t('sync.linkDevice')}</button>
       <p class="muted" id="syncMsg" style="font-size:12px"></p>
+      <p class="muted" style="font-size:12px;margin:10px 4px 0">${t('sync.needsAccount')}</p>
     </div>`}
     ${conflicts.length ? `
     <div class="card">
@@ -5389,8 +5390,28 @@ function bindDeductionPreferences(root,setup=false){
 function viewProfileSetup(){
   session.profileSetupSeen ||= new Set();session.profileSetupSeen.add(wid());
   setHeader(t('ded.setupTitle'),'#/orders');
-  view().innerHTML=deductionSelector(true)+`<a class="btn block" href="#/order/new">${t('ded.later')}</a>`;
+  view().innerHTML=deductionSelector(true)
+    +`<label class="btn block" style="margin-top:8px;text-align:center">${t('backup.restoreNewDevice')}
+        <input type="file" id="setupRestore" accept="application/json,.json,.warsha" style="display:none"></label>`
+    +`<p class="muted" style="font-size:12px;margin:4px 4px 0">${t('backup.restoreNewDeviceNote')}</p>`
+    +`<a class="btn block" href="#/order/new" style="margin-top:8px">${t('ded.later')}</a>`;
   bindDeductionPreferences(view(),true);
+  // جهاز جديد: استرجاع النسخة من الملف قبل أي إعداد — بيستبدل بيانات الورشة كلها بعد تأكيد
+  const inp = $('#setupRestore');
+  if (inp) inp.onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      e.target.value = '';
+      if (file.size > ENCRYPTED_BACKUP_LIMIT) throw new Error(t('backup.fileSize'));
+      const raw = await file.arrayBuffer();
+      if (isEncryptedBackup(raw)) { encryptedBackupSheet(raw); return; }
+      const obj = JSON.parse(new TextDecoder().decode(raw));
+      const r = await restorePayload(obj);
+      if (r.ok) { toast(t('backup.restored')); location.hash = '#/'; }
+      else if (!r.canceled) toast(r.error);
+    } catch (err) { toast(t('backup.unreadable')); }
+  };
 }
 function viewDeductionCompare(fromSetup=false){
   setHeader(t('ded.compare'),fromSetup?'#/settings/profile-setup':'#/settings/profiles');

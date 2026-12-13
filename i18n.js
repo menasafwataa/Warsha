@@ -729,6 +729,10 @@ const DICT = {
     'profit.missing': 'ناقص: {list}',
     'profit.unknownNote': 'الربح مش معروف لحد ما أسعار الشراء والأجور تتسجل — البرنامج مش بيفترض صفر.',
     'profit.lossAmount': 'خسارة {amount} {pct}',
+    'backup.restoreNewDevice': 'استرجاع نسخة على جهاز جديد',
+    'backup.restoreNewDeviceNote': 'لو معاك ملف نسخة احتياطية من الموبايل القديم، استرجعه هنا قبل أي إعداد — البرنامج مش محتاج نت.',
+    'backup.unreadable': 'الملف مش مقروء — اتأكد إنه ملف نسخة احتياطية (.warsha أو .json)',
+    'sync.needsAccount': 'المزامنة السحابية محتاجة حساب Cloudflare بتاع الورشة (سيرفر خاص بيك انت). مش مفعّلة، ومش هتتفعّل لوحدها — والبرنامج شغال كامل من غيرها. النسخة الاحتياطية على الجهاز والملف هي اللي بتأمّن الشغل دلوقتي.',
   },
   en: {
     'app.name': 'Sanaie',
@@ -1444,6 +1448,10 @@ const DICT = {
     'profit.missing': 'Missing: {list}',
     'profit.unknownNote': 'Profit is unknown until purchase prices and wages are recorded — the app does not assume zero.',
     'profit.lossAmount': 'Loss {amount} {pct}',
+    'backup.restoreNewDevice': 'Restore a backup on a new device',
+    'backup.restoreNewDeviceNote': 'If you have a backup file from the old phone, restore it here before any setup — no internet needed.',
+    'backup.unreadable': 'The file could not be read — make sure it is a backup file (.warsha or .json)',
+    'sync.needsAccount': 'Cloud sync needs the workshop own Cloudflare account (your own server). It is off and never turns on by itself — the app is complete without it. The local backup and the file are what protect the work today.',
   }
 };
 
