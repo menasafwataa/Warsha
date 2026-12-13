@@ -12,7 +12,7 @@ import { shareUnitVideo, videoSupported } from './video.js';
 import { wageAmount, workerStatement, workersSummary, wageSplit } from './workers.js';
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
-import { drawUnit } from './scene3d.js';
+import { drawUnit, drawOrder } from './scene3d.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
@@ -1007,11 +1007,19 @@ function route() {
 function viewOrders() {
   setHeader(t('ord.title'), null);
   const filter = state.orderFilter || 'all';
+  const q = String(state.orderQuery || '').trim();
+  const digits = (v) => String(v || '').replace(/\D/g, '');
   const rows = ordersSummary(state.orders).filter((r) => {
-    if (filter === 'all') return true;
-    if (filter === 'late') return deliveryState(r).key === 'late';
-    const o = state.orders.find((x) => x.id === r.id);
-    return !!o && stageOf(o) === filter;
+    if (filter !== 'all' && filter !== 'late') {
+      const o = state.orders.find((x) => x.id === r.id);
+      if (!o || stageOf(o) !== filter) return false;
+    } else if (filter === 'late' && deliveryState(r).key !== 'late') return false;
+    if (!q) return true;
+    const o = state.orders.find((x) => x.id === r.id) || {};
+    const phone = (o.customer && o.customer.phone) || '';
+    return String(r.customerName || '').includes(q)
+      || String(r.id).toLowerCase().includes(q.toLowerCase())
+      || (phone && (String(phone).includes(q) || (digits(q).length >= 3 && digits(phone).includes(digits(q)))));
   });
   const total = rows.reduce((a, r) => a + (Number(r.total) || 0), 0);
   view().innerHTML = `
@@ -1020,6 +1028,7 @@ function viewOrders() {
         <a class="btn primary" href="#/order/new">${t('ord.new')}</a>
         <a class="btn" href="#/customers">${t('nav.customers')}</a>
       </div>
+      <input id="ordSearch" type="search" placeholder="${t('ord.search')}" value="${esc(q)}" style="margin-top:10px">
       <div class="tabs" style="margin:10px 0 0">
         <button class="btn" data-filter="all" aria-pressed="${filter === 'all'}">${t('ord.all')}</button>
         <button class="btn" data-filter="late" aria-pressed="${filter === 'late'}">${t('ord.late')}</button>
@@ -1033,7 +1042,7 @@ function viewOrders() {
         return `<a class="item" href="#/order/${esc(r.id)}">
           <div class="grow">
             <div class="name">${esc(r.customerName)}</div>
-            <div class="sub">${esc(r.date)} · ${t('ord.units', { n: r.units })} · ${r.areaM2} م² ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${(() => { const w = warrantyState(o || {}, state.settings); return w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : ''); })()}</div>
+            <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${t('ord.units', { n: r.units })} · ${r.areaM2} م² ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${(() => { const w = warrantyState(o || {}, state.settings); return w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : ''); })()}</div>
           </div>
           <div class="amt">${egp(r.total)}${(() => { const ds = deliveryState(r); return ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''; })()}</div>
         </a>`;
@@ -1041,6 +1050,14 @@ function viewOrders() {
     </div>`;
   view().querySelectorAll('[data-filter]').forEach((b) => {
     b.onclick = () => { state.orderFilter = b.dataset.filter; viewOrders(); };
+  });
+  const os = $('#ordSearch');
+  if (os) os.addEventListener('input', () => {
+    state.orderQuery = os.value;
+    const pos = os.selectionStart;
+    viewOrders();
+    const n = $('#ordSearch');
+    if (n) { n.focus(); n.setSelectionRange(pos, pos); }
   });
 }
 
@@ -1597,7 +1614,7 @@ function viewEditor(orderId) {
       if(draft.units.some(u=>!u.profileSystem)){
         syncFromDom();const copy=structuredClone(draft);
         db.openDB().then(h=>{if(!h)throw new Error('storage');return db.put('settings',{key:orderDraftKey,value:copy});}).then(()=>{state.unfinishedOrders[orderDraftKey]=copy;toast(t('ded.draftSaved'));}).catch(()=>toast(departureCopy.failure));
-      } else saveDraft(existing);
+      } else saveDraft(existing, tot);
     }
   });
 
@@ -1731,14 +1748,34 @@ function viewEditor(orderId) {
   },discard:()=>{state.draft=null;}});
 }
 
-async function saveDraft(existing) {
+// قفل الحفظ: ضغطة واحدة = أمر واحد. من غير القفل ده، أي نداء تاني (زرار، إعادة رسم،
+// شيت «في تغييرات») بينشئ أمر جديد بنفس المحتوى — وده اللي كان بيخلي الأمر «يضيع» بين نسخ مكررة.
+let savingOrder = false;
+async function saveDraft(existing, btn = null) {
+  if (savingOrder) return;
   const draft = state.draft;
-  const draftKey=`unfinished-order:${wid()}:${existing?.id||'new'}`;
+  if (!draft) return;
+  savingOrder = true;
+  if (btn) btn.disabled = true;
+  try {
+    await saveDraftInner(existing);
+  } finally {
+    savingOrder = false;
+    if (btn && btn.isConnected) btn.disabled = false;
+  }
+}
+
+async function saveDraftInner(existing) {
+  const draft = state.draft;
+  // الأمر بياخد رقمه مرة واحدة، وأي حفظ تاني بيحدّث نفس الأمر بدل ما يعمل نسخة جديدة.
+  if (!draft.id) draft.id = uid('o');
+  const known = existing || state.orders.find((o) => o.id === draft.id) || null;
+  const draftKey=`unfinished-order:${wid()}:${known?.id||draft.id}`;
   if (!db.isPersistent() && !confirm('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) return;
   if (!draft.customerId) { toast('اختار العميل الأول'); return; }
   const c = refreshEditor ? refreshEditor() : computeOrder(draft, state.settings);
   if (c.error || !c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
-  const rec = orderRecord({ ...draft, id: existing ? existing.id : null, status: existing ? existing.status : 'new' }, c);
+  const rec = orderRecord({ ...draft, id: known ? known.id : draft.id, status: known ? known.status : 'new' }, c);
   rec.workshopId = wid();
   // نسخة الرسم: نسجّل الإصدار قبل الحفظ لو التصميم اتغير فعلًا
   try { await logDesignRevision(existing || null, rec, { kind: existing ? 'edit' : 'create' }); } catch (err) { console.warn('designlog', err); }
@@ -3841,6 +3878,20 @@ function viewHome() {
         <div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(g.why)}</div></div>
         <div class="amt">›</div></a>`).join('')}
     </div>` : ''}
+    ${(() => {
+      const recent = ordersSummary(state.orders).slice(0, 3);
+      if (!recent.length) return '';
+      return `<div class="card" id="recentOrders">
+        <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('home.recentOrders')}</h2><a href="#/orders" style="font-size:13px">${t('home.allOrders')}</a></div>
+        ${recent.map((r) => {
+          const o = state.orders.find((x) => x.id === r.id) || {};
+          return `<a class="item" href="#/order/${esc(r.id)}" style="text-decoration:none;color:inherit;margin-top:6px">
+            <div class="grow"><div class="name">${esc(r.customerName)}</div>
+              <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${statusName(o.status)}</div></div>
+            <div class="amt">${r.total == null ? t('ord.noPrice') : egp(r.total)}</div></a>`;
+        }).join('')}
+      </div>`;
+    })()}
     <div class="homegrid">
       ${items.map((it) => {
         const disabled = !!it.blocked;
@@ -4342,18 +4393,54 @@ function viewMaterialEdit(key) {
 }
 
 // ===== المجسم 3D =====
+// المجسم: الأمر كله في كانفس واحد — الوحدة مجمّعة (أضلاع ودرف فوق وتحت) مش بنود جنب بعض.
+// الزووم والتحريك بدل ما الرسم يتقص لما المطبخ يبقى كبير.
 function drawScenes(box, units, settings, opts = {}) {
   if (!box || !units || !units.length) return;
   box.innerHTML = '';
-  for (const u of units.slice(0, 4)) {
-    const wrap = document.createElement('div');
-    wrap.className = 'scene-wrap';
-    const cv = document.createElement('canvas');
-    cv.className = 'scene';
-    wrap.appendChild(cv);
-    box.appendChild(wrap);
-    try { drawUnit(cv, u, settings, opts); } catch (e) { wrap.textContent = 'المجسم مش متاح للمقاس ده'; }
-  }
+  const wrap = document.createElement('div');
+  wrap.className = 'scene-wrap';
+  const cv = document.createElement('canvas');
+  cv.className = 'scene';
+  cv.style.touchAction = 'none';
+  wrap.appendChild(cv);
+  box.appendChild(wrap);
+  let zoom = 1, panX = 0, panY = 0;
+  const paint = () => {
+    try {
+      const made = drawOrder(cv, units, settings, { ...opts, zoom, panX, panY });
+      if (!made) wrap.textContent = t('scene.unavailable');
+    } catch (e) { wrap.textContent = 'المجسم مش متاح للمقاس ده'; }
+  };
+  paint();
+  // أزرار الزووم
+  const bar = document.createElement('div');
+  bar.className = 'row no-print';
+  bar.style.cssText = 'gap:6px;margin-top:6px;justify-content:center';
+  const mk = (label, fn, aria) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn'; b.textContent = label; b.setAttribute('aria-label', aria || label);
+    b.style.cssText = 'min-width:52px;height:40px';
+    b.onclick = fn;
+    bar.appendChild(b);
+    return b;
+  };
+  mk('+', () => { zoom = Math.min(2.6, zoom * 1.2); paint(); }, t('scene.zoomIn'));
+  mk('−', () => { zoom = Math.max(0.5, zoom / 1.2); paint(); }, t('scene.zoomOut'));
+  mk('↺', () => { zoom = 1; panX = 0; panY = 0; paint(); }, t('scene.reset'));
+  wrap.appendChild(bar);
+  // سحب بالإصبع/الماوس للتحريك
+  let dragging = false, lastX = 0, lastY = 0;
+  cv.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    panX += e.clientX - lastX; panY += e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    paint();
+  });
+  const stop = () => { dragging = false; };
+  cv.addEventListener('pointerup', stop);
+  cv.addEventListener('pointercancel', stop);
 }
 
 function showFatal(e) {

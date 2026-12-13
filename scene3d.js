@@ -99,10 +99,11 @@ export function renderBoxes(canvas, boxes, opts = {}) {
   const size = boxes.reduce((a, b) => Math.max(a, b.x + b.w / 2, b.y + b.h / 2), 1);
   const yaw = opts.yaw == null ? -0.42 : opts.yaw;
   const pitch = opts.pitch == null ? 0.18 : opts.pitch;
-  const dist = size * 2.6;
+  const zoom = Math.max(0.4, Math.min(3, Number(opts.zoom) || 1));
+  const dist = (size * 2.6) / zoom;
   const focal = Math.min(cssW, cssH) * 1.55;
-  const cx = cssW / 2;
-  const cy = cssH / 2;
+  const cx = cssW / 2 + (Number(opts.panX) || 0);
+  const cy = cssH / 2 + (Number(opts.panY) || 0);
   const light = { x: -0.35, y: 0.72, z: 0.6 };
 
   const rot = (p) => {
@@ -198,4 +199,77 @@ export function sceneImage(unit, settings, px = 520) {
   const boxes = buildBoxes(unit, settings);
   renderBoxes(cv, boxes, { width: cv.width, height: cv.height, background: '#ffffff' });
   return cv.toDataURL('image/png');
+}
+
+/**
+ * صناديق الأمر كله في مشهد واحد: الأضلاع (ضلع، L، U) والدرف فوق وتحت.
+ * كل وحدة بتتحوّل صناديق، وبتتحط في مكانها على الضلع بتاعها بدل ما تتعرض لوحدها.
+ */
+export function buildOrderBoxes(units = [], settings = {}) {
+  const list = (units || []).filter((u) => Number(u.widthCm) > 0 && Number(u.heightCm) > 0);
+  if (!list.length) return [];
+  const S = settings || {};
+  const runs = new Map();
+  for (const u of list) {
+    const key = String(u.run || '');
+    if (!runs.has(key)) runs.set(key, []);
+    runs.get(key).push(u);
+  }
+  const boxes = [];
+  let ox = 0, oz = 0;
+  let runIndex = 0;
+  for (const [, group] of runs) {
+    const baseH = Math.max(0, ...group.filter((u) => u.tier !== 'wall_low').map((u) => Number(u.heightCm) || 0));
+    const runLen = group.reduce((a, u) => a + (Number(u.widthCm) || 0), 0);
+    // الضلع الأول على المحور X، والرجوع بيتلف ٩٠° (L و U)
+    const dir = runIndex === 0 ? 'x+' : 'z+';
+    const originX = runIndex === 0 ? ox : (runIndex === 1 ? ox + runLen : ox);
+    const originZ = runIndex === 0 ? oz : oz;
+    // الدرف فوق بتقف فوق الدرف اللي تحتها في نفس المكان، مش بعدها على نفس السطر
+    let alongBase = 0, alongUpper = 0;
+    for (const u of group) {
+      const w = Number(u.widthCm) || 0;
+      const h = Number(u.heightCm) || 0;
+      const isUpper = u.tier === 'wall_low';
+      const yShift = isUpper ? baseH + 6 + h / 2 : h / 2;
+      const centre = (isUpper ? alongUpper : alongBase) + w / 2;
+      for (const b of buildBoxes(u, S)) {
+        let bx = b.x, bz = b.z, bw = b.w, bd = b.d;
+        if (dir === 'z+') { const t = bx; bx = -bz; bz = t; const tw = bw; bw = bd; bd = tw; }
+        boxes.push({
+          ...b,
+          x: originX + centre + bx,
+          z: originZ + (dir === 'z+' ? along + bz : bz),
+          y: b.y + yShift,
+          w: bw, d: bd
+        });
+      }
+      if (isUpper) alongUpper += w; else alongBase += w;
+    }
+    if (dir === 'x+') ox += runLen + 10; else oz += runLen + 10;
+    runIndex += 1;
+  }
+  if (!boxes.length) return boxes;
+  // توسيط المشهد: من غير كده الرسم بيطلع في ركن الكانفس
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const b of boxes) {
+    minX = Math.min(minX, b.x - b.w / 2); maxX = Math.max(maxX, b.x + b.w / 2);
+    minY = Math.min(minY, b.y - b.h / 2); maxY = Math.max(maxY, b.y + b.h / 2);
+    minZ = Math.min(minZ, b.z - b.d / 2); maxZ = Math.max(maxZ, b.z + b.d / 2);
+  }
+  const cxB = (minX + maxX) / 2, cyB = (minY + maxY) / 2, czB = (minZ + maxZ) / 2;
+  for (const b of boxes) { b.x -= cxB; b.y -= cyB; b.z -= czB; }
+  return boxes;
+}
+
+/** رسم الأمر كله في كانفس واحد (وحدة واحدة مجمّعة، مش بنود جنب بعض). */
+export function drawOrder(canvas, units, settings, opts = {}) {
+  const boxes = buildOrderBoxes(units, settings);
+  if (!boxes.length) return null;
+  canvas.style.width = '100%';
+  canvas.style.height = (opts.big ? 340 : 260) + 'px';
+  canvas.style.borderRadius = '12px';
+  canvas.style.display = 'block';
+  renderBoxes(canvas, boxes, opts);
+  return boxes;
 }
