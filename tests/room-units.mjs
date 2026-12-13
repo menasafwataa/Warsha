@@ -6,7 +6,8 @@ const ok = (n, c, x = '') => { c ? pass++ : fails.push(n + (x ? ' — ' + x : ''
 
 const room = newRoom({ shape: 'rect', widthCm: 400, heightCm: 300 });
 let wall = room.walls[0];
-ok('المكتبة فيها ٦ أنواع', UNIT_LIBRARY.length === 6, String(UNIT_LIBRARY.length));
+ok('المكتبة فيها ١٠ أنواع (٦ وحدات + ٤ عناصر مطبخ)', UNIT_LIBRARY.length === 10, String(UNIT_LIBRARY.length));
+ok('عناصر المطبخ في المكتبة', ['sink', 'stove', 'oven', 'marble'].every((k) => UNIT_LIBRARY.some((x) => x.key === k)));
 
 const a = placeUnit(wall, { kind: 'base' });
 ok('وحدة أرضي اتضعت', a.ok && a.wall.placed.length === 1, a.error || '');
