@@ -126,3 +126,44 @@ export function cheapestSplit({ needs = [], suppliers = [], prices = [], profile
     unpriced
   };
 }
+
+/**
+ * خيارات الموردين لبند واحد في أمر الشراء: كل مورد مسجّل سعره، بسعر العود والمتر والإجمالي،
+ * والفرق عن الأرخص بالجنيه والنسبة. المورد اللي سعره مش متسجل بيتقال عليه كده — مش صفر، ومش داخل المقارنة.
+ * المورد المختار حاليًا (assignedId) بيتعلّم، والفرق بيتحسب بالنسبة له.
+ */
+export function needSupplierOptions({ need = {}, suppliers = [], prices = [], profiles = {}, settings = {}, assignedId = null } = {}) {
+  const bars = Number(need.barsToBuy) || 0;
+  const ps = (profiles || {})[need.profileSystem] || {};
+  const role = need.role || 'frame';
+  const options = [];
+  const unpriced = [];
+  for (const s of suppliers || []) {
+    const price = priceRowFor(prices, s.id, need.profileSystem, role);
+    const calc = pricePerMeter(price, ps, settings, role);
+    if (!(calc.perM > 0)) { unpriced.push({ supplierId: s.id, supplierName: s.name || '', why: calc.why || 'السعر مش متسجل' }); continue; }
+    const perBar = Number(price.pricePerBar) > 0 ? Number(price.pricePerBar) : null;
+    const amount = perBar ? r2(bars * perBar) : r2(bars * barMeters(ps, settings) * calc.perM);
+    options.push({ supplierId: s.id, supplierName: s.name || '', perM: calc.perM, perBar, amount, basis: calc.basis });
+  }
+  options.sort((a, b) => a.amount - b.amount || a.perM - b.perM);
+  const best = options[0] || null;
+  for (const o of options) {
+    o.cheapest = !!best && o.supplierId === best.supplierId;
+    o.diffAmount = best ? r2(o.amount - best.amount) : null;
+    o.diffPct = best && best.amount > 0 ? r1(((o.amount - best.amount) / best.amount) * 100) : null;
+  }
+  const chosen = options.find((o) => o.supplierId === assignedId) || null;
+  return {
+    key: `${need.profileSystem}|${role}`,
+    profileSystem: need.profileSystem, profileName: need.profileName || ps.name || need.profileSystem,
+    role, roleName: need.roleName || '', color: need.color || '', bars,
+    options, unpriced,
+    cheapestId: best ? best.supplierId : null,
+    cheapestAmount: best ? best.amount : null,
+    assignedId: assignedId || null,
+    assignedAmount: chosen ? chosen.amount : null,
+    savingVsAssigned: chosen && best ? r2(chosen.amount - best.amount) : null,
+    savingPctVsAssigned: chosen && best && chosen.amount > 0 ? r1(((chosen.amount - best.amount) / chosen.amount) * 100) : null
+  };
+}
