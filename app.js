@@ -80,7 +80,7 @@ import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, 
 import { installArabicInputs } from './digits.js';
 import { DEFAULT_TAX_RATE, grossReturnTax } from './tax.js';
 import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict, activateDevice, cloudSnapshotUpload, cloudSnapshotList, cloudSnapshotGet } from './synclocal.js';
-import { conflictRows, firstConflictIndex } from './syncconflicts.js';
+import { conflictRows, firstConflictIndex, conflictAt } from './syncconflicts.js';
 // قراءة دفاعية: لو المتصفح لقط نسخة قديمة من costsettings.js من كاشه (بيحصل في
 // أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
 const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
@@ -5686,7 +5686,7 @@ function viewSyncSettings() {
       ${conflictRows(conflicts).map((r) => `<div class="field" style="border-top:1px solid var(--line);padding-top:10px">
         <div class="sum">
           <span>${esc(syncDocName(r))}${r.count > 1 ? ` <span class="badge">${esc(t('sync.conflictTimes', { n: arDigits(r.count) }))}</span>` : ''}</span>
-          <span class="muted">${esc(arDate(r.at || todayISO()))}</span>
+          <span class="muted">${esc(arDate(conflictAt(r.at) || todayISO()))}</span>
         </div>
         ${r.localMoney != null || r.serverMoney != null ? `<div class="sum" style="margin-top:4px"><span>${t('sync.myVersion')}</span><b>${r.localMoney != null ? egp(r.localMoney) : t('sync.moneyUnknown')}</b></div>
         <div class="sum"><span>${t('sync.serverVersion')}</span><b>${r.serverMoney != null ? egp(r.serverMoney) : t('sync.moneyUnknown')}</b></div>
@@ -5714,7 +5714,7 @@ function viewSyncSettings() {
     const waitConflicts = () => {
       if (location.hash !== '#/settings/sync') return;
       if (conflictsList().some((c) => !c.resolved)) { viewSyncSettings(); return; }
-      if (++tries < 10) setTimeout(waitConflicts, 400);
+      if (++tries < 25) setTimeout(waitConflicts, 400);
     };
     syncBoot().catch(() => {});
     setTimeout(waitConflicts, 200);
