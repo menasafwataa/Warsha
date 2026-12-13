@@ -196,7 +196,7 @@ function freeSpot(wall, widthCm, fromCm = 0) {
  * وضع وحدة على حيطة: بتلزق في أول مكان فاضي، ومش بتخرج عن الحيطة،
  * ومش بتزحم وحدة تانية. المرجع `unitId` بيربطها ببند في أمر الشغل بعدين.
  */
-export function placeUnit(wall, { kind = 'base', widthCm, heightCm, depthCm, offsetCm = null } = {}) {
+export function placeUnit(wall, { kind = 'base', widthCm, heightCm, depthCm, offsetCm = null, material = '', color = '', marble = '' } = {}) {
   const k = kindOf(kind);
   let width = r1(Number(widthCm) || k.widthCm);
   const height = r1(Number(heightCm) || k.heightCm);
@@ -230,7 +230,10 @@ export function placeUnit(wall, { kind = 'base', widthCm, heightCm, depthCm, off
     hinge: 'right',
     glass: '',
     glassBySash: [],
-    sashes: 1
+    sashes: 1,
+    material: material || '',
+    color: color || '',
+    marble: marble || ''
   };
   return { ok: true, wall: { ...wall, placed: [...(wall.placed || []), placed] }, placed };
 }
@@ -299,4 +302,21 @@ export function movePlacedToWall(room, placedId, targetWallId, offsetCm) {
     return w;
   });
   return { ok: true, walls, placed: moved };
+}
+
+/**
+ * تشطيب الأوضة: خامة + لون تشطيب + رخامة. بيتحفظ على الأوضة وبيتطبّق على كل وحداتها،
+ * عشان المسقط والـ3D والكوتيشن ياخدوا نفس الحاجة من مكان واحد.
+ */
+export function applyRoomFinish(room = {}, finish = {}) {
+  const clean = {
+    material: finish.material == null ? (room.finish || {}).material || '' : String(finish.material),
+    color: finish.color == null ? (room.finish || {}).color || '' : String(finish.color),
+    marble: finish.marble == null ? (room.finish || {}).marble || '' : String(finish.marble)
+  };
+  const walls = (room.walls || []).map((w) => ({
+    ...w,
+    placed: (w.placed || []).map((p) => ({ ...p, material: clean.material, color: clean.color, marble: clean.marble }))
+  }));
+  return { ...room, finish: clean, walls };
 }

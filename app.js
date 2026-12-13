@@ -14,7 +14,7 @@ import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit, drawOrder, orderImage, drawDesign, designYaw } from './scene3d.js';
 import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
-import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
+import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, applyRoomFinish, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
@@ -9653,6 +9653,7 @@ function viewQuote(orderId) {
     ${estimatedPriceNote(order, state.settings) ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">${estimatedPriceNote(order, state.settings)}</div>` : ''}
     <div class="card">
       <h2>العرض الحالي</h2>
+      ${order.isDesignQuote && (() => { const d = (state.designs || []).find((x) => x.id === order.designId); const line = d ? finishLine(d.room) : ''; return line ? `<div class="sum"><span>${t('rf.title')}</span><span>${esc(line)}</span></div>` : ''; })()}
       <div class="sum"><span>عدد النسخ</span><span>${esc(st.count)}</span></div>
       <div class="sum"><span>أحدث نسخة</span><span>${st.latest ? `نسخة ${esc(st.latest.version)} · ${esc(st.latest.date)}${st.latest.total != null ? ' · ' + egp(st.latest.total) : ''}` : 'مفيش'}</span></div>
       <div class="sum"><span>النسخة المعتمدة</span><b>${st.approved ? `نسخة ${esc(st.approved.version)} · ${esc(st.approved.approved.by)} · ${esc(st.approved.approved.at)}` : 'لسه مفيش موافقة'}</b></div>
@@ -11294,6 +11295,22 @@ function viewRooms() {
 let planCtx = null;
 function rerenderPlan() { if (planCtx) renderRoomPlan(planCtx.room, planCtx.opts); }
 
+// كتالوج الرخام: بيتقرا من الكتالوجات المسجلة بس (settings.marble لو الورشة سجلته) — مفيش قايمة مخترعة
+function marbleOptions(settings) {
+  const list = (settings || {}).marble;
+  if (!list || typeof list !== 'object') return [];
+  return Object.entries(list).map(([key, m]) => ({ key, name: (m && m.name) || key })).filter((m) => m.name);
+}
+
+// سطر التشطيب زي ما بيتطبع: خامة · لون · رخامة — الأجزاء الفاضية بتتشال
+function finishLine(room) {
+  const f = (room || {}).finish || {};
+  const mat = String(f.material || '');
+  const matName = mat ? ((state.settings || {}).materials || {})[mat] : '';
+  const name = (matName && (matName.name || matName)) || mat;
+  return [name, f.color, f.marble].filter(Boolean).join(' · ');
+}
+
 function viewRoomPlan(id) {
   const room = (state.rooms || []).find((r) => r.id === id);
   if (!room) { location.hash = '#/rooms'; return; }
@@ -11357,6 +11374,24 @@ function renderRoomPlan(room, opts = {}) {
         </div>
       </div>`).join('')}
       <p class="muted" style="font-size:12px" id="roomMsg" role="status"></p>
+    </div>
+    <div class="card" id="roomFinish">
+      <h2>${t('rf.title')}</h2>
+      <p class="muted" style="font-size:12px;margin:0 0 8px">${t('rf.note')}</p>
+      <div class="row" style="gap:6px;align-items:flex-end">
+        <div style="flex:1"><label>${t('rf.material')}</label><select id="rfMaterial">
+          <option value="">${t('rf.none')}</option>
+          ${materialList(state.settings || {}).map((m) => `<option value="${esc(m.key)}" ${((room.finish || {}).material || '') === m.key ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}
+        </select></div>
+        <div style="flex:1"><label>${t('rf.color')}</label><select id="rfColor">
+          <option value="">${t('rf.none')}</option>
+          ${(() => { const ps = (state.settings || {}).defaultProfileSystem || Object.keys((state.settings || {}).profileSystems || {})[0]; const list = finishesOf(state.settings || {}, ps) || []; return list.map((f) => `<option value="${esc(f.name)}" ${((room.finish || {}).color || '') === f.name ? 'selected' : ''}>${esc(f.name)}</option>`).join(''); })()}
+        </select></div>
+      </div>
+      ${marbleOptions(state.settings || {}).length ? `<div class="field" style="margin-top:8px"><label>${t('rf.marble')}</label><select id="rfMarble">
+        <option value="">${t('rf.none')}</option>
+        ${marbleOptions(state.settings || {}).map((m) => `<option value="${esc(m.key)}" ${((room.finish || {}).marble || '') === m.key ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}
+      </select></div>` : `<p class="muted" style="font-size:12px;margin:8px 0 0">${t('rf.marbleNone')}</p>`}
     </div>
     <div class="card">
       <h2>${t('room.library')}</h2>
@@ -11532,10 +11567,28 @@ function renderRoomPlan(room, opts = {}) {
   // مكتبة الوحدات: وضع / تعديل / حذف
   const wallOf = (id) => room.walls.find((w) => w.id === id);
   const setWall = (id, nextWall) => { room.walls = room.walls.map((w) => (w.id === id ? nextWall : w)); };
+  const rfMaterial = view().querySelector('#rfMaterial');
+  const rfColor = view().querySelector('#rfColor');
+  const rfMarble = view().querySelector('#rfMarble');
+  const applyFinish = async () => {
+    const next = applyRoomFinish(room, {
+      material: rfMaterial ? rfMaterial.value : undefined,
+      color: rfColor ? rfColor.value : undefined,
+      marble: rfMarble ? rfMarble.value : undefined
+    });
+    room.finish = next.finish;
+    room.walls = next.walls;
+    await save();
+    rerender();
+  };
+  if (rfMaterial) rfMaterial.onchange = applyFinish;
+  if (rfColor) rfColor.onchange = applyFinish;
+  if (rfMarble) rfMarble.onchange = applyFinish;
   view().querySelectorAll('[data-addunit]').forEach((b) => {
     b.onclick = async () => {
       const wallId = (view().querySelector('#putWall') || {}).value;
-      const res = placeUnit(wallOf(wallId), { kind: b.dataset.addunit });
+      const f = room.finish || {};
+      const res = placeUnit(wallOf(wallId), { kind: b.dataset.addunit, material: f.material, color: f.color, marble: f.marble });
       if (!res.ok) { msg(res.error); return; }
       setWall(wallId, res.wall);
       await save();
@@ -12128,7 +12181,8 @@ function viewPrintDoc(orderId, kind) {
           title: tl('design.photoSheet'),
           meta: [
             { label: tl('common.customer'), value: customer.name || '' },
-            { label: tl('design.roomArea'), value: `${arDigits(roomAreaM2(design.room))} ${tl('unit.m2')}` }
+            { label: tl('design.roomArea'), value: `${arDigits(roomAreaM2(design.room))} ${tl('unit.m2')}` },
+            ...(finishLine(design.room) ? [{ label: tl('rf.title'), value: finishLine(design.room) }] : [])
           ],
           head: [],
           rows: [],
