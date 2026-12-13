@@ -3844,6 +3844,7 @@ function homeItems() {
   return [
     { key: 'new', name: 'أمر شغل جديد', icon: 'plus', href: '#/order/new', hint: 'مقاس وسعر في دقيقة' },
     { key: 'quickkitchen', name: 'مطبخ سريع', icon: 'plus', href: '#/kitchen-simple', hint: 'كل درفة ومقاسها — القطع والتكلفة' },
+    { key: 'rooms', name: t('room.title'), icon: 'cube', href: '#/rooms', hint: `${(state.rooms || []).length} ${t('room.count')}` },
     { key: 'orders', name: 'أوامر الشغل', icon: 'list', href: '#/orders', hint: `${state.orders.length} أمر` },
     { key: 'pipeline', name: 'فرص البيع', icon: 'list', href: '#/pipeline', hint: `${(state.leads || []).filter((l) => PIPE_OPEN.includes(l.stage)).length} فرصة مفتوحة` },
     { key: 'customers', name: 'العملاء', icon: 'users', href: '#/customers', hint: `${state.customers.length} عميل` },
