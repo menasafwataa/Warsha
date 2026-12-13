@@ -128,6 +128,11 @@ export function renderBoxes(canvas, boxes, opts = {}) {
 
   const faces = [];
   for (const b of boxes) {
+    if (b.kind === 'wall') {
+      const toEye = { x: eye.x - cx, z: eye.z - cz };
+      const toWall = { x: b.x - cx, z: b.z - cz };
+      if (toEye.x * toWall.x + toEye.z * toWall.z > 0) continue; // حيطة على ناحية المشاهد
+    }
     const hx = b.w / 2, hy = b.h / 2, hz = b.d / 2;
     const v = [
       { x: b.x - hx, y: b.y - hy, z: b.z - hz }, { x: b.x + hx, y: b.y - hy, z: b.z - hz },
@@ -291,18 +296,67 @@ export function orderImage(units, settings, px = 1200) {
 }
 
 /**
- * مجسم التصميم: الوحدات بتتقري من **مكانها على الحيطة** في المسقط (نفس الأوضة والزوايا)،
- * كل وحدة تفضل وحدة واحدة (مفيش تفجير لدرف)، والأبعاد بالسنتيمتر زي الرسم.
+ * مجسم الأوضة: أرضية + حيطان + الوحدات في مكانها، والكاميرا في مستوى العين.
+ * الحيطة اللي بين الكاميرا والمشهد بتتشال عشان تشوف جوه الأوضة.
  */
-export function buildDesignBoxes(design = {}, settings = {}) {
+function pointInWalls(walls, x, z) {
+  let inside = false;
+  for (let i = 0, j = walls.length - 1; i < walls.length; j = i++) {
+    const xi = Number(walls[i].ax), zi = Number(walls[i].ay);
+    const xj = Number(walls[j].ax), zj = Number(walls[j].ay);
+    const hit = ((zi > z) !== (zj > z)) && (x < ((xj - xi) * (z - zi)) / ((zj - zi) || 1e-6) + xi);
+    if (hit) inside = !inside;
+  }
+  return inside;
+}
+
+export function buildRoomScene(design = {}, settings = {}, opts = {}) {
   const walls = ((design.room || {}).walls) || [];
   const units = design.units || [];
+  const yaw = Number(opts.yaw) || 0;
   const boxes = [];
+  if (!walls.length) return boxes;
+
+  const xs = walls.flatMap((w) => [Number(w.ax), Number(w.bx)]);
+  const zs = walls.flatMap((w) => [Number(w.ay), Number(w.by)]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
+
+  // أرضية: بلاطات صغيرة (الترتيب بالعمق بيبقى صح مع القطع الصغيرة)
+  const tile = 25;
+  for (let x = minX; x < maxX; x += tile) {
+    for (let z = minZ; z < maxZ; z += tile) {
+      const cx = x + tile / 2, cz = z + tile / 2;
+      if (!pointInWalls(walls, cx, cz)) continue;
+      boxes.push({ x: cx, z: cz, y: -1, w: tile, d: tile, h: 2, color: '#e9e3d7', kind: 'floor' });
+    }
+  }
+
+  // حيطان: شرايح قصيرة، والحيطة اللي على ناحية الكاميرا بتتشال
+  const wallH = 260, seg = 40, thick = 6;
+  const camDir = { x: Math.sin(yaw), z: Math.cos(yaw) }; // اتجاه نظر الكاميرا في المستوى
   for (const w of walls) {
     const ax = Number(w.ax), ay = Number(w.ay), bx = Number(w.bx), by = Number(w.by);
     const len = Math.hypot(bx - ax, by - ay) || 1;
     const ux = (bx - ax) / len, uy = (by - ay) / len;
-    const nx = -uy, ny = ux; // ناحية جوّه الأوضة — نفس اتجاه رسم المسقط
+    const nx = -uy, ny = ux; // ناحية جوّه الأوضة
+    const mx = (ax + bx) / 2, my = (ay + by) / 2;
+    // اتجاه برّه الأوضة
+    const ox = pointInWalls(walls, mx + nx * 5, my + ny * 5) ? -nx : nx;
+    const oy = pointInWalls(walls, mx + nx * 5, my + ny * 5) ? -ny : ny;
+    const isX = Math.abs(ux) >= Math.abs(uy);
+    boxes.push({
+      x: mx + ox * (thick / 2), z: my + oy * (thick / 2), y: wallH / 2,
+      w: isX ? len : thick, d: isX ? thick : len, h: wallH,
+      color: '#efe9dc', kind: 'wall', normal: { x: ox, z: oy }
+    });
+  }
+
+  // الوحدات: في مكانها على الحيطة، قاعدة على الأرضية، وكل وحدة وحدة واحدة
+  for (const w of walls) {
+    const ax = Number(w.ax), ay = Number(w.ay), bx = Number(w.bx), by = Number(w.by);
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    const ux = (bx - ax) / len, uy = (by - ay) / len;
+    const nx = -uy, ny = ux;
     const th = Math.atan2(uy, ux);
     const cos = Math.cos(th), sin = Math.sin(th);
     for (const p of w.placed || []) {
@@ -312,36 +366,199 @@ export function buildDesignBoxes(design = {}, settings = {}) {
       const along = Number(p.offsetCm) + Number(p.widthCm) / 2;
       const px = ax + ux * along + nx * (depth / 2);
       const pz = ay + uy * along + ny * (depth / 2);
-      for (const b of buildBoxes(u, settings)) {
-        // محاور الوحدة: x على طول الحيطة، z للعمق جوّه الأوضة، y لفوق
+      const unitBoxes = buildBoxes(u, settings);
+      // جسم الخزانة: يعطي الوحدة عمقها الحقيقي بدل ما تبقى واجهة رفيعة
+      const h = Number(u.heightCm) || 85;
+      unitBoxes.unshift({ x: 0, y: 0, z: 0, w: Number(u.widthCm) - 2, h, d: depth - 4, color: '#e4dfd2', kind: 'body' });
+      // الوحدة بتقف على الأرضية: أدنى نقطة في صناديقها تبقى على ٠
+      const minY = Math.min(...unitBoxes.map((b) => b.y - b.h / 2));
+      for (const b of unitBoxes) {
         const rx = b.x * cos - b.z * sin;
         const rz = b.x * sin + b.z * cos;
-        boxes.push({ ...b, x: px + rx, z: pz + rz, y: b.y });
+        boxes.push({ ...b, x: px + rx, z: pz + rz, y: b.y - minY });
       }
+      // ظل بسيط على الأرضية تحت الوحدة
+      boxes.push({
+        x: px + nx * 6, z: pz + ny * 6, y: 0.6,
+        w: isXWall(ux, uy) ? Number(p.widthCm) + 6 : depth + 6,
+        d: isXWall(ux, uy) ? depth + 6 : Number(p.widthCm) + 6,
+        h: 1.2, color: '#c4bcaa', kind: 'shadow'
+      });
     }
   }
-  if (!boxes.length) return boxes;
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+
+  // توسيط المشهد أفقياً وبس (الارتفاع بيفضل من الأرضية)
+  let mnX = Infinity, mxX = -Infinity, mnZ = Infinity, mxZ = -Infinity;
   for (const b of boxes) {
-    minX = Math.min(minX, b.x - b.w / 2); maxX = Math.max(maxX, b.x + b.w / 2);
-    minY = Math.min(minY, b.y - b.h / 2); maxY = Math.max(maxY, b.y + b.h / 2);
-    minZ = Math.min(minZ, b.z - b.d / 2); maxZ = Math.max(maxZ, b.z + b.d / 2);
+    mnX = Math.min(mnX, b.x - b.w / 2); mxX = Math.max(mxX, b.x + b.w / 2);
+    mnZ = Math.min(mnZ, b.z - b.d / 2); mxZ = Math.max(mxZ, b.z + b.d / 2);
   }
-  const cxB = (minX + maxX) / 2, cyB = (minY + maxY) / 2, czB = (minZ + maxZ) / 2;
-  for (const b of boxes) { b.x -= cxB; b.y -= cyB; b.z -= czB; }
+  const cx = (mnX + mxX) / 2, cz = (mnZ + mxZ) / 2;
+  // الارتفاع مبيتغيّرش: الأرضية على ٠ عشان الكاميرا تعرف ارتفاع العين الحقيقي
+  for (const b of boxes) { b.x -= cx; b.z -= cz; }
   return boxes;
 }
 
-/** رسم التصميم مجسم في كانفس. */
+function isXWall(ux, uy) { return Math.abs(ux) >= Math.abs(uy); }
+
+
+/** كاميرا صريحة: عين بره الأوضة على ارتفاع العين، بتنظر لجوه، والحيطة القريبة بتتشال. */
+export function renderRoomScene(canvas, boxes, opts = {}) {
+  const cssW = canvas.clientWidth || opts.width || 340;
+  const cssH = canvas.clientHeight || opts.height || 300;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = opts.background || '#f7f4ee';
+  ctx.fillRect(0, 0, cssW, cssH);
+  if (!boxes.length) return;
+
+  const az = Number(opts.yaw) || 0;
+  const zoom = Math.max(0.4, Math.min(3, Number(opts.zoom) || 1));
+  // الموضوع اللي بيتصوّر: الوحدات نفسها. الكاميرا بتتقاس عليها، والأوضة بتبقى حواليها.
+  const subject = boxes.filter((b) => b.kind === 'body');
+  const subj = subject.length ? subject : boxes;
+  let sMinX = Infinity, sMaxX = -Infinity, sMinY = Infinity, sMaxY = -Infinity, sMinZ = Infinity, sMaxZ = -Infinity;
+  for (const b of subj) {
+    sMinX = Math.min(sMinX, b.x - b.w / 2); sMaxX = Math.max(sMaxX, b.x + b.w / 2);
+    sMinY = Math.min(sMinY, b.y - b.h / 2); sMaxY = Math.max(sMaxY, b.y + b.h / 2);
+    sMinZ = Math.min(sMinZ, b.z - b.d / 2); sMaxZ = Math.max(sMaxZ, b.z + b.d / 2);
+  }
+  const focus = { x: (sMinX + sMaxX) / 2, y: (sMinY + sMaxY) / 2, z: (sMinZ + sMaxZ) / 2 };
+  const subjW = Math.max(sMaxX - sMinX, sMaxZ - sMinZ, 60);
+  const subjH = Math.max(sMaxY - sMinY, 60);
+  // عين على ارتفاع العين، والكاميرا أفقية تقريباً (مش من فوق)
+  const eyeY = Math.max(sMaxY + subjH * 0.22, 150);
+  const R = (Math.max(subjW, subjH) * 1.9) / zoom;
+  const dirX = Math.sin(az), dirZ = Math.cos(az);
+  const eye = { x: focus.x + dirX * R, y: eyeY, z: focus.z + dirZ * R };
+  // الكاميرا أفقية تقريباً (ميل بسيط لتحت)، مش من فوق
+  const target = { x: focus.x, y: eyeY - R * 0.1, z: focus.z };
+  const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+  const norm = (v) => { const l = Math.hypot(v.x, v.y, v.z) || 1; return { x: v.x / l, y: v.y / l, z: v.z / l }; };
+  const cross = (a, b) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+  const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+  const f = norm(sub(target, eye));
+  const r = norm(cross(f, { x: 0, y: 1, z: 0 }));
+  const u = cross(r, f);
+  const toCam = (p) => { const v = sub(p, eye); return { x: dot(v, r), y: dot(v, u), z: dot(v, f) }; };
+  // الكادر على الوحدات: بنقيس إسقاط الوحدات نفسها في كادر الكاميرا، فالوحدات تملأ الصورة
+  let minSx = Infinity, maxSx = -Infinity, minSy = Infinity, maxSy = -Infinity;
+  for (const b of subj) {
+    const hx = b.w / 2, hy = b.h / 2, hz = b.d / 2;
+    const corners = [
+      { x: b.x - hx, y: b.y - hy, z: b.z - hz }, { x: b.x + hx, y: b.y - hy, z: b.z - hz },
+      { x: b.x + hx, y: b.y + hy, z: b.z - hz }, { x: b.x - hx, y: b.y + hy, z: b.z - hz },
+      { x: b.x - hx, y: b.y - hy, z: b.z + hz }, { x: b.x + hx, y: b.y - hy, z: b.z + hz },
+      { x: b.x + hx, y: b.y + hy, z: b.z + hz }, { x: b.x - hx, y: b.y + hy, z: b.z + hz }
+    ];
+    for (const c of corners) {
+      const p = toCam(c);
+      if (p.z < 8) continue;
+      const sx = p.x / p.z, sy = p.y / p.z;
+      minSx = Math.min(minSx, sx); maxSx = Math.max(maxSx, sx);
+      minSy = Math.min(minSy, sy); maxSy = Math.max(maxSy, sy);
+    }
+  }
+  if (!Number.isFinite(minSx)) return;
+  const spanX = Math.max(maxSx - minSx, 0.25), spanY = Math.max(maxSy - minSy, 0.25);
+  const focal = 0.86 * Math.min(cssW / spanX, cssH / spanY);
+  const ox = cssW / 2 - (focal * (minSx + maxSx)) / 2 + (Number(opts.panX) || 0);
+  const oy = cssH * 0.62 + (focal * (minSy + maxSy)) / 2 + (Number(opts.panY) || 0);
+  const light = norm({ x: -0.4, y: 0.8, z: 0.45 });
+  const faces = [];
+
+
+  for (const b of boxes) {
+    // الحيطة اللي بين العين والوحدات بتتشال، عشان نشوف جوه الأوضة (بيت مفتوح)
+    if (b.kind === 'wall' && (b.x - focus.x) * dirX + (b.z - focus.z) * dirZ > 0) continue;
+    const hx = b.w / 2, hy = b.h / 2, hz = b.d / 2;
+    const v = [
+      { x: b.x - hx, y: b.y - hy, z: b.z - hz }, { x: b.x + hx, y: b.y - hy, z: b.z - hz },
+      { x: b.x + hx, y: b.y + hy, z: b.z - hz }, { x: b.x - hx, y: b.y + hy, z: b.z - hz },
+      { x: b.x - hx, y: b.y - hy, z: b.z + hz }, { x: b.x + hx, y: b.y - hy, z: b.z + hz },
+      { x: b.x + hx, y: b.y + hy, z: b.z + hz }, { x: b.x - hx, y: b.y + hy, z: b.z + hz }
+    ];
+    const cam = v.map(toCam);
+    const quads = [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]];
+    for (const q of quads) {
+      const cp = q.map((i) => cam[i]);
+      if (cp.some((p) => p.z < 8)) continue;
+      const mid = { x: (cp[0].x + cp[2].x) / 2, y: (cp[0].y + cp[2].y) / 2, z: (cp[0].z + cp[2].z) / 2 };
+      // الوجه اللي ضهره للعين بيتشال
+      const wp = q.map((i) => v[i]);
+      const e1 = sub(wp[1], wp[0]), e2 = sub(wp[2], wp[0]);
+      let n = cross(e1, e2);
+      const nl = Math.hypot(n.x, n.y, n.z) || 1;
+      n = { x: n.x / nl, y: n.y / nl, z: n.z / nl };
+      const toEye = norm(sub(eye, wp[0]));
+      if (dot(n, toEye) <= 0) continue;
+      // الحيطة بنعرض وشها الداخلي بس، فالحيطة البعيدة تبان من جوه (بيت مفتوح)
+      if (b.kind === 'wall') {
+        const toCenter = { x: cx - wp[0].x, y: 0, z: cz - wp[0].z };
+        if (dot({ x: n.x, y: 0, z: n.z }, toCenter) <= 0) continue;
+      }
+      const lam = Math.max(0, dot(n, light));
+      const pts = cp.map((p) => ({ x: ox + focal * p.x / p.z, y: oy - focal * p.y / p.z }));
+      faces.push({
+        pts, depth: (cp[0].z + cp[1].z + cp[2].z + cp[3].z) / 4,
+        color: b.glass ? glassShade(lam) : shade(b.color, b.kind === 'wall' ? 0.84 + 0.2 * lam : 0.68 + 0.38 * lam),
+        alpha: b.glass ? 0.55 : 1, mesh: b.mesh, kind: b.kind
+      });
+    }
+  }
+  faces.sort((a, b) => b.depth - a.depth);
+  const pattern = meshPattern(ctx);
+  for (const fc of faces) {
+    ctx.beginPath();
+    ctx.moveTo(fc.pts[0].x, fc.pts[0].y);
+    for (let i = 1; i < 4; i++) ctx.lineTo(fc.pts[i].x, fc.pts[i].y);
+    ctx.closePath();
+    ctx.globalAlpha = fc.alpha;
+    ctx.fillStyle = fc.mesh ? pattern : fc.color;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    if (fc.kind !== 'floor' && fc.kind !== 'shadow' && fc.kind !== 'wall') {
+      ctx.strokeStyle = 'rgba(20,40,40,.16)';
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
+    }
+  }
+}
+
+/** رسم التصميم مجسم في كانفس: كاميرا في مستوى العين، والأوضة كاملة. */
+export function designYaw(design = {}) {
+  {
+    let yaw = 0;
+    // الكاميرا تبدأ من ناحية عكس الوحدات، فتبان واقفة قصاد المشاهد
+    const walls = ((design.room || {}).walls) || [];
+    const placed = walls.flatMap((w) => (w.placed || []).map((p) => ({ w, p })));
+    if (placed.length) {
+      const ax = Number(placed[0].w.ax), ay = Number(placed[0].w.ay), bx = Number(placed[0].w.bx), by = Number(placed[0].w.by);
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      const ux = (bx - ax) / len, uy = (by - ay) / len;
+      const nx = -uy, ny = ux;
+      const along = Number(placed[0].p.offsetCm) + Number(placed[0].p.widthCm) / 2;
+      const ux2 = ax + ux * along, uz2 = ay + uy * along;
+      const allX = walls.flatMap((w) => [Number(w.ax), Number(w.bx)]);
+      const allZ = walls.flatMap((w) => [Number(w.ay), Number(w.by)]);
+      const cx = (Math.min(...allX) + Math.max(...allX)) / 2, cz = (Math.min(...allZ) + Math.max(...allZ)) / 2;
+      yaw = Math.atan2(cx - ux2, cz - uz2);
+    }
+    return yaw;
+  }
+}
+
 export function drawDesign(canvas, design, settings, opts = {}) {
-  const boxes = buildDesignBoxes(design, settings);
+  const yaw = opts.yaw == null ? designYaw(design) : opts.yaw;
+  const boxes = buildRoomScene(design, settings, { yaw });
   if (!boxes.length) return null;
-  // كادر أقرب للوحدات: الأرضية بتفضل ظاهرة للمقاس، بس الكاميرا مش بتضيع الوحدات
-  opts = { distFactor: 2.6, pitch: 0.2, ...opts };
   canvas.style.width = '100%';
-  canvas.style.height = (opts.big ? 340 : 260) + 'px';
+  canvas.style.height = (opts.big ? 340 : 300) + 'px';
   canvas.style.borderRadius = '12px';
   canvas.style.display = 'block';
-  renderBoxes(canvas, boxes, opts);
+  renderRoomScene(canvas, boxes, { background: '#f7f4ee', ...opts, yaw });
   return boxes;
 }

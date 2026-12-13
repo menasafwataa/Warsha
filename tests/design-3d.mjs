@@ -1,5 +1,5 @@
-// مجسم التصميم: الوحدات بتتقري من مكانها على الحيطة، وبمقاسها، وكل وحدة وحدة واحدة.
-import { buildDesignBoxes } from '../scene3d.js';
+// مجسم التصميم: أوضة كاملة (أرضية وحيطان) والوحدات قاعدة عليها بمقاسها الحقيقي.
+import { buildRoomScene, designYaw } from '../scene3d.js';
 import { newDesign, syncDesignUnits } from '../designs.js';
 import { placeUnit, newRoom } from '../rooms.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
@@ -15,33 +15,51 @@ const p2 = placeUnit(p1.wall, { kind: 'base', widthCm: 80, offsetCm: 200 });
 d.room.walls = d.room.walls.map((w) => (w.id === w0.id ? p2.wall : w));
 d.units = syncDesignUnits(d, S);
 
-const boxes = buildDesignBoxes(d, S);
-ok('فيه مجسم للوحدات', boxes.length > 0, String(boxes.length));
-const widthOf = (id) => {
-  const mine = boxes.filter((b) => b.srcId === id);
-  return mine.length ? Math.max(...mine.map((b) => b.x + b.w / 2)) - Math.min(...mine.map((b) => b.x - b.w / 2)) : 0;
-};
-// الوحدات بتتحرك على الحيطة: الوحدة التانية أبعد على المحور
-const xs = boxes.map((b) => b.x);
-ok('الوحدتين في مكانين مختلفين', Math.max(...xs) - Math.min(...xs) > 100, String(Math.round(Math.max(...xs) - Math.min(...xs))));
-// العرض الكلي بيغطي عرض الوحدتين + المسافة بينهم
-const span = Math.max(...boxes.map((b) => b.x + b.w / 2)) - Math.min(...boxes.map((b) => b.x - b.w / 2));
-ok('المدى على الحيطة يساوي مكان الوحدتين', span >= 60, String(Math.round(span)));
-const ySpan = Math.max(...boxes.map((b) => b.y + b.h / 2)) - Math.min(...boxes.map((b) => b.y - b.h / 2));
-ok('الارتفاع جاي من مقاس الوحدة', ySpan >= 80, String(Math.round(ySpan)));
-ok('كل وحدة وحدة واحدة (مجموعة صناديق مش بنود منفصلة)', boxes.length >= 4 && boxes.length < 60, String(boxes.length));
+const boxes = buildRoomScene(d, S);
+ok('فيه مجسم للتصميم', boxes.length > 0, String(boxes.length));
+
+// الأوضة نفسها: أرضية وحيطان
+const floor = boxes.filter((b) => b.kind === 'floor');
+const walls = boxes.filter((b) => b.kind === 'wall');
+ok('فيه أرضية', floor.length > 0, String(floor.length));
+ok('كل حيطة موجودة في المجسم', walls.length === d.room.walls.length, `${walls.length}/${d.room.walls.length}`);
+ok('الحيطان أطول من الوحدات', Math.max(...walls.map((b) => b.h)) > 200);
+
+// الوحدات: جسم واحد لكل وحدة بمقاسها الحقيقي
+const bodies = boxes.filter((b) => b.kind === 'body');
+ok('لكل وحدة جسم واحد', bodies.length === d.units.filter((u) => Number(u.widthCm) > 0).length, String(bodies.length));
+ok('عرض الجسم = عرض الوحدة', bodies.some((b) => Math.round(b.w) === 58) && bodies.some((b) => Math.round(b.w) === 78),
+  bodies.map((b) => Math.round(b.w)).join(','));
+ok('عمق الجسم = عمق المكان على الحيطة', bodies.every((b) => b.d >= 40 && b.d <= 60), bodies.map((b) => Math.round(b.d)).join(','));
+
+// الوحدة قاعدة على الأرضية: أدنى نقطة في المجسم كله = أدنى نقطة في جسم الوحدة
+const lowest = Math.min(...bodies.map((b) => b.y - b.h / 2));
+ok('الوحدة قاعدة على الأرضية', Math.abs(lowest) < 1.5, String(lowest));
+
+// الوحدتين في مكانين مختلفين على الحيطة
+const bx = bodies.map((b) => b.x + b.z);
+ok('الوحدتين في مكانين مختلفين', Math.max(...bx) - Math.min(...bx) > 100, String(Math.round(Math.max(...bx) - Math.min(...bx))));
+
+// ظل تحت الوحدة
+ok('فيه ظل على الأرضية تحت كل وحدة', boxes.filter((b) => b.kind === 'shadow').length === bodies.length);
+
+// الكاميرا: بتقف قصاد الوحدات، مش جوه الحيطة
+const yaw = designYaw(d);
+ok('الكاميرا ليها اتجاه محسوب', Number.isFinite(yaw) && Math.abs(yaw) > 0.01, String(yaw.toFixed(3)));
+ok('الكاميرا ثابتة على نفس التصميم', Math.abs(designYaw(d) - yaw) < 1e-9);
 
 // تصميم فاضي: مفيش مجسم
 const empty = newDesign({ name: 'فاضي' });
-ok('التصميم الفاضي مالوش مجسم', buildDesignBoxes(empty, S).length === 0);
+ok('التصميم الفاضي مالوش وحدات في المجسم', buildRoomScene(empty, S).filter((b) => b.kind === 'body').length === 0);
+ok('التصميم الفاضي مالوش كاميرا', designYaw(empty) === 0);
 
-// أوضة L: الوحدات على حيطان مختلفة تاخد اتجاهات مختلفة
+// أوضة L: الوحدات على حيطان مختلفة تتعامل من غير كسر
 const L = newRoom({ shape: 'l' });
 const lw = L.walls[0];
 const lp = placeUnit(lw, { kind: 'base', widthCm: 60 });
 const L2 = { ...L, walls: L.walls.map((w) => (w.id === lw.id ? lp.wall : w)) };
 const dL = { ...newDesign({ name: 'L' }), room: L2, units: syncDesignUnits({ ...newDesign({ name: 'L' }), room: L2 }, S) };
-ok('أوضة L بتتعمل من غير كسر', Array.isArray(buildDesignBoxes(dL, S)));
+ok('أوضة L بتتعمل من غير كسر', Array.isArray(buildRoomScene(dL, S)) && buildRoomScene(dL, S).length > 0);
 
 console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);
 if (fails.length) process.exit(1);
