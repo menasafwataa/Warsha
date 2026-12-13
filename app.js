@@ -13,7 +13,7 @@ import { wageAmount, workerStatement, workersSummary, wageSplit } from './worker
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit, drawOrder, orderImage } from './scene3d.js';
-import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign } from './designs.js';
+import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder } from './designs.js';
 import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
@@ -832,6 +832,8 @@ const routes = [
   [/^\/accessories$/, () => viewAccessories()],
   [/^\/rooms$/, () => viewRooms()],
   [/^\/designs$/, () => viewDesigns()],
+  [/^\/design\/([^/]+)\/quote$/, (m) => viewQuote('design:' + m[1])],
+  [/^\/design\/([^/]+)\/print\/quote$/, (m) => viewPrintDoc('design:' + m[1], 'quote')],
   [/^\/design\/([^/]+)$/, (m) => viewDesignRecord(m[1])],
   [/^\/room\/([^/]+)$/, (m) => viewRoomPlan(m[1])],
   [/^\/kitchen-simple$/, () => viewKitchenSimple()],
@@ -9300,14 +9302,27 @@ function viewPainting() {
     });
   });
 }
-// ===== عرض السعر: نسخ وموافقة =====
+
+/** أمر من رقمه — أو عرض سعر لتصميم لسه ما بقاش أمر (نفس القالب ونفس الطباعة). */
+function orderForDoc(id) {
+  const found = (state.orders || []).find((o) => o.id === id);
+  if (found) return found;
+  if (typeof id === 'string' && id.startsWith('design:')) {
+    const d = (state.designs || []).find((x) => x.id === id.slice('design:'.length));
+    if (d) return designAsOrder(d, state.settings || {});
+  }
+  return null;
+}
+
+/** عرض السعر: نسخ وموافقة ===== */
 function viewQuote(orderId) {
-  const order = (state.orders || []).find((o) => o.id === orderId);
+  const order = orderForDoc(orderId);
   if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
+  const isDesign = !!order.isDesignQuote;
   const versions = versionsOf(orderId, state.quotes || []);
   const st = quoteStatus(versions);
   const diff = st.approved && st.latest && st.stale ? diffVersions(st.approved, st.latest) : null;
-  setHeader('عرض السعر', `#/order/${orderId}`);
+  setHeader('عرض السعر', isDesign ? `#/design/${esc(order.designId)}` : `#/order/${orderId}`);
   view().innerHTML = `
     ${(() => {
       const plan = order.instalments;
@@ -10626,7 +10641,6 @@ function viewPipeline() {
 /** سعر التصميم للعرض: ٠ مش سعر — لو التسعير ناقص بنقول «مش معروف». */
 function designPriceText(tot) {
   if (!tot || tot.total == null) return t('design.priceUnknown');
-  if ((tot.missingPrices || []).length) return t('design.priceUnknown');
   if (!tot.total) return t('design.priceUnknown');
   return egp(tot.total);
 }
@@ -10698,6 +10712,10 @@ function viewDesignRecord(id) {
         <input id="designPricePerM2" type="number" inputmode="decimal" value="${design.pricing && design.pricing.pricePerM2 != null ? esc(design.pricing.pricePerM2) : ''}" placeholder="${t('design.priceFromSettings')}">
       </div>
       <div class="row" style="gap:6px;margin-top:8px">
+        <a class="btn" style="flex:1" href="#/design/${esc(design.id)}/quote">${t('design.quote')}</a>
+        <a class="btn" style="flex:1" href="#/design/${esc(design.id)}/print/quote">${t('ord.printedQuote')}</a>
+      </div>
+      <div class="row" style="gap:6px;margin-top:8px">
         <button class="btn primary block" type="button" id="designToOrder" ${design.orderId ? 'disabled' : ''}>${design.orderId ? t('design.orderDone') : t('design.makeOrder')}</button>
       </div>
     </div>`;
@@ -10713,7 +10731,7 @@ function viewDesignRecord(id) {
     if (toOrder) toOrder.onclick = async () => {
     if (design.orderId) return;
     if (!confirm(t('design.makeOrderConfirm'))) return;
-    const draft = orderDraftFromDesign(design);
+    const draft = designDraftForOrder(design, state.settings || {});
     state.draft = draft;
       state.designToConvert = design.id;
       location.hash = '#/order/new';
@@ -11291,7 +11309,7 @@ function openPrintDoc(doc) {
 }
 
 function viewPrintDoc(orderId, kind) {
-  const order = (state.orders || []).find((o) => o.id === orderId);
+  const order = orderForDoc(orderId);
   if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
   const S = state.settings;
   const customer = order.customer || {};
@@ -11302,7 +11320,7 @@ function viewPrintDoc(orderId, kind) {
   // لغة المستند: بتختار لكل مستند لوحده، وأول مرة بتاخد لغة البرنامج
   const docLang = state.docLang || getLang();
   const tl = (k) => t(k, null, docLang);
-  setHeader(kind === 'workorder' ? 'أمر تشغيل' : 'عرض سعر مطبوع', `#/order/${orderId}`);
+  setHeader(kind === 'workorder' ? 'أمر تشغيل' : 'عرض سعر مطبوع', order.isDesignQuote ? `#/design/${esc(order.designId)}/quote` : `#/order/${orderId}`);
   let doc = null;
   if (kind === 'workorder') {
     let cut = { rows: [] };
@@ -11343,7 +11361,7 @@ function viewPrintDoc(orderId, kind) {
       rows: items.map((it) => ({
         cells: [
           it.name || '',
-          it.wCm ? `${it.wCm}×${it.hCm}` : '',
+          it.size || (it.wCm ? `${it.wCm}×${it.hCm}` : ''),
           it.qty || 1,
           it.pricePerM2 != null ? egp(it.pricePerM2) : 'مش متسجل',
           it.total != null ? egp(it.total) : 'مش متسجل'

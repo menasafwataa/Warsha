@@ -16,9 +16,13 @@ const itemKey = (it, i) => `${it.name || it.system || it.id || i}`;
 
 /** نسخة عرض من حساب الأمر الحالي. */
 export function quoteVersion(order = {}, computed = {}, opts = {}) {
-  const items = (computed.items || computed.priceLines || order.items || []).map((it) => ({
-    key: itemKey(it, 0),
+  // بنود الحساب (lines) فيها سعر كل بند — بنقدّمها على البنود الخام عشان العرض مايطلعش «مش متسجل» وهو مسعّر.
+  const items = (computed.lines || computed.items || computed.priceLines || order.items || []).map((it, i) => ({
+    key: itemKey(it, i),
     name: it.name || it.systemName || it.system || '',
+    size: it.size || null,
+    qty: it.count != null ? num(it.count) : (it.qty != null ? num(it.qty) : null),
+    missingPrice: !!it.missingPrice,
     wCm: it.widthCm != null ? num(it.widthCm) : (it.wCm != null ? num(it.wCm) : null),
     hCm: it.heightCm != null ? num(it.heightCm) : (it.hCm != null ? num(it.hCm) : null),
     areaM2: it.areaM2 != null ? r2(num(it.areaM2)) : (it.billableM2 != null ? r2(num(it.billableM2)) : null),
