@@ -82,6 +82,7 @@ import { installArabicInputs } from './digits.js';
 import { DEFAULT_TAX_RATE, grossReturnTax } from './tax.js';
 import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict, activateDevice, cloudSnapshotUpload, cloudSnapshotList, cloudSnapshotGet } from './synclocal.js';
 import { conflictRows, firstConflictIndex, conflictAt } from './syncconflicts.js';
+import { orderDisplayTotal } from './orderdisplay.js';
 // قراءة دفاعية: لو المتصفح لقط نسخة قديمة من costsettings.js من كاشه (بيحصل في
 // أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
 const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
@@ -2102,8 +2103,13 @@ function viewOrder(id) {
         <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}<br><span class="muted">${l.areaM2} م² × ${egp(l.pricePerM2)}</span></span>
         <b>${egp(l.total)}</b></div>`).join('')}
       ${(o.extraLines || []).map((e) => `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(e.name)}</span><b>${egp(e.amount)}</b></div>`).join('')}
-      <div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
-      ${o.deposit ? `<div class="muted">عربون ${egp(o.deposit)} · الباقي ${egp(o.total - o.deposit)}</div>` : ''}
+      ${(() => {
+        // المسودة: بنعرض المحسوب من بنودها مع وسم واضح، ومفيش صفر كاذب مكان رقم حقيقي
+        const tv = orderDisplayTotal(o, () => computeOrder(draftFromOrder(o), state.settings));
+        return `<div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:18px;font-weight:700"><span>الإجمالي</span><span>${tv.amount != null ? egp(tv.amount) : t('ord.notComputed')}</span></div>
+        ${tv.draft ? `<div style="margin-top:6px"><span class="badge warn">${t('ord.draftBadge')}</span></div>` : ''}
+        ${o.deposit && tv.amount != null ? `<div class="muted">عربون ${egp(o.deposit)} · الباقي ${egp(tv.amount - o.deposit)}</div>` : ''}`;
+      })()}
       ${(() => { const ds = deliveryState(o); return ds.key === 'none' ? '' : `<div style="margin-top:8px"><span class="badge ${ds.key === 'late' ? 'warn' : ''}">${esc(ds.label)}</span>${o.deliveryTime ? `<span class="muted"> · ${esc(arTime(o.deliveryTime))}</span>` : ''}</div>`; })()}
     </div>
     ${(() => {
