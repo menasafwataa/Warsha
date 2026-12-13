@@ -11109,6 +11109,7 @@ function renderRoomPlan(room, opts = {}) {
         ${(room.walls[i].openings || []).map((o) => `<div class="sum"><span>${esc((ROOM_OPENING_KINDS.find((k) => k.key === o.kind) || {}).name || '')} ${arDigits(o.widthCm)}×${arDigits(o.heightCm)} ${t('unit.cm')}</span>
           <span class="muted">${t('room.at')} ${arDigits(o.offsetCm)} ${t('unit.cm')}</span></div>
           <div class="row" style="gap:6px;margin:4px 0 2px;align-items:flex-end">
+            <div style="flex:1"><label>${t('unit.sashes')}</label><input type="number" inputmode="numeric" min="1" max="8" data-opsashes="${esc(o.id)}" data-wall="${esc(d.id)}" value="${esc(o.sashes == null ? 1 : o.sashes)}"></div>
             <div style="flex:1"><label>${t('room.glass')}</label><select data-opglass="${esc(o.id)}" data-wall="${esc(d.id)}">
               <option value="">${t('room.glassDefault')}</option>
               ${Object.keys((state.settings || {}).glass || {}).map((g) => `<option value="${esc(g)}" ${(o.glass || '') === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
@@ -11144,6 +11145,7 @@ function renderRoomPlan(room, opts = {}) {
           </div>
           <div class="row" style="gap:6px;margin-top:6px;align-items:flex-end">
             <div style="flex:1"><label>${t('room.leaves')}</label><input type="number" inputmode="numeric" min="1" max="6" data-puleaves="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.leaves == null ? 2 : p.leaves)}"></div>
+            <div style="flex:1"><label>${t('unit.sashes')}</label><input type="number" inputmode="numeric" min="1" max="8" data-pusashes="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.sashes == null ? 1 : p.sashes)}"></div>
             <div style="flex:1"><label>${t('room.glass')}</label><select data-puglass="${esc(p.id)}" data-wall="${esc(p.wallId)}">
               <option value="">${t('room.glassDefault')}</option>
               ${Object.keys((state.settings || {}).glass || {}).map((g) => `<option value="${esc(g)}" ${(p.glass || '') === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
@@ -11325,6 +11327,26 @@ function renderRoomPlan(room, opts = {}) {
       if (!p) return;
       p.leaves = Math.max(1, Math.min(6, Number(el.value) || 2));
       p.leafWidthsCm = []; // تقسيمة جديدة بالتساوي
+      await save();
+      rerender();
+    };
+  });
+  view().querySelectorAll('[data-pusashes]').forEach((el) => {
+    el.onchange = async () => {
+      const w = room.walls.find((x) => x.id === el.dataset.wall);
+      const p = w && (w.placed || []).find((x) => x.id === el.dataset.pusashes);
+      if (!p) return;
+      p.sashes = Math.max(1, Math.min(8, Number(el.value) || 1));
+      await save();
+      rerender();
+    };
+  });
+  view().querySelectorAll('[data-opsashes]').forEach((el) => {
+    el.onchange = async () => {
+      const w = room.walls.find((x) => x.id === el.dataset.wall);
+      const o = w && (w.openings || []).find((x) => x.id === el.dataset.opsashes);
+      if (!o) return;
+      o.sashes = Math.max(1, Math.min(8, Number(el.value) || 1));
       await save();
       rerender();
     };
@@ -11543,6 +11565,16 @@ function drawPlan(canvas, room) {
           const t2 = along / len;
           const px = ax + (bx - ax) * t2, py = ay + (by - ay) * t2;
           ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + nx2 * th, py + ny2 * th); ctx.stroke();
+        }
+        // الحوايز: خط على كل قايم فاصل
+        const sashN = Math.max(1, Math.min(8, Number(p.sashes) || 1));
+        if (sashN > 1) {
+          for (let i = 1; i < sashN; i++) {
+            const tt = (Number(p.offsetCm) + (Number(p.widthCm) / sashN) * i) / len;
+            const px2 = ax + (bx - ax) * tt, py2 = ay + (by - ay) * tt;
+            ctx.strokeStyle = 'rgba(18,63,58,.85)'; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.moveTo(px2, py2); ctx.lineTo(px2 + nx2 * th, py2 + ny2 * th); ctx.stroke();
+          }
         }
         // المفصلة: قوس عند الطرف اللي عليه المفصلة
         if (p.openDir !== 'sliding') {

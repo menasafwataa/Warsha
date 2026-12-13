@@ -106,6 +106,15 @@ export function buildBoxes(unit, settings) {
   const innerH = H - (sides === 'all' ? 2 * t : sides === 'top' ? t : 0);
   const innerCY = sides === 'all' ? 0 : sides === 'top' ? -t / 2 : 0;
 
+  // الحوايز: كل حويز زيادة بيقف بينه وبين اللي جنبه قايم فاصل
+  const sashes = Math.max(1, Math.min(8, Number(unit.sashes) || 1));
+  if (sashes > 1 && !unit.item) {
+    const col = '#b9bfc2';
+    for (let i = 1; i < sashes; i++) {
+      const mx = -W / 2 + (W / sashes) * i;
+      add(mx, 0, 0, frameT * 0.7, H, depth * 0.9, col);
+    }
+  }
   // عناصر المطبخ كخامات: كل نوع له شكله — حوض، بوتاجاز، فرن، رخام
   const item = String(unit.item || '');
   if (item === 'sink') {

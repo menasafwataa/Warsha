@@ -155,7 +155,8 @@ export function openingsToUnits(room) {
         leaves: o.kind === 'door' ? 1 : 2,
         openDir: o.openDir || (o.kind === 'door' ? 'right' : 'sliding'),
         hinge: o.hinge || 'right',
-        glass: o.glass || ''
+        glass: o.glass || '',
+        sashes: Math.max(1, Math.min(8, Number(o.sashes) || 1))
       });
     }
   }
@@ -226,7 +227,8 @@ export function placeUnit(wall, { kind = 'base', widthCm, heightCm, depthCm, off
     leafWidthsCm: [],
     openDir: 'right',
     hinge: 'right',
-    glass: ''
+    glass: '',
+    sashes: 1
   };
   return { ok: true, wall: { ...wall, placed: [...(wall.placed || []), placed] }, placed };
 }

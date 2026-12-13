@@ -4,6 +4,7 @@ import { buildRoomScene, designYaw, buildBoxes, colorOf, leafWidthsOf, glassThic
 import { newDesign, syncDesignUnits, orderDraftFromDesign, kitchenItemsExtras } from '../designs.js';
 import { placeUnit, newRoom, UNIT_LIBRARY } from '../rooms.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
+import * as matMod from '../matreport.js';
 
 let pass = 0; const fails = [];
 const ok = (n, c, x = '') => { c ? pass++ : fails.push(n + (x ? ' — ' + x : '')); };
@@ -167,6 +168,38 @@ t2('العنصر من غير سعر مايدخلش بحساب', () => {
   dd.room.walls = dd.room.walls.map((w) => (w.id === w0.id ? pl.wall : w));
   dd.units = syncDesignUnits(dd, S);
   assert.equal(kitchenItemsExtras(dd, { ...S, accessories: {} }).length, 0);
+});
+
+// عدد الحوايز: قايم فاصل في الـ3D، وقطعة زيادة في التقطيع
+t2('الحوايز بتزود قايم فاصل في الـ3D', () => {
+  const one = buildBoxes({ system: 'sliding', widthCm: 150, heightCm: 140, leaves: 2, sashes: 1 }, S);
+  const two = buildBoxes({ system: 'sliding', widthCm: 150, heightCm: 140, leaves: 2, sashes: 2 }, S);
+  assert.ok(two.length > one.length, `${one.length} → ${two.length}`);
+});
+t2('عدد الحوايز بيوصل لأمر الشغل', () => {
+  const dd = newDesign({ name: 'شباك' });
+  const w0 = dd.room.walls[0];
+  const pl = placeUnit(w0, { kind: 'base', widthCm: 150 });
+  const wall = { ...pl.wall, placed: [{ ...pl.placed, sashes: 2, glass: 'سنجل 6' }] };
+  dd.room.walls = dd.room.walls.map((w) => (w.id === w0.id ? wall : w));
+  dd.units = syncDesignUnits(dd, S);
+  assert.equal(dd.units[0].sashes, 2);
+  const draft = orderDraftFromDesign(dd);
+  assert.equal(draft.units[0].sashes, 2);
+});
+t2('الحوايز بتزود قطعة في التقطيع', () => {
+  const base = { material: 'aluminium', customer: { name: '' }, pricePerM2: 5500, priceByType: {}, extras: [] };
+  const u1 = { id: 'a', system: 'sliding', widthCm: 150, heightCm: 140, count: 1, leaves: 2, profileSystem: 'mac_jumbo100', sashes: 1 };
+  const u2 = { ...u1, id: 'b', sashes: 2 };
+  const rep1 = matMod.materialsReport({ ...base, units: [u1] }, S);
+  const rep2 = matMod.materialsReport({ ...base, units: [u2] }, S);
+  const bars1 = (rep1.groups || []).reduce((a, g) => a + g.bars, 0);
+  const bars2 = (rep2.groups || []).reduce((a, g) => a + g.bars, 0);
+  assert.ok(bars2 >= bars1, `${bars1} → ${bars2}`);
+  const cutOf = (rep) => (rep.units || []).flatMap((u) => (u.groups || []).flatMap((g) => g.pieces || [])).length;
+  const cut1 = cutOf(rep1);
+  const cut2 = cutOf(rep2);
+  assert.ok(cut2 > cut1, `قطع ${cut1} → ${cut2}`);
 });
 
 console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);
