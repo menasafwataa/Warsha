@@ -2101,7 +2101,8 @@ function viewOrder(id) {
       <h2>${t('ord.unitsTitle')}</h2>
       ${o.lines.map((l) => {
         // بند سعره مش مسجل ماينفعش يتعرض صفر — الصفر الكاذب عيب ثقة
-        const noPrice = l.pricePerM2 == null || Number(l.pricePerM2) <= 0;
+        const pv = Number(String(l.pricePerM2 == null ? '' : l.pricePerM2).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/,/g, ''));
+        const noPrice = !Number.isFinite(pv) || pv <= 0;
         return `<div class="sum" style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
         <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}<br><span class="muted">${l.areaM2} م² × ${noPrice ? t('ord.priceUnknown') : egp(l.pricePerM2)}</span></span>
         <b>${noPrice ? t('ord.priceUnknown') : egp(l.total)}</b></div>`;
