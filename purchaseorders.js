@@ -97,7 +97,9 @@ export function receivedByLine(po, deliveries = []) {
   const map = new Map();
   for (const d of deliveries) {
     if (d.poId !== po.id) continue;
-    const k = lineKey(d);
+    // مفتاح السطر محفوظ في مستند التوريد وقت الاستلام — بنستخدمه قبل إعادة الحساب،
+    // لأن سطور أمر الشراء المجمّع ليها label (زجاج/إكسسوار/قطاع بلون) والحساب من المستند بيفقدها
+    const k = d.poLineKey || lineKey(d);
     map.set(k, r2(num(map.get(k)) + num(d.bars)));
   }
   return map;
