@@ -4030,15 +4030,24 @@ function todayCardHtml() {
   let s = null;
   try { s = todaySummary({ orders: state.orders || [], requests: state.purchaseRequests || [], deliveries: state.deliveries || [], settings: state.settings || {}, today: todayISO() }); } catch (e) { void e; return ''; }
   if (!s) return '';
-  const group = (label, rows, detail) => rows.length ? `<div style="margin-top:8px"><div class="muted" style="font-size:12px">${label} (${arDigits(rows.length)})</div>
-    ${rows.slice(0, 4).map((r) => `<a class="item" href="#/order/${esc(r.id)}" style="text-decoration:none;color:inherit">
-      <div class="grow"><div class="name">${esc(r.name)}</div><div class="sub">${esc(detail(r))}</div></div><div class="amt">›</div></a>`).join('')}</div>` : '';
-  const body = group(t('today.due'), s.dueToday, (r) => (r.at ? r.at : t('today.due')))
-    + group(t('today.late'), s.late, (r) => r.detail)
-    + group(t('today.ready'), s.ready, () => t('today.ready'))
-    + group(t('today.waiting'), s.waiting, (r) => t('today.open', { n: arDigits(r.open) }));
+  const shown = new Set();
+  const group = (label, rows, detail, extra = '') => {
+    if (!rows.length) return '';
+    const list = rows.slice(0, 4);
+    for (const r of list) shown.add(r.id);
+    return `<div style="margin-top:8px"><div class="muted" style="font-size:12px">${label} (${arDigits(rows.length)})${extra}</div>
+    ${list.map((r) => `<a class="item" href="#/order/${esc(r.id)}" style="text-decoration:none;color:inherit">
+      <div class="grow"><div class="name">${esc(r.name)}</div><div class="sub">${esc(detail(r))}</div></div><div class="amt">›</div></a>`).join('')}</div>`;
+  };
+  const due = group(t('today.due'), s.dueToday, (r) => (r.at ? r.at : t('today.due')));
+  const lateG = group(t('today.late'), s.late, (r) => r.detail);
+  const readyG = group(t('today.ready'), s.ready, () => t('today.ready'));
+  // «مستني خامات» بتعرض بس اللي مش ظاهر فوقها، وبتقول قد إيه منها ظاهر فوق
+  const above = s.waiting.filter((r) => shown.has(r.id)).length;
+  const waitingG = group(t('today.waiting'), s.waiting.filter((r) => !shown.has(r.id)), (r) => t('today.open', { n: arDigits(r.open) }), above ? ' · ' + t('today.moreAbove', { n: arDigits(above) }) : '');
+  const body = due + lateG + readyG + waitingG;
   return `<div class="card" id="todayCard">
-    <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('today.title')}</h2><a href="#/orders" style="font-size:13px">${t('today.all')}</a></div>
+    <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('today.title')}</h2><a href="#/orders" style="font-size:13px;color:var(--teal);text-decoration:none">${t('today.all')}</a></div>
     ${body || `<p class="muted" style="margin:8px 0 0">${t('today.none')}</p>`}
   </div>`;
 }
