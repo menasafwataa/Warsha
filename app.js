@@ -73,7 +73,7 @@ import * as COSTSET from './costsettings.js';
 import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf } from './costsettings.js';
 import { installArabicInputs } from './digits.js';
 import { DEFAULT_TAX_RATE, grossReturnTax } from './tax.js';
-import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict } from './synclocal.js';
+import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict, activateDevice, cloudSnapshotUpload, cloudSnapshotList, cloudSnapshotGet } from './synclocal.js';
 // قراءة دفاعية: لو المتصفح لقط نسخة قديمة من costsettings.js من كاشه (بيحصل في
 // أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
 const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
@@ -572,7 +572,7 @@ async function restorePayload(obj) {
 
 function encryptedBackupSheet(raw = null) {
   if ($('#secureBackupDialog') || isLocked() || session.role!=='owner') return;
-  const active=()=>location.hash==='#/settings' && !isLocked() && session.role==='owner' && dialog.isConnected && dialog.open;
+  const active=()=>['#/settings','#/settings/profile-setup'].includes(location.hash) && !isLocked() && session.role==='owner' && dialog.isConnected && dialog.open;
   const dialog=document.createElement('dialog');
   dialog.id='secureBackupDialog';dialog.className='card no-print';
   dialog.style.cssText='width:min(92%,480px);max-height:85dvh;border:1px solid var(--line);color:var(--ink);background:var(--card)';
@@ -1763,6 +1763,45 @@ async function saveDraft(existing) {
   location.hash = `#/order/${rec.id}`;
 }
 
+// شيت باسورد للنسخة السحابية: نفس الباسورد بيشفّر النسخة ويفتحها. مفيش باسورد بيتخزن.
+function cloudPasswordSheet({ title, confirmLabel, onSubmit }) {
+  document.querySelectorAll('#cloudPw').forEach((d) => d.remove());
+  const dialog = document.createElement('dialog');
+  dialog.id = 'cloudPw';
+  dialog.className = 'card no-print';
+  dialog.style.cssText = 'width:min(92%,440px);border:1px solid var(--line);color:var(--ink);background:var(--card)';
+  dialog.innerHTML = `<form>
+    <h2 style="margin:0 0 8px">${esc(title)}</h2>
+    <label for="cloudPwInput">${t('cloud.password')}</label>
+    <input id="cloudPwInput" type="password" autocomplete="off" required minlength="12" maxlength="1024">
+    <p class="muted" id="cloudPwMsg" role="status" style="font-size:12px"></p>
+    <button type="submit" class="btn primary block">${esc(confirmLabel)}</button>
+    <button type="button" class="btn block" id="cloudPwClose" style="margin-top:8px">${t('cloud.close')}</button>
+  </form>`;
+  document.body.append(dialog);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  const form = dialog.querySelector('form');
+  const input = dialog.querySelector('#cloudPwInput');
+  const msg = dialog.querySelector('#cloudPwMsg');
+  dialog.querySelector('#cloudPwClose').onclick = () => dialog.close();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (input.value.length < 12) { msg.textContent = t('cloud.shortPassword'); return; }
+    const password = input.value;
+    input.value = '';
+    msg.textContent = t('cloud.wait');
+    try { await onSubmit(password, (m) => { msg.textContent = m; }); dialog.close(); }
+    catch (err) {
+      const code = err && err.message ? err.message : '';
+      msg.textContent = code === 'cloud-wrong-password' ? t('cloud.wrongPassword')
+        : code === 'short-password' ? t('cloud.shortPassword')
+        : code || t('cloud.failed');
+    }
+  };
+  dialog.showModal();
+  input.focus();
+}
+
 // ===== عرض أمر الشغل =====
 const colourTypeLabel = (key) => t(key === 'panel' ? 'colour.typePanel' : (key === 'cladding' ? 'colour.typeCladding' : 'colour.typeProfile'));
 
@@ -2920,6 +2959,13 @@ function viewSettings() {
         <label class="btn block" style="margin-top:8px;text-align:center">استرجاع من ملف
           <input type="file" id="restoreFile" accept="application/json,.json,.warsha" style="display:none">
         </label>
+        ${syncConfigured() ? `<div id="cloudSnapBox" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+          <div class="muted" style="font-size:12px;margin-bottom:6px">${t('cloud.title')}</div>
+          <button class="btn block" type="button" id="cloudSnapUp">${t('cloud.up')}</button>
+          <button class="btn block" type="button" id="cloudSnapShow" style="margin-top:6px">${t('cloud.list')}</button>
+          <div id="cloudSnapOut" class="muted" style="font-size:12px;margin-top:6px" role="status"></div>
+          <div id="cloudSnapRows"></div>
+        </div>` : `<p class="muted" style="font-size:12px;margin:8px 4px 0">${t('cloud.needsSync')}</p>`}
         <div id="restoreOut" class="muted" style="margin-top:8px"></div>
       </div>
       <div class="card">
@@ -3064,6 +3110,53 @@ function viewSettings() {
       if (r.ok) { out.textContent = 'تم الاسترجاع · ' + r.summary; toast('رجعت البيانات'); }
       else if (!r.canceled) out.textContent = r.error;
     } catch (err) { out.textContent = 'الملف مش مقروء: ' + err.message; }
+  };
+  // ===== النسخة السحابية المشفّرة =====
+  const cloudOut = $('#cloudSnapOut', root0);
+  const cloudRows = $('#cloudSnapRows', root0);
+  const cloudUp = $('#cloudSnapUp', root0);
+  if (cloudUp) cloudUp.onclick = () => cloudPasswordSheet({
+    title: t('cloud.upTitle'), confirmLabel: t('cloud.up'),
+    onSubmit: async (password, say) => {
+      say(t('cloud.preparing'));
+      const payload = await buildBackupPayload();
+      const bytes = await encryptBackup(payload, password);
+      say(t('cloud.uploading'));
+      const res = await cloudSnapshotUpload(bytes);
+      if (cloudOut) cloudOut.textContent = t('cloud.uploaded', { kb: Math.round(res.bytes / 1024), at: String(res.at || '').slice(0, 16).replace('T', ' ') });
+      toast(t('cloud.uploadedToast'));
+    }
+  });
+  const cloudShow = $('#cloudSnapShow', root0);
+  if (cloudShow) cloudShow.onclick = async () => {
+    if (!cloudRows) return;
+    cloudRows.innerHTML = '';
+    if (cloudOut) cloudOut.textContent = t('cloud.loading');
+    try {
+      const list = await cloudSnapshotList();
+      if (!list.length) { if (cloudOut) cloudOut.textContent = t('cloud.empty'); return; }
+      if (cloudOut) cloudOut.textContent = '';
+      cloudRows.innerHTML = list.map((snap) => `<div class="sum" style="gap:8px;align-items:center">
+        <span>${esc(String(snap.created_at || '').slice(0, 16).replace('T', ' '))} · ${t('cloud.size', { kb: arDigits(Math.max(1, Math.round(Number(snap.bytes || 0) / 1024))) })}</span>
+        <button class="btn" type="button" data-cloudrestore="${esc(snap.id)}">${t('cloud.restore')}</button>
+      </div>`).join('');
+      cloudRows.querySelectorAll('[data-cloudrestore]').forEach((b) => {
+        b.onclick = () => cloudPasswordSheet({
+          title: t('cloud.restoreTitle'), confirmLabel: t('cloud.restore'),
+          onSubmit: async (password, say) => {
+            say(t('cloud.downloading'));
+            const bytes = await cloudSnapshotGet(b.dataset.cloudrestore);
+            say(t('cloud.opening'));
+            let payload;
+            try { payload = await decryptBackup(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), password); }
+            catch { throw new Error('cloud-wrong-password'); }
+            const r = await restorePayload(payload);
+            if (r.ok) { toast(t('backup.restored')); location.hash = '#/'; }
+            else if (!r.canceled) throw new Error(r.error || t('cloud.failed'));
+          }
+        });
+      });
+    } catch (err) { if (cloudOut) cloudOut.textContent = err && err.message ? err.message : t('cloud.failed'); }
   };
   const settingsForm=$('#sf');
   const saveSettingsForm=async(leave=false)=>{
@@ -5161,9 +5254,12 @@ function viewSyncSettings() {
     <div class="card">
       <h2>${t('sync.signIn')}</h2>
       <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('sync.pairNote')}</p>
-      <div class="field"><label for="syncCode">${t('sync.pairCode')}</label><input id="syncCode" type="password" autocomplete="off" data-keep-latin></div>
-      <button class="btn primary block" id="syncEnter">${t('sync.linkDevice')}</button>
+      <div class="field"><label for="syncActivateCode">${t('sync.activateCode')}</label><input id="syncActivateCode" type="password" autocomplete="off" data-keep-latin></div>
+      <button class="btn primary block" id="syncActivate">${t('sync.activate')}</button>
+      <div class="field" style="margin-top:12px"><label for="syncCode">${t('sync.pairCode')}</label><input id="syncCode" type="password" autocomplete="off" data-keep-latin></div>
+      <button class="btn block" id="syncEnter">${t('sync.linkDevice')}</button>
       <p class="muted" id="syncMsg" style="font-size:12px"></p>
+      <p class="muted" style="font-size:12px;margin:10px 4px 0">${t('sync.needsAccount')}</p>
     </div>`}
     ${conflicts.length ? `
     <div class="card">
@@ -5192,6 +5288,24 @@ function viewSyncSettings() {
     viewSyncSettings();
   };
   const stillHere = () => !!root.querySelector('#syncMsg') && location.hash === '#/settings/sync';
+  const act = root.querySelector('#syncActivate');
+  if (act) act.onclick = async () => {
+    const input = root.querySelector('#syncActivateCode');
+    const code = input.value.trim();
+    if (!code) { msg(t('sync.needActivateCode')); return; }
+    act.disabled = true;
+    msg(t('sync.activating'));
+    try {
+      const j = await activateDevice(code, '', wid());
+      input.value = '';
+      msg(t('sync.activated', { name: j.workshop.name }));
+      await syncNow({ reason: 'first' });
+      viewSyncSettings();
+    } catch (e) {
+      act.disabled = false;
+      msg(t(e.message === 'activate-denied' ? 'sync.badActivate' : e.message === 'pair-existing' ? 'sync.alreadyPaired' : 'sync.activateFailed'));
+    }
+  };
   const enter = root.querySelector('#syncEnter');
   if (enter) enter.onclick = async () => {
     const input=root.querySelector('#syncCode');
@@ -5389,8 +5503,28 @@ function bindDeductionPreferences(root,setup=false){
 function viewProfileSetup(){
   session.profileSetupSeen ||= new Set();session.profileSetupSeen.add(wid());
   setHeader(t('ded.setupTitle'),'#/orders');
-  view().innerHTML=deductionSelector(true)+`<a class="btn block" href="#/order/new">${t('ded.later')}</a>`;
+  view().innerHTML=deductionSelector(true)
+    +`<label class="btn block" style="margin-top:8px;text-align:center">${t('backup.restoreNewDevice')}
+        <input type="file" id="setupRestore" accept="application/json,.json,.warsha" style="display:none"></label>`
+    +`<p class="muted" style="font-size:12px;margin:4px 4px 0">${t('backup.restoreNewDeviceNote')}</p>`
+    +`<a class="btn block" href="#/order/new" style="margin-top:8px">${t('ded.later')}</a>`;
   bindDeductionPreferences(view(),true);
+  // جهاز جديد: استرجاع النسخة من الملف قبل أي إعداد — بيستبدل بيانات الورشة كلها بعد تأكيد
+  const inp = $('#setupRestore');
+  if (inp) inp.onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      e.target.value = '';
+      if (file.size > ENCRYPTED_BACKUP_LIMIT) throw new Error(t('backup.fileSize'));
+      const raw = await file.arrayBuffer();
+      if (isEncryptedBackup(raw)) { encryptedBackupSheet(raw); return; }
+      const obj = JSON.parse(new TextDecoder().decode(raw));
+      const r = await restorePayload(obj);
+      if (r.ok) { toast(t('backup.restored')); location.hash = '#/'; }
+      else if (!r.canceled) toast(r.error);
+    } catch (err) { toast(t('backup.unreadable')); }
+  };
 }
 function viewDeductionCompare(fromSetup=false){
   setHeader(t('ded.compare'),fromSetup?'#/settings/profile-setup':'#/settings/profiles');
