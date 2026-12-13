@@ -54,6 +54,7 @@ import { filterSuppliers, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
 import { allocateReservations, reservedByGroup } from './reservations.js';
 import { purchaseRequest, purchaseFromOrder, purchaseLinesFromOrder, poProgress, receiveInto, poSummary } from './purchaseorders.js';
+import { orderReadiness } from './readiness.js';
 import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, colourChoiceLabel, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
@@ -1914,6 +1915,28 @@ function cloudPasswordSheet({ title, confirmLabel, onSubmit }) {
 // ===== عرض أمر الشغل =====
 const colourTypeLabel = (key) => t(key === 'panel' ? 'colour.typePanel' : (key === 'cladding' ? 'colour.typeCladding' : 'colour.typeProfile'));
 
+// كارت جاهزية التنفيذ: كل بند من بيانات الأمر نفسه، والرابط بيفتح نفس الأمر على الخطوة اللي بتقفل البند
+function readinessCardHtml(r) {
+  if (!r || !r.items.length) return '';
+  const icon = { done: '✓', partial: '◐', missing: '✕' };
+  const color = { done: '#1c7a4a', partial: '#b06a00', missing: '#b03030' };
+  const detail = (it) => {
+    const p = { ...it.params };
+    if (p.list != null) p.list = String(p.list);
+    for (const k of ['need', 'got', 'left']) if (p[k] != null) p[k] = arDigits(p[k]);
+    if (p.date) p.date = arDate(p.date);
+    return t(`ready.${it.key}.${it.state}`, p);
+  };
+  return `<div class="card" id="readyCard">
+    <h2>${t('ready.title')}</h2>
+    <div class="sum"><span>${r.ready ? t('ready.ready') : t('ready.open', { n: arDigits(r.open) })}</span><b>${arDigits(r.items.length - r.open)}/${arDigits(r.items.length)}</b></div>
+    ${r.items.map((it) => `<div class="sum" data-ready="${esc(it.key)}" data-state="${esc(it.state)}" style="align-items:center">
+      <span><b style="color:${color[it.state]}">${icon[it.state]}</b> ${t(`ready.${it.key}.label`)}<br><span class="muted" style="font-size:12px">${esc(detail(it))}</span></span>
+      ${it.state === 'done' ? '' : `<a class="btn" href="${esc(it.href)}">${t('ready.fix')}</a>`}
+    </div>`).join('')}
+  </div>`;
+}
+
 function viewOrder(id) {
   const o = state.orders.find((x) => x.id === id);
   if (!o) { location.hash = '#/orders'; return; }
@@ -1961,6 +1984,7 @@ function viewOrder(id) {
         : ''}
       <div class="muted" style="font-size:12px;margin-top:6px">${t('ord.snapshot')}</div>
     </div>
+    ${readinessCardHtml((() => { try { return orderReadiness(o, { requests: state.purchaseRequests || [], deliveries: state.deliveries || [], settings: state.settings || {} }); } catch (e) { void e; return null; } })())}
     <div class="row" style="margin-bottom:8px">
       <a class="btn" href="#/order/${esc(o.id)}/agreement" style="flex:1">${t('ord.agreement')}${o.agreement && o.agreement.status === 'agreed' ? ' ✓' : ''}</a>
       <a class="btn" href="#/order/${esc(o.id)}/warranty" style="flex:1">${t('ord.warrantyCard')}</a>
@@ -8892,6 +8916,13 @@ function viewRequestNew() {
   };
 }
 
+// اسم بند الطلبية: الزجاج والإكسسوار ليهم label، والقطاع بيتكتب بالقطاع والجزء واللون
+function poLineName(l) {
+  if (l && l.label) return l.label;
+  const ps = (state.settings.profileSystems || {})[l && l.profileSystem] || {};
+  return [ps.name || (l && l.profileSystem) || '', roleAr(l && l.role), (l && l.color) || ''].filter(Boolean).join(' · ');
+}
+
 function viewRequest(id) {
   const po = (state.purchaseRequests || []).find((p) => p.id === id);
   if (!po) { toast('الطلبية مش موجودة'); location.hash = '#/requests'; return; }
@@ -8903,14 +8934,14 @@ function viewRequest(id) {
       <div class="sum"><span>المورد</span><span>${esc(sup ? sup.name : 'من غير مورد')}</span></div>
       <div class="sum"><span>التاريخ</span><span>${esc(po.date)}</span></div>
       <div class="sum"><span>الحالة</span><b>${esc(prog.statusName)}</b></div>
-      <div class="sum"><span>مستلم من مطلوب</span><span>${esc(prog.received)} من ${esc(prog.ordered)} عود</span></div>
+      <div class="sum"><span>مستلم من مطلوب</span><span>${esc(prog.received)} من ${esc(prog.ordered)} وحدة</span></div>
       ${prog.amount ? `<div class="sum"><span>المبلغ</span><span>${egp(prog.amount)}</span></div>` : '<div class="sum"><span>المبلغ</span><span>السعر مش متسجل</span></div>'}
       ${po.note ? `<p class="muted">${esc(po.note)}</p>` : ''}
       ${po.status === 'draft' ? '<button class="btn block" id="poSend" style="margin-top:8px">علّمها مرسلة للمورد</button>' : ''}
     </div>
     <div class="card">
       <h2>البنود</h2>
-      ${prog.lines.map((l) => `<div class="sum"><span>${esc((state.settings.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span>
+      ${prog.lines.map((l) => `<div class="sum"><span>${esc(poLineName(l))}</span>
         <span>${esc(l.received)}/${esc(l.bars)}${l.remaining ? ` · متبقي ${esc(l.remaining)}` : ' · كامل'}</span></div>`).join('')}
     </div>
     ${prog.remaining > 0 ? `<div class="card">
@@ -8918,7 +8949,7 @@ function viewRequest(id) {
       <p class="muted">اكتب اللي وصل فعلًا. كل استلام بيعمل مستند توريد بيدخل المخزون بنفس القطاع واللون.</p>
       <form id="rcv">
         ${prog.lines.filter((l) => l.remaining > 0).map((l, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
-          <div style="flex:2"><label>${esc((state.settings.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</label>
+          <div style="flex:2"><label>${esc(poLineName(l))}</label>
             <div class="muted" style="font-size:12px">متبقي ${esc(l.remaining)}</div></div>
           <div style="width:80px"><label>وصل</label><input data-bars="${i}" type="number" inputmode="numeric" value="0"></div>
           <div style="width:90px"><label>كجم</label><input data-kg="${i}" type="number" inputmode="decimal" placeholder="—"></div>
