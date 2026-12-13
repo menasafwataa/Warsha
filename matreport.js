@@ -71,6 +71,7 @@ export function materialsReport(draft = {}, settings = {}) {
       system: u.system, widthCm: Number(u.widthCm), heightCm: Number(u.heightCm),
       count: Number(u.count) || 1, color: u.color || 'أبيض', glass: u.glass || 'سنجل 6',
       profileSystem: u.profileSystem, leaves: u.leaves != null ? Number(u.leaves) : undefined,
+      sashes: u.sashes != null ? Math.max(1, Number(u.sashes) || 1) : undefined,
       material: u.material
     };
     let built;

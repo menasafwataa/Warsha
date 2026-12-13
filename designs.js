@@ -46,6 +46,7 @@ function unitFromPlaced(placed, wall, index, profileSystem) {
     profileSystem: profileSystem || '',
     color: placed.color || '',
     item: placed.item || '',
+    sashes: Math.max(1, Math.min(8, Number(placed.sashes) || 1)),
     fromDesign: placed.id
   };
 }
@@ -85,6 +86,7 @@ export function syncDesignUnits(design, settings = {}) {
       openDir: o.openDir || (o.kind === 'door' ? 'right' : 'sliding'),
       hinge: o.hinge || 'right',
       glass: o.glass || '',
+      sashes: Math.max(1, Math.min(8, Number(o.sashes) || 1)),
       count: 1,
       profileSystem: defaultProfile(o.system),
       run: `حيطة ${wallIndex + 1}`,
