@@ -1,5 +1,5 @@
 // التصميم: بنود من الأوضة، سعر من نفس computeOrder، بصمة بتتغير مع التعديل، وأمر شغل منه.
-import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign } from '../designs.js';
+import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder } from '../designs.js';
 import { placeUnit, addOpening, roomAreaM2 } from '../rooms.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 import { makeBackup, checkBackup, encryptBackup, decryptBackup, backupRecordsWithMedia, validatedRestoreData } from '../backup.js';
@@ -76,6 +76,14 @@ ok('الاسترجاع الكامل بيرجع التصميم', restored.designs
 let rejected = false;
 try { validatedRestoreData({ ...complete, stores: { ...complete.stores, designs: [{ name: 'من غير رقم' }] } }, names); } catch { rejected = true; }
 ok('الاسترجاع بيرفض تصميم من غير رقم', rejected);
+
+// ===== عرض السعر من التصميم بنفس قالب الأمر =====
+const asOrder = designAsOrder(d, S);
+ok('التصميم بيطلع في شكل أمر', asOrder.id === `design:${d.id}` && asOrder.isDesignQuote === true, asOrder.id);
+ok('نفس البنود ونفس الإجمالي', asOrder.units.length === designTotals(d, S).units.length
+  && asOrder.total === designTotals(d, S).total, `${asOrder.total} vs ${designTotals(d, S).total}`);
+ok('نفس شكل بنود الأمر', (asOrder.units || []).every((u) => u.system && u.widthCm > 0 && 'leaves' in u));
+ok('العميل والتاريخ موجودين', !!asOrder.customer && /^\d{4}-\d{2}-\d{2}$/.test(asOrder.date), asOrder.date);
 
 console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);
 if (fails.length) process.exit(1);

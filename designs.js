@@ -171,3 +171,39 @@ export function orderDraftFromDesign(design) {
 }
 
 export { addOpening, placeUnit, resizePlaced, removePlaced, wallLengthCm };
+
+/**
+ * التصميم في شكل أمر شغل — عشان عرض السعر والطباعة يستخدموا **نفس** القالب بالحرف.
+ * الرقم بيبقى `design:<id>` لحد ما الأمر الحقيقي يتعمل.
+ */
+export function designAsOrder(design, settings = {}) {
+  const draft = designDraftForOrder(design, settings);
+  const c = computeOrder(draft, settings);
+  return {
+    id: `design:${design.id}`,
+    designId: design.id,
+    label: design.name || '',
+    customerId: design.customerId || null,
+    customer: draft.customer || { name: '' },
+    date: (design.createdAt || new Date().toISOString()).slice(0, 10),
+    material: draft.material || 'aluminium',
+    units: draft.units,
+    extras: draft.extras || [],
+    pricePerM2: draft.pricePerM2,
+    priceByType: draft.priceByType || {},
+    lines: c.lines || [],
+    itemsTotal: c.itemsTotal,
+    extrasTotal: c.extrasTotal,
+    total: c.total,
+    areaM2: c.areaM2,
+    missingPrices: c.missingPrices || [],
+    priceLocked: !!c.priceLocked,
+    isDesignQuote: true,
+    note: ''
+  };
+}
+
+/** مسودة أمر من التصميم — بنبني البنود من الرسم الأول عشان ماتبقاش قديمة. */
+export function designDraftForOrder(design, settings = {}) {
+  return orderDraftFromDesign({ ...design, units: syncDesignUnits(design, settings) });
+}
