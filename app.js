@@ -12,7 +12,7 @@ import { shareUnitVideo, videoSupported } from './video.js';
 import { wageAmount, workerStatement, workersSummary, wageSplit } from './workers.js';
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
-import { drawUnit } from './scene3d.js';
+import { drawUnit, drawOrder, orderImage } from './scene3d.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
@@ -43,7 +43,7 @@ import { STAGE_KEYS, STAGE_NAMES, guideFor, guideRows } from './stageguide.js';
 import { STAGES as PIPE_STAGES, OPEN_STAGES as PIPE_OPEN, newLead, moveStage, setFollowUp, linkOrder, canConvert, leadsByStage, pipelineTotals, needsFollowUp, stageName as pipeStageName } from './pipeline.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, pricePerMeter } from './prices.js';
-import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems } from './accessories.js';
+import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
@@ -1007,11 +1007,19 @@ function route() {
 function viewOrders() {
   setHeader(t('ord.title'), null);
   const filter = state.orderFilter || 'all';
+  const q = String(state.orderQuery || '').trim();
+  const digits = (v) => String(v || '').replace(/\D/g, '');
   const rows = ordersSummary(state.orders).filter((r) => {
-    if (filter === 'all') return true;
-    if (filter === 'late') return deliveryState(r).key === 'late';
-    const o = state.orders.find((x) => x.id === r.id);
-    return !!o && stageOf(o) === filter;
+    if (filter !== 'all' && filter !== 'late') {
+      const o = state.orders.find((x) => x.id === r.id);
+      if (!o || stageOf(o) !== filter) return false;
+    } else if (filter === 'late' && deliveryState(r).key !== 'late') return false;
+    if (!q) return true;
+    const o = state.orders.find((x) => x.id === r.id) || {};
+    const phone = (o.customer && o.customer.phone) || '';
+    return String(r.customerName || '').includes(q)
+      || String(r.id).toLowerCase().includes(q.toLowerCase())
+      || (phone && (String(phone).includes(q) || (digits(q).length >= 3 && digits(phone).includes(digits(q)))));
   });
   const total = rows.reduce((a, r) => a + (Number(r.total) || 0), 0);
   view().innerHTML = `
@@ -1020,6 +1028,7 @@ function viewOrders() {
         <a class="btn primary" href="#/order/new">${t('ord.new')}</a>
         <a class="btn" href="#/customers">${t('nav.customers')}</a>
       </div>
+      <input id="ordSearch" type="search" placeholder="${t('ord.search')}" value="${esc(q)}" style="margin-top:10px">
       <div class="tabs" style="margin:10px 0 0">
         <button class="btn" data-filter="all" aria-pressed="${filter === 'all'}">${t('ord.all')}</button>
         <button class="btn" data-filter="late" aria-pressed="${filter === 'late'}">${t('ord.late')}</button>
@@ -1033,7 +1042,7 @@ function viewOrders() {
         return `<a class="item" href="#/order/${esc(r.id)}">
           <div class="grow">
             <div class="name">${esc(r.customerName)}</div>
-            <div class="sub">${esc(r.date)} · ${t('ord.units', { n: r.units })} · ${r.areaM2} م² ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${(() => { const w = warrantyState(o || {}, state.settings); return w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : ''); })()}</div>
+            <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${t('ord.units', { n: r.units })} · ${r.areaM2} م² ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${(() => { const w = warrantyState(o || {}, state.settings); return w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : ''); })()}</div>
           </div>
           <div class="amt">${egp(r.total)}${(() => { const ds = deliveryState(r); return ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''; })()}</div>
         </a>`;
@@ -1041,6 +1050,14 @@ function viewOrders() {
     </div>`;
   view().querySelectorAll('[data-filter]').forEach((b) => {
     b.onclick = () => { state.orderFilter = b.dataset.filter; viewOrders(); };
+  });
+  const os = $('#ordSearch');
+  if (os) os.addEventListener('input', () => {
+    state.orderQuery = os.value;
+    const pos = os.selectionStart;
+    viewOrders();
+    const n = $('#ordSearch');
+    if (n) { n.focus(); n.setSelectionRange(pos, pos); }
   });
 }
 
@@ -1317,9 +1334,27 @@ function viewEditor(orderId) {
         ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
           <input data-unit="${esc(u.id)}" data-field="leaves" type="number" inputmode="numeric" min="1" max="24" value="${esc(u.leaves == null ? 1 : u.leaves)}">
           <div class="muted" style="font-size:12px">الجدول الموثق فيه ${esc(documentedLeaves(u.profileSystem, u.system))} — ${t(profile.strictDeductions?'ded.strictCount':'ded.otherCount')}</div></div>` : ''}
+        <div class="field"><label>${t('unit.sashes')}</label>
+          <div class="row" style="gap:6px;align-items:center">
+            <input data-unit="${esc(u.id)}" data-field="sashes" type="number" inputmode="numeric" min="1" max="8" value="${esc(u.sashes == null ? 1 : u.sashes)}" style="flex:1">
+            <span class="muted" style="font-size:12px;flex:2">${t('unit.sashesNote')}</span>
+          </div>
+        </div>
+        <div class="field"><label>${t('unit.count')}</label>
+          <div class="row" style="gap:6px;align-items:center">
+            <input data-unit="${esc(u.id)}" data-field="count" type="number" inputmode="numeric" min="1" max="999" value="${esc(u.count == null ? 1 : u.count)}" style="flex:1">
+            <span class="muted" style="font-size:12px;flex:2">${t('unit.countNote')}</span>
+          </div>
+        </div>
+        ${def.leaves ? `<div class="field"><label>${t('open.title')}</label>
+          <div class="row" style="gap:6px">
+            ${[['right', t('open.right')], ['left', t('open.left')], ['sliding', t('open.sliding')]].map(([k, n]) => `<button type="button" class="btn ${((u.openDir || 'right') === k) ? 'primary' : ''}" data-opendir="${esc(u.id)}" data-dir="${k}" style="flex:1;height:44px">${esc(n)}</button>`).join('')}
+          </div>
+          <div class="muted" style="font-size:12px;margin-top:4px">${t('open.note')}</div>
+        </div>` : ''}
         <div class="field"><label>الزجاج</label>
           <select data-unit="${esc(u.id)}" data-field="glass">
-            ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}${Number(g.pricePerM2) > 0 ? ' · ' + egp(g.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
+            ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}${g.thicknessMm ? ' · ' + arDigits(g.thicknessMm) + ' ' + t('glass.mm') : ''}${Number(g.pricePerM2) > 0 ? ' · ' + egp(g.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
           </select>
         </div>
         <div class="field"><label>اللون / الإنهاء</label>
@@ -1350,15 +1385,19 @@ function viewEditor(orderId) {
             ${((state.settings.miter || {}).angles || []).map((a) => `<option value="${a.deg}" ${Number(u.cutAngle || ((state.settings.miter || {}).defaultAngle || 90)) === Number(a.deg) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
           </select>
         </div>
-        ${(def.accessories || []).length ? `<div class="field"><label>بنود المستهلكات (تعديل على الأمر)</label>
+        ${(def.accessories || []).length ? `<div class="field"><label>${t('acc.title')}</label>
           ${def.accessories.map((a) => {
             const ad = (state.settings.accessories || {})[a.key] || {};
             const defQty = a.perPanel != null ? a.perPanel : (a.qty != null ? a.qty : '');
             const cur = (u.accessoryQty || {})[a.key];
-            return `<div class="row" style="margin-bottom:6px">
+            const perLeaf = !!(u.accessoryLeaf || {})[a.key];
+            const leaves = Number(u.leaves) || 1;
+            return `<div class="row" style="margin-bottom:6px;align-items:center">
               <div style="flex:2"><span>${esc(ad.name || a.key)}</span><div class="muted" style="font-size:12px">${esc(ad.unit || '')}${ad.price > 0 ? ' · ' + egp(ad.price) : ' · السعر مش متسجل'}</div></div>
               <div><input data-unit="${esc(u.id)}" data-acc="${esc(a.key)}" type="number" inputmode="decimal" value="${esc(cur != null ? cur : defQty)}" placeholder="${esc(defQty)}" aria-label="${esc(ad.name || a.key)}"></div>
-            </div>`;
+              <label class="chip ${perLeaf ? 'on' : ''}" style="white-space:nowrap"><input type="checkbox" data-accleaf="${esc(u.id)}|${esc(a.key)}" ${perLeaf ? 'checked' : ''} style="width:auto;min-height:auto;margin-inline-end:4px">${t('acc.perLeaf')}</label>
+            </div>
+            ${perLeaf ? `<div class="muted" style="font-size:12px;margin:-2px 2px 6px">${t('acc.perLeafNote', { n: arDigits(leaves) })}</div>` : ''}`;
           }).join('')}
         </div>` : ''}
       </details>
@@ -1589,6 +1628,21 @@ function viewEditor(orderId) {
       if (u) { u.color = tot.dataset.colorpick; if (sel) sel.value = tot.dataset.colorpick; renderUnits(); refresh(); }
       return;
     }
+    if (tot.dataset.accleaf) {
+      const [uid, key] = String(tot.dataset.accleaf).split('|');
+      const u = draft.units.find((x) => x.id === uid);
+      if (u) {
+        u.accessoryLeaf = { ...(u.accessoryLeaf || {}), [key]: !!tot.checked };
+        if (!tot.checked) delete u.accessoryLeaf[key];
+        renderUnits(); refresh();
+      }
+      return;
+    }
+    if (tot.dataset.opendir) {
+      const u = draft.units.find((x) => x.id === tot.dataset.opendir);
+      if (u) { u.openDir = tot.dataset.dir; renderUnits(); refresh(); }
+      return;
+    }
     if (tot.id === 'addUnit') { draft.units.push(defaultUnit(MS())); renderUnits(); refresh(); }
     if (tot.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
     if (tot.dataset.del) { draft.units = draft.units.filter((u) => u.id !== tot.dataset.del); renderUnits(); refresh(); }
@@ -1597,7 +1651,7 @@ function viewEditor(orderId) {
       if(draft.units.some(u=>!u.profileSystem)){
         syncFromDom();const copy=structuredClone(draft);
         db.openDB().then(h=>{if(!h)throw new Error('storage');return db.put('settings',{key:orderDraftKey,value:copy});}).then(()=>{state.unfinishedOrders[orderDraftKey]=copy;toast(t('ded.draftSaved'));}).catch(()=>toast(departureCopy.failure));
-      } else saveDraft(existing);
+      } else saveDraft(existing, tot);
     }
   });
 
@@ -1731,14 +1785,34 @@ function viewEditor(orderId) {
   },discard:()=>{state.draft=null;}});
 }
 
-async function saveDraft(existing) {
+// قفل الحفظ: ضغطة واحدة = أمر واحد. من غير القفل ده، أي نداء تاني (زرار، إعادة رسم،
+// شيت «في تغييرات») بينشئ أمر جديد بنفس المحتوى — وده اللي كان بيخلي الأمر «يضيع» بين نسخ مكررة.
+let savingOrder = false;
+async function saveDraft(existing, btn = null) {
+  if (savingOrder) return;
   const draft = state.draft;
-  const draftKey=`unfinished-order:${wid()}:${existing?.id||'new'}`;
+  if (!draft) return;
+  savingOrder = true;
+  if (btn) btn.disabled = true;
+  try {
+    await saveDraftInner(existing);
+  } finally {
+    savingOrder = false;
+    if (btn && btn.isConnected) btn.disabled = false;
+  }
+}
+
+async function saveDraftInner(existing) {
+  const draft = state.draft;
+  // الأمر بياخد رقمه مرة واحدة، وأي حفظ تاني بيحدّث نفس الأمر بدل ما يعمل نسخة جديدة.
+  if (!draft.id) draft.id = uid('o');
+  const known = existing || state.orders.find((o) => o.id === draft.id) || null;
+  const draftKey=`unfinished-order:${wid()}:${known?.id||draft.id}`;
   if (!db.isPersistent() && !confirm('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) return;
   if (!draft.customerId) { toast('اختار العميل الأول'); return; }
   const c = refreshEditor ? refreshEditor() : computeOrder(draft, state.settings);
   if (c.error || !c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
-  const rec = orderRecord({ ...draft, id: existing ? existing.id : null, status: existing ? existing.status : 'new' }, c);
+  const rec = orderRecord({ ...draft, id: known ? known.id : draft.id, status: known ? known.status : 'new' }, c);
   rec.workshopId = wid();
   // نسخة الرسم: نسجّل الإصدار قبل الحفظ لو التصميم اتغير فعلًا
   try { await logDesignRevision(existing || null, rec, { kind: existing ? 'edit' : 'create' }); } catch (err) { console.warn('designlog', err); }
@@ -1764,6 +1838,10 @@ async function saveDraft(existing) {
 }
 
 // شيت باسورد للنسخة السحابية: نفس الباسورد بيشفّر النسخة ويفتحها. مفيش باسورد بيتخزن.
+function openDirName(dir) {
+  return dir === 'left' ? t('open.left') : dir === 'sliding' ? t('open.sliding') : t('open.right');
+}
+
 function cloudPasswordSheet({ title, confirmLabel, onSubmit }) {
   document.querySelectorAll('#cloudPw').forEach((d) => d.remove());
   const dialog = document.createElement('dialog');
@@ -1879,6 +1957,9 @@ function viewOrder(id) {
       </div>`;
     })()}
     <div id="sceneBox"></div>
+    <div class="row no-print" style="gap:6px;margin:6px 0 0">
+      <button class="btn" type="button" id="exportDesign" style="flex:1">${t('export.design')}</button>
+    </div>
     <div class="card">
       <h2>${t('ord.unitsTitle')}</h2>
       ${o.lines.map((l) => `<div class="sum" style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
@@ -1999,6 +2080,21 @@ function viewOrder(id) {
     toast('اتحذف'); location.hash = '#/orders';
   };
   drawScenes($('#sceneBox'), o.units || [], state.settings, { big: true });
+  // تصدير صورة التصميم للعميل (واتساب) — نفس المشهد اللي على الشاشة
+  const expImg = $('#exportDesign');
+  if (expImg) expImg.onclick = async () => {
+    const url = orderImage(o.units || [], state.settings, 1400);
+    if (!url) { toast(t('export.none')); return; }
+    const blob = await (await fetch(url)).blob();
+    const name = `تصميم-${(o.customer && o.customer.name) || 'أمر'}-${o.id.split('-').pop()}.png`;
+    const file = new File([blob], name, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { void e; }
+    }
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+    toast(t('export.saved'));
+  };
 }
 
 // ===== ورقة العميل =====
@@ -2926,11 +3022,13 @@ function viewSettings() {
         ${Object.entries(s.glass || {}).map(([k, g], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-glassrow="${esc(k)}">
           <div style="flex:2"><label${i ? ' class="sr"' : ''}>النوع</label><input data-glass="${esc(k)}" data-gf="name" value="${esc(g.name)}"></div>
           <div style="width:110px"><label${i ? ' class="sr"' : ''}>سعر المتر م²</label><input data-glass="${esc(k)}" data-gf="pricePerM2" type="number" inputmode="decimal" value="${Number(g.pricePerM2) > 0 ? esc(g.pricePerM2) : ''}"></div>
+          <div style="width:92px"><label${i ? ' class="sr"' : ''}>${t('glass.thickness')}</label><input data-glass="${esc(k)}" data-gf="thicknessMm" type="number" inputmode="decimal" value="${g.thicknessMm == null ? '' : esc(g.thicknessMm)}" placeholder="مم"></div>
           <button type="button" class="x" data-glassDel="${esc(k)}" aria-label="مسح">✕</button>
         </div>`).join('')}
         <div class="row" style="margin-top:10px;align-items:flex-end">
           <div style="flex:2"><label>نوع جديد</label><input id="glassNew" placeholder="مثال: زجاج حليبي ٦ مم"></div>
           <div style="width:110px"><label>سعر المتر م²</label><input id="glassNewPrice" type="number" inputmode="decimal"></div>
+          <div style="width:92px"><label>${t('glass.thickness')}</label><input id="glassNewThickness" type="number" inputmode="decimal" placeholder="مم"></div>
           <button type="button" class="btn" id="glassAdd">إضافة</button>
         </div>
       </div>
@@ -2994,6 +3092,7 @@ function viewSettings() {
       const k = el.dataset.glass;
       if (!state.settings.glass[k]) return;
       if (el.dataset.gf === 'pricePerM2') state.settings.glass[k].pricePerM2 = Number(el.value) || 0;
+      else if (el.dataset.gf === 'thicknessMm') state.settings.glass[k].thicknessMm = Number(el.value) > 0 ? Number(el.value) : null;
       else state.settings.glass[k].name = el.value.trim() || state.settings.glass[k].name;
       await saveGlass();
       toast('اتحفظ');
@@ -3038,7 +3137,7 @@ function viewSettings() {
   if (gAdd) gAdd.addEventListener('click', async () => {
     const name = ($('#glassNew', root0).value || '').trim();
     if (!name) { toast('اسم الزجاج مطلوب'); return; }
-    state.settings.glass[name] = { name, pricePerM2: Number($('#glassNewPrice', root0).value) || 0, thicknessMm: null };
+    state.settings.glass[name] = { name, pricePerM2: Number($('#glassNewPrice', root0).value) || 0, thicknessMm: Number(($('#glassNewThickness', root0) || {}).value) > 0 ? Number($('#glassNewThickness', root0).value) : null };
     await saveGlass();
     viewSettings();
   });
@@ -3841,6 +3940,20 @@ function viewHome() {
         <div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(g.why)}</div></div>
         <div class="amt">›</div></a>`).join('')}
     </div>` : ''}
+    ${(() => {
+      const recent = ordersSummary(state.orders).slice(0, 3);
+      if (!recent.length) return '';
+      return `<div class="card" id="recentOrders">
+        <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('home.recentOrders')}</h2><a href="#/orders" style="font-size:13px">${t('home.allOrders')}</a></div>
+        ${recent.map((r) => {
+          const o = state.orders.find((x) => x.id === r.id) || {};
+          return `<a class="item" href="#/order/${esc(r.id)}" style="text-decoration:none;color:inherit;margin-top:6px">
+            <div class="grow"><div class="name">${esc(r.customerName)}</div>
+              <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${statusName(o.status)}</div></div>
+            <div class="amt">${r.total == null ? t('ord.noPrice') : egp(r.total)}</div></a>`;
+        }).join('')}
+      </div>`;
+    })()}
     <div class="homegrid">
       ${items.map((it) => {
         const disabled = !!it.blocked;
@@ -4023,6 +4136,7 @@ function viewCut(orderId) {
   const text = cut ? [
     `قايمة القص — ${(order.customer || {}).name || ''} — ${order.date}`,
     ...cut.rows.map((r) => `${r.label} ${roleAr(r.role)} | صافي ${r.netMm} مم | زاوية ${r.angleDeg}° | طول القص ${r.cutMm} مم | عدد ${r.count}`),
+    ...(order.units || []).filter((u) => u.openDir).map((u) => t('open.cutLine', { dir: openDirName(u.openDir), n: u.leaves || 1 })),
     `إجمالي القص ${cut.totalCutM} م (صافي ${cut.totalNetM} م، بدلات ${cut.allowanceM} م) — ${cut.bars} عود`,
     `الهالك ${cut.wastePct}٪ (${cmOf(cut.wasteMm)} سم قطاعات) — بواقي تنفع ${cmOf(cut.reusableMm)} سم`
   ].join('\n') : '';
@@ -4342,18 +4456,54 @@ function viewMaterialEdit(key) {
 }
 
 // ===== المجسم 3D =====
+// المجسم: الأمر كله في كانفس واحد — الوحدة مجمّعة (أضلاع ودرف فوق وتحت) مش بنود جنب بعض.
+// الزووم والتحريك بدل ما الرسم يتقص لما المطبخ يبقى كبير.
 function drawScenes(box, units, settings, opts = {}) {
   if (!box || !units || !units.length) return;
   box.innerHTML = '';
-  for (const u of units.slice(0, 4)) {
-    const wrap = document.createElement('div');
-    wrap.className = 'scene-wrap';
-    const cv = document.createElement('canvas');
-    cv.className = 'scene';
-    wrap.appendChild(cv);
-    box.appendChild(wrap);
-    try { drawUnit(cv, u, settings, opts); } catch (e) { wrap.textContent = 'المجسم مش متاح للمقاس ده'; }
-  }
+  const wrap = document.createElement('div');
+  wrap.className = 'scene-wrap';
+  const cv = document.createElement('canvas');
+  cv.className = 'scene';
+  cv.style.touchAction = 'none';
+  wrap.appendChild(cv);
+  box.appendChild(wrap);
+  let zoom = 1, panX = 0, panY = 0;
+  const paint = () => {
+    try {
+      const made = drawOrder(cv, units, settings, { ...opts, zoom, panX, panY });
+      if (!made) wrap.textContent = t('scene.unavailable');
+    } catch (e) { wrap.textContent = 'المجسم مش متاح للمقاس ده'; }
+  };
+  paint();
+  // أزرار الزووم
+  const bar = document.createElement('div');
+  bar.className = 'row no-print';
+  bar.style.cssText = 'gap:6px;margin-top:6px;justify-content:center';
+  const mk = (label, fn, aria) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn'; b.textContent = label; b.setAttribute('aria-label', aria || label);
+    b.style.cssText = 'min-width:52px;height:40px';
+    b.onclick = fn;
+    bar.appendChild(b);
+    return b;
+  };
+  mk('+', () => { zoom = Math.min(2.6, zoom * 1.2); paint(); }, t('scene.zoomIn'));
+  mk('−', () => { zoom = Math.max(0.5, zoom / 1.2); paint(); }, t('scene.zoomOut'));
+  mk('↺', () => { zoom = 1; panX = 0; panY = 0; paint(); }, t('scene.reset'));
+  wrap.appendChild(bar);
+  // سحب بالإصبع/الماوس للتحريك
+  let dragging = false, lastX = 0, lastY = 0;
+  cv.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    panX += e.clientX - lastX; panY += e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    paint();
+  });
+  const stop = () => { dragging = false; };
+  cv.addEventListener('pointerup', stop);
+  cv.addEventListener('pointercancel', stop);
 }
 
 function showFatal(e) {
@@ -7574,6 +7724,17 @@ function viewBuy(orderId) {
     kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm
   });
   const issued = (state.issues || []).find((i) => i.orderId === orderId);
+  // طلب شراء للمورد من الزجاج والإكسسوار الناقص
+  const makePo = $('#makePo');
+  if (makePo) makePo.onclick = async () => {
+    const rec = supplyRequest({ orderId, needs: accNeed, glass: gl, supplierId: '' });
+    if (!rec.lines.length) { toast(t('po.empty')); return; }
+    rec.workshopId = wid();
+    await db.put('purchaseRequests', rec);
+    state.purchaseRequests = [...(state.purchaseRequests || []), rec];
+    toast(t('po.saved'));
+    viewBuy(orderId);
+  };
   view().innerHTML = `
     <div class="card">
       <h2>النواقص = المطلوب − (المخزون + بواقي القص)</h2>
@@ -7634,6 +7795,20 @@ function viewBuy(orderId) {
       <h2>قايمة الزجاج</h2>
       ${gl.rows.length ? gl.rows.map((g) => `<div class="sum"><span>${esc(g.name)}</span><span>${esc(g.wCm)} × ${esc(g.hCm)} سم · ${g.qty} قطعة · ${g.areaM2} م²</span></div>`).join('') : '<p class="muted">مفيش زجاج في الأمر.</p>'}
       ${gl.totalAreaM2 ? `<div class="sum"><span>إجمالي الزجاج</span><b>${gl.totalAreaM2} م²</b></div>` : ''}
+    </div>
+
+    <div class="card" id="supplyCard">
+      <h2>${t('po.title')}</h2>
+      <p class="muted" style="margin:0 0 8px">${t('po.note')}</p>
+      ${(() => {
+        const mine = (state.purchaseRequests || []).filter((r) => r.orderId === orderId);
+        return mine.length ? mine.map((r) => `<div style="border-top:1px solid var(--line);padding:8px 0">
+          <div class="sum"><span>${esc(arDate(r.date))} · ${r.lines.length} ${t('po.lines')}</span><b>${r.total == null ? t('po.priceUnknown') : egp(r.total)}</b></div>
+          ${r.lines.map((l) => `<div class="sum"><span>${esc(l.name)}${l.code ? ' · ' + esc(l.code) : ''}</span><span>${arDigits(l.qty)} ${esc(l.unit)}${l.price == null ? ' · ' + t('po.priceUnknown') : ' · ' + egp(l.price)}</span></div>`).join('')}
+          ${r.note ? `<div class="muted" style="font-size:12px">${esc(r.note)}</div>` : ''}
+        </div>`).join('') : `<p class="muted">${t('po.none')}</p>`;
+      })()}
+      <button class="btn primary block" id="makePo" style="margin-top:8px">${t('po.make')}</button>
     </div>
 
     <div class="card">

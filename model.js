@@ -179,6 +179,7 @@ export function unitInput(u) {
     system: u.system,
     widthCm: Number(u.widthCm), heightCm: Number(u.heightCm),
     count: Number(u.count) || 1,
+    sashes: Math.max(1, Number(u.sashes) || 1),
     color: u.color || 'أبيض', glass: u.glass || 'سنجل 6',
     profileSystem: u.profileSystem
   };
@@ -191,6 +192,7 @@ export function unitInput(u) {
   if (u.leaves != null) out.leaves = Number(u.leaves);
   if (u.material) out.material = u.material;
   if (u.accessoryQty && Object.keys(u.accessoryQty).length) out.accessoryQty = { ...u.accessoryQty };
+  if (u.accessoryLeaf && Object.keys(u.accessoryLeaf).length) out.accessoryLeaf = { ...u.accessoryLeaf };
   if (Array.isArray(u.accessoryExtra) && u.accessoryExtra.length) out.accessoryExtra = u.accessoryExtra.map((e) => ({ ...e }));
   if (u.cutAngle != null && u.cutAngle !== '') out.cutAngle = Number(u.cutAngle);
   if (u.areaMode) out.areaMode = u.areaMode;
