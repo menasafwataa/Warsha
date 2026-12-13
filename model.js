@@ -334,6 +334,9 @@ export function computeOrder(draft, settings) {
 }
 
 /** الشكل اللي بيتحفظ على الجهاز: الحساب محفوظ مع الأمر، فلو الأسعار اتغيرت الأمر القديم ما بيتحركش. */
+/** نسخة كاملة من بيانات عادية (وحدات، بنود، نسخة لون). */
+const deepCopy = (v) => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
+
 export function orderRecord(draft, computed) {
   return {
     id: draft.id || uid('o'),
@@ -341,15 +344,19 @@ export function orderRecord(draft, computed) {
     customerId: draft.customerId,
     customer: { ...draft.customer },
     material: draft.material || 'aluminium',
-    units: draft.units.map((u) => ({ ...u })),
-    extras: (draft.extras || []).map((e) => ({ ...e })),
+    // نسخة كاملة (مش سطحية): اللون والقطع والأرقام بتاعت الأمر نفسه، فتعديل البند أو الكتالوج بعدين
+    // مش بيغيّر أمر متفق عليه ولا ورقة مطبوعة.
+    units: draft.units.map((u) => deepCopy(u)),
+    extras: (draft.extras || []).map((e) => deepCopy(e)),
     pricePerM2: draft.pricePerM2 === '' ? null : draft.pricePerM2,
     priceByType: { ...(draft.priceByType || {}) },
     deposit: draft.deposit === '' ? null : Number(draft.deposit),
     note: draft.note || '',
     deliveryDate: draft.deliveryDate || '',
     deliveryTime: draft.deliveryTime || '',
-    status: draft.status || 'new',
+    status: stageOf(draft),
+    stage: stageOf(draft),
+    stageHistory: Array.isArray(draft.stageHistory) ? draft.stageHistory.map((h) => ({ ...h })) : [],
     areaM2: computed.areaM2, itemsTotal: computed.itemsTotal,
     extrasTotal: computed.extrasTotal, total: computed.total,
     priceLocked: !!computed.priceLocked, missingPrices: computed.missingPrices || [],
@@ -393,6 +400,52 @@ export function warrantyState(order = {}, settings = {}, today = todayISO()) {
   if (!w.endsAt) return { ...w, state: w.registered ? 'not-delivered' : 'unregistered', daysLeft: null };
   const days = Math.round((new Date(`${w.endsAt}T00:00:00`) - new Date(`${today}T00:00:00`)) / 86400000);
   return { ...w, daysLeft: days, state: days < 0 ? 'expired' : (days <= 30 ? 'soon' : 'active') };
+}
+
+/**
+ * مراحل أمر الشغل: مقاس ← تصنيع ← تركيب ← تم.
+ * المفاتيح القديمة (new / making / installing / done) لسه شغالة زي ما هي، فالأوامر المحفوظة
+ * قبل المراحل بتظهر في مكانها الصح من غير ترحيل.
+ */
+export const ORDER_STAGES = [
+  { key: 'new', name: 'مقاس' },
+  { key: 'making', name: 'تصنيع' },
+  { key: 'installing', name: 'تركيب' },
+  { key: 'done', name: 'تم' }
+];
+const STAGE_ALIASES = { measure: 'new', fabricate: 'making', install: 'installing', finished: 'done' };
+
+/** مرحلة الأمر زي ما هي محفوظة (بترجع مفتاح من ORDER_STAGES دايمًا). */
+export function stageOf(order = {}) {
+  const raw = String((order && (order.stage || order.status)) || 'new').trim();
+  if (ORDER_STAGES.some((s) => s.key === raw)) return raw;
+  return STAGE_ALIASES[raw] || 'new';
+}
+
+export const stageNameOf = (key) => (ORDER_STAGES.find((s) => s.key === stageOf({ status: key })) || ORDER_STAGES[0]).name;
+
+export const stageIndex = (key) => ORDER_STAGES.findIndex((s) => s.key === stageOf({ status: key }));
+
+/** المرحلة اللي بعدها، أو null لو الأمر خلص. */
+export function nextStageOf(key) {
+  const i = stageIndex(key);
+  return i >= 0 && i < ORDER_STAGES.length - 1 ? ORDER_STAGES[i + 1].key : null;
+}
+
+/**
+ * نقل الأمر لمرحلة: بيرجع نسخة جديدة فيها المرحلة وتاريخها.
+ * السجل مش بيتكرر لو نفس المرحلة اتنقلت تاني، والتاريخ بيتسجل وقت النقل.
+ */
+export function moveOrderStage(order = {}, to, when = new Date().toISOString()) {
+  const raw = String(to || '').trim();
+  const stage = ORDER_STAGES.some((s) => s.key === raw) ? raw : (STAGE_ALIASES[raw] || '');
+  if (!stage) throw new Error('مرحلة غير معروفة');
+  const history = Array.isArray(order.stageHistory) ? order.stageHistory.map((h) => ({ ...h })) : [];
+  const last = history[history.length - 1];
+  if (!last || last.stage !== stage) history.push({ stage, at: String(when) });
+  const next = { ...order, stage, status: stage, stageHistory: history };
+  if (stage === 'done' && !next.deliveredAt) next.deliveredAt = String(when).slice(0, 10);
+  return next;
 }
 
 /** طلب صيانة: أجرة يد + بنود قطع بالكمية والسعر. مش حساب قطاعات ومتر. */

@@ -710,6 +710,14 @@ const DICT = {
     'colour.typeProfile': 'قطاع',
     'colour.typePanel': 'حلو',
     'colour.typeCladding': 'كلادينج',
+    'ord.nextStage': 'الخطوة اللي بعدها: {stage}',
+    'ord.stageDone': 'الأمر خلص — تم',
+    'ord.stageHistory': 'المراحل: {list}',
+    'ord.stageToast': 'المرحلة: {stage}',
+    'ord.toWorkOrder': 'حوّلها لأمر شغل',
+    'ord.noDoors': 'مفيش درف تتحول لأمر شغل',
+    'ord.snapshot': 'الأمر محفوظ بنسخته: الأرقام واللون مش بيتغيّروا بتعديل الإعدادات',
+    'ord.needAgreement': 'مايصحش يتصنّع أو يخلص قبل ما الاتفاق يبقى «متفق عليه»',
   },
   en: {
     'app.name': 'Sanaie',
@@ -1406,6 +1414,14 @@ const DICT = {
     'colour.typeProfile': 'Profile',
     'colour.typePanel': 'Panel',
     'colour.typeCladding': 'Cladding',
+    'ord.nextStage': 'Next step: {stage}',
+    'ord.stageDone': 'Order finished',
+    'ord.stageHistory': 'Stages: {list}',
+    'ord.stageToast': 'Stage: {stage}',
+    'ord.toWorkOrder': 'Turn into a work order',
+    'ord.noDoors': 'No doors to turn into a work order',
+    'ord.snapshot': 'Saved as its own copy: later settings edits do not change its numbers or colour',
+    'ord.needAgreement': 'Cannot move to fabrication or done before the agreement is marked agreed',
   }
 };
 
