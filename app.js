@@ -13,7 +13,7 @@ import { wageAmount, workerStatement, workersSummary, wageSplit } from './worker
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit, drawOrder, orderImage } from './scene3d.js';
-import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder } from './designs.js';
+import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
 import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
@@ -1911,13 +1911,25 @@ function viewOrder(id) {
   const srcDesign = o.designRef ? (state.designs || []).find((d) => d.id === o.designRef.designId) : null;
   const designNewer = !!(srcDesign && designIsNewerThanOrder(srcDesign, o)
     && o.designNoticeSeen !== designHash(srcDesign));
+  const designDiff = designNewer && srcDesign ? designOrderDiff(o, srcDesign, state.settings || {}) : null;
   const designLine = designNewer
     ? `<div class="card" id="designNewer" style="border-color:#e8c9a0;background:#fff9f0">
-        <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
+        <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div class="grow">${t('design.newerEdit')}</div>
-          <a class="btn" href="#/design/${esc(srcDesign.id)}" style="height:40px">${t('design.open')}</a>
+        </div>
+        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn" type="button" id="designNewerDiff" style="flex:1;height:40px">${t('design.showDiff')}</button>
+          <a class="btn" href="#/design/${esc(srcDesign.id)}" style="flex:1;height:40px;text-align:center">${t('design.open')}</a>
+          <button class="btn" type="button" id="designApply" style="flex:1;height:40px">${t('design.apply')}</button>
           <button class="btn" type="button" id="designNewerHide" style="height:40px">${t('design.dismiss')}</button>
         </div>
+        ${state.designDiffOpen === o.id && designDiff ? `<div style="margin-top:10px;border-top:1px solid #e8c9a0;padding-top:8px">
+          <div class="sum"><span>${t('design.diffTotal')}</span><b>${designDiff.totalFrom != null ? egp(designDiff.totalFrom) : t('design.priceUnknown')} → ${designDiff.totalTo != null ? egp(designDiff.totalTo) : t('design.priceUnknown')}</b></div>
+          ${designDiff.added.map((u) => `<div class="sum"><span>+ ${esc(systemName(u.system))} ${esc(u.size)}</span><span></span></div>`).join('')}
+          ${designDiff.removed.map((u) => `<div class="sum"><span>− ${esc(systemName(u.system))} ${esc(u.size)}</span><span></span></div>`).join('')}
+          ${designDiff.changed.map((c2) => `<div class="sum"><span>~ ${esc(systemName(c2.to.system))}</span><span>${esc(c2.from.size)} → ${esc(c2.to.size)}</span></div>`).join('')}
+          ${designDiff.empty ? `<div class="muted">${t('design.diffNone')}</div>` : ''}
+        </div>` : ''}
       </div>`
     : '';
   view().innerHTML = `
@@ -2029,6 +2041,28 @@ function viewOrder(id) {
 
   // رجوع لإصدار قديم من سجل التصميم
 
+  const diffBtn = $('#designNewerDiff');
+  if (diffBtn) diffBtn.onclick = () => { state.designDiffOpen = state.designDiffOpen === o.id ? null : o.id; viewOrder(o.id); };
+  const applyBtn = $('#designApply');
+  if (applyBtn) applyBtn.onclick = async () => {
+    const d = o.designRef ? (state.designs || []).find((x) => x.id === o.designRef.designId) : null;
+    if (!d) return;
+    const draft = designDraftForOrder(d, state.settings || {});
+    const c = computeOrder(draft, state.settings || {});
+    if (c.error || !(c.lines || []).length) { toast(c.error || 'التصميم مش كامل'); return; }
+    const next = {
+      ...o, units: draft.units, extras: draft.extras || [], pricePerM2: draft.pricePerM2 == null ? null : draft.pricePerM2,
+      lines: c.lines, itemsTotal: c.itemsTotal, extrasTotal: c.extrasTotal, total: c.total, areaM2: c.areaM2,
+      designRef: { designId: d.id, hash: designHash(d) }, designNoticeSeen: null
+    };
+    try { await logDesignRevision(o, next, { kind: 'edit' }); } catch (err) { console.warn('design-apply', err); }
+    try { await db.put('orders', next); } catch (err) { console.warn('design-apply-save', err); }
+    const ix = state.orders.findIndex((x) => x.id === o.id);
+    if (ix >= 0) state.orders[ix] = next;
+    state.designDiffOpen = null;
+    toast(t('design.applied'));
+    viewOrder(o.id);
+  };
   const hideNewer = $('#designNewerHide');
   if (hideNewer) hideNewer.onclick = async () => {
     const d = o.designRef ? (state.designs || []).find((x) => x.id === o.designRef.designId) : null;
@@ -10729,12 +10763,22 @@ function viewDesignRecord(id) {
     };
     const toOrder = $('#designToOrder');
     if (toOrder) toOrder.onclick = async () => {
-    if (design.orderId) return;
-    if (!confirm(t('design.makeOrderConfirm'))) return;
-    const draft = designDraftForOrder(design, state.settings || {});
-    state.draft = draft;
-      state.designToConvert = design.id;
-      location.hash = '#/order/new';
+      if (design.orderId) { location.hash = `#/order/${design.orderId}`; return; }
+      if (toOrder.disabled) return;
+      toOrder.disabled = true; // ضغطة واحدة = أمر واحد، مهما اتكررت
+      const draft = designDraftForOrder(design, state.settings || {});
+      const c = computeOrder(draft, state.settings || {});
+      if (c.error || !(c.lines || []).length) { toOrder.disabled = false; toast(c.error || t('design.notReady')); return; }
+      const rec = orderRecord({ ...draft, id: uid('o'), status: 'new' }, c);
+      rec.workshopId = wid();
+      rec.designRef = { designId: design.id, hash: designHash(design) };
+      await db.put('orders', rec);
+      state.orders = [...(state.orders || []), rec];
+      const linked = { ...design, orderId: rec.id, orderAt: rec.date, updatedAt: new Date().toISOString() };
+      await db.put('designs', linked);
+      state.designs = (state.designs || []).map((x) => (x.id === linked.id ? linked : x));
+      toast(t('design.orderCreated'));
+      location.hash = `#/order/${rec.id}`;
     };
   };
   renderRoomPlan(design.room, { back: '#/designs', save: saveDesign, topHtml: priceCard, afterRender: bindCard });
@@ -11374,7 +11418,7 @@ function viewPrintDoc(orderId, kind) {
           label: `${docLang === 'en' ? 'Instalment' : 'قسط'} ${l.no} — ${l.due}`,
           value: egp(l.amount)
         })))
-      ],
+      ].filter((r) => r.value !== '' && r.value != null),
       note: (src && src.terms) || ''
     });
   }
