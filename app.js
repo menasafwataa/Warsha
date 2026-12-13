@@ -11518,20 +11518,19 @@ function drawPlan(canvas, room) {
           ctx.stroke();
         }
       }
-      // تسمية الوحدة: اسمها وعرضها، جوّه المستطيل لو فيه مساحة
+      // تسمية الوحدة: برّه المستطيل (ناحية الأوضة) عشان ما تتداخلش مع خطوط التقسيمة
       const widthPx = Math.hypot(x1 - x0, y1 - y0);
       const ux = -((by - ay) / len), uy = (bx - ax) / len;
-      const cx = (x0 + x1) / 2 + ux * th * 0.5, cy = (y0 + y1) / 2 + uy * th * 0.5;
-      ctx.save();
-      ctx.fillStyle = '#123f3a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const nameTxt = `${p.name || ''}`.trim();
-      if (widthPx >= 58 && nameTxt) {
-        ctx.font = '600 10px system-ui';
-        ctx.fillText(`${nameTxt} ${arDigits(p.widthCm)}`, cx, cy);
-      } else if (widthPx >= 30) {
-        ctx.font = '600 11px system-ui';
-        ctx.fillText(`${arDigits(p.widthCm)}`, cx, cy);
-      }
+      const labelTxt = widthPx >= 62 && nameTxt ? `${nameTxt} ${arDigits(p.widthCm)}` : `${arDigits(p.widthCm)}`;
+      ctx.save();
+      ctx.font = '600 10px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const lx2 = (x0 + x1) / 2 + ux * (th + 12), ly2 = (y0 + y1) / 2 + uy * (th + 12);
+      const tw2 = ctx.measureText(labelTxt).width + 8;
+      ctx.fillStyle = 'rgba(244,241,234,.92)';
+      ctx.fillRect(lx2 - tw2 / 2, ly2 - 8, tw2, 16);
+      ctx.fillStyle = '#123f3a';
+      ctx.fillText(labelTxt, lx2, ly2);
       ctx.restore();
     }
   }
