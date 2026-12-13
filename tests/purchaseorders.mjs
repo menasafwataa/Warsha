@@ -120,4 +120,33 @@ t('كل بند مستلم بيتعلّم في receivedByLine', () => {
   assert.equal(rec.get('mac|frame|أبيض'), 3);
 });
 
+t('استلام سطور أمر شراء مجمّع (ليها label): المتبقي بينزل لصفر', () => {
+  const po = purchaseRequest({
+    supplierId: 'sup1', date: '2026-12-10', orderId: 'o1',
+    lines: [
+      { kind: 'profile', label: 'جامبو · حلق · أبيض', profileSystem: 'mac', role: 'frame', color: 'أبيض', bars: 2, pricePerBar: 850 },
+      { kind: 'glass', label: 'زجاج سنجل ٦ مم', unit: 'م²', qty: 2, pricePerUnit: 375 },
+      { kind: 'accessory', label: 'عجل', unit: 'قطعة', qty: 4, pricePerUnit: 95 }
+    ]
+  });
+  po.status = 'sent';
+  const dlv = receiveInto(po, po.lines.map((l) => ({ ...l })), { date: '2026-12-12' });
+  assert.equal(dlv.length, 3, 'مستندات التوريد');
+  const p = poProgress(po, dlv);
+  assert.equal(p.remaining, 0, 'المتبقي');
+  assert.equal(p.status, 'received', p.status);
+});
+
+t('استلام جزئي لسطر عليه label: المتبقي صح', () => {
+  const po = purchaseRequest({
+    supplierId: 'sup1', date: '2026-12-10', orderId: 'o1',
+    lines: [{ kind: 'glass', label: 'زجاج سيكوريت ٨ مم', unit: 'م²', qty: 5, pricePerUnit: 375 }]
+  });
+  po.status = 'sent';
+  const dlv = receiveInto(po, [{ ...po.lines[0], bars: 2 }], { date: '2026-12-12' });
+  const p = poProgress(po, dlv);
+  assert.equal(p.received, 2, 'المستلم');
+  assert.equal(p.remaining, 3, 'المتبقي');
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (طلبيات واستلام)`);
