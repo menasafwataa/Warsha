@@ -266,7 +266,7 @@ export function computeOrder(draft, settings) {
   }
   const empty = {
     material, lines: [], itemsTotal: 0, extras: [], extrasTotal: 0, total: 0,
-    areaM2: 0, cost: null, warnings: [], problems, error: null, suggested: false,
+    areaM2: 0, cost: null, profit: null, warnings: [], problems, error: null, suggested: false,
     priceLocked: false, missingPrices: []
   };
   if(missingProfile)return {...empty,total:null,priceLocked:true,error:'القطاع مش متسجل للورشة. اختار القطاع قبل حساب القص.'};
@@ -325,7 +325,7 @@ export function computeOrder(draft, settings) {
     extras, extrasTotal: Math.round(extrasTotal * 100) / 100,
     // مفيش سعر نهائي طالما فيه بند سعره مش متسجل
     total: priceLocked ? null : Math.round((itemsTotal + extrasTotal) * 100) / 100,
-    areaM2: q.billableM2, cost: q.cost, warnings: q.warnings || [],
+    areaM2: q.billableM2, cost: q.cost, profit: q.profit || null, warnings: q.warnings || [],
     problems, error: null, suggested: q.price.suggested,
     priceLocked, missingPrices, cut: q.cut || null,
     flatM2: (q.items.find((it) => it.flatM2 != null) || {}).flatM2,
@@ -361,7 +361,12 @@ export function orderRecord(draft, computed) {
     extrasTotal: computed.extrasTotal, total: computed.total,
     priceLocked: !!computed.priceLocked, missingPrices: computed.missingPrices || [],
     lines: computed.lines, extraLines: computed.extras,
-    costTotal: computed.cost ? computed.cost.total : 0,
+    // التكلفة والربح: الرقم بيتحفظ، ومعاه علامة «معروف». لو الأسعار ناقصة، الربح مش معروف — مش صفر.
+    costTotal: computed.cost ? computed.cost.total : null,
+    costKnown: computed.cost ? computed.cost.known !== false : false,
+    costMissing: computed.cost && Array.isArray(computed.cost.missing) ? computed.cost.missing.slice() : [],
+    profit: computed.profit ? computed.profit.amount : null,
+    profitKnown: !!(computed.profit && computed.profit.known),
     savedAt: new Date().toISOString()
   };
 }

@@ -175,6 +175,10 @@ export function quote(items, settings, ctx = {}) {
   let aluminium = 0;
   const profilesCost = [];
   const missing = [];
+  // نواقص التكلفة لوحدها: سعر شراء قطاع/لوح/زجاج/إكسسوار أو أجرة مصنعية مش متسجلة.
+  // لو واحد منها ناقص، التكلفة (وبالتالي الربح) مش معروفة — مش صفر.
+  const costMissing = [];
+  const missCost = (label) => { miss(label); if (!costMissing.includes(label)) costMissing.push(label); };
   const seen = new Set();
   const miss = (label) => { if (!seen.has(label)) { seen.add(label); missing.push(label); } };
   for (const n of nesting) {
@@ -183,7 +187,7 @@ export function quote(items, settings, ctx = {}) {
     const meters = (n.barCount * barLen) / 1000;
     // الأعواد لكل قطاع + جزء + لون: كل جزء بروفايل لوحده، وله وزنه وسعره.
     const pc = profileCost(ps, n.role, meters);
-    for (const m of pc.missing) miss(`${ps.name}: ${m}`);
+    for (const m of pc.missing) missCost(`${ps.name}: ${m}`);
     aluminium += pc.cost || 0;
     profilesCost.push({
       profileSystemId: n.profileSystemId, role: n.role,
@@ -198,7 +202,7 @@ export function quote(items, settings, ctx = {}) {
   let sheetsCost = 0;
   const sheetLines = [];
   for (const s of sheetItems) {
-    if (s.priceMissing) miss(`${s.materialName}: سعر اللوح مش متسجل`);
+    if (s.priceMissing) missCost(`${s.materialName}: سعر اللوح مش متسجل`);
     sheetsCost += s.materialCost;
     sheetLines.push({
       material: s.materialName, name: s.name, size: `${s.widthCm} × ${s.heightCm}`,
@@ -213,9 +217,9 @@ export function quote(items, settings, ctx = {}) {
     const it = items[i];
     const addPart = (type, id, qty, unit) => {
       const part = selectedPart(S, type, id);
-      if (!part) { miss(type === 'panel' ? 'الحشو المختار مش متسجل' : 'المقبض المختار مش متسجل'); choiceSales[i].missing = choiceSales[i].missingCost = true; return; }
+      if (!part) { missCost(type === 'panel' ? 'الحشو المختار مش متسجل' : 'المقبض المختار مش متسجل'); choiceSales[i].missing = choiceSales[i].missingCost = true; return; }
       const costPrice = partPrice(part.cost), salePrice = partPrice(part.sale);
-      if (costPrice == null) { miss(`${part.name}: سعر الشراء مش متسجل`); choiceSales[i].missingCost = true; }
+      if (costPrice == null) { missCost(`${part.name}: سعر الشراء مش متسجل`); choiceSales[i].missingCost = true; }
       if (salePrice == null) { miss(`${part.name}: سعر البيع مش متسجل`); choiceSales[i].missing = true; }
       const cost = r2(qty * (costPrice || 0));
       choiceSales[i].amount += r2(qty * (salePrice || 0));
@@ -254,7 +258,7 @@ export function quote(items, settings, ctx = {}) {
   }
   for (const g of glassMap.values()) {
     const area = (g.wCm * g.hCm / 10000) * g.qty * (g.areaScale || 1);
-    if (!(S.glass[g.glassKey].pricePerM2 > 0)) miss(`${S.glass[g.glassKey].name}: سعر المتر مش متسجل`);
+    if (!(S.glass[g.glassKey].pricePerM2 > 0)) missCost(`${S.glass[g.glassKey].name}: سعر المتر مش متسجل`);
     const cost = area * (S.glass[g.glassKey].pricePerM2 || 0);
     glass += cost;
     glassLines.push({ ...g, areaM2: r2(area), cost: r2(cost) });
@@ -271,7 +275,7 @@ export function quote(items, settings, ctx = {}) {
     const def = S.accessories[key];
     // اللي بيتشرى بالقطعة بيتقرّب لفوق: مفيش ٥٧.٦ كليبس
     const qty = def.unit === 'قطعة' ? Math.ceil(rawQty) : r2(rawQty);
-    if (!(def.price > 0)) miss(`${def.name}: السعر مش متسجل`);
+    if (!(def.price > 0)) missCost(`${def.name}: السعر مش متسجل`);
     const cost = qty * (def.price || 0);
     accessories += cost;
     accLines.push({ key, name: def.name, unit: def.unit, qty, cost: r2(cost) });
@@ -281,7 +285,7 @@ export function quote(items, settings, ctx = {}) {
   // الكاوتش بيتسجل بالكيلو، والمحرك بيقيسه بالمتر — من غير وزن الكيلو للمتر مفيش سعر بيتحسب
   const rubberDef = S.accessories.كاوتش || {};
   const rubberByMetre = rubberDef.unit === 'متر';
-  if (rubberTotalM > 0 && rubberByMetre && !(rubberDef.price > 0)) miss('كاوتش زجاج: السعر مش متسجل');
+  if (rubberTotalM > 0 && rubberByMetre && !(rubberDef.price > 0)) missCost('كاوتش زجاج: السعر مش متسجل');
   if (rubberTotalM > 0 && !rubberByMetre) miss('كاوتش: محتاج وزن الكيلو للمتر عشان يتحسب');
   const rubberCost = rubberTotalM > 0 && rubberByMetre ? rubberTotalM * (rubberDef.price || 0) : 0;
   accessories += rubberCost;
@@ -299,9 +303,9 @@ export function quote(items, settings, ctx = {}) {
     const def = S.systems[b.system] || {};
     const rates = { ...S.labour, ...(def.labour || {}) };
     const a = b.kind === 'sheets' ? b.netAreaM2 : b.areaM2;
-    if (rates.fabricationPerM2 == null) miss(`مصنعية ${def.name || b.name}: السعر مش متسجل`);
-    if (rates.installPerM2 == null) miss(`تركيب ${def.name || b.name}: السعر مش متسجل`);
-    if (rates.paintPerM2 == null) miss(`دهان ${def.name || b.name}: السعر مش متسجل`);
+    if (rates.fabricationPerM2 == null) missCost(`مصنعية ${def.name || b.name}: السعر مش متسجل`);
+    if (rates.installPerM2 == null) missCost(`تركيب ${def.name || b.name}: السعر مش متسجل`);
+    if (rates.paintPerM2 == null) missCost(`دهان ${def.name || b.name}: السعر مش متسجل`);
     labour.fabrication += a * (rates.fabricationPerM2 || 0);
     labour.install += a * (rates.installPerM2 || 0);
     labour.paint += a * (rates.paintPerM2 || 0);
@@ -422,7 +426,17 @@ export function quote(items, settings, ctx = {}) {
       wages: wagesTotal,
       extras: extras.cost,
       core: r2(coreCost),
-      total: r2(totalCost)
+      total: r2(totalCost),
+      // التكلفة معروفة بس لما كل سعر شراء/أجرة يكون متسجل. غير كده الرقم ناقص، والربح «مش معروف».
+      known: costMissing.length === 0,
+      missing: costMissing.slice()
+    },
+    // الربح لكل أمر: البيع − التكلفة. لو التكلفة ناقصة أو البيع مش مقفول، الربح مش معروف (مش صفر).
+    profit: {
+      amount: (costMissing.length === 0 && grandSale != null) ? r2(grandSale - totalCost) : null,
+      known: costMissing.length === 0 && grandSale != null,
+      missing: costMissing.slice(),
+      saleKnown: grandSale != null
     },
     sale: grandSale,
     cut,

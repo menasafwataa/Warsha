@@ -722,6 +722,13 @@ const DICT = {
     'print.paper': 'عرض الورق',
     'print.sent': 'اتبعتت للطابعة',
     'print.paperSaved': 'عرض الورق بقى {mm} مم',
+    'profit.title': 'الربح (للورشة بس)',
+    'profit.cost': 'التكلفة الحقيقية',
+    'profit.sale': 'سعر العميل',
+    'profit.unknown': 'مش معروف',
+    'profit.missing': 'ناقص: {list}',
+    'profit.unknownNote': 'الربح مش معروف لحد ما أسعار الشراء والأجور تتسجل — البرنامج مش بيفترض صفر.',
+    'profit.lossAmount': 'خسارة {amount} {pct}',
   },
   en: {
     'app.name': 'Sanaie',
@@ -1430,6 +1437,13 @@ const DICT = {
     'print.paper': 'Paper width',
     'print.sent': 'Sent to the printer',
     'print.paperSaved': 'Paper width set to {mm} mm',
+    'profit.title': 'Profit (workshop only)',
+    'profit.cost': 'Real cost',
+    'profit.sale': 'Customer price',
+    'profit.unknown': 'Unknown',
+    'profit.missing': 'Missing: {list}',
+    'profit.unknownNote': 'Profit is unknown until purchase prices and wages are recorded — the app does not assume zero.',
+    'profit.lossAmount': 'Loss {amount} {pct}',
   }
 };
 
