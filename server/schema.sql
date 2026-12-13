@@ -96,6 +96,15 @@ CREATE TABLE IF NOT EXISTS snapshots (
   created_at TEXT NOT NULL
 );
 
+-- نسخة مشفّرة مخزّنة في D1 نفسها، للورشة اللي مش مفعّلة R2 عندها.
+-- نفس البايتات المشفّرة (base64) — السيرفر مش بيفكّها.
+CREATE TABLE IF NOT EXISTS snapshot_blobs (
+  id TEXT PRIMARY KEY,
+  workshop_id TEXT NOT NULL,
+  data_b64 TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   workshop_id TEXT NOT NULL,
@@ -105,6 +114,15 @@ CREATE TABLE IF NOT EXISTS audit (
   at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_audit_ws ON audit (workshop_id, id);
+
+-- كود تفعيل لمرة واحدة: بيتعمل من سطر أوامر الورشة (بتوكن كلاودفلير)، مش من داشبورد.
+-- أول موبايل بيكتبه مرة واحدة → السيرفر بيعمل الورشة ويدّي الجهاز اعتماد مالك.
+CREATE TABLE IF NOT EXISTS activation_codes (
+  code_hash TEXT PRIMARY KEY,
+  workshop_name TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER
+);
 
 -- Device credentials: only SHA-256 fingerprints are stored, scoped to one workshop.
 CREATE TABLE IF NOT EXISTS device_pairings (

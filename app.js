@@ -73,7 +73,7 @@ import * as COSTSET from './costsettings.js';
 import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf } from './costsettings.js';
 import { installArabicInputs } from './digits.js';
 import { DEFAULT_TAX_RATE, grossReturnTax } from './tax.js';
-import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict, cloudSnapshotUpload, cloudSnapshotList, cloudSnapshotGet } from './synclocal.js';
+import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict, activateDevice, cloudSnapshotUpload, cloudSnapshotList, cloudSnapshotGet } from './synclocal.js';
 // قراءة دفاعية: لو المتصفح لقط نسخة قديمة من costsettings.js من كاشه (بيحصل في
 // أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
 const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
@@ -5254,8 +5254,10 @@ function viewSyncSettings() {
     <div class="card">
       <h2>${t('sync.signIn')}</h2>
       <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('sync.pairNote')}</p>
-      <div class="field"><label for="syncCode">${t('sync.pairCode')}</label><input id="syncCode" type="password" autocomplete="off" data-keep-latin></div>
-      <button class="btn primary block" id="syncEnter">${t('sync.linkDevice')}</button>
+      <div class="field"><label for="syncActivateCode">${t('sync.activateCode')}</label><input id="syncActivateCode" type="password" autocomplete="off" data-keep-latin></div>
+      <button class="btn primary block" id="syncActivate">${t('sync.activate')}</button>
+      <div class="field" style="margin-top:12px"><label for="syncCode">${t('sync.pairCode')}</label><input id="syncCode" type="password" autocomplete="off" data-keep-latin></div>
+      <button class="btn block" id="syncEnter">${t('sync.linkDevice')}</button>
       <p class="muted" id="syncMsg" style="font-size:12px"></p>
       <p class="muted" style="font-size:12px;margin:10px 4px 0">${t('sync.needsAccount')}</p>
     </div>`}
@@ -5286,6 +5288,24 @@ function viewSyncSettings() {
     viewSyncSettings();
   };
   const stillHere = () => !!root.querySelector('#syncMsg') && location.hash === '#/settings/sync';
+  const act = root.querySelector('#syncActivate');
+  if (act) act.onclick = async () => {
+    const input = root.querySelector('#syncActivateCode');
+    const code = input.value.trim();
+    if (!code) { msg(t('sync.needActivateCode')); return; }
+    act.disabled = true;
+    msg(t('sync.activating'));
+    try {
+      const j = await activateDevice(code, '', wid());
+      input.value = '';
+      msg(t('sync.activated', { name: j.workshop.name }));
+      await syncNow({ reason: 'first' });
+      viewSyncSettings();
+    } catch (e) {
+      act.disabled = false;
+      msg(t(e.message === 'activate-denied' ? 'sync.badActivate' : e.message === 'pair-existing' ? 'sync.alreadyPaired' : 'sync.activateFailed'));
+    }
+  };
   const enter = root.querySelector('#syncEnter');
   if (enter) enter.onclick = async () => {
     const input=root.querySelector('#syncCode');

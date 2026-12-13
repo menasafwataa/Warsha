@@ -270,6 +270,26 @@ export async function cloudSnapshotGet(id, opts = {}) {
   return new Uint8Array(await res.arrayBuffer());
 }
 
+/**
+ * تفعيل أول موبايل بكود لمرة واحدة (`ac_…`) — بيعمل الورشة على السيرفر ويدّي
+ * الجهاز اعتماد مالك. الكود بيتحرق بعد أول استخدام، وأي موبايل تاني بياخد
+ * كود ربط من شاشة المالك بعد كده.
+ */
+export async function activateDevice(code, label, localWorkshopId) {
+  await syncBoot();
+  if (!db.isPersistent() || !/^ac_[A-Za-z0-9_-]{32}$/.test(code) || !localWorkshopId || !engine) throw new Error('activate-denied');
+  if (syncConfigured() || running) throw new Error('pair-existing');
+  const j = await deviceCall('/api/activate', { code, label });
+  if (!/^dv_[A-Za-z0-9_-]{43}$/.test(j.token || '') || typeof j.workshop?.id !== 'string' || !j.deviceId) throw new Error('activate-denied');
+  await saveConfig({ auth:'device', token:j.token, deviceId:j.deviceId, workshopId:j.workshop.id,
+    localWorkshopId, workshopName:j.workshop.name, auto:true, lastSync:null, lastError:null, seeded:true });
+  engine = null;
+  await syncBoot();
+  await enqueueEverything();
+  await localStore.flush();
+  return j;
+}
+
 export async function pairDevice(code, label, localWorkshopId) {
   await syncBoot();
   if (!db.isPersistent() || !firstCode.test(code) || !localWorkshopId || !engine) throw new Error('pair-denied');

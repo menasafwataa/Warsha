@@ -12,7 +12,7 @@
 //   بيانات الدخول محفوظة كبصمات بس داخل D1.
 
 import {
-  decideOp, canWrite, hashCode, b64url
+  decideOp, canWrite, hashCode, b64url, b64, unb64, SNAPSHOT_D1_LIMIT
 } from './core.js';
 
 const json = (data, status = 200, extra = {}) =>
@@ -68,6 +68,28 @@ async function handleRequest(req, env) {
   if (path === '/api/health') return json({ ok: true, at: nowIso() });
 
   if (path === '/api/auth/request-code' || path === '/api/auth/verify' || path === '/api/workshops') return json({ error: 'غير متاح' }, 404);
+
+  // تفعيل أول موبايل بكود لمرة واحدة: بيعمل الورشة ويدّي الجهاز اعتماد مالك.
+  if (path === '/api/activate' && method === 'POST') {
+    const { code, label } = await body(req);
+    if (typeof code !== 'string' || !/^ac_[A-Za-z0-9_-]{32}$/.test(code)) return json({ error: 'كود التفعيل غير صالح أو انتهت صلاحيته' }, 401);
+    const hash = await hashCode(code);
+    const now = Date.now();
+    const row = await env.DB.prepare('SELECT workshop_name FROM activation_codes WHERE code_hash=? AND used_at IS NULL AND expires_at>?').bind(hash, now).first();
+    if (!row) return json({ error: 'كود التفعيل غير صالح أو اتستخدم قبل كده' }, 401);
+    const workshopId = uid('ws'), deviceId = uid('device');
+    const token = `dv_${b64url(crypto.getRandomValues(new Uint8Array(32)))}`;
+    const safeLabel = String(label || 'موبايل').trim().slice(0, 60) || 'موبايل';
+    // الكود بيتحرق في نفس اللحظة اللي الورشة والاعتماد بيتعملوا فيها.
+    const [burned] = await env.DB.batch([
+      env.DB.prepare('UPDATE activation_codes SET used_at=? WHERE code_hash=? AND used_at IS NULL').bind(now, hash),
+      env.DB.prepare('INSERT INTO workshops (id,name,created_at) VALUES (?,?,?)').bind(workshopId, row.workshop_name, nowIso()),
+      env.DB.prepare('INSERT INTO device_sessions (id,workshop_id,token_hash,label,role,created_at) VALUES (?,?,?,?,?,?)').bind(deviceId, workshopId, await hashCode(token), safeLabel, 'owner', now),
+      env.DB.prepare('INSERT INTO audit (workshop_id,user_id,action,target,at) VALUES (?,?,?,?,?)').bind(workshopId, deviceId, 'workshop.activate', deviceId, nowIso())
+    ]);
+    if (burned.meta?.changes !== 1) return json({ error: 'كود التفعيل اتستخدم قبل كده' }, 401);
+    return json({ token, deviceId, workshop: { id: workshopId, name: row.workshop_name, role: 'owner' } }, 201, { 'cache-control': 'no-store' });
+  }
 
   if (path === '/api/devices/pair' && method === 'POST') {
     const { code, label } = await body(req);
@@ -167,8 +189,14 @@ async function handleRequest(req, env) {
     const buf = await req.arrayBuffer();
     if (!buf.byteLength) return json({ error: 'نسخة فاضية' }, 400);
     const id = uid('snap');
-    const key = `${ws}/${id}.bin`;
-    await env.BUCKET.put(key, buf);
+    // التخزين: R2 لو مفعّلة، وإلا D1 نفسها (بايتات مشفّرة، بحد أقصى).
+    const key = env.BUCKET ? `${ws}/${id}.bin` : 'd1';
+    if (env.BUCKET) await env.BUCKET.put(key, buf);
+    else {
+      if (buf.byteLength > SNAPSHOT_D1_LIMIT) return json({ error: 'النسخة أكبر من حد التخزين على السيرفر — ارفع نسخة من غير صور' }, 413);
+      await env.DB.prepare('INSERT INTO snapshot_blobs (id, workshop_id, data_b64, created_at) VALUES (?,?,?,?)')
+        .bind(id, ws, b64(new Uint8Array(buf)), nowIso()).run();
+    }
     await env.DB.prepare('INSERT INTO snapshots (id, workshop_id, r2_key, bytes, created_at) VALUES (?,?,?,?,?)')
       .bind(id, ws, key, buf.byteLength, nowIso()).run();
     await env.DB.prepare('INSERT INTO audit (workshop_id, user_id, action, target, at) VALUES (?,?,?,?,?)')
@@ -185,6 +213,12 @@ async function handleRequest(req, env) {
     const id = path.split('/').pop();
     const row = await env.DB.prepare('SELECT r2_key FROM snapshots WHERE workshop_id=? AND id=?').bind(ws, id).first();
     if (!row) return json({ error: 'النسخة مش موجودة' }, 404);
+    if (row.r2_key === 'd1') {
+      const blob = await env.DB.prepare('SELECT data_b64 FROM snapshot_blobs WHERE workshop_id=? AND id=?').bind(ws, id).first();
+      if (!blob) return json({ error: 'الملف مش موجود' }, 404);
+      return new Response(unb64(blob.data_b64), { headers: { 'content-type': 'application/octet-stream' } });
+    }
+    if (!env.BUCKET) return json({ error: 'الملف مش موجود' }, 404);
     const obj = await env.BUCKET.get(row.r2_key);
     if (!obj) return json({ error: 'الملف مش موجود' }, 404);
     return new Response(obj.body, { headers: { 'content-type': 'application/octet-stream' } });

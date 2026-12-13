@@ -10,6 +10,25 @@
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
+/** حد النسخة المخزّنة في D1: قاعدة D1 بتحمّل صف بحجم ~٢ ميجا، والبـ64 بتزوّد الثلث. */
+export const SNAPSHOT_D1_LIMIT = 1200000;
+
+/** بايتات → base64 على دفعات (btoa لوحدها بتفشل مع الملفات الكبيرة). */
+export function b64(bytes) {
+  let s = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  return btoa(s);
+}
+
+/** base64 → بايتات. */
+export function unb64(str) {
+  const raw = atob(String(str || ''));
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
 export function b64url(bytes) {
   const b = typeof bytes === 'string' ? enc.encode(bytes) : new Uint8Array(bytes);
   let s = '';
