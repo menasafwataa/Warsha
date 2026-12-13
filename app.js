@@ -45,6 +45,7 @@ import { STAGE_KEYS, STAGE_NAMES, guideFor, guideRows } from './stageguide.js';
 import { STAGES as PIPE_STAGES, OPEN_STAGES as PIPE_OPEN, newLead, moveStage, setFollowUp, linkOrder, canConvert, leadsByStage, pipelineTotals, needsFollowUp, stageName as pipeStageName } from './pipeline.js';
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, needSupplierOptions, pricePerMeter } from './prices.js';
+import { supplierPricesXlsx, readFirstSheet, validateSupplierPriceRows } from './supplierxlsx.js';
 import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
@@ -3699,11 +3700,66 @@ function viewPrices() {
       </div>
     </div>`).join('') : `<div class="card"><p class="muted">لسه مفيش أسعار موردين. افتح المورد وسجّل سعره لكل قطاع (بالعود أو بالكيلو) — وبعدها الشاشة دي بتوريك الأرخص والفرق.</p>
       <a class="btn block" href="#/suppliers">الموردين</a></div>`}
+    <div class="card" id="priceExcel">
+      <h2>${t('xl.title')}</h2>
+      <p class="muted" style="margin:0 0 8px">${t('xl.note')}</p>
+      <button class="btn block" type="button" id="spExport">${t('xl.export')}</button>
+      <label class="btn block" style="margin-top:8px;text-align:center">${t('xl.import')}
+        <input type="file" id="spImport" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">
+      </label>
+      <div id="spOut" class="muted" style="margin-top:8px;font-size:12px"></div>
+    </div>
     <div class="card">
       <h2>توزيع أمر الشراء</h2>
       <p class="muted">التوزيع على الأرخص بيتعمل جوه أمر الشغل: افتح الأمر → «الشراء والقص» → «توزيع النواقص على الأرخص»، وتقدر تطبّقه على أمر الشراء بضغطة.</p>
     </div>
     <div style="height:12px"></div>`;
+  const rootP = view();
+  const spExport = rootP.querySelector('#spExport');
+  if (spExport) spExport.onclick = async () => {
+    try {
+      const bytes = supplierPricesXlsx({ suppliers, prices: state.supplierPrices || [], profiles: S.profileSystems || {} });
+      const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `${t('xl.fileName')}-${todayISO()}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast(t('xl.exported'));
+    } catch (err) { toast(t('xl.exportFail') + ': ' + err.message); }
+  };
+  const spImport = rootP.querySelector('#spImport');
+  if (spImport) spImport.onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    const outEl = rootP.querySelector('#spOut');
+    if (!file) return;
+    e.target.value = '';
+    try {
+      outEl.textContent = t('xl.reading');
+      const rows = await readFirstSheet(await file.arrayBuffer());
+      const res = validateSupplierPriceRows(rows, { suppliers, profiles: S.profileSystems || {} });
+      if (res.errors.length) {
+        outEl.innerHTML = `<div style="color:#b03030">${t('xl.badRows', { n: arDigits(res.errors.length) })}</div>`
+          + res.errors.slice(0, 8).map((x) => `<div>${t('xl.row', { n: arDigits(x.row) })}: ${esc(x.message)}</div>`).join('');
+        return;
+      }
+      if (!res.ok.length) { outEl.textContent = t('xl.empty'); return; }
+      let saved = 0;
+      for (const row of res.ok) {
+        const old = (state.supplierPrices || []).find((p) => p.supplierId === row.supplierId && p.profileSystem === row.profileSystem && p.role === row.role);
+        const rec = { ...(old || {}), id: (old && old.id) || `sp-${Date.now().toString(36)}-${saved}`, workshopId: wid(), supplierId: row.supplierId, profileSystem: row.profileSystem, role: row.role, pricePerBar: row.pricePerBar, pricePerKg: row.pricePerKg, at: todayISO() };
+        await db.put('supplierPrices', rec);
+        state.supplierPrices = [...(state.supplierPrices || []).filter((p) => p.id !== rec.id), rec];
+        saved++;
+      }
+      toast(t('xl.savedToast'));
+      viewPrices();
+      const fresh = view().querySelector('#spOut');
+      if (fresh) fresh.innerHTML = `<div style="color:#1c7a4a">${t('xl.saved', { n: arDigits(saved) })}</div>`;
+    } catch (err) {
+      outEl.textContent = t('xl.readFail') + ': ' + err.message;
+    }
+  };
 }
 
 function viewSuppliers() {
