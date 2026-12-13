@@ -9,11 +9,20 @@
 //                    ومفتوحة لو لسه مفيش استلام
 
 import { deliveryRecord } from './stock.js';
+import { materialsReport } from './matreport.js';
+import { orderTakeoff } from './takeoff.js';
 
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const r2 = (n) => Math.round(n * 100) / 100;
 export const PO_STATUS = { draft: 'مسودة', sent: 'مرسلة للمورد', partial: 'مستلمة جزئيًا', received: 'مستلمة' };
-const lineKey = (l) => `${l.profileSystem}|${l.role}|${l.color || ''}`;
+// نوع السطر في الطلبية (قطاع/زجاج/إكسسوار) — مستند التوريد ليه kind تاني، فبنتجاهله
+const PO_LINE_KINDS = ['profile', 'glass', 'accessory'];
+const lineKind = (l) => (PO_LINE_KINDS.includes(l.kind) ? l.kind : 'profile');
+const lineKey = (l) => {
+  const base = `${l.profileSystem || ''}|${l.role || 'frame'}|${l.color || ''}`;
+  // سطور القطاعات القديمة تفضل بنفس المفتاح، والزجاج والإكسسوار بيتفرّقوا بنوعهم واسمهم
+  return lineKind(l) === 'profile' && !l.label ? base : `${lineKind(l)}|${l.label || ''}|${base}`;
+};
 
 /** طلبية جديدة: بنود من نواقص أمر شراء أو بإيد الورشة. */
 export function purchaseRequest({ supplierId, date, lines = [], note = '', orderId = null } = {}) {
@@ -25,12 +34,62 @@ export function purchaseRequest({ supplierId, date, lines = [], note = '', order
     date: date || new Date().toISOString().slice(0, 10),
     status: 'draft',
     note: String(note || ''),
-    lines: lines.map((l) => ({
-      profileSystem: l.profileSystem, role: l.role || 'frame', color: l.color || '',
-      bars: num(l.bars), barLengthMm: num(l.barLengthMm, 6000),
-      pricePerBar: l.pricePerBar == null || l.pricePerBar === '' ? null : num(l.pricePerBar)
-    })).filter((l) => l.bars > 0)
+    // السطر ممكن يكون قطاع (بالعود) أو زجاج (بالمتر المربع) أو إكسسوار (بالقطعة).
+    // الكمية في bars لكل الأنواع عشان الاستلام والمتبقي يتحسبوا بنفس الطريقة.
+    lines: lines.map((l) => {
+      const qty = num(l.qty != null ? l.qty : l.bars);
+      const price = l.pricePerUnit != null ? l.pricePerUnit : (l.pricePerBar != null ? l.pricePerBar : l.price);
+      return {
+        kind: l.kind || 'profile',
+        label: l.label || '',
+        unit: l.unit || 'عود',
+        profileSystem: l.profileSystem || '',
+        role: l.role || 'frame',
+        color: l.color || '',
+        bars: qty, qty,
+        barLengthMm: num(l.barLengthMm, 6000),
+        pricePerBar: price == null || price === '' ? null : num(price),
+        note: l.note || ''
+      };
+    }).filter((l) => l.bars > 0)
   };
+}
+
+/**
+ * أمر شراء مجمّع من أمر شغل واحد: قطاعات (بالعود) + زجاج (بالمتر المربع) + إكسسوار (بالقطعة).
+ * كل الكميات متجمّعة من نفس حصر الأمر — مفيش رقم بيتكتب بإيد.
+ */
+export function purchaseFromOrder(order = {}, settings = {}, { supplierId = null, date = null, note = '' } = {}) {
+  const rep = materialsReport(order, settings);
+  const t = orderTakeoff(order, settings);
+  const lines = [];
+  for (const b of t.bars || []) {
+    lines.push({
+      kind: 'profile', label: [b.profileName, b.roleName, b.color].filter(Boolean).join(' · '),
+      unit: 'عود', qty: b.bars, barLengthMm: b.barLengthMm,
+      profileSystem: b.profileSystem, role: b.role, color: b.color || ''
+    });
+  }
+  for (const g of rep.glass || []) {
+    lines.push({
+      kind: 'glass', label: g.name, unit: 'م²', qty: g.areaM2,
+      pricePerUnit: g.pricePerM2 > 0 ? g.pricePerM2 : null,
+      note: `${g.qty} لوح ${g.wCm}×${g.hCm}`
+    });
+  }
+  for (const a of rep.accessories || []) {
+    lines.push({
+      kind: 'accessory', label: a.name, unit: a.unit || 'قطعة', qty: a.qty,
+      pricePerUnit: a.price > 0 ? a.price : null
+    });
+  }
+  return purchaseRequest({ supplierId, date, orderId: order.id || null, note, lines });
+}
+
+/** ملخص الكميات في أمر شراء مجمّع — للعرض قبل الإنشاء. */
+export function purchaseLinesFromOrder(order = {}, settings = {}) {
+  const po = purchaseFromOrder(order, settings, {});
+  return { lines: po.lines, count: po.lines.length };
 }
 
 /** المستلم لكل سطر من مستندات التوريد اللي عليها رقم الطلبية. */
