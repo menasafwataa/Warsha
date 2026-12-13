@@ -429,6 +429,7 @@ export function quote(items, settings, ctx = {}) {
       glass: r2(glass),
       accessories: r2(accessories),
       labour: r2(labourTotal),
+      labourParts: { fabrication: r2(labour.fabrication), install: r2(labour.install), paint: r2(labour.paint) },
       wages: wagesTotal,
       extras: extras.cost,
       core: r2(coreCost),

@@ -55,6 +55,7 @@ import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, 
 import { allocateReservations, reservedByGroup } from './reservations.js';
 import { purchaseRequest, purchaseFromOrder, purchaseLinesFromOrder, poProgress, receiveInto, poSummary } from './purchaseorders.js';
 import { orderReadiness } from './readiness.js';
+import { orderProfit } from './orderprofit.js';
 import { todaySummary } from './today.js';
 import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, colourChoiceLabel, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
@@ -2040,6 +2041,28 @@ function viewOrder(id) {
           </div>
           <button class="btn" type="button" data-revrestore="${esc(r.id)}">${t('ord.restore')}</button>
         </div>`).join('')}
+      </div>`;
+    })()}
+    ${(() => {
+      let p = null;
+      try { p = orderProfit({ order: o, settings: state.settings || {}, returns: state.returns || [] }); } catch (e) { void e; return ''; }
+      if (!p) return '';
+      const money = (v) => (v == null ? t('prof.unknown') : egp(v));
+      const row = (label, v) => `<div class="sum"><span>${label}</span><span>${money(v)}</span></div>`;
+      return `<div class="card" id="profitCard">
+        <h2>${t('prof.title')}</h2>
+        ${row(t('prof.sale'), p.sale)}
+        ${p.returns ? row(t('prof.returns'), -p.returns) : ''}
+        ${row(t('prof.net'), p.netSale)}
+        ${row(t('prof.materials'), p.materials)}
+        ${row(t('prof.fabrication'), p.fabrication)}
+        ${row(t('prof.install'), p.install)}
+        ${p.paint ? row(t('prof.paint'), p.paint) : ''}
+        ${p.wages ? row(t('prof.wages'), p.wages) : ''}
+        ${p.extras ? row(t('prof.extras'), p.extras) : ''}
+        ${row(t('prof.cost'), p.costTotal)}
+        <div class="sum"><span><b>${t('prof.profit')}</b></span><b>${p.known ? egp(p.profit) + (p.marginPct != null ? ' · ' + t('prof.margin', { n: arDigits(p.marginPct) + '٪' }) : '') : t('prof.unknown')}</b></div>
+        ${p.known ? '' : `<p class="muted" style="font-size:12px">${p.saleKnown ? t('prof.why', { list: p.missing.slice(0, 3).join(' · ') }) : t('prof.noSale')}</p>`}
       </div>`;
     })()}
     ${(() => {
