@@ -1334,9 +1334,21 @@ function viewEditor(orderId) {
         ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
           <input data-unit="${esc(u.id)}" data-field="leaves" type="number" inputmode="numeric" min="1" max="24" value="${esc(u.leaves == null ? 1 : u.leaves)}">
           <div class="muted" style="font-size:12px">الجدول الموثق فيه ${esc(documentedLeaves(u.profileSystem, u.system))} — ${t(profile.strictDeductions?'ded.strictCount':'ded.otherCount')}</div></div>` : ''}
+        <div class="field"><label>${t('unit.count')}</label>
+          <div class="row" style="gap:6px;align-items:center">
+            <input data-unit="${esc(u.id)}" data-field="count" type="number" inputmode="numeric" min="1" max="999" value="${esc(u.count == null ? 1 : u.count)}" style="flex:1">
+            <span class="muted" style="font-size:12px;flex:2">${t('unit.countNote')}</span>
+          </div>
+        </div>
+        ${def.leaves ? `<div class="field"><label>${t('open.title')}</label>
+          <div class="row" style="gap:6px">
+            ${[['right', t('open.right')], ['left', t('open.left')], ['sliding', t('open.sliding')]].map(([k, n]) => `<button type="button" class="btn ${((u.openDir || 'right') === k) ? 'primary' : ''}" data-opendir="${esc(u.id)}" data-dir="${k}" style="flex:1;height:44px">${esc(n)}</button>`).join('')}
+          </div>
+          <div class="muted" style="font-size:12px;margin-top:4px">${t('open.note')}</div>
+        </div>` : ''}
         <div class="field"><label>الزجاج</label>
           <select data-unit="${esc(u.id)}" data-field="glass">
-            ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}${Number(g.pricePerM2) > 0 ? ' · ' + egp(g.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
+            ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}${g.thicknessMm ? ' · ' + arDigits(g.thicknessMm) + ' ' + t('glass.mm') : ''}${Number(g.pricePerM2) > 0 ? ' · ' + egp(g.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
           </select>
         </div>
         <div class="field"><label>اللون / الإنهاء</label>
@@ -1367,15 +1379,19 @@ function viewEditor(orderId) {
             ${((state.settings.miter || {}).angles || []).map((a) => `<option value="${a.deg}" ${Number(u.cutAngle || ((state.settings.miter || {}).defaultAngle || 90)) === Number(a.deg) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
           </select>
         </div>
-        ${(def.accessories || []).length ? `<div class="field"><label>بنود المستهلكات (تعديل على الأمر)</label>
+        ${(def.accessories || []).length ? `<div class="field"><label>${t('acc.title')}</label>
           ${def.accessories.map((a) => {
             const ad = (state.settings.accessories || {})[a.key] || {};
             const defQty = a.perPanel != null ? a.perPanel : (a.qty != null ? a.qty : '');
             const cur = (u.accessoryQty || {})[a.key];
-            return `<div class="row" style="margin-bottom:6px">
+            const perLeaf = !!(u.accessoryLeaf || {})[a.key];
+            const leaves = Number(u.leaves) || 1;
+            return `<div class="row" style="margin-bottom:6px;align-items:center">
               <div style="flex:2"><span>${esc(ad.name || a.key)}</span><div class="muted" style="font-size:12px">${esc(ad.unit || '')}${ad.price > 0 ? ' · ' + egp(ad.price) : ' · السعر مش متسجل'}</div></div>
               <div><input data-unit="${esc(u.id)}" data-acc="${esc(a.key)}" type="number" inputmode="decimal" value="${esc(cur != null ? cur : defQty)}" placeholder="${esc(defQty)}" aria-label="${esc(ad.name || a.key)}"></div>
-            </div>`;
+              <label class="chip ${perLeaf ? 'on' : ''}" style="white-space:nowrap"><input type="checkbox" data-accleaf="${esc(u.id)}|${esc(a.key)}" ${perLeaf ? 'checked' : ''} style="width:auto;min-height:auto;margin-inline-end:4px">${t('acc.perLeaf')}</label>
+            </div>
+            ${perLeaf ? `<div class="muted" style="font-size:12px;margin:-2px 2px 6px">${t('acc.perLeafNote', { n: arDigits(leaves) })}</div>` : ''}`;
           }).join('')}
         </div>` : ''}
       </details>
@@ -1606,6 +1622,21 @@ function viewEditor(orderId) {
       if (u) { u.color = tot.dataset.colorpick; if (sel) sel.value = tot.dataset.colorpick; renderUnits(); refresh(); }
       return;
     }
+    if (tot.dataset.accleaf) {
+      const [uid, key] = String(tot.dataset.accleaf).split('|');
+      const u = draft.units.find((x) => x.id === uid);
+      if (u) {
+        u.accessoryLeaf = { ...(u.accessoryLeaf || {}), [key]: !!tot.checked };
+        if (!tot.checked) delete u.accessoryLeaf[key];
+        renderUnits(); refresh();
+      }
+      return;
+    }
+    if (tot.dataset.opendir) {
+      const u = draft.units.find((x) => x.id === tot.dataset.opendir);
+      if (u) { u.openDir = tot.dataset.dir; renderUnits(); refresh(); }
+      return;
+    }
     if (tot.id === 'addUnit') { draft.units.push(defaultUnit(MS())); renderUnits(); refresh(); }
     if (tot.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
     if (tot.dataset.del) { draft.units = draft.units.filter((u) => u.id !== tot.dataset.del); renderUnits(); refresh(); }
@@ -1801,6 +1832,10 @@ async function saveDraftInner(existing) {
 }
 
 // شيت باسورد للنسخة السحابية: نفس الباسورد بيشفّر النسخة ويفتحها. مفيش باسورد بيتخزن.
+function openDirName(dir) {
+  return dir === 'left' ? t('open.left') : dir === 'sliding' ? t('open.sliding') : t('open.right');
+}
+
 function cloudPasswordSheet({ title, confirmLabel, onSubmit }) {
   document.querySelectorAll('#cloudPw').forEach((d) => d.remove());
   const dialog = document.createElement('dialog');
@@ -2963,11 +2998,13 @@ function viewSettings() {
         ${Object.entries(s.glass || {}).map(([k, g], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-glassrow="${esc(k)}">
           <div style="flex:2"><label${i ? ' class="sr"' : ''}>النوع</label><input data-glass="${esc(k)}" data-gf="name" value="${esc(g.name)}"></div>
           <div style="width:110px"><label${i ? ' class="sr"' : ''}>سعر المتر م²</label><input data-glass="${esc(k)}" data-gf="pricePerM2" type="number" inputmode="decimal" value="${Number(g.pricePerM2) > 0 ? esc(g.pricePerM2) : ''}"></div>
+          <div style="width:92px"><label${i ? ' class="sr"' : ''}>${t('glass.thickness')}</label><input data-glass="${esc(k)}" data-gf="thicknessMm" type="number" inputmode="decimal" value="${g.thicknessMm == null ? '' : esc(g.thicknessMm)}" placeholder="مم"></div>
           <button type="button" class="x" data-glassDel="${esc(k)}" aria-label="مسح">✕</button>
         </div>`).join('')}
         <div class="row" style="margin-top:10px;align-items:flex-end">
           <div style="flex:2"><label>نوع جديد</label><input id="glassNew" placeholder="مثال: زجاج حليبي ٦ مم"></div>
           <div style="width:110px"><label>سعر المتر م²</label><input id="glassNewPrice" type="number" inputmode="decimal"></div>
+          <div style="width:92px"><label>${t('glass.thickness')}</label><input id="glassNewThickness" type="number" inputmode="decimal" placeholder="مم"></div>
           <button type="button" class="btn" id="glassAdd">إضافة</button>
         </div>
       </div>
@@ -3031,6 +3068,7 @@ function viewSettings() {
       const k = el.dataset.glass;
       if (!state.settings.glass[k]) return;
       if (el.dataset.gf === 'pricePerM2') state.settings.glass[k].pricePerM2 = Number(el.value) || 0;
+      else if (el.dataset.gf === 'thicknessMm') state.settings.glass[k].thicknessMm = Number(el.value) > 0 ? Number(el.value) : null;
       else state.settings.glass[k].name = el.value.trim() || state.settings.glass[k].name;
       await saveGlass();
       toast('اتحفظ');
@@ -3075,7 +3113,7 @@ function viewSettings() {
   if (gAdd) gAdd.addEventListener('click', async () => {
     const name = ($('#glassNew', root0).value || '').trim();
     if (!name) { toast('اسم الزجاج مطلوب'); return; }
-    state.settings.glass[name] = { name, pricePerM2: Number($('#glassNewPrice', root0).value) || 0, thicknessMm: null };
+    state.settings.glass[name] = { name, pricePerM2: Number($('#glassNewPrice', root0).value) || 0, thicknessMm: Number(($('#glassNewThickness', root0) || {}).value) > 0 ? Number($('#glassNewThickness', root0).value) : null };
     await saveGlass();
     viewSettings();
   });
@@ -4074,6 +4112,7 @@ function viewCut(orderId) {
   const text = cut ? [
     `قايمة القص — ${(order.customer || {}).name || ''} — ${order.date}`,
     ...cut.rows.map((r) => `${r.label} ${roleAr(r.role)} | صافي ${r.netMm} مم | زاوية ${r.angleDeg}° | طول القص ${r.cutMm} مم | عدد ${r.count}`),
+    ...(order.units || []).filter((u) => u.openDir).map((u) => t('open.cutLine', { dir: openDirName(u.openDir), n: u.leaves || 1 })),
     `إجمالي القص ${cut.totalCutM} م (صافي ${cut.totalNetM} م، بدلات ${cut.allowanceM} م) — ${cut.bars} عود`,
     `الهالك ${cut.wastePct}٪ (${cmOf(cut.wasteMm)} سم قطاعات) — بواقي تنفع ${cmOf(cut.reusableMm)} سم`
   ].join('\n') : '';

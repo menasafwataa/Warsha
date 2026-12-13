@@ -73,6 +73,11 @@ export function buildBoxes(unit, settings) {
       // الزجاج
       add(cx, innerCY, zOff, leafW - 2 * st, innerH - 2 * st, 1.2, glassCol, { glass: true });
     }
+    // المقبض على الجهة الحرة: لو المفصلة يمين، المقبض على الشمال
+    if (unit.openDir === 'left' || unit.openDir === 'right') {
+      const side = unit.openDir === 'left' ? 1 : -1;
+      add(side * (innerW / 2 - 7), innerCY - innerH * 0.05, depth * 0.5, 2.6, 16, 3.4, '#8b9296');
+    }
   } else if (def.glass) {
     add(0, innerCY, 0, innerW, innerH, 1.2, glassCol, { glass: true });
   }

@@ -138,6 +138,12 @@ export function quote(items, settings, ctx = {}) {
     for (const a of b.accessories) {
       if (qtyOver[a.key] != null && qtyOver[a.key] !== '') a.qty = Number(qtyOver[a.key]) || 0;
     }
+    // الإكسسوار اللي بيتحسب على كل ضلفة (عجل/مفصلة/كالون/مقبض) بيتضرب في عدد الدرف
+    const perLeaf = it.accessoryLeaf || {};
+    const leafCount = Math.max(1, Number(it.leaves) || 1);
+    for (const a of b.accessories) {
+      if (perLeaf[a.key]) a.qty = (Number(a.qty) || 0) * leafCount;
+    }
     for (const [key, qty] of Object.entries(qtyOver)) {
       if (!b.accessories.some((a) => a.key === key) && Number(qty) > 0) b.accessories.push({ key, qty: Number(qty) });
     }
