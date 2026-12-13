@@ -1334,6 +1334,12 @@ function viewEditor(orderId) {
         ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
           <input data-unit="${esc(u.id)}" data-field="leaves" type="number" inputmode="numeric" min="1" max="24" value="${esc(u.leaves == null ? 1 : u.leaves)}">
           <div class="muted" style="font-size:12px">الجدول الموثق فيه ${esc(documentedLeaves(u.profileSystem, u.system))} — ${t(profile.strictDeductions?'ded.strictCount':'ded.otherCount')}</div></div>` : ''}
+        <div class="field"><label>${t('unit.sashes')}</label>
+          <div class="row" style="gap:6px;align-items:center">
+            <input data-unit="${esc(u.id)}" data-field="sashes" type="number" inputmode="numeric" min="1" max="8" value="${esc(u.sashes == null ? 1 : u.sashes)}" style="flex:1">
+            <span class="muted" style="font-size:12px;flex:2">${t('unit.sashesNote')}</span>
+          </div>
+        </div>
         <div class="field"><label>${t('unit.count')}</label>
           <div class="row" style="gap:6px;align-items:center">
             <input data-unit="${esc(u.id)}" data-field="count" type="number" inputmode="numeric" min="1" max="999" value="${esc(u.count == null ? 1 : u.count)}" style="flex:1">

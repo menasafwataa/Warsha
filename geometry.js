@@ -195,6 +195,9 @@ export function buildItem(input, settings) {
     } else {
       throw new Error(`نوع الحلق غير معروف: ${frame.sides}`);
     }
+    // الحوايز: كل حويز زيادة بيحتاج قايم فاصل بينه وبين اللي جنبه
+    const sashes = Math.max(1, Number(input.sashes) || 1);
+    if (sashes > 1) addPiece(role, H + growCm, sashes - 1, angle);
   }
 
   // ١ب) قطع ثابتة في الوحدة (زي قضيب الدرابزين الأفقي)
