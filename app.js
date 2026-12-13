@@ -10821,7 +10821,7 @@ function drawDesignScene(box, design, settings) {
     try {
       const made = drawDesign(cv, design, settings, { zoom, panX, panY, yaw: baseYaw + turn });
       if (!made) wrap.textContent = t('scene.unavailable');
-    } catch (e) { wrap.textContent = t('scene.unavailable'); }
+    } catch (e) { wrap.setAttribute('data-err', String(e && e.message)); wrap.textContent = t('scene.unavailable'); }
   };
   paint();
   const bar = document.createElement('div');

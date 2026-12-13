@@ -497,7 +497,7 @@ export function renderRoomScene(canvas, boxes, opts = {}) {
       if (dot(n, toEye) <= 0) continue;
       // الحيطة بنعرض وشها الداخلي بس، فالحيطة البعيدة تبان من جوه (بيت مفتوح)
       if (b.kind === 'wall') {
-        const toCenter = { x: cx - wp[0].x, y: 0, z: cz - wp[0].z };
+        const toCenter = { x: focus.x - wp[0].x, y: 0, z: focus.z - wp[0].z };
         if (dot({ x: n.x, y: 0, z: n.z }, toCenter) <= 0) continue;
       }
       const lam = Math.max(0, dot(n, light));
