@@ -6145,42 +6145,50 @@ function mergeNewDefaults(settings) {
 
 
 // ===== الربح: للورشة بس، مابيظهرش في ورقة العميل ولا الفاتورة =====
+// التكلفة بتتحسب من نفس دالة الأمر (مش حساب تاني هنا) عشان الورشة تشوف الرقم جاي منين،
+// والمصنعية والإكسسوار والأجور بيظهروا كبنود تكلفة. ولو أي سعر شراء أو أجرة مش متسجل،
+// الربح «مش معروف» ومكتوب ناقص إيه — البرنامج مش بيفترض صفر.
 function profitCard(o) {
-  const cost = Number(o.costTotal) || 0;
-  const sale = o.total;
-  if (!(cost > 0)) return '';
-  const profit = sale == null ? null : Math.round((sale - cost) * 100) / 100;
-  const pct = sale ? Math.round((Math.abs(profit) / sale) * 1000) / 10 : null;
-  // العربي بيلبس السالب في آخر الرقم، فبنكتبها كلمة: ربح أو خسارة
-  const profitText = profit == null ? '—'
-    : profit < 0 ? `خسارة ${egp(Math.abs(profit))}${pct != null ? ' · ' + pct + '٪' : ''}`
-      : `${egp(profit)}${pct != null ? ' · ' + pct + '٪' : ''}`;
-  // تفصيل التكلفة: من نفس دالة الأمر (مش حساب تاني هنا) عشان الورشة تشوف الرقم جاي منين
   let comp = null;
   try { comp = computeOrder(applyColourPrices(draftFromOrder(o), state.settings), state.settings); } catch (e) { comp = null; }
   const c = (comp && comp.cost) || null;
+  const costMissing = (Array.isArray(o.costMissing) && o.costMissing.length)
+    ? o.costMissing
+    : ((c && Array.isArray(c.missing)) ? c.missing : []);
+  const knownByRecord = typeof o.costKnown === 'boolean' ? o.costKnown : !!(c && c.known);
+  const costKnown = knownByRecord && Number(o.costTotal) > 0;
+  const cost = costKnown ? Number(o.costTotal) : null;
+  const sale = o.total == null || o.total === '' ? null : Number(o.total);
+  const profitKnown = costKnown && sale != null;
+  const r2n = (n) => Math.round(n * 100) / 100;
+  const profit = profitKnown ? r2n(sale - cost) : null;
+  const pct = profitKnown && sale ? Math.round((Math.abs(profit) / sale) * 1000) / 10 : null;
+  const profitText = !profitKnown ? t('profit.unknown')
+    : profit < 0 ? t('profit.lossAmount', { amount: egp(Math.abs(profit)), pct: pct != null ? pct + '٪' : '' })
+      : `${egp(profit)}${pct != null ? ' · ' + pct + '٪' : ''}`;
   const estimated = Object.entries(state.settings.profileSystems || {})
     .filter(([, p]) => (p.pricePerKg != null && p.pricePerKg !== '') && p.source === 'estimate')
     .map(([, p]) => Number(p.pricePerKg));
   const estPrice = estimated.length ? Math.max(...estimated) : null;
   return `<div class="card">
-    <h2>الربح (للورشة بس)</h2>
-    <div class="sum"><span>التكلفة الحقيقية</span><b>${egp(cost)}</b></div>
+    <h2>${t('profit.title')}</h2>
+    <div class="sum"><span>${t('profit.cost')}</span><b>${cost == null ? t('profit.unknown') : egp(cost)}</b></div>
     ${c ? `<div class="muted" style="font-size:12px">
-      ${t('profit.alu')} ${egp(c.aluminium)} · ${t('profit.waste')} ${egp(c.waste.amount)} (${pctLabel(c.waste.pct)}) · ${t('profit.glass')} ${egp(c.glass)} · ${t('profit.acc')} ${egp(c.accessories)} · ${t('profit.labour')} ${egp(c.labour)}${c.wages ? ` · ${t('profit.wages')} ${egp(c.wages)}` : ''}${c.sheets ? ` · ${t('profit.sheets')} ${egp(c.sheets)}` : ''}${c.extras ? ` · ${t('profit.extras')} ${egp(c.extras)}` : ''}
-      = <b>${egp(c.total)}</b>
+      ${t('profit.alu')} ${c.known ? egp(c.aluminium) : '—'} · ${t('profit.waste')} ${c.known ? egp(c.waste.amount) : '—'} (${pctLabel(c.waste.pct)}) · ${t('profit.glass')} ${c.known ? egp(c.glass) : '—'} · ${t('profit.acc')} ${c.known ? egp(c.accessories) : '—'} · ${t('profit.labour')} ${c.known ? egp(c.labour) : '—'}${c.wages ? ` · ${t('profit.wages')} ${egp(c.wages)}` : ''}${c.sheets ? ` · ${t('profit.sheets')} ${c.known ? egp(c.sheets) : '—'}` : ''}${c.extras ? ` · ${t('profit.extras')} ${egp(c.extras)}` : ''}
+      = <b>${c.known ? egp(c.total) : t('profit.unknown')}</b>
     </div>
-    ${Math.abs(c.total - cost) > 1 ? `<p class="muted" style="font-size:12px">${t('profit.drift', { a: egp(cost), b: egp(c.total) })}</p>` : ''}` : ''}
+    ${c.known && cost != null && Math.abs(c.total - cost) > 1 ? `<p class="muted" style="font-size:12px">${t('profit.drift', { a: egp(cost), b: egp(c.total) })}</p>` : ''}` : ''}
+    ${costMissing.length ? `<p class="muted" style="font-size:12px;color:#b45309">${t('profit.missing', { list: costMissing.slice(0, 6).join(' · ') })}</p>` : ''}
     ${estimatedPriceNote(o, state.settings)}
     ${(() => { const f = costFlags(state.settings); return f.estimated ? `<p class="muted" style="font-size:12px;color:#b45309">${t('cost2.profitFlag', { r: f.reasons.map((x) => x === 'wages' ? t('cost2.wages') : t('cost2.overheads')).join(' + ') })} <a href="#/settings/costs">${t('cost2.open')}</a></p>` : ''; })()}
-    <div class="sum"><span>سعر العميل</span><b>${sale == null ? t('common.notRecorded') : egp(sale)}</b></div>
-    <div class="sum"><span>${profit != null && profit < 0 ? t('profit.loss') : t('profit.profit')}</span><b style="color:${profit != null && profit < 0 ? 'var(--accent)' : 'var(--ok)'}">${profitText}</b></div>
-    ${profit != null && profit < 0 ? `<p class="muted" style="color:var(--accent)">${t('profit.below')}</p>` : ''}
-    ${estPrice != null && profit != null && profit < 0 ? `<p class="muted" style="font-size:12px">${t('profit.estimate', { n: estimated.length, p: estPrice })}</p>` : ''}
+    <div class="sum"><span>${t('profit.sale')}</span><b>${sale == null ? t('profit.unknown') : egp(sale)}</b></div>
+    <div class="sum"><span>${profitKnown && profit < 0 ? t('profit.loss') : t('profit.profit')}</span><b style="color:${profitKnown && profit < 0 ? 'var(--accent)' : 'var(--ok)'}">${profitText}</b></div>
+    ${profitKnown && profit < 0 ? `<p class="muted" style="color:var(--accent)">${t('profit.below')}</p>` : ''}
+    ${!profitKnown ? `<p class="muted" style="font-size:12px">${t('profit.unknownNote')}</p>` : ''}
+    ${estPrice != null && profitKnown && profit < 0 ? `<p class="muted" style="font-size:12px">${t('profit.estimate', { n: estimated.length, p: estPrice })}</p>` : ''}
     <p class="muted">${t('profit.note')}</p>
   </div>`;
 }
-
 
 // ===== كتالوج الإكسسوارات والزجاج: كود وصورة ووحدة وسعر ومخزون، ويدخل تكلفة أمر الشغل =====
 function viewAccessories() {
