@@ -1,6 +1,6 @@
 // اختبارات كتالوج الألوان: الأكواد والأسماء منقولة زي ما هي، والاختيار بيتحفظ نسخة على البند.
 // بتتشغل بـ: node tests/colourcatalogue.mjs
-import { CATALOGUE, COLOUR_TYPES, CATALOGUE_CHECKED, CATALOGUE_NOTE, catalogueEntries, makersOf, catalogueColour, colourChoice, colourChoiceLabel, applyColourChoice, unitColourLabel, searchColours, isLegacyColour, LEGACY_COLOUR_NAMES } from '../colours.js';
+import { CATALOGUE, COLOUR_TYPES, CATALOGUE_CHECKED, CATALOGUE_NOTE, catalogueEntries, makersOf, catalogueColour, colourChoice, colourChoiceLabel, applyColourChoice, unitColourLabel, searchColours, searchMakers, isLegacyColour, LEGACY_COLOUR_NAMES } from '../colours.js';
 import { BUNDLED_FINISHES } from '../finishes.js';
 import { computeOrder, emptyDraft, defaultUnit } from '../model.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
@@ -132,6 +132,23 @@ const entries = catalogueEntries();
   const line = computeOrder({ ...emptyDraft(null, 'aluminium'), customer: { name: 'ع' }, units: [old] }, S).lines[0];
   eq(line.color, 'أبيض', 'اللون القديم زي ما هو');
   eq(line.colourRef, null, 'مفيش نسخة كتالوج للبند القديم');
+}
+
+
+// ===== ماركات من غير كتالوج ألوان منشور: بتظهر في البحث بالاسم =====
+{
+  const salam = searchMakers('السلام');
+  ok(salam.some((m) => m.maker === 'Al-Salam (PS)'), 'ماركة السلام بتتلاقى في البحث', JSON.stringify(salam.map((m) => m.maker)));
+  const alumil = searchMakers('alumil');
+  ok(alumil.some((m) => m.maker === 'Alumil Egypt'), 'ماركة Alumil بتتلاقى في البحث (من غير حساسية للحالة)', JSON.stringify(alumil.map((m) => m.maker)));
+  ok(searchMakers('').length === 0, 'من غير كلمة بحث مفيش ماركات لوحدها');
+  ok(searchMakers('zzzz').length === 0, 'كلمة مش موجودة مفيش لها نتيجة');
+  // الماركات اللي عندها ألوان مش بتتكرر كصف ماركة (الألوان نفسها بتظهر)
+  const enalum = searchMakers('enalum');
+  ok(enalum.length === 0, 'Enalum عندها ألوان، فمش بترجع كصف ماركة', JSON.stringify(enalum.map((m) => m.maker)));
+  // البحث عن الألوان نفسه ما اتغيرش
+  const ral = searchColours('RAL 9016');
+  ok(ral.length >= 2, 'البحث عن لون لسه شغال', String(ral.length));
 }
 
 console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);
