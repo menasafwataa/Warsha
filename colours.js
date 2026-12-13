@@ -203,6 +203,27 @@ export function unitColourLabel(unit = {}) {
 }
 
 /** بحث في كل الأنواع بالكود أو الاسم أو الماركة. */
+/**
+ * ماركات ليها صفحة عند المصنّع بس مفيش كتالوج ألوان منشور (زي السلام وAlumil) — بتظهر في البحث
+ * بالاسم عشان تتلاقى زي أي ماركة تانية، من غير ما نخترع لها ألوان أو أكواد.
+ */
+export function searchMakers(query, limit = 8) {
+  const q = colourKey(query).toLowerCase();
+  if (!q) return [];
+  const out = [];
+  for (const [type, makers] of Object.entries(CATALOGUE)) {
+    if (!Array.isArray(makers)) continue;
+    for (const m of makers) {
+      const hasColours = (m.groups || []).some((g) => (g.items || []).length);
+      if (hasColours) continue;
+      const names = [m.maker, ...(m.aliases || [])].map((x) => colourKey(String(x || '')).toLowerCase());
+      if (!names.some((n) => n && n.includes(q))) continue;
+      out.push({ type, maker: m.maker, country: m.country || '', notes: m.notes || [], source: m.source || '' });
+    }
+  }
+  return out.slice(0, limit);
+}
+
 export function searchColours(query, limit = 60) {
   const q = colourKey(query).toLowerCase();
   const rows = catalogueEntries();

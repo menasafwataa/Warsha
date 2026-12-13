@@ -58,7 +58,7 @@ import { purchaseRequest, purchaseFromOrder, purchaseLinesFromOrder, poProgress,
 import { orderReadiness } from './readiness.js';
 import { orderProfit } from './orderprofit.js';
 import { todaySummary } from './today.js';
-import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, colourChoiceLabel, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
+import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, searchMakers, colourChoiceLabel, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
 import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
@@ -80,6 +80,7 @@ import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, 
 import { installArabicInputs } from './digits.js';
 import { DEFAULT_TAX_RATE, grossReturnTax } from './tax.js';
 import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict, activateDevice, cloudSnapshotUpload, cloudSnapshotList, cloudSnapshotGet } from './synclocal.js';
+import { conflictRows, firstConflictIndex, conflictAt } from './syncconflicts.js';
 // قراءة دفاعية: لو المتصفح لقط نسخة قديمة من costsettings.js من كاشه (بيحصل في
 // أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
 const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
@@ -1731,9 +1732,16 @@ function viewEditor(orderId) {
       let body = '';
       if (query.trim()) {
         const rows = searchColours(query, 60);
-        body = rows.length
-          ? `<p class="muted" style="font-size:12px;margin:0 0 6px">${esc(t('colour.results', { n: arDigits(rows.length) }))}</p>` + rows.map((it) => row(it)).join('')
-          : `<p class="muted">${t('colour.noMatch')}</p>`;
+        const makerHits = searchMakers(query, 6);
+        const hitBtn = (m) => `<button type="button" class="btn" data-cpmakerhit="${esc(m.type)}" data-cpmakerhitname="${esc(m.maker)}"
+          style="display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;height:auto;min-height:44px;padding:9px 10px;margin-bottom:6px;text-align:start">
+          <span style="flex:1">${esc(m.maker)}</span>
+          <span class="muted" style="font-size:12px">${t('colour.noPublishedCatalogue')}</span>
+        </button>`;
+        body = (makerHits.length ? `<div class="muted" style="font-size:12px;margin:0 0 6px">${t('colour.makersTitle')}</div>` + makerHits.map(hitBtn).join('') : '')
+          + (rows.length
+            ? `<p class="muted" style="font-size:12px;margin:0 0 6px">${esc(t('colour.results', { n: arDigits(rows.length) }))}</p>` + rows.map((it) => row(it)).join('')
+            : (makerHits.length ? '' : `<p class="muted">${t('colour.noMatch')}</p>`));
       } else if (current) {
         const notes = (current.notes || []).map((n) => `<p class="muted" style="font-size:12px;margin:2px 0 8px">${esc(n)}</p>`).join('');
         const groups = (current.groups || []).filter((g) => (g.items || []).length);
@@ -1788,6 +1796,9 @@ function viewEditor(orderId) {
         clearTimeout(timer);
         timer = setTimeout(() => { render(); const s2 = dialog.querySelector('#cpSearch'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } }, 180);
       };
+      dialog.querySelectorAll('[data-cpmakerhit]').forEach((b) => {
+        b.onclick = () => { type = b.dataset.cpmakerhit; maker = b.dataset.cpmakerhitname; query = ''; render(); };
+      });
       dialog.querySelectorAll('[data-cpcode],[data-cplegacy]').forEach((b) => {
         b.onclick = () => {
           if (b.dataset.cplegacy) { pickLegacy(b.dataset.cplegacy); return; }
@@ -3037,12 +3048,6 @@ function viewCustomer(id) {
       </div>
     </div>
     <div class="card">
-      <h2>${t('sync.title')}</h2>
-      <p class="muted" style="margin:0 4px 8px">${t('sync.openNote')}</p>
-      <div class="sum"><span>${t('sync.state')}</span><b>${statusText().label}</b></div>
-      <a class="btn block" href="#/settings/sync">${t('sync.open')}</a>
-    </div>
-    <div class="card">
       <h2>${t('tax.title')}</h2>
       <label class="row" style="align-items:center;gap:6px"><input type="checkbox" id="taxReg" ${c.taxRegistered ? 'checked' : ''}> ${t('tax.registered')}</label>
       <div class="muted" style="font-size:12px">${c.taxRegistered
@@ -3226,7 +3231,9 @@ function viewSettings() {
           <button class="btn block" type="button" id="cloudSnapShow" style="margin-top:6px">${t('cloud.list')}</button>
           <div id="cloudSnapOut" class="muted" style="font-size:12px;margin-top:6px" role="status"></div>
           <div id="cloudSnapRows"></div>
-        </div>` : `<p class="muted" style="font-size:12px;margin:8px 4px 0">${t('cloud.needsSync')}</p>`}
+          <a class="btn block" href="#/settings/sync" style="margin-top:8px">${t('sync.open')}</a>
+        </div>` : `<p class="muted" style="font-size:12px;margin:8px 4px 0">${t('cloud.needsSync')}</p>
+        <a class="btn block" href="#/settings/sync" style="margin-top:8px">${t('sync.open')}</a>`}
         <div id="restoreOut" class="muted" style="margin-top:8px"></div>
       </div>
       <div class="card">
@@ -5618,6 +5625,14 @@ function viewTaxSettings() {
 
 // المزامنة مع السيرفر: اختيارية بالكامل. لو مقفولة أو مفيش نت، الشاشة دي
 // بتقول الحالة وبس، والتطبيق شغال زي ما هو.
+// اسم المستند زي ما المستخدم شايفه: «فاتورة رقم ١٠٠١» بدل «invoice · inv1»
+function syncDocName(row) {
+  const kindKey = `sync.doc.${row.kind}`;
+  const kindName = t(kindKey);
+  const name = kindName === kindKey ? (row.kind || t('sync.doc.other')) : kindName;
+  return row.number ? `${name} ${t('sync.docNo', { n: arDigits(row.number) })}` : name;
+}
+
 function viewSyncSettings() {
   setHeader(t('sync.title'), '#/settings');
   const info = syncInfo();
@@ -5664,16 +5679,25 @@ function viewSyncSettings() {
       <p class="muted" id="syncMsg" style="font-size:12px"></p>
       <p class="muted" style="font-size:12px;margin:10px 4px 0">${t('sync.needsAccount')}</p>
     </div>`}
-    ${conflicts.length ? `
+    ${conflictRows(conflicts).length ? `
     <div class="card">
       <h2>${t('sync.conflictTitle')}</h2>
       <p class="muted" style="font-size:12px">${t('sync.conflictNote')}</p>
-      ${conflicts.map((c) => `<div class="field">
-        <div class="sum"><span>${esc(c.kind || '')} · ${esc(String(c.docId || '').slice(0, 12))}</span><span class="muted">${esc(arDate(c.at || todayISO()))}</span></div>
-        <div class="row" style="margin-top:6px">
-          <button class="btn" data-keep-local="${esc(c.id)}">${t('sync.keepLocal')}</button>
-          <button class="btn" data-keep-server="${esc(c.id)}">${t('sync.keepServer')}</button>
+      ${conflictRows(conflicts).map((r) => `<div class="field" style="border-top:1px solid var(--line);padding-top:10px">
+        <div class="sum">
+          <span>${esc(syncDocName(r))}${r.count > 1 ? ` <span class="badge">${esc(t('sync.conflictTimes', { n: arDigits(r.count) }))}</span>` : ''}</span>
+          <span class="muted">${esc(arDate(conflictAt(r.at) || todayISO()))}</span>
         </div>
+        ${r.localMoney != null || r.serverMoney != null ? `<div class="sum" style="margin-top:4px"><span>${t('sync.myVersion')}</span><b>${r.localMoney != null ? egp(r.localMoney) : t('sync.moneyUnknown')}</b></div>
+        <div class="sum"><span>${t('sync.serverVersion')}</span><b>${r.serverMoney != null ? egp(r.serverMoney) : t('sync.moneyUnknown')}</b></div>
+        ${r.sameMoney ? `<div class="muted" style="font-size:12px">${t('sync.sameMoney')}</div>` : ''}` : ''}
+        <div class="row" style="margin-top:8px">
+          <button class="btn" data-keep-local="${esc(r.key)}">${t('sync.keepLocal')}</button>
+          <button class="btn" data-keep-server="${esc(r.key)}">${t('sync.keepServer')}</button>
+        </div>
+        <details style="margin-top:8px"><summary class="muted" style="font-size:11px">${t('sync.conflictDiagnostics')}</summary>
+          <div class="muted" style="font-size:11px;word-break:break-all">${esc(r.kind)} · ${esc(r.docId)}${r.indexes.length ? ` · ${esc(conflicts[r.indexes[0]] && (conflicts[r.indexes[0]].local || {}).hlc || '')} / ${esc(conflicts[r.indexes[0]] && (conflicts[r.indexes[0]].server || {}).hlc || '')}` : ''}</div>
+        </details>
       </div>`).join('')}
     </div>` : ''}
     <div style="height:12px"></div>`;
@@ -5682,6 +5706,18 @@ function viewSyncSettings() {
   // (من غير ده الشاشة بتقول «مش مفعّل» وهي مفعّلة، وده لبس للمستخدم)
   if (!info.configured) {
     syncBoot().then(() => { if (syncConfigured()) viewSyncSettings(); }).catch(() => {});
+  }
+  // التعارضات بتتحمل من المخزن بعد أول رسم: من غير إعادة الرسم دي المستخدم بيفتح الشاشة
+  // ومش شايف التعارض اللي مستني قراره.
+  if (!conflicts.length) {
+    let tries = 0;
+    const waitConflicts = () => {
+      if (location.hash !== '#/settings/sync') return;
+      if (conflictsList().some((c) => !c.resolved)) { viewSyncSettings(); return; }
+      if (++tries < 60) setTimeout(waitConflicts, 500);
+    };
+    syncBoot().catch(() => {});
+    setTimeout(waitConflicts, 200);
   }
   const msg = (txt) => { const el = root.querySelector('#syncMsg'); if (el) el.textContent = txt; };
   const now = root.querySelector('#syncNow');
@@ -5754,25 +5790,24 @@ function viewSyncSettings() {
     if (!confirm(t('sync.revokeConfirm'))) return;
     try {await signOutSync();viewSyncSettings();} catch {msg(t('sync.pairFailed'));}
   };
+  // صف واحد لكل مستند: القرار بيحل كل التعارضات المعلقة على نفس المستند
+  const resolveDoc = async (key, choice) => {
+    let guard = 0;
+    let idx = firstConflictIndex(conflictsList(), key);
+    while (idx >= 0 && guard < 50) {
+      resolveConflict(idx, choice);
+      guard += 1;
+      idx = firstConflictIndex(conflictsList(), key);
+    }
+    await syncNow({ reason: 'conflict' });
+    toast(t('sync.saved'));
+    viewSyncSettings();
+  };
   root.querySelectorAll('[data-keep-local]').forEach((b) => {
-    b.onclick = async () => {
-      const c = conflictsList().find((x) => x.id === b.dataset.keepLocal);
-      const idx = conflictsList().indexOf(c);
-      resolveConflict(idx, 'local');
-      await syncNow({ reason: 'conflict' });
-      toast(t('sync.saved'));
-      viewSyncSettings();
-    };
+    b.onclick = () => resolveDoc(b.dataset.keepLocal, 'local');
   });
   root.querySelectorAll('[data-keep-server]').forEach((b) => {
-    b.onclick = async () => {
-      const c = conflictsList().find((x) => x.id === b.dataset.keepServer);
-      const idx = conflictsList().indexOf(c);
-      resolveConflict(idx, 'server');
-      await syncNow({ reason: 'conflict' });
-      toast(t('sync.saved'));
-      viewSyncSettings();
-    };
+    b.onclick = () => resolveDoc(b.dataset.keepServer, 'server');
   });
 }
 
