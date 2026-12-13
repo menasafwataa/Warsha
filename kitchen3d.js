@@ -63,6 +63,15 @@ const shapeGeometry = (s, wCm, hCm, depthCm) => {
   return new THREE.ExtrudeGeometry(shp, { depth: Math.max(2, depthCm) * M, bevelEnabled: false, curveSegments: 26 });
 };
 
+// شكل السطح حسب خامة الوحدة: ألومنيوم لامع، ميلامين مطفي، خشب أبيض نص لامع
+export function materialLook(material) {
+  const m = String(material || '').toLowerCase();
+  if (/alum|ألوم|الوم/.test(m)) return { metalness: 0.8, roughness: 0.28 };
+  if (/melam|ميلام/.test(m)) return { metalness: 0.04, roughness: 0.72 };
+  if (/wood|خشب/.test(m)) return { metalness: 0.06, roughness: 0.52 };
+  return { metalness: 0.35, roughness: 0.5 };
+}
+
 /** لفّة الشكل حسب الحيطة (نفس لفّة الحيطة: الشكل بيبص ناحية الغرفة) */
 const UNIT_ROT = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
 
@@ -105,6 +114,10 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   const profileHex = K.profileColor || K.frameColor || null;
   const panelHex = K.panelColor || '#e8e3d9';
   const topHex = K.topColor || '#26282b';
+  // الرخامة المختارة على الوحدات: لون الكتالوج المسجّل عند الورشة لو موجود، وإلا لون السطح الافتراضي
+  const marbleKey = (units || []).map((u) => u && u.marble).find((m) => m) || '';
+  const marbleHex = marbleKey ? ((((settings || {}).marble || {})[marbleKey] || {}).hex || '') : '';
+  const topHexUse = /^#[0-9a-f]{6}$/i.test(marbleHex) ? marbleHex : topHex;
   const glassHex = K.glassColor || '#cfe3ea';
 
   // صورة اللون (لو الورشة حطتها) بتبقى خامة على الضلفة، ولون الـhex بيفضل احتياطي
@@ -135,7 +148,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     return m;
   };
   const panelMat = mat(panelHex, { roughness: 0.36, metalness: 0.04, extra: { envMapIntensity: 1.1 } });
-  const topMat = mat(topHex, { metalness: 0.2, roughness: 0.16, extra: { envMapIntensity: 1.1 } });
+  const topMat = mat(topHexUse, { metalness: 0.2, roughness: 0.16, extra: { envMapIntensity: 1.1 } });
   const plinthMat = mat('#1d1e20', { roughness: 0.8 });
   const handleMat = mat('#c9ced3', { metalness: 1.0, roughness: 0.14 });
   const appMat = mat('#b7bcc1', { metalness: 0.85, roughness: 0.32 });
@@ -237,7 +250,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
       const isCupboard = /دولاب|cupboard|wardrobe/i.test(kind);
       const isSink = /حوض|sink/i.test(kind);
       const color = unitHex(u, panelHex);
-      const bodyMat = isAppliance ? appMat : surfMat(u.color, color, { metalness: 0.35, roughness: 0.5 });
+      const bodyMat = isAppliance ? appMat : surfMat(u.color, color, materialLook(u.material));
       const y0 = T.y0;
 
       if (isApplianceGap(u)) {

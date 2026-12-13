@@ -46,6 +46,8 @@ function unitFromPlaced(placed, wall, index, profileSystem) {
     kind: 'door',
     profileSystem: profileSystem || '',
     color: placed.color || '',
+    material: placed.material || '',
+    marble: placed.marble || '',
     item: placed.item || '',
     sashes: Math.max(1, Math.min(8, Number(placed.sashes) || 1)),
     fromDesign: placed.id
@@ -234,6 +236,7 @@ export function designAsOrder(design, settings = {}) {
     missingPrices: c.missingPrices || [],
     priceLocked: !!c.priceLocked,
     isDesignQuote: true,
+    finish: { ...((design.room || {}).finish || {}) },
     note: ''
   };
 }

@@ -28,7 +28,9 @@ export function quoteVersion(order = {}, computed = {}, opts = {}) {
     areaM2: it.areaM2 != null ? r2(num(it.areaM2)) : (it.billableM2 != null ? r2(num(it.billableM2)) : null),
     pricePerM2: it.pricePerM2 != null ? r2(num(it.pricePerM2)) : null,
     total: it.total != null ? r2(num(it.total)) : (it.sale != null ? r2(num(it.sale)) : null),
-    colour: it.color || it.colour || ''
+    colour: it.color || it.colour || '',
+    material: it.material || '',
+    marble: it.marble || ''
   }));
   return {
     id: `q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
