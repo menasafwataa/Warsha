@@ -14,7 +14,7 @@ import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit, drawOrder, orderImage } from './scene3d.js';
 import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign } from './designs.js';
-import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced } from './rooms.js';
+import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
@@ -10653,7 +10653,7 @@ function viewDesigns() {
         const tot = designTotals(d, state.settings || {});
         return `<a class="item" href="#/design/${esc(d.id)}">
           <div class="grow"><div class="name">${esc(d.name || t('design.untitled'))}</div>
-            <div class="sub">${esc((d.customer && d.customer.name) || t('design.noCustomer'))} · ${arDigits(tot.areaM2 || 0)} ${t('unit.m2')} · ${d.orderId ? t('design.hasOrder') : t('design.noOrder')}</div></div>
+            <div class="sub">${esc((d.customer && d.customer.name) || t('design.noCustomer'))} · ${arDigits(roomAreaM2(d.room))} ${t('unit.m2')} · ${d.orderId ? t('design.hasOrder') : t('design.noOrder')}</div></div>
           <div class="amt">${designPriceText(tot)}</div></a>`;
       }).join('') : `<div class="empty">${t('design.empty')}</div>`}
     </div>`;
@@ -10687,7 +10687,8 @@ function viewDesignRecord(id) {
   const top = `<div class="card" id="designPrice">
       <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('design.price')}</h2>
         <span class="muted" style="font-size:12px">${design.orderId ? t('design.hasOrder') : t('design.noOrder')}</span></div>
-      <div class="sum"><span>${t('room.area')}</span><b>${arDigits(tot.areaM2 || 0)} ${t('unit.m2')}</b></div>
+      <div class="sum"><span>${t('design.roomArea')}</span><b>${arDigits(roomAreaM2(design.room))} ${t('unit.m2')}</b></div>
+      ${(tot.units || []).length ? `<div class="sum"><span>${t('design.unitsArea')}</span><b>${arDigits(tot.areaM2 || 0)} ${t('unit.m2')}</b></div>` : ''}
       <div class="sum"><span>${t('design.unitsCount')}</span><b>${arDigits((tot.units || []).length)}</b></div>
       <div class="sum" style="font-size:18px;font-weight:700"><span>${t('design.total')}</span><span>${designPriceText(tot)}</span></div>
       ${tot.missingPrices && tot.missingPrices.length ? `<p class="muted" style="font-size:12px">${t('design.missingPrices', { list: tot.missingPrices.join(' · ') })}</p>` : ''}
@@ -10836,8 +10837,28 @@ function renderRoomPlan(room, opts = {}) {
     const px = ev.clientX - rect.left, py = ev.clientY - rect.top;
     return { x: (px - t2.ox) / t2.scale + t2.minX, y: (py - t2.oy) / t2.scale + t2.minY, px, py, t: t2 };
   };
+  let unitDrag = null; // سحب وحدة موضوعة (مش زاوية)
+  const hitUnit = (c) => {
+    for (const w of room.walls) {
+      const ax = Number(w.ax), ay = Number(w.ay), bx = Number(w.bx), by = Number(w.by);
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      const ux = (bx - ax) / len, uy = (by - ay) / len;
+      const rx = c.x - ax, ry = c.y - ay;
+      const along = rx * ux + ry * uy;
+      const perp = Math.abs(-rx * uy + ry * ux);
+      for (const p of w.placed || []) {
+        const depth = Number(p.depthCm) || 60;
+        if (along >= p.offsetCm - 3 && along <= p.offsetCm + p.widthCm + 3 && perp <= depth + 8) {
+          return { wallId: w.id, placedId: p.id, grab: along - p.offsetCm };
+        }
+      }
+    }
+    return null;
+  };
   canvas.addEventListener('pointerdown', (e) => {
     const c = toCm(e);
+    const hit = hitUnit(c);
+    if (hit) { unitDrag = hit; canvas.setPointerCapture(e.pointerId); return; }
     let best = -1, bestD = 28;
     room.walls.forEach((w, i) => {
       const d = Math.hypot(c.px - (c.t.ox + (Number(w.ax) - c.t.minX) * c.t.scale), c.py - (c.t.oy + (Number(w.ay) - c.t.minY) * c.t.scale));
@@ -10846,6 +10867,14 @@ function renderRoomPlan(room, opts = {}) {
     if (best >= 0) { dragIdx = best; canvas.setPointerCapture(e.pointerId); }
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (unitDrag) {
+      const c = toCm(e);
+      const near = nearestWall(room, c.x, c.y);
+      if (!near) return;
+      const res = movePlacedToWall(room, unitDrag.placedId, near.wallId, near.atCm - unitDrag.grab);
+      if (res.ok) { room.walls = res.walls; drawPlan(canvas, room); }
+      return;
+    }
     if (dragIdx < 0) return;
     const c = toCm(e);
     const n = room.walls.length;
@@ -10860,6 +10889,7 @@ function renderRoomPlan(room, opts = {}) {
     drawPlan(canvas, room);
   });
   const endDrag = async () => {
+    if (unitDrag) { unitDrag = null; await save(); rerender(); return; }
     if (dragIdx < 0) return;
     dragIdx = -1;
     await save();
