@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 // مجسم التصميم: أوضة كاملة (أرضية وحيطان) والوحدات قاعدة عليها بمقاسها الحقيقي.
 import { buildRoomScene, designYaw, buildBoxes, colorOf, leafWidthsOf, glassThicknessCm } from '../scene3d.js';
-import { newDesign, syncDesignUnits, orderDraftFromDesign } from '../designs.js';
-import { placeUnit, newRoom } from '../rooms.js';
+import { newDesign, syncDesignUnits, orderDraftFromDesign, kitchenItemsExtras } from '../designs.js';
+import { placeUnit, newRoom, UNIT_LIBRARY } from '../rooms.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 
 let pass = 0; const fails = [];
@@ -126,6 +126,47 @@ t2('تفاصيل الوحدة بتوصل لأمر الشغل من غير مرا�
   assert.equal(u.openDir, 'left');
   assert.equal(u.hinge, 'left');
   assert.equal(u.glass, 'دوبل 6');
+});
+
+// عناصر المطبخ كخامات
+t2('عناصر المطبخ في المكتبة', () => {
+  const keys = UNIT_LIBRARY.map((k) => k.key);
+  for (const k of ['sink', 'stove', 'oven', 'marble']) assert.ok(keys.includes(k), k);
+});
+t2('عنصر المطبخ بيتحط على الحيطة بمقاسه', () => {
+  const dd = newDesign({ name: 'مطبخ' });
+  const w0 = dd.room.walls[0];
+  const pl = placeUnit(w0, { kind: 'sink' });
+  assert.ok(pl.ok);
+  assert.equal(pl.placed.item, 'sink');
+  assert.equal(pl.placed.widthCm, 80);
+});
+t2('العنصر بيظهر في الـ3D بشكل مختلف عن الوحدة', () => {
+  const sink = buildBoxes({ system: 'kitchen', item: 'sink', widthCm: 80, heightCm: 85, leaves: 0 }, S);
+  const plain = buildBoxes({ system: 'kitchen', widthCm: 80, heightCm: 85, leaves: 2 }, S);
+  assert.ok(sink.length > 0);
+  assert.ok(!sink.some((b) => b.glass));
+  assert.ok(sink.length !== plain.length || sink.some((b) => b.color === '#9aa3a8'));
+});
+t2('سعر العنصر من الكتالوج بيدخل الحساب', () => {
+  const dd = newDesign({ name: 'مطبخ' });
+  const w0 = dd.room.walls[0];
+  const pl = placeUnit(w0, { kind: 'sink' });
+  dd.room.walls = dd.room.walls.map((w) => (w.id === w0.id ? pl.wall : w));
+  dd.units = syncDesignUnits(dd, S);
+  const withPrice = { ...S, accessories: { ...(S.accessories || {}), sink: { name: 'حوض', unit: 'قطعة', price: 2500 } } };
+  const extras = kitchenItemsExtras(dd, withPrice);
+  assert.equal(extras.length, 1);
+  assert.equal(extras[0].amount, 2500);
+  assert.equal(extras[0].qty, 1);
+});
+t2('العنصر من غير سعر مايدخلش بحساب', () => {
+  const dd = newDesign({ name: 'مطبخ' });
+  const w0 = dd.room.walls[0];
+  const pl = placeUnit(w0, { kind: 'marble' });
+  dd.room.walls = dd.room.walls.map((w) => (w.id === w0.id ? pl.wall : w));
+  dd.units = syncDesignUnits(dd, S);
+  assert.equal(kitchenItemsExtras(dd, { ...S, accessories: {} }).length, 0);
 });
 
 console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);

@@ -106,6 +106,24 @@ export function buildBoxes(unit, settings) {
   const innerH = H - (sides === 'all' ? 2 * t : sides === 'top' ? t : 0);
   const innerCY = sides === 'all' ? 0 : sides === 'top' ? -t / 2 : 0;
 
+  // عناصر المطبخ كخامات: كل نوع له شكله — حوض، بوتاجاز، فرن، رخام
+  const item = String(unit.item || '');
+  if (item === 'sink') {
+    add(0, H * 0.42, 0, W - 8, H * 0.1, depth * 0.5, '#9aa3a8');           // الحلة المعدنية
+    add(0, H * 0.36, 0, W - 12, H * 0.08, depth * 0.36, '#c9d1d4');          // القاع
+    add(0, H * 0.5, -depth * 0.3, 3, H * 0.18, 3, '#7d8588');                // الحنفية
+  } else if (item === 'stove') {
+    add(0, H * 0.5, 0, W - 4, 2, depth - 6, '#3a3f42');                      // سطح البوتاجاز
+    for (const [bx, bz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      add(bx * (W / 4.4), H * 0.5 + 1.2, bz * (depth / 4.4), 12, 0.8, 12, '#22262a'); // الشعلات
+    }
+  } else if (item === 'oven') {
+    add(0, H * 0.5, depth * 0.3, W - 6, H - 8, 2.4, '#33383a');              // وش الفرن
+    add(0, H * 0.72, depth * 0.3 + 1.4, W - 14, 3, 1.6, '#c9d1d4');          // الإيد
+    add(0, H * 0.34, depth * 0.3 + 1.4, W - 16, H * 0.3, 0.8, '#1f2326');    // الزجاج
+  } else if (item === 'marble') {
+    add(0, 0, 0, W, Math.max(2, H), depth, '#ded8cc');                       // الرخامة
+  }
   // وحدة مطبخ: الدرفة وش سادة بلون التشطيب (مش زجاج)، وبينها فراغ ٢ مم
   const kitchenFace = unit.system === 'kitchen' && !unit.glass;
   // تقسيمة الدرف: من التصميم لو متسجلة، وإلا بالتساوي
@@ -417,6 +435,9 @@ export function buildRoomScene(design = {}, settings = {}, opts = {}) {
     const nx = -uy, ny = ux;
     const th = Math.atan2(uy, ux);
     const cos = Math.cos(th), sin = Math.sin(th);
+    // ارتفاع قاعدة الوحدات الأرضية على الحيطة: الرخام بيقف فوقها مش على الأرض
+    const baseTop = Math.max(0, ...((w.placed || []).filter((x) => (x.tier || 'base') === 'base' && !x.item)
+      .map((x) => Number(x.heightCm) || 0)), 0) || 85;
     for (const p of w.placed || []) {
       const u = units.find((x) => x.fromDesign === p.id);
       if (!u || !(Number(u.widthCm) > 0) || !(Number(u.heightCm) > 0)) continue;
@@ -430,10 +451,11 @@ export function buildRoomScene(design = {}, settings = {}, opts = {}) {
       unitBoxes.unshift({ x: 0, y: 0, z: 0, w: Number(u.widthCm) - 2, h, d: depth - 4, color: '#e4dfd2', kind: 'body' });
       // الوحدة بتقف على الأرضية: أدنى نقطة في صناديقها تبقى على ٠
       const minY = Math.min(...unitBoxes.map((b) => b.y - b.h / 2));
+      const lift = (p.tier || 'base') === 'top' ? baseTop : 0;
       for (const b of unitBoxes) {
         const rx = b.x * cos - b.z * sin;
         const rz = b.x * sin + b.z * cos;
-        boxes.push({ ...b, x: px + rx, z: pz + rz, y: b.y - minY });
+        boxes.push({ ...b, x: px + rx, z: pz + rz, y: b.y - minY + lift });
       }
       // ظل بسيط على الأرضية تحت الوحدة
       boxes.push({

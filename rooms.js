@@ -169,7 +169,12 @@ export const UNIT_LIBRARY = [
   { key: 'corner', name: 'ركنة', widthCm: 90, heightCm: 85, depthCm: 60, tier: 'base' },
   { key: 'tall', name: 'دولاب/دريسنج', widthCm: 60, heightCm: 220, depthCm: 60, tier: 'base' },
   { key: 'appliance', name: 'جهاز', widthCm: 60, heightCm: 85, depthCm: 60, tier: 'base' },
-  { key: 'island', name: 'جزيرة/بار', widthCm: 120, heightCm: 90, depthCm: 90, tier: 'base' }
+  { key: 'island', name: 'جزيرة/بار', widthCm: 120, heightCm: 90, depthCm: 90, tier: 'base' },
+  // عناصر المطبخ كخامات: بتتحط على المسقط بمقاسها، وبتظهر في الـ3D، وسعرها من الكتالوج لو مسجّل
+  { key: 'sink', name: 'حوض', widthCm: 80, heightCm: 85, depthCm: 60, tier: 'base', item: 'sink' },
+  { key: 'stove', name: 'بوتاجاز', widthCm: 60, heightCm: 85, depthCm: 60, tier: 'base', item: 'stove' },
+  { key: 'oven', name: 'فرن', widthCm: 60, heightCm: 85, depthCm: 60, tier: 'base', item: 'oven' },
+  { key: 'marble', name: 'رخام', widthCm: 120, heightCm: 4, depthCm: 60, tier: 'top', item: 'marble' }
 ];
 
 const kindOf = (key) => UNIT_LIBRARY.find((k) => k.key === key) || UNIT_LIBRARY[0];
@@ -204,7 +209,8 @@ export function placeUnit(wall, { kind = 'base', widthCm, heightCm, depthCm, off
     widthCm: width, heightCm: height, depthCm: depth,
     offsetCm: r1(offset), unitId: null,
     // تفاصيل الوحدة: عدد الدرف وتقسيمتها، اتجاه الفتح والمفصلة، والزجاج
-    leaves: k.tier === 'base' || k.tier === 'tall' ? 2 : 2,
+    item: k.item || '',
+    leaves: k.item ? 0 : (k.tier === 'base' || k.tier === 'tall' ? 2 : 2),
     leafWidthsCm: [],
     openDir: 'right',
     hinge: 'right',
