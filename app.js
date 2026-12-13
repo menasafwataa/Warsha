@@ -11511,6 +11511,7 @@ function drawPlan(canvas, room) {
     ctx.fillText(`${arDigits(Math.round(deg))}°`, X(Number(w.ax)) + 14, Y(Number(w.ay)) + 12);
   });
   // الوحدات الموضوعة: مستطيل بمساحتها الحقيقية على الحيطة
+  const placedLabels = []; // تسميات ظهرت خلاص — عشان ما تتراكبش
   for (const w of room.walls) {
     const len = wallLengthCm(w) || 1;
     for (const p of w.placed || []) {
@@ -11556,15 +11557,23 @@ function drawPlan(canvas, room) {
           ctx.stroke();
         }
       }
-      // تسمية الوحدة: برّه المستطيل (ناحية الأوضة) عشان ما تتداخلش مع خطوط التقسيمة
+      // تسمية الوحدة: برّه المستطيل (ناحية الأوضة)، ولو زحمت مع تسمية قبلها تنزل صف تحت
       const widthPx = Math.hypot(x1 - x0, y1 - y0);
       const ux = -((by - ay) / len), uy = (bx - ax) / len;
       const nameTxt = `${p.name || ''}`.trim();
       const labelTxt = widthPx >= 62 && nameTxt ? `${nameTxt} ${arDigits(p.widthCm)}` : `${arDigits(p.widthCm)}`;
       ctx.save();
       ctx.font = '600 10px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const lx2 = (x0 + x1) / 2 + ux * (th + 12), ly2 = (y0 + y1) / 2 + uy * (th + 12);
       const tw2 = ctx.measureText(labelTxt).width + 8;
+      let lx2 = (x0 + x1) / 2 + ux * (th + 12), ly2 = (y0 + y1) / 2 + uy * (th + 12);
+      // نبعد التسمية عن اللي قبلها: نجرب ٣ صفوف تحت
+      for (let row = 0; row < 3; row++) {
+        const box = { x: lx2 - tw2 / 2, y: ly2 - 8, w: tw2, h: 16 };
+        const clash = placedLabels.some((b) => !(box.x + box.w < b.x || box.x > b.x + b.w || box.y + box.h < b.y || box.y > b.y + b.h));
+        if (!clash) break;
+        ly2 += 17;
+      }
+      placedLabels.push({ x: lx2 - tw2 / 2, y: ly2 - 8, w: tw2, h: 16 });
       ctx.fillStyle = 'rgba(244,241,234,.92)';
       ctx.fillRect(lx2 - tw2 / 2, ly2 - 8, tw2, 16);
       ctx.fillStyle = '#123f3a';

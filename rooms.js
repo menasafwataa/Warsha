@@ -196,13 +196,25 @@ function freeSpot(wall, widthCm, fromCm = 0) {
  */
 export function placeUnit(wall, { kind = 'base', widthCm, heightCm, depthCm, offsetCm = null } = {}) {
   const k = kindOf(kind);
-  const width = r1(Number(widthCm) || k.widthCm);
+  let width = r1(Number(widthCm) || k.widthCm);
   const height = r1(Number(heightCm) || k.heightCm);
   const depth = r1(Number(depthCm) || k.depthCm);
   const len = wallLengthCm(wall);
   if (width > len) return { ok: false, error: `عرض الوحدة ${width} سم أكبر من الحيطة (${len} سم)` };
-  const offset = offsetCm == null ? freeSpot(wall, width) : Math.max(0, Math.min(Number(offsetCm), len - width));
-  const clash = (wall.placed || []).some((p) => !(offset + width <= p.offsetCm || offset >= p.offsetCm + p.widthCm));
+  let offset = offsetCm == null ? freeSpot(wall, width) : Math.max(0, Math.min(Number(offsetCm), len - width));
+  // الرخام بيغطي الوحدات الأرضية اللي تحته بالظبط — مش بيعديها ولا بيقف في الهوا
+  if (k.tier === 'top') {
+    const bases = (wall.placed || []).filter((x) => (x.tier || 'base') === 'base');
+    if (bases.length) {
+      const start = Math.min(...bases.map((x) => Number(x.offsetCm) || 0));
+      const end = Math.max(...bases.map((x) => (Number(x.offsetCm) || 0) + (Number(x.widthCm) || 0)));
+      width = r1(Math.max(20, Math.min(width, end - start)));
+      offset = r1(start);
+    }
+  }
+  // الرخام بيقف فوق الوحدات، فمش تعارض معاها في المسقط
+  const clash = k.tier === 'top' ? false
+    : (wall.placed || []).some((p) => (p.tier || 'base') !== 'top' && !(offset + width <= p.offsetCm || offset >= p.offsetCm + p.widthCm));
   if (clash) return { ok: false, error: 'فيه وحدة واقفة في المكان ده' };
   const placed = {
     id: uid('pu'), kind: k.key, name: k.name, tier: k.tier,

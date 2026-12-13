@@ -451,7 +451,12 @@ export function buildRoomScene(design = {}, settings = {}, opts = {}) {
       unitBoxes.unshift({ x: 0, y: 0, z: 0, w: Number(u.widthCm) - 2, h, d: depth - 4, color: '#e4dfd2', kind: 'body' });
       // الوحدة بتقف على الأرضية: أدنى نقطة في صناديقها تبقى على ٠
       const minY = Math.min(...unitBoxes.map((b) => b.y - b.h / 2));
-      const lift = (p.tier || 'base') === 'top' ? baseTop : 0;
+      // الرخام: سطحه السفلي على ارتفاع الوحدات الأرضية اللي تحته بالظبط
+      const lift = (p.tier || 'base') === 'top'
+        ? (Math.max(0, ...((w.placed || []).filter((x) => (x.tier || 'base') === 'base' && !x.item
+          && !((Number(x.offsetCm) || 0) + (Number(x.widthCm) || 0) <= p.offsetCm || (Number(x.offsetCm) || 0) >= p.offsetCm + p.widthCm))
+          .map((x) => Number(x.heightCm) || 0)), 0) || baseTop)
+        : 0;
       for (const b of unitBoxes) {
         const rx = b.x * cos - b.z * sin;
         const rz = b.x * sin + b.z * cos;
