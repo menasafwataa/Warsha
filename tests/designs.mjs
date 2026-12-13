@@ -1,5 +1,5 @@
 // التصميم: بنود من الأوضة، سعر من نفس computeOrder، بصمة بتتغير مع التعديل، وأمر شغل منه.
-import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder } from '../designs.js';
+import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from '../designs.js';
 import { placeUnit, addOpening, roomAreaM2 } from '../rooms.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 import { makeBackup, checkBackup, encryptBackup, decryptBackup, backupRecordsWithMedia, validatedRestoreData } from '../backup.js';
@@ -84,6 +84,16 @@ ok('نفس البنود ونفس الإجمالي', asOrder.units.length === des
   && asOrder.total === designTotals(d, S).total, `${asOrder.total} vs ${designTotals(d, S).total}`);
 ok('نفس شكل بنود الأمر', (asOrder.units || []).every((u) => u.system && u.widthCm > 0 && 'leaves' in u));
 ok('العميل والتاريخ موجودين', !!asOrder.customer && /^\d{4}-\d{2}-\d{2}$/.test(asOrder.date), asOrder.date);
+
+// ===== فرق التصميم بعد الأمر =====
+const asOrder2 = designAsOrder(d, S);
+const wider = { ...d, room: { ...d.room, walls: d.room.walls.map((w, i) => (i === 0 ? { ...w, placed: (w.placed || []).map((p) => ({ ...p, widthCm: 90 })) } : w)) } };
+const diff = designOrderDiff(asOrder2, wider, S);
+ok('الفرق بيلاقي البند اللي اتغير', diff.changed.length === 1 && diff.changed[0].from.size !== diff.changed[0].to.size,
+  JSON.stringify(diff.changed.map((c) => `${c.from.size} → ${c.to.size}`)));
+ok('الفرق بيقول مفيش بند اتشال', diff.removed.length === 0 && diff.added.length === 0);
+const sameDiff = designOrderDiff(asOrder2, d, S);
+ok('نفس التصميم مفيش فرق', sameDiff.empty === true && sameDiff.changed.length === 0);
 
 console.log(`${pass} نجح${fails.length ? `\n✗ ${fails.length} فشل\n  - ` + fails.join('\n  - ') : ''}`);
 if (fails.length) process.exit(1);

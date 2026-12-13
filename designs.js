@@ -207,3 +207,33 @@ export function designAsOrder(design, settings = {}) {
 export function designDraftForOrder(design, settings = {}) {
   return orderDraftFromDesign({ ...design, units: syncDesignUnits(design, settings) });
 }
+
+/**
+ * الفرق بين أمر اتولد من التصميم وبين التصميم دلوقتي — للعرض في «شوف الفرق».
+ * بيقارن البنود برقم الوحدة في الرسم (ثابت)، والاسم بيتحل في الشاشة.
+ */
+export function designOrderDiff(order = {}, design = {}, settings = {}) {
+  const pick = (u) => ({
+    key: u.fromDesign || u.openingId || u.unitId || u.id,
+    system: u.system || '',
+    size: `${u.widthCm} × ${u.heightCm}`,
+    qty: u.count || 1
+  });
+  const before = (order.units || []).map(pick);
+  const after = (designDraftForOrder(design, settings).units || []).map(pick);
+  const beforeMap = new Map(before.map((u) => [u.key, u]));
+  const afterMap = new Map(after.map((u) => [u.key, u]));
+  const added = after.filter((u) => !beforeMap.has(u.key));
+  const removed = before.filter((u) => !afterMap.has(u.key));
+  const changed = after.filter((u) => {
+    const b = beforeMap.get(u.key);
+    return b && (b.size !== u.size || b.qty !== u.qty);
+  }).map((u) => ({ from: beforeMap.get(u.key), to: u }));
+  const nowTotal = computeOrder(designDraftForOrder(design, settings), settings).total;
+  return {
+    added, removed, changed,
+    totalFrom: order.total == null ? null : order.total,
+    totalTo: nowTotal == null ? null : nowTotal,
+    empty: !added.length && !removed.length && !changed.length
+  };
+}
