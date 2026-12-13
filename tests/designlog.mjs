@@ -42,9 +42,9 @@ ok('layout diff', d6.some((x) => x.field === 'layout'));
 
 // السجل
 let log = [];
-log = addRevision(log, { at: '2026-12-12T09:00:00Z', orderId: 'o1', by: 'منى', changes: d2 });
-log = addRevision(log, { at: '2026-12-12T10:00:00Z', orderId: 'o1', by: 'مينا', changes: d3 });
-log = addRevision(log, { at: '2026-12-12T11:00:00Z', orderId: 'o2', by: 'مينا', changes: d4 });
+log = addRevision(log, { at: '2026-12-12T09:00:00Z', orderId: 'o1', by: 'منى', changes: d2 }).log;
+log = addRevision(log, { at: '2026-12-12T10:00:00Z', orderId: 'o1', by: 'مينا', changes: d3 }).log;
+log = addRevision(log, { at: '2026-12-12T11:00:00Z', orderId: 'o2', by: 'مينا', changes: d4 }).log;
 ok('log newest first', log[0].orderId === 'o2');
 ok('revisions of order', revisionsOf(log, 'o1').length === 2);
 ok('revisions sorted', revisionsOf(log, 'o1')[0].by === 'مينا');
@@ -54,11 +54,11 @@ ok('unknown id null', revisionById(log, 'nope') === null);
 
 // الحد الأقصى للسجل
 let big = [];
-for (let i = 0; i < 60; i++) big = addRevision(big, { at: new Date(2026, 0, 1, 0, i).toISOString(), orderId: 'o1', changes: d2 }, { max: 50 });
+for (let i = 0; i < 60; i++) big = addRevision(big, { at: new Date(2026, 0, 1, 0, i).toISOString(), orderId: 'o1', changes: d2 }, { maxPerOrder: 50 }).log;
 ok('log capped', big.length === 50);
 
 // نسخة السجل بتشيل snapshot للاسترجاع
-const withSnap = addRevision([], { at: '2026-12-12T12:00:00Z', orderId: 'o1', changes: d2, snapshot: s1 });
+const withSnap = addRevision([], { at: '2026-12-12T12:00:00Z', orderId: 'o1', changes: d2, snapshot: s1 }).log;
 ok('snapshot kept', withSnap[0].snapshot.units[0].widthCm === 120);
 
 console.log(`\n${pass} passed, ${fail} failed`);
