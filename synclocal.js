@@ -216,6 +216,60 @@ async function deviceCall(path, data, token = '') {
   if (!req.ok) throw new Error(req.status === 401 ? 'pair-denied' : 'pair-network');
   return req.json();
 }
+/**
+ * النسخة السحابية المشفّرة (R2 على سيرفر الورشة).
+ * الملف بيتبعت مشفّر بالباسورد بتاع الورشة، فالسيرفر مش شايف أي بيانات — بس بايتات مشفّرة.
+ * الدوال بتاخد عنوان السيرفر والتوكن صريحين عشان تتختبر من غير شاشة، ولو مش متبعتين
+ * بتستخدم إعداد المزامنة المحفوظ على الجهاز.
+ */
+const cloudTarget = (opts = {}) => ({
+  server: String(opts.server || (cfg && cfg.server) || DEFAULT_SERVER).replace(/\/$/, ''),
+  token: String(opts.token || (cfg && cfg.token) || '')
+});
+
+/** رفع نسخة مشفّرة. بيرجع { id, bytes, at } أو بيرمي خطأ برسالة مفهومة. */
+export async function cloudSnapshotUpload(bytes, opts = {}) {
+  const { server, token } = cloudTarget(opts);
+  if (!token) throw new Error('المزامنة مش مربوطة على الجهاز ده');
+  const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const res = await fetch(server + '/api/snapshots', {
+    method: 'POST', body: buf, redirect: 'error', cache: 'no-store',
+    signal: AbortSignal.timeout(30000),
+    headers: { 'content-type': 'application/octet-stream', authorization: `Bearer ${token}` }
+  });
+  if (res.status === 401 || res.status === 403) throw new Error('السيرفر رفض النسخة — راجع ربط الجهاز');
+  if (!res.ok) throw new Error(`السيرفر مش متاح (${res.status})`);
+  return res.json();
+}
+
+/** قايمة النسخ السحابية: [{ id, bytes, created_at }] الأحدث الأول. */
+export async function cloudSnapshotList(opts = {}) {
+  const { server, token } = cloudTarget(opts);
+  if (!token) throw new Error('المزامنة مش مربوطة على الجهاز ده');
+  const res = await fetch(server + '/api/snapshots', {
+    method: 'GET', redirect: 'error', cache: 'no-store',
+    signal: AbortSignal.timeout(15000),
+    headers: { authorization: `Bearer ${token}` }
+  });
+  if (!res.ok) throw new Error(`السيرفر مش متاح (${res.status})`);
+  const j = await res.json();
+  return Array.isArray(j.snapshots) ? j.snapshots : [];
+}
+
+/** تنزيل نسخة سحابية كبايتات (لسه مشفّرة — الباسورد بيفتحها في التطبيق). */
+export async function cloudSnapshotGet(id, opts = {}) {
+  const { server, token } = cloudTarget(opts);
+  if (!token) throw new Error('المزامنة مش مربوطة على الجهاز ده');
+  const res = await fetch(server + '/api/snapshots/' + encodeURIComponent(String(id)), {
+    method: 'GET', redirect: 'error', cache: 'no-store',
+    signal: AbortSignal.timeout(30000),
+    headers: { authorization: `Bearer ${token}` }
+  });
+  if (res.status === 404) throw new Error('النسخة مش موجودة على السيرفر');
+  if (!res.ok) throw new Error(`السيرفر مش متاح (${res.status})`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
 export async function pairDevice(code, label, localWorkshopId) {
   await syncBoot();
   if (!db.isPersistent() || !firstCode.test(code) || !localWorkshopId || !engine) throw new Error('pair-denied');
