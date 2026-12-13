@@ -13,7 +13,7 @@ import { wageAmount, workerStatement, workersSummary, wageSplit } from './worker
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
 import { drawUnit, drawOrder, orderImage } from './scene3d.js';
-import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits } from './rooms.js';
+import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
@@ -10643,6 +10643,28 @@ function viewRoomPlan(id) {
         </div>
       </div>`).join('')}
       <p class="muted" style="font-size:12px" id="roomMsg" role="status"></p>
+    </div>
+    <div class="card">
+      <h2>${t('room.library')}</h2>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <div style="flex:1 1 100%"><label>${t('room.putOn')}</label>
+          <select id="putWall">${chain.map((d, i) => `<option value="${esc(d.id)}">${t('room.wall')} ${arDigits(i + 1)} · ${arDigits(d.lengthCm)} سم</option>`).join('')}</select>
+        </div>
+        ${UNIT_LIBRARY.map((k) => `<button type="button" class="btn" data-addunit="${esc(k.key)}" style="flex:1;min-width:104px;height:44px">${esc(k.name)}</button>`).join('')}
+      </div>
+      <p class="muted" style="font-size:12px;margin:8px 2px 0">${t('room.libraryNote')}</p>
+      ${allPlaced(room).length ? `<div style="margin-top:10px">${allPlaced(room).map((p) => {
+        const wi = room.walls.findIndex((w) => w.id === p.wallId);
+        return `<div style="border-top:1px solid var(--line);padding:8px 0">
+          <div class="sum"><span>${esc(p.name)} · ${t('room.wall')} ${arDigits(wi + 1)}</span><b>${arDigits(p.widthCm)}×${arDigits(p.heightCm)} سم</b></div>
+          <div class="row" style="gap:6px;margin-top:6px;align-items:flex-end">
+            <div style="flex:1"><label>${t('room.width')}</label><input type="number" inputmode="decimal" data-puw="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.widthCm)}"></div>
+            <div style="flex:1"><label>${t('room.height')}</label><input type="number" inputmode="decimal" data-puh="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.heightCm)}"></div>
+            <div style="flex:1"><label>${t('room.at')}</label><input type="number" inputmode="decimal" data-puo="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.offsetCm)}"></div>
+            <button class="btn" type="button" data-delpu="${esc(p.id)}" data-wall="${esc(p.wallId)}">${t('room.remove')}</button>
+          </div>
+        </div>`;
+      }).join('')}</div>` : `<p class="muted" style="margin-top:8px">${t('room.noUnits')}</p>`}
     </div>`;
   const canvas = $('#planCanvas');
   drawPlan(canvas, room);
@@ -10689,6 +10711,40 @@ function viewRoomPlan(id) {
   };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
+  // مكتبة الوحدات: وضع / تعديل / حذف
+  const wallOf = (id) => room.walls.find((w) => w.id === id);
+  const setWall = (id, nextWall) => { room.walls = room.walls.map((w) => (w.id === id ? nextWall : w)); };
+  view().querySelectorAll('[data-addunit]').forEach((b) => {
+    b.onclick = async () => {
+      const wallId = (view().querySelector('#putWall') || {}).value;
+      const res = placeUnit(wallOf(wallId), { kind: b.dataset.addunit });
+      if (!res.ok) { msg(res.error); return; }
+      setWall(wallId, res.wall);
+      await save();
+      viewRoomPlan(id);
+    };
+  });
+  view().querySelectorAll('[data-delpu]').forEach((b) => {
+    b.onclick = async () => {
+      setWall(b.dataset.wall, removePlaced(wallOf(b.dataset.wall), b.dataset.delpu));
+      await save();
+      viewRoomPlan(id);
+    };
+  });
+  const applyResize = async (el, field) => {
+    const wallId = el.dataset.wall;
+    const pid = el.dataset.puw || el.dataset.puh || el.dataset.puo;
+    const val = Number(el.value);
+    const patch = field === 'w' ? { widthCm: val } : field === 'h' ? { heightCm: val } : { offsetCm: val };
+    const res = resizePlaced(wallOf(wallId), pid, patch);
+    if (!res.ok) { msg(res.error); viewRoomPlan(id); return; }
+    setWall(wallId, res.wall);
+    await save();
+    viewRoomPlan(id);
+  };
+  view().querySelectorAll('[data-puw]').forEach((el) => { el.onchange = () => applyResize(el, 'w'); });
+  view().querySelectorAll('[data-puh]').forEach((el) => { el.onchange = () => applyResize(el, 'h'); });
+  view().querySelectorAll('[data-puo]').forEach((el) => { el.onchange = () => applyResize(el, 'o'); });
   view().querySelectorAll('[data-walllen]').forEach((el) => {
     el.onchange = async () => {
       const next = setWallLength(room, el.dataset.walllen, Number(el.value));
@@ -10795,6 +10851,24 @@ function drawPlan(canvas, room) {
     if (Math.abs(deg - 90) < 0.6) return;
     ctx.fillText(`${arDigits(Math.round(deg))}°`, X(Number(w.ax)) + 14, Y(Number(w.ay)) + 12);
   });
+  // الوحدات الموضوعة: مستطيل بمساحتها الحقيقية على الحيطة
+  for (const w of room.walls) {
+    const len = wallLengthCm(w) || 1;
+    for (const p of w.placed || []) {
+      const t0 = p.offsetCm / len, t1 = (p.offsetCm + p.widthCm) / len;
+      const ax = X(Number(w.ax)), ay = Y(Number(w.ay)), bx = X(Number(w.bx)), by = Y(Number(w.by));
+      const x0 = ax + (bx - ax) * t0, y0 = ay + (by - ay) * t0;
+      const x1 = ax + (bx - ax) * t1, y1 = ay + (by - ay) * t1;
+      ctx.strokeStyle = 'rgba(18,63,58,.9)'; ctx.lineWidth = 2;
+      ctx.fillStyle = p.tier === 'wall_low' ? 'rgba(47,111,159,.25)' : 'rgba(18,63,58,.18)';
+      ctx.beginPath();
+      ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+      const th = 10;
+      ctx.lineTo(x1 + (-(by - ay) / len) * th, y1 + ((bx - ax) / len) * th);
+      ctx.lineTo(x0 + (-(by - ay) / len) * th, y0 + ((bx - ax) / len) * th);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
   // تحويل الشاشة للسنتيمتر (للسحب)
   canvas.__planT = { scale, ox, oy, minX, minY };
 }

@@ -157,3 +157,75 @@ export function openingsToUnits(room) {
   }
   return out;
 }
+
+/** مكتبة الوحدات: النوع والمقاس الافتراضي (سم) والعمق. */
+export const UNIT_LIBRARY = [
+  { key: 'base', name: 'أرضي', widthCm: 60, heightCm: 85, depthCm: 60, tier: 'base' },
+  { key: 'wall', name: 'علوي', widthCm: 60, heightCm: 70, depthCm: 35, tier: 'wall_low' },
+  { key: 'corner', name: 'ركنة', widthCm: 90, heightCm: 85, depthCm: 60, tier: 'base' },
+  { key: 'tall', name: 'دولاب/دريسنج', widthCm: 60, heightCm: 220, depthCm: 60, tier: 'base' },
+  { key: 'appliance', name: 'جهاز', widthCm: 60, heightCm: 85, depthCm: 60, tier: 'base' },
+  { key: 'island', name: 'جزيرة/بار', widthCm: 120, heightCm: 90, depthCm: 90, tier: 'base' }
+];
+
+const kindOf = (key) => UNIT_LIBRARY.find((k) => k.key === key) || UNIT_LIBRARY[0];
+
+/** أقصى مكان فاضي على الحيطة (بعد الوحدات اللي عليها). */
+function freeSpot(wall, widthCm, fromCm = 0) {
+  const taken = (wall.placed || []).map((p) => [Number(p.offsetCm), Number(p.offsetCm) + Number(p.widthCm)]).sort((a, b) => a[0] - b[0]);
+  let at = Number(fromCm) || 0;
+  for (const [s, e] of taken) {
+    if (at + widthCm <= s) return at;
+    at = Math.max(at, e);
+  }
+  return at;
+}
+
+/**
+ * وضع وحدة على حيطة: بتلزق في أول مكان فاضي، ومش بتخرج عن الحيطة،
+ * ومش بتزحم وحدة تانية. المرجع `unitId` بيربطها ببند في أمر الشغل بعدين.
+ */
+export function placeUnit(wall, { kind = 'base', widthCm, heightCm, depthCm, offsetCm = null } = {}) {
+  const k = kindOf(kind);
+  const width = r1(Number(widthCm) || k.widthCm);
+  const height = r1(Number(heightCm) || k.heightCm);
+  const depth = r1(Number(depthCm) || k.depthCm);
+  const len = wallLengthCm(wall);
+  if (width > len) return { ok: false, error: `عرض الوحدة ${width} سم أكبر من الحيطة (${len} سم)` };
+  const offset = offsetCm == null ? freeSpot(wall, width) : Math.max(0, Math.min(Number(offsetCm), len - width));
+  const clash = (wall.placed || []).some((p) => !(offset + width <= p.offsetCm || offset >= p.offsetCm + p.widthCm));
+  if (clash) return { ok: false, error: 'فيه وحدة واقفة في المكان ده' };
+  const placed = {
+    id: uid('pu'), kind: k.key, name: k.name, tier: k.tier,
+    widthCm: width, heightCm: height, depthCm: depth,
+    offsetCm: r1(offset), unitId: null
+  };
+  return { ok: true, wall: { ...wall, placed: [...(wall.placed || []), placed] }, placed };
+}
+
+/** تعديل مقاس وحدة موضوعة (مع التأكد إنها لسه جوه الحيطة ومش بتزحم). */
+export function resizePlaced(wall, placedId, { widthCm, heightCm, depthCm, offsetCm } = {}) {
+  const len = wallLengthCm(wall);
+  const target = (wall.placed || []).find((p) => p.id === placedId);
+  if (!target) return { ok: false, error: 'الوحدة مش موجودة' };
+  const width = widthCm == null ? target.widthCm : r1(Math.max(10, Math.min(Number(widthCm), len)));
+  const offset = offsetCm == null ? target.offsetCm : r1(Math.max(0, Math.min(Number(offsetCm), len - width)));
+  if (offset + width > len + 0.01) return { ok: false, error: 'الوحدة هتخرج عن الحيطة' };
+  const clash = (wall.placed || []).some((p) => p.id !== placedId && !(offset + width <= p.offsetCm || offset >= p.offsetCm + p.widthCm));
+  if (clash) return { ok: false, error: 'التعديل ده بيزحم وحدة تانية' };
+  const placed = (wall.placed || []).map((p) => (p.id === placedId
+    ? { ...p, widthCm: width, offsetCm: offset, heightCm: heightCm == null ? p.heightCm : r1(Number(heightCm)), depthCm: depthCm == null ? p.depthCm : r1(Number(depthCm)) }
+    : p));
+  return { ok: true, wall: { ...wall, placed } };
+}
+
+export function removePlaced(wall, placedId) {
+  return { ...wall, placed: (wall.placed || []).filter((p) => p.id !== placedId) };
+}
+
+/** الوحدات الموضوعة على الأوضة كلها (بالحيطة بتاعتها). */
+export function allPlaced(room) {
+  const out = [];
+  for (const w of room.walls || []) for (const p of w.placed || []) out.push({ ...p, wallId: w.id });
+  return out;
+}
