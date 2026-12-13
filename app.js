@@ -2099,9 +2099,13 @@ function viewOrder(id) {
     </div>
     <div class="card">
       <h2>${t('ord.unitsTitle')}</h2>
-      ${o.lines.map((l) => `<div class="sum" style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
-        <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}<br><span class="muted">${l.areaM2} م² × ${egp(l.pricePerM2)}</span></span>
-        <b>${egp(l.total)}</b></div>`).join('')}
+      ${o.lines.map((l) => {
+        // بند سعره مش مسجل ماينفعش يتعرض صفر — الصفر الكاذب عيب ثقة
+        const noPrice = l.pricePerM2 == null || Number(l.pricePerM2) <= 0;
+        return `<div class="sum" style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+        <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}<br><span class="muted">${l.areaM2} م² × ${noPrice ? t('ord.priceUnknown') : egp(l.pricePerM2)}</span></span>
+        <b>${noPrice ? t('ord.priceUnknown') : egp(l.total)}</b></div>`;
+      }).join('')}
       ${(o.extraLines || []).map((e) => `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(e.name)}</span><b>${egp(e.amount)}</b></div>`).join('')}
       ${(() => {
         // المسودة: بنعرض المحسوب من بنودها مع وسم واضح، ومفيش صفر كاذب مكان رقم حقيقي
