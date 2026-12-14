@@ -8613,7 +8613,7 @@ function viewSaleReturn(invoiceId) {
   const unitColours = [...new Set(((orderOfInv && orderOfInv.units) || []).map((u) => String(u.color || '').trim()).filter(Boolean))];
   const colourDefault = unitColours[0] || RETURN_DEFAULT_COLOUR;
   const firstSystem = Object.keys(S.profileSystems || {})[0] || '';
-  const colourChoices = [...new Set([...unitColours, ...finishesOf(MS(), firstSystem).map((f) => f.name).filter(Boolean)])];
+  const colourChoices = [...new Set([...unitColours, ...finishesOf(S, firstSystem).map((f) => f.name).filter(Boolean)])];
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>فاتورة ${esc(inv.number)}</span><b>${egp(inv.total)}</b></div>
