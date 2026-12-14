@@ -1195,8 +1195,8 @@ function viewCustomers() {
     </div>
     <div class="list">
       ${list.length ? list.map((c) => {
-        const acc = customerAccount(c.id, state.orders, state.invoices, c.openingBalance, state.payments || []);
-        const accNet = netCustomerOutstanding(acc, state.returns || [], c.id);
+        const acc = customerAccount(c.id, state.orders || [], billingDocs().invoices, c.openingBalance, billingDocs().payments);
+        const accNet = customerNet(c);
         return `<a class="item" href="#/customer/${esc(c.id)}">
           <div class="grow">
             <div class="name">${esc(c.name)}</div>
@@ -3225,7 +3225,7 @@ function viewInvoice(id, draft = null) {
   const found = draft?.invoice || state.invoices.find((i) => i.id === id);
   if (!found) { location.hash = '#/orders'; return; }
   // «المدفوع» على الشاشة = مستندات الدفعات، مش رقم مخزّن على الفاتورة
-  const inv = withDocumentedPaid(found, state.payments || [], state.returns || []);
+  const inv = invPaid(found);
   const order = state.orders.find((o) => o.id === inv.orderId);
   setHeader(draft ? 'مراجعة فاتورة' : `فاتورة ${inv.number}`, order ? `#/order/${order.id}` : '#/orders');
   view().innerHTML = `
@@ -3335,8 +3335,8 @@ function viewInvoice(id, draft = null) {
 function viewCustomer(id) {
   const c = customerOf(id);
   if (!c) { location.hash = '#/customers'; return; }
-  const acc = customerAccount(id, state.orders, state.invoices, c.openingBalance, state.payments || []);
-  const accNet = netCustomerOutstanding(acc, state.returns || [], id);
+  const acc = customerAccount(id, state.orders || [], billingDocs().invoices, c.openingBalance, billingDocs().payments);
+  const accNet = customerNet(c);
   setHeader(c.name, '#/customers');
   const phones = [c.phone && `موبايل ${c.phone}`, c.phone2 && `أرضي ${c.phone2}`, c.whatsapp && `واتساب ${c.whatsapp}`].filter(Boolean);
   view().innerHTML = `
@@ -8092,6 +8092,32 @@ function reservationsNow() {
 // مستندات المخزون في مكان واحد: أي حساب رصيد بياخد نفس المجموعة بالحرف.
 // قبل كده كانت ٥ أماكن بتنادي stockBalances بأقلام مختلفة، وواحد بس فيهم
 // كان بيقرا التحويل بين المخازن — فتحويل مخزن ما كانش بيبان في جدول الأرصدة.
+// مستندات الفلوس (فواتير · مدفوعات · مرتجعات) في مكان واحد.
+// نفس عيب stockDocs: كل مكان كان بيكتب الأقلام بإيده، ولو مكان نسي المرتجعات
+// بيطلع رقم مختلف عن الشاشة التانية لنفس العميل.
+function billingDocs() {
+  return {
+    invoices: state.invoices || [],
+    payments: state.payments || [],
+    returns: state.returns || []
+  };
+}
+/** فاتورة بعد ما يتخصم منها المدفوع والمرتجع — نفس الحساب في كل شاشة. */
+function invPaid(inv) {
+  const d = billingDocs();
+  return withDocumentedPaid(inv, d.payments, d.returns);
+}
+/** أعمار الديون: نفس المدخلات في كل مكان. */
+function agingOf() {
+  const d = billingDocs();
+  return agingReport(d.invoices, d.payments, todayISO(), d.returns);
+}
+/** حساب العميل بالصافي (بعد المرتجعات) — مفيش مكان بيحسبه لوحده. */
+function customerNet(c) {
+  const d = billingDocs();
+  return netCustomerOutstanding(customerAccount(c.id, state.orders || [], d.invoices, c.openingBalance, d.payments), d.returns, c.id);
+}
+
 function stockDocs(extra = {}) {
   return {
     deliveries: state.deliveries || [],
@@ -9296,7 +9322,7 @@ function viewCustomerStatement(id) {
   const returns = (state.returns || []).filter((r) => r.customerId === id);
   const orders = (state.orders || []).filter((o) => o.customerId === id);
   // الفواتير بتعرض المدفوع من مستندات الدفعات، مش من رقم مخزّن على الفاتورة
-  const st = customerStatement({ customer: c, invoices: invoices.map((i) => withDocumentedPaid(i, state.payments, state.returns || [])), payments, returns, orders });
+  const st = customerStatement({ customer: c, invoices: invoices.map((i) => invPaid(i)), payments, returns, orders });
   setHeader(`كشف حساب — ${c.name}`, `#/customer/${id}`);
   view().innerHTML = `
     <div class="card">
@@ -10018,8 +10044,8 @@ function viewOrderLabels(orderId) {
 // ===== أعمار الديون =====
 function viewAging() {
   setHeader(t('ag.title'), '#/collections');
-  const rep = agingReport(state.invoices || [], state.payments || [], todayISO(), state.returns || []);
-  const openAll = (state.invoices || []).map((i) => withDocumentedPaid(i, state.payments || [], state.returns || []));
+  const rep = agingOf();
+  const openAll = (state.invoices || []).map((i) => invPaid(i));
   const open = openAll.filter((i) => Number(i.total) > Number(i.paid || 0));
   view().innerHTML = `
     <div class="card">
@@ -10587,7 +10613,7 @@ function viewExport() {
   const month = todayISO().slice(0, 7);
   const helpers = {
     stockBalances: bal,
-    aging: agingReport(state.invoices || [], state.payments || [], todayISO(), state.returns || []),
+    aging: agingOf(),
     payroll: monthPayroll(state.workers || [], state.wages || [], state.attendance || [], S, month),
     reservations: allocateReservations((state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed'), {
       reportOf: (o) => { try { return materialsOf(o).report; } catch (e) { return null; } },
@@ -10767,7 +10793,7 @@ function openGlobalAssistant() {
       const named = request.query.replace(/(?:^| )(?:مين|عليه|عليهم|علي|فلوس|اللي|العميل|عميل|العملاء|المديونين|مديون|مديونيات|عندي|كام|مبلغ|متبقي|عند)(?= |$)/g,' ').trim();
       const cHere = customerOf(customerId || currentOrder?.customerId);
       const customers = named ? requestMatches(named,state.customers) : request.query.includes('مين') ? state.customers : cHere ? [cHere] : state.customers;
-      const balances=customers.map(c=>({c, amount:netCustomerOutstanding(customerAccount(c.id,state.orders,state.invoices,c.openingBalance,state.payments),state.returns,c.id).outstanding}));
+      const balances=customers.map(c=>({c, amount:customerNet(c).outstanding}));
       const owed=balances.filter(r=>r.amount>0).sort((a,b)=>b.amount-a.amount);
       show((!customers.length?msg('مش لاقي عميل بالاسم ده.'):!owed.length?msg('مفيش مبالغ مستحقة في الحسابات دي.'):owed.map(r=>row(r.c.name,egp(r.amount))).join(''))+link('/aging','افتح أعمار الديون')+link('/customers','افتح العملاء'));return;
     }
@@ -10820,8 +10846,7 @@ function workshopFacts() {
   const openOrders = (state.orders || []).filter((o) => o.status !== 'done').length;
   let receivables = 0;
   for (const c of state.customers || []) {
-    const acc = customerAccount(c.id, state.orders, state.invoices, c.openingBalance, state.payments || []);
-    const net = netCustomerOutstanding(acc, state.returns || [], c.id);
+    const net = customerNet(c);
     receivables += Number(net.outstanding) || 0;
   }
   return {
@@ -11461,7 +11486,7 @@ function viewDashboard() {
     deliveryRisk: () => deliveryRisk(state.orders || [], plan, { today: todayISO() }),
     stockBalances: bal,
     lowStock: (b) => lowStock(b, S),
-    agingReport: () => agingReport(state.invoices || [], state.payments || [], todayISO(), state.returns || []),
+    agingReport: () => agingOf(),
     monthlyReport: (exp) => monthlyReport(exp, month),
     salesReport: () => {
       try {

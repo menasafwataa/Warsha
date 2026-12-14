@@ -60,7 +60,8 @@ const facts = {
   const i = app.indexOf('function workshopFacts(');
   const j = app.indexOf('\nfunction ', i + 10);
   const body = app.slice(i, j);
-  for (const fn of ['stockBalances(', 'treasuryLedger(', 'customerAccount(', 'netCustomerOutstanding(']) {
+  // بعد توحيد المصادر: المساعد بياخد من نفس الدوال المشتركة اللي الشاشات بتاخد منها
+  for (const fn of ['stockBalances(', 'treasuryLedger(', 'customerNet(']) {
     ok(body.includes(fn), 'أرقام المساعد بتتاخد من ' + fn.replace('(', ''));
   }
   ok(!/pricePerKg\s*\*/.test(body), 'مفيش حساب فلوس بالإيد جوه أرقام المساعد');
