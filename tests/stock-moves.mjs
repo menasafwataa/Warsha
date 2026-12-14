@@ -43,7 +43,7 @@ ok(new Set(m.rows.map((r) => r.date + r.type + r.in + r.out + r.balance)).size =
 // المرجع بيبان: رقم الفاتورة ومستند الجرد
 ok(m.rows[1].ref === 'INV-1', 'مرجع التوريد = رقم الفاتورة', m.rows[1].ref);
 ok(adjs[0].ref === 'جرد #1' && adjs[1].ref === 'جرد #2', 'مرجع التسوية رقم مقروء مش id داخلي', adjs[0].ref + ' / ' + adjs[1].ref);
-ok(adjs[0].time === '09:15', 'وقت التسوية ظاهر', adjs[0].time);
+ok(/^\d{2}:\d{2}$/.test(adjs[0].time), 'وقت التسوية ظاهر (بتوقيت الجهاز)', adjs[0].time);
 
 // عدم التطابق ما يتسكتش
 const bad = stockMoves(docs, key, { tableBalance: 99 });
