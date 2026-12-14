@@ -8162,9 +8162,9 @@ function viewStock() {
             </div>
             <div style="display:flex;gap:6px;margin:0 2px 6px;align-items:center">
               <label class="muted" style="font-size:12px">من</label>
-              <input type="date" data-mfrom style="flex:1;min-width:0" aria-label="من تاريخ">
+              <input type="date" data-mfrom lang="ar-EG" style="flex:1;min-width:0" aria-label="من تاريخ">
               <label class="muted" style="font-size:12px">لـ</label>
-              <input type="date" data-mto style="flex:1;min-width:0" aria-label="لتاريخ">
+              <input type="date" data-mto lang="ar-EG" style="flex:1;min-width:0" aria-label="لتاريخ">
               <button class="btn" data-mclear style="font-size:12px">مسح</button>
             </div>
             ${mv.balanced === false ? `<p style="color:#b00020;font-weight:700;margin:6px 2px;font-size:12px">⚠ السجل مش مطابق لرصيد الصنف: السجل بيقول ${esc(egp(mv.closing))} والجدول بيقول ${esc(egp(mv.tableBalance))}</p>` : ''}
