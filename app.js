@@ -1318,7 +1318,7 @@ function viewEditor(orderId) {
       </div>
       <div class="row">
         <a class="btn" href="#/customer/new">+ عميل جديد</a>
-        <input data-draft="date" type="date" lang="ar-EG" value="${esc(draft.date)}" aria-label="التاريخ">
+        ${dmyField('dmydate0', esc(draft.date), { target: '#dmydate0' })}<input id="dmydate0" type="hidden" data-draft="date" value="${esc(draft.date)}">
       </div>
     </div>
     <div class="card" id="shapeCard" data-step-card="shape">
@@ -1343,7 +1343,7 @@ function viewEditor(orderId) {
       <div class="field"><label>العربون</label><input data-draft="deposit" type="text" inputmode="decimal" value="${esc(draft.deposit)}"></div>
       <div class="field"><label>ملاحظة</label><input data-draft="note" value="${esc(draft.note)}"></div>
       <div class="row">
-        <div style="flex:2"><label>ميعاد التسليم</label><input data-draft="deliveryDate" type="date" lang="ar-EG" value="${esc(draft.deliveryDate || '')}"></div>
+        <div style="flex:2"><label>ميعاد التسليم</label>${dmyField('dmydeliveryDate1', esc(draft.deliveryDate || ''), { target: '#dmydeliveryDate1' })}<input id="dmydeliveryDate1" type="hidden" data-draft="deliveryDate" value="${esc(draft.deliveryDate || '')}"></div>
         <div style="flex:1"><label>الوقت (اختياري)</label><input data-draft="deliveryTime" type="time" lang="ar-EG" value="${esc(draft.deliveryTime || '')}"></div>
       </div>
     </details>
@@ -3876,8 +3876,8 @@ function viewAgreement(orderId) {
           <option value="agreed" ${a.status === 'agreed' ? 'selected' : ''}>متفق عليه</option>
         </select>
       </div>
-      <div class="field"><label>تاريخ الاتفاق</label><input id="agDate" type="date" lang="ar-EG" value="${esc(a.date || todayISO())}"></div>
-      <div class="field"><label>ميعاد التسليم</label><input id="agDelivery" type="date" lang="ar-EG" value="${esc(a.deliveryDate || '')}"></div>
+      <div class="field"><label>تاريخ الاتفاق</label>${dmyField('agDate', esc(a.date || todayISO()), { target: '#agDate' })}<input id="agDate" type="hidden" value="${esc(a.date || todayISO())}"></div>
+      <div class="field"><label>ميعاد التسليم</label>${dmyField('agDelivery', esc(a.deliveryDate || ''), { target: '#agDelivery' })}<input id="agDelivery" type="hidden" value="${esc(a.deliveryDate || '')}"></div>
       <div class="field"><label>اسم اللي استلم</label><input id="agBy" value="${esc(a.receivedBy || '')}"></div>
     </div>
     <div class="card">
@@ -5338,7 +5338,7 @@ function viewAttendance() {
   view().innerHTML = `
     <div class="card">
       <div class="row">
-        <div><label>اليوم</label><input type="date" lang="ar-EG" id="day" value="${esc(state.day)}"></div>
+        <div><label>اليوم</label>${dmyField('day', esc(state.day), { target: '#day' })}<input id="day" type="hidden" value="${esc(state.day)}"></div>
         <div style="flex:0 0 auto;display:flex;align-items:flex-end"><button class="btn" id="allPresent">الكل حاضر</button></div>
       </div>
     </div>
@@ -5421,7 +5421,7 @@ function viewExpenses() {
     <div class="card">
       <h2>تسجيل مصروف</h2>
       <div class="row">
-        <div><label>التاريخ</label><input type="date" lang="ar-EG" id="exDate" value="${esc(todayISO())}"></div>
+        <div><label>التاريخ</label>${dmyField('exDate', esc(todayISO()), { target: '#exDate' })}<input id="exDate" type="hidden" value="${esc(todayISO())}"></div>
         <div><label>المبلغ</label><input type="text" inputmode="decimal" id="exAmount" placeholder="0"></div>
       </div>
       <div class="field" style="margin-top:8px"><label>النوع</label><select id="exType">
@@ -5587,7 +5587,7 @@ function viewMaintenanceItem(id) {
       <div class="field"><label>العنوان</label><input data-m="address" value="${esc(m.address || '')}"></div>
       <div class="field"><label>وصف العيب</label><input data-m="fault" value="${esc(m.fault || '')}"></div>
       <div class="row">
-        <div><label>تاريخ الزيارة</label><input type="date" lang="ar-EG" data-m="visitDate" value="${esc(m.visitDate || '')}"></div>
+        <div><label>تاريخ الزيارة</label>${dmyField('dmyvisitDate6', esc(m.visitDate || ''), { target: '#dmyvisitDate6' })}<input id="dmyvisitDate6" type="hidden" data-m="visitDate" value="${esc(m.visitDate || '')}"></div>
         <div><label>الصنايعي</label><select data-m="workerId">
           <option value="">—</option>
           ${state.workers.map((w) => `<option value="${esc(w.id)}" ${w.id === m.workerId ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
@@ -8907,7 +8907,7 @@ function viewSaleReturn(invoiceId) {
       <form id="retf" class="no-print">
         <div class="row">
           <div style="flex:1"><label>${t('ret.grossAmount')}</label><input name="amount" type="text" inputmode="decimal" step="0.01" min="0.01" max="${left}" value="${left}" required></div>
-          <div style="flex:1"><label>التاريخ</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
+          <div style="flex:1"><label>التاريخ</label>${dmyField('dmydate7', todayISO(), { target: '#dmydate7' })}<input id="dmydate7" type="hidden" name="date" value="${todayISO()}"></div>
         </div>
         <div class="field"><label>${t('ret.cashAsk')}</label><select name="refund">
           <option value="account">${t('ret.cashNo')}</option>
@@ -9014,7 +9014,7 @@ function viewPurchaseReturn(supplierId) {
           <div style="flex:1"><label>سعر العود</label><input name="pricePerBar" type="text" inputmode="decimal"></div>
         </div>
         <div class="row">
-          <div style="flex:1"><label>التاريخ</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
+          <div style="flex:1"><label>التاريخ</label>${dmyField('dmydate8', todayISO(), { target: '#dmydate8' })}<input id="dmydate8" type="hidden" name="date" value="${todayISO()}"></div>
           <div style="flex:1"><label>التسوية</label><select name="terms">
             <option value="credit">آجل — بيقلّل اللي علينا</option>
             <option value="cash">نقدي — المورد رجّع الفلوس</option>
@@ -9105,7 +9105,7 @@ function viewPurchaseNew() {
             <option value="">— من غير مورد —</option>
             ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
           </select></div>
-          <div style="width:130px"><label>التاريخ</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
+          <div style="width:130px"><label>التاريخ</label>${dmyField('dmydate9', todayISO(), { target: '#dmydate9' })}<input id="dmydate9" type="hidden" name="date" value="${todayISO()}"></div>
         </div>
         <div class="row">
           <div style="flex:1"><label>رقم فاتورة المورد</label><input name="supplierInvoiceNo"></div>
@@ -9429,8 +9429,8 @@ function viewReports() {
     <div class="card">
       <h2>الفترة</h2>
       <div class="row">
-        <div style="flex:1"><label>من</label><input id="repFrom" type="date" lang="ar-EG" value="${esc(from)}"></div>
-        <div style="flex:1"><label>إلى</label><input id="repTo" type="date" lang="ar-EG" value="${esc(to)}"></div>
+        <div style="flex:1"><label>من</label>${dmyField('repFrom', esc(from), { target: '#repFrom' })}<input id="repFrom" type="hidden" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label>${dmyField('repTo', esc(to), { target: '#repTo' })}<input id="repTo" type="hidden" value="${esc(to)}"></div>
       </div>
       <div class="row no-print" style="margin-top:8px">
         <button class="btn" data-q="month">الشهر الحالي</button>
@@ -9784,7 +9784,7 @@ function viewRequestNew() {
           <option value="">— من غير مورد —</option>
           ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}" ${draft.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
         </select></div>
-        <div style="width:140px"><label>التاريخ</label><input id="poDate" type="date" lang="ar-EG" value="${esc(draft.date)}"></div>
+        <div style="width:140px"><label>التاريخ</label>${dmyField('poDate', esc(draft.date), { target: '#poDate' })}<input id="poDate" type="hidden" value="${esc(draft.date)}"></div>
       </div>
       <div class="field"><label>ملاحظة</label><input id="poNote" value="${esc(draft.note)}" placeholder="مثال: تسليم يوم الأحد"></div>
     </div>
@@ -10193,7 +10193,7 @@ function viewInstalls() {
           <div class="grow"><div class="name">${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
             <div class="sub">${esc(stageName(d.stage))}${d.scheduledFor ? ` · مجدول ${esc(d.scheduledFor)}` : ''}${d.crewId ? ` · ${esc((crews.find((c) => c.id === d.crewId) || {}).name || '')}` : ''}</div>
             <div class="row" style="margin-top:6px">
-              <div style="flex:1"><input type="date" lang="ar-EG" data-date="${esc(o.id)}" value="${esc(d.scheduledFor || '')}"></div>
+              <div style="flex:1">${dmyField('dmyescoid13', esc(d.scheduledFor || ''), { target: '#dmyescoid13' })}<input id="dmyescoid13" type="hidden" data-date="${esc(o.id)}" value="${esc(d.scheduledFor || '')}"></div>
               <div style="flex:1"><select data-crew="${esc(o.id)}">
                 <option value="">فريق</option>
                 ${crews.map((c) => `<option value="${esc(c.id)}" ${d.crewId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
@@ -10278,8 +10278,8 @@ function viewPainting() {
           <option value="">— من غير —</option>
           ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
         </select></div>
-        <div style="width:130px"><label>التاريخ</label><input id="pnDate" type="date" lang="ar-EG" value="${esc(draft.date)}"></div>
-        <div style="width:130px"><label>وعد الرجوع</label><input id="pnDue" type="date" lang="ar-EG" value="${esc(draft.dueDate || '')}"></div>
+        <div style="width:130px"><label>التاريخ</label>${dmyField('pnDate', esc(draft.date), { target: '#pnDate' })}<input id="pnDate" type="hidden" value="${esc(draft.date)}"></div>
+        <div style="width:130px"><label>وعد الرجوع</label>${dmyField('pnDue', esc(draft.dueDate || ''), { target: '#pnDue' })}<input id="pnDue" type="hidden" value="${esc(draft.dueDate || '')}"></div>
       </div>
       <div class="field"><label>سعر العود (ج)</label><input id="pnPrice" type="text" inputmode="decimal"></div>
       <div class="row">
@@ -11052,7 +11052,7 @@ function viewProduction() {
           <div class="grow"><div class="name">${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
             <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · وعد ' + esc(p.dueDate) : ''} · ${t('prod.steps', { done: arDigits(p.doneCount), total: arDigits(4) })}</div>
             <div class="row" style="margin-top:6px">
-              <div style="flex:1"><input type="date" lang="ar-EG" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
+              <div style="flex:1">${dmyField('dmyescoid16', esc(p.dueDate || ''), { target: '#dmyescoid16' })}<input id="dmyescoid16" type="hidden" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
               <div style="flex:1"><select data-bench="${esc(o.id)}"><option value="">بنش</option>
                 ${benches.map((b) => `<option value="${esc(b.id)}" ${p.bench === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>
               <button class="btn" data-save="${esc(o.id)}">حفظ</button>
@@ -11210,8 +11210,8 @@ function viewRemakes() {
       <h2>الريميك</h2>
       <p class="muted">قطعة تالفة بتتعاد وبتتحسب على أمرها. التكلفة على البنود، واللي مش متسجل بيقول «مش متسجل» مش صفر.</p>
       <div class="row">
-        <div style="flex:1"><label>من</label><input id="rmFrom" type="date" lang="ar-EG" value="${esc(from)}"></div>
-        <div style="flex:1"><label>إلى</label><input id="rmTo" type="date" lang="ar-EG" value="${esc(to)}"></div>
+        <div style="flex:1"><label>من</label>${dmyField('rmFrom', esc(from), { target: '#rmFrom' })}<input id="rmFrom" type="hidden" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label>${dmyField('rmTo', esc(to), { target: '#rmTo' })}<input id="rmTo" type="hidden" value="${esc(to)}"></div>
       </div>
       <div class="sum"><span>مستندات</span><b>${esc(rep.documents)}</b></div>
       <div class="sum"><span>قطع</span><span>${esc(rep.totals.pieces)}</span></div>
@@ -11295,8 +11295,8 @@ function viewReps() {
       <h2>العمولات</h2>
       <p class="muted">العمولة على المحصّل مش على الفاتورة: الفلوس اللي دخلت هي اللي بتستحق عمولة.</p>
       <div class="row">
-        <div style="flex:1"><label>من</label><input id="rpFrom" type="date" lang="ar-EG" value="${esc(from)}"></div>
-        <div style="flex:1"><label>إلى</label><input id="rpTo" type="date" lang="ar-EG" value="${esc(to)}"></div>
+        <div style="flex:1"><label>من</label>${dmyField('rpFrom', esc(from), { target: '#rpFrom' })}<input id="rpFrom" type="hidden" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label>${dmyField('rpTo', esc(to), { target: '#rpTo' })}<input id="rpTo" type="hidden" value="${esc(to)}"></div>
       </div>
       <div class="sum"><span>محصّل</span><b>${egp(rep.totals.collected)}</b></div>
       <div class="sum"><span>عمولات</span><b>${egp(rep.totals.commission)}</b></div>
@@ -12772,8 +12772,8 @@ function viewWaste() {
       <h2>الهالك</h2>
       <p class="muted">من خريطة القص نفسها. البواقي الصالحة (≥ الحد) مش هالك — بترجع مخزون. الهالك = اللي مش هينفع تاني.</p>
       <div class="row">
-        <div style="flex:1"><label>من</label><input id="wsFrom" type="date" lang="ar-EG" value="${esc(from)}"></div>
-        <div style="flex:1"><label>إلى</label><input id="wsTo" type="date" lang="ar-EG" value="${esc(to)}"></div>
+        <div style="flex:1"><label>من</label>${dmyField('wsFrom', esc(from), { target: '#wsFrom' })}<input id="wsFrom" type="hidden" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label>${dmyField('wsTo', esc(to), { target: '#wsTo' })}<input id="wsTo" type="hidden" value="${esc(to)}"></div>
       </div>
       <div class="sum"><span>أوامر</span><span>${esc(rep.totals.orders)}</span></div>
       <div class="sum"><span>أعواد</span><span>${esc(rep.totals.bars)}</span></div>
@@ -13236,7 +13236,7 @@ function viewOrderInstalments(id) {
         <div class="sum"><span>${t('inst.total')}</span><b>${egp(total)}</b></div>
         <div class="row" style="margin-top:8px">
           <div style="flex:1"><label>${t('inst.count')}</label><input id="insCount" type="text" inputmode="decimal" inputmode="numeric" value="${esc(f.count)}"></div>
-          <div style="flex:1"><label>${t('inst.first')}</label><input id="insFirst" type="date" lang="ar-EG" value="${esc(f.firstDate)}"></div>
+          <div style="flex:1"><label>${t('inst.first')}</label>${dmyField('insFirst', esc(f.firstDate), { target: '#insFirst' })}<input id="insFirst" type="hidden" value="${esc(f.firstDate)}"></div>
         </div>
         <div class="row" style="margin-top:8px">
           <div style="flex:1"><label>${t('inst.deposit')}</label><input id="insDep" type="text" inputmode="decimal" value="${esc(f.deposit)}"></div>
@@ -13423,7 +13423,13 @@ for (const ev of ['change', 'input']) {
     // خانة ليها input مخفي بيتبعت مع الفورم (زي تاريخ التوريد)
     if (span.dataset.target) {
       const hid = document.querySelector(span.dataset.target);
-      if (hid) hid.value = dmyISO(span);
+      const iso = dmyISO(span);
+      if (hid && hid.value !== iso) {
+        hid.value = iso;
+        // أي كود مربوط بالخانة القديمة لازم يحس بالتغيير
+        hid.dispatchEvent(new Event('input', { bubbles: true }));
+        hid.dispatchEvent(new Event('change', { bubbles: true }));
+      }
     }
     applyMoveFilter(el.closest('details'));
   });
