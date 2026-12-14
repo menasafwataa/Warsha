@@ -7603,7 +7603,7 @@ async function viewDesign(orderId, guided = false) {
     <button class="btn block" id="kitchenVideo" style="margin-top:8px">فيديو المطبخ (١٥ ثانية · ٩:١٦ للسوشيال)</button>
     <button class="btn block" id="storeVideo" style="margin-top:8px">فيديو المتجر (٤٠ ثانية · 1080×720)</button>
     <button class="btn block" id="storeCover" style="margin-top:8px">غلاف المتجر (١٢٨٠×٧٢٠)</button>
-    <div style="height:68px"></div>
+    <div id="designPriceSpacer" style="height:88px"></div>
     <div id="designPriceBar" class="no-print" style="position:fixed;z-index:4;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));inset-inline:0;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -3px 12px #0001">
       <div style="margin:auto;max-width:750px;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px" role="status"><div><span id="designPriceLabel">${t('touch3.price')}</span><div class="muted">${t('touch3.pricePrivate')}</div></div><b id="designPriceAmount" style="font-size:20px;white-space:nowrap"></b></div>
     </div>`;
@@ -7689,6 +7689,17 @@ async function viewDesign(orderId, guided = false) {
     };
   }
 
+  // مساحة تحت المحتوى بقدر ارتفاع شريط السعر بالظبط — الرقم الثابت كان أقل من
+  // الشريط فآخر سطر في الشاشة كان بيتغطى.
+  function fitPriceSpacer() {
+    const bar = $('#designPriceBar', root);
+    const spacer = $('#designPriceSpacer', root);
+    if (!bar || !spacer) return;
+    const h = Math.ceil(bar.getBoundingClientRect().height);
+    if (h > 0) spacer.style.height = `${h + 12}px`;
+  }
+  window.addEventListener('resize', fitPriceSpacer);
+
   function paintDesignPrice() {
     // السعر تقدير من حاسبة الأمر نفسها، من غير تعديل أي فاتورة أو عرض سعر محفوظ.
     const locked = !!order.invoiceId;
@@ -7696,6 +7707,7 @@ async function viewDesign(orderId, guided = false) {
     const amount = locked ? state.invoices.find(i => i.id === order.invoiceId)?.total : draft?.total;
     const available = locked ? Number.isFinite(amount) : draft && !draft.error && !draft.problems.length && draft.lines.length && Number.isFinite(amount);
     $('#designPriceLabel', root).textContent = t(locked ? 'touch3.invoicePrice' : 'touch3.price');
+    fitPriceSpacer();
     $('#designPriceAmount', root).textContent = available ? new Intl.NumberFormat(getLang() === 'ar' ? 'ar-EG' : 'en-EG', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount) + ' ' + (getLang() === 'ar' ? 'ج' : 'EGP') : t('touch3.priceMissing');
   }
   paintDesignPrice();
