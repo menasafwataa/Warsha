@@ -3,7 +3,7 @@ import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceG
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
-import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary } from './steps.js';
+import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag } from './steps.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -1205,7 +1205,8 @@ function viewEditor(orderId) {
   // إعدادات الخامة المختارة: قطاعاتها وأنواع شغلها. الألوميتال هو الأساس لو مفيش اختيار.
   const MS = () => settingsForMaterial(state.settings, draft.material || 'aluminium');
   const configured=state.settings.profileChoicesConfirmed===true;
-  if(!existing && !configured && ['aluminium','pvc'].includes(draft.material||'aluminium'))for(const unit of draft.units)unit.profileSystem='';
+  // ورشة جديدة: بنمشي بسلسلة البداية من الإعدادات، والوسم «تقديري» بيقول إنها لسه مش متأكدة.
+  // مفيش شاشة تقف، ومفيش رقم بيتقدم كأنه مؤكد. (قرار ٣:١٧ ص)
   if (!existing && !draft.units.length) draft.units.push(defaultUnit(MS()));
   if(!existing&&configured)for(const unit of draft.units)if(!unit.profileSystem)unit.profileSystem=defaultUnit(MS(),unit.system).profileSystem;
   state.draft = draft;
@@ -1213,7 +1214,7 @@ function viewEditor(orderId) {
   setHeader(existing ? 'تعديل أمر شغل' : 'أمر شغل جديد', existing ? `#/order/${existing.id}` : '#/orders');
   view().innerHTML = `
     <div class="card" id="stepsCard"></div>
-    ${!configured&&!existing?`<div id="missingProfileSetup" class="card"><h2>${t('ded.unset')}</h2><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${t('ded.choose')}</a></div>`:''}
+    ${!configured&&!existing?`<div id="missingProfileSetup" class="card" style="border-color:#b06a00;background:#fff8ec"><h2 style="color:#8a4b00">${t('ded.unset')}</h2><p class="note" style="margin:0 0 8px">${esc(profileEstimateTag(state.settings) || '')}</p><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${t('ded.choose')}</a></div>`:''}
     <div class="card">
       <div class="field">
         <label>الخامة</label>
@@ -1263,6 +1264,7 @@ function viewEditor(orderId) {
     <a class="btn block" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
     ${existing ? `<a class="btn block" href="#/order/${esc(existing.id)}/buy" style="margin-top:8px">الشراء والقص (نواقص · أمر شراء · زجاج · خريطة)</a>` : ''}
     <div class="totalbar"><span>الإجمالي</span><b id="total">—</b></div>
+    ${profileEstimateTag(state.settings)?`<p class="note" id="estTag" style="margin:4px 2px 0;color:#8a4b00">${esc(profileEstimateTag(state.settings))}</p>`:''}
     <p class="note" id="warn" hidden></p>
     <div class="need" id="need" hidden></div>
     <button class="btn primary block" id="save">حفظ الأمر</button>
