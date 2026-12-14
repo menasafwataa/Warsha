@@ -13,6 +13,13 @@ ok(!/color:'أبيض',bars\}/.test(app), 'مفيش لون ثابت في تسجي
 ok(/name="color"/.test(app), 'خانة اللون موجودة في شاشة المرتجع');
 ok(/color:String\(fd\.get\('color'\)/.test(app), 'اللون بيتقرا من الخانة');
 
+// الشاشة دي برة شاشة الأمر، وMS() معرّفة جوه viewOrder بس — استخدامها هنا بيكسر الشاشة وقت التشغيل
+const iRet = app.indexOf('function viewSaleReturn(');
+const jRet = app.indexOf('\nfunction ', iRet + 10);
+const retBody = app.slice(iRet, jRet < 0 ? app.length : jRet);
+ok(!/MS\(\)/.test(retBody), 'شاشة المرتجع مش بتستخدم MS() (معرّفة جوه شاشة الأمر بس)');
+ok(/finishesOf\(S,/.test(retBody), 'ألوان المرتجع بتقرا من إعدادات الورشة');
+
 // المستند بيحفظ اللون اللي جاله
 const r = saleReturnRecord({ invoiceId: 'i1', lines: [{ name: 'x', qty: 1, amount: 500 }], restock: [{ profileSystem: 'ref', role: 'frame', color: 'فضي', bars: 3 }] });
 ok(r.restock[0].color === 'فضي', 'اللون بيتحفظ زي ما هو', r.restock[0].color);
