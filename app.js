@@ -3145,7 +3145,7 @@ function viewInvoice(id, draft = null) {
   const found = draft?.invoice || state.invoices.find((i) => i.id === id);
   if (!found) { location.hash = '#/orders'; return; }
   // «المدفوع» على الشاشة = مستندات الدفعات، مش رقم مخزّن على الفاتورة
-  const inv = withDocumentedPaid(found, state.payments || []);
+  const inv = withDocumentedPaid(found, state.payments || [], state.returns || []);
   const order = state.orders.find((o) => o.id === inv.orderId);
   setHeader(draft ? 'مراجعة فاتورة' : `فاتورة ${inv.number}`, order ? `#/order/${order.id}` : '#/orders');
   view().innerHTML = `
@@ -3185,11 +3185,11 @@ function viewInvoice(id, draft = null) {
       ${(() => {
         // الفاتورة بتعرض التفصيل كامل: الإجمالي (رقم المستند) − المرتجعات = الصافي، والباقي = الصافي − المدفوع.
         // «الباقي» القديم كان بيتجاهل المرتجعات، فكان بيقول للعميل عليه أكتر من اللي عليه فعلًا.
-        const returned = returnedOfInvoice(state.returns || [], inv.id) || 0;
-        const gross = Number(inv.total) || 0;
-        const net = Math.max(0, gross - returned);
+        // الأرقام من نفس المصدر اللي بيغذّي الإيصال والصورة وأعمار الديون — مش حساب تاني على الشاشة
+        const returned = Number(inv.returned != null ? inv.returned : (returnedOfInvoice(state.returns || [], inv.id) || 0));
+        const net = Number(inv.net != null ? inv.net : Math.max(0, (Number(inv.total) || 0) - returned));
         const paid = Number(inv.paid) || 0;
-        const due = Math.max(0, net - paid);
+        const due = Number(inv.remaining != null ? inv.remaining : Math.round((net - paid) * 100) / 100);
         return (returned > 0 ? `<div class="sum"><span>${t('inv.returnsLine')}</span><span>− ${egp(returned)}</span></div>
       <div class="sum"><span>${t('inv.netLine')}</span><b>${egp(net)}</b></div>` : '')
           + `<div class="sum"><span>${t('inv.paidLine')}</span><span>${egp(paid)}</span></div>
@@ -3218,7 +3218,7 @@ function viewInvoice(id, draft = null) {
   $('#shareBtn').onclick = () => shareInvoiceImage({
     title: `فاتورة ${inv.number}`, workshop: state.settings.workshop, date: arDate(inv.date),
     customer: inv.customer, lines: inv.lines, extras: inv.extras,
-    total: inv.total, paid: inv.paid, remaining: inv.remaining, units: order ? order.units : [],
+    total: inv.total, paid: inv.paid, remaining: inv.remaining, returned: inv.returned || 0, net: inv.net != null ? inv.net : inv.total, units: order ? order.units : [],
     taxAmount: inv.taxAmount || 0, taxRate: inv.taxRate || 0,
     taxWorkshopNumber: inv.taxWorkshopNumber || '', taxCustomerNumber: inv.taxCustomerNumber || ''
   }, state.settings).catch((e) => toast(e.message || 'المشاركة مش متاحة'));
@@ -3910,7 +3910,7 @@ async function saveCollection({ amount, method, invoice, note }) {
   state.payments = [...(state.payments || []), rec];
   if (invoice) {
     // مش بنزوّد «مدفوع» بإيدينا: بنعيد حسابها من المستندات بعد ما المستند اتسجل
-    const next = applyDocumentedPaid(invoice, state.payments || []);
+    const next = applyDocumentedPaid(invoice, state.payments || [], state.returns || []);
     next.paymentMethod = method;
     await db.put('invoices', next);
     const i = state.invoices.findIndex((x) => x.id === invoice.id);
@@ -9054,7 +9054,7 @@ function viewCustomerStatement(id) {
   const returns = (state.returns || []).filter((r) => r.customerId === id);
   const orders = (state.orders || []).filter((o) => o.customerId === id);
   // الفواتير بتعرض المدفوع من مستندات الدفعات، مش من رقم مخزّن على الفاتورة
-  const st = customerStatement({ customer: c, invoices: invoices.map((i) => withDocumentedPaid(i, state.payments)), payments, returns, orders });
+  const st = customerStatement({ customer: c, invoices: invoices.map((i) => withDocumentedPaid(i, state.payments, state.returns || [])), payments, returns, orders });
   setHeader(`كشف حساب — ${c.name}`, `#/customer/${id}`);
   view().innerHTML = `
     <div class="card">
@@ -9775,8 +9775,8 @@ function viewOrderLabels(orderId) {
 // ===== أعمار الديون =====
 function viewAging() {
   setHeader(t('ag.title'), '#/collections');
-  const rep = agingReport(state.invoices || [], state.payments || [], todayISO());
-  const openAll = (state.invoices || []).map((i) => withDocumentedPaid(i, state.payments || []));
+  const rep = agingReport(state.invoices || [], state.payments || [], todayISO(), state.returns || []);
+  const openAll = (state.invoices || []).map((i) => withDocumentedPaid(i, state.payments || [], state.returns || []));
   const open = openAll.filter((i) => Number(i.total) > Number(i.paid || 0));
   view().innerHTML = `
     <div class="card">
@@ -9829,7 +9829,7 @@ function viewAging() {
       const pi = (state.payments || []).findIndex((p) => p.id === payId);
       if (pi >= 0) state.payments[pi] = pay; else state.payments = [...(state.payments || []), pay];
       // بعد الربط: «مدفوع» بتتحسب من المستندات، مش بجمع يدوي
-      const nextInv = applyDocumentedPaid(inv, state.payments || []);
+      const nextInv = applyDocumentedPaid(inv, state.payments || [], state.returns || []);
       await db.put('invoices', nextInv);
       const ii = (state.invoices || []).findIndex((x) => x.id === inv.id);
       if (ii >= 0) state.invoices[ii] = nextInv;
@@ -10344,7 +10344,7 @@ function viewExport() {
   const month = todayISO().slice(0, 7);
   const helpers = {
     stockBalances: bal,
-    aging: agingReport(state.invoices || [], state.payments || [], todayISO()),
+    aging: agingReport(state.invoices || [], state.payments || [], todayISO(), state.returns || []),
     payroll: monthPayroll(state.workers || [], state.wages || [], state.attendance || [], S, month),
     reservations: allocateReservations((state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed'), {
       reportOf: (o) => { try { return materialsOf(o).report; } catch (e) { return null; } },
@@ -11224,7 +11224,7 @@ function viewDashboard() {
     deliveryRisk: () => deliveryRisk(state.orders || [], plan, { today: todayISO() }),
     stockBalances: bal,
     lowStock: (b) => lowStock(b, S),
-    agingReport: () => agingReport(state.invoices || [], state.payments || [], todayISO()),
+    agingReport: () => agingReport(state.invoices || [], state.payments || [], todayISO(), state.returns || []),
     monthlyReport: (exp) => monthlyReport(exp, month),
     salesReport: () => {
       try {

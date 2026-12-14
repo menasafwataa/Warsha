@@ -10,6 +10,8 @@
 //
 // الأعمار بتتحسب من تاريخ الفاتورة مش من تاريخ آخر دفعة: السؤال هو «فلوسي عند الناس بقالها قد إيه».
 
+import { returnedOfInvoice } from './returns.js';
+
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const r2 = (n) => Math.round(n * 100) / 100;
 const dayMs = 24 * 60 * 60 * 1000;
@@ -34,31 +36,32 @@ export function bucketOf(days) {
   return 'd0';
 }
 
-/** باقي الفاتورة. */
-export function invoiceRemaining(inv) {
+/** باقي الفاتورة = الصافي − المدفوع، والصافي = الإجمالي − المرتجعات. */
+export function invoiceRemaining(inv, returns = []) {
   const total = num(inv && inv.total);
   const paid = num(inv && inv.paid);
-  return r2(Math.max(0, total - paid));
+  const returned = returnedOfInvoice(returns, inv && inv.id);
+  return r2(Math.max(0, total - returned - paid));
 }
 
 /** كل فاتورة مع عمرها وباقيها. */
-export function invoiceAging(invoices = [], asOf) {
+export function invoiceAging(invoices = [], asOf, returns = []) {
   const today = asOf || new Date().toISOString().slice(0, 10);
   return invoices.map((inv) => {
-    const remaining = invoiceRemaining(inv);
+    const remaining = invoiceRemaining(inv, returns);
     const days = daysBetween(inv.date, today);
     return {
       id: inv.id, date: inv.date, customerId: inv.customerId || null,
       customerName: (inv.customer && inv.customer.name) || inv.customerName || '',
-      total: r2(num(inv.total)), paid: r2(num(inv.paid)), remaining,
+      total: r2(num(inv.total)), paid: r2(num(inv.paid)), returned: returnedOfInvoice(returns, inv.id), remaining,
       days, bucket: remaining > 0 ? bucketOf(days) : null
     };
   });
 }
 
 /** أعمار الديون لكل عميل + الإجماليات. */
-export function agingReport(invoices = [], payments = [], asOf) {
-  const rows = invoiceAging(invoices, asOf);
+export function agingReport(invoices = [], payments = [], asOf, returns = []) {
+  const rows = invoiceAging(invoices, asOf, returns);
   const byCustomer = new Map();
   for (const r of rows) {
     if (!(r.remaining > 0)) continue;
@@ -97,7 +100,7 @@ export function paymentsOf(invoiceId, payments = []) {
 }
 
 /** الفواتير اللي ليها باقي — عشان شاشة التحصيل تعرضها. */
-export function openInvoices(invoices = [], asOf) {
-  return invoiceAging(invoices, asOf).filter((r) => r.remaining > 0)
+export function openInvoices(invoices = [], asOf, returns = []) {
+  return invoiceAging(invoices, asOf, returns).filter((r) => r.remaining > 0)
     .sort((a, b) => num(b.days) - num(a.days));
 }

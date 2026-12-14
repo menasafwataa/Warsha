@@ -27,7 +27,7 @@ export function buildShareCanvas(data, settings) {
   }
   const sceneH = scene ? 300 : 0;
   const rowH = 34;
-  const H = pad + 92 + sceneH + 30 + (lines.length + extras.length) * rowH + 40 + 130 + pad;
+  const H = pad + 92 + sceneH + 30 + (lines.length + extras.length) * rowH + 40 + 130 + (Number(data.returned) > 0 ? 48 : 0) + pad;
   cv.width = W; cv.height = Math.max(H, 420);
 
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -99,6 +99,13 @@ export function buildShareCanvas(data, settings) {
     ctx.font = font(15); ctx.fillStyle = '#5b6f6e';
     ctx.fillText(`رقم ضريبي: الورشة ${data.taxWorkshopNumber || '—'} · العميل ${data.taxCustomerNumber || '—'}`, W - pad, y);
     y += 22;
+  }
+  // نفس تفصيل الفاتورة: المرتجعات سطر مستقل، والصافي = الإجمالي − المرتجعات، والباقي = الصافي − المدفوع
+  if (Number(data.returned) > 0) {
+    ctx.font = font(17); ctx.fillStyle = '#5b6f6e';
+    ctx.fillText('المرتجعات', W - pad, y); ctx.fillText(egp(-Math.abs(Number(data.returned))), W - pad - 260, y); y += 24;
+    ctx.fillStyle = '#16302f'; ctx.font = font(18, true);
+    ctx.fillText('الصافي', W - pad, y); ctx.fillText(egp(data.net != null ? data.net : data.total), W - pad - 260, y); y += 24;
   }
   ctx.font = font(17); ctx.fillStyle = '#5b6f6e';
   if (data.paid != null) { ctx.fillText(`المدفوع ${egp(data.paid)} · الباقي ${egp(data.remaining)}`, W - pad, y); y += 24; }

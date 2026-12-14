@@ -17,7 +17,7 @@ export function receiptCanvas(inv, settings, dots = 576) {
   const pad = Math.round(dots * 0.04);
   const font = (px, bold) => `${bold ? '700 ' : ''}${px}px "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif`;
   const rows = (inv.lines || []).length + (inv.extras || []).length;
-  const h = 60 + rows * 26 + 190;
+  const h = 60 + rows * 26 + 190 + (Number(inv.returned) > 0 ? 44 : 0);
   const cv = document.createElement('canvas');
   cv.width = dots; cv.height = h;
   const ctx = digitsOn(cv.getContext('2d'));
@@ -56,6 +56,11 @@ export function receiptCanvas(inv, settings, dots = 576) {
     ctx.fillText(`ضريبي: ${inv.taxWorkshopNumber || '—'} / ${inv.taxCustomerNumber || '—'}`, dots - pad, y); y += 20;
   }
   ctx.font = font(15);
+  // نفس تفصيل الفاتورة: المرتجعات مستند تاني، والصافي = الإجمالي − المرتجعات
+  if (Number(inv.returned) > 0) {
+    ctx.fillText('المرتجعات', dots - pad, y); ctx.fillText(egp(-Math.abs(Number(inv.returned))), pad, y); y += 20;
+    ctx.fillText('الصافي', dots - pad, y); ctx.fillText(egp(inv.net != null ? inv.net : inv.total), pad, y); y += 20;
+  }
   ctx.fillText(`المدفوع ${egp(inv.paid)} · الباقي ${egp(inv.remaining)}`, dots - pad, y);
   return cv;
 }
