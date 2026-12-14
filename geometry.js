@@ -226,7 +226,15 @@ export function buildItem(input, settings) {
   // ٣) الدرف
   if (def.leaves) {
     const { rules, estimated, fallback, glassNote, derived, strict } = rulesFor(def, ps, type, leaves);
-    if(strict && (!rules.sashW || !rules.sashH || !rules.glass?.w || !rules.glass?.h))throw new Error(`${ps.name}: التخصيم مش متسجل للنوع وعدد الدرف ده. سجّل المقاسات قبل القص.`);
+    if(strict && (!rules.sashW || !rules.sashH || !rules.glass?.w || !rules.glass?.h)){
+      // السبب الناقص منظم عشان الشاشة تقول إيه بالظبط وتوديه على المكان الصح
+      const err = new Error(`${ps.name}: التخصيم مش متسجل للنوع وعدد الدرف ده. سجّل المقاسات قبل القص.`);
+      err.missingDeduction = {
+        systemKey: ps.id || '', systemName: ps.name || '', type: type || '', leaves: Number(leaves) || 1,
+        need: ['عرض الضلفة', 'ارتفاع الضلفة', 'عرض الزجاج', 'ارتفاع الزجاج']
+      };
+      throw err;
+    }
     if(strict && rules.glass?.h?.base==='H1' && !Number.isFinite(vars.H1))throw new Error(`${ps.name}: سجّل H1 من الكتالوج قبل قص الزجاج.`);
     const sashW = evalLen(rules.sashW, vars, leaves);
     const sashH = evalLen(rules.sashH, vars, leaves);
