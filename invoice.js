@@ -23,6 +23,20 @@ export function invoiceStatus(inv) {
 
 export const STATUS_LABEL = { paid: 'مدفوعة', partial: 'مدفوعة جزئي', unpaid: 'عليها باقي' };
 
+/**
+ * هل الأمر جاهز يتحوّل لفاتورة؟ بيرجع سبب واضح + مكان الحل.
+ * الزرار في الشاشة بيقرأ من هنا، فمفيش زرار صامت: يا بيشتغل، يا بيقول إيه الناقص وفين يتظبط.
+ */
+export function invoiceReadiness(order = {}) {
+  if (!order || !order.id) return { ok: false, why: 'no-order', fix: '#/orders' };
+  if (order.invoiceId) return { ok: false, why: 'has-invoice', fix: `#/invoice/${order.invoiceId}` };
+  if (!(Number(order.total) > 0)) {
+    const priced = Number((((order.pricing || {}))).salePerM2 || 0) > 0 || order.priceLocked === false;
+    return { ok: false, why: 'no-total', fix: priced ? '#/order/' + order.id + '/edit' : '#/settings', priced };
+  }
+  return { ok: true };
+}
+
 /** أمر الشغل → فاتورة. بترفض لو الأمر اتحوّل قبل كده. */
 export function invoiceFromOrder(order, number, opts = {}) {
   if (!order) throw new Error('مفيش أمر شغل');

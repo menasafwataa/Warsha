@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
-import { nextInvoiceNumber, invoiceFromOrder, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
+import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
 import { shareInvoiceImage } from './share.js';
 import { printThermal, printWorkOrderThermal, printerError, paperMmOf, PAPER_WIDTHS } from './thermal.js';
 import { shareUnitVideo, videoSupported } from './video.js';
@@ -2212,7 +2212,13 @@ function viewOrder(id) {
     ${videoSupported() && (o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>` : ''}
     ${inv
       ? `<a class="btn primary block" href="#/invoice/${esc(inv.id)}">فاتورة رقم ${inv.number} — ${STATUS_LABEL[inv.status]}</a>`
-      : `<button class="btn primary block" id="toInvoice">تحويل لفاتورة</button>`}
+      : (() => {
+          const ready = invoiceReadiness(o);
+          if (ready.ok) return `<button class="btn primary block" id="toInvoice">${t('inv.to')}</button>`;
+          return `<button class="btn primary block" id="toInvoice" disabled aria-disabled="true">${t('inv.to')}</button>
+            <p class="note" style="margin:6px 4px 0">${ready.why === 'no-total' ? t('inv.noTotal') : t('inv.already')}
+            <a href="${esc(ready.fix)}">${ready.why === 'no-total' ? t('inv.fixPrice') : t('inv.openIt')}</a></p>`;
+        })()}
     <button class="btn danger block" id="delOrder" style="margin-top:8px">حذف الأمر</button>`;
 
   // رجوع لإصدار قديم من سجل التصميم
