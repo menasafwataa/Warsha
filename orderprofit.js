@@ -2,6 +2,7 @@
 // كل رقم من مستند أو من إعدادات مسجلة. أي جزء مش معروف، الربح بيبقى «مش معروف» — مش صفر.
 import { computeOrder } from './model.js';
 import { batchCost, batchProgress } from './painting.js';
+import { accessoryIssueCost } from './accessories.js';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -29,12 +30,31 @@ export function paintingCostOfBatch(batch = {}, returns = []) {
   return null;
 }
 
-export function orderProfit({ order = {}, settings = {}, returns = [], paintingBatches = [], paintingReturns = [] } = {}) {
+export function orderProfit({
+  order = {}, settings = {}, returns = [], paintingBatches = [], paintingReturns = [],
+  accessoryIssues = [], accessoryDeliveries = [], accessoryNeeds = []
+} = {}) {
   const c = computeOrder(order, settings);
   const cost = (c && c.cost) || null;
   const parts = (cost && cost.labourParts) || { fabrication: 0, install: 0, paint: 0 };
+  // الإكسسوار بيتكلف بمتوسط التوريد الفعلي (قرار مينا) — مش سعر الكتالوج.
+  // الأمر اللي محتاج إكسسوار ومفيش له صرف = التكلفة مش معروفة، مش صفر.
+  const needsAcc = (accessoryNeeds || []).filter((r) => Number(r.qty) > 0);
+  const accIssue = (accessoryIssues || []).find((i) => i.orderId === order.id) || null;
+  // الافتراضي: اللي computeOrder حسبه (سعر الكتالوج) — بنستبدله بس لما يبقى فيه
+  // صرف إكسسوار حقيقي، أو نعلّمه «مش معروف» لو الأمر محتاج ومفيش له صرف.
+  let accessories = cost ? num(cost.accessories) : null;
+  let accKnown = true;
+  if (needsAcc.length) {
+    if (!accIssue) { accKnown = false; accessories = null; }
+    else {
+      const c = accessoryIssueCost({ deliveries: accessoryDeliveries || [] }, accIssue);
+      accessories = c.amount;
+      accKnown = c.known;
+    }
+  }
   const mats = cost
-    ? r2(num(cost.aluminium) + num(cost.sheets) + num(cost.glass) + num(cost.accessories))
+    ? r2(num(cost.aluminium) + num(cost.sheets) + num(cost.glass) + num(accKnown && accessories != null ? accessories : 0))
     : null;
   const sale = c && c.total != null ? num(c.total) : (order.total != null ? num(order.total) : null);
   // البيع جاي من تقدير (تكلفة + هامش) مش من سعر متسجل؟ لازم يبان، عشان الربح كمان تقديري
@@ -54,7 +74,12 @@ export function orderProfit({ order = {}, settings = {}, returns = [], paintingB
   const paintingValue = paintingKnown ? painting : null;
   const missing = cost && Array.isArray(cost.missing) ? cost.missing.slice() : [];
   if (!paintingKnown) missing.push('دهان');
-  const costTotal = cost && paintingKnown ? r2(num(cost.total) + painting) : null;
+  if (!accKnown) missing.push('إكسسوار');
+  // cost.total من computeOrder فيه الإكسسوار بسعر الكتالوج — بنشيله ونحط التكلفة الحقيقية
+  const catalogAcc = cost ? num(cost.accessories) : 0;
+  const costTotal = cost && paintingKnown && accKnown
+    ? r2(num(cost.total) - catalogAcc + num(accessories) + painting)
+    : null;
   const known = !!(cost && cost.known !== false && sale != null && ret.known);
   return {
     sale, netSale, saleEstimated,
@@ -63,7 +88,8 @@ export function orderProfit({ order = {}, settings = {}, returns = [], paintingB
     waste: cost && cost.waste ? num(cost.waste.amount) : null,
     sheets: cost ? num(cost.sheets) : null,
     glass: cost ? num(cost.glass) : null,
-    accessories: cost ? num(cost.accessories) : null,
+    accessories: accKnown && accessories != null ? num(accessories) : null,
+    accessoriesNeeded: needsAcc.length,
     fabrication: num(parts.fabrication),
     install: num(parts.install),
     paint: num(parts.paint),
