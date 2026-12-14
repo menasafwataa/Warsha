@@ -2,6 +2,8 @@ import { rangeReport, taxReport, stockPeriodReport, taxIncluded, taxRate } from 
 import { egp, pctLabel } from '../model.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 
+const plain = (s) => String(s).replace(/[\u2066-\u2069]/g, '').replace(/\u00A0/g, ' ');
+
 let pass = 0;
 const fails = [];
 const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };
@@ -102,8 +104,8 @@ const range = { from: '2026-12-01', to: '2026-12-31' };
 
 
 // الأرقام السالبة والنسب: القوسين بدل علامة الطرح اللي بتطلع في آخر الرقم في العربي
-ok(egp(-4707) === '(4,707 ج)', 'سالب بين قوسين');
-ok(egp(14300) === '14,300 ج', 'موجب زي ما هو');
+ok(plain(egp(-4707)) === '(4,707 ج)', 'سالب بين قوسين');
+ok(plain(egp(14300)) === '14,300 ج', 'موجب زي ما هو');
 ok(pctLabel(-32.2) === '(32.2٪)', 'نسبة سالبة بين قوسين');
 ok(pctLabel(15) === '15٪', 'نسبة موجبة');
 ok(pctLabel(0) === '0٪', 'صفر');

@@ -2,6 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { egpMinus } from '../model.js';
 
+
+const plain = (s) => String(s).replace(/[\u2066-\u2069]/g, '').replace(/\u00A0/g, ' ');
 let pass = 0;
 const fails = [];
 const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };
@@ -9,7 +11,7 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
 
-ok(egpMinus(10000) === '− 10,000 ج', 'سطر الخصم بعلامة ناقص', egpMinus(10000));
+ok(plain(egpMinus(10000)) === '− 10,000 ج', 'سطر الخصم بعلامة ناقص', plain(egpMinus(10000)));
 ok(/مرتجعات آجلة<\/span><span>\$\{egpMinus\(retEff\.credit\)\}/.test(app), 'مرتجعات المورد بشكل واحد');
 ok(/egpMinus\(tot\.returnsTax\)/.test(app), 'مرتجعات الضريبة بشكل واحد');
 

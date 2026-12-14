@@ -8373,9 +8373,10 @@ function viewStock() {
     const amount = draftAmount();
     const after = Math.round((cashAccount().balance - amount) * 100) / 100;
     if (!(amount > 0)) { termsNote.textContent = t('dlv.cashPending'); termsNote.style.color = ''; return; }
+    const before = egp(cashAccount().balance);
     termsNote.textContent = after < 0
-      ? t('dlv.cashShort', { a: egp(amount), b: egp(after) })
-      : t('dlv.cashPreview', { a: egp(amount), b: egp(after) });
+      ? t('dlv.cashShort', { a: egp(amount), b: egp(after), c: before })
+      : t('dlv.cashPreview', { a: egp(amount), b: egp(after), c: before });
     termsNote.style.color = after < 0 ? '#a33' : '';
   };
   if (termsSel) {
@@ -8413,7 +8414,7 @@ function viewStock() {
     if (!(rec.bars > 0)) { toast('اكتب عدد الأعواد'); return; }
     if (rec.terms === 'cash' && rec.amount > 0) {
       const after = Math.round((cashAccount().balance - rec.amount) * 100) / 100;
-      if (after < 0 && !confirm(t('dlv.cashWarn', { a: egp(rec.amount), b: egp(after) }))) return;
+      if (after < 0 && !confirm(t('dlv.cashWarn', { a: egp(rec.amount), b: egp(after), c: egp(cashAccount().balance) }))) return;
     }
     rec.workshopId = wid();
     // التوريد بينزل على المستودع الرئيسي للفرع (التحويل بينقل بين المستودعات بعد كده)

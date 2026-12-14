@@ -69,7 +69,7 @@ const arNumber = (n) => {
  */
 export const egpDigits = (n) => {
   const v = Number(n) || 0;
-  const s = arNumber(v);
+  const s = `${LRI}${arNumber(v)}${PDI}`;
   return v < 0 ? `(${s})` : s;
 };
 
@@ -109,16 +109,22 @@ export const looksLikeCode = (v) => {
   return /[A-Za-z]/.test(t) && /[0-9]/.test(t);
 };
 
+// مسافة غير قابلة للكسر + عزل اتجاهي: «30,000 ج» ما تتقسمش سطرين و«ج» ما تنزلش لوحدها
+const NBSP = '\u00A0';
+const LRI = '\u2066';
+const PDI = '\u2069';
+const money = (n) => `${LRI}${arNumber(n)}${NBSP}ج${PDI}`;
+
 export const egp = (n) => {
   const v = Number(n) || 0;
-  return v < 0 ? `(${arNumber(v)} ج)` : `${arNumber(v)} ج`;
+  return v < 0 ? `(${money(v)})` : money(v);
 };
 
 /**
  * سطر خصم (مرتجعات، خصم): علامة ناقص **قبل** الرقم في نفس النص، على الشاشة والورق بشكل واحد.
  * مش بنستخدم egp للسالب هنا: القوسين عُرف محاسبين والعميل ممكن يقراها رقم موجب.
  */
-export const egpMinus = (n) => `− ${arNumber(Math.abs(Number(n) || 0))} ج`;
+export const egpMinus = (n) => `− ${LRI}${arNumber(Math.abs(Number(n) || 0))}${NBSP}ج${PDI}`;
 
 /** نسبة مئوية آمنة في الاتجاه: السالب بين قوسين، والأرقام عربية زي باقي الشاشة. */
 export const pctLabel = (n) => {
