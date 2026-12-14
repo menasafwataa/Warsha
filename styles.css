@@ -59,6 +59,7 @@ body { padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); }
 }
 .net { width: 8px; height: 8px; border-radius: 50%; background: #7fd6a8; }
 .net.off { background: #e0a05a; }
+.netlabel { font-size: 10.5px; color: #f3d9b6; margin-inline-start: 2px; white-space: nowrap; }
 
 main { padding: 12px 12px 24px; max-width: 720px; margin: 0 auto; }
 
