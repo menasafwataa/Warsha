@@ -8080,13 +8080,28 @@ function reservationsNow() {
   });
 }
 
+// مستندات المخزون في مكان واحد: أي حساب رصيد بياخد نفس المجموعة بالحرف.
+// قبل كده كانت ٥ أماكن بتنادي stockBalances بأقلام مختلفة، وواحد بس فيهم
+// كان بيقرا التحويل بين المخازن — فتحويل مخزن ما كانش بيبان في جدول الأرصدة.
+function stockDocs(extra = {}) {
+  return {
+    deliveries: state.deliveries || [],
+    issues: state.issues || [],
+    offcuts: state.offcuts || [],
+    returns: state.returns || [],
+    adjustments: state.adjustments || [],
+    stockTransfers: state.stockTransfers || [],
+    ...extra
+  };
+}
+
 function viewStock() {
   setHeader('المخزون والمشتريات', '#/shop');
   const S = state.settings;
   const psList = Object.entries(S.profileSystems || {});
   const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
   const roleLabel = (k) => roleAr(k);
-  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const bal = stockBalances(stockDocs());
   const resNow = reservationsNow();
   const resAvail = reservedByGroup(resNow.rows, bal);
   const freeOffcuts = (state.offcuts || []).filter((o) => !o.usedBy);
@@ -8155,7 +8170,7 @@ function viewStock() {
           })()}${r.kgLeft ? ' · ' + moveNum(r.kgLeft) + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
         </div>
         ${(() => {
-          const mv = stockMoves({ deliveries: state.deliveries || [], issues: state.issues || [], returns: state.returns || [], adjustments: state.adjustments || [], stockTransfers: state.stockTransfers || [] }, r, { tableBalance: r.barsLeft });
+          const mv = stockMoves(stockDocs(), r, { tableBalance: r.barsLeft });
           if (mv.rows.length < 2) return '';
           const types = [...new Set(mv.rows.filter((x) => !x.opening).map((x) => x.type))];
           return `<details class="moves" style="margin:0 2px 8px">
@@ -8185,7 +8200,7 @@ function viewStock() {
 
     ${(() => {
       const method = costMethodOf(S);
-      const val = stockValuation({ deliveries: state.deliveries || [], issues: state.issues || [], returns: state.returns || [], adjustments: state.adjustments || [] }, method);
+      const val = stockValuation(stockDocs(), method);
       return `<div class="card">
       <h2>${t('cost.title')}</h2>
       <p class="muted" style="margin:0 0 8px;font-size:12px">${t('cost.sub')}</p>
@@ -8227,7 +8242,7 @@ function viewStock() {
         returns: state.returns || [], adjustments: state.adjustments || [], stockTransfers: state.stockTransfers || []
       };
       const per = whs.map((w) => {
-        const b = stockBalances({ ...allDocs, warehouseId: w.id });
+        const b = stockBalances(stockDocs({ warehouseId: w.id }));
         return { w, bars: b.reduce((a, x) => a + (Number(x.barsLeft) || 0), 0), kinds: b.filter((x) => x.barsLeft).length };
       });
       return `<div class="card">
@@ -8357,7 +8372,7 @@ function viewStock() {
     const problems = transferProblems(doc);
     if (problems.length) { toast(t('wh.p.' + problems[0])); return; }
     // مينفعش نحول أكتر من اللي في المستودع المصدر
-    const src = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [], stockTransfers: state.stockTransfers || [], warehouseId: doc.fromId });
+    const src = stockBalances(stockDocs({ warehouseId: doc.fromId }));
     const line = doc.lines[0];
     const have = (src.find((x) => x.profileSystem === line.profileSystem && x.role === line.role && (x.color || '') === (line.color || '')) || {}).barsLeft || 0;
     if (line.bars > have) { toast(t('wh.notEnough', { n: have })); return; }
@@ -9813,7 +9828,7 @@ function viewRequest(id) {
 function viewColours() {
   setHeader('الألوان والتشطيبات', '#/stock');
   const S = state.settings;
-  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const bal = stockBalances(stockDocs());
   const m = colourMatrix(S, bal);
   const priced = m.rows.filter((r) => !r.missing).length;
   if (!priced) {
@@ -10559,7 +10574,7 @@ function customerMeasurementsCard(customer) {
 function viewExport() {
   setHeader('تصدير Excel', '#/reports');
   const S = state.settings;
-  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const bal = stockBalances(stockDocs());
   const month = todayISO().slice(0, 7);
   const helpers = {
     stockBalances: bal,
@@ -10723,7 +10738,7 @@ function openGlobalAssistant() {
     else show(msg('مش لاقي العميل أو أمر الشغل. افتح الأمر أو اكتب اسم العميل زي ما هو متسجل.')+link('/orders','افتح أوامر الشغل'));
   }
   function stockRequest(query) {
-    const balances=stockBalances({deliveries:state.deliveries,issues:state.issues,offcuts:state.offcuts,returns:state.returns,adjustments:state.adjustments});
+    const balances=stockBalances(stockDocs());
     const rows=reservedByGroup(reservationsNow().rows,balances);
     const name = r=>state.settings.profileSystems?.[r.profileSystem]?.name || r.profileSystem;
     const sectors = [...new Map(rows.map(r=>[r.profileSystem,r])).values()];
@@ -10790,15 +10805,9 @@ function openGlobalAssistant() {
 // أرقام المساعد: بتتحسب بنفس دوال الشاشات، وكل رقم جنبه الشاشة اللي جاي منها
 function workshopFacts() {
   const S = state.settings;
-  const bal = stockBalances({
-    deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
-    returns: state.returns || [], adjustments: state.adjustments || []
-  });
+  const bal = stockBalances(stockDocs());
   const barsLeft = bal.reduce((a, r) => a + (Number(r.barsLeft) || 0), 0);
-  const led = treasuryLedger(S, {
-    payments: state.payments || [], supplierMoves: state.supplierMoves || [], expenses: state.expenses || [],
-    returns: state.returns || [], transfers: state.transfers || [], reconciliations: state.reconciliations || []
-  });
+  const led = treasuryLedger(S, treasuryDocs());
   const openOrders = (state.orders || []).filter((o) => o.status !== 'done').length;
   let receivables = 0;
   for (const c of state.customers || []) {
@@ -11272,7 +11281,7 @@ function viewAlternatives(orderId) {
   try { baseComputed = computeOrder(draft, S); } catch (e) { baseComputed = {}; }
   const unitType = (order.units && order.units[0] && order.units[0].type) || null;
   const profiles = alternativeProfiles(S, unitType);
-  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const bal = stockBalances(stockDocs());
   const colours = alternativeColours(S, bal.map((b) => b.color));
   const chosen = state.altPick || (state.altPick = { profileSystem: '', colour: '' });
   const withAlt = (opt) => {
@@ -11436,7 +11445,7 @@ function viewDashboard() {
   setHeader('لوحة القيادة', '#/shop');
   const S = state.settings;
   const month = todayISO().slice(0, 7);
-  const bal = stockBalances({ deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
+  const bal = stockBalances(stockDocs());
   const benches = (S.benches && S.benches.length ? S.benches : [{ id: 'b1', name: 'بنش ١', perDay: 2 }]);
   const plan = benchPlan(state.orders || [], benches, { today: todayISO() });
   const d = dashboardData(state, {
