@@ -29,6 +29,17 @@ ok(mv.rows.some((r) => r.kind === 'تحويل خارج' && r.out === 5000), 'ا�
 const bank = treasuryMoves(S, docs, 'b1');
 ok(bank.rows.length === 2 && bank.closing === 5000, 'البنك: حركة واحدة و5,000', String(bank.closing));
 
+// حركتين في نفس اليوم: الترتيب بالوقت مش بالنوع
+const sameDay = {
+  expenses: [{ id: 'e9', date: '2026-12-20', amount: 1000, accountId: 'c1', note: 'صرف', savedAt: '2026-12-20T11:00:00Z' }],
+  reconciliations: [{ id: 'r9', date: '2026-12-20', accountId: 'c1', counted: 3000, computed: 2000, difference: 1000, savedAt: '2026-12-20T09:00:00Z' }],
+  payments: [], returns: [], transfers: [], supplierMoves: []
+};
+const sd = treasuryMoves({ treasury: { accounts: [{ id: 'c1', name: 'خزنة الورشة', kind: 'cash', opening: 2000 }, { id: 'b1', name: 'البنك', kind: 'bank', opening: 0 }] } }, sameDay, 'c1');
+ok(sd.rows[1].kind === 'تسوية جرد', 'الأقدم (09:00) بيجي الأول', sd.rows[1].kind);
+ok(sd.rows[2].kind === 'مصروف', 'وبعده (11:00)', sd.rows[2].kind);
+ok(sd.rows[1].balance === 3000 && sd.rows[2].balance === 2000, 'والسلسلة صح: 2,000 → 3,000 → 2,000', `${sd.rows[1].balance} / ${sd.rows[2].balance}`);
+
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
   for (const f of fails) console.error('  - ' + f);

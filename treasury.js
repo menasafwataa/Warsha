@@ -138,31 +138,34 @@ export function treasuryMoves(settings = {}, documents = {}, accountId = '') {
   const acc = accounts.find((a) => a.id === accountId) || accounts.find((a) => a.id === defaultAccountId(settings));
   if (!acc) return { rows: [], closing: 0, account: null };
   const rows = [];
-  const add = (date, kind, ref, dir, amount) => {
+  const add = (date, kind, ref, dir, amount, doc = {}) => {
     const v = r2(amount);
     if (!(v > 0)) return;
-    rows.push({ date: date || '', kind, ref: ref || '', in: dir === 'in' ? v : 0, out: dir === 'out' ? v : 0 });
+    // الوقت بيفرّق بين حركتين في نفس اليوم: الترتيب الحقيقي مش ترتيب النوع
+    const ts = String(doc.savedAt || doc.createdAt || doc.at || '');
+    rows.push({ date: date || '', ts, kind, ref: ref || '', in: dir === 'in' ? v : 0, out: dir === 'out' ? v : 0 });
   };
   const mine = (x) => (x.accountId || defaultAccountId(settings)) === acc.id;
-  for (const p of payments) if (mine(p)) add(p.date, 'دفعة من عميل', p.customerName || p.ref || '', 'in', p.amount);
-  for (const m of supplierMoves) if (m.kind === 'payment' && mine(m)) add(m.date, 'دفعة لمورد', m.supplierName || '', 'out', m.amount);
-  for (const e of expenses) if (mine(e)) add(e.date, 'مصروف', e.note || e.category || '', 'out', e.amount);
+  for (const p of payments) if (mine(p)) add(p.date, 'دفعة من عميل', p.customerName || p.ref || '', 'in', p.amount, p);
+  for (const m of supplierMoves) if (m.kind === 'payment' && mine(m)) add(m.date, 'دفعة لمورد', m.supplierName || '', 'out', m.amount, m);
+  for (const e of expenses) if (mine(e)) add(e.date, 'مصروف', e.note || e.category || '', 'out', e.amount, e);
   for (const r of returns) {
     if (!mine(r)) continue;
-    if (r.kind === 'purchase' && r.terms === 'cash') add(r.date, 'مرتجع مورد نقدي', r.reason || '', 'in', r.amount);
-    if (r.kind === 'sale' && r.refund === 'cash') add(r.date, 'مرتجع عميل نقدي', r.reason || '', 'out', r.amount);
+    if (r.kind === 'purchase' && r.terms === 'cash') add(r.date, 'مرتجع مورد نقدي', r.reason || '', 'in', r.amount, r);
+    if (r.kind === 'sale' && r.refund === 'cash') add(r.date, 'مرتجع عميل نقدي', r.reason || '', 'out', r.amount, r);
   }
   for (const t of transfers) {
-    if (t.fromId === acc.id) add(t.date, 'تحويل خارج', t.toId || '', 'out', t.amount);
-    if (t.toId === acc.id) add(t.date, 'تحويل داخل', t.fromId || '', 'in', t.amount);
+    const nameOf = (id) => (accounts.find((a) => a.id === id) || {}).name || '';
+    if (t.fromId === acc.id) add(t.date, 'تحويل خارج', nameOf(t.toId), 'out', t.amount, t);
+    if (t.toId === acc.id) add(t.date, 'تحويل داخل', nameOf(t.fromId), 'in', t.amount, t);
   }
   for (const r of reconciliations) {
     if (!mine(r)) continue;
     const d = r2(r.difference);
     if (!d) continue;
-    add(r.date, 'تسوية جرد', r.note || '', d > 0 ? 'in' : 'out', Math.abs(d));
+    add(r.date, 'تسوية جرد', r.note || '', d > 0 ? 'in' : 'out', Math.abs(d), r);
   }
-  rows.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  rows.sort((a, b) => (a.date + ' ' + a.ts).localeCompare(b.date + ' ' + b.ts));
   let bal = r2(acc.opening);
   const out = [{ date: '', kind: 'رصيد افتتاحي', ref: '', in: 0, out: 0, balance: bal, opening: true }];
   for (const r of rows) {

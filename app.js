@@ -9117,7 +9117,7 @@ function viewTreasury() {
         const moved = ledger.accounts.some((a) => Number(a.opening) || Number(a.in) || Number(a.out) || Number(a.balance));
         if (!moved) return `<p class="note">${t('tr.noMovement')}</p>`;
         return ledger.accounts.map((a) => `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))}</span>
-        <b style="${a.balance < 0 ? 'color:#a33' : ''}">${a.balance < 0 ? '− ' + egp(Math.abs(a.balance)) : egp(a.balance)}</b></div>
+        <b style="${a.balance < 0 ? 'color:#a33' : ''}">${moneySigned(a.balance)}</b></div>
         ${a.balance < 0 ? `<div class="muted" style="font-size:11px;color:#a33;margin:0 2px 6px">${t('tr.negative')}</div>` : ''}
         <div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: egp(a.opening), i: egp(a.in), x: egp(a.out) })}</div>
         ${(() => {
@@ -9127,7 +9127,7 @@ function viewTreasury() {
             <summary class="muted" style="font-size:12px;cursor:pointer">سجل الحركة (${mv.rows.length - 1}) — آخر رصيد ${esc(egp(mv.closing))}</summary>
             ${mv.closing !== a.balance ? `<p style="color:#b00020;font-weight:700;font-size:12px;margin:4px 0">⚠ السجل بيقول ${esc(egp(mv.closing))} والحساب بيقول ${esc(egp(a.balance))}</p>` : ''}
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
-            ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(x.kind)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>داخل ${x.in ? esc(egp(x.in)) : '—'} · خارج ${x.out ? esc(egp(x.out)) : '—'} · <b>الرصيد ${esc(egp(x.balance))}</b></span></div>`).join('')}
+            ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(x.kind)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>داخل ${x.in ? esc(moneySigned(x.in)) : '—'} · خارج ${x.out ? esc(moneySigned(x.out)) : '—'} · <b>الرصيد ${esc(moneySigned(x.balance))}</b></span></div>`).join('')}
           </details>`;
         })()}`).join('')
           + `<div class="sum"><span>${t('common.total')}</span><b>${egp(ledger.total)}</b></div>
@@ -9213,7 +9213,7 @@ function viewTreasury() {
     const box = $('#trAvail', root);
     if (!box || !fromSel) return;
     const a = ledger.accounts.find((x) => x.id === fromSel.value);
-    box.textContent = a ? `المتاح في ${a.name}: ${a.balance < 0 ? '− ' + egp(Math.abs(a.balance)) : egp(a.balance)}` : '';
+    box.textContent = a ? `المتاح في ${a.name}: ${moneySigned(a.balance)}` : '';
   };
   if (fromSel) fromSel.addEventListener('change', () => { paintAvail(); checkTransferUi(); });
   if (toSel) toSel.addEventListener('change', checkTransferUi);
@@ -13265,6 +13265,11 @@ function bindCurrencies() {
 }
 
 // سجل الحركة بيتكلم بالأعواد مش بالجنيه، والتاريخ بالشكل اللي مينا بيشوفه في الفواتير
+// فلوس بعلامة الطرح الحقيقية — الأقواس عُرف محاسبين ومينا مش محاسب
+function moneySigned(n) {
+  const v = Number(n) || 0;
+  return v < 0 ? `\u2066− ${egp(Math.abs(v))}\u2069` : egp(v);
+}
 function moveNum(n) {
   const v = Number(n) || 0;
   return v < 0 ? `\u2066−${Math.abs(v)}\u2069` : String(v);
