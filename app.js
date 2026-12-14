@@ -8020,7 +8020,7 @@ function viewStock() {
         </div>
         <div class="row" style="flex-wrap:wrap;gap:8px">
           <div style="flex:1 1 45%"><label>عدد الأعواد</label><input name="bars" type="number" inputmode="decimal" required></div>
-          <div style="flex:1 1 45%"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" value="${esc(numInput((S.bar || {}).lengthMm || 6000))}"></div>
+          <div style="flex:1 1 45%"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" placeholder=""></div>
           <div style="flex:1 1 100%"><label>الوزن الفعلي كجم</label><input name="totalKg" type="number" inputmode="decimal" placeholder="وزن التوريد"></div>
         </div>
         <div class="row" style="flex-wrap:wrap;gap:8px">
@@ -9162,7 +9162,8 @@ function viewReports() {
     <div class="card">
       <h2>المخزون الدوري</h2>
       ${st.rows.length ? st.rows.map((x) => `<div class="sum"><span>${esc((S.profileSystems[x.profileSystem] || {}).name || x.profileSystem)} · ${esc(x.role)}${x.color ? ' · ' + esc(x.color) : ''}</span><span><bdi>${x.opening}</bdi> + <bdi>${x.in}</bdi> − <bdi>${x.out}</bdi> = <b><bdi>${x.closing}</bdi></b></span></div>`).join('') : '<p class="muted">مفيش حركة مخزون في الفترة.</p>'}
-      <div class="sum"><span>الإجمالي</span><b><bdi>${st.totals.opening}</bdi> + <bdi>${st.totals.in}</bdi> − <bdi>${st.totals.out}</bdi> = <bdi>${st.totals.closing}</bdi></b></div>
+      <div class="sum"><span>الإجمالي</span><b><bdi>${arDigits(st.totals.closing)}</bdi></b></div>
+      <div class="muted" style="font-size:12px">${t('rep.stockBreak', { o: arDigits(st.totals.opening), i: arDigits(st.totals.in), x: arDigits(st.totals.out) })}</div>
     </div>
     <div style="height:12px"></div>`;
   const root = view();
