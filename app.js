@@ -2442,8 +2442,9 @@ function viewSheet(id) {
   setHeader('ورقة العميل', `#/order/${o.id}`);
   view().innerHTML = `
     <div class="paper">
-      <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
-      <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
+      <h2>${esc(state.settings.workshop.name || '')}</h2>
+      <div class="muted" style="min-height:16px">${esc(state.settings.workshop.phone || '')}</div>
+      <div class="muted" style="min-height:16px">${esc(state.settings.workshop.address || '')}</div>
       <div style="margin-top:8px">مقايسة · ${esc(arDate(o.date))}</div>
       <div>العميل: <b>${esc(o.customer.name || '—')}</b>${o.customer.phone ? ' · ' + esc(o.customer.phone) : ''}</div>
       ${o.design && o.design.image ? `<img src="${o.design.image}" alt="تصميم الغرفة" style="width:100%;max-height:360px;object-fit:contain;border-radius:10px;margin:8px 0;background:#f5f2ec;border:1px solid #e3ded4">` : ''}
@@ -2462,7 +2463,7 @@ function viewSheet(id) {
       <div class="sum"><span>الباقي</span><span>${egp(o.total - o.deposit)}</span></div>` : ''}
       ${o.deliveryDate ? `<div class="sum"><span>ميعاد التسليم</span><span>${esc(arDate(o.deliveryDate))}${o.deliveryTime ? ' · ' + esc(arTime(o.deliveryTime)) : ''}</span></div>` : ''}
       ${o.note ? `<p class="muted">${esc(o.note)}</p>` : ''}
-      <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
+      <div class="sig"><span>${t('inv.signShop')}: ....................</span><span>${t('inv.signCustomer')}: ....................</span></div>
     </div>
     <div class="need no-print" id="need" hidden></div>
     <div class="row no-print" style="margin-top:12px">
@@ -3126,9 +3127,19 @@ function viewInvoice(id, draft = null) {
           ${(inv.extras || []).map((e) => `<tr><td data-label="البند">${esc(e.name)}</td><td data-label="المقاس">${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td data-label="م²">—</td><td data-label="سعر المتر">—</td><td data-label="الإجمالي">${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
-      <div class="sum"><span>إجمالي الشغل</span><span>${egp(inv.itemsTotal)}</span></div>
-      ${inv.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(inv.extrasTotal)}</span></div>` : ''}
-      ${inv.taxAmount ? `<div class="sum"><span>${t('inv.taxLine', { r: arDigits(inv.taxRate) })}</span><span>${egp(inv.taxAmount)}</span></div>` : ''}
+      ${(() => {
+        // سطر واحد لما مفيش حاجة بتفرق: مفيش مصاريف إضافية ولا ضريبة ولا خصم.
+        // لو فيه أي واحد فيهم، بنفصّل عشان الفرق يبان.
+        const extras = Number(inv.extrasTotal) || 0;
+        const tax = Number(inv.taxAmount) || 0;
+        const discount = Number(inv.discountAmount || (inv.discount && inv.discount.amount)) || 0;
+        const plain = !extras && !tax && !discount;
+        if (plain) return '';
+        return `<div class="sum"><span>إجمالي الشغل</span><span>${egp(inv.itemsTotal)}</span></div>`
+          + (extras ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(extras)}</span></div>` : '')
+          + (discount ? `<div class="sum"><span>${t('inv.discount')}</span><span>− ${egp(discount)}</span></div>` : '')
+          + (tax ? `<div class="sum"><span>${t('inv.taxLine', { r: arDigits(inv.taxRate) })}</span><span>${egp(tax)}</span></div>` : '');
+      })()}
       <div class="sum big"><span>${inv.taxAmount ? t('inv.totalWithTax') : t('inv.total')}</span><span>${egp(inv.total)}</span></div>
       ${priceEstimateTag(inv) ? `<div class="muted" style="font-size:12px;color:#8a4b00;margin:2px 0 6px">${esc(priceEstimateTag(inv))}</div>` : ''}
       ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: `<bdi dir="ltr" data-latin>${esc(inv.taxWorkshopNumber || '')}</bdi>`, c: inv.taxCustomerNumber ? `<bdi dir="ltr" data-latin>${esc(inv.taxCustomerNumber)}</bdi>` : esc(t('inv.noCustomerTaxNo')) })}</div>` : ''}
@@ -3136,7 +3147,7 @@ function viewInvoice(id, draft = null) {
       <div class="sum"><span>المدفوع</span><span>${egp(inv.paid)}</span></div>
       <div class="sum"><span>الباقي</span><span>${egp(inv.remaining)}</span></div>
       <div style="margin-top:8px"><span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${STATUS_LABEL[inv.status]}</span></div>
-      <div class="sig"><span>توقيع الورشة</span><span>توقيع العميل</span></div>
+      <div class="sig"><span>${t('inv.signShop')}: ....................</span><span>${t('inv.signCustomer')}: ....................</span></div>
     </div>
     <div class="need no-print" id="need" hidden></div>
     ${draft ? `<div class="row no-print"><button type="button" class="btn primary" id="askWorkshopCommit">تأكيد حفظ الفاتورة</button><button type="button" class="btn" id="askWorkshopCancel">إلغاء</button></div><p id="draftInvoiceStatus" role="status" class="no-print"></p>` : `<div class="row no-print" style="margin-top:12px">
