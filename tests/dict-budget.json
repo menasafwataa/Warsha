@@ -1,5 +1,5 @@
 {
-  "viewAccessories": 12,
+  "viewAccessories": 14,
   "viewAging": 6,
   "viewAgreement": 18,
   "viewAlternatives": 14,
@@ -93,5 +93,6 @@
   "viewWorker": 18,
   "viewWorkerNew": 8,
   "viewWorkers": 5,
-  "viewWorkshops": 22
+  "viewWorkshops": 22,
+  "viewAccessory": 31
 }

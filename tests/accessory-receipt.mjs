@@ -1,0 +1,64 @@
+// شاشة حركة صنف الإكسسوار: استلام + تسوية + سجل حركة، والرصيد من المستندات.
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert';
+import { accessoryBalances, accessoryMoves, accessoryAvgCost, accessoryValuation } from '../accessories.js';
+
+const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+const scr = app.slice(app.indexOf('function viewAccessory'), app.indexOf('function openAccessorySheet'));
+let n = 0;
+const ok = (m) => { n += 1; console.log('✓ ' + m); };
+
+// 1) الشاشة ليها مسار وبتفتح من كارت الصنف
+assert.ok(app.includes('/^\\/accessory\\/([^/]+)$/') && app.includes('=> viewAccessory(m[1])'), 'مفيش مسار #/accessory/<id>');
+assert.ok(app.includes('href="#/accessory/${esc(it.id)}"'), 'مفيش لينك من كارت الصنف');
+ok('مسار الشاشة ولينك من كارت الصنف');
+
+// 2) الاستلام والتسوية بيكتبوا في المخازن الصح
+assert.ok(/db\.put\('accessoryDeliveries'/.test(scr), 'الاستلام مش بيكتب في accessoryDeliveries');
+assert.ok(/db\.put\('accessoryAdjustments'/.test(scr), 'التسوية مش بتكتب في accessoryAdjustments');
+ok('الاستلام والتسوية بيتسجلوا في مخازنهم');
+
+// 3) الكميات بتتقري بـaccQty (بتفهم ٤٢٠٠) مش Number
+assert.ok(/accQty\(\$\('#acRcvQty'/.test(scr), 'كمية الاستلام مش بتقرا بـaccQty');
+assert.ok(/accQty\(\$\('#acAdjQty'/.test(scr), 'كمية التسوية مش بتقرا بـaccQty');
+assert.ok(!/Number\(\$\('#acRcvQty'/.test(scr), 'لسه فيه Number على خانة كمية');
+ok('الكميات بتتفهم بالعربي (٤٢٠٠)');
+
+// 4) التاريخ من خانة يوم/شهر/سنة مش تاريخ ثابت
+assert.ok(/dmyField\('accrcv', todayISO\(\)/.test(scr), 'تاريخ الاستلام مش من dmyField');
+assert.ok(/dmyField\('accadj', todayISO\(\)/.test(scr), 'تاريخ التسوية مش من dmyField');
+ok('التواريخ من خانة يوم/شهر/سنة');
+
+// 5) مفيش «0» جاهز في خانات الشاشة
+assert.ok(!/value="0"/.test(scr), 'فيه خانة بقيمة 0 جاهزة');
+ok('مفيش صفر جاهز في الخانات');
+
+// 6) متوسط التكلفة والتقييم بيقولوا «مش معروفة» لو مفيش توريد بسعر
+assert.ok(/avg == null \? 'مش معروفة'/.test(scr), 'متوسط التكلفة مش بيتعامل مع المجهول');
+assert.ok(/val == null \? 'مش معروفة'/.test(scr), 'التقييم مش بيتعامل مع المجهول');
+ok('المجهول «مش معروفة» مش صفر');
+
+// 7) الاستلام بيزوّد الرصيد والتسوية السالبة بتنقصه
+const docs = {
+  deliveries: [{ id: 'd1', itemId: 'a', qty: 50, unitCost: 12, date: '2026-12-14' }],
+  issues: [],
+  adjustments: [{ id: 'j1', itemId: 'a', qty: -5, date: '2026-12-14', note: 'تالف' }]
+};
+assert.equal(accessoryBalances(docs).find((b) => b.itemId === 'a').left, 45);
+ok('استلام ٥٠ وتسوية −٥ = الرصيد ٤٥');
+
+// 8) سجل الحركة: سطرين والرصيد بعد كل حركة
+const mv = accessoryMoves(docs, 'a');
+assert.equal(mv.rows.length, 3, 'لازم صف افتتاحي + حركتين');
+assert.equal(mv.closing, 45);
+ok('سجل الحركة بيرجّع الرصيد النهائي ٤٥');
+
+// 9) استلام من غير سعر: متوسط التكلفة مش معروف، والتقييم كمان
+const noPrice = { deliveries: [{ id: 'd2', itemId: 'b', qty: 10, unitCost: null, date: '2026-12-14' }], issues: [], adjustments: [] };
+assert.equal(accessoryAvgCost(noPrice, 'b'), null);
+const val = accessoryValuation(noPrice);
+assert.equal(val.rows.find((r) => r.itemId === 'b').value, null);
+assert.deepEqual(val.unknownItems, ['b']);
+ok('استلام من غير سعر: التكلفة والتقييم «مش معروفة»');
+
+console.log(`\n${n} اختبار ناجح (حركة صنف الإكسسوار)`);
