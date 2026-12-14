@@ -8650,7 +8650,7 @@ function viewSaleReturn(invoiceId) {
           <datalist id="retColours">${colourChoices.map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>
           <div class="muted" style="font-size:12px;margin-top:4px">${t('ret.colourNote')}</div>
         </div>
-        <div class="muted" role="status" id="returnTaxPreview"></div>
+        <div class="muted" role="status" id="returnTaxPreview" style="white-space:pre-line;line-height:1.7"></div>
         <button class="btn primary block" type="submit">سجّل المرتجع</button>
       </form>`}
     </div>
@@ -8665,7 +8665,12 @@ function viewSaleReturn(invoiceId) {
   if (!f) return;
   const amountField=f.elements.namedItem('amount');
   const preview=$('#returnTaxPreview',root), submit=f.querySelector('button[type=submit]');
-  const totals=rt=>t('ret.split',{base:egp(rt.base),vat:egp(rt.amount),gross:egp(rt.gross)});
+  // تلات سطور قصيرة بدل سطر طويل بيتقطع: آخر «ج» كانت بتقع لوحدها في سطر
+  const totals=rt=>[
+    t('ret.splitBase',{v:egp(rt.base)}),
+    t('ret.splitVat',{v:egp(rt.amount)}),
+    t('ret.splitGross',{v:egp(rt.gross)})
+  ].join('\n');
   const paint=()=>{
     const rt=grossReturnTax(inv,amountField.value,mine);
     submit.disabled=!rt||!!rt.legacyMismatch;
