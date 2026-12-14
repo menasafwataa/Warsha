@@ -383,11 +383,14 @@ export function quote(items, settings, ctx = {}) {
       return { name: b.name, system: b.system, areaM2: b.billableM2, total: null, pricePerM2: null, missingPrice: true, source: 'سعر الحشو أو المقبض مش متسجل' };
     }
     if (p.pricePerM2 == null && autoPerM2 != null) {
-      const autoTotal = r2(b.billableM2 * autoPerM2);
+      // الإجمالي بيتحسب من السعر اللي بيتعرض بالقرش، مش من رقم فيه كسور مخفية:
+      // العميل بيضرب سعر المتر في الأمتار لازم يطلع الإجمالي اللي تحته.
+      const autoPerM2r = r2(autoPerM2);
+      const autoTotal = r2(b.billableM2 * autoPerM2r);
       sale += autoTotal;
       return {
         name: b.name, system: b.system, areaM2: b.billableM2,
-        pricePerM2: r2(autoPerM2), source: 'التكلفة + الهامش', total: autoTotal
+        pricePerM2: autoPerM2r, source: 'التكلفة + الهامش', total: autoTotal
       };
     }
     // مفيش سعر متسجل = مفيش سعر. البرنامج ما بيخترعش رقم مكان اللي مش مسجل.
@@ -399,11 +402,15 @@ export function quote(items, settings, ctx = {}) {
         pricePerM2: null, source: 'السعر مش متسجل', total: null, missingPrice: true
       };
     }
-    const total = b.billableM2 * p.pricePerM2 + choice.amount;
+    // نفس القاعدة للسعر المتسجل: بنعرض سعر المتر اللي اتحسب بيه بالظبط (بالقرش)،
+    // والإجمالي = الأمتار × السعر + إضافات اللون/المقبض. مفيش رقم بيتعرض مش هو اللي اتحسب.
+    const unitPrice = r2(p.pricePerM2);
+    const finishAdd = r2(choice.amount);
+    const total = r2(b.billableM2 * unitPrice) + finishAdd;
     sale += total;
     return {
       name: b.name, system: b.system, areaM2: b.billableM2,
-      pricePerM2: r2(b.billableM2 ? total / b.billableM2 : p.pricePerM2), source: p.source, total: r2(total), finishAdditions: r2(choice.amount)
+      pricePerM2: unitPrice, source: p.source, total: r2(total), finishAdditions: finishAdd
     };
   });
   // تحذيرات التكلفة المكررة: أجور حقيقية + مصنعية تقديرية على نفس الشغل

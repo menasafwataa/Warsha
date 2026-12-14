@@ -182,6 +182,21 @@ summary { font-size: 13px; color: var(--teal-2); cursor: pointer; padding: 6px 0
   @page { margin: 12mm; }
 }
 
+/* موبايل: الصنف بيتقسم سطرين — الاسم لوحده بعرض الشاشة، وتحته المقاس · م² · السعر · الإجمالي.
+   الأعمدة الخمسة مع القروش بتضغط المقاس والبند وتقطّعهم. المقاس ما بيتقسمش أبدًا. */
+@media screen and (max-width: 520px) {
+  .paper thead { display: none; }
+  .paper table, .paper tbody { display: block; width: 100%; }
+  .paper tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .paper td { border: 0; padding: 0; text-align: right; }
+  .paper td[data-label="البند"] { flex: 1 0 100%; font-weight: 700; }
+  .paper td[data-label="المقاس"] { white-space: nowrap; }
+  .paper td[data-label="المقاس"]::after,
+  .paper td[data-label="م²"]::after,
+  .paper td[data-label="سعر المتر"]::after { content: ' · '; color: #9aa6a5; }
+  .paper td[data-label="الإجمالي"] { margin-inline-start: auto; font-weight: 700; white-space: nowrap; }
+}
+
 /* ورق حراري ضيق (٥٨ و٨٠ مم): هامش أصغر، والصف بيتحول كارت بعنوان لكل خانة */
 @media print and (max-width: 90mm) {
   @page { margin: 4mm; }
