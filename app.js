@@ -2727,7 +2727,7 @@ function viewKitchenSimple() {
     </form>
     ${result ? kitchenSimpleResult(result) : ''}
     <div style="text-align:center;margin:14px 0 4px">
-      <a href="#/kitchen-quick" style="font-size:13px;color:var(--muted)">الإدخال التفصيلي (قايمة درف وحشو)</a>
+      <a href="#/kitchen-quick" style="font-size:13px;color:var(--muted)">مطبخ بالتفصيل (قايمة درف وحشو)</a>
     </div>
     <div style="height:12px"></div>`;
 
@@ -3019,7 +3019,8 @@ function kitchenSimpleResult(r) {
 
 // ===== مطبخ سريع: شكل المطبخ + درف فوق + درف تحت، أو الطول ÷ عرض الدرفة =====
 function viewQuickKitchen() {
-  setHeader('مطبخ سريع', '#/');
+  // شاشتين مختلفتين بنفس الاسم كان بيضلّل: دي إدخال تفصيلي بالقايمة، والتانية مطبخ سريع بالدرفة
+  setHeader('مطبخ بالتفصيل', '#/kitchen-simple');
   const S = state.settings || {};
   const saved = state.quickKitchen || {};
   const mode = saved.mode || 'kitchen';
@@ -3131,13 +3132,13 @@ function viewQuickKitchen() {
   });
   const copy = $('#qkCopy');
   if (copy) copy.onclick = async () => {
-    const text = quickText(state.quickResult, { title: 'مطبخ سريع' });
+    const text = quickText(state.quickResult, { title: 'مطبخ بالتفصيل' });
     try { await navigator.clipboard.writeText(text); toast('النص اتنسخ'); }
     catch (e) { void e; toast('النسخ مش متاح — استخدم المشاركة'); }
   };
   const share = $('#qkShare');
   if (share) share.onclick = async () => {
-    const text = quickText(state.quickResult, { title: 'مطبخ سريع' });
+    const text = quickText(state.quickResult, { title: 'مطبخ بالتفصيل' });
     if (navigator.share) { try { await navigator.share({ text }); } catch (e) { void e; } }
     else { try { await navigator.clipboard.writeText(text); toast('النص اتنسخ'); } catch (e) { void e; toast('المشاركة مش متاحة'); } }
   };
