@@ -7,7 +7,7 @@ import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
-import { applyPrice, priceAge, priceMetaOf, historyFor, num, priceOrNull, priceFieldValue } from './pricemeta.js';
+import { applyPrice, priceAge, priceMetaOf, historyFor, num, priceOrNull, priceFieldValue, numInput } from './pricemeta.js';
 import { shareInvoiceImage } from './share.js';
 import { printThermal, printWorkOrderThermal, printerError, paperMmOf, PAPER_WIDTHS } from './thermal.js';
 import { shareUnitVideo, videoSupported } from './video.js';
@@ -8020,7 +8020,7 @@ function viewStock() {
         </div>
         <div class="row" style="flex-wrap:wrap;gap:8px">
           <div style="flex:1 1 45%"><label>عدد الأعواد</label><input name="bars" type="number" inputmode="decimal" required></div>
-          <div style="flex:1 1 45%"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" value="${esc((S.bar || {}).lengthMm || 6000)}"></div>
+          <div style="flex:1 1 45%"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" value="${esc(numInput((S.bar || {}).lengthMm || 6000))}"></div>
           <div style="flex:1 1 100%"><label>الوزن الفعلي كجم</label><input name="totalKg" type="number" inputmode="decimal" placeholder="وزن التوريد"></div>
         </div>
         <div class="row" style="flex-wrap:wrap;gap:8px">

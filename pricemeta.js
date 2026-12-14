@@ -127,3 +127,11 @@ export function priceFieldValue(v) {
   const n = Number(v);
   return n > 0 ? n : '';
 }
+
+/** قيمة خانة رقمية: أرقام لاتينية دايمًا — المتصفح بيرفض الأرقام العربية في type=number ويسيب الخانة فاضية. */
+export function numInput(v) {
+  const s = toLatinDigits(v).replace(/\s+/g, '');
+  if (s === '') return '';
+  const n = Number(s);
+  return Number.isFinite(n) ? n : '';
+}
