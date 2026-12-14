@@ -1223,6 +1223,8 @@ function viewEditor(orderId) {
         </select>
         <p class="note">الأمر بيتحسب بخامة واحدة. تغيير الخامة بيصفّر وحدات الأمر.</p>
       </div>
+    </div>
+    <div class="card" data-step-card="all">
       <div class="field">
         <label>العميل</label>
         <select data-draft="customerId">
