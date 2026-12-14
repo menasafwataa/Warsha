@@ -9,57 +9,58 @@
 // إن الضلفة والزجاج والقطع طلعوا أرقام موجبة، وإن تغيير القطاع بيغيّر الأرقام.
 
 import { rulesFor } from './geometry.js';
+import { SHAPE_ICONS } from './shapes-icons.js';
 
 export const SHAPES = [
   {
     key: 'win_slide2', name: 'شباك سحّاب درفتين', system: 'sliding',
     leaves: 2, opening: 'slide', widthCm: 120, heightCm: 120, glass: true, screen: true,
-    image: 'img/shapes/win-slide2.svg'
+    image: SHAPE_ICONS.win_slide2
   },
   {
     key: 'win_slide3', name: 'شباك سحّاب ٣ درف', system: 'sliding',
     leaves: 3, opening: 'slide', widthCm: 180, heightCm: 120, glass: true, screen: true,
-    image: 'img/shapes/win-slide3.svg'
+    image: SHAPE_ICONS.win_slide3
   },
   {
     key: 'win_slide4', name: 'شباك سحّاب ٤ درف', system: 'sliding',
     leaves: 4, opening: 'slide', widthCm: 240, heightCm: 120, glass: true, screen: true,
-    image: 'img/shapes/win-slide4.svg'
+    image: SHAPE_ICONS.win_slide4
   },
   {
     key: 'win_casement1', name: 'شباك مفصلي درفة', system: 'casement',
     leaves: 1, opening: 'right', widthCm: 60, heightCm: 120, glass: true, screen: false,
-    image: 'img/shapes/win-casement1.svg'
+    image: SHAPE_ICONS.win_casement1
   },
   {
     key: 'win_casement2', name: 'شباك مفصلي درفتين', system: 'casement',
     leaves: 2, opening: 'right', widthCm: 120, heightCm: 120, glass: true, screen: false,
-    image: 'img/shapes/win-casement2.svg'
+    image: SHAPE_ICONS.win_casement2
   },
   {
     key: 'door_casement', name: 'باب مفصلي', system: 'door',
     leaves: 1, opening: 'right', widthCm: 90, heightCm: 220, glass: true, screen: false,
-    image: 'img/shapes/door-casement.svg'
+    image: SHAPE_ICONS.door_casement
   },
   {
     key: 'door_double', name: 'باب مفصلي درفتين', system: 'door',
     leaves: 2, opening: 'right', widthCm: 160, heightCm: 220, glass: true, screen: false,
-    image: 'img/shapes/door-double.svg'
+    image: SHAPE_ICONS.door_double
   },
   {
     key: 'door_slide', name: 'باب سحّاب', system: 'sliding_door',
     leaves: 2, opening: 'slide', widthCm: 180, heightCm: 220, glass: true, screen: false,
-    image: 'img/shapes/door-slide.svg'
+    image: SHAPE_ICONS.door_slide
   },
   {
     key: 'win_fixed', name: 'شباك ثابت (زجاج في حلق)', system: 'fixed',
     leaves: 1, opening: 'fixed', widthCm: 100, heightCm: 120, glass: true, screen: false,
-    image: 'img/shapes/win-fixed.svg'
+    image: SHAPE_ICONS.win_fixed
   },
   {
     key: 'win_pivot', name: 'شباك محوري', system: 'pivot_h',
     leaves: 1, opening: 'pivot', widthCm: 100, heightCm: 120, glass: true, screen: false,
-    image: 'img/shapes/win-pivot.svg'
+    image: SHAPE_ICONS.win_pivot
   }
 ];
 
