@@ -1214,7 +1214,7 @@ function viewEditor(orderId) {
   setHeader(existing ? 'تعديل أمر شغل' : 'أمر شغل جديد', existing ? `#/order/${existing.id}` : '#/orders');
   view().innerHTML = `
     <div class="card" id="stepsCard"></div>
-    ${!configured&&!existing?`<div id="missingProfileSetup" class="card" style="border-color:#b06a00;background:#fff8ec"><h2 style="color:#8a4b00">${t('ded.unset')}</h2><p class="note" style="margin:0 0 8px">${esc(profileEstimateTag(state.settings) || '')}</p><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${t('ded.choose')}</a></div>`:''}
+    ${!configured&&!existing?`<div id="missingProfileSetup" class="card" data-step-card="system" style="border-color:#b06a00;background:#fff8ec"><h2 style="color:#8a4b00">${t('ded.unset')}</h2><p class="note" style="margin:0 0 8px">${esc(profileEstimateTag(state.settings) || '')}</p><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${t('ded.choose')}</a></div>`:''}
     <div class="card" data-step-card="system">
       <div class="field">
         <label>الخامة</label>
@@ -1546,12 +1546,20 @@ function viewEditor(orderId) {
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         ${sum.map((x, i) => `<button type="button" class="btn" data-step="${esc(x.key)}"
             style="flex:1 1 45%;min-width:0;padding:8px 6px;font-size:13px;${x.done ? 'background:#e8f3ef;border-color:#2f6f5f' : 'background:#fff6e6;border-color:#b06a00'}">
-            ${arDigits(i + 1)}. ${esc(x.label)} ${x.done ? '✓' : '!'}
+            ${arDigits(i + 1)}. ${esc(x.label)} ${x.done && !x.warn.length ? '✓' : '!'}
           </button>`).join('')}
       </div>
-      ${sum.filter((x) => !x.done).length
-        ? sum.filter((x) => !x.done).map((x) => `<p class="note" style="margin:6px 2px 0;color:#8a4b00">${esc(x.missing.filter((m) => m.blocking !== false).map((m) => m.why).join(' · '))}</p>`).join('')
-        : `<p class="note" style="margin:8px 2px 0">${t('steps.allDone')}</p>`}
+      ${(() => {
+        // كل خطوة لسه مش «تمام» بتقول سببها — سواء ناقصة ولا فيها تحذير (زي سلسلة تقديرية)
+        const lines = sum.filter((x) => !(x.done && !x.warn.length))
+          .map((x) => ({ label: x.label, why: x.missing.map((m) => m.why).join(' · ') }));
+        if (!lines.length) return `<p class="note" style="margin:8px 2px 0">${t('steps.allDone')}</p>`;
+        const first = open ? lines.find((l) => l.label === open.label) : null;
+        const rest = lines.filter((l) => l !== first);
+        return (first ? `<p class="note" style="margin:6px 2px 0;color:#8a4b00">${esc(first.why)}</p>` : '')
+          // اسم الخطوة قبل السبب — إلا لو السبب نفسه بيبدأ بيها (مش عايزين «السلسلة: السلسلة تقديرية»)
+          + rest.map((l) => `<p class="note" style="margin:4px 2px 0;font-size:12px;color:#8a4b00">${l.why.startsWith(l.label) ? esc(l.why) : esc(l.label) + ': ' + esc(l.why)}</p>`).join('');
+      })()}
       <div class="sum" style="margin-top:6px"><span>${t('steps.priceSoFar')}</span><b>${price.total == null ? esc(price.reason || 'لسه مش محسوب') : egp(price.total)}</b></div>
       <div class="row" style="gap:6px;margin-top:8px">
         <button type="button" class="btn" data-stepnav="-1" ${idx === 0 ? 'disabled' : ''}>${t('steps.prev')}</button>
@@ -1647,7 +1655,8 @@ function viewEditor(orderId) {
           : `<span class="muted">${esc(reason || '—')}</span>`);
     }
     $('#total', root).textContent = blocked ? t('ded.unset') : c.error ? 'خطأ'
-      : (c.priceLocked ? 'السعر مش متسجل' : egp(c.total));
+      // مفيش رقم لسه؟ بنقول كده بكلام — ممنوع صفر مكان رقم حقيقي
+      : (c.priceLocked ? 'السعر مش متسجل' : c.total == null ? t('steps.notYet') : egp(c.total));
     // وسم السعر التقديري: لو الإجمالي محسوب من التكلفة + الهامش، لازم يبان جنبه
     const tagEl = $('#estPriceTag', root);
     if (tagEl) {

@@ -65,6 +65,11 @@ export function stepMissing(draft, key, settings) {
     if (!u.profileSystem) return [{ why: 'السلسلة (القطاع) مش متحددة', fix: 'profileSystem' }];
     const ps = (S.profileSystems || {})[u.profileSystem];
     if (!ps) return [{ why: 'السلسلة مش متسجلة للورشة — سجّلها في الإعدادات الأول', fix: 'profileSetup' }];
+    // السلسلة متسجلة بس الورشة لسه ما أكدتهاش: الخطوة مش «تمام»، هي «تقديري — مش متأكد».
+    // مابنمنعش الشغل (blocking:false)، بس العلامة تبقى ! وتتحول ✓ لوحدها بعد التأكيد.
+    if (S.profileChoicesConfirmed !== true) {
+      return [{ why: 'السلسلة تقديرية — مش متأكد منها. أكد سلاسل ورشتك.', fix: 'profileSetup', blocking: false, estimated: true }];
+    }
     return [];
   }
   if (key === 'shape') {

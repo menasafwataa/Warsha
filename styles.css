@@ -399,3 +399,12 @@ body:has(#designPriceBar) #toast { bottom:auto; top:calc(64px + env(safe-area-in
 #view[data-focus="shape"] [data-step-card]:not([data-step-card~="shape"]):not([data-step-card~="all"]),
 #view[data-focus="size"] [data-step-card]:not([data-step-card~="size"]):not([data-step-card~="all"]),
 #view[data-focus="finish"] [data-step-card]:not([data-step-card~="finish"]):not([data-step-card~="all"]) { display: none !important; }
+
+/* الإجمالي وزرار الحفظ ثابتين تحت في كل خطوة من خطوات أمر الشغل:
+   مهما كانت الخطوة المفتوحة، الحفظ والإجمالي قدام المستخدم. */
+/* الإجمالي مش محتاج شريط تحت: هو ظاهر في كارت الخطوات فوق («السعر لحد دلوقتي»).
+   اللي بيتثبت تحت هو زرار الحفظ بس، عشان مفيش خطوة تخفيه. */
+#view[data-focus] .totalbar { display: none; }
+#view[data-focus] #save { position: fixed; inset-inline: 12px; bottom: 68px; z-index: 41; box-shadow: 0 -2px 14px rgba(0,0,0,.14); }
+/* مساحة سفلية في وضع الخطوة الواحدة عشان الحقول ما تتقطعش تحت الشريط الثابت */
+#view[data-focus] { padding-bottom: 130px; }
