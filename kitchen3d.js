@@ -260,7 +260,8 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
         const reserveDepth = regular ? 6 : depth;
         const gap = place(along + w / 2, reserveDepth / 2, y0 + gapHeight / 2, w, gapHeight, reserveDepth,
           new THREE.MeshBasicMaterial({ color: '#28a9af', transparent: true, opacity: 0.14, depthWrite: false }));
-        gap.castShadow = false;
+        // الجهاز نفسه بيقف في الفراغ ده، فبيعمل ظل على الأرضية زي أي وحدة
+        gap.castShadow = true;
         const wire = new THREE.LineSegments(new THREE.EdgesGeometry(gap.geometry), new THREE.LineDashedMaterial({ color: '#12676e', dashSize: .07, gapSize: .04 }));
         wire.computeLineDistances(); gap.add(wire);
         if (regular) {
