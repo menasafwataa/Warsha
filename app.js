@@ -8151,10 +8151,19 @@ function viewStock() {
           })()}${r.kgLeft ? ' · ' + r.kgLeft + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
         </div>
         ${(() => {
-          const mv = stockMoves({ deliveries: state.deliveries || [], issues: state.issues || [], returns: state.returns || [], adjustments: state.adjustments || [], stockTransfers: state.stockTransfers || [] }, r);
-          if (!mv.length) return '';
-          return `<details style="margin:0 2px 8px"><summary class="muted" style="font-size:12px;cursor:pointer">سجل الحركة (${arDigits(mv.length)}) — آخر رصيد ${esc(egp(mv[mv.length - 1].balance))}</summary>
-            ${mv.map((m) => `<div class="sum" style="font-size:12px"><span>${esc(m.date || '—')} · ${esc(m.kind)}${m.label ? ' · ' + esc(m.label) : ''}</span><span>${m.in ? '+' + esc(m.in) : '−' + esc(m.out)} · <b>${esc(egp(m.balance))}</b></span></div>`).join('')}
+          const mv = stockMoves({ deliveries: state.deliveries || [], issues: state.issues || [], returns: state.returns || [], adjustments: state.adjustments || [], stockTransfers: state.stockTransfers || [] }, r, { tableBalance: r.barsLeft });
+          if (mv.rows.length < 2) return '';
+          const types = [...new Set(mv.rows.filter((x) => !x.opening).map((x) => x.type))];
+          return `<details class="moves" style="margin:0 2px 8px">
+            <summary class="muted" style="font-size:12px;cursor:pointer">سجل الحركة (${mv.rows.length - 1}) — آخر رصيد ${esc(egp(mv.closing))}</summary>
+            <div class="tabs" style="margin:6px 2px">
+              <button class="btn" data-mfilter="all" aria-pressed="true">الكل</button>
+              ${types.map((t) => `<button class="btn" data-mfilter="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join('')}
+            </div>
+            ${mv.balanced === false ? `<p style="color:#b00020;font-weight:700;margin:6px 2px;font-size:12px">⚠ السجل مش مطابق لرصيد الصنف: السجل بيقول ${esc(egp(mv.closing))} والجدول بيقول ${esc(egp(mv.tableBalance))}</p>` : ''}
+            <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
+            ${mv.rows.map((x) => `<div class="sum mrow" data-mtype="${esc(x.type)}" style="font-size:12px"><span>${esc(x.date || '—')}${x.time ? ' ' + esc(x.time) : ''} · ${esc(x.type)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>${x.in ? '+' + esc(x.in) : (x.out ? '−' + esc(x.out) : '0')} · <b>${esc(egp(x.balance))}</b></span></div>`).join('')}
+            <button class="btn" data-mprint style="margin:6px 2px">طباعة / مشاركة</button>
           </details>`;
         })()}`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
     </div>
@@ -13195,3 +13204,24 @@ function bindCurrencies() {
     viewSettings();
   };
 }
+
+// سجل الحركة: فلتر النوع وطباعة داخل تفاصيل الأرصدة (تفويض عام، مرة واحدة)
+document.addEventListener('click', (e) => {
+  const el = e.target instanceof Element ? e.target : null;
+  if (!el) return;
+  const f = el.closest('[data-mfilter]');
+  if (f) {
+    const box = f.closest('details');
+    if (box) {
+      for (const b of box.querySelectorAll('[data-mfilter]')) b.setAttribute('aria-pressed', String(b === f));
+      const t = f.dataset.mfilter;
+      for (const row of box.querySelectorAll('.mrow')) row.style.display = (t === 'all' || row.dataset.mtype === t) ? '' : 'none';
+    }
+    return;
+  }
+  const p = e.target.closest('[data-mprint]');
+  if (p) {
+    for (const d of document.querySelectorAll('details.moves')) d.open = true;
+    window.print();
+  }
+});
