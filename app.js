@@ -120,7 +120,7 @@ import { buildItem,evalLen } from './geometry.js';
 import { kitchenFittings, fittingsOf, FITTING_FIELDS } from './fittings.js';
 import {
   deliveryRecord, issueRecord, offcutRecord, stockBalances, stockMoves, planOrder, purchaseOrder,
-  glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice, roleAr
+  glassList, cutMap, issueLinesFromPlan, upsertIssue, termsName, TERMS, actualWeight, supplierPrice, roleAr
 } from './stock.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
@@ -8100,7 +8100,10 @@ function viewStock() {
             <option value="">— من غير مورد —</option>
             ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
           </select></div>
-          <div style="width:130px"><label>${t('common.date')}</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
+          <div style="width:150px"><label>${t('common.date')}</label>
+            ${dmyField('dlv', todayISO(), { target: '#dlvDateHidden' })}
+            <input type="hidden" name="date" id="dlvDateHidden" value="${todayISO()}">
+          </div>
         </div>
         <div class="row">
           <div style="flex:1"><label>القطاع</label><select name="profileSystem">
@@ -8542,6 +8545,11 @@ function viewBuy(orderId) {
         <span>${r.pieces} قطعة · من البواقي ${r.offcutsUsed} · مطلوب ${r.barsNeeded} · من المخزون ${r.barsFromStock} · <b>يتشرى ${r.barsToBuy}</b></span>
       </div>`).join('') : '<p class="muted">مفيش قطع في الأمر ده.</p>'}
       <div class="sum"><span>الإجمالي</span><b>${plan.totals.barsToBuy} عود</b></div>
+      ${(() => {
+        const need = (plan.rows || []).reduce((a, r) => a + Math.max(0, Number(r.barsNeeded) - Number(r.barsFromStock || 0)), 0);
+        if (!(need > 0)) return '';
+        return `<p style="color:#b00020;font-size:12px;margin:6px 0">⚠ المخزون مش كفاية: ناقص ${need} عود. الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل.</p>`;
+      })()}
       <div class="row" style="margin-top:10px">
         <button class="btn" id="issueBtn">${issued ? 'حدّث صرف المخزون' : 'اخصم من المخزون (صرف)'}</button>
         <button class="btn" id="offcutBtn">سجّل بواقي القص</button>
@@ -8696,13 +8704,15 @@ function viewBuy(orderId) {
     viewBuy(orderId);
   };
   $('#issueBtn', root).onclick = async () => {
+    const shortBars = (plan.rows || []).reduce((a, r) => a + Math.max(0, Number(r.barsNeeded) - Number(r.barsFromStock || 0)), 0);
+    if (shortBars > 0 && !window.confirm(`المخزون مش كفاية: ناقص ${shortBars} عود. الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل. متأكد؟`)) return;
     const rec = issueRecord({
       orderId, orderLabel: `${order.customer && order.customer.name ? order.customer.name + ' · ' : ''}${order.date || ''}`,
       date: todayISO(), lines: issueLinesFromPlan(plan)
     });
     rec.workshopId = wid();
     await db.put('issues', rec);
-    state.issues = [...(state.issues || []).filter((i) => i.orderId !== orderId), rec];
+    state.issues = upsertIssue(state.issues || [], rec);
     // البواكي اللي الخطة حسبتها بتتعلّم مستخدمة بالأمر ده، فما تتعرضش لأمر تاني
     const usedIds = (plan.rows || []).flatMap((r) => r.offcutIds || []);
     if (usedIds.length) {
@@ -13241,11 +13251,15 @@ function moveTime(t) {
 }
 
 // فلتر سجل الحركة: النوع + الفترة (الاتنين مع بعض، والرصيد المعروض ما بيتغيّرش)
-function dmyField(which) {
-  return `<span class="dmy" data-dmy="${which}" style="display:flex;gap:3px;flex:1;min-width:0">
-    <input data-d inputmode="numeric" maxlength="2" placeholder="يوم" aria-label="يوم" style="flex:1;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
-    <input data-m inputmode="numeric" maxlength="2" placeholder="شهر" aria-label="شهر" style="flex:1;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
-    <input data-y inputmode="numeric" maxlength="4" placeholder="سنة" aria-label="سنة" style="flex:1.4;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
+function dmyField(which, iso = '', opts = {}) {
+  const p = String(iso || '').split('-');
+  const dv = p.length === 3 ? p[2] : '';
+  const mv = p.length === 3 ? p[1] : '';
+  const yv = p.length === 3 ? p[0] : '';
+  return `<span class="dmy" data-dmy="${which}"${opts.target ? ` data-target="${esc(opts.target)}"` : ''} style="display:flex;gap:3px;flex:1;min-width:0">
+    <input data-d inputmode="numeric" maxlength="2" placeholder="يوم" aria-label="يوم" value="${esc(dv)}" style="flex:1;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
+    <input data-m inputmode="numeric" maxlength="2" placeholder="شهر" aria-label="شهر" value="${esc(mv)}" style="flex:1;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
+    <input data-y inputmode="numeric" maxlength="4" placeholder="سنة" aria-label="سنة" value="${esc(yv)}" style="flex:1.4;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
   </span>`;
 }
 function dmyISO(span) {
@@ -13274,7 +13288,14 @@ function applyMoveFilter(box) {
 for (const ev of ['change', 'input']) {
   document.addEventListener(ev, (e) => {
     const el = e.target instanceof Element ? e.target : null;
-    if (el && el.closest('[data-dmy]')) applyMoveFilter(el.closest('details'));
+    const span = el && el.closest('[data-dmy]');
+    if (!span) return;
+    // خانة ليها input مخفي بيتبعت مع الفورم (زي تاريخ التوريد)
+    if (span.dataset.target) {
+      const hid = document.querySelector(span.dataset.target);
+      if (hid) hid.value = dmyISO(span);
+    }
+    applyMoveFilter(el.closest('details'));
   });
 }
 document.addEventListener('click', (e) => {
