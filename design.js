@@ -663,7 +663,12 @@ export function mountDesign(root, opts) {
     // الأجهزة (بوتاجاز/تلاجة/شفاط) مكان محجوز مش تصنيع، فمالهاش قطاع.
     if (!isApplianceGap(u) && !isGreaseHood(u)) {
       const S = opts.settings || {};
-      const firstSystem = Object.keys(S.profileSystems || {})[0] || '';
+      const systems = Object.entries(S.profileSystems || {});
+      // «أول قطاع» في الإعدادات ممكن يكون القطاع المرجعي (مثال منشور) من غير سعر — وقتها
+      // السعر يفضل «مش متسجل» وكأننا ما عملنا حاجة. الافتراضي = أول قطاع **ليه سعر مسجّل**،
+      // ولو مفيش ولا واحد مسعّر نرجع لأول قطاع زي ما هو.
+      const priced = systems.find(([, p]) => Number(p && p.pricePerM) > 0 || Number(p && p.pricePerKg) > 0);
+      const firstSystem = (priced ? priced[0] : (systems[0] ? systems[0][0] : '')) || '';
       if (firstSystem) {
         u.profileSystem = firstSystem;
         const fins = ((S.profileSystems || {})[firstSystem] || {}).finishes;
