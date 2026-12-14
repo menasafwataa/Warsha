@@ -195,6 +195,79 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
 }
 
 /**
+ * سجل حركة صنف واحد (قطاع/جزء/لون) بالترتيب الزمني، وكل سطر بيبدأ من الرصيد اللي قبله.
+ * المصدر هو المستندات نفسها اللي الرصيد بيتحسب منها — مش رقم مخزّن.
+ * آخر سطر لازم يساوي رصيد الصنف في جدول الأرصدة؛ لو مش مطابق بنقولها.
+ */
+export function stockMoves(docs = {}, key = {}, opts = {}) {
+  const { deliveries = [], issues = [], returns = [], adjustments = [], stockTransfers = [] } = docs;
+  const same = (x) => (x.profileSystem || '') === (key.profileSystem || '')
+    && (x.role || 'frame') === (key.role || 'frame')
+    && (x.color || '') === (key.color || '');
+  const rows = [];
+  const add = (date, time, type, ref, barsIn, barsOut) => rows.push({
+    date: date || '', time: time || '', type, ref: ref || '',
+    in: r2(barsIn || 0), out: r2(barsOut || 0)
+  });
+  const timeOf = (d) => {
+    const t = d.savedAt || d.createdAt || d.at || '';
+    const m = /T(\d{2}:\d{2})/.exec(String(t));
+    return m ? m[1] : '';
+  };
+  for (const d of deliveries) {
+    if (d.kind && d.kind !== 'delivery') continue;
+    if (!same(d)) continue;
+    add(d.date, timeOf(d), 'توريد', d.invoiceNo || d.docNo || d.id || '', d.bars, 0);
+  }
+  for (const it of issues) {
+    for (const l of it.lines || []) {
+      if (!same(l)) continue;
+      add(it.date, timeOf(it), 'صرف', it.orderLabel || it.orderId || it.id || '', 0, l.bars);
+    }
+  }
+  for (const r of returns) {
+    if (r.kind === 'purchase') {
+      for (const l of r.lines || []) {
+        if (!same(l)) continue;
+        add(r.date, timeOf(r), 'مرتجع مورد', r.docNo || r.reason || r.id || '', 0, l.bars);
+      }
+    } else if (r.kind === 'sale') {
+      for (const l of r.restock || []) {
+        if (!same(l)) continue;
+        add(r.date, timeOf(r), 'مرتجع عميل', r.docNo || r.reason || r.id || '', l.bars, 0);
+      }
+    }
+  }
+  for (const a of adjustments) {
+    if (!same(a)) continue;
+    const bars = Number(a.bars) || 0;
+    if (!bars) continue;
+    add(a.date, timeOf(a), 'تسوية جرد', a.countId || a.id || a.note || '', bars > 0 ? bars : 0, bars < 0 ? -bars : 0);
+  }
+  for (const t of stockTransfers) {
+    for (const l of t.lines || []) {
+      if (!same(l)) continue;
+      const bars = Number(l.bars) || 0;
+      if (!(bars > 0)) continue;
+      add(t.date, timeOf(t), 'تحويل خارج', '', 0, bars);
+      add(t.date, timeOf(t), 'تحويل داخل', '', bars, 0);
+    }
+  }
+  rows.sort((a, b) => (a.date + ' ' + a.time).localeCompare(b.date + ' ' + b.time));
+  let bal = 0;
+  for (const r of rows) { bal = r2(bal + r.in - r.out); r.balance = bal; }
+  const out = [{ date: '', time: '', type: 'رصيد افتتاحي', ref: '', in: 0, out: 0, balance: 0, opening: true }, ...rows];
+  const closing = bal;
+  const tableBalance = opts.tableBalance == null ? null : r2(opts.tableBalance);
+  return {
+    rows: out,
+    closing,
+    tableBalance,
+    balanced: tableBalance == null ? null : tableBalance === closing
+  };
+}
+
+/**
  * توزيع قطعة على بواقي القص المتاحة: الأصغر اللي يستحمل القطعة الأول
  * (عشان الباقة الكبيرة تفضل تنفع لقطعة كبيرة).
  * بيرجع {used: [offcut...], rest: [pieces...]}
