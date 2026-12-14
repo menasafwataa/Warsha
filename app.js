@@ -1530,7 +1530,7 @@ function viewEditor(orderId) {
     const open = sum.find((x) => !x.done);
     const price = (() => { try { return stepPrice(draft, state.settings || {}, open ? open.key : 'finish'); } catch (e) { return { total: null, reason: '' }; } })();
     el.innerHTML = `
-      <h2>الخطوات الأربعة</h2>
+      <h2>${t('steps.title')}</h2>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         ${sum.map((x, i) => `<button type="button" class="btn" data-step="${esc(x.key)}"
             style="flex:1 1 45%;min-width:0;padding:8px 6px;font-size:13px;${x.done ? 'background:#e8f3ef;border-color:#2f6f5f' : 'background:#fff6e6;border-color:#b06a00'}">
@@ -1539,8 +1539,8 @@ function viewEditor(orderId) {
       </div>
       ${sum.filter((x) => !x.done).length
         ? sum.filter((x) => !x.done).map((x) => `<p class="note" style="margin:6px 2px 0;color:#8a4b00">${esc(x.missing.filter((m) => m.blocking !== false).map((m) => m.why).join(' · '))}</p>`).join('')
-        : `<p class="note" style="margin:8px 2px 0">الخطوات الأربعة تمام — راجع الإجمالي واحفظ.</p>`}
-      <div class="sum" style="margin-top:6px"><span>السعر لحد دلوقتي</span><b>${price.total == null ? esc(price.reason || 'لسه مش محسوب') : egp(price.total)}</b></div>`;
+        : `<p class="note" style="margin:8px 2px 0">${t('steps.allDone')}</p>`}
+      <div class="sum" style="margin-top:6px"><span>${t('steps.priceSoFar')}</span><b>${price.total == null ? esc(price.reason || 'لسه مش محسوب') : egp(price.total)}</b></div>`;
     for (const b of el.querySelectorAll('[data-step]')) {
       b.onclick = () => {
         const key = b.dataset.step;
@@ -1554,7 +1554,7 @@ function viewEditor(orderId) {
         }
         const anchor = $(STEP_ANCHOR[key] || '#units', root);
         if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        if (!block.length) toast(`${ORDER_STEPS[stepIndex(key)].label}: تمام`);
+        if (!block.length) toast(`${ORDER_STEPS[stepIndex(key)].label}: ${t('steps.done')}`);
       };
     }
   };
