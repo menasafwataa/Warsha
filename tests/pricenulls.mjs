@@ -28,7 +28,8 @@ const draftWith = (S, size = { w: 120, h: 140 }) => {
 {
   const S = base();
   const c = computeOrder(draftWith(S), S);
-  ok(c.total === null, 'الإجمالي مش صفر لما مفيش سعر', JSON.stringify(c.total));
+  // قرار ٣:٢٠ ص: مفيش سعر متسجل → تقدير من التكلفة + الهامش، معلّم، مش صفر
+  ok(c.total != null && c.total > 0 && !!c.priceEstimate, 'مفيش سعر متسجل = تقدير معلّم مش صفر', JSON.stringify({ total: c.total, est: c.priceEstimate }));
   ok((c.missingPrices || []).length > 0 || c.lines.some((l) => l.missingPrice), 'فيه بند بيقول السعر ناقص');
   ok(c.error == null || typeof c.error === 'string', 'مفيش انفجار');
 }
@@ -47,7 +48,7 @@ const draftWith = (S, size = { w: 120, h: 140 }) => {
   const S = base();
   S.systems.sliding.pricePerM2 = 0;
   const c = computeOrder(draftWith(S), S);
-  ok(c.total === null || c.lines[0].missingPrice, 'الصفر مش سعر', JSON.stringify({ total: c.total, missing: c.lines[0] && c.lines[0].missingPrice }));
+  ok((c.total != null && !!c.priceEstimate) || c.lines[0].missingPrice, 'الصفر مش سعر — الحساب تقديري معلّم', JSON.stringify({ total: c.total, est: c.priceEstimate }));
 }
 
 // ٤) سعر الورشة العام بيلقط لما النوع مش متسجل

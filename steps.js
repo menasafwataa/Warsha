@@ -15,6 +15,21 @@ export function profileEstimateTag(settings) {
   return 'تقديري — السلسلة دي مش متأكدة. أكد سلاسل ورشتك.';
 }
 
+/**
+ * وسم السعر التقديري: بيتولد من الحساب نفسه (مش نص ثابت)، وبيختفي أول ما سعر المتر يتسجل.
+ * الشاشة والفاتورة والطبع بيقروا منه، فمستحيل رقم تقديري يطلع من غير وسم.
+ */
+export function priceEstimateTag(computed) {
+  const e = computed && computed.priceEstimate;
+  if (!e) return null;
+  const pct = Number(e.pct) || 0;
+  const amount = Number(e.amount) || 0;
+  const bits = [];
+  if (pct > 0) bits.push(`${pct}٪`);
+  if (amount > 0) bits.push(`${amount} ج`);
+  return `تقديري — محسوب من التكلفة + ${bits.join(' + ') || '٠'}`;
+}
+
 export const ORDER_STEPS = [
   { key: 'system', label: 'السلسلة' },
   { key: 'shape', label: 'الشكل' },

@@ -53,6 +53,8 @@ export function invoiceFromOrder(order, number, opts = {}) {
     date: opts.date || todayISO(),
     customerId: order.customerId || null,
     customer: { ...(order.customer || {}) },
+    // وسم السعر التقديري بيتنقل للفاتورة نفسها — الفاتورة بتفضل تقول إن رقمها تقديري للأبد
+    priceEstimate: order.priceEstimate || null,
     areaM2: order.areaM2,
     lines: (order.lines || []).map((l) => ({ ...l })),
     extras: (order.extraLines || []).map((e) => ({ ...e })),
