@@ -847,6 +847,10 @@ function storageErrorBar(err) {
     close.onclick = () => bar.remove();
     bar.append(txt, btn, close);
     document.body.appendChild(bar);
+    // الشريط ثابت فوق شريط التنقل — لازم نزحّ المحتوى عشان ما يغطّيش الزرار الأساسي
+    const pad = bar.getBoundingClientRect().height || 52;
+    document.body.style.paddingBottom = `calc(var(--tab-h) + env(safe-area-inset-bottom) + ${Math.ceil(pad)}px)`;
+    close.addEventListener('click', () => { document.body.style.paddingBottom = ''; });
   }
   const t2 = document.getElementById('storageBarText');
   if (t2) t2.textContent = quota
@@ -1232,7 +1236,7 @@ function viewCustomerNew() {
         <h2>الحساب</h2>
         <div class="field"><label>طريقة الاتفاق</label><select name="terms">
           <option value="cash">كاش</option><option value="credit">آجل</option></select></div>
-        <div class="field"><label>حد الائتمان (على الحساب، اختياري)</label><input name="creditLimit" type="text" inputmode="decimal"></div>
+        <div class="field"><label>حد الائتمان (اختياري)</label><input name="creditLimit" type="text" inputmode="decimal"></div>
         <div class="field"><label>رصيد افتتاحي (لو جاي من برنامج قديم)</label><input name="openingBalance" type="text" inputmode="decimal" placeholder="0"></div>
         <div class="field"><label>ملاحظات</label><input name="notes"></div>
       </div>
