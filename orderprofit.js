@@ -1,6 +1,7 @@
 // أرباح أمر الشغل: البيع − (خامات + مصنعية + تركيب + دهان + أجور صنايعية + مصاريف) − مرتجع البيع.
 // كل رقم من مستند أو من إعدادات مسجلة. أي جزء مش معروف، الربح بيبقى «مش معروف» — مش صفر.
 import { computeOrder } from './model.js';
+import { batchCost, batchProgress } from './painting.js';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -12,7 +13,23 @@ export function saleReturnsForOrder(returns = [], orderId) {
   return { total: r2(rows.reduce((a, r) => a + num(r.amount), 0)), count: rows.length, known };
 }
 
-export function orderProfit({ order = {}, settings = {}, returns = [], paintingBatches = [] } = {}) {
+/**
+ * تكلفة دفعة دهان لأمر الشغل.
+ * batchCost بيحاسب المقبول بس (اللي رجع من الدهان) — صح للمحاسبة، بس أمر لسه
+ * عند الدهان كان بيطلع تكلفة دهان صفر. هنا بنحاسب المرسل قبل الرجوع، والمقبول بعده.
+ */
+export function paintingCostOfBatch(batch = {}, returns = []) {
+  const p = batchProgress(batch, returns);
+  const hasReturns = (returns || []).some((r) => r && r.batchId === batch.id);
+  if (hasReturns || p.accepted > 0) return batchCost(batch, returns).amount;
+  const bars = num(p.sent);
+  if (!(bars > 0)) return 0;
+  if (batch.pricePerBar != null) return r2(bars * num(batch.pricePerBar));
+  if (batch.pricePerKg != null && num(batch.kgPerBar) > 0) return r2(bars * num(batch.kgPerBar) * num(batch.pricePerKg));
+  return null;
+}
+
+export function orderProfit({ order = {}, settings = {}, returns = [], paintingBatches = [], paintingReturns = [] } = {}) {
   const c = computeOrder(order, settings);
   const cost = (c && c.cost) || null;
   const parts = (cost && cost.labourParts) || { fabrication: 0, install: 0, paint: 0 };
@@ -24,12 +41,20 @@ export function orderProfit({ order = {}, settings = {}, returns = [], paintingB
   const saleEstimated = !!(c && c.priceEstimate);
   const ret = saleReturnsForOrder(returns, order.id);
   const netSale = sale == null ? null : r2(sale - ret.total);
-  // دهان بالمستندات (دفعات الدهان المرسلة للمورد) — مكانه محفوظ ومحسوب بصفر
-  // لحد ما يتقرر يدخل في التكلفة ولا يفضل مصروف عام. التوصيلة واحدة لما يتقرر.
-  const painting = r2((paintingBatches || []).filter((b) => b && b.orderId === order.id)
-    .reduce((a, b) => a + num(b.cost), 0));
-  const paintingPending = true;
-  const costTotal = cost ? r2(num(cost.total) + painting) : null;
+  // دهان بالمستندات: تكلفة كل دفعة من batchCost (بالعود أو بالكيلو).
+  // دفعة سعرها مش متسجل بتخلي تكلفة الدهان «مش معروفة» — مش صفر.
+  const myBatches = (paintingBatches || []).filter((b) => b && b.orderId === order.id);
+  let painting = 0;
+  let paintingKnown = true;
+  for (const b of myBatches) {
+    const amount = paintingCostOfBatch(b, paintingReturns || []);
+    if (amount == null) paintingKnown = false;
+    else painting = r2(painting + amount);
+  }
+  const paintingValue = paintingKnown ? painting : null;
+  const missing = cost && Array.isArray(cost.missing) ? cost.missing.slice() : [];
+  if (!paintingKnown) missing.push('دهان');
+  const costTotal = cost && paintingKnown ? r2(num(cost.total) + painting) : null;
   const known = !!(cost && cost.known !== false && sale != null && ret.known);
   return {
     sale, netSale, saleEstimated,
@@ -45,13 +70,13 @@ export function orderProfit({ order = {}, settings = {}, returns = [], paintingB
     wages: cost ? num(cost.wages) : null,
     extras: cost ? num(cost.extras) : null,
     costTotal,
-    paintingBatches: painting,
-    paintingPending,
+    paintingBatches: paintingValue,
+    paintingCount: myBatches.length,
     returns: ret.total, returnsCount: ret.count, returnsKnown: ret.known,
     profit: known ? r2(netSale - costTotal) : null,
     marginPct: known && netSale > 0 ? Math.round(((netSale - costTotal) / netSale) * 1000) / 10 : null,
     known,
-    missing: cost && Array.isArray(cost.missing) ? cost.missing.slice() : [],
+    missing,
     saleKnown: sale != null
   };
 }
