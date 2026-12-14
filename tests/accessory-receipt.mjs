@@ -66,6 +66,12 @@ assert.ok(!/moveQty\(/.test(scr), 'السجل بيستخدم moveQty (كلمة �
 assert.ok(/arDigits\(r\.balance\)/.test(scr), 'الرصيد مش مكتوب بوحدة الصنف');
 ok('سجل الحركة بوحدة الصنف (قطعة/متر)');
 
+// ٩ج) التقييم في شاشة المخزون: من نفس المستندات، والمجهول «مش معروفة»
+assert.ok(/accessoryValuation\(accessoryDocs\(\)\)/.test(app), 'التقييم مش بيقرأ من accessoryDocs');
+assert.ok(app.includes('تقييم مخزون الإكسسوار'), 'كارت التقييم مش في شاشة المخزون');
+assert.ok(/قيمته مش معروفة/.test(app), 'الأصناف المجهولة مش معلّمة');
+ok('تقييم مخزون الإكسسوار في شاشة المخزون');
+
 // 10) كل دالة إكسسوار مستخدمة في app.js لازم تكون مستوردة — عيب «accessoryMoves is not defined» طلع لايف
 {
   const imp = (app.match(/import \{([^}]*)\} from '\.\/accessories\.js'/) || [])[1] || '';
