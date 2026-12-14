@@ -6,6 +6,7 @@ import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAP
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag } from './steps.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
+import { STORES } from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
 
 // اللون الافتراضي لأعواد ترجع للمخزون لو الوحدة من غير لون مسجل
@@ -724,7 +725,8 @@ async function downloadBackupFile(payload, { share = false } = {}) {
 const inWs = (r) => (r.workshopId || (state.workshops[0] && state.workshops[0].id)) === wid();
 
 async function loadAll() {
-  const names=['customers', 'orders', 'invoices', 'workers', 'wages', 'attendance', 'expenses', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'rooms', 'designs', 'scans', 'remakes', 'gallery', 'warehouses', 'stockTransfers'];
+  // قايمة المخازن من db.js نفسها — مفيش قايمة تانية تتنسى فيها مخزن جديد
+  const names = STORES.filter((n) => n !== 'settings' && n !== 'workshops' && n !== 'media' && !n.startsWith('sync'));
   const values=await Promise.all(names.map(name=>db.getAll(name)));
   names.forEach((name,i)=>{state[name]=values[i].filter(inWs);});
 }
