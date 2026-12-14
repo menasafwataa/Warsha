@@ -8122,7 +8122,8 @@ function orderCostOf(order) {
     order,
     settings: state.settings || {},
     returns: billingDocs().returns,
-    paintingBatches: state.paintings || []
+    paintingBatches: state.paintings || [],
+    paintingReturns: state.paintingReturns || []
   });
 }
 
