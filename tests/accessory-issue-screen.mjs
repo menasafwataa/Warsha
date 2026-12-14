@@ -70,7 +70,14 @@ assert.ok(/accessoryIssues: acc\.issues/.test(app), 'orderCostOf مش بيبعت
 assert.ok(/accessoryNeeds: needs/.test(app), 'orderCostOf مش بيبعت المطلوب');
 ok('تكلفة الأمر بقت على الصرف الحقيقي');
 
-// 11) الشاشة بتقول سبب لما مفيش بنود، مش زرار صامت
+// 11) مفيش بنود مختارة = «—» مش «0 ج»
+assert.ok(/function accCostText\(lines\)/.test(app), 'مفيش accCostText');
+assert.ok(/if \(!lines\.length\) return '—'/.test(app), 'الشاشة بتحسب صفر لما مفيش بنود');
+assert.ok(buy.includes('accCostText('), 'الشاشة مش بتستخدم accCostText');
+assert.ok(!/accDraftCost/.test(buy), 'لسه فيه حساب تكلفة تاني في الشاشة');
+ok('مفيش بنود مختارة = «—» مش «0 ج»');
+
+// 12) الشاشة بتقول سبب لما مفيش بنود، مش زرار صامت
 assert.ok(buy.includes('مفيش بنود مختارة'), 'مفيش رسالة لما مفيش بنود');
 ok('زرار الصرف بيقول السبب لو مفيش بنود');
 

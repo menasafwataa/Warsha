@@ -8236,6 +8236,13 @@ function accessoryDocs() {
   };
 }
 
+/** تكلفة صرف مكتوب في الشاشة: مفيش بنود = «—»، صنف من غير توريد = «مش معروفة». مش صفر. */
+function accCostText(lines) {
+  if (!lines.length) return '—';
+  const c = accessoryIssueCost(accessoryDocs(), { lines });
+  return c.known ? egp(c.amount) : 'مش معروفة';
+}
+
 /** كمية كتبها الإنسان (بتفهم ٤٢٠٠ و ٤٫٥) — مش Number اللي بترجّع NaN وتبقى صفر. */
 function accQty(v) {
   const s = String(v == null ? '' : v).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
@@ -8718,7 +8725,6 @@ function viewBuy(orderId) {
     const l = accIssued && (accIssued.lines || []).find((x) => x.itemId === id);
     return l ? l.qty : null;
   };
-  const accDraftCost = (lines) => accessoryIssueCost(accDocs, { lines });
   view().innerHTML = `
     <div class="card">
       <h2>النواقص = المطلوب − (المخزون + بواقي القص)</h2>
@@ -8755,11 +8761,7 @@ function viewBuy(orderId) {
             <input data-accqty="${esc(r.id)}" inputmode="decimal" value="${esc(val)}" placeholder="سيبها فاضية = مش هتصرف"></div>
         </div>`;
       }).join('') : '<p class="muted">مفيش أصناف إكسسوار مربوطة بالأمر ده. اربط أصناف الكتالوج ببنود التكلفة من شاشة الإكسسوارات.</p>'}
-      ${accNeed.rows.length ? `<div class="sum" id="accIssueCostLine"><span>تكلفة الصرف بمتوسط التوريد</span><b>${(() => {
-        const lines = accNeed.rows.filter((r) => accIssuedQty(r.id) != null).map((r) => ({ itemId: r.id, qty: accIssuedQty(r.id) }));
-        const c = accDraftCost(lines);
-        return c.known ? egp(c.amount) : 'مش معروفة';
-      })()}</b></div>
+      ${accNeed.rows.length ? `<div class="sum" id="accIssueCostLine"><span>تكلفة الصرف بمتوسط التوريد</span><b>${accCostText(accNeed.rows.filter((r) => accIssuedQty(r.id) != null).map((r) => ({ itemId: r.id, qty: accIssuedQty(r.id) })))}</b></div>
       <button class="btn block" id="accIssueBtn" style="margin-top:8px">${accIssued ? 'حدّث صرف الإكسسوار' : 'صرف الإكسسوار من المخزون'}</button>` : ''}
       ${accIssued ? `<p class="muted">اتصرف للأمر ده في ${esc(moveDate(accIssued.date))}: ${(accIssued.lines || []).map((l) => `${esc((accNeed.rows.find((r) => r.id === l.itemId) || {}).name || '')} ${arDigits(l.qty)}`).join(' · ')}</p>` : ''}
     </div>
@@ -8951,8 +8953,7 @@ function viewBuy(orderId) {
       const el = $('#accIssueCostLine', root);
       if (!el) return;
       const { lines } = readLines();
-      const c = accDraftCost(lines);
-      el.querySelector('b').textContent = c.known ? egp(c.amount) : 'مش معروفة';
+      el.querySelector('b').textContent = accCostText(lines);
     };
     inputs.forEach((inp) => { inp.oninput = drawCost; inp.onchange = drawCost; });
     accIssueBtn.onclick = async () => {
