@@ -8018,14 +8018,14 @@ function viewStock() {
           </select></div>
           <div style="flex:1"><label>اللون</label><input name="color" placeholder="أبيض"></div>
         </div>
-        <div class="row">
-          <div style="flex:1"><label>عدد الأعواد</label><input name="bars" type="number" inputmode="decimal" required></div>
-          <div style="flex:1"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" value="${esc((S.bar || {}).lengthMm || 6000)}"></div>
-          <div style="flex:1"><label>الوزن الفعلي كجم</label><input name="totalKg" type="number" inputmode="decimal" placeholder="وزن التوريد"></div>
+        <div class="row" style="flex-wrap:wrap;gap:8px">
+          <div style="flex:1 1 45%"><label>عدد الأعواد</label><input name="bars" type="number" inputmode="decimal" required></div>
+          <div style="flex:1 1 45%"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" value="${esc((S.bar || {}).lengthMm || 6000)}"></div>
+          <div style="flex:1 1 100%"><label>الوزن الفعلي كجم</label><input name="totalKg" type="number" inputmode="decimal" placeholder="وزن التوريد"></div>
         </div>
-        <div class="row">
-          <div style="flex:1"><label>سعر الكيلو</label><input name="pricePerKg" type="number" inputmode="decimal"></div>
-          <div style="flex:1"><label>أو سعر العود</label><input name="pricePerBar" type="number" inputmode="decimal"></div>
+        <div class="row" style="flex-wrap:wrap;gap:8px">
+          <div style="flex:1 1 45%"><label>سعر الكيلو</label><input name="pricePerKg" type="number" inputmode="decimal"></div>
+          <div style="flex:1 1 45%"><label>أو سعر العود</label><input name="pricePerBar" type="number" inputmode="decimal"></div>
           <div style="width:120px"><label>${t('cur.doc')}</label><select name="currency" id="dlvCur">
             ${currenciesOf(S).map((c) => `<option value="${esc(c.code)}" ${c.base ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}
           </select></div>
