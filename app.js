@@ -1215,7 +1215,7 @@ function viewEditor(orderId) {
   view().innerHTML = `
     <div class="card" id="stepsCard"></div>
     ${!configured&&!existing?`<div id="missingProfileSetup" class="card" style="border-color:#b06a00;background:#fff8ec"><h2 style="color:#8a4b00">${t('ded.unset')}</h2><p class="note" style="margin:0 0 8px">${esc(profileEstimateTag(state.settings) || '')}</p><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${t('ded.choose')}</a></div>`:''}
-    <div class="card">
+    <div class="card" data-step-card="system">
       <div class="field">
         <label>الخامة</label>
         <select id="materialSel">
@@ -1235,20 +1235,20 @@ function viewEditor(orderId) {
         <input data-draft="date" type="date" value="${esc(draft.date)}" aria-label="التاريخ">
       </div>
     </div>
-    <div class="card" id="shapeCard">
+    <div class="card" id="shapeCard" data-step-card="shape">
       <h2>${t('shape.title')}</h2>
       <p class="note" style="margin:0 0 8px">${t('shape.intro')}</p>
       <div id="shapeGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px">${shapeTilesHtml()}</div>
       <p class="note" id="shapeNote" hidden></p>
     </div>
-    <div id="units"></div>
-    <button class="btn block" id="addUnit">+ إضافة وحدة</button>
-    <div class="card" style="margin-top:12px">
+    <div id="units" data-step-card="system size finish"></div>
+    <button class="btn block" data-step-card="system size finish" id="addUnit">+ إضافة وحدة</button>
+    <div class="card" style="margin-top:12px" data-step-card="all">
       <h2>مصاريف إضافية</h2>
       <div id="extras"></div>
       <button class="btn block" id="addExtra" style="margin-top:8px">+ بند (نقل، تحميل، عمالة...)</button>
     </div>
-    <details class="card">
+    <details class="card" data-step-card="all">
       <summary>سعر المتر للأمر ده</summary>
       <div class="field" style="margin-top:8px">
         <label>سعر المتر (فاضي = سعر العميل أو النوع)</label>
@@ -1261,14 +1261,14 @@ function viewEditor(orderId) {
         <div style="flex:1"><label>الوقت (اختياري)</label><input data-draft="deliveryTime" type="time" value="${esc(draft.deliveryTime || '')}"></div>
       </div>
     </details>
-    <a class="btn block" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
+    <a class="btn block" data-step-card="all" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
     ${existing ? `<a class="btn block" href="#/order/${esc(existing.id)}/buy" style="margin-top:8px">الشراء والقص (نواقص · أمر شراء · زجاج · خريطة)</a>` : ''}
-    <div class="totalbar"><span>الإجمالي</span><b id="total">—</b></div>
+    <div class="totalbar" data-step-card="all"><span>الإجمالي</span><b id="total">—</b></div>
     <p class="note" id="estPriceTag" style="margin:4px 2px 0;color:#8a4b00" hidden></p>
     ${profileEstimateTag(state.settings)?`<p class="note" id="estTag" style="margin:4px 2px 0;color:#8a4b00">${esc(profileEstimateTag(state.settings))}</p>`:''}
     <p class="note" id="warn" hidden></p>
     <div class="need" id="need" hidden></div>
-    <button class="btn primary block" id="save">حفظ الأمر</button>
+    <button class="btn primary block" data-step-card="all" id="save">حفظ الأمر</button>
     <div style="height:12px"></div>`;
 
   const root = view();
@@ -1531,12 +1531,15 @@ function viewEditor(orderId) {
   // أمر الشغل بيمشي: السلسلة → الشكل → المقاس → الزجاج واللون.
   // الشريط بيقول كل خطوة تمام ولا ناقصة وإيه الناقص بالظبط، وبيوّدي على مكان الإصلاح.
   const STEP_ANCHOR = { system: '#units', shape: '#shapeCard', size: '#units', finish: '#units' };
+  let showAll = false;      // المستخدم طلب يشوف كل حاجة
+  let focusKey = null;      // الخطوة اللي هو واقف عليها
   const paintSteps = () => {
     const el = $('#stepsCard', root);
     if (!el) return;
     let sum;
     try { sum = stepsSummary(draft, state.settings || {}); } catch (e) { el.hidden = true; return; }
-    const open = sum.find((x) => !x.done);
+    const open = focusKey ? (sum.find((x) => x.key === focusKey) || sum.find((x) => !x.done)) : sum.find((x) => !x.done);
+    const idx = open ? sum.findIndex((x) => x.key === open.key) : sum.length - 1;
     const price = (() => { try { return stepPrice(draft, state.settings || {}, open ? open.key : 'finish'); } catch (e) { return { total: null, reason: '' }; } })();
     el.innerHTML = `
       <h2>${t('steps.title')}</h2>
@@ -1549,7 +1552,27 @@ function viewEditor(orderId) {
       ${sum.filter((x) => !x.done).length
         ? sum.filter((x) => !x.done).map((x) => `<p class="note" style="margin:6px 2px 0;color:#8a4b00">${esc(x.missing.filter((m) => m.blocking !== false).map((m) => m.why).join(' · '))}</p>`).join('')
         : `<p class="note" style="margin:8px 2px 0">${t('steps.allDone')}</p>`}
-      <div class="sum" style="margin-top:6px"><span>${t('steps.priceSoFar')}</span><b>${price.total == null ? esc(price.reason || 'لسه مش محسوب') : egp(price.total)}</b></div>`;
+      <div class="sum" style="margin-top:6px"><span>${t('steps.priceSoFar')}</span><b>${price.total == null ? esc(price.reason || 'لسه مش محسوب') : egp(price.total)}</b></div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        <button type="button" class="btn" data-stepnav="-1" ${idx === 0 ? 'disabled' : ''}>${t('steps.prev')}</button>
+        <button type="button" class="btn primary" data-stepnav="1" ${idx === ORDER_STEPS.length - 1 ? 'disabled' : ''}>${t('steps.next')}</button>
+        <button type="button" class="btn" data-stepnav="all">${t('steps.showAll')}</button>
+      </div>`;
+    // وضع «خطوة واحدة في الشاشة»: الشاشة بتعرض كارت الخطوة الحالية بس، وأي حد يقدر يشوف الكل بزر واحد
+    const focus = showAll ? 'all' : (open ? open.key : 'finish');
+    root.dataset.focus = focus;
+    for (const b of el.querySelectorAll('[data-stepnav]')) {
+      b.onclick = () => {
+        const d = b.dataset.stepnav;
+        if (d === 'all') { showAll = true; paintSteps(); return; }
+        showAll = false;
+        const next = Math.max(0, Math.min(ORDER_STEPS.length - 1, (open ? stepIndex(open.key) : ORDER_STEPS.length - 1) + Number(d)));
+        focusKey = ORDER_STEPS[next].key;
+        paintSteps();
+        const anchor = $(STEP_ANCHOR[focusKey] || '#units', root);
+        if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+    }
     for (const b of el.querySelectorAll('[data-step]')) {
       b.onclick = () => {
         const key = b.dataset.step;

@@ -392,3 +392,10 @@ body:has(#designPriceBar) #toast { bottom:auto; top:calc(64px + env(safe-area-in
 #unsavedAsk button+button { margin-top:8px; }
 
 #cutBtn[aria-disabled="true"] { opacity:.58; cursor:not-allowed; }
+
+/* وضع «خطوة واحدة في الشاشة» في أمر الشغل: الكارت اللي بيخص الخطوة الحالية بس.
+   أي حد يقدر يشوف كل حاجة بزر «عرض كل حاجة» — الوضع مش قفل، هو ترتيب. */
+#view[data-focus="system"] [data-step-card]:not([data-step-card~="system"]):not([data-step-card~="all"]),
+#view[data-focus="shape"] [data-step-card]:not([data-step-card~="shape"]):not([data-step-card~="all"]),
+#view[data-focus="size"] [data-step-card]:not([data-step-card~="size"]):not([data-step-card~="all"]),
+#view[data-focus="finish"] [data-step-card]:not([data-step-card~="finish"]):not([data-step-card~="all"]) { display: none !important; }
