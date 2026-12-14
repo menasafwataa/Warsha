@@ -7,6 +7,9 @@ import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
+
+// اللون الافتراضي لأعواد ترجع للمخزون لو الوحدة من غير لون مسجل
+const RETURN_DEFAULT_COLOUR = 'أبيض';
 import { applyPrice, priceAge, priceMetaOf, historyFor, num, priceOrNull, priceFieldValue, numInput } from './pricemeta.js';
 import { shareInvoiceImage } from './share.js';
 import { printThermal, printWorkOrderThermal, printerError, paperMmOf, PAPER_WIDTHS } from './thermal.js';
@@ -8605,6 +8608,12 @@ function viewSaleReturn(invoiceId) {
   const left = returnableOfInvoice(inv, state.returns || []);
   const done = returnedOfInvoice(state.returns || [], invoiceId);
   const mine = (state.returns || []).filter((r) => r.kind === 'sale' && r.invoiceId === invoiceId);
+  // لون الأعواد الراجعة: من لون الوحدة اللي في الأمر نفسه — مش «أبيض» على طول
+  const orderOfInv = (state.orders || []).find((o) => o.id === inv.orderId);
+  const unitColours = [...new Set(((orderOfInv && orderOfInv.units) || []).map((u) => String(u.color || '').trim()).filter(Boolean))];
+  const colourDefault = unitColours[0] || RETURN_DEFAULT_COLOUR;
+  const firstSystem = Object.keys(S.profileSystems || {})[0] || '';
+  const colourChoices = [...new Set([...unitColours, ...finishesOf(MS(), firstSystem).map((f) => f.name).filter(Boolean)])];
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>فاتورة ${esc(inv.number)}</span><b>${egp(inv.total)}</b></div>
@@ -8635,8 +8644,11 @@ function viewSaleReturn(invoiceId) {
             <div style="flex:1"><select name="role">
               <option value="frame">حلق</option><option value="sash">درفة</option><option value="interlock">تشابك</option>
             </select></div>
+            <div style="flex:1"><input name="color" list="retColours" value="${esc(colourDefault)}" placeholder="${t('ret.colour')}" aria-label="${t('ret.colour')}"></div>
             <div style="width:90px"><input name="bars" type="number" inputmode="decimal" placeholder="عدد"></div>
           </div>
+          <datalist id="retColours">${colourChoices.map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>
+          <div class="muted" style="font-size:12px;margin-top:4px">${t('ret.colourNote')}</div>
         </div>
         <div class="muted" role="status" id="returnTaxPreview"></div>
         <button class="btn primary block" type="submit">سجّل المرتجع</button>
@@ -8677,7 +8689,7 @@ function viewSaleReturn(invoiceId) {
         const row=saleReturnRecord({invoiceId,orderId:fresh.orderId,customerId:fresh.customerId,date:fd.get('date'),
           method:fd.get('method'),reason:fd.get('reason'),refund:fd.get('refund'),
           lines:[{name:`مرتجع فاتورة ${fresh.number}`,qty:1,amount:rt.gross}],
-          restock:bars>0?[{profileSystem:fd.get('profileSystem'),role:fd.get('role'),color:'أبيض',bars}]:[]});
+          restock:bars>0?[{profileSystem:fd.get('profileSystem'),role:fd.get('role'),color:String(fd.get('color')||'').trim()||'أبيض',bars}]:[]});
         row.workshopId=workshop;row.taxBase=rt.base;row.taxRate=rt.rate;row.taxAppliedFromInvoice=rt.applied;row.taxAmount=rt.amount;
         if(row.refund==='cash')row.accountId=defaultAccountId(S);
         return row;
