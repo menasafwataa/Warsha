@@ -57,6 +57,8 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
     orders: orders.length,
     uninvoiced: orders.filter((o) => !o.invoiceId).length
   };
+  // الصافي = إجمالي الفواتير − المرتجعات: نفس ترتيب الفاتورة بالحرف
+  totals.net = r2(totals.invoices - totals.returns);
   return { rows, totals, opening, closing: balance };
 }
 

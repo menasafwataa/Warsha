@@ -9079,7 +9079,8 @@ function viewCustomerStatement(id) {
       <div class="sum"><span>عدد الأوامر</span><span>${st.totals.orders}${st.totals.uninvoiced ? ` (${st.totals.uninvoiced} من غير فاتورة)` : ''}</span></div>
       <div class="sum"><span>إجمالي الفواتير</span><span>${egp(st.totals.invoices)}</span></div>
       <div class="sum"><span>مدفوع</span><span>${egp(st.totals.paid + st.totals.collections)}</span></div>
-      <div class="sum"><span>مرتجعات</span><span>${egp(st.totals.returns)}</span></div>
+      <div class="sum"><span>مرتجعات</span><span>${egpMinus(st.totals.returns)}</span></div>
+      <div class="sum"><span>${t('st.net')}</span><b>${egp(st.totals.net)}</b></div>
       ${st.totals.refundsCash ? `<div class="sum"><span>${t('st.refundsCash')}</span><span>${egp(st.totals.refundsCash)}</span></div>` : ''}
       <div class="sum"><span>المستحق</span><b>${egp(st.closing)}</b></div>
       <div class="row" style="margin-top:10px">
