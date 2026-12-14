@@ -9,7 +9,7 @@ import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
 
 // اللون الافتراضي لأعواد ترجع للمخزون لو الوحدة من غير لون مسجل
-const RETURN_DEFAULT_COLOUR = 'أبيض';
+const DEFAULT_COLOUR = 'أبيض';
 import { applyPrice, priceAge, priceMetaOf, historyFor, num, priceOrNull, priceFieldValue, numInput } from './pricemeta.js';
 import { shareInvoiceImage } from './share.js';
 import { printThermal, printWorkOrderThermal, printerError, paperMmOf, PAPER_WIDTHS } from './thermal.js';
@@ -4224,7 +4224,7 @@ function viewSupplier(id) {
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>عليه</span><b>${egp(stNet.balance)}</b></div>
-      ${retEff.credit ? `<div class="sum"><span>مرتجعات آجلة</span><span>${egp(-retEff.credit)}</span></div>` : ''}
+      ${retEff.credit ? `<div class="sum"><span>مرتجعات آجلة</span><span>${egpMinus(retEff.credit)}</span></div>` : ''}
       ${retEff.cash ? `<div class="sum"><span>مرتجعات نقدية (اتردّت)</span><span>${egp(retEff.cash)}</span></div>` : ''}
       <div class="sum"><span>مشتريات</span><span>${egp(st.purchases)}</span></div>
       <div class="sum"><span>مدفوع</span><span>${egp(st.paid)}</span></div>
@@ -4240,7 +4240,7 @@ function viewSupplier(id) {
       <h2>أسعاره لكل قطاع</h2>
       <p class="muted">بتتسجل مرة واحدة، وأمر الشراء بيختار الأرخص تلقائي وتقدر تغيّره قبل الطباعة.</p>
       <a class="btn block" href="#/prices" style="margin:6px 0 10px">قارن أسعاره بباقي الموردين</a>
-      ${Object.entries(state.settings.profileSystems || {}).map(([k, ps]) => {
+      ${Object.entries(state.settings.profileSystems || {}).filter(([k]) => k !== 'ref' || !state.settings.profileChoicesConfirmed).map(([k, ps]) => {
         const cur = supplierPrice(state.supplierPrices || [], s.id, k);
         return `<div class="row" style="margin-bottom:8px;align-items:flex-end">
           <div style="flex:1.4"><label>${esc(ps.name || k)}</label>
@@ -8125,7 +8125,7 @@ function viewStock() {
           <div style="flex:1"><label>الدفع</label><select name="terms">
             ${TERMS.map((t) => `<option value="${t.key}"${t.key === 'credit' ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}
           </select>
-          <div class="muted" style="font-size:11px;margin-top:2px">${t('dlv.termsDefault')}</div></div>
+          <div class="muted" style="font-size:11px;margin-top:2px" id="dlvTermsNote">${t('dlv.termsDefault')}</div></div>
         </div>
         <div class="muted" id="dlvFxNote" style="font-size:12px;margin-top:4px"></div>
         <div class="field"><label>رقم فاتورة المورد (اختياري)</label><input name="invoiceNo"></div>
@@ -8345,6 +8345,46 @@ function viewStock() {
       : t('cur.noRate');
   };
   if (curSel) { curSel.addEventListener('change', showFx); showFx(); }
+  // «نقدي» بيطلّع فلوس من الخزنة: لازم يبان المبلغ والرصيد اللي بعده قبل الحفظ
+  const termsSel = root.querySelector('#dlvf select[name="terms"]');
+  const termsNote = $('#dlvTermsNote', root);
+  const cashAccount = () => {
+    const ledger = treasuryLedger(S, treasuryDocs());
+    const id = defaultAccountId(S);
+    return ledger.accounts.find((a) => a.id === id) || ledger.accounts[0] || { balance: 0 };
+  };
+  const draftAmount = () => {
+    try {
+      const f = new FormData($('#dlvf', root));
+      const rec = deliveryRecord({
+        supplierId: f.get('supplierId') || null, date: f.get('date'),
+        profileSystem: f.get('profileSystem'), role: f.get('role'),
+        color: String(f.get('color') || '').trim() || DEFAULT_COLOUR,
+        bars: f.get('bars'), barLengthMm: f.get('barLengthMm'),
+        totalKg: f.get('totalKg'), pricePerKg: f.get('pricePerKg'), pricePerBar: f.get('pricePerBar'),
+        terms: f.get('terms'), invoiceNo: f.get('invoiceNo')
+      });
+      return Number(rec.amount) || 0;
+    } catch (e) { return 0; }
+  };
+  const paintTerms = () => {
+    if (!termsSel || !termsNote) return;
+    if (termsSel.value !== 'cash') { termsNote.textContent = t('dlv.termsDefault'); termsNote.style.color = ''; return; }
+    const amount = draftAmount();
+    const after = Math.round((cashAccount().balance - amount) * 100) / 100;
+    if (!(amount > 0)) { termsNote.textContent = t('dlv.cashPending'); termsNote.style.color = ''; return; }
+    termsNote.textContent = after < 0
+      ? t('dlv.cashShort', { a: egp(amount), b: egp(after) })
+      : t('dlv.cashPreview', { a: egp(amount), b: egp(after) });
+    termsNote.style.color = after < 0 ? '#a33' : '';
+  };
+  if (termsSel) {
+    termsSel.addEventListener('change', paintTerms);
+    for (const el of root.querySelectorAll('#dlvf input[name="bars"], #dlvf input[name="totalKg"], #dlvf input[name="pricePerKg"], #dlvf input[name="pricePerBar"]')) {
+      el.addEventListener('input', paintTerms);
+    }
+    paintTerms();
+  }
   $('#dlvf', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -8364,13 +8404,17 @@ function viewStock() {
     const rec = deliveryRecord({
       supplierId: f.get('supplierId') || null,
       date: f.get('date'), profileSystem: f.get('profileSystem'), role: f.get('role'),
-      color: String(f.get('color') || '').trim() || 'أبيض',
+      color: String(f.get('color') || '').trim() || DEFAULT_COLOUR,
       bars: f.get('bars'), barLengthMm: f.get('barLengthMm'),
       totalKg: f.get('totalKg'), pricePerKg: perKg, pricePerBar: perBar,
       terms: f.get('terms'), invoiceNo: f.get('invoiceNo')
     });
     if (fx) { rec.fx = fx; rec.amountFx = rec.amount > 0 ? Math.round((rec.amount / fx.rate) * 100) / 100 : 0; }
     if (!(rec.bars > 0)) { toast('اكتب عدد الأعواد'); return; }
+    if (rec.terms === 'cash' && rec.amount > 0) {
+      const after = Math.round((cashAccount().balance - rec.amount) * 100) / 100;
+      if (after < 0 && !confirm(t('dlv.cashWarn', { a: egp(rec.amount), b: egp(after) }))) return;
+    }
     rec.workshopId = wid();
     // التوريد بينزل على المستودع الرئيسي للفرع (التحويل بينقل بين المستودعات بعد كده)
     rec.warehouseId = (f.get('warehouseId') || '') || MAIN_WAREHOUSE_ID;
@@ -8688,7 +8732,7 @@ function viewSaleReturn(invoiceId) {
   // لون الأعواد الراجعة: من لون الوحدة اللي في الأمر نفسه — مش «أبيض» على طول
   const orderOfInv = (state.orders || []).find((o) => o.id === inv.orderId);
   const unitColours = [...new Set(((orderOfInv && orderOfInv.units) || []).map((u) => String(u.color || '').trim()).filter(Boolean))];
-  const colourDefault = unitColours[0] || RETURN_DEFAULT_COLOUR;
+  const colourDefault = unitColours[0] || DEFAULT_COLOUR;
   const firstSystem = Object.keys(S.profileSystems || {})[0] || '';
   const colourChoices = [...new Set([...unitColours, ...finishesOf(S, firstSystem).map((f) => f.name).filter(Boolean)])];
   view().innerHTML = `
@@ -9260,7 +9304,7 @@ function viewReports() {
         const money = (v) => (hasInv ? egp(v) : t('rep.dash'));
         return `<div class="sum"><span>${t('tax.rep.taxableSales')}</span><span>${money(tot.salesTotal)}</span></div>`
           + `<div class="sum"><span>${t('tax.rep.grossOutput')}</span><span>${money(tot.outputGross)}</span></div>`
-          + (tot.returnsTax ? `<div class="sum"><span>${t('tax.rep.returnsTax')}</span><span>${egp(-tot.returnsTax)}</span></div>` : '')
+          + (tot.returnsTax ? `<div class="sum"><span>${t('tax.rep.returnsTax')}</span><span>${egpMinus(tot.returnsTax)}</span></div>` : '')
           + `<div class="sum"><span>${t('tax.rep.output')}</span><b>${money(tot.output)}</b></div>`
           + `<div class="sum"><span>${t('tax.rep.input')}</span><span>${money(tot.input)}</span></div>`
           + `<div class="sum"><span>${t('tax.rep.payable')}</span><b>${money(tot.payable)}</b></div>`;
