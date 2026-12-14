@@ -132,6 +132,8 @@ const view = () => $('#view');
 // مكان واحد بيمشي عليه كل شاشة وكل شيت وكل رسالة، فمستحيل شاشة تطلع أرقام إنجليزي وسط عربي.
 const NO_LOCALIZE = new Set(['INPUT', 'TEXTAREA', 'SCRIPT', 'STYLE']);
 function localizeDigits(root) {
+  // الأرقام بقت لاتينية في كل البرنامج — التحويل للعربي اتشال (الصفر العربي بيترسم نقطة)
+  if (root) return;
   if (!root || getLang() !== 'ar') return;
   const doc = root.ownerDocument || document;
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
@@ -3223,7 +3225,8 @@ function viewInvoice(id, draft = null) {
     const getMethod = wireChips(sheet, 'payPm');
     sheet.querySelector('#payCancel').onclick = () => sheet.remove();
     sheet.querySelector('#paySave').onclick = async () => {
-      const amount = Number(sheet.querySelector('#payAmount').value);
+      // الأرقام العربية في الخانة: num() تفهمها، Number() بترجع NaN وتقول «المبلغ لازم أكبر من صفر» غلط
+      const amount = num(sheet.querySelector('#payAmount').value);
       if (!(amount > 0)) { toast('المبلغ لازم أكبر من صفر'); return; }
       const next = await saveCollection({ amount, method: getMethod(), invoice: inv });
       sheet.remove();
@@ -4270,7 +4273,7 @@ function openMoveSheet(supplier, kind) {
     readItems();
     const clean = items.filter((it) => (it.name || '').trim() || it.qty > 0 || it.unitPrice > 0);
     const fromItems = purchaseTotal(clean);
-    const typed = Number(sheet.querySelector('#mvAmount')?.value || 0);
+    const typed = num(sheet.querySelector('#mvAmount')?.value || 0);
     const amount = fromItems > 0 ? fromItems : typed;
     if (!(amount > 0)) { toast('المبلغ لازم أكبر من صفر'); return; }
     const note = sheet.querySelector('#mvNote').value || '';
@@ -5796,7 +5799,7 @@ function viewCosts() {
     inp.addEventListener('change', async () => {
       S.costs = S.costs || {};
       S.costs.wages = S.costs.wages || {};
-      S.costs.wages[inp.dataset.wage] = Number(inp.value) || null;
+      S.costs.wages[inp.dataset.wage] = num(inp.value) || null;
       await save();
       viewCosts();
     });
@@ -5816,7 +5819,7 @@ function viewCosts() {
     inp.addEventListener('change', async () => {
       S.costs = S.costs || {};
       S.costs.overheads = S.costs.overheads || {};
-      S.costs.overheads[inp.dataset.oh] = Number(inp.value) || 0;
+      S.costs.overheads[inp.dataset.oh] = num(inp.value) || 0;
       await save();
       viewCosts();
     });
@@ -9604,7 +9607,7 @@ function viewColours() {
       let n = 0;
       root0.querySelectorAll('[data-pm]').forEach((inp) => {
         const k = inp.dataset.pm;
-        const v = inp.value === '' ? 0 : Number(inp.value);
+        const v = inp.value === '' ? 0 : num(inp.value);
         if (Number.isFinite(v) && v >= 0) {
           next.profileSystems[k] = { ...(next.profileSystems[k] || {}), pricePerM: v };
           if (v > 0) n += 1;
@@ -9657,7 +9660,7 @@ function viewColours() {
     let next = state.settings;
     root.querySelectorAll('[data-ex]').forEach((inp) => {
       const [ps, colour] = inp.dataset.ex.split('|');
-      const val = inp.value === '' ? 0 : Number(inp.value);
+      const val = inp.value === '' ? 0 : num(inp.value);
       const cur = colourExtra(next, ps, colour).extraPerM2;
       if (Number(cur) !== Number(val)) next = setColourExtra(next, colour, val, ps);
     });

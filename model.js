@@ -12,8 +12,13 @@ export const todayISO = (d = new Date()) => {
 };
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
-/** أرقام عربية زي باقي البرنامج: 2026 → ٢٠٢٦ */
-export const arDigits = (v) => String(v == null ? '' : v).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+/**
+ * الأرقام في البرنامج لاتينية (0 1 2 3) زي برنامج المندوب.
+ * السبب: «٠» العربي بيترسم نقطة، فأي رقم فيه صفر كان بيبان غلط على الشاشة
+ * («١٠٠» تطلع «١·٠») — وده برنامج فلوس، الرقم لازم يتقري صح.
+ * الاسم فضل arDigits عشان مفيش حاجة تتكسر، بس مابيحوّلش خلاص.
+ */
+export const arDigits = (v) => String(v == null ? '' : v);
 
 /** تاريخ الورق اللي بيطلع للعميل: 2026-12-09 → ٩ ديسمبر ٢٠٢٦ */
 export function arDate(iso) {
@@ -48,8 +53,9 @@ export const uid = (prefix = 'id') =>
 
 // ===== عرض الأرقام: مكان واحد لكل شاشة وورق وطباعة =====
 // فاصل الآلاف العربي (٬) بيتلخبط مع النقط في بعض الخطوط — بنستخدم فاصلة عادية.
-const arNumber = (n) => new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 })
-  .format(Math.round(Math.abs(Number(n) || 0))).replace(/\u066C/g, ',');
+// أرقام لاتينية بفاصلة آلاف (1,234) — زي برنامج المندوب. «٠» العربي بيترسم نقطة وبيتلخبط.
+const arNumber = (n) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0, useGrouping: true })
+  .format(Math.round(Math.abs(Number(n) || 0)));
 
 /**
  * السالب بين قوسين: علامة الطرح لو اتكتبت قبل رقم عربي بتطلع في آخر الرقم
@@ -108,7 +114,7 @@ export const pctLabel = (n) => {
   const v = Number(n);
   if (n == null || !Number.isFinite(v)) return '';
   const digits = String(Math.abs(v).toFixed(1)).replace(/\.0$/, '');
-  const shown = digits.replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const shown = digits;
   return v < 0 ? `(${shown}٪)` : `${shown}٪`;
 };
 

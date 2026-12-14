@@ -20,33 +20,33 @@ const cut = (system, ps, leaves, W, H, extra = {}) => buildItem({
   system, widthCm: W, heightCm: H, leaves, profileSystem: ps, glass: 'سنجل 6', color: 'أبيض', ...extra
 }, S());
 
-// ===== ١. جدول الجامبو ١٠٠ (MAC) عند حلق ١٢٠٠ × ١٢٠٠ =====
+// ===== 1. جدول الجامبو 100 (MAC) عند حلق 1200 × 1200 =====
 {
   const b = cut('sliding', 'mac_jumbo100', 2, 120, 120);
-  eq(b.leaves[0].wCm * 10, 596.5, 'جامبو ٢ درفة — عرض الضلفة (L − 7) / 2');
-  eq(b.leaves[0].hCm * 10, 1116, 'جامبو ٢ درفة — ارتفاع الضلفة H − 84');
-  eq(b.glassPanels[0].wCm * 10, 452.5, 'جامبو ٢ درفة — عرض الزجاج (L − 295) / 2');
-  eq(b.glassPanels[0].hCm * 10, 972, 'جامبو ٢ درفة — ارتفاع الزجاج H − 228');
+  eq(b.leaves[0].wCm * 10, 596.5, 'جامبو 2 درفة — عرض الضلفة (L − 7) / 2');
+  eq(b.leaves[0].hCm * 10, 1116, 'جامبو 2 درفة — ارتفاع الضلفة H − 84');
+  eq(b.glassPanels[0].wCm * 10, 452.5, 'جامبو 2 درفة — عرض الزجاج (L − 295) / 2');
+  eq(b.glassPanels[0].hCm * 10, 972, 'جامبو 2 درفة — ارتفاع الزجاج H − 228');
 }
 {
   const b = cut('sliding', 'mac_jumbo100', 3, 120, 120);
-  eq(b.leaves[0].wCm * 10, 423.3, 'جامبو ٣ درف — عرض الضلفة (L + 70) / 3');
-  eq(b.glassPanels[0].wCm * 10, 279.3, 'جامبو ٣ درف — عرض الزجاج (L − 362) / 3');
-  eq(b.leaves[0].hCm * 10, 1116, 'جامبو ٣ درف — الارتفاع ثابت H − 84');
+  eq(b.leaves[0].wCm * 10, 423.3, 'جامبو 3 درف — عرض الضلفة (L + 70) / 3');
+  eq(b.glassPanels[0].wCm * 10, 279.3, 'جامبو 3 درف — عرض الزجاج (L − 362) / 3');
+  eq(b.leaves[0].hCm * 10, 1116, 'جامبو 3 درف — الارتفاع ثابت H − 84');
 }
 {
   const b = cut('sliding', 'mac_jumbo100', 4, 120, 120);
-  eq(b.leaves[0].wCm * 10, 315, 'جامبو ٤ درف — عرض الضلفة (L + 60) / 4');
-  eq(b.glassPanels[0].wCm * 10, 171, 'جامبو ٤ درف — عرض الزجاج (L − 516) / 4');
-  ok(b.leaves.length === 4, 'جامبو ٤ درف — عدد الضلف فعلاً ٤');
+  eq(b.leaves[0].wCm * 10, 315, 'جامبو 4 درف — عرض الضلفة (L + 60) / 4');
+  eq(b.glassPanels[0].wCm * 10, 171, 'جامبو 4 درف — عرض الزجاج (L − 516) / 4');
+  ok(b.leaves.length === 4, 'جامبو 4 درف — عدد الضلف فعلاً 4');
 }
 {
   const b = cut('sliding', 'mac_jumbo100', 6, 120, 120);
-  eq(b.leaves[0].wCm * 10, 235.7, 'جامبو ٦ درف — عرض الضلفة (L + 214) / 6');
-  eq(b.glassPanels[0].wCm * 10, 91.7, 'جامبو ٦ درف — عرض الزجاج (L − 650) / 6');
+  eq(b.leaves[0].wCm * 10, 235.7, 'جامبو 6 درف — عرض الضلفة (L + 214) / 6');
+  eq(b.glassPanels[0].wCm * 10, 91.7, 'جامبو 6 درف — عرض الزجاج (L − 650) / 6');
 }
 
-// ===== ٢. السوناتا ٤٥ (MAC): مفصلي وباب =====
+// ===== 2. السوناتا 45 (MAC): مفصلي وباب =====
 {
   const b = cut('casement', 'mac_sonata45', 1, 120, 120);
   eq(b.leaves[0].wCm * 10, 1158, 'سوناتا مفصلي درفة — L − 42');
@@ -70,10 +70,10 @@ const cut = (system, ps, leaves, W, H, extra = {}) => buildItem({
   eq(b.leaves[0].wCm * 10, 895, 'سوناتا باب — الضلفة L − 105');
   eq(b.leaves[0].hCm * 10, 2139.5, 'سوناتا باب — الضلفة H − 60.5');
   ok(b.pieces.some((p) => p.role === 'kick'), 'باب — فيه كعب');
-  ok(b.pieces.filter((p) => p.role === 'frame').reduce((a, p) => a + p.count, 0) === 3, 'باب — الحلق ٣ جوانب (باب مش ٤)');
+  ok(b.pieces.filter((p) => p.role === 'frame').reduce((a, p) => a + p.count, 0) === 3, 'باب — الحلق 3 جوانب (باب مش 4)');
 }
 
-// ===== ٣. الجدول لكل نظام: كل قطاع بيشاور على جدوله =====
+// ===== 3. الجدول لكل نظام: كل قطاع بيشاور على جدوله =====
 {
   const S2 = S();
   ok(deductionFor(S2.profileSystems.mac_jumbo100, 'sliding').id === 'jumbo100', 'الجامبو بياخد جدول الجامبو');
@@ -86,18 +86,18 @@ const cut = (system, ps, leaves, W, H, extra = {}) => buildItem({
   ok(!S2.defaultProfileSystemByType.door, 'الباب ملوش قطاع افتراضي من غير اختيار');
 }
 
-// ===== ٤. أرقام مينا القديمة بقت نظام مخصص، مش الافتراضي =====
+// ===== 4. أرقام مينا القديمة بقت نظام مخصص، مش الافتراضي =====
 {
   const S2 = S();
-  ok(S2.profileSystems.mena_custom.rules.sliding['2'].sashW.postAdd === -0.6, 'نظام مينا — (العرض ÷ ٢) − ٦ مم (طرح بعد القسمة)');
-  ok(S2.profileSystems.mena_custom.rules.sliding['4'].sashW.preAdd === 0.5, 'نظام مينا — + ٥ مم قبل القسمة');
+  ok(S2.profileSystems.mena_custom.rules.sliding['2'].sashW.postAdd === -0.6, 'نظام مينا — (العرض ÷ 2) − 6 مم (طرح بعد القسمة)');
+  ok(S2.profileSystems.mena_custom.rules.sliding['4'].sashW.preAdd === 0.5, 'نظام مينا — + 5 مم قبل القسمة');
   ok(S2.profileSystems.ps_small.rules.sliding['2'].sashW.offset === 0, 'PS صغير رجع لجدوله: L / 2');
   ok(S2.profileSystems.ps_small.rules.sliding['4'].sashW.offset === 5.8, 'PS صغير رجع لجدوله: (L + 58) / 4');
   const b = cut('sliding', 'mena_custom', 2, 150, 100);
-  eq(b.leaves[0].wCm * 10, 744, 'نظام مينا — ضلفة ١٥٠ × ١٠٠ = ٧٤٤ مم');
+  eq(b.leaves[0].wCm * 10, 744, 'نظام مينا — ضلفة 150 × 100 = 744 مم');
 }
 
-// ===== ٥. المطبخ: عرف ورش، ومكتوب كده =====
+// ===== 5. المطبخ: عرف ورش، ومكتوب كده =====
 {
   const S2 = S();
   const r = S2.profileSystems.ps_kitchen18.rules.kitchen['1'];
@@ -108,19 +108,19 @@ const cut = (system, ps, leaves, W, H, extra = {}) => buildItem({
   ok(b.leaves.length === 1, 'وحدة مطبخ درفة واحدة بتتحسب');
 }
 
-// ===== ٦. المعادلة المكتوبة على الشاشة بالمليمتر =====
+// ===== 6. المعادلة المكتوبة على الشاشة بالمليمتر =====
 {
   const S2 = S();
   const lines = equationLines(S2.profileSystems.mac_jumbo100, 'sliding', 2);
   const text = lines.map((l) => l.text).join(' | ');
-  ok(text.includes('− ٧ مم'), 'المعادلة بتكتب − ٧ مم (مش − ٠٫٧)', text);
-  ok(text.includes('÷ ٢'), 'المعادلة فيها القسمة على ٢', text);
+  ok(text.includes('− 7 مم'), 'المعادلة بتكتب − 7 مم (مش − 0٫7)', text);
+  ok(text.includes('÷ 2'), 'المعادلة فيها القسمة على 2', text);
   ok(lines[0].offsetMm === -7, 'الإزاحة المعروضة بالمليمتر', String(lines[0].offsetMm));
   ok(basisNote({ basis: 'frame' }).includes('من الحلق'), 'سطر الأساس بيقول الخصم من الحلق');
-  ok(basisNote({ basis: 'opening', frameGrowMm: 116 }).includes('١١٦'), 'سطر الأساس للفتحة بيقول الزيادة');
+  ok(basisNote({ basis: 'opening', frameGrowMm: 116 }).includes('116'), 'سطر الأساس للفتحة بيقول الزيادة');
 }
 
-// ===== ٧. الوزن من الكتالوج =====
+// ===== 7. الوزن من الكتالوج =====
 {
   const S2 = S();
   const b = buildAny({ system: 'sliding', widthCm: 120, heightCm: 120, leaves: 2, profileSystem: 'mac_jumbo100', glass: 'سنجل 6', color: 'أبيض' }, S2);
@@ -129,14 +129,14 @@ const cut = (system, ps, leaves, W, H, extra = {}) => buildItem({
   ok(ps.weights.frame === 1.793 && ps.weights.sash === 1.415, 'أوزان الجامبو من الكتالوج');
 }
 
-// ===== ٨. القص والتوزيع على الأعواد =====
+// ===== 8. القص والتوزيع على الأعواد =====
 {
   const res = nest([{ lengthMm: 2900, count: 4 }], { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 });
-  ok(res.barCount === 2, '٤ قطع ٢٩٠٠ مم على عود ٦ م = عودين', String(res.barCount));
+  ok(res.barCount === 2, '4 قطع 2900 مم على عود 6 م = عودين', String(res.barCount));
   ok(res.offcutsMm.length === 2 && res.offcutsMm[0] > 0, 'بواقي القص بتتسجل', JSON.stringify(res.offcutsMm));
 }
 
-// ===== ٩. تقرير المواد: أعواد وكيلو لكل قطاع =====
+// ===== 9. تقرير المواد: أعواد وكيلو لكل قطاع =====
 {
   const S2 = S();
   const rep = materialsReport({
@@ -147,7 +147,7 @@ const cut = (system, ps, leaves, W, H, extra = {}) => buildItem({
   ok(rep.totals.kg > 0, 'تقرير المواد حسب كيلو من وزن الكتالوج', String(rep.totals.kg));
 }
 
-// ===== ١٠. سعر العميل لسه شغال على النظام الجديد =====
+// ===== 10. سعر العميل لسه شغال على النظام الجديد =====
 {
   const S2 = S();
   S2.pricing.salePerM2 = 2500;
@@ -158,10 +158,10 @@ const cut = (system, ps, leaves, W, H, extra = {}) => buildItem({
   }, S2);
   ok(c.lines.length === 1, 'أمر الشغل بيرجع بند واحد');
   ok(c.lines[0].pricePerM2 === 2500, 'سعر المتر اتطبق');
-  ok(near(c.lines[0].total, 3750), 'السعر = ١٫٥ م² × ٢٥٠٠', String(c.lines[0].total));
+  ok(near(c.lines[0].total, 3750), 'السعر = 1٫5 م² × 2500', String(c.lines[0].total));
 }
 
-// ===== ١١. جدول التخصيم قابل للتحويل لبيانات (مفيش رقم محفور في المنطق) =====
+// ===== 11. جدول التخصيم قابل للتحويل لبيانات (مفيش رقم محفور في المنطق) =====
 {
   const r = toRules('sonata45_door', 1);
   ok(r.sashW.offset === -10.5 && r.sashH.offset === -6.05, 'جدول الباب بيتحول لبيانات بدقة النص مم', JSON.stringify(r));

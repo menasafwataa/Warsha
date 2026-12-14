@@ -1,4 +1,4 @@
-// قاعدة التاريخ: أي حقل تاريخ لازم يظهر عربي («١٢ ديسمبر ٢٠٢٦») مش 12/12/2026.
+// قاعدة التاريخ: أي حقل تاريخ لازم يظهر عربي («12 ديسمبر 2026») مش 12/12/2026.
 import { readFileSync } from 'node:fs';
 import { arDate } from '../model.js';
 
@@ -8,13 +8,13 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 
-// ١) دالة التاريخ العربي نفسها
+// 1) دالة التاريخ العربي نفسها
 {
   ok(arDate('2026-12-12').includes('ديسمبر'), 'التاريخ العربي بيطلع اسم الشهر', arDate('2026-12-12'));
-  ok(/[٠-٩]/.test(arDate('2026-01-05')), 'اليوم بأرقام عربية', arDate('2026-01-05'));
+  ok(/[0-9]/.test(arDate('2026-01-05')), 'اليوم بأرقام عربية', arDate('2026-01-05'));
 }
 
-// ٢) كل حقل تاريخ في البرنامج بيعدي على سطر التاريخ العربي
+// 2) كل حقل تاريخ في البرنامج بيعدي على سطر التاريخ العربي
 {
   ok(app.includes('function localizeDateInputs('), 'فيه دالة لتحويل حقول التاريخ');
   const setter = app.slice(app.indexOf('function installViewLocalizer'), app.indexOf('/** يشتغل على أي حاجة'));
@@ -24,7 +24,7 @@ const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   ok(app.includes("data-datelabel"), 'بيتحط سطر تحت الحقل ومش بيتكرر');
 }
 
-// ٣) التحويل بين حسابين: ممنوع نفس الحساب
+// 3) التحويل بين حسابين: ممنوع نفس الحساب
 {
   const i = app.indexOf('function viewTreasury(');
   const j = app.indexOf('\nfunction ', i + 10);
