@@ -2407,14 +2407,14 @@ function viewOrder(id) {
   const thermal = $('#orderThermal');
   if (thermal) thermal.onclick = () => {
     const paper = $('#orderPaper');
-    const paperMm = Number(paper && paper.value) || paperMmOf(state.settings);
+    const paperMm = num(paper && paper.value) || paperMmOf(state.settings);
     printWorkOrderThermal(o, state.settings, { paperMm })
       .then(() => toast(t('print.sent')))
       .catch((e) => toast(printerError(e)));
   };
   const paperSel = $('#orderPaper');
   if (paperSel) paperSel.onchange = async () => {
-    const mm = Number(paperSel.value);
+    const mm = num(paperSel.value);
     state.settings = { ...state.settings, print: { ...(state.settings.print || {}), paperMm: mm } };
     await saveWorkshop();
     toast(t('print.paperSaved', { mm: arDigits(mm) }));
@@ -3182,8 +3182,19 @@ function viewInvoice(id, draft = null) {
       ${priceEstimateTag(inv) ? `<div class="muted" style="font-size:12px;color:#8a4b00;margin:2px 0 6px">${esc(priceEstimateTag(inv))}</div>` : ''}
       ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: `<bdi dir="ltr" data-latin>${esc(inv.taxWorkshopNumber || '')}</bdi>`, c: inv.taxCustomerNumber ? `<bdi dir="ltr" data-latin>${esc(inv.taxCustomerNumber)}</bdi>` : esc(t('inv.noCustomerTaxNo')) })}</div>` : ''}
       ${(!inv.taxAmount && inv.taxReason === 'no-workshop-number') ? `<div class="muted" style="font-size:12px;color:#b45309">${t('inv.taxNoWorkshop')}</div>` : ''}
-      <div class="sum"><span>المدفوع</span><span>${egp(inv.paid)}</span></div>
-      <div class="sum"><span>الباقي</span><span>${egp(inv.remaining)}</span></div>
+      ${(() => {
+        // الفاتورة بتعرض التفصيل كامل: الإجمالي (رقم المستند) − المرتجعات = الصافي، والباقي = الصافي − المدفوع.
+        // «الباقي» القديم كان بيتجاهل المرتجعات، فكان بيقول للعميل عليه أكتر من اللي عليه فعلًا.
+        const returned = returnedOfInvoice(state.returns || [], inv.id) || 0;
+        const gross = Number(inv.total) || 0;
+        const net = Math.max(0, gross - returned);
+        const paid = Number(inv.paid) || 0;
+        const due = Math.max(0, net - paid);
+        return (returned > 0 ? `<div class="sum"><span>${t('inv.returnsLine')}</span><span>− ${egp(returned)}</span></div>
+      <div class="sum"><span>${t('inv.netLine')}</span><b>${egp(net)}</b></div>` : '')
+          + `<div class="sum"><span>${t('inv.paidLine')}</span><span>${egp(paid)}</span></div>
+      <div class="sum"><span>${t('inv.dueLine')}</span><span>${egp(due)}</span></div>`;
+      })()}
       <div style="margin-top:8px"><span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${STATUS_LABEL[inv.status]}</span></div>
       <div class="sig"><span>${t('inv.signShop')}: ....................</span><span>${t('inv.signCustomer')}: ....................</span></div>
     </div>
@@ -3516,8 +3527,8 @@ function viewSettings() {
     el.addEventListener('change', async () => {
       const k = el.dataset.glass;
       if (!state.settings.glass[k]) return;
-      if (el.dataset.gf === 'pricePerM2') state.settings.glass[k].pricePerM2 = Number(el.value) || 0;
-      else if (el.dataset.gf === 'thicknessMm') state.settings.glass[k].thicknessMm = Number(el.value) > 0 ? Number(el.value) : null;
+      if (el.dataset.gf === 'pricePerM2') state.settings.glass[k].pricePerM2 = num(el.value) || 0;
+      else if (el.dataset.gf === 'thicknessMm') state.settings.glass[k].thicknessMm = num(el.value) > 0 ? num(el.value) : null;
       else state.settings.glass[k].name = el.value.trim() || state.settings.glass[k].name;
       await saveGlass();
       toast('اتحفظ');
@@ -3535,7 +3546,7 @@ function viewSettings() {
     el.addEventListener('change', async () => {
       const k = el.dataset.acc;
       if (!state.settings.accessories[k]) return;
-      if (el.dataset.af === 'price') state.settings.accessories[k].price = Number(el.value) > 0 ? Number(el.value) : null;
+      if (el.dataset.af === 'price') state.settings.accessories[k].price = num(el.value) > 0 ? num(el.value) : null;
       else if (el.dataset.af === 'unit') state.settings.accessories[k].unit = el.value.trim();
       else state.settings.accessories[k].name = el.value.trim() || state.settings.accessories[k].name;
       await saveGlass();
@@ -3554,7 +3565,7 @@ function viewSettings() {
   if (aAdd) aAdd.addEventListener('click', async () => {
     const name = ($('#accNew', root0).value || '').trim();
     if (!name) { toast('اسم الصنف مطلوب'); return; }
-    state.settings.accessories[name] = { name, unit: ($('#accNewUnit', root0).value || 'قطعة').trim(), price: Number($('#accNewPrice', root0).value) > 0 ? Number($('#accNewPrice', root0).value) : null };
+    state.settings.accessories[name] = { name, unit: ($('#accNewUnit', root0).value || 'قطعة').trim(), price: num($('#accNewPrice', root0).value) > 0 ? num($('#accNewPrice', root0).value) : null };
     await saveGlass();
     viewSettings();
   });
@@ -3562,7 +3573,7 @@ function viewSettings() {
   if (gAdd) gAdd.addEventListener('click', async () => {
     const name = ($('#glassNew', root0).value || '').trim();
     if (!name) { toast('اسم الزجاج مطلوب'); return; }
-    state.settings.glass[name] = { name, pricePerM2: Number($('#glassNewPrice', root0).value) || 0, thicknessMm: Number(($('#glassNewThickness', root0) || {}).value) > 0 ? Number($('#glassNewThickness', root0).value) : null };
+    state.settings.glass[name] = { name, pricePerM2: num($('#glassNewPrice', root0).value) || 0, thicknessMm: num(($('#glassNewThickness', root0) || {}).value) > 0 ? num($('#glassNewThickness', root0).value) : null };
     await saveGlass();
     viewSettings();
   });
@@ -4254,8 +4265,8 @@ function openMoveSheet(supplier, kind) {
     for (const row of itemsBox.querySelectorAll('[data-item]')) {
       const it = items[Number(row.dataset.item)];
       it.name = row.querySelector('[data-f="name"]').value;
-      it.qty = Number(row.querySelector('[data-f="qty"]').value) || 0;
-      it.unitPrice = Number(row.querySelector('[data-f="unitPrice"]').value) || 0;
+      it.qty = num(row.querySelector('[data-f="qty"]').value) || 0;
+      it.unitPrice = num(row.querySelector('[data-f="unitPrice"]').value) || 0;
     }
   };
   if (itemsBox) {
@@ -4851,7 +4862,7 @@ function viewTypeEdit(material, key) {
     for (const row of accBox.querySelectorAll('[data-accrow]')) {
       const i = row.dataset.accrow;
       const key2 = row.querySelector(`[data-acc="${i}"][data-f="key"]`).value;
-      const val = Number(row.querySelector(`[data-acc="${i}"][data-f="qty"]`).value);
+      const val = num(row.querySelector(`[data-acc="${i}"][data-f="qty"]`).value);
       const mode = row.querySelector(`[data-acc="${i}"][data-f="mode"]`).value;
       if (!key2 || !(val > 0)) continue;
       out.push({ key: key2, [mode]: val });
@@ -4972,10 +4983,10 @@ function viewMaterialEdit(key) {
       const nameIn = card.querySelector(`[data-psf="${k}"][data-f="name"]`);
       const kgIn = card.querySelector(`[data-psf="${k}"][data-f="pricePerKg"]`);
       if (nameIn) p.name = nameIn.value || k;
-      if (kgIn) p.pricePerKg = kgIn.value === '' ? null : Number(kgIn.value);
+      if (kgIn) p.pricePerKg = kgIn.value === '' ? null : num(kgIn.value);
       for (const w of card.querySelectorAll(`[data-psw="${k}"]`)) {
         const role = w.dataset.role;
-        if (w.value !== '') p.weights[role] = Number(w.value);
+        if (w.value !== '') p.weights[role] = num(w.value);
       }
     }
     await saveWorkshop();
@@ -5227,8 +5238,8 @@ function viewWorker(id) {
     };
   });
   $('#wSave').onclick = async () => {
-    const rate = Number($('#wRate').value);
-    const std = Number($('#wStd').value);
+    const rate = num($('#wRate').value);
+    const std = num($('#wStd').value);
     w.rate = rate > 0 ? rate : 0;
     w.stdHours = std > 0 ? std : null;
     await db.put('workers', w);
@@ -5285,7 +5296,7 @@ function viewAttendance() {
     view().querySelectorAll('[data-att]').forEach((s) => {
       if (!s.value) return;
       const hoursEl = view().querySelector(`[data-hours="${s.dataset.att}"]`);
-      marks.push({ workerId: s.dataset.att, status: s.value, hours: hoursEl && hoursEl.value ? Number(hoursEl.value) : null });
+      marks.push({ workerId: s.dataset.att, status: s.value, hours: hoursEl && hoursEl.value ? num(hoursEl.value) : null });
     });
     if (!marks.length) { toast('اختار حالة لصنايعي واحد على الأقل'); return; }
     const next = markDay(state.attendance, state.day, marks);
@@ -5360,7 +5371,7 @@ function viewExpenses() {
     </div>`;
   $('#month').onchange = (e) => { state.expMonth = e.target.value || month; viewExpenses(); };
   $('#addEx').onclick = async () => {
-    const amount = Number($('#exAmount').value);
+    const amount = num($('#exAmount').value);
     if (!(amount > 0)) { toast('اكتب المبلغ'); return; }
     const type = state.settings.expenseTypes.find((t) => t.key === $('#exType').value) || { key: 'other', name: 'أخرى' };
     const list = addExpense(state.expenses, {
@@ -5827,7 +5838,7 @@ function viewCosts() {
   const m2 = root.querySelector('#m2PerDay');
   if (m2) m2.addEventListener('change', async () => {
     S.costs = S.costs || {};
-    S.costs.m2PerDay = Number(m2.value) || null;
+    S.costs.m2PerDay = num(m2.value) || null;
     await save();
     viewCosts();
   });
@@ -5883,7 +5894,7 @@ function viewTaxSettings() {
     await db.saveSettings(S);
   };
   $('#taxSave').onclick = async () => {
-    const r = Number($('#taxRate').value);
+    const r = num($('#taxRate').value);
     S.tax = S.tax || {};
     S.tax.rate = Number.isFinite(r) && r >= 0 ? r : DEFAULT_TAX_RATE;
     S.tax.number = String($('#taxNumber').value || '').trim();
@@ -6632,7 +6643,7 @@ function viewProfileEdit(id) {
   $('#calSave', root).onclick = async () => {
     const type = $('#calType', root).value;
     const def = state.settings.systems[type] || {};
-    const leaves = Number($('#calLeaves', root).value) || 1;
+    const leaves = num($('#calLeaves', root).value) || 1;
     try {
       const spec = ((ps.rules || {})[type] || {})[String(leaves)] || def.leaves || {};
       const res = calibrate({
@@ -6739,7 +6750,7 @@ function viewProfileEdit(id) {
     b.onclick = async () => {
       const tot = b.dataset.addleaves;
       const box = root.querySelector('#newLeaves_' + tot);
-      const n = String(Math.round(Number(box && box.value)));
+      const n = String(Math.round(num(box && box.value)));
       if (!(Number(n) > 0)) { toast('اكتب عدد الدرف'); return; }
       const byLeaves = (ps.rules || {})[tot] || {};
       if (byLeaves[n]) {toast(t('ded.existing'));return;}
@@ -7575,7 +7586,7 @@ async function viewDesign(orderId, guided = false) {
         const walls = ['north', 'east', 'south', 'west'];
         const wall = walls[spot.wall];
         const wallLength = spot.wall % 2 ? api.room.depthCm : api.room.widthCm;
-        const width = Math.min(wallLength, Number($('#opW', root).value) || 0);
+        const width = Math.min(wallLength, num($('#opW', root).value) || 0);
         if (wall) {
           $('#opWall', root).value = wall;
           $('#opOff', root).value = Math.round(Math.max(0, Math.min(wallLength - width, spot.along - width / 2)));
@@ -7724,12 +7735,12 @@ async function viewDesign(orderId, guided = false) {
     toast('اتشالت من الغرفة ومن الأمر');
     syncSel();
   };
-  $('#selW', root).onchange = () => { api.resize(Number($('#selW', root).value), 0); syncSel(); };
-  $('#selH', root).onchange = () => { api.resize(0, Number($('#selH', root).value)); syncSel(); };
+  $('#selW', root).onchange = () => { api.resize(num($('#selW', root).value), 0); syncSel(); };
+  $('#selH', root).onchange = () => { api.resize(0, num($('#selH', root).value)); syncSel(); };
   const applyRoomSize=()=>{
     api.setRoom({
-      widthCm: Number($('#roomW', root).value), depthCm: Number($('#roomD', root).value),
-      heightCm: Number($('#roomH', root).value)
+      widthCm: num($('#roomW', root).value), depthCm: num($('#roomD', root).value),
+      heightCm: num($('#roomH', root).value)
     });
     for(const key of ['roomW','roomD','roomH']){const el=$('#'+key,root);rememberedFields.set(el,fieldStamp(el));}
     toast('مقاس الغرفة اتظبط');
@@ -7744,8 +7755,8 @@ async function viewDesign(orderId, guided = false) {
     try {
       api.addOpening({
         wall: $('#opWall', root).value, kind: $('#opKind', root).value,
-        offsetCm: Number($('#opOff', root).value), widthCm: Number($('#opW', root).value),
-        heightCm: Number($('#opH', root).value)
+        offsetCm: num($('#opOff', root).value), widthCm: num($('#opW', root).value),
+        heightCm: num($('#opH', root).value)
       });
       toast('الفتحة اتضافت');
     } catch (e) { toast(e.message); }
@@ -7809,7 +7820,7 @@ async function viewDesign(orderId, guided = false) {
     paintCatalogue();
     search.oninput = paintCatalogue;
     listBox.onchange = () => {
-      source = listBox.value === '' ? null : list[Number(listBox.value)];
+      source = listBox.value === '' ? null : list[num(listBox.value)];
       sheet.querySelector('#dpName').value = source?.name || '';
       sheet.querySelector('#dpBrand').value = source?.brand || '';
       sheet.querySelector('#dpCode').value = source?.code || '';
@@ -8166,7 +8177,7 @@ function viewStock() {
   const root = view();
   const offMinEl = $('#offMin', root);
   if (offMinEl) offMinEl.onchange = async () => {
-    const cm = Number(offMinEl.value);
+    const cm = num(offMinEl.value);
     S.cut = S.cut || {};
     S.cut.minOffcutMm = cm > 0 ? Math.round(cm * 10) : 500;
     await saveWorkshop();
@@ -8216,7 +8227,7 @@ function viewStock() {
         profileSystem: (root.querySelector('#wtPs') || {}).value,
         role: (root.querySelector('#wtRole') || {}).value,
         color: (root.querySelector('#wtColor') || {}).value || '',
-        bars: Number((root.querySelector('#wtBars') || {}).value) || 0
+        bars: num((root.querySelector('#wtBars') || {}).value) || 0
       }]
     });
     const problems = transferProblems(doc);
@@ -8653,7 +8664,7 @@ function viewSaleReturn(invoiceId) {
     e.preventDefault();if(submit.disabled)return;
     const fd = new FormData(f), workshop=wid(), priorPath=location.hash;
     const enteredAmount=amountField.value;
-    const bars=Number(f.elements.namedItem('bars').value)||0;
+    const bars=num(f.elements.namedItem('bars').value)||0;
     const requested=grossReturnTax(inv,enteredAmount,mine);
     if(!requested||requested.legacyMismatch)return;
     if(!confirm(totals(requested)+'\n'+t('ret.confirmSave')))return;
@@ -9476,7 +9487,7 @@ function viewRequestNew() {
     <div style="height:12px"></div>`;
   const root = view();
   root.querySelector('#poAdd').onclick = () => {
-    const bars = Number(root.querySelector('#poBars').value);
+    const bars = num(root.querySelector('#poBars').value);
     if (!(bars > 0)) { toast('عدد الأعواد لازم يكون أكبر من صفر'); return; }
     const price = root.querySelector('#poPrice').value;
     draft.lines = [...draft.lines, {
@@ -9564,8 +9575,8 @@ function viewRequest(id) {
     const open = prog.lines.filter((l) => l.remaining > 0);
     const arrived = open.map((l, i) => ({
       ...l,
-      bars: Number(root.querySelector(`[data-bars="${i}"]`).value) || 0,
-      totalKg: root.querySelector(`[data-kg="${i}"]`).value === '' ? null : Number(root.querySelector(`[data-kg="${i}"]`).value)
+      bars: num(root.querySelector(`[data-bars="${i}"]`).value) || 0,
+      totalKg: root.querySelector(`[data-kg="${i}"]`).value === '' ? null : num(root.querySelector(`[data-kg="${i}"]`).value)
     })).filter((l) => l.bars > 0);
     if (!arrived.length) { toast('مفيش كميات اتكتبت'); return; }
     const made = receiveInto(po, arrived, { deliveries: state.deliveries || [], date: todayISO() });
@@ -9650,7 +9661,7 @@ function viewColours() {
   root.querySelector('#colAdd').onclick = async () => {
     const name = root.querySelector('#colName').value.trim();
     if (!name) { toast('اكتب اسم اللون'); return; }
-    state.settings = setColourExtra(state.settings, name, Number(root.querySelector('#colExtra').value) || 0);
+    state.settings = setColourExtra(state.settings, name, num(root.querySelector('#colExtra').value) || 0);
     await saveWorkshop();
     await db.saveSettings(state.settings);
     toast('اللون اتضاف');
@@ -9964,7 +9975,7 @@ function viewPainting() {
     <div style="height:12px"></div>`;
   const root = view();
   root.querySelector('#pnAddLine').onclick = () => {
-    const bars = Number(root.querySelector('#pnBars').value);
+    const bars = num(root.querySelector('#pnBars').value);
     if (!(bars > 0)) { toast('عدد الأعواد لازم أكبر من صفر'); return; }
     draft.lines = [...draft.lines, {
       profileSystem: root.querySelector('#pnPs').value, role: root.querySelector('#pnRole').value,
@@ -10000,8 +10011,8 @@ function viewPainting() {
       const open = prog.lines.filter((l) => l.pending > 0);
       const lines = open.map((l, i) => ({
         profileSystem: l.profileSystem, role: l.role, color: l.color, barLengthMm: l.barLengthMm,
-        accepted: Number(form.querySelector(`[data-acc="${i}"]`).value) || 0,
-        rejected: Number(form.querySelector(`[data-rej="${i}"]`).value) || 0
+        accepted: num(form.querySelector(`[data-acc="${i}"]`).value) || 0,
+        rejected: num(form.querySelector(`[data-rej="${i}"]`).value) || 0
       })).filter((l) => l.accepted > 0 || l.rejected > 0);
       if (!lines.length) { toast('مفيش كميات اتكتبت'); return; }
       const r = paintingReturn({ batchId, date: todayISO(), lines });
@@ -10939,7 +10950,7 @@ function viewRemakes() {
       name,
       wCm: root.querySelector('#rmW').value,
       hCm: root.querySelector('#rmH').value,
-      qty: Number(root.querySelector('#rmQty').value) || 1,
+      qty: num(root.querySelector('#rmQty').value) || 1,
       reason: root.querySelector('#rmReason').value,
       cost: root.querySelector('#rmCost').value
     }];
@@ -11463,7 +11474,7 @@ function viewDesignRecord(id) {
   const bindCard = () => {
     const priceEl = $('#designPricePerM2');
     if (priceEl) priceEl.onchange = async () => {
-      design.pricing = { ...(design.pricing || {}), pricePerM2: priceEl.value === '' ? null : Number(priceEl.value) };
+      design.pricing = { ...(design.pricing || {}), pricePerM2: priceEl.value === '' ? null : num(priceEl.value) };
       await saveDesign(design.room);
       rerenderPlan();
     };
@@ -12005,7 +12016,7 @@ function renderRoomPlan(room, opts = {}) {
   const applyResize = async (el, field) => {
     const wallId = el.dataset.wall;
     const pid = el.dataset.puw || el.dataset.puh || el.dataset.puo;
-    const val = Number(el.value);
+    const val = num(el.value);
     const patch = field === 'w' ? { widthCm: val } : field === 'h' ? { heightCm: val } : { offsetCm: val };
     const res = resizePlaced(wallOf(wallId), pid, patch);
     if (!res.ok) { msg(res.error); rerender(); return; }
@@ -12021,7 +12032,7 @@ function renderRoomPlan(room, opts = {}) {
     el.onchange = async () => {
       const p = placedOf(el);
       if (!p) return;
-      p.leaves = Math.max(1, Math.min(6, Number(el.value) || 2));
+      p.leaves = Math.max(1, Math.min(6, num(el.value) || 2));
       p.leafWidthsCm = []; // تقسيمة جديدة بالتساوي
       await save();
       rerender();
@@ -12032,7 +12043,7 @@ function renderRoomPlan(room, opts = {}) {
       const w = room.walls.find((x) => x.id === el.dataset.wall);
       const p = w && (w.placed || []).find((x) => x.id === el.dataset.pusashes);
       if (!p) return;
-      p.sashes = Math.max(1, Math.min(8, Number(el.value) || 1));
+      p.sashes = Math.max(1, Math.min(8, num(el.value) || 1));
       await save();
       rerender();
     };
@@ -12042,7 +12053,7 @@ function renderRoomPlan(room, opts = {}) {
       const w = room.walls.find((x) => x.id === el.dataset.wall);
       const o = w && (w.openings || []).find((x) => x.id === el.dataset.opsashes);
       if (!o) return;
-      o.sashes = Math.max(1, Math.min(8, Number(el.value) || 1));
+      o.sashes = Math.max(1, Math.min(8, num(el.value) || 1));
       await save();
       rerender();
     };
@@ -12114,7 +12125,7 @@ function renderRoomPlan(room, opts = {}) {
   view().querySelectorAll('[data-puo]').forEach((el) => { el.onchange = () => applyResize(el, 'o'); });
   view().querySelectorAll('[data-walllen]').forEach((el) => {
     el.onchange = async () => {
-      const next = setWallLength(room, el.dataset.walllen, Number(el.value));
+      const next = setWallLength(room, el.dataset.walllen, num(el.value));
       Object.assign(room, next);
       await save();
       rerender();
@@ -12122,7 +12133,7 @@ function renderRoomPlan(room, opts = {}) {
   });
   view().querySelectorAll('[data-wallang]').forEach((el) => {
     el.onchange = async () => {
-      const next = setCornerAngle(room, el.dataset.wallang, Number(el.value));
+      const next = setCornerAngle(room, el.dataset.wallang, num(el.value));
       Object.assign(room, next);
       await save();
       rerender();
@@ -12133,8 +12144,8 @@ function renderRoomPlan(room, opts = {}) {
       const wallId = b.dataset.addop;
       const wall = room.walls.find((w) => w.id === wallId);
       const kind = (view().querySelector(`[data-opkind="${wallId}"]`) || {}).value || 'window';
-      const w = Number((view().querySelector(`[data-opw="${wallId}"]`) || {}).value) || 120;
-      const h = Number((view().querySelector(`[data-oph="${wallId}"]`) || {}).value) || 140;
+      const w = num((view().querySelector(`[data-opw="${wallId}"]`) || {}).value) || 120;
+      const h = num((view().querySelector(`[data-oph="${wallId}"]`) || {}).value) || 140;
       const res = addOpening(wall, { kind, widthCm: w, heightCm: h, offsetCm: 0 });
       if (!res.ok) { msg(res.error); return; }
       room.walls = room.walls.map((x) => (x.id === wallId ? res.wall : x));
@@ -12398,10 +12409,10 @@ function viewArcs() {
     <div style="height:12px"></div>`;
   const root = view();
   root.querySelector('#arcGo').onclick = () => {
-    st.W = Number(root.querySelector('#arcW').value) || 0;
-    st.H = Number(root.querySelector('#arcH').value) || 0;
-    st.pieces = Number(root.querySelector('#arcPieces').value) || 1;
-    st.thickness = Number(root.querySelector('#arcTh').value) || 0;
+    st.W = num(root.querySelector('#arcW').value) || 0;
+    st.H = num(root.querySelector('#arcH').value) || 0;
+    st.pieces = num(root.querySelector('#arcPieces').value) || 1;
+    st.thickness = num(root.querySelector('#arcTh').value) || 0;
     viewArcs();
   };
   root.querySelector('#arcSave').onclick = async () => {
@@ -12937,11 +12948,11 @@ function viewOrderInstalments(id) {
       <div style="height:12px"></div>`;
     const root = view();
     const read = () => ({
-      count: Number(($('#insCount', root) || {}).value) || 0,
+      count: num(($('#insCount', root) || {}).value) || 0,
       firstDate: ($('#insFirst', root) || {}).value || '',
-      deposit: Number(($('#insDep', root) || {}).value) || 0,
+      deposit: num(($('#insDep', root) || {}).value) || 0,
       every: ($('#insEvery', root) || {}).value || 'month',
-      everyDays: Number(($('#insDays', root) || {}).value) || 30
+      everyDays: num(($('#insDays', root) || {}).value) || 30
     });
     ['insCount', 'insFirst', 'insDep', 'insEvery', 'insDays'].forEach((k) => {
       const el = root.querySelector('#' + k);
@@ -12998,7 +13009,7 @@ function bindCurrencies() {
   const root = view();
   const S = state.settings;
   const calc = () => {
-    const amt = Number((root.querySelector('#convAmount') || {}).value) || 0;
+    const amt = num((root.querySelector('#convAmount') || {}).value) || 0;
     const from = (root.querySelector('#convFrom') || {}).value || BASE_CODE;
     const to = (root.querySelector('#convTo') || {}).value || BASE_CODE;
     const base = toBase(amt, from, S);
@@ -13015,7 +13026,7 @@ function bindCurrencies() {
   root.querySelectorAll('[data-cur]').forEach((el) => {
     el.addEventListener('change', async () => {
       const code = el.dataset.cur;
-      S.currencies = currenciesOf(S).map((c) => (c.code === code ? { ...c, rate: Number(el.value) || 0 } : c));
+      S.currencies = currenciesOf(S).map((c) => (c.code === code ? { ...c, rate: num(el.value) || 0 } : c));
       await saveWorkshop();
       await db.saveSettings(S);
       toast(t('cur.saved'));
@@ -13025,7 +13036,7 @@ function bindCurrencies() {
   const add = root.querySelector('#curAdd');
   if (add) add.onclick = async () => {
     const code = String((root.querySelector('#curCode') || {}).value || '').trim().toUpperCase();
-    const rate = Number((root.querySelector('#curRate') || {}).value) || 0;
+    const rate = num((root.querySelector('#curRate') || {}).value) || 0;
     if (!code || code.length > 4) { toast(t('cur.badCode')); return; }
     if (!(rate > 0)) { toast(t('cur.badRate')); return; }
     if (currenciesOf(S).some((c) => c.code === code)) { toast(t('cur.exists')); return; }
