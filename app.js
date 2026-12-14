@@ -8196,11 +8196,15 @@ function viewStock() {
         if (!val.groups.length) return `<p class="note">${t('cost.noStock')}</p>`;
         const live = val.groups.filter((g) => g.barsLeft > 0);
         const totalBars = live.reduce((a, g) => a + (Number(g.barsLeft) || 0), 0);
-        const tableBars = (bal || []).reduce((a, r) => a + (Number(r.barsLeft) || 0), 0);
+        // المقارنة لازم تكون بنفس التعريف: الرصيد الموجب اللي في الجدول
+        const tableBars = (bal || []).filter((r) => Number(r.barsLeft) > 0).reduce((a, r) => a + (Number(r.barsLeft) || 0), 0);
+        const shortRows = (bal || []).filter((r) => Number(r.barsLeft) < 0);
+        const shortBars = shortRows.reduce((a, r) => a + Math.abs(Number(r.barsLeft) || 0), 0);
         return `<div class="sum"><span>${t('cost.remainingValue')}</span><b>${egp(val.totals.remainingValue)}</b></div>
       <div class="sum"><span>عدد الأصناف</span><b>${live.length}</b></div>
       <div class="sum"><span>إجمالي الكمية</span><b>${totalBars} عود</b></div>
       ${totalBars !== tableBars ? `<p style="color:#b00020;font-weight:700;font-size:12px;margin:4px 0">⚠ التقييم بيقول ${totalBars} عود وجدول الأرصدة بيقول ${tableBars} عود — مينفعش يختلفوا</p>` : ''}
+      ${shortBars > 0 ? `<p class="muted" style="font-size:12px;margin:4px 0;color:var(--accent)">اتصرف ${shortBars} عود من ${shortRows.length} صنف من غير رصيد — الصافي في المخزن ${totalBars - shortBars} عود</p>` : ''}
       <details style="margin-top:6px">
         <summary class="muted" style="font-size:12px;cursor:pointer">التفصيل لكل قطاع (${live.length})</summary>
         ${live.map((g) => `<div class="sum">
