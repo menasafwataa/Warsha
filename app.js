@@ -806,6 +806,15 @@ function netDot() {
   const on = navigator.onLine;
   d.classList.toggle('off', !on);
   d.title = on ? 'متصل' : 'من غير نت — كل حاجة شغالة';
+  // النقطة لوحدها مش مفهومة: بنكتب «أوفلاين» جنبها، والشغل محفوظ على الجهاز
+  let label = d.nextElementSibling;
+  if (!label || label.id !== 'netLabel') {
+    label = document.createElement('span');
+    label.id = 'netLabel';
+    label.className = 'netlabel';
+    d.insertAdjacentElement('afterend', label);
+  }
+  label.textContent = on ? '' : t('net.offline');
   window.addEventListener('online', netDot);
   window.addEventListener('offline', netDot);
 }
