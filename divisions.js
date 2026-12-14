@@ -55,14 +55,14 @@ export function divisionProblems(rows = []) {
  * عدد الدرف على الوحدة بيتظبط على مجموع درف الصفوف، عشان السعر والقص ياخدوا نفس الرقم.
  * @returns {{unit: Object, problems: string[]}}
  */
-/** فرق درف التقسيم عن حوايز الوحدة: رقم واحد للحقيقة الواحدة، مفيش رقمين متخالفين. */
-export function sashGap(unit = {}, rows = []) {
+/** فرق درف التقسيم عن درف الوحدة المسجّل: رقم واحد للحقيقة الواحدة، مفيش رقمين متخالفين. */
+export function leavesGap(unit = {}, rows = []) {
   const list = rows && rows.length ? rows : divisionRows(unit);
   const total = list.filter((r) => !r.fixed).reduce((a, r) => a + (Math.round(Number(r.leaves) || 0)), 0);
-  // حوايز الوحدة مش مسجلة = مفيش رقم تاني يتعارض معاه، وما بنخترعش رقم
-  const raw = Number(unit.sashes);
-  const sashes = raw > 0 ? Math.round(raw) : null;
-  return { total, sashes, diff: sashes == null ? 0 : total - sashes };
+  // درف الوحدة مش مسجلة = مفيش رقم تاني يتعارض معاه، وما بنخترعش رقم
+  const raw = Number(unit.leaves);
+  const recorded = raw > 0 ? Math.round(raw) : null;
+  return { total, recorded, diff: recorded == null ? 0 : total - recorded };
 }
 
 export function setDivisionRows(unit = {}, rows = []) {
@@ -78,8 +78,8 @@ export function setDivisionRows(unit = {}, rows = []) {
   const leaves = clean.filter((r) => !r.fixed).reduce((a, r) => a + r.leaves, 0);
   if (leaves > 0) next.leaves = leaves;
   // درف التقسيم لازم يساوي حوايز الوحدة — وإلا كان فيه رقمين لنفس الحقيقة
-  const gap = sashGap(unit, clean);
-  if (gap.sashes != null && gap.total !== gap.sashes) problems.push('leavesVsSashes');
+  const gap = leavesGap(unit, clean);
+  if (gap.recorded != null && gap.total !== gap.recorded) problems.push('leavesVsRecorded');
   return { unit: next, problems, gap };
 }
 
