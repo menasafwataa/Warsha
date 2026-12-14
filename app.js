@@ -3238,7 +3238,11 @@ function viewSettings() {
           if (!rows.length) return '';
           return `<div class="card" style="margin-top:10px">
             <h2>${t('price.historyTitle')}</h2>
-            ${rows.map((e) => `<div class="sum"><span>${esc(priceKeyLabel(e.key))}</span><span>${e.from == null || e.from === 0 ? t('price.never') : egp(e.from)} ← ${e.to == null ? t('price.never') : egp(e.to)} · ${esc(arDate(e.at))}${e.source ? ' · ' + esc(e.source) : ''}</span></div>`).join('')}
+            ${rows.map((e) => `<div style="padding:7px 0;border-bottom:1px solid rgba(0,0,0,.07)">
+              <div class="muted" style="font-size:12px">${esc(priceKeyLabel(e.key))}</div>
+              <div style="margin-top:2px;line-height:1.6;overflow-wrap:anywhere"><bdi>${e.from == null || e.from === 0 ? t('price.never') : egp(e.from)} ← ${e.to == null ? t('price.never') : egp(e.to)}</bdi>
+                <span class="muted" style="font-size:12px">· ${esc(arDate(e.at))}${e.source ? ' · ' + esc(e.source) : ''}</span></div>
+            </div>`).join('')}
           </div>`;
         })()}
         ${Object.entries(s.systems).map(([k, d]) => `<div class="field"><label>${esc(d.name)}</label>
