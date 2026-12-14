@@ -8432,7 +8432,7 @@ function viewStock() {
     </div>
 
     <div class="card">
-      <h2>رصيد المخزون (من المستندات)</h2>
+      <h2>رصيد مخزون القطاعات (من المستندات)</h2>
       <p class="muted">الرصيد = التوريد − الصرف لأوامر الشغل. مفيش رقم مخزّن بيتعدّل في مكانه.</p>
       ${bal.length ? `<div class="sum"><span>القطاع / الجزء / اللون</span><span>وارد · صرف · باقي</span></div>
         ${bal.map((r) => `<div class="sum">
@@ -8588,6 +8588,7 @@ function viewStock() {
           <div style="width:80px"><label>المعدود</label><input data-cnt="${i}" type="text" inputmode="decimal" value="${b.barsLeft}"></div>
           <div style="width:80px"><label>حد أدنى</label><input data-min="${i}" type="text" inputmode="decimal" value="${minOf(S, b) || ''}" placeholder="—"></div>
         </div>`).join('')}
+        <div class="field" style="margin-top:8px"><label>السبب (اختياري)</label><input id="cntReason" placeholder="جرد شهري، تالف، فرق عد..."></div>
         <button class="btn primary block" type="submit">احفظ الجرد والتسوية</button>
       </form>` : '<p class="muted">مفيش أصناف في المخزون لسه.</p>'}
       ${(() => { const lc = lastCount(state.counts || []); return lc ? `<div class="muted" style="font-size:12px;margin-top:6px">آخر جرد: ${esc(lc.date)} · ${lc.lines.length} صنف</div>` : ''; })()}
@@ -8632,6 +8633,9 @@ function viewStock() {
       if (el) lines.push({ profileSystem: b.profileSystem, role: b.role, color: b.color, counted: el.value });
     });
     const count = countRecord({ date: todayISO(), lines });
+    // السبب بيتسجل على مستند الجرد وعلى كل تسوية ناتجة عنه — عشان الحركة تبقى مفهومة بعد شهر
+    const reason = String((root.querySelector('#cntReason') || {}).value || '').trim();
+    if (reason) count.note = reason;
     count.workshopId = wid();
     await db.put('counts', count);
     state.counts = [...(state.counts || []), count];
