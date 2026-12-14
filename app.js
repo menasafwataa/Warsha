@@ -188,7 +188,9 @@ function localizeDateInputs(root) {
         label.style.marginTop = '2px';
         inp.insertAdjacentElement('afterend', label);
       }
+      // السطر العربي بيتعبّى فورًا مش بعد تغيير — عشان يبان مع أول رسم للشاشة
       const paint = () => { label.textContent = inp.value ? arDate(inp.value) : ''; };
+      if (!inp.value && inp.getAttribute('value')) paint();
       if (!inp.dataset.dateBound) {
         inp.dataset.dateBound = '1';
         inp.addEventListener('change', paint);
@@ -9119,7 +9121,12 @@ function viewReports() {
           + `<div class="sum"><span>الربح الإجمالي</span><b>${money(r.gross)}${hasInv && r.marginPct != null ? ' · ' + pctLabel(r.marginPct) : ''}</b></div>`
           + `<div class="sum"><span>مصاريف الورشة</span><span>${money(-r.expenses)}</span></div>`
           + `<div class="sum"><span>الربح الصافي</span><b>${money(r.net)}</b></div>`
-          + `<div class="muted" style="font-size:12px">${t('rep.counts', { i: num(r.counts.invoices), o: num(r.counts.orders), e: num(r.counts.expenses) })}${r.missingCost ? ' · ' + t('rep.missingCost', { n: num(r.missingCost) }) : ''}</div>`;
+          + `<div class="muted" style="font-size:12px;display:flex;flex-wrap:wrap;gap:4px 10px;white-space:normal;line-height:1.7">`
+            + `<span><bdi>${num(r.counts.invoices)}</bdi> ${t('rep.invWord')}</span>`
+            + `<span><bdi>${num(r.counts.orders)}</bdi> ${t('rep.ordWord')}</span>`
+            + `<span><bdi>${num(r.counts.expenses)}</bdi> ${t('rep.expWord')}</span>`
+            + (r.missingCost ? `<span style="color:#8a4b00"><bdi>${num(r.missingCost)}</bdi> ${t('rep.noCostWord')}</span>` : '')
+            + `</div>`;
       })()}
     </div>
 
