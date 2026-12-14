@@ -56,7 +56,7 @@ export function adjustmentsFromCount(count, balances = []) {
       date: count.date,
       profileSystem: d.profileSystem, role: d.role, color: d.color,
       bars: d.difference,
-      note: d.difference > 0 ? 'زيادة من جرد' : 'نقص من جرد',
+      note: (count.note && String(count.note).trim()) || (d.difference > 0 ? 'زيادة من جرد' : 'نقص من جرد'),
       savedAt: new Date().toISOString()
     }));
 }

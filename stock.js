@@ -260,7 +260,9 @@ export function stockMoves(docs = {}, key = {}, opts = {}) {
     if (!same(a)) continue;
     const bars = Number(a.bars) || 0;
     if (!bars) continue;
-    add(a.date, timeOf(a), 'تسوية جرد', adjNo.get(a) || a.countId || '', bars > 0 ? bars : 0, bars < 0 ? -bars : 0);
+    // السبب اللي كتبه الإنسان بيظهر كمرجع للحركة؛ النص الافتراضي مش مرجع
+    const reason = a.note && !/^(زيادة|نقص) من جرد$/.test(String(a.note)) ? a.note : '';
+    add(a.date, timeOf(a), 'تسوية جرد', reason || adjNo.get(a) || a.countId || '', bars > 0 ? bars : 0, bars < 0 ? -bars : 0);
   }
   for (const t of stockTransfers) {
     for (const l of t.lines || []) {
