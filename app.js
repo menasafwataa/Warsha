@@ -8761,7 +8761,7 @@ function viewBuy(orderId) {
             <input data-accqty="${esc(r.id)}" inputmode="decimal" value="${esc(val)}" placeholder="سيبها فاضية = مش هتصرف"></div>
         </div>`;
       }).join('') : '<p class="muted">مفيش أصناف إكسسوار مربوطة بالأمر ده. اربط أصناف الكتالوج ببنود التكلفة من شاشة الإكسسوارات.</p>'}
-      ${accNeed.rows.length ? `<div class="sum" id="accIssueCostLine"><span>تكلفة الصرف بمتوسط التوريد</span><b>${accCostText(accNeed.rows.filter((r) => accIssuedQty(r.id) != null).map((r) => ({ itemId: r.id, qty: accIssuedQty(r.id) })))}</b></div>
+      ${accNeed.rows.length ? `<div class="sum" id="accIssueCostLine"><span>تكلفة الصرف بمتوسط التوريد</span><b>${accCostText(accNeed.rows.map((r) => ({ itemId: r.id, qty: accIssuedQty(r.id) != null ? accIssuedQty(r.id) : r.qty })).filter((l) => l.qty > 0))}</b></div>
       <button class="btn block" id="accIssueBtn" style="margin-top:8px">${accIssued ? 'حدّث صرف الإكسسوار' : 'صرف الإكسسوار من المخزون'}</button>` : ''}
       ${accIssued ? `<p class="muted">اتصرف للأمر ده في ${esc(moveDate(accIssued.date))}: ${(accIssued.lines || []).map((l) => `${esc((accNeed.rows.find((r) => r.id === l.itemId) || {}).name || '')} ${arDigits(l.qty)}`).join(' · ')}</p>` : ''}
     </div>

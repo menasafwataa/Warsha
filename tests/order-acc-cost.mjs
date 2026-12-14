@@ -1,5 +1,7 @@
 // الإكسسوار في تكلفة الأمر بمتوسط التوريد الفعلي، مش سعر الكتالوج.
 import { orderProfit } from '../orderprofit.js';
+import { DEFAULT_SETTINGS } from '../settings.js';
+import { emptyDraft, defaultUnit } from '../model.js';
 
 let pass = 0;
 const fails = [];
@@ -18,6 +20,10 @@ ok(!none.missing.includes('إكسسوار'), 'ومش مكتوب ناقص');
 const needNoIssue = orderProfit({ order, settings, accessoryNeeds: [{ id: 'ac1', qty: 4 }], accessoryDeliveries: deliveries });
 ok(needNoIssue.accessories === null, 'مطلوب ومفيش صرف: التكلفة مش معروفة', String(needNoIssue.accessories));
 ok(needNoIssue.missing.includes('إكسسوار'), 'ومكتوبة في الناقص');
+// والأهم: الربح ما يطلعش = البيع كله لما التكلفة مش معروفة
+ok(needNoIssue.known === false, 'التكلفة مش معروفة: الربح مش معروف', String(needNoIssue.known));
+ok(needNoIssue.profit === null, 'والربح نفسه null مش البيع كله', String(needNoIssue.profit));
+ok(needNoIssue.marginPct === null, 'والهامش مش ١٠٠٪');
 
 // مطلوب ومصروف: 4 × 8 = 32
 const withIssue = orderProfit({
@@ -33,6 +39,27 @@ const other = orderProfit({
   accessoryIssues: [{ id: 'i2', orderId: 'o2', lines: [{ itemId: 'ac1', qty: 4 }] }]
 });
 ok(other.accessories === null, 'صرف أمر تاني ما يتحسبش');
+
+// ===== أمر حقيقي بتكلفة معروفة + إكسسوار مش معروف: الربح ما يطلعش = البيع كله =====
+{
+  const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  const unit = { ...defaultUnit(S, 'sliding'), widthCm: 150, heightCm: 100, count: 1, leaves: 2, profileSystem: 'mac_jumbo100' };
+  const real = { ...emptyDraft(null, 'aluminium'), id: 'o9', customer: { name: 'عميل' }, units: [unit], total: 9000 };
+  const knownCost = orderProfit({ order: real, settings: S, accessoryNeeds: [] });
+  ok(knownCost.known === true, 'أمر بتكلفة كاملة: الربح معروف', JSON.stringify({ k: knownCost.known, m: knownCost.missing, c: knownCost.costTotal }));
+  const noIssue = orderProfit({ order: real, settings: S, accessoryNeeds: [{ id: 'ac1', qty: 4 }] });
+  ok(noIssue.costTotal === null, 'محتاج إكسسوار ومفيش صرف: التكلفة مش معروفة', String(noIssue.costTotal));
+  ok(noIssue.known === false, 'والربح مش معروف', String(noIssue.known));
+  ok(noIssue.profit === null, 'الربح null مش البيع كله', String(noIssue.profit));
+  ok(noIssue.marginPct === null, 'والهامش مش ١٠٠٪', String(noIssue.marginPct));
+  // وبعد الصرف: التكلفة والربح رقم حقيقي
+  const issued = orderProfit({
+    order: real, settings: S, accessoryNeeds: [{ id: 'ac1', qty: 4 }],
+    accessoryDeliveries: [{ id: 'd9', itemId: 'ac1', qty: 10, unitCost: 8 }],
+    accessoryIssues: [{ id: 'i9', orderId: 'o9', lines: [{ itemId: 'ac1', qty: 4 }] }]
+  });
+  ok(issued.known === true && issued.accessories === 32, 'بعد الصرف: الإكسسوار 32 والربح معروف', JSON.stringify({ a: issued.accessories, k: issued.known }));
+}
 
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);

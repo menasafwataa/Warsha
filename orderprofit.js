@@ -80,7 +80,9 @@ export function orderProfit({
   const costTotal = cost && paintingKnown && accKnown
     ? r2(num(cost.total) - catalogAcc + num(accessories) + painting)
     : null;
-  const known = !!(cost && cost.known !== false && sale != null && ret.known);
+  // التكلفة أو الربح ما يطلعوش رقم وهو مش معروف: بند ناقص (دهان/إكسسوار) = «مش معروف»،
+  // مش صفر — وإلا الربح بيطلع = البيع كله بهامش ١٠٠٪.
+  const known = !!(cost && cost.known !== false && sale != null && ret.known && paintingKnown && accKnown && costTotal != null);
   return {
     sale, netSale, saleEstimated,
     materials: mats,

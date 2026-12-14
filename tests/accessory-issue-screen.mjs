@@ -74,6 +74,7 @@ ok('تكلفة الأمر بقت على الصرف الحقيقي');
 assert.ok(/function accCostText\(lines\)/.test(app), 'مفيش accCostText');
 assert.ok(/if \(!lines\.length\) return '—'/.test(app), 'الشاشة بتحسب صفر لما مفيش بنود');
 assert.ok(buy.includes('accCostText('), 'الشاشة مش بتستخدم accCostText');
+assert.ok(/accCostText\(accNeed\.rows\.map/.test(buy), 'التكلفة الأولية مش بتقرأ الكميات المكتوبة في الخانات');
 assert.ok(!/accDraftCost/.test(buy), 'لسه فيه حساب تكلفة تاني في الشاشة');
 ok('مفيش بنود مختارة = «—» مش «0 ج»');
 
