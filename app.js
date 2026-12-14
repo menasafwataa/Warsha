@@ -4052,8 +4052,14 @@ function viewSuppliers() {
         </select></div>
       </div>
       <div class="sum"><span>النتيجة</span><span>${esc(res.total)} من ${esc(res.all)}</span></div>
-      <div class="sum"><span>عليه لنا في النتيجة</span><b>${egp(res.totalDue)}</b></div>
-      <div class="sum"><span>ليه عندنا في النتيجة</span><span>${egp(Math.abs(res.totalCredit))}</span></div>
+      ${(() => {
+        // مفيش أي رصيد مسجل؟ «مفيش حساب» — مش «٠ ج» كإنه رصيد حقيقي
+        const any = Number(res.totalDue) !== 0 || Number(res.totalCredit) !== 0;
+        return any
+          ? `<div class="sum"><span>عليه لنا في النتيجة</span><b>${egp(res.totalDue)}</b></div>
+      <div class="sum"><span>ليه عندنا في النتيجة</span><span>${egp(Math.abs(res.totalCredit))}</span></div>`
+          : `<p class="note">${t('sup.noAccount')}</p>`;
+      })()}
       <a class="btn primary block" href="#/supplier/new" style="margin-top:10px">+ مورد جديد</a>
     </div>
     <div class="list">
@@ -6343,7 +6349,7 @@ function viewProfiles() {
       </div>
       <div class="row">
         <div style="flex:1"><label>وزن المتر كجم</label><input id="pWeight" type="number" inputmode="decimal"></div>
-        <div style="flex:1"><label>طول العود مم</label><input id="pBar" type="number" inputmode="decimal" placeholder="6000"></div>
+        <div style="flex:1"><label>طول العود مم</label><input id="pBar" type="number" inputmode="decimal" placeholder="مثلاً ٦٠٠٠"></div>
       </div>
       <button class="btn block" id="addProfile" style="margin-top:10px">+ إضافة قطاع</button>
     </div>
@@ -8900,11 +8906,16 @@ function viewTreasury() {
   view().innerHTML = `
     <div class="card">
       <h2>${t('tr.balances')}</h2>
-      ${ledger.accounts.map((a) => `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))}</span>
+      ${(() => {
+        // مفيش أي حركة على الحسابات؟ «مفيش حركة لسه» بدل أرصدة كلها ٠ ج
+        const moved = ledger.accounts.some((a) => Number(a.opening) || Number(a.in) || Number(a.out) || Number(a.balance));
+        if (!moved) return `<p class="note">${t('tr.noMovement')}</p>`;
+        return ledger.accounts.map((a) => `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))}</span>
         <b style="${a.balance < 0 ? 'color:#a33' : ''}">${egp(a.balance)}</b></div>
-        <div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: egp(a.opening), i: egp(a.in), x: egp(a.out) })}</div>`).join('')}
-      <div class="sum"><span>${t('common.total')}</span><b>${egp(ledger.total)}</b></div>
-      <div class="muted" style="font-size:12px">${t('tr.cashBank', { c: egp(ledger.cash), b: egp(ledger.bank) })}</div>
+        <div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: egp(a.opening), i: egp(a.in), x: egp(a.out) })}</div>`).join('')
+          + `<div class="sum"><span>${t('common.total')}</span><b>${egp(ledger.total)}</b></div>
+      <div class="muted" style="font-size:12px">${t('tr.cashBank', { c: egp(ledger.cash), b: egp(ledger.bank) })}</div>`;
+      })()}
     </div>
 
     <div class="card">
@@ -9093,15 +9104,23 @@ function viewReports() {
 
     <div class="card">
       <h2>مبيعات وأرباح</h2>
-      ${state.invoices.length ? '' : `<p class="note">${t('rep.noSales')}</p>`}
-      <div class="sum"><span>المبيعات</span><b>${state.invoices.length ? egp(r.sales) : t('rep.none')}</b></div>
-      <div class="sum"><span>مرتجعات</span><span>${egp(-r.saleReturns)}</span></div>
-      <div class="sum"><span>صافي المبيعات</span><b>${egp(r.netSales)}</b></div>
-      <div class="sum"><span>التكلفة</span><span>${egp(r.cost)}</span></div>
-      <div class="sum"><span>الربح الإجمالي</span><b>${egp(r.gross)}${r.marginPct != null ? ' · ' + pctLabel(r.marginPct) : ''}</b></div>
-      <div class="sum"><span>مصاريف الورشة</span><span>${egp(-r.expenses)}</span></div>
-      <div class="sum"><span>الربح الصافي</span><b>${egp(r.net)}</b></div>
-      <div class="muted" style="font-size:12px">${r.counts.invoices} فاتورة · ${r.counts.orders} أمر · ${r.counts.expenses} مصروف${r.missingCost ? ` · ${r.missingCost} أمر من غير تكلفة مسجلة` : ''}</div>
+      ${(() => {
+        // مفيش فواتير خالص: الأرقام اللي جوه حساب (صافي، تكلفة، ربح) بتبقى «—» مش «٠ ج»،
+        // عشان محدش يفتكر إن الربح صفر وهو لسه مش محسوب.
+        const hasInv = state.invoices.length > 0;
+        const dash = t('rep.dash');
+        const money = (v) => (hasInv ? egp(v) : dash);
+        const num = (v) => arDigits(v);
+        return (hasInv ? '' : `<p class="note">${t('rep.noSales')}</p>`)
+          + `<div class="sum"><span>المبيعات</span><b>${money(r.sales)}</b></div>`
+          + `<div class="sum"><span>مرتجعات</span><span>${money(-r.saleReturns)}</span></div>`
+          + `<div class="sum"><span>صافي المبيعات</span><b>${money(r.netSales)}</b></div>`
+          + `<div class="sum"><span>التكلفة</span><span>${money(r.cost)}</span></div>`
+          + `<div class="sum"><span>الربح الإجمالي</span><b>${money(r.gross)}${hasInv && r.marginPct != null ? ' · ' + pctLabel(r.marginPct) : ''}</b></div>`
+          + `<div class="sum"><span>مصاريف الورشة</span><span>${money(-r.expenses)}</span></div>`
+          + `<div class="sum"><span>الربح الصافي</span><b>${money(r.net)}</b></div>`
+          + `<div class="muted" style="font-size:12px">${t('rep.counts', { i: num(r.counts.invoices), o: num(r.counts.orders), e: num(r.counts.expenses) })}${r.missingCost ? ' · ' + t('rep.missingCost', { n: num(r.missingCost) }) : ''}</div>`;
+      })()}
     </div>
 
     <div class="card">
