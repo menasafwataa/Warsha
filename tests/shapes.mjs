@@ -18,9 +18,11 @@ const build = (key, profile) => buildItem(unitFromShape(key, { profileSystem: pr
     ok(`مفتاح فريد: ${s.key}`, !keys.has(s.key));
     keys.add(s.key);
     ok(`اسم للشكل ${s.key}`, typeof s.name === 'string' && s.name.length > 2, s.name);
-    const img = new URL('../' + s.image, import.meta.url);
-    ok(`صورة الشكل ${s.key} موجودة`, existsSync(img), s.image);
-    ok(`صورة ${s.key} SVG فيها رسم`, existsSync(img) && readFileSync(img, 'utf8').includes('<svg'), s.image);
+    // الصورة مدمجة في الكود نفسه: لازم تكون data URI، مفيش طلب شبكة، وبتظهر أوفلاين وفي الـAPK
+    ok(`صورة ${s.key} مدمجة (data URI)`, typeof s.image === 'string' && s.image.startsWith('data:image/svg+xml'), String(s.image).slice(0, 30));
+    const decoded = s.image.startsWith('data:') ? decodeURIComponent(s.image.split(',')[1] || '') : '';
+    ok(`صورة ${s.key} فيها رسم svg`, decoded.includes('<svg') && decoded.includes('</svg>'), decoded.slice(0, 40));
+    ok(`صورة ${s.key} من غير أي مسار ملف`, !/img\/shapes/.test(String(s.image)));
     ok(`نوع ${s.system} مسجّل في البرنامج`, !!((S.systems || {})[s.system]), s.system);
     ok(`عدد درف ${s.key} رقم موجب`, Number(s.leaves) >= 1, String(s.leaves));
     ok(`مقاس افتراضي ${s.key}`, Number(s.widthCm) > 0 && Number(s.heightCm) > 0, `${s.widthCm}x${s.heightCm}`);
