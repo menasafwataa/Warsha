@@ -667,8 +667,11 @@ export function mountDesign(root, opts) {
       // «أول قطاع» في الإعدادات ممكن يكون القطاع المرجعي (مثال منشور) من غير سعر — وقتها
       // السعر يفضل «مش متسجل» وكأننا ما عملنا حاجة. الافتراضي = أول قطاع **ليه سعر مسجّل**،
       // ولو مفيش ولا واحد مسعّر نرجع لأول قطاع زي ما هو.
+      // الأفضل: نفس قطاع وحدات الأمر (الوحدة الجديدة تبقى على نفس نظام الشغل).
+      // بعده: أول قطاع ليه سعر مسجّل. بعده: أول قطاع. مفيش قطاعات = فاضية والسعر مش متسجل.
+      const inOrder = (order.units || []).map((x) => x && x.profileSystem).find(Boolean);
       const priced = systems.find(([, p]) => Number(p && p.pricePerM) > 0 || Number(p && p.pricePerKg) > 0);
-      const firstSystem = (priced ? priced[0] : (systems[0] ? systems[0][0] : '')) || '';
+      const firstSystem = inOrder || (priced ? priced[0] : (systems[0] ? systems[0][0] : '')) || '';
       if (firstSystem) {
         u.profileSystem = firstSystem;
         const fins = ((S.profileSystems || {})[firstSystem] || {}).finishes;
