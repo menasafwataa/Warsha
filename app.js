@@ -7407,7 +7407,7 @@ function openAccessorySheet(item) {
     <div class="row">
       <div style="flex:1"><label>الوحدة</label><input id="acUnit" value="${esc(rec.unit)}"></div>
       <div style="flex:1"><label>السعر (فاضي = مش متسجل)</label><input id="acPrice" type="text" inputmode="decimal" value="${Number(rec.price) > 0 ? esc(rec.price) : ''}" placeholder="—"></div>
-      <div style="flex:1"><label>المخزون</label><input id="acStock" type="text" inputmode="decimal" value="${rec.stock ? esc(rec.stock) : ''}"></div>
+      <div style="flex:1"><label>المخزون</label><input id="acStock" type="text" inputmode="decimal" value="${item ? esc(accessoryLeft(accessoryDocs(), rec.id)) : ''}" placeholder="—"></div>
     </div>
     <div class="field"><label>يدخل التكلفة كـ</label>
       <select id="acLink"><option value="" ${cur ? '' : 'selected'}>من غير ربط</option>
@@ -7447,6 +7447,22 @@ function openAccessorySheet(item) {
     const name = String(sheet.querySelector('#acName').value || '').trim();
     if (!name) { toast('اسم الصنف مطلوب'); return; }
     const link = parseLink(sheet.querySelector('#acLink').value);
+    // المخزون في الخانة هو رصيد المستندات. أي تعديل يدوي بيتسجل حركة (قديم → جديد + السبب)،
+    // مش رقم بيتكتب في مكانه — عشان التصحيح ما يضيّعش الأثر.
+    const typed = accQty(sheet.querySelector('#acStock').value);
+    const current = item ? accessoryLeft(accessoryDocs(), rec.id) : 0;
+    let stockMove = null;
+    if (typed != null && Number.isFinite(typed) && Math.round(typed * 100) !== Math.round(current * 100)) {
+      stockMove = {
+        id: uid('accadj'),
+        itemId: rec.id,
+        qty: Math.round((typed - current) * 100) / 100,
+        date: todayISO(),
+        note: `تعديل يدوي من شاشة الصنف — كان ${current}، بقى ${typed}`,
+        savedAt: new Date().toISOString()
+      };
+      stockMove.workshopId = wid();
+    }
     upsertItem(S, {
       ...rec, name,
       code: sheet.querySelector('#acCode').value,
@@ -7462,9 +7478,15 @@ function openAccessorySheet(item) {
     const applied = applyCatalogPrices(S);
     await saveWorkshop();
     await db.saveSettings(S);
+    if (stockMove) {
+      await db.put('accessoryAdjustments', stockMove);
+      state.accessoryAdjustments = [...(state.accessoryAdjustments || []), stockMove];
+    }
     newPhoto = null;
     sheet.remove();
-    toast(applied.changed.length ? `اتحفظ · التكلفة اتحدّثت (${applied.changed.length})` : 'اتحفظ');
+    toast(stockMove
+      ? `اتحفظ · المخزون اتسجل حركة (${stockMove.qty > 0 ? '+' : ''}${stockMove.qty})`
+      : (applied.changed.length ? `اتحفظ · التكلفة اتحدّثت (${applied.changed.length})` : 'اتحفظ'));
     viewAccessories();
   };
   const del = sheet.querySelector('#acDel');
