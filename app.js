@@ -8123,8 +8123,9 @@ function viewStock() {
             ${currenciesOf(S).map((c) => `<option value="${esc(c.code)}" ${c.base ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}
           </select></div>
           <div style="flex:1"><label>الدفع</label><select name="terms">
-            ${TERMS.map((t) => `<option value="${t.key}">${esc(t.name)}</option>`).join('')}
-          </select></div>
+            ${TERMS.map((t) => `<option value="${t.key}"${t.key === 'credit' ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}
+          </select>
+          <div class="muted" style="font-size:11px;margin-top:2px">${t('dlv.termsDefault')}</div></div>
         </div>
         <div class="muted" id="dlvFxNote" style="font-size:12px;margin-top:4px"></div>
         <div class="field"><label>رقم فاتورة المورد (اختياري)</label><input name="invoiceNo"></div>
@@ -9021,6 +9022,7 @@ function viewTreasury() {
         if (!moved) return `<p class="note">${t('tr.noMovement')}</p>`;
         return ledger.accounts.map((a) => `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))}</span>
         <b style="${a.balance < 0 ? 'color:#a33' : ''}">${egp(a.balance)}</b></div>
+        ${a.balance < 0 ? `<div class="muted" style="font-size:11px;color:#a33;margin:0 2px 6px">${t('tr.negative')}</div>` : ''}
         <div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: egp(a.opening), i: egp(a.in), x: egp(a.out) })}</div>`).join('')
           + `<div class="sum"><span>${t('common.total')}</span><b>${egp(ledger.total)}</b></div>
       <div class="muted" style="font-size:12px">${t('tr.cashBank', { c: egp(ledger.cash), b: egp(ledger.bank) })}</div>`;
