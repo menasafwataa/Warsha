@@ -8155,14 +8155,21 @@ function viewStock() {
           if (mv.rows.length < 2) return '';
           const types = [...new Set(mv.rows.filter((x) => !x.opening).map((x) => x.type))];
           return `<details class="moves" style="margin:0 2px 8px">
-            <summary class="muted" style="font-size:12px;cursor:pointer">سجل الحركة (${mv.rows.length - 1}) — آخر رصيد ${esc(egp(mv.closing))}</summary>
+            <summary class="muted" style="font-size:12px;cursor:pointer">سجل الحركة (${mv.rows.length - 1}) — آخر رصيد ${esc(moveQty(mv.closing))}</summary>
             <div class="tabs" style="margin:6px 2px">
               <button class="btn" data-mfilter="all" aria-pressed="true">الكل</button>
               ${types.map((t) => `<button class="btn" data-mfilter="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join('')}
             </div>
-            ${mv.balanced === false ? `<p style="color:#b00020;font-weight:700;margin:6px 2px;font-size:12px">⚠ السجل مش مطابق لرصيد الصنف: السجل بيقول ${esc(egp(mv.closing))} والجدول بيقول ${esc(egp(mv.tableBalance))}</p>` : ''}
+            <div style="display:flex;gap:6px;margin:0 2px 6px;align-items:center">
+              <label class="muted" style="font-size:12px">من</label>
+              <input type="date" data-mfrom lang="ar-EG" style="flex:1;min-width:0" aria-label="من تاريخ">
+              <label class="muted" style="font-size:12px">لـ</label>
+              <input type="date" data-mto lang="ar-EG" style="flex:1;min-width:0" aria-label="لتاريخ">
+              <button class="btn" data-mclear style="font-size:12px">مسح</button>
+            </div>
+            ${mv.balanced === false ? `<p style="color:#b00020;font-weight:700;margin:6px 2px;font-size:12px">⚠ السجل مش مطابق لرصيد الصنف: السجل بيقول ${esc(moveQty(mv.closing))} والجدول بيقول ${esc(moveQty(mv.tableBalance))}</p>` : ''}
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
-            ${mv.rows.map((x) => `<div class="sum mrow" data-mtype="${esc(x.type)}" style="font-size:12px"><span>${esc(x.date || '—')}${x.time ? ' ' + esc(x.time) : ''} · ${esc(x.type)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>${x.in ? '+' + esc(x.in) : (x.out ? '−' + esc(x.out) : '0')} · <b>${esc(egp(x.balance))}</b></span></div>`).join('')}
+            ${mv.rows.map((x) => `<div class="sum mrow" data-mtype="${esc(x.type)}" data-mdate="${esc(x.date)}" style="font-size:12px"><span>${esc(moveDate(x.date))}${x.time ? ' · ' + esc(moveTime(x.time)) : ''} · ${esc(x.type)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>داخل ${x.in ? esc(moveSigned(x.in, '+')) : '—'} · خارج ${x.out ? esc(moveSigned(x.out, '−')) : '—'} · <b>الرصيد ${esc(moveQty(x.balance))}</b></span></div>`).join('')}
             <button class="btn" data-mprint style="margin:6px 2px">طباعة / مشاركة</button>
           </details>`;
         })()}`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
@@ -13205,7 +13212,42 @@ function bindCurrencies() {
   };
 }
 
-// سجل الحركة: فلتر النوع وطباعة داخل تفاصيل الأرصدة (تفويض عام، مرة واحدة)
+// سجل الحركة بيتكلم بالأعواد مش بالجنيه، والتاريخ بالشكل اللي مينا بيشوفه في الفواتير
+function moveQty(n) { return `${n} عود`; }
+function moveSigned(n, sign) { return `\u2066${sign}${n}\u2069`; }
+function moveDate(d) {
+  const t = String(d || '').split('-');
+  return t.length === 3 ? `${t[2]}/${t[1]}/${t[0]}` : '—';
+}
+function moveTime(t) {
+  const p = String(t || '').split(':');
+  const H = Number(p[0]);
+  if (Number.isNaN(H)) return '';
+  const ap = H < 12 ? 'ص' : 'م';
+  const h12 = H % 12 === 0 ? 12 : H % 12;
+  return `${String(h12).padStart(2, '0')}:${p[1] || '00'} ${ap}`;
+}
+
+// فلتر سجل الحركة: النوع + الفترة (الاتنين مع بعض، والرصيد المعروض ما بيتغيّرش)
+function applyMoveFilter(box) {
+  if (!box) return;
+  const type = box.dataset.mtype || 'all';
+  const from = (box.querySelector('[data-mfrom]') || {}).value || '';
+  const to = (box.querySelector('[data-mto]') || {}).value || '';
+  for (const row of box.querySelectorAll('.mrow')) {
+    const d = row.dataset.mdate || '';
+    const okType = type === 'all' || row.dataset.mtype === type;
+    const okFrom = !from || !d || d >= from;
+    const okTo = !to || !d || d <= to;
+    row.style.display = okType && okFrom && okTo ? '' : 'none';
+  }
+}
+
+// سجل الحركة: فلتر النوع والفترة وطباعة داخل تفاصيل الأرصدة (تفويض عام، مرة واحدة)
+document.addEventListener('change', (e) => {
+  const el = e.target instanceof Element ? e.target : null;
+  if (el && (el.matches('[data-mfrom]') || el.matches('[data-mto]'))) applyMoveFilter(el.closest('details'));
+});
 document.addEventListener('click', (e) => {
   const el = e.target instanceof Element ? e.target : null;
   if (!el) return;
@@ -13214,12 +13256,24 @@ document.addEventListener('click', (e) => {
     const box = f.closest('details');
     if (box) {
       for (const b of box.querySelectorAll('[data-mfilter]')) b.setAttribute('aria-pressed', String(b === f));
-      const t = f.dataset.mfilter;
-      for (const row of box.querySelectorAll('.mrow')) row.style.display = (t === 'all' || row.dataset.mtype === t) ? '' : 'none';
+      box.dataset.mtype = f.dataset.mfilter;
+      applyMoveFilter(box);
     }
     return;
   }
-  const p = e.target.closest('[data-mprint]');
+  const clr = el.closest('[data-mclear]');
+  if (clr) {
+    const box = clr.closest('details');
+    if (box) {
+      const a = box.querySelector('[data-mfrom]');
+      const b = box.querySelector('[data-mto]');
+      if (a) a.value = '';
+      if (b) b.value = '';
+      applyMoveFilter(box);
+    }
+    return;
+  }
+  const p = el.closest('[data-mprint]');
   if (p) {
     for (const d of document.querySelectorAll('details.moves')) d.open = true;
     window.print();
