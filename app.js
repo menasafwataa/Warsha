@@ -434,6 +434,8 @@ async function boot() {
   // اللغة: بتتقرا من إعدادات الورشة، وبتتطبق على الصفحة (اتجاه + تسميات)
   setLang((state.settings && state.settings.lang) || 'ar');
   installArabicInputs();
+  db.onWriteError((store, err) => storageErrorBar(err));
+  askPersistentStorage();
   // المزامنة اختيارية: بتتفعّل بس لو الورشة سجلت دخول قبل كده
   syncBoot().then(() => startAutoSync()).catch(() => {});
   applyDocumentLang(getLang());
@@ -799,6 +801,46 @@ function storageGate() {
     bar.textContent = 'مش بيحفظ — الشغل هيضيع لما تقفل التطبيق';
     document.body.appendChild(bar);
   };
+}
+
+/**
+ * مساحة التخزين خلصت أو التخزين مقفول: الشغل مش اتحفظ.
+ * ده أخطر خطأ في البرنامج — لازم يبان شريط ثابت على الشاشة، مش توست بيختفي.
+ */
+function storageErrorBar(err) {
+  const quota = !!err && (err.name === 'QuotaExceededError' || /quota/i.test(String(err.message || '')));
+  let bar = document.getElementById('storageBar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'storageBar';
+    bar.setAttribute('role', 'alert');
+    bar.style.cssText = 'position:fixed;inset-inline:0;bottom:0;z-index:200;background:#8a1f1f;color:#fff;padding:10px 12px;font-size:13px;display:flex;gap:8px;align-items:center;justify-content:space-between;box-shadow:0 -2px 10px rgba(0,0,0,.3)';
+    const txt = document.createElement('span');
+    txt.id = 'storageBarText';
+    const btn = document.createElement('button');
+    btn.textContent = 'نسخة احتياطية';
+    btn.style.cssText = 'border:0;border-radius:8px;padding:7px 10px;font-weight:700;background:#fff;color:#8a1f1f';
+    btn.onclick = () => { location.hash = '#/settings'; };
+    const close = document.createElement('button');
+    close.textContent = '✕';
+    close.setAttribute('aria-label', 'إخفاء');
+    close.style.cssText = 'border:0;background:transparent;color:#fff;font-size:16px';
+    close.onclick = () => bar.remove();
+    bar.append(txt, btn, close);
+    document.body.appendChild(bar);
+  }
+  const t2 = document.getElementById('storageBarText');
+  if (t2) t2.textContent = quota
+    ? 'المساحة خلصت — آخر حاجة اتحاولت مش اتحفظت. نزّل نسخة احتياطية وامسح صور قديمة.'
+    : 'التخزين مش شغال — الشغل مش بيتحفظ. نزّل نسخة احتياطية فورًا.';
+}
+
+async function askPersistentStorage() {
+  try {
+    if (navigator.storage && navigator.storage.persist && navigator.storage.persisted) {
+      if (!(await navigator.storage.persisted())) await navigator.storage.persist();
+    }
+  } catch (e) { void e; }
 }
 
 function netDot() {

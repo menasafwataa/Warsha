@@ -78,14 +78,21 @@ async function run(store, mode, fn) {
     const t = db.transaction(store, mode);
     const s = t.objectStore(store);
     let result;
-    try { result = fn(s); } catch (e) { reject(e); return; }
+    try { result = fn(s); } catch (e) { notifyWriteError(store, e); reject(e); return; }
     t.oncomplete = () => resolve(result && result.__req ? result.__req.result : result);
-    t.onerror = () => reject(t.error);
-    t.onabort = () => reject(t.error);
+    t.onerror = () => { notifyWriteError(store, t.error); reject(t.error); };
+    t.onabort = () => { notifyWriteError(store, t.error); reject(t.error); };
   });
 }
 
 const reqOf = (req) => ({ __req: req });
+
+// فشل الكتابة (مساحة خلصت / التخزين مقفول) لازم يبان للمستخدم بصوت عالي — مش يضيع في صمت
+let writeErrorHook = null;
+export function onWriteError(fn) { writeErrorHook = fn; }
+function notifyWriteError(store, err) {
+  try { if (writeErrorHook) writeErrorHook(store, err); } catch (e) { void e; }
+}
 
 // كل كتابة بتعدي من هنا: التطبيق بيسجّلها في سجل المزامنة (لو المزامنة مفعّلة)
 let writeHook = null;
