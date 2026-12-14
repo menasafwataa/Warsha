@@ -11,6 +11,7 @@ import { render3d } from './view3d.js';
 import { createKitchen3D } from './kitchen3d.js';
 import { layoutUnits, isOpeningUnit, wallIndexOf, wallLengthCm, TIERS as LAYOUT_TIERS, WALL_NAMES } from './layout.js';
 import { openWizard, defaultPlan, unitsFromPlan } from './wizard.js';
+import { leavesForWidth } from './designs.js';
 
 const num = (v) => {
   const n = typeof v === 'string' ? Number(v.trim()) : v;
@@ -650,7 +651,8 @@ export function mountDesign(root, opts) {
       heightCm: t.heightCm,
       tier: t.tier,
       wall: curWall + 1,
-      leaves: t.tier === 'base' || t.tier === 'tall' ? 2 : 2,
+      // عدد الدرف من عرض الوحدة (قاعدة الورشة): ٧٥ سم وأكثر = درفتين، أقل = درفة
+      leaves: leavesForWidth(t.widthCm),
       drawers: 0,
       color: '',
       opensFrom: 'right',

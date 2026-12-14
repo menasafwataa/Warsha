@@ -10,6 +10,10 @@ import { computeOrder, uid } from './model.js';
 
 const nowIso = () => new Date().toISOString();
 
+/** عدد درف الوحدة الجديدة حسب عرضها: ٧٥ سم وأكثر = درفتين، وأقل من ٧٥ = درفة واحدة.
+ *  القاعدة دي بتتطبق وقت إنشاء الوحدة بس — الوحدات المحفوظة بتفضل بعدد درفها المسجل. */
+export const leavesForWidth = (widthCm) => (Number(widthCm) >= 75 ? 2 : 1);
+
 /** تصميم جديد: أوضة فاضية بمقاس افتراضي، ومن غير سعر لحد ما تحدد. */
 export function newDesign({ name = '', customerId = null, customer = null, shape = 'rect', widthCm = 400, heightCm = 300 } = {}) {
   return {
