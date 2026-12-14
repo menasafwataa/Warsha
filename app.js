@@ -2313,7 +2313,7 @@ function viewOrder(id) {
     })()}
     ${(() => {
       let p = null;
-      try { p = orderProfit({ order: o, settings: state.settings || {}, returns: state.returns || [] }); } catch (e) { void e; return ''; }
+      try { p = orderCostOf(o); } catch (e) { void e; return ''; }
       if (!p) return '';
       const money = (v) => (v == null ? t('prof.unknown') : egp(v));
       const row = (label, v) => `<div class="sum"><span>${label}</span><span>${money(v)}</span></div>`;
@@ -8100,6 +8100,17 @@ function reservationsNow() {
 // تكلفة شهر مختلفة بين شاشة والتانية.
 // رصيد المورد من مصدر واحد. قبل كده: شاشة الموردين كانت بتحسب بالمشتريات والمدفوع بس،
 // وشاشة المورد والمساعد بيخصموا مرتجعات الشراء الآجلة — فرصيد المورد كان بيطلع رقمين.
+// تكلفة وربح أمر الشغل من مصدر واحد: كل الشاشات بتقرا من هنا، والمستندات
+// بتتجمّع جوّه مش بإيد كل شاشة. الدهان بند جوّاه بقيمة صفر لحد ما يتقرر.
+function orderCostOf(order) {
+  return orderProfit({
+    order,
+    settings: state.settings || {},
+    returns: billingDocs().returns,
+    paintingBatches: state.paintings || []
+  });
+}
+
 function supplierMovesOf(s) {
   return (state.supplierMoves || []).filter((m) => m.supplierId === s.id);
 }
