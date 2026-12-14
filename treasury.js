@@ -110,6 +110,13 @@ export function treasuryLedger(settings = {}, documents = {}) {
     add(t.fromId, 'out', t.amount, t);
     add(t.toId, 'in', t.amount, t);
   }
+  // تسوية الجرد: الفرق مستند حقيقي بيدخل أو يخرج — من غير كده الجرد كان بيُسجّل
+  // ويقول «اتسجل» والرصيد ما بيتغيّرش خالص، فالعدّ ملوش أي أثر.
+  for (const r of reconciliations) {
+    const d = r2(r.difference);
+    if (!d) continue;
+    add(r.accountId || fallback, d > 0 ? 'in' : 'out', Math.abs(d), r);
+  }
   const list = [...rows.values()].map((r) => ({ ...r, balance: r2(r.opening + r.in - r.out) }));
   return {
     accounts: list,
