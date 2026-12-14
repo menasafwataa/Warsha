@@ -8418,10 +8418,13 @@ function viewStock() {
     const after = Math.round((cashAccount().balance - amount) * 100) / 100;
     if (!(amount > 0)) { termsNote.textContent = t('dlv.cashPending'); termsNote.style.color = ''; return; }
     const before = egp(cashAccount().balance);
+    // تحذير الخزنة بنفس شكل تحذير المخزون: أحمر وسميك وبعلامة — مش سطر رمادي
     termsNote.textContent = after < 0
-      ? t('dlv.cashShort', { a: egp(amount), b: egp(after), c: before })
+      ? '⚠ ' + t('dlv.cashShort', { a: egp(amount), b: egp(after), c: before })
       : t('dlv.cashPreview', { a: egp(amount), b: egp(after), c: before });
-    termsNote.style.color = after < 0 ? '#a33' : '';
+    termsNote.style.color = after < 0 ? '#b00020' : '';
+    termsNote.style.fontWeight = after < 0 ? '700' : '';
+    termsNote.style.fontSize = after < 0 ? '12px' : '';
   };
   if (termsSel) {
     termsSel.addEventListener('change', paintTerms);
@@ -13266,11 +13269,8 @@ function bindCurrencies() {
 
 // سجل الحركة بيتكلم بالأعواد مش بالجنيه، والتاريخ بالشكل اللي مينا بيشوفه في الفواتير
 // فلوس بعلامة الطرح الحقيقية — الأقواس عُرف محاسبين ومينا مش محاسب
-function moneySigned(n) {
-  const v = Number(n) || 0;
-  // العلامة ملزوقة في الرقم بـNBSP ومحاطة بعزل اتجاهي — ما تنفصلش عنه ولا تتقرا شرطة
-  return v < 0 ? `\u2066−\u00a0${egp(Math.abs(v))}\u2069` : egp(v);
-}
+// egp بقى بيتعامل مع السالب بنفسه (علامة ملزوقة بالرقم) — مفيش دالة تانية
+function moneySigned(n) { return egp(n); }
 function moveNum(n) {
   const v = Number(n) || 0;
   return v < 0 ? `\u2066−${Math.abs(v)}\u2069` : String(v);

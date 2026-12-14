@@ -128,16 +128,18 @@ const LRI = '\u2066';
 const PDI = '\u2069';
 const money = (n) => `${LRI}${arNumber(n)}${NBSP}ج${PDI}`;
 
+// السالب: علامة الطرح الحقيقية ملزوقة في الرقم (مفيش مسافة) جوّه نفس العزل الاتجاهي.
+// الأقواس عُرف محاسبين ومينا مش محاسب، والمسافة بين العلامة والرقم بتخليها تقرا شرطة.
 export const egp = (n) => {
   const v = Number(n) || 0;
-  return v < 0 ? `(${money(v)})` : money(v);
+  return v < 0 ? `${LRI}−${arNumber(Math.abs(v))}${NBSP}ج${PDI}` : money(v);
 };
 
 /**
  * سطر خصم (مرتجعات، خصم): علامة ناقص **قبل** الرقم في نفس النص، على الشاشة والورق بشكل واحد.
  * مش بنستخدم egp للسالب هنا: القوسين عُرف محاسبين والعميل ممكن يقراها رقم موجب.
  */
-export const egpMinus = (n) => `− ${LRI}${arNumber(Math.abs(Number(n) || 0))}${NBSP}ج${PDI}`;
+export const egpMinus = (n) => `${LRI}−${arNumber(Math.abs(Number(n) || 0))}${NBSP}ج${PDI}`;
 
 /** نسبة مئوية آمنة في الاتجاه: السالب بين قوسين، والأرقام عربية زي باقي الشاشة. */
 export const pctLabel = (n) => {
