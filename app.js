@@ -9162,8 +9162,13 @@ function viewReports() {
     <div class="card">
       <h2>المخزون الدوري</h2>
       ${st.rows.length ? st.rows.map((x) => `<div class="sum"><span>${esc((S.profileSystems[x.profileSystem] || {}).name || x.profileSystem)} · ${esc(x.role)}${x.color ? ' · ' + esc(x.color) : ''}</span><span><bdi>${x.opening}</bdi> + <bdi>${x.in}</bdi> − <bdi>${x.out}</bdi> = <b><bdi>${x.closing}</bdi></b></span></div>`).join('') : '<p class="muted">مفيش حركة مخزون في الفترة.</p>'}
-      <div class="sum"><span>الإجمالي</span><b><bdi>${arDigits(st.totals.closing)}</bdi></b></div>
-      <div class="muted" style="font-size:12px">${t('rep.stockBreak', { o: arDigits(st.totals.opening), i: arDigits(st.totals.in), x: arDigits(st.totals.out) })}</div>
+      ${(() => {
+        // كله صفر؟ «مفيش حركة» كفاية — الصفر العربي بيبان نقطة وسط فواصل وبيتلخبط
+        const any = Number(st.totals.opening) || Number(st.totals.in) || Number(st.totals.out) || Number(st.totals.closing);
+        if (!any) return '';
+        return `<div class="sum"><span>الإجمالي</span><b><bdi>${arDigits(st.totals.closing)}</bdi></b></div>
+      <div class="muted" style="font-size:12px">${t('rep.stockBreak', { o: arDigits(st.totals.opening), i: arDigits(st.totals.in), x: arDigits(st.totals.out) })}</div>`;
+      })()}
     </div>
     <div style="height:12px"></div>`;
   const root = view();
