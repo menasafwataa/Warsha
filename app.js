@@ -1344,7 +1344,7 @@ function viewEditor(orderId) {
       <div class="field"><label>ملاحظة</label><input data-draft="note" value="${esc(draft.note)}"></div>
       <div class="row">
         <div style="flex:2"><label>ميعاد التسليم</label>${dmyField('dmydeliveryDate1', esc(draft.deliveryDate || ''), { target: '#dmydeliveryDate1' })}<input id="dmydeliveryDate1" type="hidden" data-draft="deliveryDate" value="${esc(draft.deliveryDate || '')}"></div>
-        <div style="flex:1"><label>الوقت (اختياري)</label><input data-draft="deliveryTime" type="time" lang="ar-EG" value="${esc(draft.deliveryTime || '')}"></div>
+        <div style="flex:1"><label>الوقت (اختياري)</label>${timeField('deliveryTime', draft.deliveryTime || '', { target: '#draftTimeHidden' })}<input type="hidden" data-draft="deliveryTime" id="draftTimeHidden" value="${esc(draft.deliveryTime || '')}"></div>
       </div>
     </details>
     <a class="btn block" data-step-card="all" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
@@ -5163,7 +5163,7 @@ function viewShop() {
     <a class="item" href="#/maintenance"><div class="grow"><div class="name">الصيانة</div>
       <div class="sub">${(state.maintenance || []).filter((m) => m.status !== 'done').length} طلب مفتوح</div></div></a>
     <a class="item" href="#/expenses"><div class="grow"><div class="name">المصاريف والتقارير</div>
-      <div class="sub">مصاريف ${month}: ${egp(rep.total)}</div></div></a>
+      <div class="sub">مصاريف ${monthLabel(month)}: ${egp(rep.total)}</div></div></a>
     <a class="item" href="#/reports"><div class="grow"><div class="name">التقارير</div>
       <div class="sub">مبيعات وأرباح بفترة · ضريبة · مخزون دوري</div></div></a>
     <a class="item" href="#/treasury"><div class="grow"><div class="name">الخزنة والبنك</div>
@@ -5355,7 +5355,7 @@ function viewAttendance() {
       ${sheet.rows.length ? '<button class="btn primary block" id="saveAtt" style="margin-top:8px">حفظ اليوم</button>' : ''}
     </div>
     <div class="card">
-      <h2>مستحقات ${esc(month)}</h2>
+      <h2>مستحقات ${esc(monthLabel(month))}</h2>
       ${rep.rows.filter((r) => r.applies).map((r) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
         <span>${esc(r.name)}<br><span class="muted">حاضر ${r.days.present} · نص ${r.days.half} · غايب ${r.days.absent} · أجازة ${r.days.leave}${r.overtimeHours ? ` · إضافي ${r.overtimeHours} س` : ''}</span></span>
         <b>${egp(r.amount)}</b></div>`).join('') || '<div class="muted">مفيش تسجيل في الشهر ده</div>'}
@@ -5416,7 +5416,7 @@ function viewExpenses() {
   setHeader('المصاريف والتقارير', '#/shop');
   view().innerHTML = `
     <div class="card">
-      <div class="field"><label>الشهر</label><input type="month" lang="ar-EG" id="month" value="${esc(month)}"></div>
+      <div class="field"><label>الشهر</label>${monthField('month', month, { target: '#month' })}<input type="hidden" id="month" value="${esc(month)}"></div>
     </div>
     <div class="card">
       <h2>تسجيل مصروف</h2>
@@ -5432,7 +5432,7 @@ function viewExpenses() {
       <button class="btn primary block" id="addEx" style="margin-top:10px">إضافة المصروف</button>
     </div>
     <div class="card">
-      <h2>مصاريف ${esc(month)}</h2>
+      <h2>مصاريف ${esc(monthLabel(month))}</h2>
       ${rep.byType.length ? rep.byType.map((t) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
         <span>${esc(t.name)} <span class="muted">(${t.count})</span></span><b>${egp(t.amount)}</b></div>`).join('') : '<div class="muted">مفيش مصاريف مسجلة</div>'}
       <div class="sum" style="margin-top:8px;font-weight:700"><span>إجمالي المصاريف</span><span>${egp(oh.expenses)}</span></div>
@@ -5440,7 +5440,7 @@ function viewExpenses() {
       <div class="sum" style="font-weight:700"><span>مصاريف الورشة</span><span>${egp(oh.total)}</span></div>
     </div>
     <div class="card">
-      <h2>ربح ${esc(month)}</h2>
+      <h2>ربح ${esc(monthLabel(month))}</h2>
       <div class="sum"><span>الإيراد</span><span>${egp(profit.revenue)}</span></div>
       <div class="sum"><span>− تكلفة مباشرة</span><span>${egp(profit.directCost)}</span></div>
       <div class="sum"><span>= ربح قبل المصاريف</span><b>${egp(profit.grossProfit)}</b></div>
@@ -9661,7 +9661,7 @@ function viewPayroll() {
   setHeader('شهريات الصنايعية', '#/shop');
   view().innerHTML = `
     <div class="card">
-      <div class="field"><label>الشهر</label><input id="pmMonth" type="month" lang="ar-EG" value="${esc(month)}"></div>
+      <div class="field"><label>الشهر</label>${monthField('pmMonth', month, { target: '#pmMonth' })}<input type="hidden" id="pmMonth" value="${esc(month)}"></div>
       <div class="sum"><span>عدد الصنايعية</span><span>${esc(p.totals.workers)}</span></div>
       <div class="sum"><span>مستحق الشهر</span><b>${egp(p.totals.dueTotal)}</b></div>
       <div class="sum"><span>منهم حضور لسه ما اترحّلش</span><span>${egp(p.totals.attendanceUnposted)}</span></div>
@@ -13381,6 +13381,73 @@ function moveTime(t) {
 }
 
 // فلتر سجل الحركة: النوع + الفترة (الاتنين مع بعض، والرصيد المعروض ما بيتغيّرش)
+// اختيار الشهر: قايمة شهور عربية + سنة، بدل خانة المتصفح اللي بتفرض صيغة الجهاز.
+// بيكتب نفس الصيغة القديمة (YYYY-MM) في input مخفي بنفس الـid، فالكود ما بيتغيّرش.
+const MONTH_NAMES_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+// خانة الوقت: ساعة ودقيقة وصباح/مساء بالعربي، بتكتب 24 ساعة في المخفي.
+// خانة المتصفح كانت بتفرض AM/PM على حسب لغة الجهاز.
+function timeField(which, value = '', opts = {}) {
+  const v = String(value || '');
+  const mm = /^(\d{1,2}):(\d{2})/.exec(v);
+  const h24 = mm ? Number(mm[1]) : null;
+  const mins = mm ? mm[2] : '';
+  const ap = h24 == null ? 'ص' : (h24 < 12 ? 'ص' : 'م');
+  const h12 = h24 == null ? '' : String(h24 % 12 === 0 ? 12 : h24 % 12).padStart(2, '0');
+  const hours = [];
+  for (let i = 1; i <= 12; i++) hours.push(String(i).padStart(2, '0'));
+  const minutes = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
+  if (mins && !minutes.includes(mins)) minutes.push(mins);
+  minutes.sort();
+  return `<span class="dmy" data-dmy="${which}"${opts.target ? ` data-target="${esc(opts.target)}"` : ''} data-time style="display:flex;gap:4px;flex:1;min-width:0">
+    <select data-hh aria-label="الساعة" style="flex:1;min-width:0">
+      <option value="">—</option>
+      ${hours.map((h) => `<option value="${h}"${h === h12 ? ' selected' : ''}>${h}</option>`).join('')}
+    </select>
+    <select data-mm aria-label="الدقيقة" style="flex:1;min-width:0">
+      <option value="">—</option>
+      ${minutes.map((m2) => `<option value="${m2}"${m2 === mins ? ' selected' : ''}>${m2}</option>`).join('')}
+    </select>
+    <select data-ap aria-label="صباح أم مساء" style="flex:1;min-width:0">
+      <option value="ص"${ap === 'ص' ? ' selected' : ''}>ص</option>
+      <option value="م"${ap === 'م' ? ' selected' : ''}>م</option>
+    </select>
+  </span>`;
+}
+/** الوقت بصيغة عربية: «٦:٣٠ م» — بياخد 24 ساعة ويرجّع 12 بالعربي. */
+function timeLabel(v) {
+  const mm = /^(\d{1,2}):(\d{2})/.exec(String(v || ''));
+  if (!mm) return '';
+  const h = Number(mm[1]);
+  const ap = h < 12 ? 'ص' : 'م';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${mm[2]} ${ap}`;
+}
+
+function monthField(which, value = '', opts = {}) {
+  const v = String(value || '').slice(0, 7);
+  const y = v.slice(0, 4);
+  const m = v.slice(5, 7);
+  const thisYear = Number(todayISO().slice(0, 4));
+  const years = [];
+  for (let i = thisYear - 3; i <= thisYear + 1; i++) years.push(String(i));
+  if (y && !years.includes(y)) years.unshift(y);
+  return `<span class="dmy" data-dmy="${which}"${opts.target ? ` data-target="${esc(opts.target)}"` : ''} data-month style="display:flex;gap:4px;flex:1;min-width:0">
+    <select data-mo aria-label="الشهر" style="flex:1.6;min-width:0">
+      ${MONTH_NAMES_AR.map((n, i) => `<option value="${String(i + 1).padStart(2, '0')}"${m === String(i + 1).padStart(2, '0') ? ' selected' : ''}>${n}</option>`).join('')}
+    </select>
+    <select data-yr aria-label="السنة" style="flex:1;min-width:0">
+      ${years.map((yy) => `<option value="${yy}"${yy === (y || String(thisYear)) ? ' selected' : ''}>${yy}</option>`).join('')}
+    </select>
+  </span>`;
+}
+/** الشهر بالعربي: «ديسمبر 2026» بدل «12-2026». */
+function monthLabel(v) {
+  const t = String(v || '').slice(0, 7);
+  const i = Number(t.slice(5, 7));
+  return MONTH_NAMES_AR[i - 1] ? `${MONTH_NAMES_AR[i - 1]} ${t.slice(0, 4)}` : t;
+}
+
 function dmyField(which, iso = '', opts = {}) {
   const p = String(iso || '').split('-');
   const dv = p.length === 3 ? p[2] : '';
@@ -13392,6 +13459,24 @@ function dmyField(which, iso = '', opts = {}) {
     <input data-y inputmode="numeric" maxlength="4" placeholder="سنة" aria-label="سنة" value="${esc(yv)}" style="flex:1.4;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
   </span>`;
 }
+function timeISO(span) {
+  if (!span) return '';
+  const hh = (span.querySelector('[data-hh]') || {}).value || '';
+  const mm = (span.querySelector('[data-mm]') || {}).value || '';
+  const ap = (span.querySelector('[data-ap]') || {}).value || 'ص';
+  if (!hh || !mm) return '';
+  let h = Number(hh) % 12;
+  if (ap === 'م') h += 12;
+  return `${String(h).padStart(2, '0')}:${mm}`;
+}
+
+function monthISO(span) {
+  if (!span) return '';
+  const mo = (span.querySelector('[data-mo]') || {}).value || '';
+  const yr = (span.querySelector('[data-yr]') || {}).value || '';
+  return mo && yr ? `${yr}-${mo}` : '';
+}
+
 function dmyISO(span) {
   if (!span) return '';
   const d = (span.querySelector('[data-d]') || {}).value || '';
@@ -13420,6 +13505,26 @@ for (const ev of ['change', 'input']) {
     const el = e.target instanceof Element ? e.target : null;
     const span = el && el.closest('[data-dmy]');
     if (!span) return;
+    if (span.hasAttribute('data-time')) {
+      const hid = span.dataset.target ? document.querySelector(span.dataset.target) : null;
+      const iso = timeISO(span);
+      if (hid && hid.value !== iso) {
+        hid.value = iso;
+        hid.dispatchEvent(new Event('input', { bubbles: true }));
+        hid.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
+    if (span.hasAttribute('data-month')) {
+      const hid = span.dataset.target ? document.querySelector(span.dataset.target) : null;
+      const iso = monthISO(span);
+      if (hid && hid.value !== iso) {
+        hid.value = iso;
+        hid.dispatchEvent(new Event('input', { bubbles: true }));
+        hid.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
     // خانة ليها input مخفي بيتبعت مع الفورم (زي تاريخ التوريد)
     if (span.dataset.target) {
       const hid = document.querySelector(span.dataset.target);
