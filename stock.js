@@ -471,6 +471,14 @@ export function cutMap(report, opts = {}) {
 }
 
 /** إجمالي المطلوب لكل قطاع/جزء/لون من أمر شغل — للصرف من المخزون. */
+/**
+ * الأمر بيعمل صرف واحد بس: إعادة الصرف بتستبدل مستند الأمر، مش بتضيف خصم تاني.
+ * (لو ضافت، كل دوسة على الزرار كانت بتنقص المخزون من غير ما حد ياخد باله.)
+ */
+export function upsertIssue(issues = [], rec = {}) {
+  return [...issues.filter((i) => i.orderId !== rec.orderId), rec];
+}
+
 export function issueLinesFromPlan(plan) {
   return ((plan && plan.rows) || []).filter((r) => r.barsNeeded > 0).map((r) => ({
     profileSystem: r.profileSystem, role: r.role, color: r.color,
