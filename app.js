@@ -10396,7 +10396,8 @@ function viewPainting() {
       <div class="sum"><span>مرسل</span><span>${esc(sum.totals.sent)} عود</span></div>
       <div class="sum"><span>رجع مقبول</span><span>${esc(sum.totals.accepted)} عود</span></div>
       <div class="sum"><span>مرفوض</span><span>${esc(sum.totals.rejected)} عود</span></div>
-      <div class="sum"><span>تكلفة الدهان</span><b>${egp(sum.totals.cost)}</b></div>
+      <div class="sum"><span>تكلفة الدهان</span><b>${sum.totals.cost == null ? 'مش معروفة' : egp(sum.totals.cost)}</b></div>
+      ${sum.totals.missingCost ? `<p class="muted" style="font-size:12px">${arDigits(sum.totals.missingCost)} دفعة من غير سعر مسجّل — الإجمالي مش معروف (المعروف ${egp(sum.totals.knownCost)}).</p>` : ''}
       ${sum.totals.missingCost ? `<p class="muted">${esc(sum.totals.missingCost)} دفعة من غير سعر مسجل.</p>` : ''}
     </div>
     <div class="list">
@@ -11359,7 +11360,7 @@ function viewRemakes() {
       </div>
       <div class="sum"><span>مستندات</span><b>${esc(rep.documents)}</b></div>
       <div class="sum"><span>قطع</span><span>${esc(rep.totals.pieces)}</span></div>
-      <div class="sum"><span>التكلفة</span><b>${egp(rep.totals.cost)}</b></div>
+      <div class="sum"><span>التكلفة</span><b>${rep.totals.cost == null ? 'مش معروفة' : egp(rep.totals.cost)}</b></div>
       ${rep.totals.missing ? `<p class="muted">${esc(rep.totals.missing)} بند من غير تكلفة مسجلة.</p>` : ''}
     </div>
     ${rep.byReason.length ? `<div class="card">
@@ -11443,14 +11444,14 @@ function viewReps() {
         <div style="flex:1"><label>إلى</label>${dmyField('rpTo', esc(to), { target: '#rpTo' })}<input id="rpTo" type="hidden" value="${esc(to)}"></div>
       </div>
       <div class="sum"><span>محصّل</span><b>${egp(rep.totals.collected)}</b></div>
-      <div class="sum"><span>عمولات</span><b>${egp(rep.totals.commission)}</b></div>
+      <div class="sum"><span>عمولات</span><b>${rep.totals.commission == null ? 'مش معروفة' : egp(rep.totals.commission)}</b></div>
       <div class="sum"><span>دفعات مش منسوبة</span><span>${esc(rep.totals.unassignedPayments)} · ${egp(rep.totals.unassignedAmount)}</span></div>
     </div>
     <div class="list">
       ${rep.rows.length ? rep.rows.map((r) => `<div class="item">
         <div class="grow"><div class="name">${esc(r.repName)}</div>
           <div class="sub">${esc(r.ratePct)}٪${r.flat ? ' + ' + egp(r.flat) : ''} · ${esc(r.payments)} دفعة · محصّل ${egp(r.collected)}</div></div>
-        <div class="amt">${egp(r.commission)}</div>
+        <div class="amt">${r.commission == null ? 'مش معروفة' : egp(r.commission)}</div>
       </div>`).join('') : '<div class="empty">مفيش مندوبين مسجلين.</div>'}
     </div>
     <div class="card">
