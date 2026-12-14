@@ -8155,7 +8155,7 @@ function viewStock() {
           if (mv.rows.length < 2) return '';
           const types = [...new Set(mv.rows.filter((x) => !x.opening).map((x) => x.type))];
           return `<details class="moves" style="margin:0 2px 8px">
-            <summary class="muted" style="font-size:12px;cursor:pointer">سجل الحركة (${mv.rows.length - 1}) — آخر رصيد ${esc(egp(mv.closing))}</summary>
+            <summary class="muted" style="font-size:12px;cursor:pointer">سجل الحركة (${mv.rows.length - 1}) — آخر رصيد ${esc(moveQty(mv.closing))}</summary>
             <div class="tabs" style="margin:6px 2px">
               <button class="btn" data-mfilter="all" aria-pressed="true">الكل</button>
               ${types.map((t) => `<button class="btn" data-mfilter="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join('')}
@@ -8167,9 +8167,9 @@ function viewStock() {
               <input type="date" data-mto lang="ar-EG" style="flex:1;min-width:0" aria-label="لتاريخ">
               <button class="btn" data-mclear style="font-size:12px">مسح</button>
             </div>
-            ${mv.balanced === false ? `<p style="color:#b00020;font-weight:700;margin:6px 2px;font-size:12px">⚠ السجل مش مطابق لرصيد الصنف: السجل بيقول ${esc(egp(mv.closing))} والجدول بيقول ${esc(egp(mv.tableBalance))}</p>` : ''}
+            ${mv.balanced === false ? `<p style="color:#b00020;font-weight:700;margin:6px 2px;font-size:12px">⚠ السجل مش مطابق لرصيد الصنف: السجل بيقول ${esc(moveQty(mv.closing))} والجدول بيقول ${esc(moveQty(mv.tableBalance))}</p>` : ''}
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
-            ${mv.rows.map((x) => `<div class="sum mrow" data-mtype="${esc(x.type)}" data-mdate="${esc(x.date)}" style="font-size:12px"><span>${esc(x.date || '—')}${x.time ? ' ' + esc(x.time) : ''} · ${esc(x.type)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>${x.in ? '+' + esc(x.in) : (x.out ? '−' + esc(x.out) : '0')} · <b>${esc(egp(x.balance))}</b></span></div>`).join('')}
+            ${mv.rows.map((x) => `<div class="sum mrow" data-mtype="${esc(x.type)}" data-mdate="${esc(x.date)}" style="font-size:12px"><span>${esc(moveDate(x.date))}${x.time ? ' · ' + esc(moveTime(x.time)) : ''} · ${esc(x.type)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>داخل ${x.in ? esc(moveSigned(x.in, '+')) : '—'} · خارج ${x.out ? esc(moveSigned(x.out, '−')) : '—'} · <b>الرصيد ${esc(moveQty(x.balance))}</b></span></div>`).join('')}
             <button class="btn" data-mprint style="margin:6px 2px">طباعة / مشاركة</button>
           </details>`;
         })()}`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
@@ -13210,6 +13210,22 @@ function bindCurrencies() {
     toast(t('cur.added'));
     viewSettings();
   };
+}
+
+// سجل الحركة بيتكلم بالأعواد مش بالجنيه، والتاريخ بالشكل اللي مينا بيشوفه في الفواتير
+function moveQty(n) { return `${n} عود`; }
+function moveSigned(n, sign) { return `\u2066${sign}${n}\u2069`; }
+function moveDate(d) {
+  const t = String(d || '').split('-');
+  return t.length === 3 ? `${t[2]}/${t[1]}/${t[0]}` : '—';
+}
+function moveTime(t) {
+  const p = String(t || '').split(':');
+  const H = Number(p[0]);
+  if (Number.isNaN(H)) return '';
+  const ap = H < 12 ? 'ص' : 'م';
+  const h12 = H % 12 === 0 ? 12 : H % 12;
+  return `${String(h12).padStart(2, '0')}:${p[1] || '00'} ${ap}`;
 }
 
 // فلتر سجل الحركة: النوع + الفترة (الاتنين مع بعض، والرصيد المعروض ما بيتغيّرش)
