@@ -3,6 +3,7 @@
 // فلو الأسعار اتغيرت بعد كده الفاتورة القديمة ما بتتحركش.
 
 import { uid, todayISO } from './model.js';
+import { returnedOfInvoice } from './returns.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
 
@@ -103,11 +104,19 @@ export function paidFromDocs(invoiceId, payments = []) {
     .reduce((a, p) => a + (Number(p.amount) || 0), 0));
 }
 
-/** نسخة من الفاتورة بأرقامها محسوبة من المستندات (paid / remaining / status). */
-export function withDocumentedPaid(inv = {}, payments = []) {
+/**
+ * نسخة من الفاتورة بأرقامها محسوبة من المستندات (paid / returned / net / remaining / status).
+ * القاعدة الوحيدة: الباقي = الصافي − المدفوع، والصافي = الإجمالي − المرتجعات.
+ * «الإجمالي» بيفضل رقم المستند الأصلي — المرتجع مستند تاني مش تصحيح للفاتورة.
+ */
+export function withDocumentedPaid(inv = {}, payments = [], returns = []) {
   const paid = paidFromDocs(inv.id, payments);
-  const next = { ...inv, paid, remaining: r2((Number(inv.total) || 0) - paid) };
-  next.status = invoiceStatus(next);
+  const returned = returnedOfInvoice(returns, inv.id);
+  const gross = Number(inv.total) || 0;
+  const net = Math.max(0, r2(gross - returned));
+  // الزيادة عن الصافي بتفضل سالبة (رصيد للعميل) — مش بتتصفّر، عشان الفرق ما يختفيش
+  const next = { ...inv, paid, returned, net, remaining: r2(net - paid) };
+  next.status = invoiceStatus({ total: net, paid });
   return next;
 }
 
@@ -116,8 +125,8 @@ export function withDocumentedPaid(inv = {}, payments = []) {
  * المرآة الوحيدة المسموح بيها لـ invoice.paid: مجموع مستندات الدفع المرتبطة بالفاتورة.
  * أي كتابة على «مدفوع» لازم تعدي من هنا، عشان الرقم ما يختلفش عن كشف الحساب والخزنة.
  */
-export function applyDocumentedPaid(inv = {}, payments = []) {
-  return withDocumentedPaid(inv, payments);
+export function applyDocumentedPaid(inv = {}, payments = [], returns = []) {
+  return withDocumentedPaid(inv, payments, returns);
 }
 
 /** حساب العميل: المدفوع بيتحسب من مستندات الدفعات، مش من رقم مخزّن على الفاتورة. */
