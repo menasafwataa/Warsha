@@ -116,3 +116,14 @@ export function historyFor(settings, key = null, limit = 20) {
   const list = ((settings || {}).priceHistory || []).filter((e) => e && (key == null || e.key === key));
   return list.slice(0, limit);
 }
+
+/** سعر من فورم: فاضي أو صفر = مش متسجل (null) — الصفر مش سعر. */
+export function priceOrNull(v) {
+  const n = num(v);
+  return n > 0 ? n : null;
+}
+/** قيمة خانة السعر في الشاشة: مش متسجل = خانة فاضية، مش «٠». */
+export function priceFieldValue(v) {
+  const n = Number(v);
+  return n > 0 ? n : '';
+}
