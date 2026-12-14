@@ -23,6 +23,8 @@ export function receiptCanvas(inv, settings, dots = 576) {
   const ctx = digitsOn(cv.getContext('2d'));
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, dots, h);
   ctx.fillStyle = '#000'; ctx.direction = 'rtl'; ctx.textAlign = 'right';
+  // المبالغ على الشمال: بنحاذيها يسار عند pad، وإلا بتترسم خارج الورقة من ناحية الشمال
+  const money = (txt, yy) => { ctx.textAlign = 'left'; ctx.fillText(txt, pad, yy); ctx.textAlign = 'right'; };
   let y = 26;
   ctx.font = font(24, true);
   ctx.fillText(settings.workshop.name || 'الورشة', dots - pad, y); y += 26;
@@ -34,23 +36,23 @@ export function receiptCanvas(inv, settings, dots = 576) {
   ctx.font = font(15);
   for (const l of inv.lines || []) {
     ctx.fillText(`${l.name} ${l.size}${l.count > 1 ? ' · عدد ' + l.count : ''}`, dots - pad, y);
-    ctx.fillText(egp(l.total), pad, y);
+    money(egp(l.total), y);
     y += 24;
   }
   for (const e of inv.extras || []) {
     ctx.fillText(e.name, dots - pad, y);
-    ctx.fillText(egp(e.amount), pad, y);
+    money(egp(e.amount), y);
     y += 24;
   }
   ctx.fillRect(pad, y, dots - 2 * pad, 1); y += 24;
   if (Number(inv.taxAmount) > 0) {
     ctx.font = font(17);
     ctx.fillText(`ضريبة ${inv.taxRate}٪`, dots - pad, y);
-    ctx.fillText(egp(inv.taxAmount), pad, y); y += 22;
+    money(egp(inv.taxAmount), y); y += 22;
   }
   ctx.font = font(22, true);
   ctx.fillText(Number(inv.taxAmount) > 0 ? 'الإجمالي شامل الضريبة' : 'الإجمالي', dots - pad, y);
-  ctx.fillText(egp(inv.total), pad, y); y += 26;
+  money(egp(inv.total), y); y += 26;
   if (Number(inv.taxAmount) > 0 && (inv.taxWorkshopNumber || inv.taxCustomerNumber)) {
     ctx.font = font(14);
     ctx.fillText(`ضريبي: ${inv.taxWorkshopNumber || '—'} / ${inv.taxCustomerNumber || '—'}`, dots - pad, y); y += 20;
@@ -58,8 +60,8 @@ export function receiptCanvas(inv, settings, dots = 576) {
   ctx.font = font(15);
   // نفس تفصيل الفاتورة: المرتجعات مستند تاني، والصافي = الإجمالي − المرتجعات
   if (Number(inv.returned) > 0) {
-    ctx.fillText('المرتجعات', dots - pad, y); ctx.fillText(egp(-Math.abs(Number(inv.returned))), pad, y); y += 20;
-    ctx.fillText('الصافي', dots - pad, y); ctx.fillText(egp(inv.net != null ? inv.net : inv.total), pad, y); y += 20;
+    ctx.fillText('المرتجعات', dots - pad, y); money(egp(-Math.abs(Number(inv.returned))), y); y += 20;
+    ctx.fillText('الصافي', dots - pad, y); money(egp(inv.net != null ? inv.net : inv.total), y); y += 20;
   }
   ctx.fillText(`المدفوع ${egp(inv.paid)} · الباقي ${egp(inv.remaining)}`, dots - pad, y);
   return cv;

@@ -15,9 +15,6 @@ export function buildShareCanvas(data, settings) {
   const cv = document.createElement('canvas');
   const ctx = digitsOn(cv.getContext('2d'));
   const font = (px, bold) => `${bold ? '700 ' : ''}${px}px "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif`;
-  ctx.direction = 'rtl';
-  ctx.textAlign = 'right';
-
   // نقيس الطول الأول
   const lines = data.lines || [];
   const extras = data.extras || [];
@@ -29,6 +26,10 @@ export function buildShareCanvas(data, settings) {
   const rowH = 34;
   const H = pad + 92 + sceneH + 30 + (lines.length + extras.length) * rowH + 40 + 130 + (Number(data.returned) > 0 ? 48 : 0) + pad;
   cv.width = W; cv.height = Math.max(H, 420);
+  // مهم: تغيير مقاس الكانفس بيرجّع حالة الرسم للافتراضي (محاذاة لليسار واتجاه ltr)،
+  // فلازم المحاذاة والاتجاه يتظبطوا بعد المقاس — وإلا النص بيتقص من حافة الصورة
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
 
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.fillStyle = '#0f3d3e'; ctx.fillRect(0, 0, cv.width, 8);
