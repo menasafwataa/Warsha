@@ -13652,6 +13652,7 @@ function viewOrderDivisions(id) {
           <div class="muted" style="margin-top:6px;font-size:12px">${divisionHeights({ ...u, div: d.rows }).map((h, j) => `${t('div.row', { n: j + 1 })}: ${h == null ? t('common.notRecorded') : h + ' ' + t('div.cm')}`).join(' · ')}</div>
         </div>`;
       }).join('')}
+      <div class="card" id="sashFixCard" hidden style="border-color:#e0b4b4;background:#fff6f6"></div>
       ${units.length ? `<button class="btn primary block" id="divSave">${t('div.apply')}</button>` : `<div class="card"><p class="muted">${t('field.empty')}</p></div>`}
       <div style="height:12px"></div>`;
     wire();
@@ -13683,14 +13684,20 @@ function viewOrderDivisions(id) {
       };
     });
     const save = root.querySelector('#divSave');
-    if (save) save.onclick = async () => {
+    const applyDivisions = async () => {
       const nextUnits = [];
       const problems = [];
+      let fix = null;
       units.forEach((u, i) => {
         const res = setDivisionRows(u, divDraft.units[i].rows);
-        res.problems.forEach((p) => problems.push(`${u.name || t('field.unit', { n: i + 1 })}: ${t('div.p.' + p)}`));
+        res.problems.forEach((p) => {
+          if (p === 'leavesVsSashes' && !fix) fix = { i, u, gap: res.gap };
+          else problems.push(`${u.name || t('field.unit', { n: i + 1 })}: ${t('div.p.' + p)}`);
+        });
         nextUnits.push(res.unit);
       });
+      // رقمين مختلفين لنفس الحقيقة ممنوعين: نوقف ونوري الفرق بالأرقام، والقرار للمستخدم
+      if (fix) { showSashFix(fix); return; }
       if (problems.length) { toast(problems[0]); return; }
       const draftOrder = { ...order, units: nextUnits };
       const comp = computeOrder(draftOrder, state.settings);
@@ -13704,6 +13711,19 @@ function viewOrderDivisions(id) {
       toast(t('div.applied'));
       viewOrderDivisions(id);
     };
+    const showSashFix = (fix) => {
+      const box = root.querySelector('#sashFixCard');
+      if (!box) return;
+      const { total, sashes, diff } = fix.gap;
+      box.hidden = false;
+      box.innerHTML = `<h2>${esc(t('div.sashMismatch'))}</h2>
+        <p class="muted" style="margin:0 0 8px">${esc(t('div.sashGapLine', { a: arDigits(total), b: arDigits(sashes), c: arDigits(Math.abs(diff)) }))}</p>
+        <button class="btn primary block" id="sashFixGo">${esc(t('div.sashFixGo', { n: arDigits(total) }))}</button>
+        <p class="muted" style="font-size:12px;margin:8px 2px 0">${esc(t('div.sashFixNote'))}</p>`;
+      const go = box.querySelector('#sashFixGo');
+      if (go) go.onclick = async () => { fix.u.sashes = fix.gap.total; box.hidden = true; await applyDivisions(); };
+    };
+    if (save) save.onclick = applyDivisions;
   };
   draw();
 }
