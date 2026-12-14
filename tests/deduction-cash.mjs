@@ -19,7 +19,7 @@ ok(/egpMinus\(tot\.returnsTax\)/.test(app), 'مرتجعات الضريبة بش�
 ok(/egp\(-b\)/.test(app), 'الرصيد السالب لسه بين قوسين');
 
 ok(/dlv\.cashPreview/.test(app) && /dlv\.cashShort/.test(app), 'معاينة أثر «نقدي» موجودة');
-ok(/dlv\.cashWarn/.test(app) && /confirm\(t\('dlv\.cashWarn'/.test(app), 'تحذير قبل الحفظ لو الخزنة مش كفاية');
+ok(/dlv\.cashWarn/.test(app) && /confirmSheet\(t\('dlv\.cashWarn'/.test(app), 'تحذير قبل الحفظ لو الخزنة مش كفاية');
 ok(/'dlv\.cashPreview'/.test(i18n) && /'dlv\.cashWarn'/.test(i18n), 'نصوص المعاينة في القاموس');
 
 // القطاع المرجعي (مثال) ما يظهرش لمورد حقيقي لما الورشة أكدت قطاعاتها
