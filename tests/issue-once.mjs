@@ -18,6 +18,12 @@ list = upsertIssue([...list, other], { id: 'i4', orderId: 'o1', lines: [{ bars: 
 ok(list.length === 2 && list.some((x) => x.orderId === 'o2'), 'أمر تاني ما يتلمسش');
 ok(list.filter((x) => x.orderId === 'o1').length === 1, 'أمر o1 لسه مستند واحد');
 
+// صرف → تعديل كمية الأمر → صرف تاني: مستند واحد بالكمية الجديدة
+let l2 = upsertIssue([], { id: 'i10', orderId: 'o9', lines: [{ bars: 4 }] });
+l2 = upsertIssue(l2, { id: 'i11', orderId: 'o9', lines: [{ bars: 7 }] });
+ok(l2.length === 1, 'بعد تعديل الكمية: مستند واحد', String(l2.length));
+ok(l2[0].lines[0].bars === 7, 'والكمية اللي فيه هي الجديدة (7)', String(l2[0].lines[0].bars));
+
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
   for (const f of fails) console.error('  - ' + f);

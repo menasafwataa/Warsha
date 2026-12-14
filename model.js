@@ -21,6 +21,19 @@ const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ما
 export const arDigits = (v) => String(v == null ? '' : v);
 
 /** تاريخ الورق اللي بيطلع للعميل: 2026-12-09 → ٩ ديسمبر ٢٠٢٦ */
+/**
+ * جمع عربي للعدد اللي قبله: 1 مفرد · 2 مثنى · 3–10 جمع · 11+ مفرد.
+ * «4 صنف» غلط، الصح «4 أصناف». أي نص مولّد فيه رقم + اسم يستخدم دي.
+ */
+export function arPlural(n, forms = []) {
+  const v = Math.abs(Number(n) || 0);
+  const [one, two, few, many] = forms;
+  if (v === 1) return one;
+  if (v === 2) return two;
+  if (v >= 3 && v <= 10) return few;
+  return many;
+}
+
 export function arDate(iso) {
   const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return String(iso || '');
