@@ -55,6 +55,16 @@ export function divisionProblems(rows = []) {
  * عدد الدرف على الوحدة بيتظبط على مجموع درف الصفوف، عشان السعر والقص ياخدوا نفس الرقم.
  * @returns {{unit: Object, problems: string[]}}
  */
+/** فرق درف التقسيم عن حوايز الوحدة: رقم واحد للحقيقة الواحدة، مفيش رقمين متخالفين. */
+export function sashGap(unit = {}, rows = []) {
+  const list = rows && rows.length ? rows : divisionRows(unit);
+  const total = list.filter((r) => !r.fixed).reduce((a, r) => a + (Math.round(Number(r.leaves) || 0)), 0);
+  // حوايز الوحدة مش مسجلة = مفيش رقم تاني يتعارض معاه، وما بنخترعش رقم
+  const raw = Number(unit.sashes);
+  const sashes = raw > 0 ? Math.round(raw) : null;
+  return { total, sashes, diff: sashes == null ? 0 : total - sashes };
+}
+
 export function setDivisionRows(unit = {}, rows = []) {
   const clean = (rows || []).map((r) => ({
     share: r1(r.share),
@@ -67,7 +77,10 @@ export function setDivisionRows(unit = {}, rows = []) {
   else next.div = clean;
   const leaves = clean.filter((r) => !r.fixed).reduce((a, r) => a + r.leaves, 0);
   if (leaves > 0) next.leaves = leaves;
-  return { unit: next, problems };
+  // درف التقسيم لازم يساوي حوايز الوحدة — وإلا كان فيه رقمين لنفس الحقيقة
+  const gap = sashGap(unit, clean);
+  if (gap.sashes != null && gap.total !== gap.sashes) problems.push('leavesVsSashes');
+  return { unit: next, problems, gap };
 }
 
 /** وصف قصير للعرض: «٢ صف · ٤ درف · ثابت ٣٠ سم» أو null لو مفيش تقسيم. */
