@@ -25,6 +25,11 @@ ok(/إجمالي الكمية/.test(app), 'كارت الإجمالي فيه إج
 const val = app.indexOf("t('cost.title')");
 const vbox = app.slice(val, val + 3000);
 ok(/<details/.test(vbox), 'تفصيل القطاعات جوّه كارت يتفتح');
+// جدول الأرصدة: السالب بـ«−» (U+2212) مش hyphen
+ok(/function moveNum\(n\)/.test(app), 'moveNum موجودة لتنسيق الأعداد بالاتجاه الصح');
+ok(!/<b>\$\{r\.barsLeft\}<\/b>/.test(app), 'رصيد الجدول مش بيتطبع خام');
+ok(/<b>\$\{moveNum\(r\.barsLeft\)\}<\/b>/.test(app), 'رصيد الجدول بيتطبع بـmoveNum');
+
 // ٤) طول العود: اختياري ومكتوب كده، وفيه مثال في الخانة
 ok(/طول العود مم \(اختياري\)/.test(app), 'الليبل بيقول (اختياري)');
 ok(/name="barLengthMm"[^>]*placeholder="مثال:/.test(app), 'فيه مثال في خانة طول العود');
