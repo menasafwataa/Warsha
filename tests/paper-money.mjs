@@ -3,14 +3,16 @@
 import { readFileSync } from 'node:fs';
 import { egp, egpMinus } from '../model.js';
 
+
+const plain = (s) => String(s).replace(/[\u2066-\u2069]/g, '').replace(/\u00A0/g, ' ');
 let pass = 0;
 const fails = [];
 const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };
 
-ok(egpMinus(2000) === '− 2,000 ج', 'سطر الخصم بعلامة ناقص وعملة', egpMinus(2000));
-ok(egpMinus(0) === '− 0 ج', 'سطر خصم صفر');
-ok(egpMinus(-500) === '− 500 ج', 'سطر خصم مابيتحوّلش لموجب', egpMinus(-500));
-ok(egp(-500) === '(500 ج)', 'الرصيد السالب فضل بين قوسين', egp(-500));
+ok(plain(egpMinus(2000)) === '− 2,000 ج', 'سطر الخصم بعلامة ناقص وعملة', plain(egpMinus(2000)));
+ok(plain(egpMinus(0)) === '− 0 ج', 'سطر خصم صفر');
+ok(plain(egpMinus(-500)) === '− 500 ج', 'سطر خصم مابيتحوّلش لموجب', plain(egpMinus(-500)));
+ok(plain(egp(-500)) === '(500 ج)', 'الرصيد السالب فضل بين قوسين', plain(egp(-500)));
 
 const thermal = readFileSync(new URL('../thermal.js', import.meta.url), 'utf8');
 const share = readFileSync(new URL('../share.js', import.meta.url), 'utf8');
