@@ -8532,6 +8532,8 @@ function confirmSheet(body, { okText = 'تمام، كمّل', cancelText = 'رج
   });
 }
 
+// المستودع اللي بيتجرد دلوقتي: الجرد بيخص مستودع واحد، والمحسوب بيتقارن برصيده هو
+let countWhId = null;
 function viewStock() {
   setHeader('المخزون والمشتريات', '#/shop');
   const S = state.settings;
@@ -8539,6 +8541,9 @@ function viewStock() {
   const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
   const roleLabel = (k) => roleAr(k);
   const bal = stockBalances(stockDocs());
+  const whs = warehousesOf(state.warehouses || [], wid());
+  if (!countWhId || !whs.some((w) => w.id === countWhId)) countWhId = MAIN_WAREHOUSE_ID;
+  const cntBal = stockBalances(stockDocs({ warehouseId: countWhId }));
   const resNow = reservationsNow();
   const resAvail = reservedByGroup(resNow.rows, bal);
   const freeOffcuts = (state.offcuts || []).filter((o) => !o.usedBy);
@@ -8745,8 +8750,12 @@ function viewStock() {
     <div class="card">
       <h2>جرد فعلي وتسوية</h2>
       <p class="muted">عدّ اللي في المخزن فعلًا. الفرق بيتسجل مستند تسوية، والرصيد بيتظبط بيه — مش بنكتب رقم على طول.</p>
-      ${bal.length ? `<form id="cntf">
-        ${bal.map((b, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
+      ${whs.length > 1 ? `<div class="field"><label>المستودع اللي بتعدّه</label>
+        <select id="cntWh">${whs.map((w) => `<option value="${esc(w.id)}" ${w.id === countWhId ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
+        <div class="muted" style="font-size:12px">المحسوب تحت برصيد المستودع ده لوحده، عشان التحويل بين المستودعات مايتحسبش مرتين.</div>
+      </div>` : ''}
+      ${cntBal.length ? `<form id="cntf">
+        ${cntBal.map((b, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
           <div style="flex:2"><label>${esc((S.profileSystems[b.profileSystem] || {}).name || b.profileSystem)} · ${esc(roleAr(b.role))}${b.color ? ' · ' + esc(b.color) : ''}</label>
             <div class="muted" style="font-size:12px">المحسوب ${b.barsLeft}</div></div>
           <div style="width:80px"><label>المعدود</label><input data-cnt="${i}" type="text" inputmode="decimal" value="${b.barsLeft}"></div>
@@ -8786,24 +8795,26 @@ function viewStock() {
     toast(`أقل باقة ${Math.round(S.cut.minOffcutMm / 10)} سم`);
     viewStock();
   };
+  const cntWhSel = $('#cntWh', root);
+  if (cntWhSel) cntWhSel.onchange = () => { countWhId = cntWhSel.value || MAIN_WAREHOUSE_ID; viewStock(); };
   const cntForm = $('#cntf', root);
   if (cntForm) cntForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const lines = [];
-    bal.forEach((b, i) => {
+    cntBal.forEach((b, i) => {
       const el = root.querySelector(`[data-cnt="${i}"]`);
       const minEl = root.querySelector(`[data-min="${i}"]`);
       if (minEl) setMin(S, b, minEl.value);
       if (el) lines.push({ profileSystem: b.profileSystem, role: b.role, color: b.color, counted: el.value });
     });
-    const count = countRecord({ date: todayISO(), lines });
+    const count = countRecord({ date: todayISO(), lines, warehouseId: countWhId });
     // السبب بيتسجل على مستند الجرد وعلى كل تسوية ناتجة عنه — عشان الحركة تبقى مفهومة بعد شهر
     const reason = String((root.querySelector('#cntReason') || {}).value || '').trim();
     if (reason) count.note = reason;
     count.workshopId = wid();
     await db.put('counts', count);
     state.counts = [...(state.counts || []), count];
-    const adj = adjustmentsFromCount(count, bal).map((a) => ({ ...a, workshopId: wid() }));
+    const adj = adjustmentsFromCount(count, cntBal).map((a) => ({ ...a, workshopId: wid() }));
     for (const a of adj) await db.put('adjustments', a);
     state.adjustments = [...(state.adjustments || []), ...adj];
     await saveWorkshop();
