@@ -7708,7 +7708,9 @@ async function viewDesign(orderId, guided = false) {
     const available = locked ? Number.isFinite(amount) : draft && !draft.error && !draft.problems.length && draft.lines.length && Number.isFinite(amount);
     $('#designPriceLabel', root).textContent = t(locked ? 'touch3.invoicePrice' : 'touch3.price');
     fitPriceSpacer();
-    $('#designPriceAmount', root).textContent = available ? new Intl.NumberFormat(getLang() === 'ar' ? 'ar-EG' : 'en-EG', { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount) + ' ' + (getLang() === 'ar' ? 'ج' : 'EGP') : t('touch3.priceMissing');
+    // نفس تنسيق الفلوس في البرنامج كله (أرقام لاتينية + «ج» ملزوقة) — Intl بـar-EG
+    // كان بيطلع أرقام عربية-هندية «١٦٬٠٠٦٫٩٦» على شاشة وأرقام لاتينية على الباقي.
+    $('#designPriceAmount', root).textContent = available ? egp(amount) : t('touch3.priceMissing');
   }
   paintDesignPrice();
 
