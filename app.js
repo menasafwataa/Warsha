@@ -13691,7 +13691,7 @@ function viewOrderDivisions(id) {
       units.forEach((u, i) => {
         const res = setDivisionRows(u, divDraft.units[i].rows);
         res.problems.forEach((p) => {
-          if (p === 'leavesVsSashes' && !fix) fix = { i, u, gap: res.gap };
+          if (p === 'leavesVsRecorded' && !fix) fix = { i, u, gap: res.gap };
           else problems.push(`${u.name || t('field.unit', { n: i + 1 })}: ${t('div.p.' + p)}`);
         });
         nextUnits.push(res.unit);
@@ -13714,16 +13714,16 @@ function viewOrderDivisions(id) {
     const showSashFix = (fix) => {
       const box = root.querySelector('#sashFixCard');
       if (!box) return;
-      const { total, sashes, diff } = fix.gap;
+      const { total, recorded, diff } = fix.gap;
       box.hidden = false;
-      box.innerHTML = `<h2>${esc(t('div.sashMismatch'))}</h2>
-        <p class="muted" style="margin:0 0 8px">${esc(t('div.sashGapLine', { a: arDigits(total), b: arDigits(sashes), c: arDigits(Math.abs(diff)) }))}</p>
-        <button class="btn primary block" id="sashFixGo">${esc(t('div.sashFixGo', { n: arDigits(total) }))}</button>
-        <p class="muted" style="font-size:12px;margin:8px 2px 0">${esc(t('div.sashFixNote'))}</p>`;
+      box.innerHTML = `<h2>${esc(t('div.leavesMismatch'))}</h2>
+        <p class="muted" style="margin:0 0 8px">${esc(t('div.leavesGapLine', { a: arDigits(total), b: arDigits(recorded), c: arDigits(Math.abs(diff)) }))}</p>
+        <button class="btn primary block" id="sashFixGo">${esc(t('div.leavesFixGo', { n: arDigits(total) }))}</button>
+        <p class="muted" style="font-size:12px;margin:8px 2px 0">${esc(t('div.leavesFixNote'))}</p>`;
       // الرسالة لازم تبان في عين المستخدم: نزحلقها له بدل ما يفضل يدوّر تحتها
       box.scrollIntoView({ block: 'nearest' });
       const go = box.querySelector('#sashFixGo');
-      if (go) go.onclick = async () => { fix.u.sashes = fix.gap.total; box.hidden = true; await applyDivisions(); };
+      if (go) go.onclick = async () => { fix.u.leaves = fix.gap.total; box.hidden = true; await applyDivisions(); };
     };
     if (save) save.onclick = applyDivisions;
   };
