@@ -4228,6 +4228,7 @@ function viewSupplierNew() {
     await db.put('suppliers', rec);
     state.suppliers = [...(state.suppliers || []), rec];
     toast('اتضاف');
+    permitLeaving(); // اتحفظ: مفيش كلام ضايع، ما نسألش المستخدم تاني
     location.hash = `#/supplier/${rec.id}`;
   });
 }
@@ -5272,7 +5273,9 @@ function viewWorkerNew() {
     if (!w.name) { toast('الاسم مطلوب'); return; }
     await db.put('workers', w);
     state.workers.push(w);
-    toast('تم'); location.hash = `#/worker/${w.id}`;
+    toast('تم');
+    permitLeaving(); // اتحفظ: مفيش كلام ضايع، ما نسألش المستخدم تاني
+    location.hash = `#/worker/${w.id}`;
   });
 }
 
@@ -5324,14 +5327,21 @@ function viewWorker(id) {
     </div>
     <button class="btn block" id="printSt">طباعة كشف الحساب</button>`;
   view().querySelectorAll('[data-add]').forEach((b) => {
-    b.onclick = async () => {
+    b.onclick = () => {
       const kind = b.dataset.add;
-      const v = prompt(kind === 'due' ? 'المبلغ المستحق' : kind === 'advance' ? 'مبلغ السلفة' : 'مبلغ الدفعة');
-      if (v == null || !(Number(v) > 0)) return;
-      const entry = { id: uid('wg'), workerId: w.id, workerName: w.name, date: todayISO(), kind, amount: Number(v), note: '', workshopId: wid() };
-      await db.put('wages', entry);
-      state.wages.push(entry);
-      toast('تم'); viewWorker(w.id);
+      const label = kind === 'due' ? 'استحقاق' : kind === 'advance' ? 'سلفة' : 'دفعة';
+      amountSheet({
+        title: `${label} — ${w.name}`,
+        amountLabel: `مبلغ ${label} (ج)`,
+        notePlaceholder: 'سبب أو ملاحظة',
+        onSave: async ({ amount, date, note }) => {
+          const entry = { id: uid('wg'), workerId: w.id, workerName: w.name, date, kind, amount, note, workshopId: wid() };
+          await db.put('wages', entry);
+          state.wages.push(entry);
+          toast('اتسجلت ' + label);
+          viewWorker(w.id);
+        }
+      });
     };
   });
   $('#wSave').onclick = async () => {
@@ -8427,6 +8437,71 @@ function accCostText(lines) {
   return c.known ? egp(c.amount) : 'مش معروفة';
 }
 
+/**
+ * شيت نص قصير: عنوان + خانة + حفظ. بديل `prompt` بتاع المتصفح — نفس الفكرة بشكل
+ * البرنامج (غلاف واضح، زر إلغاء، ورسالة لو الإدخال مش مقبول).
+ */
+function askSheet({ title, label, value = '', placeholder = '', okText = 'حفظ', validate = null, onSave, onCancel = null }) {
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.innerHTML = `<div class="sheetbox">
+    <h2 style="margin:0 0 10px">${esc(title)}</h2>
+    <div class="field"><label>${esc(label)}</label><input id="askValue" value="${esc(value)}" placeholder="${esc(placeholder)}"></div>
+    <button class="btn primary block" id="askOk">${esc(okText)}</button>
+    <button class="btn block" id="askCancel" style="margin-top:8px">إلغاء</button>
+  </div>`;
+  document.body.appendChild(sheet);
+  const close = () => sheet.remove();
+  sheet.querySelector('#askCancel').onclick = () => { if (onCancel) onCancel(); close(); };
+  sheet.querySelector('#askOk').onclick = async () => {
+    const v = String(sheet.querySelector('#askValue').value || '');
+    const problem = validate ? validate(v) : null;
+    if (problem) { toast(problem); return; }
+    const btn = sheet.querySelector('#askOk');
+    btn.disabled = true;
+    try { await onSave(v); close(); } catch (e) { btn.disabled = false; toast(e && e.message ? e.message : 'ماحصلش حفظ'); }
+  };
+  const inp = sheet.querySelector('#askValue');
+  if (inp) { inp.focus({ preventScroll: true }); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  return sheet;
+}
+
+/**
+ * شيت مبلغ: عنوان + مبلغ + تاريخ + ملاحظة + حفظ. نفس أسلوب «تحصيل من عميل».
+ * مفيش prompt بتاع المتصفح في البرنامج: النافذة بتغطي الشاشة، ومفيش فيها اسم ولا تاريخ ولا مراجعة.
+ */
+function amountSheet({ title, amountLabel = 'المبلغ (ج)', amount = '', date = todayISO(), note = '', notePlaceholder = '', onSave }) {
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.innerHTML = `<div class="sheetbox">
+    <h2 style="margin:0 0 10px">${esc(title)}</h2>
+    <div class="field"><label>${esc(amountLabel)}</label><input id="asAmount" type="text" inputmode="decimal" value="${esc(amount)}" placeholder="—"></div>
+    <div class="field"><label>التاريخ</label>${dmyField('asDate', date, { target: '#asDate' })}<input id="asDate" type="hidden" value="${esc(date)}"></div>
+    <div class="field"><label>ملاحظة (اختياري)</label><input id="asNote" value="${esc(note)}" placeholder="${esc(notePlaceholder)}"></div>
+    <button class="btn primary block" id="asSave">حفظ</button>
+    <button class="btn block" id="asCancel" style="margin-top:8px">إلغاء</button>
+  </div>`;
+  document.body.appendChild(sheet);
+  const close = () => sheet.remove();
+  sheet.querySelector('#asCancel').onclick = close;
+  sheet.querySelector('#asSave').onclick = async () => {
+    const amt = accQty(sheet.querySelector('#asAmount').value);
+    if (amt == null || !(amt > 0)) { toast('اكتب مبلغ أكبر من صفر'); return; }
+    const btn = sheet.querySelector('#asSave');
+    btn.disabled = true; // ضغطة واحدة = حركة واحدة
+    try {
+      await onSave({ amount: amt, date: sheet.querySelector('#asDate').value || todayISO(), note: String(sheet.querySelector('#asNote').value || '').trim() });
+      close();
+    } catch (e) {
+      btn.disabled = false;
+      toast(e && e.message ? e.message : 'ماحصلش حفظ');
+    }
+  };
+  const inp = sheet.querySelector('#asAmount');
+  if (inp) inp.focus({ preventScroll: true });
+  return sheet;
+}
+
 /** كمية كتبها الإنسان (بتفهم ٤٢٠٠ و ٤٫٥) — مش Number اللي بترجّع NaN وتبقى صفر. */
 function accQty(v) {
   const s = String(v == null ? '' : v).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
@@ -9531,6 +9606,7 @@ function viewPurchaseNew() {
       }
     }
     toast('اتحفظت الفاتورة ودخلت المخزون');
+    permitLeaving(); // اتحفظ: مفيش كلام ضايع، ما نسألش المستخدم تاني
     location.hash = `#/purchase/${inv.id}`;
   });
 }
@@ -10050,13 +10126,18 @@ function viewPayroll() {
     b.onclick = async () => {
       const w = state.workers.find((x) => x.id === b.dataset.pay);
       if (!w) return;
-      const v = prompt(`دفعة لـ ${w.name} (ج)`);
-      if (v == null || !(Number(v) > 0)) return;
-      const entry = { id: uid('wg'), workerId: w.id, workerName: w.name, date: todayISO(), kind: 'payment', amount: Number(v), note: 'من شاشة الشهريات', workshopId: wid() };
-      await db.put('wages', entry);
-      state.wages.push(entry);
-      toast('اتسجلت الدفعة');
-      viewPayroll();
+      amountSheet({
+        title: `دفعة — ${w.name}`,
+        amountLabel: 'مبلغ الدفعة (ج)',
+        note: 'من شاشة الشهريات',
+        onSave: async ({ amount, date, note }) => {
+          const entry = { id: uid('wg'), workerId: w.id, workerName: w.name, date, kind: 'payment', amount, note, workshopId: wid() };
+          await db.put('wages', entry);
+          state.wages.push(entry);
+          toast('اتسجلت الدفعة');
+          viewPayroll();
+        }
+      });
     };
   });
   $('#pmPrint', root).onclick = () => window.print();
@@ -10795,14 +10876,24 @@ function viewQuote(orderId) {
     b.onclick = async () => {
       const v = (state.quotes || []).find((q) => q.id === b.dataset.ok);
       if (!v) return;
-      const by = prompt('مين وافق؟', (order.customer && order.customer.name) || 'العميل');
-      if (by == null) return;
-      const channel = prompt('الموافقة جت إزاي؟ (واتساب / تليفون / توقيع)', 'واتساب') || '';
-      const next = approveQuote(v, { by, channel, date: todayISO() });
-      await db.put('quotes', next);
-      state.quotes = state.quotes.map((q) => (q.id === next.id ? next : q));
-      toast('الموافقة اتسجلت');
-      viewQuote(orderId);
+      askSheet({
+        title: 'مين وافق؟',
+        label: 'اسم اللي وافق',
+        value: (order.customer && order.customer.name) || 'العميل',
+        validate: (x) => (String(x).trim() ? null : 'اكتب اسم اللي وافق'),
+        onSave: (by) => askSheet({
+          title: 'الموافقة جت إزاي؟',
+          label: 'واتساب / تليفون / توقيع',
+          value: 'واتساب',
+          onSave: async (channel) => {
+            const next = approveQuote(v, { by: String(by).trim(), channel: String(channel).trim(), date: todayISO() });
+            await db.put('quotes', next);
+            state.quotes = state.quotes.map((q) => (q.id === next.id ? next : q));
+            toast('الموافقة اتسجلت');
+            viewQuote(orderId);
+          }
+        })
+      });
     };
   });
 }
@@ -10881,7 +10972,13 @@ function bindCustomerDelete(customer, rerender) {
     });
     if (!confirm(`هيتشال: ${cascadeSummary(cascade)}\n\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
     await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
-    const typed = prompt(`اكتب «${CUSTOMER_DELETE_WORD}» للتأكيد النهائي`);
+    const typed = await new Promise((resolve) => askSheet({
+      title: 'تأكيد الحذف',
+      label: `اكتب «${CUSTOMER_DELETE_WORD}» للتأكيد النهائي`,
+      okText: 'احذف',
+      onSave: (v) => { resolve(v); },
+      onCancel: () => resolve(null)
+    }));
     if (!confirmWord(typed, CUSTOMER_DELETE_WORD)) { toast('الحذف اتلغى'); return; }
     const out = root.querySelector('#delCustOut');
     if (out) out.textContent = 'بيتشال...';
@@ -10986,7 +11083,13 @@ function viewDanger() {
   root.querySelector('#resetBtn').onclick = async () => {
     if (!confirm(`هيتشال ${plan.total} سجل من ${plan.rows.length} نوع.\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
     await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
-    const typed = prompt(`اكتب «${RESET_WORD}» للتأكيد النهائي`);
+    const typed = await new Promise((resolve) => askSheet({
+      title: 'تأكيد التصفير',
+      label: `اكتب «${RESET_WORD}» للتأكيد النهائي`,
+      okText: 'صفّر',
+      onSave: (v) => { resolve(v); },
+      onCancel: () => resolve(null)
+    }));
     if (!confirmWord(typed, RESET_WORD)) { toast('التصفير اتلغى'); return; }
     const out = root.querySelector('#resetOut');
     if (out) out.textContent = 'بيتمسح...';
@@ -12005,9 +12108,15 @@ function viewPipeline() {
     b.onclick = async () => {
       const l = (state.leads || []).find((x) => x.id === b.dataset.leadlost);
       if (!l) return;
-      const why = prompt('سبب الخسارة (اختياري)') || '';
-      await replaceLead(moveStage(l, 'lost', { note: why, by: (currentUser() || {}).name || '' }));
-      viewPipeline();
+      askSheet({
+        title: 'سبب الخسارة (اختياري)',
+        label: 'السبب',
+        placeholder: 'السعر / العميل أجّل / منافس',
+        onSave: async (why) => {
+          await replaceLead(moveStage(l, 'lost', { note: why, by: (currentUser() || {}).name || '' }));
+          viewPipeline();
+        }
+      });
     };
   }
   for (const b of root.querySelectorAll('[data-leadorder]')) {
