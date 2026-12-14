@@ -658,6 +658,18 @@ export function mountDesign(root, opts) {
       opensFrom: 'right',
       createdAt: new Date().toISOString()
     };
+    // قرار مينا: الوحدة الجديدة تاخد القطاع واللون الافتراضيين من الإعدادات عشان تطلع
+    // مسعّرة من أول لحظة. مفيش قطاع مسجّل؟ تفضل فاضية والسعر «مش متسجل» — مفيش قطاع وهمي.
+    // الأجهزة (بوتاجاز/تلاجة/شفاط) مكان محجوز مش تصنيع، فمالهاش قطاع.
+    if (!isApplianceGap(u) && !isGreaseHood(u)) {
+      const S = opts.settings || {};
+      const firstSystem = Object.keys(S.profileSystems || {})[0] || '';
+      if (firstSystem) {
+        u.profileSystem = firstSystem;
+        const fins = ((S.profileSystems || {})[firstSystem] || {}).finishes;
+        u.color = (Array.isArray(fins) && fins[0] && fins[0].name) || 'أبيض';
+      }
+    }
     order.units = order.units || [];
     if (isApplianceGap(u)) u.applianceGap = true;
     if (isGreaseHood(u)) {

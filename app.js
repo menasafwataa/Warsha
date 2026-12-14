@@ -7705,6 +7705,7 @@ async function viewDesign(orderId, guided = false) {
         <div style="flex:1"><label>العرض سم</label><input id="selW" type="text" inputmode="decimal"></div>
         <div style="flex:1"><label>الارتفاع سم</label><input id="selH" type="text" inputmode="decimal"></div>
       </div>
+      <div class="field" id="selSystemField"><label>القطاع (السعر على أساسه)</label><select id="selSystem"></select></div>
       <p id="designGapNote" class="muted" hidden>${t('touch3.gapNote')}</p>
       <div id="designUnitParts" style="margin-top:8px"></div>
       <div id="designQuickSizes" style="margin-top:8px">
@@ -7890,6 +7891,14 @@ async function viewDesign(orderId, guided = false) {
     if (kindSel) kindSel.value = u.kind || 'door';
     const openSel = $('#selOpen', root);
     if (openSel) openSel.value = u.opensFrom || 'right';
+    // القطاع ظاهر ومتغيّر بضغطة: الوحدة اللي بتتضاف بتاخد الافتراضي، ومينا لازم يشوف
+    // إنها اتسعرت على أساس إيه. الجهاز مكان محجوز مالهوش قطاع.
+    const sysField = $('#selSystemField', root), sysSel = $('#selSystem', root);
+    if (sysField && sysSel) {
+      const systems = Object.entries(state.settings.profileSystems || {});
+      sysField.hidden = gap || !systems.length;
+      sysSel.innerHTML = systems.map(([k, p]) => `<option value="${esc(k)}" ${k === u.profileSystem ? 'selected' : ''}>${esc(p.name || k)}</option>`).join('');
+    }
     const partFields = $('#designUnitParts', root);
     const choices = gap ? [] : [['profile', 'profileFinishId'], ['handle', 'handleChoice'], ...(u.system === 'kitchen' ? [['panel', 'panelId'], ['cladding','claddingId']] : ['cladding','facade','screen'].includes(u.system) ? [['cladding','claddingId']] : [])];
     partFields.innerHTML = choices.map(([type, key]) => {
@@ -8109,6 +8118,22 @@ async function viewDesign(orderId, guided = false) {
   $('#selTier', root).onchange = () => saveUnitField('tier', $('#selTier', root).value);
   $('#selKind', root).onchange = () => saveUnitField('kind', $('#selKind', root).value);
   $('#selOpen', root).onchange = () => saveUnitField('opensFrom', $('#selOpen', root).value);
+  // تغيير القطاع: السعر بيتغير معاه. اللون الحالي مش موجود في القطاع الجديد؟ بياخد أول لون فيه.
+  const sysSelEl = $('#selSystem', root);
+  if (sysSelEl) sysSelEl.onchange = async () => {
+    const sel = api.selection;
+    const u = sel && (order.units || []).find((x) => x.id === sel.unitId);
+    if (!u) return;
+    const key = sysSelEl.value;
+    const fins = finishesOf(settingsForMaterial(state.settings, order.material || 'aluminium'), key);
+    u.profileSystem = key;
+    u.profileFinishId = '';
+    if (!fins.some((f) => f.name === u.color)) u.color = (fins[0] && fins[0].name) || 'أبيض';
+    refreshOrderAmounts();
+    try { await storeDesign(); } catch (e) { void e; }
+    api.render();
+    syncSel();
+  };
   if (guided) {
     for (const id of ['shareDesign','kitchenVideo','storeVideo','storeCover','designCamera','designRemovePhoto']) {
       const el=$('#'+id,root);if(el)el.style.display='none';
