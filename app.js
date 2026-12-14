@@ -9144,20 +9144,25 @@ function viewReports() {
 
     <div class="card">
       <h2>${t('tax.rep.title')}</h2>
-      <div class="sum"><span>${t('tax.rep.taxableSales')}</span><span>${egp(tot.salesTotal)}</span></div>
-      <div class="sum"><span>${t('tax.rep.grossOutput')}</span><span>${egp(tot.outputGross)}</span></div>
-      ${tot.returnsTax ? `<div class="sum"><span>${t('tax.rep.returnsTax')}</span><span>${egp(-tot.returnsTax)}</span></div>` : ''}
-      <div class="sum"><span>${t('tax.rep.output')}</span><b>${egp(tot.output)}</b></div>
-      <div class="sum"><span>${t('tax.rep.input')}</span><span>${egp(tot.input)}</span></div>
-      <div class="sum"><span>${t('tax.rep.payable')}</span><b>${egp(tot.payable)}</b></div>
+      ${(() => {
+        // مفيش فواتير خالص؟ كارت الضريبة كله «—» مش خمس سطور ٠ ج
+        const hasInv = state.invoices.length > 0;
+        const money = (v) => (hasInv ? egp(v) : t('rep.dash'));
+        return `<div class="sum"><span>${t('tax.rep.taxableSales')}</span><span>${money(tot.salesTotal)}</span></div>`
+          + `<div class="sum"><span>${t('tax.rep.grossOutput')}</span><span>${money(tot.outputGross)}</span></div>`
+          + (tot.returnsTax ? `<div class="sum"><span>${t('tax.rep.returnsTax')}</span><span>${egp(-tot.returnsTax)}</span></div>` : '')
+          + `<div class="sum"><span>${t('tax.rep.output')}</span><b>${money(tot.output)}</b></div>`
+          + `<div class="sum"><span>${t('tax.rep.input')}</span><span>${money(tot.input)}</span></div>`
+          + `<div class="sum"><span>${t('tax.rep.payable')}</span><b>${money(tot.payable)}</b></div>`;
+      })()}
       <div class="muted" style="font-size:12px">${t('tax.rep.counts', { n: arDigits(tot.invoicesWithTax), m: arDigits(tot.invoicesWithoutTax) })} · ${t('tax.rep.notRevenue')}</div>
       <div class="muted" style="font-size:12px">${t('tax.rep.inputNote')}${tot.unknownPurchases ? ' ' + t('tax.rep.unknownPurchases', { n: arDigits(tot.unknownPurchases) }) : ''}</div>
     </div>
 
     <div class="card">
       <h2>المخزون الدوري</h2>
-      ${st.rows.length ? st.rows.map((x) => `<div class="sum"><span>${esc((S.profileSystems[x.profileSystem] || {}).name || x.profileSystem)} · ${esc(x.role)}${x.color ? ' · ' + esc(x.color) : ''}</span><span>${x.opening} + ${x.in} − ${x.out} = <b>${x.closing}</b></span></div>`).join('') : '<p class="muted">مفيش حركة مخزون في الفترة.</p>'}
-      <div class="sum"><span>الإجمالي</span><b>${st.totals.opening} + ${st.totals.in} − ${st.totals.out} = ${st.totals.closing}</b></div>
+      ${st.rows.length ? st.rows.map((x) => `<div class="sum"><span>${esc((S.profileSystems[x.profileSystem] || {}).name || x.profileSystem)} · ${esc(x.role)}${x.color ? ' · ' + esc(x.color) : ''}</span><span><bdi>${x.opening}</bdi> + <bdi>${x.in}</bdi> − <bdi>${x.out}</bdi> = <b><bdi>${x.closing}</bdi></b></span></div>`).join('') : '<p class="muted">مفيش حركة مخزون في الفترة.</p>'}
+      <div class="sum"><span>الإجمالي</span><b><bdi>${st.totals.opening}</bdi> + <bdi>${st.totals.in}</bdi> − <bdi>${st.totals.out}</bdi> = <bdi>${st.totals.closing}</bdi></b></div>
     </div>
     <div style="height:12px"></div>`;
   const root = view();
