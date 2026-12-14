@@ -10,9 +10,10 @@ const ok = (m) => { n += 1; console.log('✓ ' + m); };
 const addUnit = design.slice(design.indexOf('function addUnit'), design.indexOf('function addUnit') + 2200);
 
 // ١) الوحدة الجديدة بتاخد أول قطاع مسجّل
-assert.ok(/const firstSystem = Object\.keys\(S\.profileSystems \|\| \{\}\)\[0\]/.test(addUnit), 'مفيش قطاع افتراضي');
+assert.ok(/const systems = Object\.entries\(S\.profileSystems \|\| \{\}\)/.test(addUnit), 'مفيش قراءة للقطاعات');
+assert.ok(/const priced = systems\.find\(\(\[, p\]\) => Number\(p && p\.pricePerM\) > 0 \|\| Number\(p && p\.pricePerKg\) > 0\)/.test(addUnit), 'الافتراضي مش أول قطاع مسعّر');
 assert.ok(/u\.profileSystem = firstSystem/.test(addUnit), 'القطاع مش بيتحط على الوحدة');
-ok('الوحدة الجديدة بتاخد أول قطاع مسجّل');
+ok('الوحدة الجديدة بتاخد أول قطاع ليه سعر مسجّل');
 
 // ٢) واللون الافتراضي من نفس القطاع
 assert.ok(/u\.color = \(Array\.isArray\(fins\) && fins\[0\] && fins\[0\]\.name\) \|\| 'أبيض'/.test(addUnit), 'اللون الافتراضي مش متظبط');
@@ -21,6 +22,8 @@ ok('واللون الافتراضي من القطاع');
 // ٣) مفيش قطاع مسجّل: مفيش اختراع قطاع
 assert.ok(/if \(firstSystem\)/.test(addUnit), 'لازم شرط: مفيش قطاع = مفيش تعيين');
 ok('مفيش قطاع مسجّل = مفيش قطاع وهمي (السعر مش متسجل)');
+
+// ٣ب) قطاع مرجعي بلا سعر ما يبقاش الافتراضي لو فيه غيره مسعّر
 
 // ٤) الأجهزة مالها قطاع
 assert.ok(/if \(!isApplianceGap\(u\) && !isGreaseHood\(u\)\)/.test(addUnit), 'الأجهزة بتاخد قطاع');
