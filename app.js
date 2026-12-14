@@ -9117,7 +9117,7 @@ function viewTreasury() {
         const moved = ledger.accounts.some((a) => Number(a.opening) || Number(a.in) || Number(a.out) || Number(a.balance));
         if (!moved) return `<p class="note">${t('tr.noMovement')}</p>`;
         return ledger.accounts.map((a) => `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))}</span>
-        <b style="${a.balance < 0 ? 'color:#a33' : ''}">${egp(a.balance)}</b></div>
+        <b style="${a.balance < 0 ? 'color:#a33' : ''}">${a.balance < 0 ? '− ' + egp(Math.abs(a.balance)) : egp(a.balance)}</b></div>
         ${a.balance < 0 ? `<div class="muted" style="font-size:11px;color:#a33;margin:0 2px 6px">${t('tr.negative')}</div>` : ''}
         <div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: egp(a.opening), i: egp(a.in), x: egp(a.out) })}</div>
         ${(() => {
@@ -9149,8 +9149,12 @@ function viewTreasury() {
         </div>
         <div class="muted" id="trWarn" style="font-size:12px;color:var(--danger,#c00);margin-top:4px"></div>
         <div class="row">
-          <div style="flex:1"><label>${t('tr.amount')}</label><input name="amount" type="text" inputmode="decimal" required></div>
-          <div style="flex:1"><label>${t('common.date')}</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
+          <div style="flex:1"><label>${t('tr.amount')}</label><input name="amount" type="text" inputmode="decimal" required>
+            <div class="muted" id="trAvail" style="font-size:11px"></div></div>
+          <div style="flex:1"><label>${t('common.date')}</label>
+            ${dmyField('trdate', todayISO(), { target: '#trDateHidden' })}
+            <input type="hidden" name="date" id="trDateHidden" value="${todayISO()}">
+          </div>
         </div>
         <div class="field"><label>${t('common.note')}</label><input name="note" placeholder="${t('tr.noteHint')}"></div>
         <button class="btn primary block" type="submit">${t('tr.saveTransfer')}</button>
@@ -9166,12 +9170,15 @@ function viewTreasury() {
             ${ledger.accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${egp(a.balance)}</option>`).join('')}
           </select></div>
           <div style="flex:1"><label>${t('tr.counted')}</label><input name="counted" type="text" inputmode="decimal" required></div>
-          <div style="width:130px"><label>التاريخ</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
+          <div style="flex:1"><label>${t('common.date')}</label>
+            ${dmyField('recdate', todayISO(), { target: '#recDateHidden' })}
+            <input type="hidden" name="date" id="recDateHidden" value="${todayISO()}">
+          </div>
         </div>
         <div class="field"><label>${t('common.note')}</label><input name="note"></div>
         <button class="btn block" type="submit">${t('tr.saveReconcile')}</button>
       </form>
-      ${(state.reconciliations || []).slice(-5).reverse().map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.note || t('tr.reconcileWord'))}</span><span>${r.difference === 0 ? t('tr.match') : egp(r.difference)}</span></div>`).join('')}
+      ${(state.reconciliations || []).slice(-5).reverse().map((r) => `<div class="sum"><span>${esc(moveDate(r.date))} · ${esc(r.note || t('tr.reconcileWord'))}</span><span>${r.difference === 0 ? t('tr.match') : (r.difference < 0 ? '− ' + egp(Math.abs(r.difference)) : egp(r.difference))}</span></div>`).join('')}
     </div>
 
     <div class="card">
@@ -9202,8 +9209,15 @@ function viewTreasury() {
     if (trBtn) trBtn.disabled = same;
     return !same;
   };
-  if (fromSel) fromSel.addEventListener('change', checkTransferUi);
+  const paintAvail = () => {
+    const box = $('#trAvail', root);
+    if (!box || !fromSel) return;
+    const a = ledger.accounts.find((x) => x.id === fromSel.value);
+    box.textContent = a ? `المتاح في ${a.name}: ${a.balance < 0 ? '− ' + egp(Math.abs(a.balance)) : egp(a.balance)}` : '';
+  };
+  if (fromSel) fromSel.addEventListener('change', () => { paintAvail(); checkTransferUi(); });
   if (toSel) toSel.addEventListener('change', checkTransferUi);
+  paintAvail();
   checkTransferUi();
   trf.addEventListener('submit', async (e) => {
     e.preventDefault();
