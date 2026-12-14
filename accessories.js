@@ -130,6 +130,73 @@ export function upsertAccessoryIssue(issues = [], rec = {}) {
   return [...issues.filter((i) => i.orderId !== rec.orderId), rec];
 }
 
+/**
+ * متوسط سعر التوريد الفعلي لصنف (مرجّح بالكمية) — زي الأعواد.
+ * مفيش توريد بسعر؟ التكلفة «مش معروفة» (null) مش صفر.
+ * سعر الكتالوج للعرض بس، ومش بيدخل تكلفة الأمر ولا ربحه.
+ */
+export function accessoryAvgCost(docs = {}, itemId = '') {
+  let qty = 0;
+  let value = 0;
+  for (const d of docs.deliveries || []) {
+    if (d.itemId !== itemId) continue;
+    const q = num(d.qty);
+    const p = d.unitCost == null || d.unitCost === '' ? null : Number(d.unitCost);
+    if (!(q > 0) || p == null || !Number.isFinite(p)) continue;
+    qty += q;
+    value += q * p;
+  }
+  return qty > 0 ? Math.round((value / qty) * 100) / 100 : null;
+}
+
+/** تقييم مخزون الإكسسوار: كمية × متوسط التوريد. أي صنف من غير سعر بيتعلّم. */
+export function accessoryValuation(docs = {}) {
+  const rows = accessoryBalances(docs).map((b) => {
+    const avg = accessoryAvgCost(docs, b.itemId);
+    return {
+      itemId: b.itemId,
+      qty: b.left,
+      avgCost: avg,
+      value: avg == null ? null : Math.round(b.left * avg * 100) / 100
+    };
+  });
+  const known = rows.filter((r) => r.value != null);
+  return {
+    rows,
+    total: Math.round(known.reduce((a, r) => a + r.value, 0) * 100) / 100,
+    unknownItems: rows.filter((r) => r.qty > 0 && r.value == null).map((r) => r.itemId)
+  };
+}
+
+/** تكلفة صرف إكسسوار لأمر: كل بند × متوسط توريده. أي بند من غير سعر = مش معروفة. */
+export function accessoryIssueCost(docs = {}, issue = {}) {
+  let total = 0;
+  let known = true;
+  for (const l of issue.lines || []) {
+    const avg = accessoryAvgCost(docs, l.itemId);
+    if (avg == null) { known = false; continue; }
+    total = Math.round((total + num(l.qty) * avg) * 100) / 100;
+  }
+  return { amount: known ? total : null, known };
+}
+
+/**
+ * جرد افتتاحي من الأرقام اليدوية اللي في الكتالوج: مستند تسوية بتاريخ النهارده
+ * عشان أرقام مينا تفضل زي ما هي ومصدرها يبقى واضح، وبعد كده الرقم اليدوي يتقفل.
+ */
+export function openingAdjustments(catalog = [], date = new Date().toISOString().slice(0, 10)) {
+  return (catalog || [])
+    .filter((it) => Number(it.stock) > 0)
+    .map((it) => ({
+      id: `accopen-${it.id}`,
+      kind: 'accessoryOpening',
+      itemId: it.id,
+      date,
+      qty: Number(it.stock),
+      note: 'جرد افتتاحي — الرقم اللي كان مكتوب في الكتالوج'
+    }));
+}
+
 /** سجل حركة صنف: كل حركة بسطر والرصيد بعدها (زي سجل الأعواد). */
 export function accessoryMoves(docs = {}, itemId = '') {
   const { deliveries = [], issues = [], adjustments = [] } = docs;
