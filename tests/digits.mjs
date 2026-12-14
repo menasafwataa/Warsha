@@ -1,4 +1,4 @@
-// الأرقام في الخانات: عربي وهي مش متحددة، لاتيني وقت الكتابة، والقيمة للكود لاتيني.
+// الأرقام في الخانات: لاتينية دايماً (عرض وقيمة). اللي بيتكتب عربي بيتحول لاتيني — مفيش رقم بيضيع.
 import { toLatinDigits, toArabicDigits, isNumericText, displayValue, keepsLatin, installArabicInputs } from '../digits.js';
 import { readFileSync } from 'node:fs';
 
@@ -20,19 +20,20 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
 // ٢) إيه اللي بيتعرض عربي وإيه اللي بيفضل لاتيني
 {
   ok(isNumericText('650') && isNumericText('١٢٣٠٠') && isNumericText('12.5') && isNumericText('-3'), 'أرقام ومبالغ');
-  ok(displayValue('2026-12-12', {}) === '٢٠٢٦-١٢-١٢', 'تاريخ مكتوب في خانة نص بيتحول عربي');
+  ok(displayValue('2026-12-12', {}) === '2026-12-12', 'تاريخ مكتوب في خانة نص بيفضل لاتيني');
   ok(!isNumericText('A-12'), 'كود مخلوط لاتيني');
   ok(!isNumericText('01001234567') === false, 'التليفون أرقام بس (بيتمنع بنوع الخانة مش بالنص)');
   ok(!isNumericText(''), 'الفاضي مش رقم');
   ok(!isNumericText('مش متسجل'), 'النص مش رقم');
 
-  ok(displayValue('650', { focused: false }) === '٦٥٠', 'وهي مش متحددة عربي');
+  ok(displayValue('650', { focused: false }) === '650', 'وهي مش متحددة لاتيني');
   ok(displayValue('650', { focused: true }) === '650', 'وقت الكتابة لاتيني');
   ok(displayValue('٦٥٠', { focused: true }) === '650', 'وقت الكتابة حتى لو القيمة عربي');
   ok(displayValue('01001234567', { keepLatin: true }) === '01001234567', 'التليفون لاتيني');
   ok(displayValue('A-12', {}) === 'A-12', 'الكود المخلوط لاتيني');
   ok(displayValue('', {}) === '', 'الفاضي بيفضل فاضي');
-  ok(displayValue('14300.50', {}) === '١٤٣٠٠.٥٠', 'المبلغ بالعربي وبكسر عشري');
+  ok(displayValue('14300.50', {}) === '14300.50', 'المبلغ لاتيني وبكسر عشري');
+  ok(displayValue('٤٢٠٠', {}) === '4200', 'اللي بيتكتب عربي بيتعرض لاتيني');
 }
 
 // ٣) التركيب على خانة حقيقية (شبيهة بالـ DOM، من غير متصفح)
@@ -59,7 +60,7 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   ok(el.type === 'text', 'الخانة الرقمية بقت نص بكيبورد رقمي', el.type);
   ok(el.getAttribute('inputmode') === 'decimal', 'inputmode=decimal');
   ok(el.value === '650', 'اللي الكود بيقراه لاتيني دايمًا', el.value);
-  ok(el._v === '٦٥٠', 'اللي على الشاشة عربي وهي مش متحددة', el._v);
+  ok(el._v === '650', 'اللي على الشاشة لاتيني وهي مش متحددة', el._v);
 
   // وقت التحرير: لاتيني
   doc.activeElement = el;
@@ -69,7 +70,7 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   // ونسيبها: عربي تاني
   doc.activeElement = null;
   el.value = el.value;
-  ok(el._v === '٦٥٠', 'بعد ما تسيبها عربي تاني', el._v);
+  ok(el._v === '650', 'بعد ما تسيبها لاتيني برضه', el._v);
 
   // الأرقام اللي بتتطلب أو تتنسخ بتفضل لاتيني
   const phone = new FakeInput('tel');
@@ -87,9 +88,9 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
     x.value = v;
     shown.push(x._v);
   }
-  const latinLeft = shown.filter((v) => /[0-9]/.test(v));
-  ok(latinLeft.length === 0, 'مفيش رقم لاتيني في حالة غير التحرير', latinLeft.join(' | '));
-  ok(shown[2] === '٣٢٥' && shown[4] === '١٤٣٠٠.٥', 'العرض عربي صح', shown.join(' | '));
+  const arabicLeft = shown.filter((v) => /[٠-٩]/.test(v));
+  ok(arabicLeft.length === 0, 'مفيش رقم عربي في الخانات', arabicLeft.join(' | '));
+  ok(shown[2] === '325' && shown[4] === '14300.5', 'العرض لاتيني صح', shown.join(' | '));
 }
 
 // ٤) التركيب مربوط في التطبيق فعلاً (لو اتشال، الاختبار يفشل)

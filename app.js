@@ -1162,8 +1162,8 @@ function viewCustomerNew() {
         <h2>الحساب</h2>
         <div class="field"><label>طريقة الاتفاق</label><select name="terms">
           <option value="cash">كاش</option><option value="credit">آجل</option></select></div>
-        <div class="field"><label>حد الائتمان (للآجل، اختياري)</label><input name="creditLimit" type="number" inputmode="decimal"></div>
-        <div class="field"><label>رصيد افتتاحي (لو جاي من برنامج قديم)</label><input name="openingBalance" type="number" inputmode="decimal" placeholder="0"></div>
+        <div class="field"><label>حد الائتمان (للآجل، اختياري)</label><input name="creditLimit" type="text" inputmode="decimal"></div>
+        <div class="field"><label>رصيد افتتاحي (لو جاي من برنامج قديم)</label><input name="openingBalance" type="text" inputmode="decimal" placeholder="0"></div>
         <div class="field"><label>ملاحظات</label><input name="notes"></div>
       </div>
       <p class="note" id="err" hidden></p>
@@ -1241,7 +1241,7 @@ function viewEditor(orderId) {
       </div>
       <div class="row">
         <a class="btn" href="#/customer/new">+ عميل جديد</a>
-        <input data-draft="date" type="date" value="${esc(draft.date)}" aria-label="التاريخ">
+        <input data-draft="date" type="date" lang="ar-EG" value="${esc(draft.date)}" aria-label="التاريخ">
       </div>
     </div>
     <div class="card" id="shapeCard" data-step-card="shape">
@@ -1261,13 +1261,13 @@ function viewEditor(orderId) {
       <summary>سعر المتر للأمر ده</summary>
       <div class="field" style="margin-top:8px">
         <label>سعر المتر (فاضي = سعر العميل أو النوع)</label>
-        <input data-draft="pricePerM2" type="number" inputmode="decimal" value="${esc(draft.pricePerM2)}">
+        <input data-draft="pricePerM2" type="text" inputmode="decimal" value="${esc(draft.pricePerM2)}">
       </div>
-      <div class="field"><label>العربون</label><input data-draft="deposit" type="number" inputmode="decimal" value="${esc(draft.deposit)}"></div>
+      <div class="field"><label>العربون</label><input data-draft="deposit" type="text" inputmode="decimal" value="${esc(draft.deposit)}"></div>
       <div class="field"><label>ملاحظة</label><input data-draft="note" value="${esc(draft.note)}"></div>
       <div class="row">
-        <div style="flex:2"><label>ميعاد التسليم</label><input data-draft="deliveryDate" type="date" value="${esc(draft.deliveryDate || '')}"></div>
-        <div style="flex:1"><label>الوقت (اختياري)</label><input data-draft="deliveryTime" type="time" value="${esc(draft.deliveryTime || '')}"></div>
+        <div style="flex:2"><label>ميعاد التسليم</label><input data-draft="deliveryDate" type="date" lang="ar-EG" value="${esc(draft.deliveryDate || '')}"></div>
+        <div style="flex:1"><label>الوقت (اختياري)</label><input data-draft="deliveryTime" type="time" lang="ar-EG" value="${esc(draft.deliveryTime || '')}"></div>
       </div>
     </details>
     <a class="btn block" data-step-card="all" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
@@ -1369,7 +1369,7 @@ function viewEditor(orderId) {
       <details style="margin-top:4px"><summary>تعديل أرقام الحشو</summary>
         ${FITTING_FIELDS.map((fld) => `<div class="row" style="margin:6px 0;align-items:flex-end">
           <div style="flex:1.4"><label>${esc(fld.name)}</label></div>
-          <div style="width:90px"><input data-fit="${fld.key}" type="number" inputmode="decimal" value="${f[fld.key] != null ? esc(f[fld.key]) : ''}" placeholder="—"></div>
+          <div style="width:90px"><input data-fit="${fld.key}" type="text" inputmode="decimal" value="${f[fld.key] != null ? esc(f[fld.key]) : ''}" placeholder="—"></div>
         </div>`).join('')}
         <div class="muted" style="font-size:12px">الأرقام دي على نوع الشغل كله (كل وحدات المطبخ)، وبتتسجل مصدرها «عرف ورش».</div>
       </details>
@@ -1398,12 +1398,12 @@ function viewEditor(orderId) {
       </div>
       <div class="row" data-shots="${esc(u.id)}" style="gap:6px;flex-wrap:wrap;margin-top:6px"></div>
       <div class="row">
-        <div><label>${t(isOpening?'ded.openingWidth':'ded.frameWidth')}</label><input data-unit="${esc(u.id)}" data-field="widthCm" type="number" inputmode="decimal" value="${esc(u.widthCm)}"></div>
-        <div><label>${t(isOpening?'ded.openingHeight':'ded.frameHeight')}</label><input data-unit="${esc(u.id)}" data-field="heightCm" type="number" inputmode="decimal" value="${esc(u.heightCm)}"></div>
-        <div><label>العدد</label><input data-unit="${esc(u.id)}" data-field="count" type="number" inputmode="numeric" value="${esc(u.count)}"></div>
+        <div><label>${t(isOpening?'ded.openingWidth':'ded.frameWidth')}</label><input data-unit="${esc(u.id)}" data-field="widthCm" type="text" inputmode="decimal" value="${esc(u.widthCm)}"></div>
+        <div><label>${t(isOpening?'ded.openingHeight':'ded.frameHeight')}</label><input data-unit="${esc(u.id)}" data-field="heightCm" type="text" inputmode="decimal" value="${esc(u.heightCm)}"></div>
+        <div><label>العدد</label><input data-unit="${esc(u.id)}" data-field="count" type="text" inputmode="decimal" inputmode="numeric" value="${esc(u.count)}"></div>
       </div>
-      ${isOpening&&/^katra/.test(u.profileSystem||'')?`<div class="field"><label>${t('ded.weld')}</label><input type="number" inputmode="decimal" data-unit="${esc(u.id)}" data-field="weldAllowanceMm" value="${esc(u.weldAllowanceMm??'')}"></div>`:''}
-      ${profile.rules?.[u.system]?.[u.leaves]?.glassH?.base==='H1'?`<div class="field"><label>${t('ded.h1')}</label><input type="number" inputmode="decimal" data-unit="${esc(u.id)}" data-field="deductionH1Mm" value="${esc(u.deductionH1Mm??'')}"></div>`:''}
+      ${isOpening&&/^katra/.test(u.profileSystem||'')?`<div class="field"><label>${t('ded.weld')}</label><input type="text" inputmode="decimal" data-unit="${esc(u.id)}" data-field="weldAllowanceMm" value="${esc(u.weldAllowanceMm??'')}"></div>`:''}
+      ${profile.rules?.[u.system]?.[u.leaves]?.glassH?.base==='H1'?`<div class="field"><label>${t('ded.h1')}</label><input type="text" inputmode="decimal" data-unit="${esc(u.id)}" data-field="deductionH1Mm" value="${esc(u.deductionH1Mm??'')}"></div>`:''}
         <div class="eq" id="eq-${esc(u.id)}">${equationHtml(u)}</div>
       <details ${u.deductionDetailsOpen?'open':''} data-deduction-details>
         <summary>القطاع والزجاج واللون${u.leaves ? ' والدرف' : ''}</summary>
@@ -1415,17 +1415,17 @@ function viewEditor(orderId) {
         </div>
         ${u.system === 'kitchen' ? `<div id="fit-${esc(u.id)}">${fittingsHtml(u)}</div>` : ''}
         ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
-          <input data-unit="${esc(u.id)}" data-field="leaves" type="number" inputmode="numeric" min="1" max="24" value="${esc(u.leaves == null ? 1 : u.leaves)}">
+          <input data-unit="${esc(u.id)}" data-field="leaves" type="text" inputmode="decimal" inputmode="numeric" min="1" max="24" value="${esc(u.leaves == null ? 1 : u.leaves)}">
           <div class="muted" style="font-size:12px">الجدول الموثق فيه ${esc(documentedLeaves(u.profileSystem, u.system))} — ${t(profile.strictDeductions?'ded.strictCount':'ded.otherCount')}</div></div>` : ''}
         <div class="field"><label>${t('unit.sashes')}</label>
           <div class="row" style="gap:6px;align-items:center">
-            <input data-unit="${esc(u.id)}" data-field="sashes" type="number" inputmode="numeric" min="1" max="8" value="${esc(u.sashes == null ? 1 : u.sashes)}" style="flex:1">
+            <input data-unit="${esc(u.id)}" data-field="sashes" type="text" inputmode="decimal" inputmode="numeric" min="1" max="8" value="${esc(u.sashes == null ? 1 : u.sashes)}" style="flex:1">
             <span class="muted" style="font-size:12px;flex:2">${t('unit.sashesNote')}</span>
           </div>
         </div>
         <div class="field"><label>${t('unit.count')}</label>
           <div class="row" style="gap:6px;align-items:center">
-            <input data-unit="${esc(u.id)}" data-field="count" type="number" inputmode="numeric" min="1" max="999" value="${esc(u.count == null ? 1 : u.count)}" style="flex:1">
+            <input data-unit="${esc(u.id)}" data-field="count" type="text" inputmode="decimal" inputmode="numeric" min="1" max="999" value="${esc(u.count == null ? 1 : u.count)}" style="flex:1">
             <span class="muted" style="font-size:12px;flex:2">${t('unit.countNote')}</span>
           </div>
         </div>
@@ -1483,7 +1483,7 @@ function viewEditor(orderId) {
             const leaves = Number(u.leaves) || 1;
             return `<div class="row" style="margin-bottom:6px;align-items:center">
               <div style="flex:2"><span>${esc(ad.name || a.key)}</span><div class="muted" style="font-size:12px">${esc(ad.unit || '')}${ad.price > 0 ? ' · ' + egp(ad.price) : ' · السعر مش متسجل'}</div></div>
-              <div><input data-unit="${esc(u.id)}" data-acc="${esc(a.key)}" type="number" inputmode="decimal" value="${esc(cur != null ? cur : defQty)}" placeholder="${esc(defQty)}" aria-label="${esc(ad.name || a.key)}"></div>
+              <div><input data-unit="${esc(u.id)}" data-acc="${esc(a.key)}" type="text" inputmode="decimal" value="${esc(cur != null ? cur : defQty)}" placeholder="${esc(defQty)}" aria-label="${esc(ad.name || a.key)}"></div>
               <label class="chip ${perLeaf ? 'on' : ''}" style="white-space:nowrap"><input type="checkbox" data-accleaf="${esc(u.id)}|${esc(a.key)}" ${perLeaf ? 'checked' : ''} style="width:auto;min-height:auto;margin-inline-end:4px">${t('acc.perLeaf')}</label>
             </div>
             ${perLeaf ? `<div class="muted" style="font-size:12px;margin:-2px 2px 6px">${t('acc.perLeafNote', { n: arDigits(leaves) })}</div>` : ''}`;
@@ -1496,8 +1496,8 @@ function viewEditor(orderId) {
 
   const extraRow = (e, i) => `<div class="row" data-erow="${i}" style="margin-bottom:8px">
       <div style="flex:2"><input data-extra="${i}" data-field="name" value="${esc(e.name || '')}" placeholder="اسم البند" list="extras"></div>
-      <div><input data-extra="${i}" data-field="qty" type="number" inputmode="decimal" value="${esc(e.qty == null ? 1 : e.qty)}" placeholder="عدد"></div>
-      <div><input data-extra="${i}" data-field="amount" type="number" inputmode="decimal" value="${esc(e.amount || '')}" placeholder="مبلغ"></div>
+      <div><input data-extra="${i}" data-field="qty" type="text" inputmode="decimal" value="${esc(e.qty == null ? 1 : e.qty)}" placeholder="عدد"></div>
+      <div><input data-extra="${i}" data-field="amount" type="text" inputmode="decimal" value="${esc(e.amount || '')}" placeholder="مبلغ"></div>
       <button class="x" data-delx="${i}" aria-label="مسح">✕</button>
     </div>`;
 
@@ -2597,11 +2597,11 @@ function kitchenRows(runIndex, bandKey, rows) {
   return rows.map((r, i) => `<div class="ks-row" style="display:flex;gap:8px;align-items:flex-end;padding:8px 0;border-bottom:1px solid var(--line)">
       <div style="flex:1">
         <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">العرض (سم)</label>
-        <input name="r${runIndex}-${bandKey}-w${i}" type="number" inputmode="decimal" min="20" step="0.5" value="${esc(r.w)}" style="width:100%;height:46px;font-size:17px">
+        <input name="r${runIndex}-${bandKey}-w${i}" type="text" inputmode="decimal" min="20" step="0.5" value="${esc(r.w)}" style="width:100%;height:46px;font-size:17px">
       </div>
       <div style="flex:1">
         <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px">الارتفاع (سم)</label>
-        <input name="r${runIndex}-${bandKey}-h${i}" type="number" inputmode="decimal" min="20" step="0.5" value="${esc(r.h)}" style="width:100%;height:46px;font-size:17px">
+        <input name="r${runIndex}-${bandKey}-h${i}" type="text" inputmode="decimal" min="20" step="0.5" value="${esc(r.h)}" style="width:100%;height:46px;font-size:17px">
       </div>
       <button class="btn" type="button" data-del data-run="${runIndex}" data-band="${bandKey}" data-i="${i}" style="width:44px;height:46px;padding:0;font-size:20px;line-height:1;color:#b91c1c" aria-label="امسح السطر">×</button>
     </div>`).join('');
@@ -2970,17 +2970,17 @@ function viewQuickKitchen() {
       <div class="card" id="qkRunCard" ${mode === 'run' ? '' : 'hidden'}>
         <h2>الطول والارتفاع</h2>
         <div class="field"><label>الطول (سم)</label>
-          <input name="lengthCm" type="number" inputmode="decimal" placeholder="385" value="${esc(saved.lengthCm != null ? saved.lengthCm : '')}"></div>
+          <input name="lengthCm" type="text" inputmode="decimal" placeholder="385" value="${esc(saved.lengthCm != null ? saved.lengthCm : '')}"></div>
         <div class="field"><label>عرض الدرفة المطلوب (سم)</label>
-          <input name="doorWidthCm" type="number" inputmode="decimal" placeholder="50" value="${esc(saved.doorWidthCm != null ? saved.doorWidthCm : '')}"></div>
+          <input name="doorWidthCm" type="text" inputmode="decimal" placeholder="50" value="${esc(saved.doorWidthCm != null ? saved.doorWidthCm : '')}"></div>
         <div class="field"><label>الارتفاع (سم) — الدرفة = الارتفاع − ٢</label>
-          <input name="heightCm" type="number" inputmode="decimal" placeholder="70 للعلوي · 90 للسفلي" value="${esc(saved.heightCm != null ? saved.heightCm : '')}"></div>
+          <input name="heightCm" type="text" inputmode="decimal" placeholder="70 للعلوي · 90 للسفلي" value="${esc(saved.heightCm != null ? saved.heightCm : '')}"></div>
         <div class="field"><label>وحدات زيادة في وسط الطول (عرض كل واحدة، اختياري)</label>
           <input name="extrasText" inputmode="numeric" dir="ltr" placeholder="مثال: 70 45" value="${esc(saved.extrasText != null ? saved.extrasText : '')}"></div>
       </div>
       <div class="card">
         <h2>سعر المتر المربع</h2>
-        <div class="field"><label>سعر المتر (شامل كل حاجة)</label><input name="pricePerM2" type="number" inputmode="decimal" min="0" step="50" value="${esc(price)}"></div>
+        <div class="field"><label>سعر المتر (شامل كل حاجة)</label><input name="pricePerM2" type="text" inputmode="decimal" min="0" step="50" value="${esc(price)}"></div>
         <p class="muted" style="margin:0 4px">بيتحفظ في الإعدادات ويستخدم بعد كده في كل مطبخ سريع.</p>
       </div>
       <button class="btn primary block" type="submit">احسب واعرض</button>
@@ -3230,7 +3230,7 @@ function viewInvoice(id, draft = null) {
     sheet.className = 'sheet';
     sheet.innerHTML = `<div class="sheetbox">
       <h2 style="margin:0 0 10px">تحصيل من ${esc((inv.customer || {}).name || 'العميل')}</h2>
-      <div class="field"><label>المبلغ</label><input id="payAmount" type="number" inputmode="decimal" value="${esc(inv.remaining || '')}"></div>
+      <div class="field"><label>المبلغ</label><input id="payAmount" type="text" inputmode="decimal" value="${esc(inv.remaining || '')}"></div>
       <div class="field"><label>طريقة الدفع</label>${methodChips(defaultMethod(state.settings), 'payPm')}</div>
       <button class="btn primary block" id="paySave">تسجيل</button>
       <button class="btn block" id="payCancel" style="margin-top:8px">إلغاء</button>
@@ -3354,7 +3354,7 @@ function viewSettings() {
       </div>
       <div class="card">
         <h2>سعر المتر</h2>
-        <div class="field"><label>سعر الورشة العام للمتر</label><input name="salePerM2" type="number" inputmode="decimal" value="${esc(s.pricing.salePerM2)}">
+        <div class="field"><label>سعر الورشة العام للمتر</label><input name="salePerM2" type="text" inputmode="decimal" value="${esc(s.pricing.salePerM2)}">
           ${(() => {
             const meta = priceMetaOf(s, 'pricing.salePerM2');
             const age = priceAge(meta, todayISO());
@@ -3376,30 +3376,30 @@ function viewSettings() {
           </div>`;
         })()}
         ${Object.entries(s.systems).map(([k, d]) => `<div class="field"><label>${esc(d.name)}</label>
-          <input name="type_${esc(k)}" type="number" inputmode="decimal" placeholder="${t('price.notSet')}" value="${esc(priceFieldValue(d.pricePerM2))}"></div>`).join('')}
-        <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="number" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
-        <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="number" inputmode="decimal" min="0" value="${esc((s.pricing || {}).wastePct != null ? s.pricing.wastePct : 10)}"></div>
+          <input name="type_${esc(k)}" type="text" inputmode="decimal" placeholder="${t('price.notSet')}" value="${esc(priceFieldValue(d.pricePerM2))}"></div>`).join('')}
+        <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="text" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
+        <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="text" inputmode="decimal" min="0" value="${esc((s.pricing || {}).wastePct != null ? s.pricing.wastePct : 10)}"></div>
         <div class="row">
-          <div style="flex:1"><label>${t('settings.kerfMm')}</label><input name="kerfMm" type="number" inputmode="decimal" min="0" step="0.5" value="${(s.bar || {}).kerfMm != null && (s.bar || {}).kerfMm !== '' ? esc(s.bar.kerfMm) : ''}" placeholder="—"></div>
-          <div style="flex:1"><label>${t('settings.endTrimMm')}</label><input name="endTrimMm" type="number" inputmode="decimal" min="0" step="1" value="${(s.bar || {}).endTrimMm != null && (s.bar || {}).endTrimMm !== '' ? esc(s.bar.endTrimMm) : ''}" placeholder="—"></div>
+          <div style="flex:1"><label>${t('settings.kerfMm')}</label><input name="kerfMm" type="text" inputmode="decimal" min="0" step="0.5" value="${(s.bar || {}).kerfMm != null && (s.bar || {}).kerfMm !== '' ? esc(s.bar.kerfMm) : ''}" placeholder="—"></div>
+          <div style="flex:1"><label>${t('settings.endTrimMm')}</label><input name="endTrimMm" type="text" inputmode="decimal" min="0" step="1" value="${(s.bar || {}).endTrimMm != null && (s.bar || {}).endTrimMm !== '' ? esc(s.bar.endTrimMm) : ''}" placeholder="—"></div>
         </div>
-        <div class="field"><label>${t('settings.trimPerSideMm')}</label><input name="trimMm" type="number" inputmode="decimal" min="0" max="5" step="0.5" value="${(s.cut || {}).trimPerSideMm != null ? esc(s.cut.trimPerSideMm) : ''}" placeholder="—"></div>
+        <div class="field"><label>${t('settings.trimPerSideMm')}</label><input name="trimMm" type="text" inputmode="decimal" min="0" max="5" step="0.5" value="${(s.cut || {}).trimPerSideMm != null ? esc(s.cut.trimPerSideMm) : ''}" placeholder="—"></div>
         ${cutMigratedNote(s)}
-        <div class="field"><label>أقل طول باقة يتسجل (سم)</label><input name="minOffcutCm" type="number" inputmode="decimal" value="${esc(Math.round(minOffcutMm(s) / 10))}"></div>
+        <div class="field"><label>أقل طول باقة يتسجل (سم)</label><input name="minOffcutCm" type="text" inputmode="decimal" value="${esc(Math.round(minOffcutMm(s) / 10))}"></div>
         <div class="field"><label>وحدة العرض</label><select name="unitDisplay">
           ${UNITS.map((u) => `<option value="${esc(u.key)}" ${unitOf(s).key === u.key ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
         </select></div>
         <div class="row">
-          <div style="flex:1"><label>أقل عرض درفة (مم)</label><input name="limMinSashW" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minSashWidthMm) || '')}"></div>
-          <div style="flex:1"><label>أكبر عرض درفة (مم)</label><input name="limMaxSashW" type="number" inputmode="decimal" value="${esc(((s.limits || {}).maxSashWidthMm) || '')}"></div>
+          <div style="flex:1"><label>أقل عرض درفة (مم)</label><input name="limMinSashW" type="text" inputmode="decimal" value="${esc(((s.limits || {}).minSashWidthMm) || '')}"></div>
+          <div style="flex:1"><label>أكبر عرض درفة (مم)</label><input name="limMaxSashW" type="text" inputmode="decimal" value="${esc(((s.limits || {}).maxSashWidthMm) || '')}"></div>
         </div>
         <div class="row">
-          <div style="flex:1"><label>أقل ارتفاع درفة (مم)</label><input name="limMinSashH" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minSashHeightMm) || '')}"></div>
-          <div style="flex:1"><label>أكبر ارتفاع درفة (مم)</label><input name="limMaxSashH" type="number" inputmode="decimal" value="${esc(((s.limits || {}).maxSashHeightMm) || '')}"></div>
+          <div style="flex:1"><label>أقل ارتفاع درفة (مم)</label><input name="limMinSashH" type="text" inputmode="decimal" value="${esc(((s.limits || {}).minSashHeightMm) || '')}"></div>
+          <div style="flex:1"><label>أكبر ارتفاع درفة (مم)</label><input name="limMaxSashH" type="text" inputmode="decimal" value="${esc(((s.limits || {}).maxSashHeightMm) || '')}"></div>
         </div>
         <div class="row">
-          <div style="flex:1"><label>أقصى عدد درف</label><input name="limMaxLeaves" type="number" inputmode="numeric" value="${esc(((s.limits || {}).maxLeaves) || '')}"></div>
-          <div style="flex:1"><label>أقل عرض حلق (مم)</label><input name="limMinFrame" type="number" inputmode="decimal" value="${esc(((s.limits || {}).minFrameMm) || '')}"></div>
+          <div style="flex:1"><label>أقصى عدد درف</label><input name="limMaxLeaves" type="text" inputmode="decimal" inputmode="numeric" value="${esc(((s.limits || {}).maxLeaves) || '')}"></div>
+          <div style="flex:1"><label>أقل عرض حلق (مم)</label><input name="limMinFrame" type="text" inputmode="decimal" value="${esc(((s.limits || {}).minFrameMm) || '')}"></div>
         </div>
         <p class="muted" style="margin:0 4px">الحدود دي بتحذّر قبل القص على مقاس مش منطقي. سيبها فاضية لو مش عايز تحذير.</p>
         <p class="muted" style="margin:0 4px">طول القص = الطول الصافي + بدل الزاويه + سماحية القص اللي فوق. جداول التخصيم بتدي مقاس القطعة النهائي، فالسماحية فاضية أو صفر معناها مفيش زيادة.</p>
@@ -3408,8 +3408,8 @@ function viewSettings() {
       <div class="card">
         <h2>الهامش وسعر العميل</h2>
         <div class="row">
-          <div style="flex:1"><label>الهامش ٪ من التكلفة</label><input name="marginPct" type="number" inputmode="decimal" value="${esc(s.pricing.marginPct != null ? s.pricing.marginPct : s.pricing.suggestedMarginPct)}"></div>
-          <div style="flex:1"><label>أو مبلغ ثابت للأمر</label><input name="marginAmount" type="number" inputmode="decimal" value="${esc(s.pricing.marginAmount || 0)}"></div>
+          <div style="flex:1"><label>الهامش ٪ من التكلفة</label><input name="marginPct" type="text" inputmode="decimal" value="${esc(s.pricing.marginPct != null ? s.pricing.marginPct : s.pricing.suggestedMarginPct)}"></div>
+          <div style="flex:1"><label>أو مبلغ ثابت للأمر</label><input name="marginAmount" type="text" inputmode="decimal" value="${esc(s.pricing.marginAmount || 0)}"></div>
         </div>
         <label style="display:flex;gap:8px;align-items:center;margin-top:10px">
           <input type="checkbox" name="autoPrice" ${s.pricing.autoPrice ? 'checked' : ''} style="width:auto">
@@ -3421,7 +3421,7 @@ function viewSettings() {
         <h2>بنود المصاريف الإضافية</h2>
         ${(s.extras || []).map((e, i) => `<div class="row" style="margin-bottom:8px">
           <div style="flex:2"><label>${esc(e.name)}</label></div>
-          <div><input name="ex_${i}" type="number" inputmode="decimal" value="${esc(e.amount || 0)}" aria-label="${esc(e.name)}"></div>
+          <div><input name="ex_${i}" type="text" inputmode="decimal" value="${esc(e.amount || 0)}" aria-label="${esc(e.name)}"></div>
         </div>`).join('')}
         <p class="muted">المبلغ ٠ معناه البند مش بيتحسب.</p>
       </div>
@@ -3431,13 +3431,13 @@ function viewSettings() {
         ${Object.entries(s.accessories || {}).map(([k, a], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-accrow="${esc(k)}">
           <div style="flex:2"><label${i ? ' class="sr"' : ''}>الصنف</label><input data-acc="${esc(k)}" data-af="name" value="${esc(a.name)}"></div>
           <div style="width:86px"><label${i ? ' class="sr"' : ''}>الوحدة</label><input data-acc="${esc(k)}" data-af="unit" value="${esc(a.unit || '')}"></div>
-          <div style="width:96px"><label${i ? ' class="sr"' : ''}>السعر</label><input data-acc="${esc(k)}" data-af="price" type="number" inputmode="decimal" value="${Number(a.price) > 0 ? esc(a.price) : ''}"></div>
+          <div style="width:96px"><label${i ? ' class="sr"' : ''}>السعر</label><input data-acc="${esc(k)}" data-af="price" type="text" inputmode="decimal" value="${Number(a.price) > 0 ? esc(a.price) : ''}"></div>
           <button type="button" class="x" data-accDel="${esc(k)}" aria-label="مسح">✕</button>
         </div>`).join('')}
         <div class="row" style="margin-top:10px;align-items:flex-end">
           <div style="flex:2"><label>صنف جديد</label><input id="accNew" placeholder="مثال: كليبس"></div>
           <div style="width:86px"><label>الوحدة</label><input id="accNewUnit" placeholder="قطعة"></div>
-          <div style="width:96px"><label>السعر</label><input id="accNewPrice" type="number" inputmode="decimal"></div>
+          <div style="width:96px"><label>السعر</label><input id="accNewPrice" type="text" inputmode="decimal"></div>
           <button type="button" class="btn" id="accAdd">إضافة</button>
         </div>
       </div>
@@ -3446,14 +3446,14 @@ function viewSettings() {
         <p class="muted">سعر المتر المربع لكل نوع زجاج. صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.</p>
         ${Object.entries(s.glass || {}).map(([k, g], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-glassrow="${esc(k)}">
           <div style="flex:2"><label${i ? ' class="sr"' : ''}>النوع</label><input data-glass="${esc(k)}" data-gf="name" value="${esc(g.name)}"></div>
-          <div style="width:110px"><label${i ? ' class="sr"' : ''}>سعر المتر م²</label><input data-glass="${esc(k)}" data-gf="pricePerM2" type="number" inputmode="decimal" value="${Number(g.pricePerM2) > 0 ? esc(g.pricePerM2) : ''}"></div>
-          <div style="width:92px"><label${i ? ' class="sr"' : ''}>${t('glass.thickness')}</label><input data-glass="${esc(k)}" data-gf="thicknessMm" type="number" inputmode="decimal" value="${g.thicknessMm == null ? '' : esc(g.thicknessMm)}" placeholder="مم"></div>
+          <div style="width:110px"><label${i ? ' class="sr"' : ''}>سعر المتر م²</label><input data-glass="${esc(k)}" data-gf="pricePerM2" type="text" inputmode="decimal" value="${Number(g.pricePerM2) > 0 ? esc(g.pricePerM2) : ''}"></div>
+          <div style="width:92px"><label${i ? ' class="sr"' : ''}>${t('glass.thickness')}</label><input data-glass="${esc(k)}" data-gf="thicknessMm" type="text" inputmode="decimal" value="${g.thicknessMm == null ? '' : esc(g.thicknessMm)}" placeholder="مم"></div>
           <button type="button" class="x" data-glassDel="${esc(k)}" aria-label="مسح">✕</button>
         </div>`).join('')}
         <div class="row" style="margin-top:10px;align-items:flex-end">
           <div style="flex:2"><label>نوع جديد</label><input id="glassNew" placeholder="مثال: زجاج حليبي ٦ مم"></div>
-          <div style="width:110px"><label>سعر المتر م²</label><input id="glassNewPrice" type="number" inputmode="decimal"></div>
-          <div style="width:92px"><label>${t('glass.thickness')}</label><input id="glassNewThickness" type="number" inputmode="decimal" placeholder="مم"></div>
+          <div style="width:110px"><label>سعر المتر م²</label><input id="glassNewPrice" type="text" inputmode="decimal"></div>
+          <div style="width:92px"><label>${t('glass.thickness')}</label><input id="glassNewThickness" type="text" inputmode="decimal" placeholder="مم"></div>
           <button type="button" class="btn" id="glassAdd">إضافة</button>
         </div>
       </div>
@@ -3799,8 +3799,8 @@ function viewAgreement(orderId) {
           <option value="agreed" ${a.status === 'agreed' ? 'selected' : ''}>متفق عليه</option>
         </select>
       </div>
-      <div class="field"><label>تاريخ الاتفاق</label><input id="agDate" type="date" value="${esc(a.date || todayISO())}"></div>
-      <div class="field"><label>ميعاد التسليم</label><input id="agDelivery" type="date" value="${esc(a.deliveryDate || '')}"></div>
+      <div class="field"><label>تاريخ الاتفاق</label><input id="agDate" type="date" lang="ar-EG" value="${esc(a.date || todayISO())}"></div>
+      <div class="field"><label>ميعاد التسليم</label><input id="agDelivery" type="date" lang="ar-EG" value="${esc(a.deliveryDate || '')}"></div>
       <div class="field"><label>اسم اللي استلم</label><input id="agBy" value="${esc(a.receivedBy || '')}"></div>
     </div>
     <div class="card">
@@ -4112,7 +4112,7 @@ function viewSupplierNew() {
         <div class="field"><label>العنوان</label><input name="address"></div>
         <div class="field"><label>النشاط</label><input name="category" list="supCats" placeholder="قطاعات، زجاج، إكسسوار...">
           <datalist id="supCats">${supplierCategories(state.suppliers || [], state.settings).map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
-        <div class="field"><label>رصيد افتتاحي (عليه لنا)</label><input name="openingBalance" type="number" inputmode="decimal" value="0"></div>
+        <div class="field"><label>رصيد افتتاحي (عليه لنا)</label><input name="openingBalance" type="text" inputmode="decimal" value="0"></div>
         <div class="field"><label>ملاحظات</label><input name="notes"></div>
       </div>
       <button class="btn primary block" type="submit">حفظ</button>
@@ -4169,8 +4169,8 @@ function viewSupplier(id) {
         return `<div class="row" style="margin-bottom:8px;align-items:flex-end">
           <div style="flex:1.4"><label>${esc(ps.name || k)}</label>
             <div class="muted" style="font-size:12px">${cur.pricePerBar > 0 || cur.pricePerKg > 0 ? 'مسجّل' : 'مش متسجل'}</div></div>
-          <div style="width:110px"><label>سعر العود</label><input data-sp="${esc(k)}" data-spf="pricePerBar" type="number" inputmode="decimal" value="${cur.pricePerBar > 0 ? esc(cur.pricePerBar) : ''}" placeholder="—"></div>
-          <div style="width:110px"><label>سعر الكيلو</label><input data-sp="${esc(k)}" data-spf="pricePerKg" type="number" inputmode="decimal" value="${cur.pricePerKg > 0 ? esc(cur.pricePerKg) : ''}" placeholder="—"></div>
+          <div style="width:110px"><label>سعر العود</label><input data-sp="${esc(k)}" data-spf="pricePerBar" type="text" inputmode="decimal" value="${cur.pricePerBar > 0 ? esc(cur.pricePerBar) : ''}" placeholder="—"></div>
+          <div style="width:110px"><label>سعر الكيلو</label><input data-sp="${esc(k)}" data-spf="pricePerKg" type="text" inputmode="decimal" value="${cur.pricePerKg > 0 ? esc(cur.pricePerKg) : ''}" placeholder="—"></div>
         </div>`;
       }).join('')}
     </div>
@@ -4238,9 +4238,9 @@ function openMoveSheet(supplier, kind) {
       <div id="mvItems"></div>
       <button class="btn block" id="mvAddItem" style="margin:2px 0 10px">+ بند</button>
       <div class="sum" style="margin-bottom:10px"><span>إجمالي البنود</span><span id="mvTotal">٠ ج</span></div>
-      <div class="field"><label>أو اكتب المبلغ على طول (من غير بنود)</label><input id="mvAmount" type="number" inputmode="decimal" placeholder="0"></div>
+      <div class="field"><label>أو اكتب المبلغ على طول (من غير بنود)</label><input id="mvAmount" type="text" inputmode="decimal" placeholder="0"></div>
     ` : `
-      <div class="field"><label>المبلغ</label><input id="mvAmount" type="number" inputmode="decimal" placeholder="0"></div>
+      <div class="field"><label>المبلغ</label><input id="mvAmount" type="text" inputmode="decimal" placeholder="0"></div>
       <div class="field"><label>طريقة الدفع</label>${methodChips(defaultMethod(state.settings), 'mvPm')}</div>
     `}
     <div class="field"><label>ملاحظة</label><input id="mvNote"></div>
@@ -4256,8 +4256,8 @@ function openMoveSheet(supplier, kind) {
     if (!itemsBox) return;
     itemsBox.innerHTML = items.map((it, i) => `<div class="row" data-item="${i}" style="gap:6px;margin-bottom:6px;align-items:flex-end">
       <div style="flex:2"><input data-f="name" placeholder="اسم البند" value="${esc(it.name || '')}"></div>
-      <div style="flex:1"><input data-f="qty" type="number" inputmode="decimal" placeholder="عدد" value="${it.qty || ''}"></div>
-      <div style="flex:1"><input data-f="unitPrice" type="number" inputmode="decimal" placeholder="سعر" value="${it.unitPrice || ''}"></div>
+      <div style="flex:1"><input data-f="qty" type="text" inputmode="decimal" placeholder="عدد" value="${it.qty || ''}"></div>
+      <div style="flex:1"><input data-f="unitPrice" type="text" inputmode="decimal" placeholder="سعر" value="${it.unitPrice || ''}"></div>
       <button class="btn" data-del="${i}" style="padding:6px 10px">×</button>
     </div>`).join('');
     const t = purchaseTotal(items);
@@ -4534,7 +4534,7 @@ function viewConsumables() {
     <div class="field"><label>الاسم</label><input data-f="name" value="${esc(a.name || k)}"></div>
     <div class="row">
       <div style="flex:1"><label>الوحدة</label><input data-f="unit" value="${esc(a.unit || 'قطعة')}"></div>
-      <div style="flex:1"><label>السعر (فاضي = مش متسجل)</label><input data-f="price" type="number" inputmode="decimal" value="${a.price > 0 ? esc(a.price) : ''}"></div>
+      <div style="flex:1"><label>السعر (فاضي = مش متسجل)</label><input data-f="price" type="text" inputmode="decimal" value="${a.price > 0 ? esc(a.price) : ''}"></div>
     </div>
   </div>`).join('');
   view().innerHTML = `
@@ -4546,7 +4546,7 @@ function viewConsumables() {
       <div class="field"><label>الاسم</label><input id="newName" placeholder="مثال: شريط لاصق"></div>
       <div class="row">
         <div style="flex:1"><label>الوحدة</label><input id="newUnit" value="قطعة"></div>
-        <div style="flex:1"><label>السعر</label><input id="newPrice" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>السعر</label><input id="newPrice" type="text" inputmode="decimal"></div>
       </div>
       <button class="btn block" id="addAcc" style="margin-top:10px">+ إضافة</button>
     </div>
@@ -4815,7 +4815,7 @@ function viewTypeEdit(material, key) {
       <button class="x" data-delacc="${i}" aria-label="مسح">✕</button>
     </div>
     <div class="row" style="margin-top:6px">
-      <div style="flex:1"><input data-acc="${i}" data-f="qty" type="number" inputmode="decimal" value="${esc(a.perM2 || a.perPanel || a.perPerimeterM || a.qty || '')}" aria-label="الكمية" placeholder="الكمية"></div>
+      <div style="flex:1"><input data-acc="${i}" data-f="qty" type="text" inputmode="decimal" value="${esc(a.perM2 || a.perPanel || a.perPerimeterM || a.qty || '')}" aria-label="الكمية" placeholder="الكمية"></div>
       <div style="flex:1"><select data-acc="${i}" data-f="mode">
         ${[['perPanel', 'لكل وحدة'], ['perM2', 'لكل م²'], ['perPerimeterM', 'لكل متر'], ['qty', 'كمية ثابتة']].map(([k, n]) => `<option value="${k}" ${(a[k] != null || (k === 'qty' && a.qty != null)) ? 'selected' : ''}>${n}</option>`).join('')}
       </select></div>
@@ -4831,24 +4831,24 @@ function viewTypeEdit(material, key) {
         <div class="field"><label>الخامة (للألواح والمساحة)</label>
           <select name="material"><option value="">—</option>${Object.entries(state.settings.sheetMaterials || {}).map(([k, v]) => `<option value="${esc(k)}" ${k === d.material ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
         </div>
-        <div class="field"><label>الهالك ٪</label><input name="wastePct" type="number" inputmode="decimal" value="${esc(d.wastePct || 0)}"></div>
-        <div class="field"><label>سعر المتر المربع (فاضي = مش متسجل)</label><input name="pricePerM2" type="number" inputmode="decimal" value="${d.pricePerM2 > 0 ? esc(d.pricePerM2) : ''}"></div>
+        <div class="field"><label>الهالك ٪</label><input name="wastePct" type="text" inputmode="decimal" value="${esc(d.wastePct || 0)}"></div>
+        <div class="field"><label>سعر المتر المربع (فاضي = مش متسجل)</label><input name="pricePerM2" type="text" inputmode="decimal" value="${d.pricePerM2 > 0 ? esc(d.pricePerM2) : ''}"></div>
         <div class="field"><label>المقاس الأفقي/الميل (للتندة)</label>
           <select name="areaMode"><option value="">—</option><option value="flat" ${d.areaMode === 'flat' ? 'selected' : ''}>أفقي (الطول × البروز)</option><option value="slope" ${d.areaMode === 'slope' ? 'selected' : ''}>على الميل</option></select>
         </div>
-        <div class="field"><label>زاوية الميل (درجة)</label><input name="slopeDeg" type="number" inputmode="decimal" value="${esc(d.slopeDeg || '')}"></div>
+        <div class="field"><label>زاوية الميل (درجة)</label><input name="slopeDeg" type="text" inputmode="decimal" value="${esc(d.slopeDeg || '')}"></div>
       </div>
       <div class="card">
         <h2>الضمان</h2>
-        <div class="field"><label>مدة الضمان (شهر — فاضي = مش متسجل)</label><input name="warrantyMonths" type="number" inputmode="numeric" value="${d.warrantyMonths != null ? esc(d.warrantyMonths) : ''}"></div>
+        <div class="field"><label>مدة الضمان (شهر — فاضي = مش متسجل)</label><input name="warrantyMonths" type="text" inputmode="decimal" inputmode="numeric" value="${d.warrantyMonths != null ? esc(d.warrantyMonths) : ''}"></div>
         <div class="field"><label>اللي شامل (نص حر)</label><input name="warrantyCovered" value="${esc(d.warrantyCovered || '')}"></div>
         <div class="field"><label>اللي مستثنى (نص حر)</label><input name="warrantyExcluded" value="${esc(d.warrantyExcluded || '')}"></div>
       </div>
       <div class="card">
         <h2>المصنعية للمتر</h2>
-        <div class="field"><label>مصنعية</label><input name="labF" type="number" inputmode="decimal" value="${d.labour && d.labour.fabricationPerM2 != null ? esc(d.labour.fabricationPerM2) : ''}"></div>
-        <div class="field"><label>تركيب</label><input name="labI" type="number" inputmode="decimal" value="${d.labour && d.labour.installPerM2 != null ? esc(d.labour.installPerM2) : ''}"></div>
-        <div class="field"><label>دهان</label><input name="labP" type="number" inputmode="decimal" value="${d.labour && d.labour.paintPerM2 != null ? esc(d.labour.paintPerM2) : ''}"></div>
+        <div class="field"><label>مصنعية</label><input name="labF" type="text" inputmode="decimal" value="${d.labour && d.labour.fabricationPerM2 != null ? esc(d.labour.fabricationPerM2) : ''}"></div>
+        <div class="field"><label>تركيب</label><input name="labI" type="text" inputmode="decimal" value="${d.labour && d.labour.installPerM2 != null ? esc(d.labour.installPerM2) : ''}"></div>
+        <div class="field"><label>دهان</label><input name="labP" type="text" inputmode="decimal" value="${d.labour && d.labour.paintPerM2 != null ? esc(d.labour.paintPerM2) : ''}"></div>
       </div>
       <div class="card">
         <h2>بنود المستهلكات</h2>
@@ -4881,7 +4881,7 @@ function viewTypeEdit(material, key) {
         <button class="x" type="button" data-delacc="${i}" aria-label="مسح">✕</button>
       </div>
       <div class="row" style="margin-top:6px">
-        <div style="flex:1"><input data-acc="${i}" data-f="qty" type="number" inputmode="decimal" value="1" aria-label="الكمية" placeholder="الكمية"></div>
+        <div style="flex:1"><input data-acc="${i}" data-f="qty" type="text" inputmode="decimal" value="1" aria-label="الكمية" placeholder="الكمية"></div>
         <div style="flex:1"><select data-acc="${i}" data-f="mode">${[['perPanel', 'لكل وحدة'], ['perM2', 'لكل م²'], ['perPerimeterM', 'لكل متر'], ['qty', 'كمية ثابتة']].map(([k, n]) => `<option value="${k}" ${k === 'perPanel' ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       </div>
     </div>`);
@@ -4946,22 +4946,22 @@ function viewMaterialEdit(key) {
   const roleNames = { frame: 'قايم/حلق', sash: 'درفة', bead: 'كعب', threshold: 'عتبة' };
   const psCards = Object.entries(ps).map(([k, p], i) => `<div class="card" data-ps="${esc(k)}">
     <div class="field"><label>اسم القطاع</label><input data-psf="${esc(k)}" data-f="name" value="${esc(p.name || k)}"></div>
-    <div class="field"><label>سعر الكيلو (فاضي = مش متسجل)</label><input data-psf="${esc(k)}" data-f="pricePerKg" type="number" inputmode="decimal" value="${p.pricePerKg != null ? esc(p.pricePerKg) : ''}"></div>
-    ${Object.entries(p.weights || {}).map(([role, w]) => `<div class="field"><label>وزن ${esc(roleNames[role] || role)} كجم/م</label><input data-psw="${esc(k)}" data-role="${esc(role)}" type="number" inputmode="decimal" value="${esc(w)}"></div>`).join('')}
+    <div class="field"><label>سعر الكيلو (فاضي = مش متسجل)</label><input data-psf="${esc(k)}" data-f="pricePerKg" type="text" inputmode="decimal" value="${p.pricePerKg != null ? esc(p.pricePerKg) : ''}"></div>
+    ${Object.entries(p.weights || {}).map(([role, w]) => `<div class="field"><label>وزن ${esc(roleNames[role] || role)} كجم/م</label><input data-psw="${esc(k)}" data-role="${esc(role)}" type="text" inputmode="decimal" value="${esc(w)}"></div>`).join('')}
   </div>`).join('');
   view().innerHTML = `
     <form id="mf">
       <div class="card">
         <div class="field"><label>اسم الخامة</label><input name="name" value="${esc(m.name || key)}"></div>
-        <div class="field"><label>سعر المتر للورشة (فاضي = مش متسجل)</label><input name="salePerM2" type="number" inputmode="decimal" value="${m.salePerM2 > 0 ? esc(m.salePerM2) : ''}"></div>
-        <div class="field"><label>سعر الكيلو (فاضي = مش متسجل)</label><input name="pricePerKg" type="number" inputmode="decimal" value="${m.pricePerKg != null ? esc(m.pricePerKg) : ''}"></div>
+        <div class="field"><label>سعر المتر للورشة (فاضي = مش متسجل)</label><input name="salePerM2" type="text" inputmode="decimal" value="${m.salePerM2 > 0 ? esc(m.salePerM2) : ''}"></div>
+        <div class="field"><label>سعر الكيلو (فاضي = مش متسجل)</label><input name="pricePerKg" type="text" inputmode="decimal" value="${m.pricePerKg != null ? esc(m.pricePerKg) : ''}"></div>
         <div class="field"><label>أرقام تقديرية؟</label><select name="estimated"><option value="1" ${m.estimated ? 'selected' : ''}>تقديري</option><option value="0" ${!m.estimated ? 'selected' : ''}>مضبوط</option></select></div>
       </div>
       <div class="card">
         <h2>المصنعية الافتراضية للمتر</h2>
-        <div class="field"><label>مصنعية</label><input name="labF" type="number" inputmode="decimal" value="${m.labour && m.labour.fabricationPerM2 != null ? esc(m.labour.fabricationPerM2) : ''}"></div>
-        <div class="field"><label>تركيب</label><input name="labI" type="number" inputmode="decimal" value="${m.labour && m.labour.installPerM2 != null ? esc(m.labour.installPerM2) : ''}"></div>
-        <div class="field"><label>دهان</label><input name="labP" type="number" inputmode="decimal" value="${m.labour && m.labour.paintPerM2 != null ? esc(m.labour.paintPerM2) : ''}"></div>
+        <div class="field"><label>مصنعية</label><input name="labF" type="text" inputmode="decimal" value="${m.labour && m.labour.fabricationPerM2 != null ? esc(m.labour.fabricationPerM2) : ''}"></div>
+        <div class="field"><label>تركيب</label><input name="labI" type="text" inputmode="decimal" value="${m.labour && m.labour.installPerM2 != null ? esc(m.labour.installPerM2) : ''}"></div>
+        <div class="field"><label>دهان</label><input name="labP" type="text" inputmode="decimal" value="${m.labour && m.labour.paintPerM2 != null ? esc(m.labour.paintPerM2) : ''}"></div>
       </div>
       <h2 style="margin:14px 4px 6px">القطاعات</h2>
       ${psCards || '<div class="muted">مفيش قطاعات مسجلة للخامة دي</div>'}
@@ -5168,7 +5168,7 @@ function viewWorkerNew() {
     <div class="field"><label>نوع الأجر</label><select name="wageType">
       ${state.settings.wageTypes.map((t) => `<option value="${esc(t.key)}">${esc(t.name)}</option>`).join('')}
     </select></div>
-    <div class="field"><label>القيمة (جنيه في اليوم / للقطعة / للمتر / ٪)</label><input name="rate" type="number" inputmode="decimal" required></div>
+    <div class="field"><label>القيمة (جنيه في اليوم / للقطعة / للمتر / ٪)</label><input name="rate" type="text" inputmode="decimal" required></div>
     <button class="btn primary block" type="submit">حفظ</button></form>`;
   $('#f').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -5199,8 +5199,8 @@ function viewWorker(id) {
     <div class="card">
       <h2>الأجر والساعات</h2>
       <div class="row">
-        <div style="flex:1"><label>سعر اليومية (ج)</label><input id="wRate" type="number" inputmode="decimal" value="${Number(w.rate) > 0 ? esc(w.rate) : ''}"></div>
-        <div style="flex:1"><label>ساعات العمل القياسية</label><input id="wStd" type="number" inputmode="decimal" value="${esc(stdHoursOf(w, state.settings))}"></div>
+        <div style="flex:1"><label>سعر اليومية (ج)</label><input id="wRate" type="text" inputmode="decimal" value="${Number(w.rate) > 0 ? esc(w.rate) : ''}"></div>
+        <div style="flex:1"><label>ساعات العمل القياسية</label><input id="wStd" type="text" inputmode="decimal" value="${esc(stdHoursOf(w, state.settings))}"></div>
       </div>
       <button class="btn block" id="wSave" style="margin-top:8px">حفظ</button>
       ${!(Number(w.rate) > 0) ? '<p class="note">اليومية مش متسجلة — الأجر مش هيتحسب لحد ما تسجلها.</p>' : ''}
@@ -5261,7 +5261,7 @@ function viewAttendance() {
   view().innerHTML = `
     <div class="card">
       <div class="row">
-        <div><label>اليوم</label><input type="date" id="day" value="${esc(state.day)}"></div>
+        <div><label>اليوم</label><input type="date" lang="ar-EG" id="day" value="${esc(state.day)}"></div>
         <div style="flex:0 0 auto;display:flex;align-items:flex-end"><button class="btn" id="allPresent">الكل حاضر</button></div>
       </div>
     </div>
@@ -5273,7 +5273,7 @@ function viewAttendance() {
           <option value="">—</option>
           ${state.settings.attendanceStatuses.map((s) => `<option value="${esc(s.key)}" ${r.status === s.key ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
         </select></div>
-        <div style="flex:0 0 86px"><label class="sr">ساعات</label><input data-hours="${esc(r.workerId)}" type="number" inputmode="decimal" placeholder="${esc(String(stdHoursOf(state.workers.find((x) => x.id === r.workerId), state.settings)))}" value="${r.hours == null ? '' : r.hours}"></div>
+        <div style="flex:0 0 86px"><label class="sr">ساعات</label><input data-hours="${esc(r.workerId)}" type="text" inputmode="decimal" placeholder="${esc(String(stdHoursOf(state.workers.find((x) => x.id === r.workerId), state.settings)))}" value="${r.hours == null ? '' : r.hours}"></div>
       </div>`).join('') : '<div class="muted">مفيش صنايعية — زوّدهم من «الصنايعية» الأول.</div>'}
       ${sheet.rows.length ? '<button class="btn primary block" id="saveAtt" style="margin-top:8px">حفظ اليوم</button>' : ''}
     </div>
@@ -5339,13 +5339,13 @@ function viewExpenses() {
   setHeader('المصاريف والتقارير', '#/shop');
   view().innerHTML = `
     <div class="card">
-      <div class="field"><label>الشهر</label><input type="month" id="month" value="${esc(month)}"></div>
+      <div class="field"><label>الشهر</label><input type="month" lang="ar-EG" id="month" value="${esc(month)}"></div>
     </div>
     <div class="card">
       <h2>تسجيل مصروف</h2>
       <div class="row">
-        <div><label>التاريخ</label><input type="date" id="exDate" value="${esc(todayISO())}"></div>
-        <div><label>المبلغ</label><input type="number" inputmode="decimal" id="exAmount" placeholder="0"></div>
+        <div><label>التاريخ</label><input type="date" lang="ar-EG" id="exDate" value="${esc(todayISO())}"></div>
+        <div><label>المبلغ</label><input type="text" inputmode="decimal" id="exAmount" placeholder="0"></div>
       </div>
       <div class="field" style="margin-top:8px"><label>النوع</label><select id="exType">
         ${state.settings.expenseTypes.map((t) => `<option value="${esc(t.key)}">${esc(t.name)}</option>`).join('')}
@@ -5510,7 +5510,7 @@ function viewMaintenanceItem(id) {
       <div class="field"><label>العنوان</label><input data-m="address" value="${esc(m.address || '')}"></div>
       <div class="field"><label>وصف العيب</label><input data-m="fault" value="${esc(m.fault || '')}"></div>
       <div class="row">
-        <div><label>تاريخ الزيارة</label><input type="date" data-m="visitDate" value="${esc(m.visitDate || '')}"></div>
+        <div><label>تاريخ الزيارة</label><input type="date" lang="ar-EG" data-m="visitDate" value="${esc(m.visitDate || '')}"></div>
         <div><label>الصنايعي</label><select data-m="workerId">
           <option value="">—</option>
           ${state.workers.map((w) => `<option value="${esc(w.id)}" ${w.id === m.workerId ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
@@ -5522,12 +5522,12 @@ function viewMaintenanceItem(id) {
     </div>
     <div class="card">
       <h2>التسعير</h2>
-      <div class="field"><label>أجرة اليد</label><input type="number" inputmode="decimal" data-m="labor" value="${esc(m.labor || '')}"></div>
+      <div class="field"><label>أجرة اليد</label><input type="text" inputmode="decimal" data-m="labor" value="${esc(m.labor || '')}"></div>
       <h2 style="margin-top:10px">قطع ومصلحات</h2>
       <div id="parts">${(m.parts || []).map((p, i) => `<div class="row" style="margin-bottom:8px">
         <div style="flex:2"><input data-p="${i}" data-f="name" value="${esc(p.name || '')}" placeholder="اسم القطعة"></div>
-        <div><input data-p="${i}" data-f="qty" type="number" inputmode="decimal" value="${esc(p.qty == null ? 1 : p.qty)}" placeholder="عدد"></div>
-        <div><input data-p="${i}" data-f="price" type="number" inputmode="decimal" value="${esc(p.price || '')}" placeholder="سعر"></div>
+        <div><input data-p="${i}" data-f="qty" type="text" inputmode="decimal" value="${esc(p.qty == null ? 1 : p.qty)}" placeholder="عدد"></div>
+        <div><input data-p="${i}" data-f="price" type="text" inputmode="decimal" value="${esc(p.price || '')}" placeholder="سعر"></div>
         <button class="x" data-delp="${i}">✕</button></div>`).join('')}</div>
       <button class="btn block" id="addPart">+ قطعة</button>
       <div class="sum" style="margin-top:10px"><span>القطع</span><span>${egp(tot.partsTotal)}</span></div>
@@ -5769,7 +5769,7 @@ function viewCosts() {
       ${warns.map(({ w, warn }) => `<div class="field">
         <label>${esc(w.name)} — ${t('cost2.perDay')}</label>
         <div class="row">
-          <input data-wage="${esc(w.key)}" type="number" inputmode="decimal" value="${esc(w.value)}" placeholder="${t('cost2.notRecorded')}" style="flex:1">
+          <input data-wage="${esc(w.key)}" type="text" inputmode="decimal" value="${esc(w.value)}" placeholder="${t('cost2.notRecorded')}" style="flex:1">
           <button class="btn" data-pub="${esc(w.key)}">${t('cost2.usePublished', { p: egp(w.published) })}</button>
         </div>
         <div class="muted" style="font-size:12px">${t('cost2.range', { a: egp(w.min), b: egp(w.max) })} · ${esc(w.source)}</div>
@@ -5777,7 +5777,7 @@ function viewCosts() {
         ${warn.below ? `<div class="muted" style="font-size:11px;color:var(--accent,#c00)">${t('cost2.belowFloor', { m: egp(warn.monthly), f: egp(warn.floor) })}</div>` : ''}
       </div>`).join('')}
       <div class="field"><label>${t('cost2.m2PerDay')}</label>
-        <input id="m2PerDay" type="number" inputmode="decimal" value="${esc(m2PerDay)}" placeholder="${t('cost2.m2PerDayHint')}">
+        <input id="m2PerDay" type="text" inputmode="decimal" value="${esc(m2PerDay)}" placeholder="${t('cost2.m2PerDayHint')}">
         <div class="muted" style="font-size:11px">${t('cost2.m2PerDayNote')}</div>
       </div>
       <div class="sum"><span>${t('cost2.suggestedFab')}</span><b>${sug.ready ? egp(sug.fabricationPerM2) + '/م²' : t('cost2.notRecorded')}</b></div>
@@ -5788,7 +5788,7 @@ function viewCosts() {
       <p class="muted" style="font-size:12px;margin:0 4px 8px">${t('cost2.overheadsNote')}</p>
       ${rates.map((r) => `<div class="field">
         <label>${t('cost2.overheadLabel', { n: esc(r.name) })}</label>
-        <input data-oh="${esc(r.key)}" type="number" inputmode="decimal" value="${r.pct > 0 ? esc(r.pct) : ''}" placeholder="${t('cost2.notRecorded')}">
+        <input data-oh="${esc(r.key)}" type="text" inputmode="decimal" value="${r.pct > 0 ? esc(r.pct) : ''}" placeholder="${t('cost2.notRecorded')}">
         <div class="muted" style="font-size:11px">${esc(r.exampleNote)}${r.examplePct ? ' · ' + t('cost2.examplePct', { p: r.examplePct }) : ''}</div>
       </div>`).join('')}
       <div class="sum"><span>${t('cost2.overheadTotal')}</span><b>${t('cost2.pctValue', { p: overheadTotal(S) })}</b></div>
@@ -5876,7 +5876,7 @@ function viewTaxSettings() {
     <div class="card">
       <p class="note" style="margin:0 4px 8px">${t('tax.settingsIntro')}</p>
       <div class="field"><label>${t('tax.rate')}</label>
-        <input id="taxRate" type="number" inputmode="decimal" value="${esc(rate)}">
+        <input id="taxRate" type="text" inputmode="decimal" value="${esc(rate)}">
         <div class="muted" style="font-size:12px">${t('tax.rateNote')}</div>
       </div>
       <div class="field"><label>${t('tax.number')}</label>
@@ -6363,12 +6363,12 @@ function viewProfiles() {
         <div style="flex:1"><label>الخامة</label><select id="pMat">${MATERIAL_KINDS.map((m) => `<option value="${m.key}">${esc(m.name)}</option>`).join('')}</select></div>
       </div>
       <div class="row">
-        <div style="flex:1"><label>عرض القطاع مم</label><input id="pWidth" type="number" inputmode="decimal"></div>
-        <div style="flex:1"><label>سعر المتر</label><input id="pPerM" type="number" inputmode="decimal" placeholder="فاضي = مش متسجل"></div>
+        <div style="flex:1"><label>عرض القطاع مم</label><input id="pWidth" type="text" inputmode="decimal"></div>
+        <div style="flex:1"><label>سعر المتر</label><input id="pPerM" type="text" inputmode="decimal" placeholder="فاضي = مش متسجل"></div>
       </div>
       <div class="row">
-        <div style="flex:1"><label>وزن المتر كجم</label><input id="pWeight" type="number" inputmode="decimal"></div>
-        <div style="flex:1"><label>طول العود مم</label><input id="pBar" type="number" inputmode="decimal" placeholder="مثلاً ٦٠٠٠"></div>
+        <div style="flex:1"><label>وزن المتر كجم</label><input id="pWeight" type="text" inputmode="decimal"></div>
+        <div style="flex:1"><label>طول العود مم</label><input id="pBar" type="text" inputmode="decimal" placeholder="مثلاً ٦٠٠٠"></div>
       </div>
       <button class="btn block" id="addProfile" style="margin-top:10px">+ إضافة قطاع</button>
     </div>
@@ -6491,10 +6491,10 @@ function viewProfileEdit(id) {
         return `<div class="row" style="margin-bottom:6px;align-items:flex-end">
           <div style="flex:1.3"><label>${esc(label)}</label>
             <select data-rb="${esc(kind)}|${esc(String(lk))}|${k}">${BASE_OPTS.map(([b, n]) => `<option value="${b}" ${spec.base === b ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-          <div style="width:78px"><label>إزاحة مم</label><input data-ro="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${esc(mmOf(spec.offset ?? (raw&&!raw.estimated?0:null)))}" placeholder="${t('ded.blank')}"></div>
-          <div style="width:58px"><label>÷</label><input data-rd="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.div ? esc(spec.div) : ''}" placeholder="—"></div>
-          <div style="width:58px"><label>+قبل</label><input data-rp="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.preAdd ? esc(mmOf(spec.preAdd)) : ''}" placeholder="—"></div>
-          <div style="width:58px"><label>−بعد</label><input data-rq="${esc(kind)}|${esc(String(lk))}|${k}" type="number" inputmode="decimal" value="${spec.postAdd ? esc(mmOf(spec.postAdd)) : ''}" placeholder="—"></div>
+          <div style="width:78px"><label>إزاحة مم</label><input data-ro="${esc(kind)}|${esc(String(lk))}|${k}" type="text" inputmode="decimal" value="${esc(mmOf(spec.offset ?? (raw&&!raw.estimated?0:null)))}" placeholder="${t('ded.blank')}"></div>
+          <div style="width:58px"><label>÷</label><input data-rd="${esc(kind)}|${esc(String(lk))}|${k}" type="text" inputmode="decimal" value="${spec.div ? esc(spec.div) : ''}" placeholder="—"></div>
+          <div style="width:58px"><label>+قبل</label><input data-rp="${esc(kind)}|${esc(String(lk))}|${k}" type="text" inputmode="decimal" value="${spec.preAdd ? esc(mmOf(spec.preAdd)) : ''}" placeholder="—"></div>
+          <div style="width:58px"><label>−بعد</label><input data-rq="${esc(kind)}|${esc(String(lk))}|${k}" type="text" inputmode="decimal" value="${spec.postAdd ? esc(mmOf(spec.postAdd)) : ''}" placeholder="—"></div>
         </div>`;
       }).join('')}
       <div class="field" style="margin-top:2px"><label>مصدر المجموعة (بيتكتب على شاشة الوحدة)</label>
@@ -6534,11 +6534,11 @@ function viewProfileEdit(id) {
         </div>
         <div class="row">
           <div style="flex:1"><label>الخامة</label><select name="material">${MATERIAL_KINDS.map((m) => `<option value="${m.key}" ${(ps.material || 'aluminium') === m.key ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>
-          <div style="flex:1"><label>عرض القطاع مم</label><input name="widthMm" type="number" inputmode="decimal" value="${ps.widthMm != null ? esc(ps.widthMm) : ''}"></div>
+          <div style="flex:1"><label>عرض القطاع مم</label><input name="widthMm" type="text" inputmode="decimal" value="${ps.widthMm != null ? esc(ps.widthMm) : ''}"></div>
         </div>
         <div class="row">
-          <div style="flex:1"><label>سعر المتر</label><input name="pricePerM" type="number" inputmode="decimal" value="${pnum(ps.pricePerM) != null ? esc(ps.pricePerM) : ''}"></div>
-          <div style="flex:1"><label>سعر الكيلو</label><input name="pricePerKg" type="number" inputmode="decimal" value="${pnum(ps.pricePerKg) != null ? esc(ps.pricePerKg) : ''}"></div>
+          <div style="flex:1"><label>سعر المتر</label><input name="pricePerM" type="text" inputmode="decimal" value="${pnum(ps.pricePerM) != null ? esc(ps.pricePerM) : ''}"></div>
+          <div style="flex:1"><label>سعر الكيلو</label><input name="pricePerKg" type="text" inputmode="decimal" value="${pnum(ps.pricePerKg) != null ? esc(ps.pricePerKg) : ''}"></div>
           <div style="width:130px"><label>${t('prices.unit')}</label><select name="priceUnit">
             <option value="" ${!ps.priceUnit ? 'selected' : ''}>${t('prices.unitAuto')}</option>
             <option value="kg" ${ps.priceUnit === 'kg' ? 'selected' : ''}>${t('prices.kg')}</option>
@@ -6547,8 +6547,8 @@ function viewProfileEdit(id) {
         </div>
         <div class="muted" style="font-size:12px;margin:-2px 2px 8px">${t('prices.sourceLine', { s: priceSourceLabel(ps), d: ps.priceAsOf ? arDate(ps.priceAsOf) : t('prices.noDate') })}</div>
         <div class="row">
-          <div style="flex:1"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" value="${pnum(ps.barLengthMm) != null ? esc(ps.barLengthMm) : ''}" placeholder="${esc((state.settings.bar || {}).lengthMm || 6000)}"></div>
-          <div style="flex:1"><label>عدد الأعواد في الحزمة</label><input name="bundleBars" type="number" inputmode="decimal" value="${pnum(ps.bundleBars) != null ? esc(ps.bundleBars) : ''}"></div>
+          <div style="flex:1"><label>طول العود مم</label><input name="barLengthMm" type="text" inputmode="decimal" value="${pnum(ps.barLengthMm) != null ? esc(ps.barLengthMm) : ''}" placeholder="${esc((state.settings.bar || {}).lengthMm || 6000)}"></div>
+          <div style="flex:1"><label>عدد الأعواد في الحزمة</label><input name="bundleBars" type="text" inputmode="decimal" value="${pnum(ps.bundleBars) != null ? esc(ps.bundleBars) : ''}"></div>
         </div>
         <div class="field"><label>ملاحظة على القطاع</label><textarea name="note" rows="2">${esc(ps.note || '')}</textarea></div>
       </div>
@@ -6557,7 +6557,7 @@ function viewProfileEdit(id) {
         <p class="muted">كل لون في القطاع ده صنف لوحده: له سعره للمتر ومخزونه. السعر صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.</p>
         <p class="muted">دوس على المربع اللي جنب اللون وحط صورته من الكاميرا أو من المعرض — الصورة بتتصغّر وبتتخزن على الجهاز، وبتظهر في اختيار اللون وفي الـ3D كخامة. من غير صورة، لون الـhex بيفضل هو اللي بيتعرض.</p>
         <div class="field" style="max-width:260px"><label>سعر الألوان السادة (للمتر)</label>
-          <input id="plainPrice" type="number" inputmode="decimal" value="${plainPrice(state.settings, id) != null ? esc(plainPrice(state.settings, id)) : ''}">
+          <input id="plainPrice" type="text" inputmode="decimal" value="${plainPrice(state.settings, id) != null ? esc(plainPrice(state.settings, id)) : ''}">
         </div>
         <p class="muted" style="margin:0 4px 10px">الأبيض والأسود والرصاصي بياخدوا السعر ده. الخشبي والذهبي وأي لون خاص ليه سعره تحت.</p>
         <div id="finRows">
@@ -6573,8 +6573,8 @@ function viewProfileEdit(id) {
             <div class="row" style="margin-top:6px;align-items:flex-end">
               <div style="flex:1"><label${i ? ' class="sr"' : ''}>سعر المتر</label>${finishKind(f) === 'plain'
                 ? `<div class="muted" style="padding:9px 2px;font-size:12px">سعر السادة</div>`
-                : `<input data-fin="${esc(f.key)}" data-f="pricePerM2" type="number" inputmode="decimal" value="${Number(f.pricePerM2) > 0 ? esc(f.pricePerM2) : ''}">`}</div>
-              <div style="width:92px"><label${i ? ' class="sr"' : ''}>مخزون (م)</label><input data-fin="${esc(f.key)}" data-f="stockM" type="number" inputmode="decimal" value="${Number(f.stockM) > 0 ? esc(f.stockM) : ''}" placeholder="0"></div>
+                : `<input data-fin="${esc(f.key)}" data-f="pricePerM2" type="text" inputmode="decimal" value="${Number(f.pricePerM2) > 0 ? esc(f.pricePerM2) : ''}">`}</div>
+              <div style="width:92px"><label${i ? ' class="sr"' : ''}>مخزون (م)</label><input data-fin="${esc(f.key)}" data-f="stockM" type="text" inputmode="decimal" value="${Number(f.stockM) > 0 ? esc(f.stockM) : ''}" placeholder="0"></div>
               ${f.photoId ? `<button type="button" class="btn" data-finphotoDel="${esc(f.key)}" style="flex:0 0 auto">شيل الصورة</button>` : ''}
               <button type="button" class="x" data-finDel="${esc(f.key)}" aria-label="مسح" style="flex:0 0 auto">✕</button>
             </div>
@@ -6582,7 +6582,7 @@ function viewProfileEdit(id) {
         </div>
         <div class="row" style="margin-top:10px;align-items:flex-end">
           <div style="flex:2"><label>لون جديد</label><input id="finNew" placeholder="مثال: خشبي فاتح"></div>
-          <div style="width:120px"><label>سعر المتر</label><input id="finNewPrice" type="number" inputmode="decimal"></div>
+          <div style="width:120px"><label>سعر المتر</label><input id="finNewPrice" type="text" inputmode="decimal"></div>
           <button type="button" class="btn" id="finAdd">إضافة</button>
         </div>
         <p class="muted" style="margin-top:8px">الأسعار والمخزون بيتحفظوا لوحدهم أول ما تخرج من الخانة.</p>
@@ -6597,7 +6597,7 @@ function viewProfileEdit(id) {
           return `<div class="row" style="margin-bottom:8px;align-items:flex-end">
             <div style="flex:1"><label>${esc(roleAr(r))}</label>
               <div class="muted" style="font-size:12px">${perM != null ? esc(perM) + ' كجم/م' : 'مش متسجل'}</div></div>
-            <div style="width:130px"><input name="bw_${r}" type="number" inputmode="decimal" value="${bw != null ? esc(bw) : ''}" placeholder="وزن العود كجم"></div>
+            <div style="width:130px"><input name="bw_${r}" type="text" inputmode="decimal" value="${bw != null ? esc(bw) : ''}" placeholder="وزن العود كجم"></div>
           </div>`;
         }).join('')}
         <p class="muted">${ps.weightsSource === 'supplier' ? 'الأوزان دي من المورد' + (ps.weightsNote ? ' — ' + esc(ps.weightsNote) : '') : 'الأوزان دي تقدير — بتتظبط من كتالوج المورد أو بوزن عود فعلي.'}${pnum(ps.pricePerM) != null ? ' · سعر المتر متسجل، فالتكلفة بتحسب بالمتر مش بالوزن.' : ''}</p>
@@ -6609,7 +6609,7 @@ function viewProfileEdit(id) {
           <b>${esc(typeName(t))}</b>
           ${Object.entries(ps.rules[t] || {}).map(([lk, r]) => ruleBox(t, lk, r)).join('')}
           <div class="row" style="margin-top:6px;align-items:flex-end">
-            <div style="width:110px"><label>عدد درف</label><input id="newLeaves_${esc(t)}" type="number" inputmode="numeric" placeholder="3"></div>
+            <div style="width:110px"><label>عدد درف</label><input id="newLeaves_${esc(t)}" type="text" inputmode="decimal" inputmode="numeric" placeholder="3"></div>
             <button type="button" class="btn" data-addleaves="${esc(t)}">أضف مجموعة</button>
           </div>
         </div>`).join('') : '<p class="muted">مفيش تخصيم خاص بالقطاع ده — بياخد تخصيم النوع العام، وبيتنبّه على الشاشة.</p>'}
@@ -6623,19 +6623,19 @@ function viewProfileEdit(id) {
       <p class="muted">قيس وحدة عملتها فعلًا، واكتب المقاسات الحقيقية اللي طلعت. البرنامج يحسب الإزاحة اللي تخلي التخصيم يطلع نفس المقاسات، ويحفظها في القطاع.</p>
       <div class="row">
         <div style="flex:1"><label>نوع الشغل</label><select id="calType">${Object.keys(state.settings.systems).map((k) => `<option value="${esc(k)}">${esc(state.settings.systems[k].name)}</option>`).join('')}</select></div>
-        <div style="flex:1"><label>عدد الدرف</label><input id="calLeaves" type="number" inputmode="numeric" value="2"></div>
+        <div style="flex:1"><label>عدد الدرف</label><input id="calLeaves" type="text" inputmode="decimal" inputmode="numeric" value="2"></div>
       </div>
       <div class="row">
-        <div style="flex:1"><label>عرض الفتحة سم</label><input id="calW" type="number" inputmode="decimal"></div>
-        <div style="flex:1"><label>ارتفاع الفتحة سم</label><input id="calH" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>عرض الفتحة سم</label><input id="calW" type="text" inputmode="decimal"></div>
+        <div style="flex:1"><label>ارتفاع الفتحة سم</label><input id="calH" type="text" inputmode="decimal"></div>
       </div>
       <div class="row">
-        <div style="flex:1"><label>عرض الدرفة اللي قستها</label><input id="calSashW" type="number" inputmode="decimal"></div>
-        <div style="flex:1"><label>ارتفاع الدرفة</label><input id="calSashH" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>عرض الدرفة اللي قستها</label><input id="calSashW" type="text" inputmode="decimal"></div>
+        <div style="flex:1"><label>ارتفاع الدرفة</label><input id="calSashH" type="text" inputmode="decimal"></div>
       </div>
       <div class="row">
-        <div style="flex:1"><label>عرض الزجاج</label><input id="calGlassW" type="number" inputmode="decimal"></div>
-        <div style="flex:1"><label>ارتفاع الزجاج</label><input id="calGlassH" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>عرض الزجاج</label><input id="calGlassW" type="text" inputmode="decimal"></div>
+        <div style="flex:1"><label>ارتفاع الزجاج</label><input id="calGlassH" type="text" inputmode="decimal"></div>
       </div>
       <button class="btn block" id="calSave" style="margin-top:10px">احسب واحفظ التخصيم</button>
       <div id="calOut" class="muted" style="margin-top:8px"></div>
@@ -7188,8 +7188,8 @@ function openAccessorySheet(item) {
     </div>
     <div class="row">
       <div style="flex:1"><label>الوحدة</label><input id="acUnit" value="${esc(rec.unit)}"></div>
-      <div style="flex:1"><label>السعر (فاضي = مش متسجل)</label><input id="acPrice" type="number" inputmode="decimal" value="${Number(rec.price) > 0 ? esc(rec.price) : ''}" placeholder="—"></div>
-      <div style="flex:1"><label>المخزون</label><input id="acStock" type="number" inputmode="decimal" value="${rec.stock ? esc(rec.stock) : ''}" placeholder="0"></div>
+      <div style="flex:1"><label>السعر (فاضي = مش متسجل)</label><input id="acPrice" type="text" inputmode="decimal" value="${Number(rec.price) > 0 ? esc(rec.price) : ''}" placeholder="—"></div>
+      <div style="flex:1"><label>المخزون</label><input id="acStock" type="text" inputmode="decimal" value="${rec.stock ? esc(rec.stock) : ''}" placeholder="0"></div>
     </div>
     <div class="field"><label>يدخل التكلفة كـ</label>
       <select id="acLink"><option value="" ${cur ? '' : 'selected'}>من غير ربط</option>
@@ -7462,8 +7462,8 @@ async function viewDesign(orderId, guided = false) {
       <h2>الوحدة المختارة</h2>
       <div id="selName" class="muted"></div>
       <div class="row" style="margin-top:8px">
-        <div style="flex:1"><label>العرض سم</label><input id="selW" type="number" inputmode="decimal"></div>
-        <div style="flex:1"><label>الارتفاع سم</label><input id="selH" type="number" inputmode="decimal"></div>
+        <div style="flex:1"><label>العرض سم</label><input id="selW" type="text" inputmode="decimal"></div>
+        <div style="flex:1"><label>الارتفاع سم</label><input id="selH" type="text" inputmode="decimal"></div>
       </div>
       <p id="designGapNote" class="muted" hidden>${t('touch3.gapNote')}</p>
       <div id="designUnitParts" style="margin-top:8px"></div>
@@ -7491,9 +7491,9 @@ async function viewDesign(orderId, guided = false) {
     <div class="card">
       <h2>الغرفة</h2>
       <div class="row">
-        <div style="flex:1"><label>العرض سم</label><input id="roomW" type="number" inputmode="decimal" value="${esc(room.widthCm || 400)}"></div>
-        <div style="flex:1"><label>العمق سم</label><input id="roomD" type="number" inputmode="decimal" value="${esc(room.depthCm || 350)}"></div>
-        <div style="flex:1"><label>الارتفاع سم</label><input id="roomH" type="number" inputmode="decimal" value="${esc(room.heightCm || 300)}"></div>
+        <div style="flex:1"><label>العرض سم</label><input id="roomW" type="text" inputmode="decimal" value="${esc(room.widthCm || 400)}"></div>
+        <div style="flex:1"><label>العمق سم</label><input id="roomD" type="text" inputmode="decimal" value="${esc(room.depthCm || 350)}"></div>
+        <div style="flex:1"><label>الارتفاع سم</label><input id="roomH" type="text" inputmode="decimal" value="${esc(room.heightCm || 300)}"></div>
       </div>
       <button class="btn block" id="roomSave" style="margin-top:8px">تطبيق مقاس الغرفة</button>
     </div>
@@ -7504,9 +7504,9 @@ async function viewDesign(orderId, guided = false) {
         <div style="flex:1"><label>النوع</label><select id="opKind">${OPENING_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
       </div>
       <div class="row" style="margin-top:8px">
-        <div style="flex:1"><label>بعدها عن أول الحيطة سم</label><input id="opOff" type="number" inputmode="decimal" value="50"></div>
-        <div style="flex:1"><label>عرضها سم</label><input id="opW" type="number" inputmode="decimal" value="120"></div>
-        <div style="flex:1"><label>ارتفاعها سم</label><input id="opH" type="number" inputmode="decimal" value="140"></div>
+        <div style="flex:1"><label>بعدها عن أول الحيطة سم</label><input id="opOff" type="text" inputmode="decimal" value="50"></div>
+        <div style="flex:1"><label>عرضها سم</label><input id="opW" type="text" inputmode="decimal" value="120"></div>
+        <div style="flex:1"><label>ارتفاعها سم</label><input id="opH" type="text" inputmode="decimal" value="140"></div>
       </div>
       <button class="btn block" id="opAdd" style="margin-top:8px">+ إضافة فتحة</button>
     </div>
@@ -8024,7 +8024,7 @@ function viewStock() {
             <option value="">— من غير مورد —</option>
             ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
           </select></div>
-          <div style="width:130px"><label>${t('common.date')}</label><input name="date" type="date" value="${todayISO()}"></div>
+          <div style="width:130px"><label>${t('common.date')}</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
         </div>
         <div class="row">
           <div style="flex:1"><label>القطاع</label><select name="profileSystem">
@@ -8036,13 +8036,13 @@ function viewStock() {
           <div style="flex:1"><label>اللون</label><input name="color" placeholder="أبيض"></div>
         </div>
         <div class="row" style="flex-wrap:wrap;gap:8px">
-          <div style="flex:1 1 45%"><label>عدد الأعواد</label><input name="bars" type="number" inputmode="decimal" required></div>
-          <div style="flex:1 1 45%"><label>طول العود مم</label><input name="barLengthMm" type="number" inputmode="decimal" placeholder=""></div>
-          <div style="flex:1 1 100%"><label>الوزن الفعلي كجم</label><input name="totalKg" type="number" inputmode="decimal" placeholder="وزن التوريد"></div>
+          <div style="flex:1 1 45%"><label>عدد الأعواد</label><input name="bars" type="text" inputmode="decimal" required></div>
+          <div style="flex:1 1 45%"><label>طول العود مم</label><input name="barLengthMm" type="text" inputmode="decimal" placeholder=""></div>
+          <div style="flex:1 1 100%"><label>الوزن الفعلي كجم</label><input name="totalKg" type="text" inputmode="decimal" placeholder="وزن التوريد"></div>
         </div>
         <div class="row" style="flex-wrap:wrap;gap:8px">
-          <div style="flex:1 1 45%"><label>سعر الكيلو</label><input name="pricePerKg" type="number" inputmode="decimal"></div>
-          <div style="flex:1 1 45%"><label>أو سعر العود</label><input name="pricePerBar" type="number" inputmode="decimal"></div>
+          <div style="flex:1 1 45%"><label>سعر الكيلو</label><input name="pricePerKg" type="text" inputmode="decimal"></div>
+          <div style="flex:1 1 45%"><label>أو سعر العود</label><input name="pricePerBar" type="text" inputmode="decimal"></div>
           <div style="width:120px"><label>${t('cur.doc')}</label><select name="currency" id="dlvCur">
             ${currenciesOf(S).map((c) => `<option value="${esc(c.code)}" ${c.base ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}
           </select></div>
@@ -8128,7 +8128,7 @@ function viewStock() {
           </div>
           <div class="row" style="margin-top:6px">
             <input id="wtColor" placeholder="${t('wh.color')}" style="flex:1">
-            <input id="wtBars" type="number" inputmode="decimal" placeholder="${t('wh.bars')}" style="width:90px">
+            <input id="wtBars" type="text" inputmode="decimal" placeholder="${t('wh.bars')}" style="width:90px">
           </div>
           <button class="btn block" id="wtSave" style="margin-top:8px">${t('wh.transferSave')}</button>
         </div>` : `<p class="muted" style="font-size:12px">${t('wh.oneOnly')}</p>`}
@@ -8152,8 +8152,8 @@ function viewStock() {
         ${bal.map((b, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
           <div style="flex:2"><label>${esc((S.profileSystems[b.profileSystem] || {}).name || b.profileSystem)} · ${esc(roleAr(b.role))}${b.color ? ' · ' + esc(b.color) : ''}</label>
             <div class="muted" style="font-size:12px">المحسوب ${b.barsLeft}</div></div>
-          <div style="width:80px"><label>المعدود</label><input data-cnt="${i}" type="number" inputmode="decimal" value="${b.barsLeft}"></div>
-          <div style="width:80px"><label>حد أدنى</label><input data-min="${i}" type="number" inputmode="decimal" value="${minOf(S, b) || ''}" placeholder="—"></div>
+          <div style="width:80px"><label>المعدود</label><input data-cnt="${i}" type="text" inputmode="decimal" value="${b.barsLeft}"></div>
+          <div style="width:80px"><label>حد أدنى</label><input data-min="${i}" type="text" inputmode="decimal" value="${minOf(S, b) || ''}" placeholder="—"></div>
         </div>`).join('')}
         <button class="btn primary block" type="submit">احفظ الجرد والتسوية</button>
       </form>` : '<p class="muted">مفيش أصناف في المخزون لسه.</p>'}
@@ -8164,7 +8164,7 @@ function viewStock() {
       <h2>بواقي القص (البواكي)</h2>
       <p class="muted">كل باقة باقية من أمر شغل بتنفع لأمر تاني بنفس القطاع والجزء واللون، وبتتعرض الأول في أمر الشراء قبل أي عود جديد. الباقة اللي أقل من الحد ما تتسجلش.</p>
       <div class="field"><label>أقل طول باقة يتسجل (سم)</label>
-        <input id="offMin" type="number" inputmode="decimal" value="${Math.round(minOffcutMm(S) / 10)}">
+        <input id="offMin" type="text" inputmode="decimal" value="${Math.round(minOffcutMm(S) / 10)}">
         <div class="muted" style="font-size:12px">الافتراضي ٥٠ سم — رقم في إعداداتك، مش مثبت في البرنامج.</div></div>
       <div class="sum"><span>باقات متاحة</span><b>${esc(os.free)}</b></div>
       <div class="sum"><span>إجمالي أطوالها</span><span>${Math.round(os.totalMm / 10)} سم</span></div>
@@ -8623,8 +8623,8 @@ function viewSaleReturn(invoiceId) {
       ${left <= 0 ? '<p class="muted">الفاتورة دي اترجعت بالكامل.</p>' : `
       <form id="retf" class="no-print">
         <div class="row">
-          <div style="flex:1"><label>${t('ret.grossAmount')}</label><input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" max="${left}" value="${left}" required></div>
-          <div style="flex:1"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+          <div style="flex:1"><label>${t('ret.grossAmount')}</label><input name="amount" type="text" inputmode="decimal" step="0.01" min="0.01" max="${left}" value="${left}" required></div>
+          <div style="flex:1"><label>التاريخ</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
         </div>
         <div class="field"><label>${t('ret.cashAsk')}</label><select name="refund">
           <option value="account">${t('ret.cashNo')}</option>
@@ -8645,7 +8645,7 @@ function viewSaleReturn(invoiceId) {
               <option value="frame">حلق</option><option value="sash">درفة</option><option value="interlock">تشابك</option>
             </select></div>
             <div style="flex:1"><input name="color" list="retColours" value="${esc(colourDefault)}" placeholder="${t('ret.colour')}" aria-label="${t('ret.colour')}"></div>
-            <div style="width:90px"><input name="bars" type="number" inputmode="decimal" placeholder="عدد"></div>
+            <div style="width:90px"><input name="bars" type="text" inputmode="decimal" placeholder="عدد"></div>
           </div>
           <datalist id="retColours">${colourChoices.map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>
           <div class="muted" style="font-size:12px;margin-top:4px">${t('ret.colourNote')}</div>
@@ -8722,11 +8722,11 @@ function viewPurchaseReturn(supplierId) {
         </div>
         <div class="row">
           <div style="flex:1"><label>اللون</label><input name="color" placeholder="أبيض"></div>
-          <div style="flex:1"><label>عدد الأعواد</label><input name="bars" type="number" inputmode="decimal" required></div>
-          <div style="flex:1"><label>سعر العود</label><input name="pricePerBar" type="number" inputmode="decimal"></div>
+          <div style="flex:1"><label>عدد الأعواد</label><input name="bars" type="text" inputmode="decimal" required></div>
+          <div style="flex:1"><label>سعر العود</label><input name="pricePerBar" type="text" inputmode="decimal"></div>
         </div>
         <div class="row">
-          <div style="flex:1"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+          <div style="flex:1"><label>التاريخ</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
           <div style="flex:1"><label>التسوية</label><select name="terms">
             <option value="credit">آجل — بيقلّل اللي علينا</option>
             <option value="cash">نقدي — المورد رجّع الفلوس</option>
@@ -8803,10 +8803,10 @@ function viewPurchaseNew() {
       <div style="width:90px"><label>اللون</label><input data-lf="color" data-i="${i}" value="${esc(v.color || 'أبيض')}"></div>
     </div>
     <div class="row" style="margin-top:6px">
-      <div style="flex:1"><label>أعواد</label><input data-lf="bars" data-i="${i}" type="number" inputmode="decimal"></div>
-      <div style="flex:1"><label>وزن كجم</label><input data-lf="totalKg" data-i="${i}" type="number" inputmode="decimal" placeholder="اختياري"></div>
-      <div style="flex:1"><label>سعر الكيلو</label><input data-lf="pricePerKg" data-i="${i}" type="number" inputmode="decimal" placeholder="—"></div>
-      <div style="flex:1"><label>أو سعر العود</label><input data-lf="pricePerBar" data-i="${i}" type="number" inputmode="decimal" placeholder="—"></div>
+      <div style="flex:1"><label>أعواد</label><input data-lf="bars" data-i="${i}" type="text" inputmode="decimal"></div>
+      <div style="flex:1"><label>وزن كجم</label><input data-lf="totalKg" data-i="${i}" type="text" inputmode="decimal" placeholder="اختياري"></div>
+      <div style="flex:1"><label>سعر الكيلو</label><input data-lf="pricePerKg" data-i="${i}" type="text" inputmode="decimal" placeholder="—"></div>
+      <div style="flex:1"><label>أو سعر العود</label><input data-lf="pricePerBar" data-i="${i}" type="text" inputmode="decimal" placeholder="—"></div>
     </div>
   </div>`;
   view().innerHTML = `
@@ -8817,7 +8817,7 @@ function viewPurchaseNew() {
             <option value="">— من غير مورد —</option>
             ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
           </select></div>
-          <div style="width:130px"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+          <div style="width:130px"><label>التاريخ</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
         </div>
         <div class="row">
           <div style="flex:1"><label>رقم فاتورة المورد</label><input name="supplierInvoiceNo"></div>
@@ -8960,8 +8960,8 @@ function viewTreasury() {
         </div>
         <div class="muted" id="trWarn" style="font-size:12px;color:var(--danger,#c00);margin-top:4px"></div>
         <div class="row">
-          <div style="flex:1"><label>${t('tr.amount')}</label><input name="amount" type="number" inputmode="decimal" required></div>
-          <div style="flex:1"><label>${t('common.date')}</label><input name="date" type="date" value="${todayISO()}"></div>
+          <div style="flex:1"><label>${t('tr.amount')}</label><input name="amount" type="text" inputmode="decimal" required></div>
+          <div style="flex:1"><label>${t('common.date')}</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
         </div>
         <div class="field"><label>${t('common.note')}</label><input name="note" placeholder="${t('tr.noteHint')}"></div>
         <button class="btn primary block" type="submit">${t('tr.saveTransfer')}</button>
@@ -8976,8 +8976,8 @@ function viewTreasury() {
           <div style="flex:1"><label>${t('tr.account')}</label><select name="accountId">
             ${ledger.accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${egp(a.balance)}</option>`).join('')}
           </select></div>
-          <div style="flex:1"><label>${t('tr.counted')}</label><input name="counted" type="number" inputmode="decimal" required></div>
-          <div style="width:130px"><label>التاريخ</label><input name="date" type="date" value="${todayISO()}"></div>
+          <div style="flex:1"><label>${t('tr.counted')}</label><input name="counted" type="text" inputmode="decimal" required></div>
+          <div style="width:130px"><label>التاريخ</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
         </div>
         <div class="field"><label>${t('common.note')}</label><input name="note"></div>
         <button class="btn block" type="submit">${t('tr.saveReconcile')}</button>
@@ -8993,7 +8993,7 @@ function viewTreasury() {
           <div style="width:110px"><label>${t('tr.kind')}</label><select name="kind">
             ${ACCOUNT_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}
           </select></div>
-          <div style="width:120px"><label>${t('tr.opening')}</label><input name="opening" type="number" inputmode="decimal" value="0"></div>
+          <div style="width:120px"><label>${t('tr.opening')}</label><input name="opening" type="text" inputmode="decimal" value="0"></div>
         </div>
         <button class="btn block" type="submit">${t('tr.addAccount')}</button>
       </form>
@@ -9119,8 +9119,8 @@ function viewReports() {
     <div class="card">
       <h2>الفترة</h2>
       <div class="row">
-        <div style="flex:1"><label>من</label><input id="repFrom" type="date" value="${esc(from)}"></div>
-        <div style="flex:1"><label>إلى</label><input id="repTo" type="date" value="${esc(to)}"></div>
+        <div style="flex:1"><label>من</label><input id="repFrom" type="date" lang="ar-EG" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label><input id="repTo" type="date" lang="ar-EG" value="${esc(to)}"></div>
       </div>
       <div class="row no-print" style="margin-top:8px">
         <button class="btn" data-q="month">الشهر الحالي</button>
@@ -9351,7 +9351,7 @@ function viewPayroll() {
   setHeader('شهريات الصنايعية', '#/shop');
   view().innerHTML = `
     <div class="card">
-      <div class="field"><label>الشهر</label><input id="pmMonth" type="month" value="${esc(month)}"></div>
+      <div class="field"><label>الشهر</label><input id="pmMonth" type="month" lang="ar-EG" value="${esc(month)}"></div>
       <div class="sum"><span>عدد الصنايعية</span><span>${esc(p.totals.workers)}</span></div>
       <div class="sum"><span>مستحق الشهر</span><b>${egp(p.totals.dueTotal)}</b></div>
       <div class="sum"><span>منهم حضور لسه ما اترحّلش</span><span>${egp(p.totals.attendanceUnposted)}</span></div>
@@ -9474,7 +9474,7 @@ function viewRequestNew() {
           <option value="">— من غير مورد —</option>
           ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}" ${draft.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
         </select></div>
-        <div style="width:140px"><label>التاريخ</label><input id="poDate" type="date" value="${esc(draft.date)}"></div>
+        <div style="width:140px"><label>التاريخ</label><input id="poDate" type="date" lang="ar-EG" value="${esc(draft.date)}"></div>
       </div>
       <div class="field"><label>ملاحظة</label><input id="poNote" value="${esc(draft.note)}" placeholder="مثال: تسليم يوم الأحد"></div>
     </div>
@@ -9486,8 +9486,8 @@ function viewRequestNew() {
       </div>
       <div class="row">
         <div style="flex:1"><label>اللون</label><input id="poColor" placeholder="أبيض"></div>
-        <div style="width:90px"><label>عدد الأعواد</label><input id="poBars" type="number" inputmode="numeric" value="1"></div>
-        <div style="width:110px"><label>سعر العود</label><input id="poPrice" type="number" inputmode="decimal"></div>
+        <div style="width:90px"><label>عدد الأعواد</label><input id="poBars" type="text" inputmode="decimal" inputmode="numeric" value="1"></div>
+        <div style="width:110px"><label>سعر العود</label><input id="poPrice" type="text" inputmode="decimal"></div>
       </div>
       <button class="btn block" id="poAdd" style="margin-top:8px">+ أضف للطلبية</button>
     </div>
@@ -9565,8 +9565,8 @@ function viewRequest(id) {
         ${prog.lines.filter((l) => l.remaining > 0).map((l, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
           <div style="flex:2"><label>${esc(poLineName(l))}</label>
             <div class="muted" style="font-size:12px">متبقي ${esc(l.remaining)}</div></div>
-          <div style="width:80px"><label>وصل</label><input data-bars="${i}" type="number" inputmode="numeric" value="0"></div>
-          <div style="width:90px"><label>كجم</label><input data-kg="${i}" type="number" inputmode="decimal" placeholder="—"></div>
+          <div style="width:80px"><label>وصل</label><input data-bars="${i}" type="text" inputmode="decimal" inputmode="numeric" value="0"></div>
+          <div style="width:90px"><label>كجم</label><input data-kg="${i}" type="text" inputmode="decimal" placeholder="—"></div>
         </div>`).join('')}
         <button class="btn primary block" type="submit">سجّل الاستلام</button>
       </form>
@@ -9617,7 +9617,7 @@ function viewColours() {
         <h2>ابدأ بأسعارك</h2>
         <p class="muted">مفيش سعر متر متسجل لسه. اكتب سعر المتر لكل قطاع مرة واحدة، وبعدها شاشة الألوان كلها بتحسب.</p>
         ${systems.map(([k, ps]) => `<div class="row" style="align-items:flex-end">
-          <div style="flex:2"><label>${esc(ps.name || k)}</label><input type="number" inputmode="decimal" data-pm="${esc(k)}" value="${ps.pricePerM > 0 ? esc(ps.pricePerM) : ''}" placeholder="سعر المتر (ج)"></div>
+          <div style="flex:2"><label>${esc(ps.name || k)}</label><input type="text" inputmode="decimal" data-pm="${esc(k)}" value="${ps.pricePerM > 0 ? esc(ps.pricePerM) : ''}" placeholder="سعر المتر (ج)"></div>
         </div>`).join('')}
         <button class="btn primary block" id="pmSave" style="margin-top:10px">حفظ الأسعار</button>
         <p class="muted" style="font-size:12px">ده سعر القطاع نفسه؛ زيادة اللون بتتسجل بعد كده في شاشة الألوان.</p>
@@ -9655,14 +9655,14 @@ function viewColours() {
           <div class="sub">${r.missing ? 'سعر القطاع مش متسجل' : `${egp(r.pricePerM2)}/م² (${r.base ? egp(r.base) : '—'} + ${egp(r.extraPerM2)})`} · ${r.hasStock ? `${esc(r.barsLeft)} عود` : 'مفيش رصيد'}</div>
           ${r.missing ? '' : `<div class="sub muted" style="font-size:12px">مصدر الزيادة: ${esc(r.source)}</div>`}
         </div>
-        <div style="width:96px"><input type="number" inputmode="decimal" data-ex="${esc(r.profileSystem)}|${esc(r.colour)}" value="${esc(r.extraPerM2)}" placeholder="0"></div>
+        <div style="width:96px"><input type="text" inputmode="decimal" data-ex="${esc(r.profileSystem)}|${esc(r.colour)}" value="${esc(r.extraPerM2)}" placeholder="0"></div>
       </div>`).join('')}
     </div>
     <div class="card">
       <h2>لون جديد</h2>
       <div class="row">
         <div style="flex:1"><label>اسم اللون</label><input id="colName" placeholder="مثال: رمادي مطفي"></div>
-        <div style="width:110px"><label>زيادة المتر</label><input id="colExtra" type="number" inputmode="decimal" value="0"></div>
+        <div style="width:110px"><label>زيادة المتر</label><input id="colExtra" type="text" inputmode="decimal" value="0"></div>
       </div>
       <button class="btn primary block" id="colAdd" style="margin-top:8px">+ أضف اللون</button>
       <p class="muted" style="font-size:12px">الزيادة بتنطبق على كل القطاعات، وأي قطاع عايز رقم مختلف بتكتبه في خانته فوق.</p>
@@ -9883,7 +9883,7 @@ function viewInstalls() {
           <div class="grow"><div class="name">${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
             <div class="sub">${esc(stageName(d.stage))}${d.scheduledFor ? ` · مجدول ${esc(d.scheduledFor)}` : ''}${d.crewId ? ` · ${esc((crews.find((c) => c.id === d.crewId) || {}).name || '')}` : ''}</div>
             <div class="row" style="margin-top:6px">
-              <div style="flex:1"><input type="date" data-date="${esc(o.id)}" value="${esc(d.scheduledFor || '')}"></div>
+              <div style="flex:1"><input type="date" lang="ar-EG" data-date="${esc(o.id)}" value="${esc(d.scheduledFor || '')}"></div>
               <div style="flex:1"><select data-crew="${esc(o.id)}">
                 <option value="">فريق</option>
                 ${crews.map((c) => `<option value="${esc(c.id)}" ${d.crewId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
@@ -9953,8 +9953,8 @@ function viewPainting() {
           ${r.pending > 0 ? `<form data-ret="${esc(r.batch.id)}" style="margin-top:6px">
             ${r.lines.filter((l) => l.pending > 0).map((l, i) => `<div class="row" style="margin-bottom:4px">
               <div style="flex:2"><span class="muted" style="font-size:12px">${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))} · ${esc(l.color || '')} (${esc(l.pending)})</span></div>
-              <div style="width:70px"><input data-acc="${i}" type="number" inputmode="numeric" placeholder="مقبول"></div>
-              <div style="width:70px"><input data-rej="${i}" type="number" inputmode="numeric" placeholder="مرفوض"></div>
+              <div style="width:70px"><input data-acc="${i}" type="text" inputmode="decimal" inputmode="numeric" placeholder="مقبول"></div>
+              <div style="width:70px"><input data-rej="${i}" type="text" inputmode="decimal" inputmode="numeric" placeholder="مرفوض"></div>
             </div>`).join('')}
             <button class="btn block" type="submit">سجّل الرجوع</button>
           </form>` : ''}
@@ -9968,17 +9968,17 @@ function viewPainting() {
           <option value="">— من غير —</option>
           ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
         </select></div>
-        <div style="width:130px"><label>التاريخ</label><input id="pnDate" type="date" value="${esc(draft.date)}"></div>
-        <div style="width:130px"><label>وعد الرجوع</label><input id="pnDue" type="date" value="${esc(draft.dueDate || '')}"></div>
+        <div style="width:130px"><label>التاريخ</label><input id="pnDate" type="date" lang="ar-EG" value="${esc(draft.date)}"></div>
+        <div style="width:130px"><label>وعد الرجوع</label><input id="pnDue" type="date" lang="ar-EG" value="${esc(draft.dueDate || '')}"></div>
       </div>
-      <div class="field"><label>سعر العود (ج)</label><input id="pnPrice" type="number" inputmode="decimal"></div>
+      <div class="field"><label>سعر العود (ج)</label><input id="pnPrice" type="text" inputmode="decimal"></div>
       <div class="row">
         <div style="flex:1.3"><label>القطاع</label><select id="pnPs">${Object.entries(S.profileSystems || {}).map(([k, d]) => `<option value="${esc(k)}">${esc(d.name || k)}</option>`).join('')}</select></div>
         <div style="flex:1"><label>الجزء</label><select id="pnRole">${roles.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select></div>
       </div>
       <div class="row">
         <div style="flex:1"><label>اللون</label><input id="pnColor" value="أبيض"></div>
-        <div style="width:90px"><label>عدد الأعواد</label><input id="pnBars" type="number" inputmode="numeric" value="1"></div>
+        <div style="width:90px"><label>عدد الأعواد</label><input id="pnBars" type="text" inputmode="decimal" inputmode="numeric" value="1"></div>
       </div>
       <button class="btn block" id="pnAddLine" style="margin-top:8px">+ أضف بند</button>
       ${draft.lines.length ? `<div style="margin-top:8px">${draft.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))} · ${esc(l.color || '')}</span><span>${esc(l.bars)} عود</span></div>`).join('')}</div>` : ''}
@@ -10749,7 +10749,7 @@ function viewProduction() {
           <div class="grow"><div class="name">${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
             <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · وعد ' + esc(p.dueDate) : ''} · ${t('prod.steps', { done: arDigits(p.doneCount), total: arDigits(4) })}</div>
             <div class="row" style="margin-top:6px">
-              <div style="flex:1"><input type="date" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
+              <div style="flex:1"><input type="date" lang="ar-EG" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
               <div style="flex:1"><select data-bench="${esc(o.id)}"><option value="">بنش</option>
                 ${benches.map((b) => `<option value="${esc(b.id)}" ${p.bench === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>
               <button class="btn" data-save="${esc(o.id)}">حفظ</button>
@@ -10907,8 +10907,8 @@ function viewRemakes() {
       <h2>الريميك</h2>
       <p class="muted">قطعة تالفة بتتعاد وبتتحسب على أمرها. التكلفة على البنود، واللي مش متسجل بيقول «مش متسجل» مش صفر.</p>
       <div class="row">
-        <div style="flex:1"><label>من</label><input id="rmFrom" type="date" value="${esc(from)}"></div>
-        <div style="flex:1"><label>إلى</label><input id="rmTo" type="date" value="${esc(to)}"></div>
+        <div style="flex:1"><label>من</label><input id="rmFrom" type="date" lang="ar-EG" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label><input id="rmTo" type="date" lang="ar-EG" value="${esc(to)}"></div>
       </div>
       <div class="sum"><span>مستندات</span><b>${esc(rep.documents)}</b></div>
       <div class="sum"><span>قطع</span><span>${esc(rep.totals.pieces)}</span></div>
@@ -10927,13 +10927,13 @@ function viewRemakes() {
       </select></div>
       <div class="row">
         <div style="flex:2"><label>القطعة</label><input id="rmName" placeholder="درفة شباك"></div>
-        <div style="width:80px"><label>عرض</label><input id="rmW" type="number" inputmode="decimal"></div>
-        <div style="width:80px"><label>ارتفاع</label><input id="rmH" type="number" inputmode="decimal"></div>
+        <div style="width:80px"><label>عرض</label><input id="rmW" type="text" inputmode="decimal"></div>
+        <div style="width:80px"><label>ارتفاع</label><input id="rmH" type="text" inputmode="decimal"></div>
       </div>
       <div class="row">
-        <div style="width:80px"><label>عدد</label><input id="rmQty" type="number" inputmode="numeric" value="1"></div>
+        <div style="width:80px"><label>عدد</label><input id="rmQty" type="text" inputmode="decimal" inputmode="numeric" value="1"></div>
         <div style="flex:1"><label>السبب</label><select id="rmReason">${reasons.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('')}</select></div>
-        <div style="width:110px"><label>التكلفة</label><input id="rmCost" type="number" inputmode="decimal"></div>
+        <div style="width:110px"><label>التكلفة</label><input id="rmCost" type="text" inputmode="decimal"></div>
       </div>
       <button class="btn block" id="rmAdd" style="margin-top:8px">+ أضف بند</button>
       ${draft.lines.length ? `<div style="margin-top:8px">${draft.lines.map((l) => `<div class="sum"><span>${esc(l.name)} · ${esc(l.reason)}</span><span>${esc(l.qty)}${l.cost != null ? ' · ' + egp(l.cost) : ' · مش متسجل'}</span></div>`).join('')}</div>` : ''}
@@ -10992,8 +10992,8 @@ function viewReps() {
       <h2>العمولات</h2>
       <p class="muted">العمولة على المحصّل مش على الفاتورة: الفلوس اللي دخلت هي اللي بتستحق عمولة.</p>
       <div class="row">
-        <div style="flex:1"><label>من</label><input id="rpFrom" type="date" value="${esc(from)}"></div>
-        <div style="flex:1"><label>إلى</label><input id="rpTo" type="date" value="${esc(to)}"></div>
+        <div style="flex:1"><label>من</label><input id="rpFrom" type="date" lang="ar-EG" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label><input id="rpTo" type="date" lang="ar-EG" value="${esc(to)}"></div>
       </div>
       <div class="sum"><span>محصّل</span><b>${egp(rep.totals.collected)}</b></div>
       <div class="sum"><span>عمولات</span><b>${egp(rep.totals.commission)}</b></div>
@@ -11010,8 +11010,8 @@ function viewReps() {
       <h2>مندوب جديد</h2>
       <div class="row">
         <div style="flex:2"><label>الاسم</label><input id="rpName" placeholder="مثال: منى"></div>
-        <div style="width:90px"><label>النسبة ٪</label><input id="rpPct" type="number" inputmode="decimal" value="0"></div>
-        <div style="width:100px"><label>ثابت</label><input id="rpFlat" type="number" inputmode="decimal" value="0"></div>
+        <div style="width:90px"><label>النسبة ٪</label><input id="rpPct" type="text" inputmode="decimal" value="0"></div>
+        <div style="width:100px"><label>ثابت</label><input id="rpFlat" type="text" inputmode="decimal" value="0"></div>
       </div>
       <button class="btn primary block" id="rpAdd" style="margin-top:8px">+ أضف</button>
     </div>
@@ -11308,7 +11308,7 @@ function viewPipeline() {
         <div style="flex:1"><label>التليفون</label><input id="leadPhone" inputmode="tel" placeholder="01..."></div>
       </div>
       <div class="row">
-        <div style="flex:1"><label>القيمة (ج)</label><input id="leadValue" type="number" inputmode="decimal" placeholder="مش متسجلة"></div>
+        <div style="flex:1"><label>القيمة (ج)</label><input id="leadValue" type="text" inputmode="decimal" placeholder="مش متسجلة"></div>
         <div style="flex:1"><label>المصدر</label><input id="leadSource" placeholder="توصية / واتساب / معرض"></div>
       </div>
       <div class="field"><label>ملاحظة</label><input id="leadNote" placeholder="اللي العميل عايزه"></div>
@@ -11461,7 +11461,7 @@ function viewDesignRecord(id) {
       ${tot.missingPrices && tot.missingPrices.length ? `<p class="muted" style="font-size:12px">${t('design.missingPrices', { list: tot.missingPrices.join(' · ') })}</p>` : ''}
       ${tot.error ? `<p class="muted" style="font-size:12px">${esc(tot.error)}</p>` : ''}
       <div class="field" style="margin-top:8px"><label>${t('design.pricePerM2')}</label>
-        <input id="designPricePerM2" type="number" inputmode="decimal" value="${design.pricing && design.pricing.pricePerM2 != null ? esc(design.pricing.pricePerM2) : ''}" placeholder="${t('design.priceFromSettings')}">
+        <input id="designPricePerM2" type="text" inputmode="decimal" value="${design.pricing && design.pricing.pricePerM2 != null ? esc(design.pricing.pricePerM2) : ''}" placeholder="${t('design.priceFromSettings')}">
       </div>
       <div class="row" style="gap:6px;margin-top:8px">
         <a class="btn" style="flex:1" href="#/design/${esc(design.id)}/quote">${t('design.quote')}</a>
@@ -11777,13 +11777,13 @@ function renderRoomPlan(room, opts = {}) {
       ${chain.map((d, i) => `<div style="border-top:1px solid var(--line);padding:8px 0">
         <div class="sum"><span>${t('room.wall')} ${arDigits(i + 1)}</span><b>${arDigits(d.lengthCm)} ${t('unit.cm')}</b></div>
         <div class="row" style="gap:6px;margin-top:6px">
-          <div style="flex:1"><label>${t('room.length')}</label><input type="number" inputmode="decimal" data-walllen="${esc(d.id)}" value="${esc(d.lengthCm)}"></div>
-          <div style="flex:1"><label>${t('room.angle')}</label><input type="number" inputmode="decimal" data-wallang="${esc(d.id)}" value="${esc(d.angleDeg)}"></div>
+          <div style="flex:1"><label>${t('room.length')}</label><input type="text" inputmode="decimal" data-walllen="${esc(d.id)}" value="${esc(d.lengthCm)}"></div>
+          <div style="flex:1"><label>${t('room.angle')}</label><input type="text" inputmode="decimal" data-wallang="${esc(d.id)}" value="${esc(d.angleDeg)}"></div>
         </div>
         ${(room.walls[i].openings || []).map((o) => `<div class="sum"><span>${esc((ROOM_OPENING_KINDS.find((k) => k.key === o.kind) || {}).name || '')} ${arDigits(o.widthCm)}×${arDigits(o.heightCm)} ${t('unit.cm')}</span>
           <span class="muted">${t('room.at')} ${arDigits(o.offsetCm)} ${t('unit.cm')}</span></div>
           <div class="row" style="gap:6px;margin:4px 0 2px;align-items:flex-end">
-            <div style="flex:1"><label>${t('unit.sashes')}</label><input type="number" inputmode="numeric" min="1" max="8" data-opsashes="${esc(o.id)}" data-wall="${esc(d.id)}" value="${esc(o.sashes == null ? 1 : o.sashes)}"></div>
+            <div style="flex:1"><label>${t('unit.sashes')}</label><input type="text" inputmode="decimal" inputmode="numeric" min="1" max="8" data-opsashes="${esc(o.id)}" data-wall="${esc(d.id)}" value="${esc(o.sashes == null ? 1 : o.sashes)}"></div>
             <div style="flex:1"><label>${t('room.glass')}</label><select data-opglass="${esc(o.id)}" data-wall="${esc(d.id)}">
               <option value="">${t('room.glassDefault')}</option>
               ${Object.keys((state.settings || {}).glass || {}).map((g) => `<option value="${esc(g)}" ${(o.glass || '') === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
@@ -11791,8 +11791,8 @@ function renderRoomPlan(room, opts = {}) {
           </div>`).join('')}
         <div class="row" style="gap:6px;margin-top:6px;align-items:flex-end">
           <div style="flex:1.2"><label>${t('room.openingKind')}</label><select data-opkind="${esc(d.id)}">${ROOM_OPENING_KINDS.map((k) => `<option value="${esc(k.key)}">${esc(k.name)}</option>`).join('')}</select></div>
-          <div style="flex:1"><label>${t('room.width')}</label><input type="number" inputmode="decimal" data-opw="${esc(d.id)}" value="120"></div>
-          <div style="flex:1"><label>${t('room.height')}</label><input type="number" inputmode="decimal" data-oph="${esc(d.id)}" value="140"></div>
+          <div style="flex:1"><label>${t('room.width')}</label><input type="text" inputmode="decimal" data-opw="${esc(d.id)}" value="120"></div>
+          <div style="flex:1"><label>${t('room.height')}</label><input type="text" inputmode="decimal" data-oph="${esc(d.id)}" value="140"></div>
           <button class="btn" type="button" data-addop="${esc(d.id)}">${t('room.addOpening')}</button>
         </div>
       </div>`).join('')}
@@ -11830,14 +11830,14 @@ function renderRoomPlan(room, opts = {}) {
         return `<div style="border-top:1px solid var(--line);padding:8px 0">
           <div class="sum"><span>${esc(p.name)} · ${t('room.wall')} ${arDigits(wi + 1)}</span><b>${arDigits(p.widthCm)}×${arDigits(p.heightCm)} ${t('unit.cm')}</b></div>
           <div class="row" style="gap:6px;margin-top:6px;align-items:flex-end">
-            <div style="flex:1"><label>${t('room.width')}</label><input type="number" inputmode="decimal" data-puw="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.widthCm)}"></div>
-            <div style="flex:1"><label>${t('room.height')}</label><input type="number" inputmode="decimal" data-puh="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.heightCm)}"></div>
-            <div style="flex:1"><label>${t('room.at')}</label><input type="number" inputmode="decimal" data-puo="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.offsetCm)}"></div>
+            <div style="flex:1"><label>${t('room.width')}</label><input type="text" inputmode="decimal" data-puw="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.widthCm)}"></div>
+            <div style="flex:1"><label>${t('room.height')}</label><input type="text" inputmode="decimal" data-puh="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.heightCm)}"></div>
+            <div style="flex:1"><label>${t('room.at')}</label><input type="text" inputmode="decimal" data-puo="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.offsetCm)}"></div>
             <button class="btn" type="button" data-delpu="${esc(p.id)}" data-wall="${esc(p.wallId)}">${t('room.remove')}</button>
           </div>
           <div class="row" style="gap:6px;margin-top:6px;align-items:flex-end">
-            <div style="flex:1"><label>${t('room.leaves')}</label><input type="number" inputmode="numeric" min="1" max="6" data-puleaves="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.leaves == null ? 2 : p.leaves)}"></div>
-            <div style="flex:1"><label>${t('unit.sashes')}</label><input type="number" inputmode="numeric" min="1" max="8" data-pusashes="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.sashes == null ? 1 : p.sashes)}"></div>
+            <div style="flex:1"><label>${t('room.leaves')}</label><input type="text" inputmode="decimal" inputmode="numeric" min="1" max="6" data-puleaves="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.leaves == null ? 2 : p.leaves)}"></div>
+            <div style="flex:1"><label>${t('unit.sashes')}</label><input type="text" inputmode="decimal" inputmode="numeric" min="1" max="8" data-pusashes="${esc(p.id)}" data-wall="${esc(p.wallId)}" value="${esc(p.sashes == null ? 1 : p.sashes)}"></div>
             <div style="flex:1"><label>${t('room.glass')}</label><select data-puglass="${esc(p.id)}" data-wall="${esc(p.wallId)}">
               <option value="">${t('room.glassDefault')}</option>
               ${Object.keys((state.settings || {}).glass || {}).map((g) => `<option value="${esc(g)}" ${(p.glass || '') === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
@@ -12375,12 +12375,12 @@ function viewArcs() {
       <h2>فتحة مقوّسة</h2>
       <p class="muted">من عرض الفتحة (الوتر) وارتفاع القوس بنحسب نصف القطر والزاوية وطول القوس — هندسة دايرة معروفة، مش رقم من عندنا.</p>
       <div class="row">
-        <div style="flex:1"><label>عرض الفتحة (مم)</label><input id="arcW" type="number" inputmode="decimal" value="${esc(st.W)}"></div>
-        <div style="flex:1"><label>ارتفاع القوس (مم)</label><input id="arcH" type="number" inputmode="decimal" value="${esc(st.H)}"></div>
+        <div style="flex:1"><label>عرض الفتحة (مم)</label><input id="arcW" type="text" inputmode="decimal" value="${esc(st.W)}"></div>
+        <div style="flex:1"><label>ارتفاع القوس (مم)</label><input id="arcH" type="text" inputmode="decimal" value="${esc(st.H)}"></div>
       </div>
       <div class="row">
-        <div style="flex:1"><label>عدد القطع في القوس</label><input id="arcPieces" type="number" inputmode="numeric" value="${esc(st.pieces)}"></div>
-        <div style="flex:1"><label>سماكة الزجاج (مم)</label><input id="arcTh" type="number" inputmode="decimal" value="${esc(st.thickness)}"></div>
+        <div style="flex:1"><label>عدد القطع في القوس</label><input id="arcPieces" type="text" inputmode="decimal" inputmode="numeric" value="${esc(st.pieces)}"></div>
+        <div style="flex:1"><label>سماكة الزجاج (مم)</label><input id="arcTh" type="text" inputmode="decimal" value="${esc(st.thickness)}"></div>
       </div>
       <button class="btn primary block" id="arcGo" style="margin-top:8px">احسب</button>
     </div>
@@ -12408,12 +12408,12 @@ function viewArcs() {
     <div class="card">
       <h2>إعدادات القوس</h2>
       <div class="row">
-        <div style="flex:1"><label>هدر الدرفلة ٪</label><input id="arcWaste" type="number" inputmode="decimal" value="${esc((S.rolling || {}).wastePct != null ? S.rolling.wastePct : '')}"></div>
-        <div style="flex:1"><label>أطراف الربط (مم)</label><input id="arcEnds" type="number" inputmode="decimal" value="${esc((S.rolling || {}).endsMm != null ? S.rolling.endsMm : 0)}"></div>
+        <div style="flex:1"><label>هدر الدرفلة ٪</label><input id="arcWaste" type="text" inputmode="decimal" value="${esc((S.rolling || {}).wastePct != null ? S.rolling.wastePct : '')}"></div>
+        <div style="flex:1"><label>أطراف الربط (مم)</label><input id="arcEnds" type="text" inputmode="decimal" value="${esc((S.rolling || {}).endsMm != null ? S.rolling.endsMm : 0)}"></div>
       </div>
       <div class="row">
-        <div style="flex:1"><label>أقل نصف قطر للزجاج (مم)</label><input id="arcMinR" type="number" inputmode="decimal" value="${esc((S.curvedGlass || {}).minRadiusMm != null ? S.curvedGlass.minRadiusMm : '')}" placeholder="من كتالوج المورد"></div>
-        <div style="flex:1"><label>أكبر سماكة (مم)</label><input id="arcMaxT" type="number" inputmode="decimal" value="${esc((S.curvedGlass || {}).maxThicknessMm != null ? S.curvedGlass.maxThicknessMm : '')}" placeholder="من كتالوج المورد"></div>
+        <div style="flex:1"><label>أقل نصف قطر للزجاج (مم)</label><input id="arcMinR" type="text" inputmode="decimal" value="${esc((S.curvedGlass || {}).minRadiusMm != null ? S.curvedGlass.minRadiusMm : '')}" placeholder="من كتالوج المورد"></div>
+        <div style="flex:1"><label>أكبر سماكة (مم)</label><input id="arcMaxT" type="text" inputmode="decimal" value="${esc((S.curvedGlass || {}).maxThicknessMm != null ? S.curvedGlass.maxThicknessMm : '')}" placeholder="من كتالوج المورد"></div>
       </div>
       <button class="btn block" id="arcSave" style="margin-top:8px">حفظ الإعدادات</button>
       <p class="muted" style="font-size:12px">حدود الزجاج المنحني بتتسجل من كتالوج المورد — البرنامج ما بيخترعش حدود.</p>
@@ -12474,8 +12474,8 @@ function viewWaste() {
       <h2>الهالك</h2>
       <p class="muted">من خريطة القص نفسها. البواقي الصالحة (≥ الحد) مش هالك — بترجع مخزون. الهالك = اللي مش هينفع تاني.</p>
       <div class="row">
-        <div style="flex:1"><label>من</label><input id="wsFrom" type="date" value="${esc(from)}"></div>
-        <div style="flex:1"><label>إلى</label><input id="wsTo" type="date" value="${esc(to)}"></div>
+        <div style="flex:1"><label>من</label><input id="wsFrom" type="date" lang="ar-EG" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى</label><input id="wsTo" type="date" lang="ar-EG" value="${esc(to)}"></div>
       </div>
       <div class="sum"><span>أوامر</span><span>${esc(rep.totals.orders)}</span></div>
       <div class="sum"><span>أعواد</span><span>${esc(rep.totals.bars)}</span></div>
@@ -12770,8 +12770,8 @@ function viewOrderField(id) {
         <h2>${esc(u.name || t('field.unit', { n: i + 1 }))}</h2>
         <div class="muted" style="font-size:12px">${t('field.design')}: ${esc(design)}</div>
         <div class="row" style="margin-top:8px">
-          <div style="flex:1"><label>${t('field.width')}</label><input data-field-w="${esc(key)}" type="number" inputmode="decimal" value="${rec.wCm ? esc(rec.wCm) : ''}" placeholder="${t('field.typeHint')}"></div>
-          <div style="flex:1"><label>${t('field.height')}</label><input data-field-h="${esc(key)}" type="number" inputmode="decimal" value="${rec.hCm ? esc(rec.hCm) : ''}" placeholder="${t('field.typeHint')}"></div>
+          <div style="flex:1"><label>${t('field.width')}</label><input data-field-w="${esc(key)}" type="text" inputmode="decimal" value="${rec.wCm ? esc(rec.wCm) : ''}" placeholder="${t('field.typeHint')}"></div>
+          <div style="flex:1"><label>${t('field.height')}</label><input data-field-h="${esc(key)}" type="text" inputmode="decimal" value="${rec.hCm ? esc(rec.hCm) : ''}" placeholder="${t('field.typeHint')}"></div>
         </div>
         <div class="field" style="margin-top:8px"><label>${t('field.note')}</label><input data-field-n="${esc(key)}" value="${esc(rec.note || '')}"></div>
         <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px"><input data-field-c="${esc(key)}" type="checkbox" ${rec.checkedAt ? 'checked' : ''} style="width:auto">${t('field.checked')}</label>
@@ -12845,8 +12845,8 @@ function viewOrderDivisions(id) {
           <h2>${esc(u.name || t('field.unit', { n: i + 1 }))}</h2>
           <div class="muted" style="font-size:12px">${t('field.design')}: ${esc(sizeLabel(u.widthCm, u.heightCm) || t('common.notRecorded'))} · ${t('div.leavesTotal', { n: leaves })}</div>
           ${d.rows.map((r, j) => `<div class="row" style="margin-top:8px;align-items:flex-end">
-            <div style="width:90px"><label>${t('div.share')}</label><input data-div-share="${i}-${j}" type="number" inputmode="decimal" value="${esc(r.share)}"></div>
-            <div style="width:90px"><label>${t('div.leaves')}</label><input data-div-leaves="${i}-${j}" type="number" inputmode="numeric" value="${r.fixed ? 0 : esc(r.leaves)}" ${r.fixed ? 'disabled' : ''}></div>
+            <div style="width:90px"><label>${t('div.share')}</label><input data-div-share="${i}-${j}" type="text" inputmode="decimal" value="${esc(r.share)}"></div>
+            <div style="width:90px"><label>${t('div.leaves')}</label><input data-div-leaves="${i}-${j}" type="text" inputmode="decimal" inputmode="numeric" value="${r.fixed ? 0 : esc(r.leaves)}" ${r.fixed ? 'disabled' : ''}></div>
             <label style="flex:1;display:flex;gap:6px;align-items:center;font-size:13px"><input data-div-fixed="${i}-${j}" type="checkbox" ${r.fixed ? 'checked' : ''} style="width:auto">${t('div.fixed')}</label>
             ${d.rows.length > 1 ? `<button class="btn" data-div-del="${i}-${j}">${t('common.delete')}</button>` : ''}
           </div>`).join('')}
@@ -12937,16 +12937,16 @@ function viewOrderInstalments(id) {
         <p class="muted" style="margin:0;font-size:12px">${t('inst.sub')}</p>
         <div class="sum"><span>${t('inst.total')}</span><b>${egp(total)}</b></div>
         <div class="row" style="margin-top:8px">
-          <div style="flex:1"><label>${t('inst.count')}</label><input id="insCount" type="number" inputmode="numeric" value="${esc(f.count)}"></div>
-          <div style="flex:1"><label>${t('inst.first')}</label><input id="insFirst" type="date" value="${esc(f.firstDate)}"></div>
+          <div style="flex:1"><label>${t('inst.count')}</label><input id="insCount" type="text" inputmode="decimal" inputmode="numeric" value="${esc(f.count)}"></div>
+          <div style="flex:1"><label>${t('inst.first')}</label><input id="insFirst" type="date" lang="ar-EG" value="${esc(f.firstDate)}"></div>
         </div>
         <div class="row" style="margin-top:8px">
-          <div style="flex:1"><label>${t('inst.deposit')}</label><input id="insDep" type="number" inputmode="decimal" value="${esc(f.deposit)}"></div>
+          <div style="flex:1"><label>${t('inst.deposit')}</label><input id="insDep" type="text" inputmode="decimal" value="${esc(f.deposit)}"></div>
           <div style="flex:1"><label>${t('inst.every')}</label><select id="insEvery">
             <option value="month" ${f.every === 'month' ? 'selected' : ''}>${t('inst.monthly')}</option>
             <option value="days" ${f.every === 'days' ? 'selected' : ''}>${t('inst.days')}</option>
           </select></div>
-          ${f.every === 'days' ? `<div style="width:110px"><label>${t('inst.everyDays')}</label><input id="insDays" type="number" inputmode="numeric" value="${esc(f.everyDays)}"></div>` : ''}
+          ${f.every === 'days' ? `<div style="width:110px"><label>${t('inst.everyDays')}</label><input id="insDays" type="text" inputmode="decimal" inputmode="numeric" value="${esc(f.everyDays)}"></div>` : ''}
         </div>
         ${plan.problems.length ? `<p class="muted" style="color:var(--accent);font-size:12px">${plan.problems.map((x) => t('inst.p.' + x)).join(' · ')}</p>` : ''}
       </div>
@@ -12998,17 +12998,17 @@ function currenciesCard() {
     ${list.map((c) => `<div class="row" style="align-items:flex-end;margin-top:6px">
       <div style="flex:1"><label>${esc(c.name)} (${esc(c.code)})</label>
         ${c.base ? `<div class="sum"><span>${t('cur.base')}</span><b>1</b></div>`
-          : `<input data-cur="${esc(c.code)}" type="number" inputmode="decimal" value="${esc(c.rate)}">`}
+          : `<input data-cur="${esc(c.code)}" type="text" inputmode="decimal" value="${esc(c.rate)}">`}
       </div>
     </div>`).join('')}
     <div class="row" style="margin-top:10px">
       <input id="curCode" placeholder="${t('cur.code')}" style="width:90px">
-      <input id="curRate" type="number" inputmode="decimal" placeholder="${t('cur.rate')}" style="flex:1">
+      <input id="curRate" type="text" inputmode="decimal" placeholder="${t('cur.rate')}" style="flex:1">
       <button class="btn" id="curAdd">${t('cur.add')}</button>
     </div>
     <div class="field" style="margin-top:12px"><label>${t('cur.convert')}</label>
       <div class="row">
-        <input id="convAmount" type="number" inputmode="decimal" value="100" style="flex:1">
+        <input id="convAmount" type="text" inputmode="decimal" value="100" style="flex:1">
         <select id="convFrom" style="flex:1">${list.map((c) => `<option value="${esc(c.code)}">${esc(c.code)}</option>`).join('')}</select>
         <select id="convTo" style="flex:1">${list.map((c) => `<option value="${esc(c.code)}" ${c.base ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}</select>
       </div>

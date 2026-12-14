@@ -116,7 +116,7 @@ export function openWizard({ plan, onPreview, onFinish, onClose }) {
   const close = () => { back.remove(); if (onClose) onClose(); };
 
   const row = (label, input) => `<div style="flex:1;min-width:120px"><label style="display:block;font-size:12px;color:#5b6b6b;margin-bottom:4px">${label}</label>${input}</div>`;
-  const inputNum = (id, value, step = 1) => `<input id="${id}" type="number" inputmode="decimal" step="${step}" value="${value}" style="width:100%;min-height:44px;border:1px solid #cfd8d4;border-radius:10px;padding:8px;font-size:15px">`;
+  const inputNum = (id, value, step = 1) => `<input id="${id}" type="text" inputmode="decimal" step="${step}" value="${value}" style="width:100%;min-height:44px;border:1px solid #cfd8d4;border-radius:10px;padding:8px;font-size:15px">`;
   const btn = (id, text, primary) => `<button id="${id}" class="btn${primary ? ' primary' : ''}" style="flex:1;min-height:46px">${text}</button>`;
 
   function unitEditor(listKey, types, title) {
@@ -127,9 +127,9 @@ export function openWizard({ plan, onPreview, onFinish, onClose }) {
         <select data-unit="${listKey}" data-i="${i}" data-f="key" style="flex:1;min-height:44px;border:1px solid #cfd8d4;border-radius:10px;padding:6px">
           ${types.map((t) => `<option value="${t.key}"${t.key === e.key ? ' selected' : ''}>${t.name}</option>`).join('')}
         </select>
-        <input data-unit="${listKey}" data-i="${i}" data-f="widthCm" type="number" inputmode="decimal" value="${e.widthCm}" style="width:82px;min-height:44px;border:1px solid #cfd8d4;border-radius:10px;padding:6px;text-align:center">
+        <input data-unit="${listKey}" data-i="${i}" data-f="widthCm" type="text" inputmode="decimal" value="${e.widthCm}" style="width:82px;min-height:44px;border:1px solid #cfd8d4;border-radius:10px;padding:6px;text-align:center">
         <span style="font-size:12px;color:#5b6b6b">×</span>
-        <input data-unit="${listKey}" data-i="${i}" data-f="heightCm" type="number" inputmode="decimal" value="${e.heightCm}" style="width:82px;min-height:44px;border:1px solid #cfd8d4;border-radius:10px;padding:6px;text-align:center">
+        <input data-unit="${listKey}" data-i="${i}" data-f="heightCm" type="text" inputmode="decimal" value="${e.heightCm}" style="width:82px;min-height:44px;border:1px solid #cfd8d4;border-radius:10px;padding:6px;text-align:center">
         <button data-del="${listKey}" data-i="${i}" style="border:none;background:#fbeaea;color:#9b1c1c;border-radius:10px;width:38px;height:44px;font-size:16px">×</button>
       </div>`).join('')}
       <button id="addUnit" class="btn" style="width:100%;min-height:44px">+ زوّد وحدة</button>
@@ -165,8 +165,8 @@ export function openWizard({ plan, onPreview, onFinish, onClose }) {
       return `<p style="font-size:13px;color:#5b6b6b;margin:0 0 8px">طول وارتفاع كل حيطة</p>
         ${Array.from({ length: n }).map((_, i) => `<div style="display:flex;gap:8px;margin-bottom:8px;align-items:flex-end">
           <div style="flex:0 0 62px;font-size:13px;padding-bottom:12px">${names[i]}</div>
-          ${row('الطول سم', `<input data-wall="${i}" data-f="lengthCm" type="number" inputmode="decimal" value="${num((p.walls[i] || {}).lengthCm) || 400}" style="width:100%;min-height:44px;border:1px solid #cfd8d4;border-radius:10px;padding:8px;font-size:15px">`)}
-          ${row('الارتفاع سم', `<input data-wall="${i}" data-f="heightCm" type="number" inputmode="decimal" value="${num((p.walls[i] || {}).heightCm) || 300}" style="width:100%;min-height:44px;border:1px solid #cfd8d4;border-radius:10px;padding:8px;font-size:15px">`)}
+          ${row('الطول سم', `<input data-wall="${i}" data-f="lengthCm" type="text" inputmode="decimal" value="${num((p.walls[i] || {}).lengthCm) || 400}" style="width:100%;min-height:44px;border:1px solid #cfd8d4;border-radius:10px;padding:8px;font-size:15px">`)}
+          ${row('الارتفاع سم', `<input data-wall="${i}" data-f="heightCm" type="text" inputmode="decimal" value="${num((p.walls[i] || {}).heightCm) || 300}" style="width:100%;min-height:44px;border:1px solid #cfd8d4;border-radius:10px;padding:8px;font-size:15px">`)}
         </div>`).join('')}`;
     }
     if (s === 5) return unitEditor('lower', LOWER_TYPES, 'الوحدات الأرضية — النوع والمقاس');
