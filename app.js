@@ -4128,7 +4128,8 @@ function viewSuppliers() {
   setHeader('الموردين', '#/');
   const list = state.suppliers || [];
   const f = state.supplierFilter || (state.supplierFilter = { q: '', category: '', balance: '', sort: '' });
-  const movesOf = (s) => supplierTotals(s, (state.supplierMoves || []).filter((m) => m.supplierId === s.id));
+  // الفلتر والترتيب على نفس الرصيد الصافي اللي شاشة المورد بتوريه
+  const movesOf = (s) => ({ ...supplierTotals(s, supplierMovesOf(s)), balance: supplierBalanceOf(s) });
   const res = filterSuppliers(list, movesOf, f);
   const cats = supplierCategories(list, state.settings);
   const sel = (v, cur) => (String(cur) === String(v) ? 'selected' : '');
@@ -4217,8 +4218,7 @@ function viewSupplierNew() {
 function viewSupplier(id) {
   const s = (state.suppliers || []).find((x) => x.id === id);
   if (!s) { toast('المورد مش موجود'); location.hash = '#/suppliers'; return; }
-  const moves = (state.supplierMoves || []).filter((m) => m.supplierId === id);
-  const st = supplierStatement(s, moves);
+  const st = supplierStOf(s);
   const retEff = supplierReturnEffect(st, state.returns || [], s.id);
   const stNet = { ...st, balance: retEff.balance };
   setHeader(s.name, '#/suppliers');
@@ -8098,6 +8098,18 @@ function reservationsNow() {
 // مستندات الأجور والمصروفات في مكان واحد: الأجور كانت بتتمرر باسمين مختلفين
 // (`wages` و`wageEntries`) والحضور بيتحوّل لفلوس في مكانين — فأي اختلاف بيطلّع
 // تكلفة شهر مختلفة بين شاشة والتانية.
+// رصيد المورد من مصدر واحد. قبل كده: شاشة الموردين كانت بتحسب بالمشتريات والمدفوع بس،
+// وشاشة المورد والمساعد بيخصموا مرتجعات الشراء الآجلة — فرصيد المورد كان بيطلع رقمين.
+function supplierMovesOf(s) {
+  return (state.supplierMoves || []).filter((m) => m.supplierId === s.id);
+}
+function supplierStOf(s) {
+  return supplierStatement(s, supplierMovesOf(s));
+}
+function supplierBalanceOf(s) {
+  return supplierReturnEffect(supplierStOf(s), state.returns || [], s.id).balance;
+}
+
 function payrollDocs() {
   return {
     workers: state.workers || [],
@@ -10819,7 +10831,7 @@ function openGlobalAssistant() {
     if (request.kind==='supplier') {
       const named=request.query.replace(/(?:^| )(?:عليا|علي|كام|للمورد|المورد|مورد|للموردين|مستحق|ايه|بتاع|ده)(?= |$)/g,' ').trim();
       const suppliers=named?requestMatches(named,state.suppliers):state.suppliers.filter(s=>s.id===supplierId);
-      const paint=s=>{const st=supplierStatement(s,state.supplierMoves.filter(m=>m.supplierId===s.id));const b=supplierReturnEffect(st,state.returns,s.id).balance;
+      const paint=s=>{const b=supplierBalanceOf(s);
         show(row(s.name,b>0?`${egp(b)} علينا للمورد`:b<0?`${egp(-b)} رصيد لينا`:'مفيش رصيد مستحق')+link(`/supplier/${encodeURIComponent(s.id)}`,'افتح كشف حساب المورد'));};
       if(suppliers.length===1) paint(suppliers[0]);
       else if(suppliers.length>1 || (!named && state.suppliers.length)) choose(suppliers.length?suppliers:state.suppliers,s=>s.name,paint,'تقصد أنهي مورد؟');
