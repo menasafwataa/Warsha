@@ -40,6 +40,17 @@ ok(sd.rows[1].kind === 'تسوية جرد', 'الأقدم (09:00) بيجي ال�
 ok(sd.rows[2].kind === 'مصروف', 'وبعده (11:00)', sd.rows[2].kind);
 ok(sd.rows[1].balance === 3000 && sd.rows[2].balance === 2000, 'والسلسلة صح: 2,000 → 3,000 → 2,000', `${sd.rows[1].balance} / ${sd.rows[2].balance}`);
 
+// تلات حركات في نفس اليوم بترتيب مختلط في المستندات: الترتيب بالوقت والرصيد بيتحسب من الأول
+const three = {
+  expenses: [{ id: 'e7', date: '2026-12-21', amount: 500, accountId: 'c1', note: 'صرف', savedAt: '2026-12-21T15:00:00Z' }],
+  payments: [{ id: 'p7', date: '2026-12-21', amount: 1000, accountId: 'c1', customerName: 'عميل', savedAt: '2026-12-21T10:00:00Z' }],
+  reconciliations: [{ id: 'r7', date: '2026-12-21', accountId: 'c1', counted: 0, computed: 0, difference: 500, savedAt: '2026-12-21T12:00:00Z' }],
+  returns: [], transfers: [], supplierMoves: []
+};
+const th = treasuryMoves({ treasury: { accounts: [{ id: 'c1', name: 'خزنة الورشة', kind: 'cash', opening: 0 }, { id: 'b1', name: 'البنك', kind: 'bank', opening: 0 }] } }, three, 'c1');
+ok(th.rows.map((r) => r.kind).join('>') === 'رصيد افتتاحي>دفعة من عميل>تسوية جرد>مصروف', 'الترتيب بالوقت', th.rows.map((r) => r.kind).join('>'));
+ok(th.rows.map((r) => r.balance).join(',') === '0,1000,1500,1000', 'الرصيد بعد كل حركة محسوب بالترتيب الجديد', th.rows.map((r) => r.balance).join(','));
+
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
   for (const f of fails) console.error('  - ' + f);

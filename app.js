@@ -13268,7 +13268,8 @@ function bindCurrencies() {
 // فلوس بعلامة الطرح الحقيقية — الأقواس عُرف محاسبين ومينا مش محاسب
 function moneySigned(n) {
   const v = Number(n) || 0;
-  return v < 0 ? `\u2066− ${egp(Math.abs(v))}\u2069` : egp(v);
+  // العلامة ملزوقة في الرقم بـNBSP ومحاطة بعزل اتجاهي — ما تنفصلش عنه ولا تتقرا شرطة
+  return v < 0 ? `\u2066−\u00a0${egp(Math.abs(v))}\u2069` : egp(v);
 }
 function moveNum(n) {
   const v = Number(n) || 0;
