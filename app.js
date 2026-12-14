@@ -110,6 +110,7 @@ import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDoc
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
+import { arPlural } from './model.js';
 import { treasuryLedger, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, ACCOUNT_KINDS } from './treasury.js';
 import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber } from './purchases.js';
 import {
@@ -8148,7 +8149,7 @@ function viewStock() {
       ${bal.length ? `<div class="sum"><span>القطاع / الجزء / اللون</span><span>وارد · صرف · باقي</span></div>
         ${bal.map((r) => `<div class="sum">
           <span>${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(roleLabel(r.role))}${r.color ? ' · ' + esc(r.color) : ''}</span>
-          <span>${moveNum(r.barsIn)} · ${moveNum(r.barsOut)} · <b>${moveNum(r.barsLeft)}</b> عود${(() => {
+          <span>${moveNum(r.barsIn)} · ${moveNum(r.barsOut)} · <b>${moveNum(r.barsLeft)}</b> ${arPlural(r.barsLeft, ['عود', 'عودين', 'أعواد', 'عود'])}${(() => {
             const a = (resAvail || []).find((x) => x.profileSystem === r.profileSystem && x.role === r.role && (x.color || '') === (r.color || ''));
             return a && a.reserved ? ` · محجوز ${a.reserved} · متاح ${a.available}` : '';
           })()}${r.kgLeft ? ' · ' + moveNum(r.kgLeft) + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
@@ -8202,9 +8203,9 @@ function viewStock() {
         const shortBars = shortRows.reduce((a, r) => a + Math.abs(Number(r.barsLeft) || 0), 0);
         return `<div class="sum"><span>${t('cost.remainingValue')}</span><b>${egp(val.totals.remainingValue)}</b></div>
       <div class="sum"><span>عدد الأصناف</span><b>${live.length}</b></div>
-      <div class="sum"><span>إجمالي الكمية</span><b>${totalBars} عود</b></div>
+      <div class="sum"><span>إجمالي الكمية</span><b>${moveQty(totalBars)}</b></div>
       ${totalBars !== tableBars ? `<p style="color:#b00020;font-weight:700;font-size:12px;margin:4px 0">⚠ التقييم بيقول ${totalBars} عود وجدول الأرصدة بيقول ${tableBars} عود — مينفعش يختلفوا</p>` : ''}
-      ${shortBars > 0 ? `<p class="muted" style="font-size:12px;margin:4px 0;color:var(--accent)">اتصرف ${shortBars} عود من ${shortRows.length} صنف من غير رصيد — الصافي في المخزن ${totalBars - shortBars} عود</p>` : ''}
+      ${shortBars > 0 ? `<p class="muted" style="font-size:12px;margin:4px 0;color:var(--accent)">اتصرف ${moveQty(shortBars)} من ${shortRows.length} ${arPlural(shortRows.length, ['صنف', 'صنفين', 'أصناف', 'صنف'])} من غير رصيد — الصافي في المخزن ${moveQty(totalBars - shortBars)}</p>` : ''}
       <details style="margin-top:6px">
         <summary class="muted" style="font-size:12px;cursor:pointer">التفصيل لكل قطاع (${live.length})</summary>
         ${live.map((g) => `<div class="sum">
@@ -8552,7 +8553,7 @@ function viewBuy(orderId) {
       ${(() => {
         const need = (plan.rows || []).reduce((a, r) => a + Math.max(0, Number(r.barsNeeded) - Number(r.barsFromStock || 0)), 0);
         if (!(need > 0)) return '';
-        return `<p style="color:#b00020;font-size:12px;margin:6px 0">⚠ المخزون مش كفاية: ناقص ${need} عود. الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل.</p>`;
+        return `<p style="color:#b00020;font-size:12px;margin:6px 0">⚠ المخزون مش كفاية: ناقص ${need} ${arPlural(need, ['عود', 'عودين', 'أعواد', 'عود'])}. الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل.</p>`;
       })()}
       <div class="row" style="margin-top:10px">
         <button class="btn" id="issueBtn">${issued ? 'حدّث صرف المخزون' : 'اخصم من المخزون (صرف)'}</button>
@@ -8709,7 +8710,7 @@ function viewBuy(orderId) {
   };
   $('#issueBtn', root).onclick = async () => {
     const shortBars = (plan.rows || []).reduce((a, r) => a + Math.max(0, Number(r.barsNeeded) - Number(r.barsFromStock || 0)), 0);
-    if (shortBars > 0 && !window.confirm(`المخزون مش كفاية: ناقص ${shortBars} عود. الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل. متأكد؟`)) return;
+    if (shortBars > 0 && !window.confirm(`المخزون مش كفاية: ناقص ${shortBars} ${arPlural(shortBars, ['عود', 'عودين', 'أعواد', 'عود'])}. الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل. متأكد؟`)) return;
     const rec = issueRecord({
       orderId, orderLabel: `${order.customer && order.customer.name ? order.customer.name + ' · ' : ''}${order.date || ''}`,
       date: todayISO(), lines: issueLinesFromPlan(plan)
@@ -13244,7 +13245,7 @@ function moveNum(n) {
   const v = Number(n) || 0;
   return v < 0 ? `\u2066−${Math.abs(v)}\u2069` : String(v);
 }
-function moveQty(n) { return `${moveNum(n)} عود`; }
+function moveQty(n) { return `${moveNum(n)} ${arPlural(n, ['عود', 'عودين', 'أعواد', 'عود'])}`; }
 function moveDate(d) {
   const t = String(d || '').split('-');
   return t.length === 3 ? `${t[2]}/${t[1]}/${t[0]}` : '—';
