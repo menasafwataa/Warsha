@@ -85,6 +85,81 @@ export function upsertItem(settings = {}, item = {}) {
   return clean;
 }
 
+// ===== مخزون الإكسسوار: مستندات، رصيد، وسجل حركة =====
+// نفس قاعدة الأعواد: الرصيد من المستندات، مش رقم مخزّن بيتعدّل في مكانه.
+//   استلام (delivery):  صنف + كمية + سعر الوحدة
+//   صرف (issue):        أمر شغل + بنود — مستند واحد لكل أمر
+//   تسوية (adjustment): زيادة أو نقص بمستند
+const num = (v) => (Number(v) || 0);
+
+/** رصيد كل صنف من المستندات. */
+export function accessoryBalances(docs = {}) {
+  const { deliveries = [], issues = [], adjustments = [] } = docs;
+  const map = new Map();
+  const row = (id) => {
+    if (!map.has(id)) map.set(id, { itemId: id, in: 0, out: 0, left: 0 });
+    return map.get(id);
+  };
+  for (const d of deliveries) {
+    const r = row(d.itemId);
+    r.in = r2(r.in + num(d.qty));
+  }
+  for (const it of issues) {
+    for (const l of it.lines || []) {
+      const r = row(l.itemId);
+      r.out = r2(r.out + num(l.qty));
+    }
+  }
+  for (const a of adjustments) {
+    const r = row(a.itemId);
+    const q = num(a.qty);
+    if (q >= 0) r.in = r2(r.in + q); else r.out = r2(r.out + Math.abs(q));
+  }
+  for (const r of map.values()) r.left = r2(r.in - r.out);
+  return [...map.values()];
+}
+
+/** رصيد صنف واحد — رقم واحد، مش محسوب في كل شاشة بطريقة. */
+export function accessoryLeft(docs = {}, itemId) {
+  const r = accessoryBalances(docs).find((x) => x.itemId === itemId);
+  return r ? r.left : 0;
+}
+
+/** الأمر بيعمل صرف واحد بس: إعادة الصرف بتستبدل المستند. */
+export function upsertAccessoryIssue(issues = [], rec = {}) {
+  return [...issues.filter((i) => i.orderId !== rec.orderId), rec];
+}
+
+/** سجل حركة صنف: كل حركة بسطر والرصيد بعدها (زي سجل الأعواد). */
+export function accessoryMoves(docs = {}, itemId = '') {
+  const { deliveries = [], issues = [], adjustments = [] } = docs;
+  const rows = [];
+  const add = (date, ts, kind, ref, qtyIn, qtyOut) => rows.push({
+    date: date || '', ts: String(ts || ''), kind, ref: ref || '', in: r2(qtyIn || 0), out: r2(qtyOut || 0)
+  });
+  for (const d of deliveries) {
+    if (d.itemId !== itemId) continue;
+    add(d.date, d.savedAt, 'استلام', d.invoiceNo || '', d.qty, 0);
+  }
+  for (const it of issues) {
+    for (const l of it.lines || []) {
+      if (l.itemId !== itemId) continue;
+      add(it.date, it.savedAt, 'صرف', it.orderLabel || '', 0, l.qty);
+    }
+  }
+  for (const a of adjustments) {
+    if (a.itemId !== itemId) continue;
+    const q = num(a.qty);
+    if (!q) continue;
+    add(a.date, a.savedAt, 'تسوية جرد', a.note || '', q > 0 ? q : 0, q < 0 ? -q : 0);
+  }
+  rows.sort((a, b) => (a.date + ' ' + a.ts).localeCompare(b.date + ' ' + b.ts));
+  let bal = 0;
+  const out = [{ date: '', ts: '', kind: 'رصيد افتتاحي', ref: '', in: 0, out: 0, balance: 0, opening: true }];
+  for (const r of rows) { bal = r2(bal + r.in - r.out); out.push({ ...r, balance: bal }); }
+  return { rows: out, closing: bal };
+}
+
 export function removeItem(settings = {}, id) {
   const before = catalogOf(settings).length;
   settings.accessoryCatalog = catalogOf(settings).filter((x) => x.id !== id);
