@@ -89,3 +89,19 @@ t('صافي الورشة بعد العمولة', () => {
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (مندوبين وعمولات)`);
+// دفعة نسبة عمولتها مش متسجلة: العمولة «مش معروفة» مش مجموع اللي معروف بس
+t('عمولة مندوب بلا نسبة = مش معروفة، والإجمالي كمان', () => {
+  const S = { reps: [{ id: 'r1', name: 'منير', ratePct: 2 }, { id: 'r2', name: 'بلا نسبة' }] };
+  const pays = [
+    { id: 'p1', date: '2026-12-01', amount: 1000, repId: 'r1' },
+    { id: 'p2', date: '2026-12-02', amount: 500, repId: 'r2' }
+  ];
+  const rep = commissionReport(pays, S, {});
+  assert.equal(rep.rows.find((r) => r.repId === 'r1').commission, 20);
+  assert.equal(rep.rows.find((r) => r.repId === 'r2').commission, null);
+  assert.equal(rep.totals.commission, null);
+  // ونسبة صفر مكتوبة بإيد تفضل صفر مسجّل، مش «مش معروفة»
+  const zero = commissionReport([{ id: 'p3', date: '2026-12-03', amount: 1000, repId: 'r3' }], { reps: [{ id: 'r3', name: 'صفر', ratePct: 0 }] }, {});
+  assert.equal(zero.rows[0].commission, 0);
+});
+

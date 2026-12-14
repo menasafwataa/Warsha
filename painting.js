@@ -97,6 +97,8 @@ export function paintingSummary(batches = [], returns = []) {
     const c = batchCost(b, returns);
     return { batch: b, ...p, cost: c.amount, costBasis: c.basis, dueDate: b.dueDate || null };
   });
+  const missingCost = rows.filter((r) => r.cost == null && r.accepted > 0).length;
+  const knownCost = r2(rows.reduce((a, r) => a + num(r.cost), 0));
   return {
     rows,
     totals: {
@@ -104,8 +106,10 @@ export function paintingSummary(batches = [], returns = []) {
       accepted: rows.reduce((a, r) => a + r.accepted, 0),
       rejected: rows.reduce((a, r) => a + r.rejected, 0),
       pending: rows.reduce((a, r) => a + r.pending, 0),
-      cost: r2(rows.reduce((a, r) => a + num(r.cost), 0)),
-      missingCost: rows.filter((r) => r.cost == null && r.accepted > 0).length
+      // دفعة سعرها مش متسجل بتخلي إجمالي الدهان «مش معروف» — مش مجموع الدفعات المعروفة بس
+      cost: missingCost ? null : knownCost,
+      knownCost,
+      missingCost
     },
     open: rows.filter((r) => r.pending > 0).length
   };

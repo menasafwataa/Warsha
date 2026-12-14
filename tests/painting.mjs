@@ -102,4 +102,22 @@ t('حركات المخزون: خروج ومرجوع', () => {
   assert.equal(back[0].bars, 8); // المرفوض مايرجعش مخزون
 });
 
+
+// دفعة سعرها مش متسجل: إجمالي الدهان «مش معروف» مش مجموع اللي معروف بس
+t('دفعة من غير سعر تخلي إجمالي الدهان مش معروف', () => {
+  const priced = paintingBatch({ supplierId: 'sup', date: '2026-12-01', pricePerBar: 20,
+    lines: [{ profileSystem: 'mac', role: 'frame', color: 'أبيض', bars: 10, barLengthMm: 6000 }] });
+  const unpriced = paintingBatch({ supplierId: 'sup', date: '2026-12-02',
+    lines: [{ profileSystem: 'mac', role: 'frame', color: 'أبيض', bars: 5, barLengthMm: 6000 }] });
+  const returns = [
+    paintingReturn({ batchId: priced.id, lines: [{ profileSystem: 'mac', role: 'frame', color: 'أبيض', accepted: 10 }] }),
+    paintingReturn({ batchId: unpriced.id, lines: [{ profileSystem: 'mac', role: 'frame', color: 'أبيض', accepted: 5 }] })
+  ];
+  const sum = paintingSummary([priced, unpriced], returns);
+  assert.equal(sum.totals.cost, null, 'الإجمالي لازم يبقى مش معروف');
+  assert.equal(sum.totals.missingCost, 1);
+  assert.equal(sum.totals.knownCost, 200);
+  assert.equal(paintingSummary([priced], returns).totals.cost, 200);
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (دهان)`);
