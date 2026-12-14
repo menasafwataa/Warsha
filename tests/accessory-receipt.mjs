@@ -61,4 +61,14 @@ assert.equal(val.rows.find((r) => r.itemId === 'b').value, null);
 assert.deepEqual(val.unknownItems, ['b']);
 ok('استلام من غير سعر: التكلفة والتقييم «مش معروفة»');
 
+// 10) كل دالة إكسسوار مستخدمة في app.js لازم تكون مستوردة — عيب «accessoryMoves is not defined» طلع لايف
+{
+  const imp = (app.match(/import \{([^}]*)\} from '\.\/accessories\.js'/) || [])[1] || '';
+  const used = new Set([...app.matchAll(/\b(accessory[A-Z][A-Za-z]*|upsertAccessoryIssue|openingAdjustments)\s*\(/g)].map((m) => m[1]));
+  const local = (f) => new RegExp('(function\\s+' + f + '\\s*\\(|const\\s+' + f + '\\s*=)').test(app);
+  const missing = [...used].filter((f) => !local(f) && !new RegExp('\\b' + f + '\\b').test(imp));
+  assert.deepEqual(missing, [], 'دوال مستخدمة ومش مستوردة: ' + missing.join(', '));
+  ok('كل دوال الإكسسوار المستخدمة مستوردة');
+}
+
 console.log(`\n${n} اختبار ناجح (حركة صنف الإكسسوار)`);
