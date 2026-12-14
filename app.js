@@ -9125,9 +9125,14 @@ function viewReports() {
 
     <div class="card">
       <h2>تحصيل ومشتريات</h2>
-      <div class="sum"><span>تحصيل من العملاء</span><b>${egp(r.collections)}</b></div>
-      <div class="sum"><span>فواتير شراء</span><span>${egp(r.purchasesTotal)}</span></div>
-      <div class="sum"><span>مدفوع للموردين</span><span>${egp(r.supplierPaid)}</span></div>
+      ${(() => {
+        // نفس القاعدة: مفيش مستندات؟ «—» مش «٠ ج»
+        const any = Number(r.collections) || Number(r.purchasesTotal) || Number(r.supplierPaid);
+        const money = (v) => (any ? egp(v) : t('rep.dash'));
+        return `<div class="sum"><span>تحصيل من العملاء</span><b>${money(r.collections)}</b></div>
+      <div class="sum"><span>فواتير شراء</span><span>${money(r.purchasesTotal)}</span></div>
+      <div class="sum"><span>مدفوع للموردين</span><span>${money(r.supplierPaid)}</span></div>`;
+      })()}
     </div>
 
     <div class="card">
