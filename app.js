@@ -111,7 +111,7 @@ import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
-import { treasuryLedger, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, ACCOUNT_KINDS } from './treasury.js';
+import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, ACCOUNT_KINDS } from './treasury.js';
 import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
@@ -9117,9 +9117,19 @@ function viewTreasury() {
         const moved = ledger.accounts.some((a) => Number(a.opening) || Number(a.in) || Number(a.out) || Number(a.balance));
         if (!moved) return `<p class="note">${t('tr.noMovement')}</p>`;
         return ledger.accounts.map((a) => `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))}</span>
-        <b style="${a.balance < 0 ? 'color:#a33' : ''}">${egp(a.balance)}</b></div>
+        <b style="${a.balance < 0 ? 'color:#a33' : ''}">${a.balance < 0 ? '− ' + egp(Math.abs(a.balance)) : egp(a.balance)}</b></div>
         ${a.balance < 0 ? `<div class="muted" style="font-size:11px;color:#a33;margin:0 2px 6px">${t('tr.negative')}</div>` : ''}
-        <div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: egp(a.opening), i: egp(a.in), x: egp(a.out) })}</div>`).join('')
+        <div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: egp(a.opening), i: egp(a.in), x: egp(a.out) })}</div>
+        ${(() => {
+          const mv = treasuryMoves(S, treasuryDocs(), a.id);
+          if (mv.rows.length < 2) return '';
+          return `<details class="tmoves" style="margin:0 2px 8px">
+            <summary class="muted" style="font-size:12px;cursor:pointer">سجل الحركة (${mv.rows.length - 1}) — آخر رصيد ${esc(egp(mv.closing))}</summary>
+            ${mv.closing !== a.balance ? `<p style="color:#b00020;font-weight:700;font-size:12px;margin:4px 0">⚠ السجل بيقول ${esc(egp(mv.closing))} والحساب بيقول ${esc(egp(a.balance))}</p>` : ''}
+            <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
+            ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(x.kind)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>داخل ${x.in ? esc(egp(x.in)) : '—'} · خارج ${x.out ? esc(egp(x.out)) : '—'} · <b>الرصيد ${esc(egp(x.balance))}</b></span></div>`).join('')}
+          </details>`;
+        })()}`).join('')
           + `<div class="sum"><span>${t('common.total')}</span><b>${egp(ledger.total)}</b></div>
       <div class="muted" style="font-size:12px">${t('tr.cashBank', { c: egp(ledger.cash), b: egp(ledger.bank) })}</div>`;
       })()}
@@ -9139,8 +9149,12 @@ function viewTreasury() {
         </div>
         <div class="muted" id="trWarn" style="font-size:12px;color:var(--danger,#c00);margin-top:4px"></div>
         <div class="row">
-          <div style="flex:1"><label>${t('tr.amount')}</label><input name="amount" type="text" inputmode="decimal" required></div>
-          <div style="flex:1"><label>${t('common.date')}</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
+          <div style="flex:1"><label>${t('tr.amount')}</label><input name="amount" type="text" inputmode="decimal" required>
+            <div class="muted" id="trAvail" style="font-size:11px"></div></div>
+          <div style="flex:1"><label>${t('common.date')}</label>
+            ${dmyField('trdate', todayISO(), { target: '#trDateHidden' })}
+            <input type="hidden" name="date" id="trDateHidden" value="${todayISO()}">
+          </div>
         </div>
         <div class="field"><label>${t('common.note')}</label><input name="note" placeholder="${t('tr.noteHint')}"></div>
         <button class="btn primary block" type="submit">${t('tr.saveTransfer')}</button>
@@ -9156,12 +9170,15 @@ function viewTreasury() {
             ${ledger.accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${egp(a.balance)}</option>`).join('')}
           </select></div>
           <div style="flex:1"><label>${t('tr.counted')}</label><input name="counted" type="text" inputmode="decimal" required></div>
-          <div style="width:130px"><label>التاريخ</label><input name="date" type="date" lang="ar-EG" value="${todayISO()}"></div>
+          <div style="flex:1"><label>${t('common.date')}</label>
+            ${dmyField('recdate', todayISO(), { target: '#recDateHidden' })}
+            <input type="hidden" name="date" id="recDateHidden" value="${todayISO()}">
+          </div>
         </div>
         <div class="field"><label>${t('common.note')}</label><input name="note"></div>
         <button class="btn block" type="submit">${t('tr.saveReconcile')}</button>
       </form>
-      ${(state.reconciliations || []).slice(-5).reverse().map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.note || t('tr.reconcileWord'))}</span><span>${r.difference === 0 ? t('tr.match') : egp(r.difference)}</span></div>`).join('')}
+      ${(state.reconciliations || []).slice(-5).reverse().map((r) => `<div class="sum"><span>${esc(moveDate(r.date))} · ${esc(r.note || t('tr.reconcileWord'))}</span><span>${r.difference === 0 ? t('tr.match') : (r.difference < 0 ? '− ' + egp(Math.abs(r.difference)) : egp(r.difference))}</span></div>`).join('')}
     </div>
 
     <div class="card">
@@ -9192,8 +9209,15 @@ function viewTreasury() {
     if (trBtn) trBtn.disabled = same;
     return !same;
   };
-  if (fromSel) fromSel.addEventListener('change', checkTransferUi);
+  const paintAvail = () => {
+    const box = $('#trAvail', root);
+    if (!box || !fromSel) return;
+    const a = ledger.accounts.find((x) => x.id === fromSel.value);
+    box.textContent = a ? `المتاح في ${a.name}: ${a.balance < 0 ? '− ' + egp(Math.abs(a.balance)) : egp(a.balance)}` : '';
+  };
+  if (fromSel) fromSel.addEventListener('change', () => { paintAvail(); checkTransferUi(); });
   if (toSel) toSel.addEventListener('change', checkTransferUi);
+  paintAvail();
   checkTransferUi();
   trf.addEventListener('submit', async (e) => {
     e.preventDefault();

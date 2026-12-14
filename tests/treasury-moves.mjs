@@ -1,0 +1,37 @@
+// سجل حركة الخزنة: كل حركة بسطر، والرصيد بعدها، وآخر سطر = رصيد الحساب.
+import { treasuryLedger, treasuryMoves } from '../treasury.js';
+
+let pass = 0;
+const fails = [];
+const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };
+
+const S = { treasury: { accounts: [{ id: 'c1', name: 'خزنة الورشة', kind: 'cash', opening: 1000 }, { id: 'b1', name: 'البنك', kind: 'bank', opening: 0 }] } };
+const docs = {
+  expenses: [{ id: 'e1', date: '2026-12-10', amount: 30000, accountId: 'c1', note: 'توريد نقدي' }],
+  payments: [{ id: 'p1', date: '2026-12-11', amount: 12000, accountId: 'c1', customerName: 'عميل أ' }],
+  reconciliations: [{ id: 'r1', date: '2026-12-12', accountId: 'c1', counted: 5000, computed: -17000, difference: 22000 }],
+  transfers: [{ id: 't1', date: '2026-12-13', fromId: 'c1', toId: 'b1', amount: 5000 }],
+  returns: [], supplierMoves: []
+};
+const led = treasuryLedger(S, docs);
+const cash = led.accounts.find((a) => a.id === 'c1');
+const mv = treasuryMoves(S, docs, 'c1');
+const bals = mv.rows.map((r) => r.balance);
+ok(bals[0] === 1000, 'أول سطر = رصيد افتتاحي 1,000', String(bals[0]));
+ok(mv.rows.length === 5, 'أربع حركات + افتتاحي', String(mv.rows.length));
+ok(mv.closing === cash.balance, 'آخر سطر = رصيد الحساب', `${mv.closing} vs ${cash.balance}`);
+ok(mv.closing === 0, 'الرصيد الآخر 0', String(mv.closing));
+let run = 1000, chain = true;
+for (const r of mv.rows.slice(1)) { run = Math.round((run + r.in - r.out) * 100) / 100; if (run !== r.balance) chain = false; }
+ok(chain, 'كل رصيد = اللي قبله + داخل − خارج');
+ok(mv.rows.some((r) => r.kind === 'تسوية جرد' && r.in === 22000), 'التسوية ظاهرة كحركة داخل');
+ok(mv.rows.some((r) => r.kind === 'تحويل خارج' && r.out === 5000), 'التحويل ظاهر كحركة خارج');
+const bank = treasuryMoves(S, docs, 'b1');
+ok(bank.rows.length === 2 && bank.closing === 5000, 'البنك: حركة واحدة و5,000', String(bank.closing));
+
+if (fails.length) {
+  console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
+  for (const f of fails) console.error('  - ' + f);
+  process.exit(1);
+}
+console.log(`✓ ${pass} اختبار ناجح (سجل حركة الخزنة)`);
