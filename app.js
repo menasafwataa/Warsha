@@ -7281,13 +7281,14 @@ function viewAccessory(id) {
   const avg = accessoryAvgCost(docs, id);
   const val = avg == null ? null : Math.round(bal.left * avg * 100) / 100;
   const mv = accessoryMoves(docs, id);
+  const unit = it.unit || 'قطعة';
   const mine = [...(docs.deliveries || []).filter((d) => d.itemId === id).map((d) => ({ ...d, kind: 'استلام' })),
     ...(docs.issues || []).filter((i) => (i.lines || []).some((l) => l.itemId === id)).map((i) => ({ date: i.date, savedAt: i.savedAt, kind: 'صرف', note: i.orderLabel, qty: (i.lines || []).filter((l) => l.itemId === id).reduce((a, l) => a + Number(l.qty || 0), 0) })),
     ...(docs.adjustments || []).filter((a) => a.itemId === id).map((a) => ({ ...a, kind: 'تسوية' }))]
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   view().innerHTML = `
     <div class="card">
-      <div class="sum"><span>الرصيد</span><b>${arDigits(bal.left)} ${esc(it.unit || 'قطعة')}</b></div>
+      <div class="sum"><span>الرصيد</span><b>${arDigits(bal.left)} ${esc(unit)}</b></div>
       <div class="sum"><span>داخل · خارج</span><span>${arDigits(bal.in)} · ${arDigits(bal.out)}</span></div>
       <div class="sum"><span>متوسط التوريد</span><span>${avg == null ? 'مش معروفة' : egp(avg)}</span></div>
       <div class="sum"><span>تقييم الرصيد</span><b>${val == null ? 'مش معروفة' : egp(val)}</b></div>
@@ -7327,11 +7328,16 @@ function viewAccessory(id) {
 
     <div class="card">
       <h2>سجل الحركة (${arDigits(mv.rows.length - 1)})</h2>
-      ${mine.length ? mv.rows.filter((r) => !r.opening).map((r) => `<div class="sum" style="font-size:12px">
-        <span>${esc(moveDate(r.date))}${r.ts ? ' · ' + esc(moveTime(r.ts)) : ''} · ${esc(r.kind)}${r.ref ? ' · ' + esc(r.ref) : ''}</span>
-        <span>${r.in ? 'داخل ' + esc(moveQty(r.in)) : ''}${r.out ? ' خارج ' + esc(moveQty(r.out)) : ''} · <b>الرصيد ${esc(moveQty(r.balance))}</b></span>
-      </div>`).join('') : '<p class="muted">مفيش حركة لسه.</p>'}
-      <p class="muted" style="font-size:12px;margin:6px 0 0">آخر رصيد ${esc(moveQty(mv.closing))}</p>
+      ${mine.length ? mv.rows.filter((r) => !r.opening).map((r) => {
+        // وحدة الصنف هي اللي بتتكتب (قطعة/متر) — «عود» بتاعة القطاعات مش هنا
+        const when = [moveDate(r.date), r.ts ? moveTime(r.ts) : '', r.kind, r.ref].filter(Boolean).join(' · ');
+        const move = [r.in ? 'داخل ' + arDigits(r.in) + ' ' + unit : '', r.out ? 'خارج ' + arDigits(r.out) + ' ' + unit : ''].filter(Boolean).join(' · ');
+        return `<div class="sum" style="font-size:12px">
+          <span>${esc(when)}</span>
+          <span>${esc(move)} · <b>الرصيد ${arDigits(r.balance)} ${esc(unit)}</b></span>
+        </div>`;
+      }).join('') : '<p class="muted">مفيش حركة لسه.</p>'}
+      <p class="muted" style="font-size:12px;margin:6px 0 0">آخر رصيد ${arDigits(mv.closing)} ${esc(unit)}</p>
     </div>
     <div style="height:12px"></div>`;
 
