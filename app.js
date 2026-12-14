@@ -833,7 +833,7 @@ function storageErrorBar(err) {
     bar = document.createElement('div');
     bar.id = 'storageBar';
     bar.setAttribute('role', 'alert');
-    bar.style.cssText = 'position:fixed;inset-inline:0;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));z-index:200;background:#8a1f1f;color:#fff;padding:10px 12px;font-size:13px;display:flex;gap:8px;align-items:center;justify-content:space-between;box-shadow:0 -2px 10px rgba(0,0,0,.3)';
+    bar.style.cssText = 'position:fixed;inset-inline:0;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 1px);z-index:200;background:#8a1f1f;color:#fff;padding:10px 12px;font-size:13px;display:flex;gap:8px;align-items:center;justify-content:space-between;box-shadow:0 -2px 10px rgba(0,0,0,.3)';
     const txt = document.createElement('span');
     txt.id = 'storageBarText';
     const btn = document.createElement('button');
