@@ -6,6 +6,7 @@ import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAP
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
+import { applyPrice, priceAge, priceMetaOf, historyFor, num } from './pricemeta.js';
 import { shareInvoiceImage } from './share.js';
 import { printThermal, printWorkOrderThermal, printerError, paperMmOf, PAPER_WIDTHS } from './thermal.js';
 import { shareUnitVideo, videoSupported } from './video.js';
@@ -3202,6 +3203,14 @@ function cutMigratedNote(s) {
   return `<p class="muted" style="margin:0 4px;font-size:12px;color:#b45309">${esc(t('settings.cutMigrated', { cm: String(cm), mm: String(Math.round(cm * 10)), to: String(m.toMm) }))}</p>`;
 }
 
+// اسم مقروء لمفتاح السعر في السجل — المستخدم مايشوفش مفاتيح كود
+const PRICE_KEY_LABELS = { 'pricing.salePerM2': 'سعر الورشة للمتر' };
+function priceKeyLabel(key) {
+  const hit = PRICE_KEY_LABELS[key];
+  if (hit) return hit;
+  return String(key || '').replace(/^pricing\./, '');
+}
+
 function viewSettings() {
   const s = state.settings;
   const root0 = view();
@@ -3215,7 +3224,23 @@ function viewSettings() {
       </div>
       <div class="card">
         <h2>سعر المتر</h2>
-        <div class="field"><label>سعر الورشة العام للمتر</label><input name="salePerM2" type="number" inputmode="decimal" value="${esc(s.pricing.salePerM2)}"></div>
+        <div class="field"><label>سعر الورشة العام للمتر</label><input name="salePerM2" type="number" inputmode="decimal" value="${esc(s.pricing.salePerM2)}">
+          ${(() => {
+            const meta = priceMetaOf(s, 'pricing.salePerM2');
+            const age = priceAge(meta, todayISO());
+            if (!meta) return `<p class="note" style="margin:4px 0 0">${t('price.never')}</p>`;
+            const when = t('price.updatedAt', { d: arDate(meta.at) });
+            return `<p class="note" style="margin:4px 0 0">${esc(when)}${age.stale ? ` · <b style="color:#b06a00">${t('price.stale')}</b>` : ''}${meta.estimated ? ' · ' + t('price.estimated') : ''}${meta.source ? ` · ${esc(meta.source)}` : ''}</p>`;
+          })()}
+        </div>
+        ${(() => {
+          const rows = historyFor(s, null, 8);
+          if (!rows.length) return '';
+          return `<div class="card" style="margin-top:10px">
+            <h2>${t('price.historyTitle')}</h2>
+            ${rows.map((e) => `<div class="sum"><span>${esc(priceKeyLabel(e.key))}</span><span>${e.from == null || e.from === 0 ? t('price.never') : egp(e.from)} ← ${e.to == null ? t('price.never') : egp(e.to)} · ${esc(arDate(e.at))}${e.source ? ' · ' + esc(e.source) : ''}</span></div>`).join('')}
+          </div>`;
+        })()}
         ${Object.entries(s.systems).map(([k, d]) => `<div class="field"><label>${esc(d.name)}</label>
           <input name="type_${esc(k)}" type="number" inputmode="decimal" value="${esc(d.pricePerM2 || 0)}"></div>`).join('')}
         <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="number" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
@@ -3548,10 +3573,17 @@ function viewSettings() {
     const f=new FormData(settingsForm);
     s.workshop.name = f.get('wname') || 'الورشة';
     s.workshop.phone = f.get('wphone') || '';
-    s.pricing.salePerM2 = Number(f.get('salePerM2')) || 0;
-    s.pricing.suggestedMarginPct = Number(f.get('margin')) || 0;
+    {
+      // كل تغيير سعر بيتسجل بالقديم والجديد والتاريخ والمصدر — مفيش تغيير صامت
+      const next = num(f.get('salePerM2')) || 0;
+      const applied = applyPrice(s, { key: 'pricing.salePerM2', value: next, at: new Date().toISOString(), source: (s.workshop && s.workshop.name) || t('nav.shop') });
+      s.priceMeta = applied.settings.priceMeta;
+      s.priceHistory = applied.settings.priceHistory;
+      s.pricing.salePerM2 = next;
+    }
+    s.pricing.suggestedMarginPct = num(f.get('margin')) || 0;
     const numOrNull = (v) => (v === '' || v == null ? null : Math.max(0, Number(v) || 0));
-    s.pricing.wastePct = f.get('wastePct') === '' || f.get('wastePct') == null ? 10 : Math.max(0, Number(f.get('wastePct')) || 0);
+    s.pricing.wastePct = f.get('wastePct') === '' || f.get('wastePct') == null ? 10 : Math.max(0, num(f.get('wastePct')) || 0);
     s.bar = { ...(s.bar || {}) };
     s.bar.kerfMm = numOrNull(f.get('kerfMm'));
     s.bar.endTrimMm = numOrNull(f.get('endTrimMm'));
@@ -3566,8 +3598,8 @@ function viewSettings() {
       minSashHeightMm: limNum('limMinSashH'), maxSashHeightMm: limNum('limMaxSashH'),
       maxLeaves: limNum('limMaxLeaves'), minFrameMm: limNum('limMinFrame')
     };
-    s.pricing.marginPct = Number(f.get('marginPct')) || 0;
-    s.pricing.marginAmount = Number(f.get('marginAmount')) || 0;
+    s.pricing.marginPct = num(f.get('marginPct')) || 0;
+    s.pricing.marginAmount = num(f.get('marginAmount')) || 0;
     s.pricing.autoPrice = !!f.get('autoPrice');
     for (const k of Object.keys(s.systems)) {
       const v = f.get('type_' + k);
@@ -3953,7 +3985,7 @@ function viewSupplierNew() {
       phone: String(f.get('phone') || '').trim(), address: String(f.get('address') || '').trim(),
       notes: String(f.get('notes') || '').trim(),
       category: String(f.get('category') || '').trim(),
-      openingBalance: Number(f.get('openingBalance')) || 0,
+      openingBalance: num(f.get('openingBalance')) || 0,
       workshopId: wid(), createdAt: new Date().toISOString()
     };
     await db.put('suppliers', rec);
@@ -4734,12 +4766,12 @@ function viewTypeEdit(material, key) {
       ...d, name,
       calc: f.get('calc') || 'pieces',
       material: f.get('material') || undefined,
-      wastePct: Number(f.get('wastePct')) || 0,
-      pricePerM2: Number(f.get('pricePerM2')) || 0,
+      wastePct: num(f.get('wastePct')) || 0,
+      pricePerM2: num(f.get('pricePerM2')) || 0,
       areaMode: f.get('areaMode') || undefined,
       slopeDeg: num(f.get('slopeDeg')),
       labour: Object.values(labour).every((v) => v == null) ? undefined : labour,
-      warrantyMonths: f.get('warrantyMonths') === '' ? null : Number(f.get('warrantyMonths')),
+      warrantyMonths: f.get('warrantyMonths') === '' ? null : num(f.get('warrantyMonths')),
       warrantyCovered: String(f.get('warrantyCovered') || '').trim(),
       warrantyExcluded: String(f.get('warrantyExcluded') || '').trim(),
       accessories: readAcc()
@@ -4800,7 +4832,7 @@ function viewMaterialEdit(key) {
     const f = new FormData(e.target);
     const num = (v) => (v === '' || v == null ? null : Number(v));
     m.name = String(f.get('name') || key).trim();
-    m.salePerM2 = Number(f.get('salePerM2')) || 0;
+    m.salePerM2 = num(f.get('salePerM2')) || 0;
     m.pricePerKg = num(f.get('pricePerKg'));
     m.estimated = f.get('estimated') === '1';
     const labour = { fabricationPerM2: num(f.get('labF')), installPerM2: num(f.get('labI')), paintPerM2: num(f.get('labP')) };
@@ -5000,7 +5032,7 @@ function viewWorkerNew() {
     e.preventDefault();
     const f = new FormData(e.target);
     const w = { id: uid('w'), name: String(f.get('name')).trim(), phone: String(f.get('phone') || '').trim(),
-      wageType: f.get('wageType'), rate: Number(f.get('rate')) || 0, active: true, workshopId: wid() };
+      wageType: f.get('wageType'), rate: num(f.get('rate')) || 0, active: true, workshopId: wid() };
     if (!w.name) { toast('الاسم مطلوب'); return; }
     await db.put('workers', w);
     state.workers.push(w);
@@ -8559,7 +8591,7 @@ function viewPurchaseReturn(supplierId) {
   $('#pretf', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const bars = Number(fd.get('bars')) || 0;
+    const bars = num(fd.get('bars')) || 0;
     if (!(bars > 0)) { toast('اكتب عدد الأعواد'); return; }
     const rec = purchaseReturnRecord({
       supplierId, date: fd.get('date'), terms: fd.get('terms'), reason: fd.get('reason'),
@@ -8827,7 +8859,7 @@ function viewTreasury() {
   trf.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const amount = Number(fd.get('amount')) || 0;
+    const amount = num(fd.get('amount')) || 0;
     if (!fd.get('toId') || fd.get('fromId') === fd.get('toId')) { toast(t('tr.sameAccount')); return; }
     const check = canTransfer(ledger, fd.get('fromId'), fd.get('toId'), amount);
     if (!check.ok) { toast(check.reason); return; }
