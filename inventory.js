@@ -12,7 +12,7 @@ const uid = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36)
 export const keyOf = (g) => `${g.profileSystem}|${g.role || 'frame'}|${g.color || ''}`;
 
 /** مستند جرد: كل سطر عدّ فعلي. */
-export function countRecord({ date, lines, note } = {}) {
+export function countRecord({ date, lines, note, warehouseId } = {}) {
   const rows = (lines || [])
     .map((l) => ({
       profileSystem: l.profileSystem, role: l.role || 'frame', color: l.color || '',
@@ -25,6 +25,8 @@ export function countRecord({ date, lines, note } = {}) {
     date: date || new Date().toISOString().slice(0, 10),
     lines: rows,
     note: note || '',
+    // الجرد بيخص مستودع واحد: عدّ الفرع مايخصمش من الرئيسي
+    warehouseId: warehouseId || 'wh-main',
     savedAt: new Date().toISOString()
   };
 }
@@ -56,6 +58,8 @@ export function adjustmentsFromCount(count, balances = []) {
       date: count.date,
       profileSystem: d.profileSystem, role: d.role, color: d.color,
       bars: d.difference,
+      // التسوية بتفضل على نفس المستودع اللي اتجرد
+      warehouseId: count.warehouseId || 'wh-main',
       note: (count.note && String(count.note).trim()) || (d.difference > 0 ? 'زيادة من جرد' : 'نقص من جرد'),
       savedAt: new Date().toISOString()
     }));
