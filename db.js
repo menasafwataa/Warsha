@@ -6,10 +6,10 @@ const DB_NAME = 'sanaie-alumetal';
 // ١٣: مخازن المستودعات والتحويل بينها
 // ١٢: إضافة مخازن scans و remakes — من غير رفع الرقم الأجهزة القديمة بتفضل ناقصاها
 // والتطبيق بيقف عند أول قراءة. أي مخزن جديد لازم يرفع الرقم معاه.
-const VERSION = 16;
+const VERSION = 17;
 // media = صور الألوان وصور المعرض (Blob لوحده عشان النسخة الاحتياطية تفضل صغيرة)
 // gallery = سطور معرض الأعمال (بيانات الصورة: العميل والتاريخ والمقاسات)
-export const STORES = ['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'rooms', 'designs', 'scans', 'remakes', 'media', 'gallery', 'warehouses', 'stockTransfers', 'syncops', 'syncdocs', 'syncconflicts', 'syncmeta'];
+export const STORES = ['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'accessoryDeliveries', 'accessoryIssues', 'accessoryAdjustments', 'quotes', 'measurements', 'rooms', 'designs', 'scans', 'remakes', 'media', 'gallery', 'warehouses', 'stockTransfers', 'syncops', 'syncdocs', 'syncconflicts', 'syncmeta'];
 
 let dbPromise = null;
 let memory = null;

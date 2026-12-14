@@ -53,7 +53,7 @@ import { STAGES as PIPE_STAGES, OPEN_STAGES as PIPE_OPEN, newLead, moveStage, se
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, needSupplierOptions, pricePerMeter } from './prices.js';
 import { supplierPricesXlsx, readFirstSheet, validateSupplierPriceRows } from './supplierxlsx.js';
-import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState } from './accessories.js';
+import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState, accessoryBalances, accessoryLeft, accessoryAvgCost, accessoryIssueCost, upsertAccessoryIssue, openingAdjustments } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
@@ -424,6 +424,20 @@ async function boot() {
       state.priceChanged = priceRes.changed;
     }
   } catch (err) { console.warn('workshop prices', err); }
+  // جرد افتتاحي مرة واحدة: أرقام المخزون اللي كانت مكتوبة بإيد في الكتالوج بقت
+  // مستند تسوية بتاريخ النهارده — الرقم بيفضل زي ما هو، ومصدره يبقى واضح.
+  if (!state.settings.accessoryOpeningSeeded) {
+    const opening = openingAdjustments(catalogOf(state.settings), todayISO());
+    for (const d of opening) {
+      d.savedAt = new Date().toISOString();
+      d.workshopId = state.current;
+      await db.put('accessoryAdjustments', d);
+    }
+    state.settings.accessoryOpeningSeeded = true;
+    const ow = state.workshops.find((x) => x.id === state.current);
+    if (ow) { ow.settings = state.settings; await db.put('workshops', ow); }
+    await db.saveSettings(state.settings);
+  }
   await loadAll();
   state.unfinishedOrders=Object.fromEntries((await db.getAll('settings')).filter(r=>r.key.startsWith('unfinished-order:')).map(r=>[r.key,r.value]));
   const c = await db.get('settings', 'counters');
@@ -8134,12 +8148,20 @@ function reportDocs() {
 }
 
 function orderCostOf(order) {
+  const acc = accessoryDocs();
+  let needs = [];
+  try {
+    needs = needsForItems((computeOrder(order, state.settings || {}).items) || [], state.settings || {}).rows;
+  } catch (e) { void e; }
   return orderProfit({
     order,
     settings: state.settings || {},
     returns: billingDocs().returns,
     paintingBatches: state.paintings || [],
-    paintingReturns: state.paintingReturns || []
+    paintingReturns: state.paintingReturns || [],
+    accessoryIssues: acc.issues,
+    accessoryDeliveries: acc.deliveries,
+    accessoryNeeds: needs
   });
 }
 
@@ -8202,6 +8224,25 @@ function stockDocs(extra = {}) {
     stockTransfers: state.stockTransfers || [],
     ...extra
   };
+}
+
+// مستندات الإكسسوار من مكان واحد: استلام + صرف + تسوية.
+// كل شاشة كانت بتقرأ الكتالوج بإيدها، والرقم اليدوي مايتحسبش مرتين.
+function accessoryDocs() {
+  return {
+    deliveries: state.accessoryDeliveries || [],
+    issues: state.accessoryIssues || [],
+    adjustments: state.accessoryAdjustments || []
+  };
+}
+
+/** كمية كتبها الإنسان (بتفهم ٤٢٠٠ و ٤٫٥) — مش Number اللي بترجّع NaN وتبقى صفر. */
+function accQty(v) {
+  const s = String(v == null ? '' : v).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[٬,]/g, '').replace(/٫/g, '.').trim();
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
 }
 
 function viewStock() {
@@ -8669,6 +8710,15 @@ function viewBuy(orderId) {
     kerfMm: (S.bar || {}).kerfMm, endTrimMm: (S.bar || {}).endTrimMm, minOffcutMm: (S.bar || {}).minOffcutMm
   });
   const issued = (state.issues || []).find((i) => i.orderId === orderId);
+  // الإكسسوار: الرصيد من مستنداته (مش الرقم اليدوي في الكتالوج)، والصرف مستند واحد للأمر
+  const accDocs = accessoryDocs();
+  const accBal = new Map(accessoryBalances(accDocs).map((b) => [b.itemId, b.left]));
+  const accIssued = (accDocs.issues || []).find((i) => i.orderId === orderId) || null;
+  const accIssuedQty = (id) => {
+    const l = accIssued && (accIssued.lines || []).find((x) => x.itemId === id);
+    return l ? l.qty : null;
+  };
+  const accDraftCost = (lines) => accessoryIssueCost(accDocs, { lines });
   view().innerHTML = `
     <div class="card">
       <h2>النواقص = المطلوب − (المخزون + بواقي القص)</h2>
@@ -8688,6 +8738,30 @@ function viewBuy(orderId) {
         <button class="btn" id="printBtn">طباعة</button>
       </div>
       ${issued ? `<p class="muted">اتصرف للأمر ده في ${esc(issued.date)}: ${issued.lines.map((l) => `${esc(roleAr(l.role))} ${l.bars}`).join(' · ')}</p>` : ''}
+    </div>
+
+    <div class="card" id="accIssueCard">
+      <h2>صرف الإكسسوار (اختياري)</h2>
+      <p class="muted" style="margin:0 0 8px">البنود اللي الأمر محتاجها. الكمية اللي هتصرفها تعدّلها، أو تسيبها فاضية لأي صنف مش هتصرفه. أمر الشغل له صرف واحد — لو صرفت تاني بيتحدّث نفس المستند مش مستند جديد.</p>
+      ${accNeed.rows.length ? accNeed.rows.map((r) => {
+        const left = accBal.has(r.id) ? accBal.get(r.id) : 0;
+        const done = accIssuedQty(r.id);
+        const val = done != null ? done : r.qty;
+        const short = Math.round((r.qty - left) * 100) / 100;
+        return `<div style="border-top:1px solid var(--line);padding:8px 0">
+          <div class="sum"><span>${esc(r.name)}${r.code ? ' · ' + esc(r.code) : ''}</span>
+            <span>مطلوب ${arDigits(r.qty)} ${esc(r.unit)} · متاح ${arDigits(left)}${short > 0 ? ` · <span class="badge warn">ناقص ${arDigits(short)}</span>` : ''}</span></div>
+          <div class="field" style="margin:6px 0 0"><label style="font-size:12px">الكمية اللي هتصرفها (${esc(r.unit)})</label>
+            <input data-accqty="${esc(r.id)}" inputmode="decimal" value="${esc(val)}" placeholder="سيبها فاضية = مش هتصرف"></div>
+        </div>`;
+      }).join('') : '<p class="muted">مفيش أصناف إكسسوار مربوطة بالأمر ده. اربط أصناف الكتالوج ببنود التكلفة من شاشة الإكسسوارات.</p>'}
+      ${accNeed.rows.length ? `<div class="sum" id="accIssueCostLine"><span>تكلفة الصرف بمتوسط التوريد</span><b>${(() => {
+        const lines = accNeed.rows.filter((r) => accIssuedQty(r.id) != null).map((r) => ({ itemId: r.id, qty: accIssuedQty(r.id) }));
+        const c = accDraftCost(lines);
+        return c.known ? egp(c.amount) : 'مش معروفة';
+      })()}</b></div>
+      <button class="btn block" id="accIssueBtn" style="margin-top:8px">${accIssued ? 'حدّث صرف الإكسسوار' : 'صرف الإكسسوار من المخزون'}</button>` : ''}
+      ${accIssued ? `<p class="muted">اتصرف للأمر ده في ${esc(moveDate(accIssued.date))}: ${(accIssued.lines || []).map((l) => `${esc((accNeed.rows.find((r) => r.id === l.itemId) || {}).name || '')} ${arDigits(l.qty)}`).join(' · ')}</p>` : ''}
     </div>
 
     <div class="card">
@@ -8724,7 +8798,7 @@ function viewBuy(orderId) {
       <p class="muted">من كتالوج الإكسسوارات: الكمية اللي الأمر محتاجها، المخزون اللي عندك، والناقص.</p>
       ${accNeed.rows.length ? accNeed.rows.map((r) => `<div class="sum">
         <span>${esc(r.name)}${r.code ? ' · ' + esc(r.code) : ''}</span>
-        <span>${arDigits(r.qty)} ${esc(r.unit)}${Number(r.stock) > 0 ? ' · مخزون ' + arDigits(r.stock) : ''}${r.short > 0 ? ` · <span class="badge warn">ناقص ${arDigits(r.short)}</span>` : ' · <span class="badge">متاح</span>'}</span>
+        <span>${arDigits(r.qty)} ${esc(r.unit)}${(() => { const left = accBal.has(r.id) ? accBal.get(r.id) : 0; return left > 0 ? ' · مخزون ' + arDigits(left) : ''; })()}${(() => { const left = accBal.has(r.id) ? accBal.get(r.id) : 0; const sh = Math.round((r.qty - left) * 100) / 100; return sh > 0 ? ` · <span class="badge warn">ناقص ${arDigits(sh)}</span>` : ' · <span class="badge">متاح</span>'; })()}</span>
       </div>`).join('') : '<p class="muted">مفيش أصناف مربوطة بالأمر ده. اربط أصناف الكتالوج ببنود التكلفة (مفصلة، مقبض، نوع زجاج) من شاشة الإكسسوارات.</p>'}
       ${accNeed.cost > 0 ? `<div class="sum"><span>تكلفة المطلوب</span><b>${egp(accNeed.cost)}</b></div>` : ''}
       <a class="btn block" href="#/accessories" style="margin-top:8px">كتالوج الإكسسوارات والزجاج</a>
@@ -8858,6 +8932,58 @@ function viewBuy(orderId) {
     toast(usedIds.length ? `اتصرف من المخزون · اتستخدم ${usedIds.length} باقة` : 'اتصرف من المخزون');
     viewBuy(orderId);
   };
+  const accIssueBtn = $('#accIssueBtn', root);
+  if (accIssueBtn) {
+    const inputs = [...root.querySelectorAll('[data-accqty]')];
+    const readLines = () => {
+      const lines = [];
+      let bad = false;
+      for (const inp of inputs) {
+        const q = accQty(inp.value);
+        if (q == null) continue;
+        if (!(q > 0)) { bad = true; continue; }
+        const r = accNeed.rows.find((x) => x.id === inp.dataset.accqty) || {};
+        lines.push({ itemId: inp.dataset.accqty, qty: q, unit: r.unit || '' });
+      }
+      return { lines, bad };
+    };
+    const drawCost = () => {
+      const el = $('#accIssueCostLine', root);
+      if (!el) return;
+      const { lines } = readLines();
+      const c = accDraftCost(lines);
+      el.querySelector('b').textContent = c.known ? egp(c.amount) : 'مش معروفة';
+    };
+    inputs.forEach((inp) => { inp.oninput = drawCost; inp.onchange = drawCost; });
+    accIssueBtn.onclick = async () => {
+      const { lines, bad } = readLines();
+      if (bad) { toast('فيه كمية مش رقم — راجعها (أو سيب الخانة فاضية)'); return; }
+      if (!lines.length) { toast('مفيش بنود مختارة — سيب الخانة فاضية لو مش هتصرف'); return; }
+      const short = lines.filter((l) => l.qty > (accBal.get(l.itemId) || 0));
+      if (short.length) {
+        const txt = short.map((l) => {
+          const r = accNeed.rows.find((x) => x.id === l.itemId) || {};
+          return `${r.name || ''}: متاح ${accBal.get(l.itemId) || 0} من ${l.qty}`;
+        }).join(' · ');
+        if (!window.confirm(`المخزون مش كفاية (${txt}). الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل. متأكد؟`)) return;
+      }
+      const rec = {
+        id: `acciss-${orderId}`,
+        kind: 'accessoryIssue',
+        orderId,
+        orderLabel: `${order.customer && order.customer.name ? order.customer.name + ' · ' : ''}${order.date || ''}`,
+        date: todayISO(),
+        lines,
+        note: '',
+        savedAt: new Date().toISOString()
+      };
+      rec.workshopId = wid();
+      await db.put('accessoryIssues', rec);
+      state.accessoryIssues = upsertAccessoryIssue(state.accessoryIssues || [], rec);
+      toast('اتصرف الإكسسوار · مستند واحد للأمر');
+      viewBuy(orderId);
+    };
+  }
   // أمر شراء واحد مجمّع: قطاعات + زجاج + إكسسوار
   const makePoAll = $('#makePoAll');
   if (makePoAll) makePoAll.onclick = async () => {

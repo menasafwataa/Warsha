@@ -42,7 +42,7 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   ok(/function viewSyncSettings\(\)/.test(app), 'شاشة المزامنة موجودة');
   ok(/href="#\/settings\/sync"/.test(app), 'الشاشة موصولة من الإعدادات');
   const dbjs = readFileSync(new URL('../db.js', import.meta.url), 'utf8');
-  ok(/const VERSION = 16;/.test(dbjs), 'نسخة القاعدة اترفعت لـ١٦ (مخزن التصاميم)');
+  ok(/const VERSION = 17;/.test(dbjs), 'نسخة القاعدة اترفعت لـ١٧ (مخازن الإكسسوار)');
   ok(/syncops/.test(dbjs) && /syncdocs/.test(dbjs) && /syncconflicts/.test(dbjs) && /syncmeta/.test(dbjs), 'مخازن المزامنة موجودة');
   ok(/export const put = .*\n?\s*\.then\(\(r\) => \{ if \(opts\.sync !== false\) notifyWrite/.test(dbjs), 'الكتابة بتعدي على الهوك');
   // مخزن syncmeta مفتاحه id: أي كتابة بمفتاح تاني بتفشل في المتصفح
