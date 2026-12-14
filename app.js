@@ -3,6 +3,7 @@ import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceG
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
+import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary } from './steps.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -1211,6 +1212,7 @@ function viewEditor(orderId) {
 
   setHeader(existing ? 'تعديل أمر شغل' : 'أمر شغل جديد', existing ? `#/order/${existing.id}` : '#/orders');
   view().innerHTML = `
+    <div class="card" id="stepsCard"></div>
     ${!configured&&!existing?`<div id="missingProfileSetup" class="card"><h2>${t('ded.unset')}</h2><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${t('ded.choose')}</a></div>`:''}
     <div class="card">
       <div class="field">
@@ -1516,8 +1518,55 @@ function viewEditor(orderId) {
       };
     }
   };
-  const renderUnits = () => { unitsBox.innerHTML = draft.units.map(unitCard).join(''); hydratePhotos(unitsBox); renderShots(); try { paintShapes(); } catch (e) { void e; } };
+  // ===== شريط الخطوات الأربعة =====
+  // أمر الشغل بيمشي: السلسلة → الشكل → المقاس → الزجاج واللون.
+  // الشريط بيقول كل خطوة تمام ولا ناقصة وإيه الناقص بالظبط، وبيوّدي على مكان الإصلاح.
+  const STEP_ANCHOR = { system: '#units', shape: '#shapeCard', size: '#units', finish: '#units' };
+  const paintSteps = () => {
+    const el = $('#stepsCard', root);
+    if (!el) return;
+    let sum;
+    try { sum = stepsSummary(draft, state.settings || {}); } catch (e) { el.hidden = true; return; }
+    const open = sum.find((x) => !x.done);
+    const price = (() => { try { return stepPrice(draft, state.settings || {}, open ? open.key : 'finish'); } catch (e) { return { total: null, reason: '' }; } })();
+    el.innerHTML = `
+      <h2>${t('steps.title')}</h2>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${sum.map((x, i) => `<button type="button" class="btn" data-step="${esc(x.key)}"
+            style="flex:1 1 45%;min-width:0;padding:8px 6px;font-size:13px;${x.done ? 'background:#e8f3ef;border-color:#2f6f5f' : 'background:#fff6e6;border-color:#b06a00'}">
+            ${arDigits(i + 1)}. ${esc(x.label)} ${x.done ? '✓' : '!'}
+          </button>`).join('')}
+      </div>
+      ${sum.filter((x) => !x.done).length
+        ? sum.filter((x) => !x.done).map((x) => `<p class="note" style="margin:6px 2px 0;color:#8a4b00">${esc(x.missing.filter((m) => m.blocking !== false).map((m) => m.why).join(' · '))}</p>`).join('')
+        : `<p class="note" style="margin:8px 2px 0">${t('steps.allDone')}</p>`}
+      <div class="sum" style="margin-top:6px"><span>${t('steps.priceSoFar')}</span><b>${price.total == null ? esc(price.reason || 'لسه مش محسوب') : egp(price.total)}</b></div>`;
+    for (const b of el.querySelectorAll('[data-step]')) {
+      b.onclick = () => {
+        const key = b.dataset.step;
+        const miss = stepMissing(draft, key, state.settings || {});
+        const block = miss.filter((m) => m.blocking !== false);
+        if (block.length && !canGoTo(draft, state.settings || {}, key)) {
+          toast(`${ORDER_STEPS[stepIndex(key)].label}: ${block[0].why}`);
+          const target = $(STEP_ANCHOR[block[0].fix] || '#units', root) || $('#units', root);
+          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+        const anchor = $(STEP_ANCHOR[key] || '#units', root);
+        if (anchor) anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (!block.length) toast(`${ORDER_STEPS[stepIndex(key)].label}: ${t('steps.done')}`);
+      };
+    }
+  };
+  // الشريط بيتحدّث مع أي كتابة أو اختيار في الشاشة (المقاس، السلسلة، الزجاج...) — مش لازم حد يدوس حاجة
+  let stepsTick = 0;
+  const queueSteps = () => { if (stepsTick) return; stepsTick = requestAnimationFrame(() => { stepsTick = 0; try { paintSteps(); } catch (e) { void e; } }); };
+  root.addEventListener('input', queueSteps, true);
+  root.addEventListener('change', queueSteps, true);
+  root.addEventListener('click', queueSteps, true);
+  const renderUnits = () => { unitsBox.innerHTML = draft.units.map(unitCard).join(''); hydratePhotos(unitsBox); renderShots(); try { paintShapes(); } catch (e) { void e; } try { paintSteps(); } catch (e) { void e; } };
   const renderExtras = () => { extrasBox.innerHTML = draft.extras.map(extraRow).join(''); };
+  try { paintSteps(); } catch (e) { void e; }
 
   // اللي مكتوب على الشاشة هو الحقيقة: الموبايل بيرجّع الصفحة بقيمها من غير ما يبعت input
   // (تاب اتقفل في الخلفية، استرجاع صفحة، autofill، أو كيبورد بيعمل composition)، فبنقرأ الخانات

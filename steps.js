@@ -1,0 +1,123 @@
+// ===== الخطوات الأربعة لأمر الشغل =====
+// أمر الشغل بيتعمل خطوة خطوة: السلسلة → الشكل → المقاس → الزجاج واللون.
+// كل خطوة بتقول اللي ناقص فيها بلغته، وبتقول السعر اللي وصل له الأمر بعد اختياراتها.
+// مفيش خطوة بتتخطى من غير ما تقول ليه، ومفيش رقم بيتحسب من غير ما يكون متسجل.
+
+import { computeOrder, unitSizeState } from './model.js';
+
+export const ORDER_STEPS = [
+  { key: 'system', label: 'السلسلة' },
+  { key: 'shape', label: 'الشكل' },
+  { key: 'size', label: 'المقاس' },
+  { key: 'finish', label: 'الزجاج واللون' }
+];
+
+export function stepIndex(key) {
+  const i = ORDER_STEPS.findIndex((s) => s.key === key);
+  return i < 0 ? 0 : i;
+}
+
+const realUnits = (draft) => ((draft && draft.units) || []).filter((u) => u && !u.applianceGap);
+
+/** الوحدة الأساسية اللي الخطوات بتمشي عليها — أول وحدة في الأمر. */
+export function firstUnit(draft) {
+  return realUnits(draft)[0] || null;
+}
+
+/**
+ * اللي ناقص في خطوة معيّنة. مصفوفة فاضية = الخطوة تمام.
+ * السبب مكتوب بالعربي زي ما هيظهر للورشة، ومعه مكان الإصلاح.
+ */
+export function stepMissing(draft, key, settings) {
+  const d = draft || {};
+  const u = firstUnit(d);
+  const S = settings || {};
+  const systems = S.systems || {};
+  if (key === 'system') {
+    if (!d.material) return [{ why: 'الخامة مش متحددة', fix: 'material' }];
+    if (!u) return [{ why: 'مفيش وحدة في الأمر', fix: 'addUnit' }];
+    if (!u.system || !systems[u.system]) return [{ why: 'نوع الوحدة (سكّان / مفصلي / باب) مش متحدد', fix: 'unitSystem' }];
+    if (!u.profileSystem) return [{ why: 'السلسلة (القطاع) مش متحددة', fix: 'profileSystem' }];
+    const ps = (S.profileSystems || {})[u.profileSystem];
+    if (!ps) return [{ why: 'السلسلة مش متسجلة للورشة — سجّلها في الإعدادات الأول', fix: 'profileSetup' }];
+    return [];
+  }
+  if (key === 'shape') {
+    if (!u) return [{ why: 'مفيش وحدة في الأمر', fix: 'addUnit' }];
+    // الشكل مش إجباري: الوحدة العادية (سكّان/مفصلي) ليها شكلها الافتراضي.
+    // لكن لو النوع محتاج شكل (شباك ثابت مثلاً) ومفيش شكل، الخطوة بتقول كده.
+    if (u.shapeId) return [];
+    if (u.system === 'fixed') return [{ why: 'الشكل مش متحدد — الشباك الثابت لازم شكل', fix: 'shape' }];
+    return [];
+  }
+  if (key === 'size') {
+    if (!u) return [{ why: 'مفيش وحدة في الأمر', fix: 'addUnit' }];
+    const st = unitSizeState(u);
+    if (st === 'empty') return [{ why: 'العرض والارتفاع مش متسجلين', fix: 'size' }];
+    if (st === 'partial') return [{ why: 'ناحية من المقاس متسجلة والتانية لأ', fix: 'size' }];
+    if (!(Number(u.widthCm) >= 20) || !(Number(u.heightCm) >= 20)) return [{ why: 'المقاس أقل من ٢٠ سم', fix: 'size' }];
+    const w = Number(u.widthCm), h = Number(u.heightCm);
+    if (Number(u.count) > 0 && !Number.isInteger(Number(u.count))) return [{ why: 'العدد لازم يكون صحيح', fix: 'size' }];
+    const lim = S.limits || {};
+    if (lim.maxSashWidthMm > 0 && w * 10 > Number(lim.maxSashWidthMm)) return [{ why: 'العرض عدّى أقصى حد للسلسلة', fix: 'size' }];
+    if (lim.maxSashHeightMm > 0 && h * 10 > Number(lim.maxSashHeightMm)) return [{ why: 'الارتفاع عدّى أقصى حد للسلسلة', fix: 'size' }];
+    return [];
+  }
+  if (key === 'finish') {
+    if (!u) return [{ why: 'مفيش وحدة في الأمر', fix: 'addUnit' }];
+    if (!u.color) return [{ why: 'اللون مش متحدد', fix: 'color' }];
+    if (!u.glass) return [{ why: 'نوع الزجاج مش متحدد', fix: 'glass' }];
+    const glass = (S.glass || {})[u.glass];
+    if (!glass) return [{ why: 'الزجاج المختار مش متسجل للورشة', fix: 'glass' }];
+    if (!(Number(glass.pricePerM2) > 0)) return [{ why: 'سعر الزجاج مش متسجل — السعر هيطلع ناقص', fix: 'glassPrice', blocking: false }];
+    return [];
+  }
+  return [];
+}
+
+/** الخطوة تمام ولا لأ. البنود اللي blocking:false مابتوقفش «التالي»، بس بتظهر كتحذير. */
+export function stepDone(draft, key, settings) {
+  return stepMissing(draft, key, settings).every((m) => m.blocking === false);
+}
+
+/** أول خطوة ناقصة — الشاشة بتفتح عليها. */
+export function firstOpenStep(draft, settings) {
+  for (const s of ORDER_STEPS) if (!stepDone(draft, s.key, settings)) return s.key;
+  return 'finish';
+}
+
+/**
+ * السعر بعد اختيارات كل خطوة: الخطوات اللي بعدها لسه مش موجودة، فالسعر
+ * بيبان «لسه مش محسوب» بدل ما يطلع صفر.
+ */
+export function stepPrice(draft, settings, uptoKey) {
+  const c = computeOrder(draft || {}, settings || {});
+  const systemReady = stepDone(draft, 'system', settings);
+  const sizeReady = stepDone(draft, 'size', settings);
+  if (!systemReady) return { total: null, reason: 'السلسلة لسه', computed: c, upto: uptoKey };
+  if (!sizeReady) return { total: null, reason: 'المقاس لسه', computed: c, upto: uptoKey };
+  if (c.error) return { total: null, reason: c.error, computed: c, upto: uptoKey };
+  if (c.total == null) return { total: null, reason: 'السعر مش متسجل', computed: c, upto: uptoKey };
+  return { total: c.total, reason: null, computed: c, upto: uptoKey };
+}
+
+/** هل الخطوة دي اتعدّت في الترتيب؟ (عشان الشاشة تمنع القفز لخطوة لسه مش جاهزة) */
+export function canGoTo(draft, settings, key) {
+  const target = stepIndex(key);
+  for (let i = 0; i < target; i++) if (!stepDone(draft, ORDER_STEPS[i].key, settings)) return false;
+  return true;
+}
+
+/** ملخص لكل الخطوات — للشريط اللي فوق (تم / ناقص / لسه). */
+export function stepsSummary(draft, settings) {
+  return ORDER_STEPS.map((s, i) => {
+    const missing = stepMissing(draft, s.key, settings);
+    const blocking = missing.filter((m) => m.blocking !== false);
+    return {
+      key: s.key, label: s.label, index: i,
+      done: blocking.length === 0,
+      missing,
+      warn: missing.filter((m) => m.blocking === false)
+    };
+  });
+}
