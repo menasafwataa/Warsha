@@ -400,7 +400,7 @@ main { overflow-x: hidden; }
 @keyframes skelShine { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
 @media (prefers-reduced-motion: reduce) { .skel-line, .skel-tile { animation: none; } }
 
-#globalAsst { flex: none; height: 34px; padding: 0 10px; display: inline-flex; align-items: center; }
+#globalAsst { flex: none; height: 34px; min-height: 34px; padding: 0 10px; display: inline-flex; align-items: center; }
 #globalAsst[hidden] { display:none; }
 #askWorkshop { border:0; border-radius:14px 14px 0 0; margin:auto auto 0; width:min(100%, 560px); max-height:84dvh; box-sizing:border-box; padding:14px 14px max(14px, env(safe-area-inset-bottom)); color:var(--ink); background:var(--card); }
 #askWorkshop::backdrop { background:#111a; }
