@@ -119,7 +119,7 @@ import {
 import { buildItem,evalLen } from './geometry.js';
 import { kitchenFittings, fittingsOf, FITTING_FIELDS } from './fittings.js';
 import {
-  deliveryRecord, issueRecord, offcutRecord, stockBalances, planOrder, purchaseOrder,
+  deliveryRecord, issueRecord, offcutRecord, stockBalances, stockMoves, planOrder, purchaseOrder,
   glassList, cutMap, issueLinesFromPlan, termsName, TERMS, actualWeight, supplierPrice, roleAr
 } from './stock.js';
 
@@ -8149,7 +8149,14 @@ function viewStock() {
             const a = (resAvail || []).find((x) => x.profileSystem === r.profileSystem && x.role === r.role && (x.color || '') === (r.color || ''));
             return a && a.reserved ? ` · محجوز ${a.reserved} · متاح ${a.available}` : '';
           })()}${r.kgLeft ? ' · ' + r.kgLeft + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
-        </div>`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
+        </div>
+        ${(() => {
+          const mv = stockMoves({ deliveries: state.deliveries || [], issues: state.issues || [], returns: state.returns || [], adjustments: state.adjustments || [], stockTransfers: state.stockTransfers || [] }, r);
+          if (!mv.length) return '';
+          return `<details style="margin:0 2px 8px"><summary class="muted" style="font-size:12px;cursor:pointer">سجل الحركة (${arDigits(mv.length)}) — آخر رصيد ${esc(egp(mv[mv.length - 1].balance))}</summary>
+            ${mv.map((m) => `<div class="sum" style="font-size:12px"><span>${esc(m.date || '—')} · ${esc(m.kind)}${m.label ? ' · ' + esc(m.label) : ''}</span><span>${m.in ? '+' + esc(m.in) : '−' + esc(m.out)} · <b>${esc(egp(m.balance))}</b></span></div>`).join('')}
+          </details>`;
+        })()}`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
     </div>
 
     ${(() => {

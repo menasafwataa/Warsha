@@ -195,6 +195,64 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
 }
 
 /**
+ * سجل حركة صنف واحد (قطاع/جزء/لون) بالترتيب: كل سطر حركة، والرصيد بعدها.
+ * المصدر هو المستندات نفسها اللي الرصيد بيتحسب منها — مش رقم مخزّن.
+ * آخر رصيد في السجل لازم يساوي رصيد stockBalances لنفس الصنف.
+ */
+export function stockMoves({ deliveries = [], issues = [], offcuts = [], returns = [], adjustments = [], stockTransfers = [] } = {}, key = {}) {
+  const same = (x) => (x.profileSystem || '') === (key.profileSystem || '')
+    && (x.role || 'frame') === (key.role || 'frame')
+    && (x.color || '') === (key.color || '');
+  const rows = [];
+  for (const d of deliveries) {
+    if (d.kind && d.kind !== 'delivery') continue;
+    if (!same(d)) continue;
+    rows.push({ date: d.date, kind: 'توريد', label: d.invoiceNo || '', in: Number(d.bars) || 0, out: 0 });
+  }
+  for (const it of issues) {
+    for (const l of it.lines || []) {
+      if (!same(l)) continue;
+      rows.push({ date: it.date, kind: 'صرف', label: it.orderLabel || '', in: 0, out: Number(l.bars) || 0 });
+    }
+  }
+  for (const r of returns) {
+    if (r.kind === 'purchase') {
+      for (const l of r.lines || []) {
+        if (!same(l)) continue;
+        rows.push({ date: r.date, kind: 'مرتجع مورد', label: r.reason || '', in: 0, out: Number(l.bars) || 0 });
+      }
+    } else if (r.kind === 'sale') {
+      for (const l of r.restock || []) {
+        if (!same(l)) continue;
+        rows.push({ date: r.date, kind: 'مرتجع عميل', label: r.reason || '', in: Number(l.bars) || 0, out: 0 });
+      }
+    }
+  }
+  for (const a of adjustments) {
+    if (!same(a)) continue;
+    const bars = Number(a.bars) || 0;
+    if (!bars) continue;
+    rows.push({ date: a.date, kind: 'تسوية جرد', label: a.note || '', in: bars > 0 ? bars : 0, out: bars < 0 ? -bars : 0 });
+  }
+  for (const t of stockTransfers) {
+    for (const l of t.lines || []) {
+      if (!same(l)) continue;
+      const bars = Number(l.bars) || 0;
+      if (!(bars > 0)) continue;
+      rows.push({ date: t.date, kind: 'تحويل خارج', label: '', in: 0, out: bars });
+      rows.push({ date: t.date, kind: 'تحويل داخل', label: '', in: bars, out: 0 });
+    }
+  }
+  rows.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  let balance = 0;
+  for (const r of rows) {
+    balance = r2(balance + r.in - r.out);
+    r.balance = balance;
+  }
+  return rows;
+}
+
+/**
  * توزيع قطعة على بواقي القص المتاحة: الأصغر اللي يستحمل القطعة الأول
  * (عشان الباقة الكبيرة تفضل تنفع لقطعة كبيرة).
  * بيرجع {used: [offcut...], rest: [pieces...]}
