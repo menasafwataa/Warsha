@@ -239,7 +239,8 @@ export function stockMoves(docs = {}, key = {}, opts = {}) {
   for (const it of issues) {
     for (const l of it.lines || []) {
       if (!same(l)) continue;
-      add(it.date, timeOf(it), 'صرف', it.orderLabel || issNo.get(it) || '', 0, l.bars);
+      // رقم أمر الشغل هو المرجع (زي «أمر #1») — اسم العميل مش مرجع مستند
+      add(it.date, timeOf(it), 'صرف', issNo.get(it) || it.orderLabel || '', 0, l.bars);
     }
   }
   for (const r of returns) {

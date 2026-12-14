@@ -43,6 +43,12 @@ ok(new Set(m.rows.map((r) => r.date + r.type + r.in + r.out + r.balance)).size =
 // المرجع بيبان: رقم الفاتورة ومستند الجرد
 ok(m.rows[1].ref === 'INV-1', 'مرجع التوريد = رقم الفاتورة', m.rows[1].ref);
 ok(adjs[0].ref === 'جرد #1' && adjs[1].ref === 'جرد #2', 'مرجع التسوية رقم مقروء مش id داخلي', adjs[0].ref + ' / ' + adjs[1].ref);
+// الصرف بيتسجل بمرجع أمر الشغل مش باسم العميل ولا تاريخ خام
+const withIssue = { ...docs, issues: [{ id: 'iss1', orderId: 'o1', orderLabel: 'عميل أ · 2026-12-14', date: '2026-12-14', lines: [{ profileSystem: 'ref', role: 'frame', color: 'أبيض', bars: 30 }] }] };
+const mi = stockMoves(withIssue, key, { tableBalance: 70 });
+const issueRow = mi.rows.find((r) => r.type === 'صرف');
+ok(issueRow && issueRow.ref === 'أمر #1', 'مرجع الصرف = رقم أمر الشغل', issueRow && issueRow.ref);
+ok(issueRow && issueRow.out === 30 && issueRow.balance === 70, 'صرف 30: الرصيد 70', issueRow && String(issueRow.balance));
 ok(/^\d{2}:\d{2}$/.test(adjs[0].time), 'وقت التسوية ظاهر (بتوقيت الجهاز)', adjs[0].time);
 
 // عدم التطابق ما يتسكتش

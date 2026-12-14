@@ -13236,7 +13236,10 @@ function bindCurrencies() {
 }
 
 // سجل الحركة بيتكلم بالأعواد مش بالجنيه، والتاريخ بالشكل اللي مينا بيشوفه في الفواتير
-function moveQty(n) { return `${n} عود`; }
+function moveQty(n) {
+  const v = Number(n) || 0;
+  return v < 0 ? `\u2066−${Math.abs(v)}\u2069 عود` : `${v} عود`;
+}
 function moveDate(d) {
   const t = String(d || '').split('-');
   return t.length === 3 ? `${t[2]}/${t[1]}/${t[0]}` : '—';
