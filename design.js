@@ -667,11 +667,18 @@ export function mountDesign(root, opts) {
       // «أول قطاع» في الإعدادات ممكن يكون القطاع المرجعي (مثال منشور) من غير سعر — وقتها
       // السعر يفضل «مش متسجل» وكأننا ما عملنا حاجة. الافتراضي = أول قطاع **ليه سعر مسجّل**،
       // ولو مفيش ولا واحد مسعّر نرجع لأول قطاع زي ما هو.
-      // الأفضل: نفس قطاع وحدات الأمر (الوحدة الجديدة تبقى على نفس نظام الشغل).
-      // بعده: أول قطاع ليه سعر مسجّل. بعده: أول قطاع. مفيش قطاعات = فاضية والسعر مش متسجل.
+      // قرار مينا: الافتراضي = أول قطاع **بيدعم النوع ده وعنده تخصيم مسجّل للنوع/عدد الدرف**،
+      // عشان الوحدة تتسعّر لوحدها من غير أي خطوة. مفيش مؤهل؟ بنستخدم قطاع وحدات الأمر
+      // (أو أول قطاع) والوحدة تتضاف عادي والسعر يفضل «مش متسجل» — الإسكتش مايتقفلش أبدًا.
+      const leavesKey = String(u.leaves || 1);
+      const hasRules = (p) => !!(p && p.rules && p.rules[u.system] && p.rules[u.system][leavesKey]);
+      const suitsType = (p) => {
+        const suits = Array.isArray(p && p.suits) ? p.suits : [];
+        return !suits.length || suits.includes(u.system);
+      };
+      const qualified = systems.find(([, p]) => suitsType(p) && hasRules(p));
       const inOrder = (order.units || []).map((x) => x && x.profileSystem).find(Boolean);
-      const priced = systems.find(([, p]) => Number(p && p.pricePerM) > 0 || Number(p && p.pricePerKg) > 0);
-      const firstSystem = inOrder || (priced ? priced[0] : (systems[0] ? systems[0][0] : '')) || '';
+      const firstSystem = (qualified ? qualified[0] : (inOrder || (systems[0] ? systems[0][0] : ''))) || '';
       if (firstSystem) {
         u.profileSystem = firstSystem;
         const fins = ((S.profileSystems || {})[firstSystem] || {}).finishes;

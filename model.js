@@ -334,7 +334,8 @@ export function computeOrder(draft, settings) {
       }
     });
   } catch (e) {
-    return { ...empty, error: e.message };
+    // سبب ناقص منظم (زي التخصيم مش متسجل) بيروح للشاشة عشان تقول إيه الناقص وتوديه مكانه
+    return { ...empty, error: e.message, missingDeduction: e.missingDeduction || null };
   }
 
   const lines = q.price.lines.map((l, i) => {

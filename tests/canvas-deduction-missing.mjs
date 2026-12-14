@@ -1,0 +1,51 @@
+// التخصيم الناقص: سبب منظم (قطاع/نوع/درف/الأربعة أرقام) + الشاشة بتقول الناقص وتوديه مكانه.
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert';
+import { buildItem } from '../geometry.js';
+import { computeOrder, emptyDraft } from '../model.js';
+import { DEFAULT_SETTINGS } from '../settings.js';
+
+const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+let n = 0;
+const ok = (m) => { n += 1; console.log('✓ ' + m); };
+const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+const kitchenUnit = (profileSystem) => ({
+  id: 'k1', system: 'kitchen', kind: 'door', widthCm: 60, heightCm: 85, tier: 'base',
+  wall: 1, leaves: 1, drawers: 0, color: 'أبيض', opensFrom: 'right', profileSystem
+});
+
+// ١) قطاع مطابخ من غير تخصيم: الخطأ شايل السبب منظم
+let err = null;
+try { buildItem(kitchenUnit('mac_jumbo100'), S); } catch (e) { err = e; }
+assert.ok(err, 'المفروض يرمي خطأ');
+assert.ok(err.missingDeduction, 'الخطأ مش شايل missingDeduction');
+assert.equal(err.missingDeduction.systemKey, 'mac_jumbo100');
+assert.equal(err.missingDeduction.type, 'kitchen');
+assert.equal(err.missingDeduction.leaves, 1);
+assert.deepEqual(err.missingDeduction.need, ['عرض الضلفة', 'ارتفاع الضلفة', 'عرض الزجاج', 'ارتفاع الزجاج']);
+ok('السبب منظم: قطاع + نوع + عدد درف + الأربعة أرقام');
+
+// ٢) القطاع المؤهل بيسعّر من غير أي خطوة
+const priced = computeOrder({ ...emptyDraft(null, 'aluminium'), customer: { name: 'ع' }, units: [kitchenUnit('monia25')] }, S);
+assert.ok(priced.total > 0, 'القطاع المؤهل ما سعّرش: ' + priced.total);
+assert.equal(priced.error, null);
+ok('القطاع المؤهل بيسعّر لوحده (' + priced.total + ' ج)');
+
+// ٣) computeOrder بيمرّر السبب للشاشة
+const failed = computeOrder({ ...emptyDraft(null, 'aluminium'), customer: { name: 'ع' }, units: [kitchenUnit('mac_jumbo100')] }, S);
+assert.ok(failed.missingDeduction, 'computeOrder مش بيمرّر السبب');
+assert.equal(failed.missingDeduction.systemKey, 'mac_jumbo100');
+ok('computeOrder بيمرّر السبب للشاشة');
+
+// ٤) الشاشة: كارت الناقص + الأربعة أرقام + زرار للمكان الصح
+assert.ok(/id="deductionMissingCard"/.test(app), 'مفيش كارت للناقص');
+assert.ok(/miss\.need\.join\('، '\)/.test(app), 'الشاشة مش بتكتب الأربعة أرقام');
+assert.ok(/location\.hash = `#\/settings\/profile\/\$\{miss\.systemKey\}`/.test(app), 'الزرار مش بيوصل لشاشة القطاع');
+ok('الشاشة بتقول الناقص وتوديه على شاشة القطاع');
+
+// ٥) ومفيش رقم مخترع: القطاع غير المؤهل ما بيرجّعش إجمالي
+assert.equal(failed.total, 0);
+assert.ok(failed.error, 'المفروض يفضل خطأ مش رقم');
+ok('القطاع غير المؤهل: مفيش إجمالي مخترع');
+
+console.log(`\n${n} اختبار ناجح (التخصيم الناقص)`);

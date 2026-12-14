@@ -7,14 +7,15 @@ const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 let n = 0;
 const ok = (m) => { n += 1; console.log('✓ ' + m); };
 
-const addUnit = design.slice(design.indexOf('function addUnit'), design.indexOf('function addUnit') + 2200);
+const addUnit = design.slice(design.indexOf('function addUnit'), design.indexOf('function addUnit') + 3600);
 
 // ١) الوحدة الجديدة بتاخد أول قطاع مسجّل
 assert.ok(/const systems = Object\.entries\(S\.profileSystems \|\| \{\}\)/.test(addUnit), 'مفيش قراءة للقطاعات');
-assert.ok(/const inOrder = \(order\.units \|\| \[\]\)\.map\(\(x\) => x && x\.profileSystem\)\.find\(Boolean\)/.test(addUnit), 'مفيش أولوية لقطاع وحدات الأمر');
-assert.ok(/const priced = systems\.find\(\(\[, p\]\) => Number\(p && p\.pricePerM\) > 0 \|\| Number\(p && p\.pricePerKg\) > 0\)/.test(addUnit), 'مفيش بديل: أول قطاع مسعّر');
+assert.ok(/const hasRules = \(p\) => !!\(p && p\.rules && p\.rules\[u\.system\] && p\.rules\[u\.system\]\[leavesKey\]\)/.test(addUnit), 'الافتراضي مش بيراعي وجود التخصيم');
+assert.ok(/const qualified = systems\.find\(\(\[, p\]\) => suitsType\(p\) && hasRules\(p\)\)/.test(addUnit), 'مفيش اختيار للقطاع المؤهل');
+assert.ok(/qualified \? qualified\[0\] : \(inOrder/.test(addUnit), 'مفيش رجوع لقطاع وحدات الأمر لما مفيش مؤهل');
 assert.ok(/u\.profileSystem = firstSystem/.test(addUnit), 'القطاع مش بيتحط على الوحدة');
-ok('الوحدة الجديدة بتاخد أول قطاع ليه سعر مسجّل');
+ok('الوحدة الجديدة بتاخد أول قطاع مؤهل (بيدعم النوع + عنده تخصيم)');
 
 // ٢) واللون الافتراضي من نفس القطاع
 assert.ok(/u\.color = \(Array\.isArray\(fins\) && fins\[0\] && fins\[0\]\.name\) \|\| 'أبيض'/.test(addUnit), 'اللون الافتراضي مش متظبط');

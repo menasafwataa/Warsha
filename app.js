@@ -7729,6 +7729,13 @@ async function viewDesign(orderId, guided = false) {
         <button class="btn danger" id="delUnit" style="flex:1">شيل من الغرفة</button>
       </div>
     </div>
+    <div class="card" id="deductionMissingCard" hidden>
+      <h2>التخصيم ناقص</h2>
+      <p id="dedMissText" class="muted" style="margin:0 0 6px;font-weight:700;color:#b00020"></p>
+      <p id="dedMissNeed" class="muted" style="margin:0 0 8px;font-size:12px"></p>
+      <button class="btn primary block" id="dedMissGo">سجّل التخصيم</button>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">الرقم بيتسجل مرة واحدة لكل قطاع، وبعدها كل وحدة من النوع ده بتتسعر لوحدها.</p>
+    </div>
     <div class="card">
       <h2>الغرفة</h2>
       <div class="row">
@@ -7864,6 +7871,20 @@ async function viewDesign(orderId, guided = false) {
     // نفس تنسيق الفلوس في البرنامج كله (أرقام لاتينية + «ج» ملزوقة) — Intl بـar-EG
     // كان بيطلع أرقام عربية-هندية «١٦٬٠٠٦٫٩٦» على شاشة وأرقام لاتينية على الباقي.
     $('#designPriceAmount', root).textContent = available ? egp(amount) : t('touch3.priceMissing');
+    // «السعر مش متسجل» لوحده مش كفاية: نقول الناقص بالاسم ونوديه على مكانه
+    const miss = !available && draft && draft.missingDeduction;
+    const missCard = $('#deductionMissingCard', root);
+    if (missCard) {
+      missCard.hidden = !miss;
+      if (miss) {
+        const typeName = deductionTypeLabels[miss.type] || miss.type || '';
+        const leavesTxt = Number(miss.leaves) === 1 ? 'درفة واحدة' : `${arDigits(miss.leaves)} درفة`;
+        $('#dedMissText', root).textContent = `التخصيم مش متسجل — ${miss.systemName} · ${typeName} · ${leavesTxt}`;
+        $('#dedMissNeed', root).textContent = `محتاج ${miss.need.length} أرقام لكل عدد درف: ${miss.need.join('، ')}.`;
+        const go = $('#dedMissGo', root);
+        go.onclick = () => { location.hash = `#/settings/profile/${miss.systemKey}`; };
+      }
+    }
   }
   paintDesignPrice();
 
