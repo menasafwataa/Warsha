@@ -1,0 +1,31 @@
+// فلوس الورق: عملة على كل مبلغ، وشكل واحد للسالب في الشاشة والورق.
+// قبل الإصلاح: الإيصال الحراري كان بيطبع أرقام عريانة من غير «ج»، والمرتجعات كانت «(2,000)» على الورق و«−2,000» على الشاشة.
+import { readFileSync } from 'node:fs';
+import { egp, egpMinus } from '../model.js';
+
+let pass = 0;
+const fails = [];
+const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };
+
+ok(egpMinus(2000) === '− 2,000 ج', 'سطر الخصم بعلامة ناقص وعملة', egpMinus(2000));
+ok(egpMinus(0) === '− 0 ج', 'سطر خصم صفر');
+ok(egpMinus(-500) === '− 500 ج', 'سطر خصم مابيتحوّلش لموجب', egpMinus(-500));
+ok(egp(-500) === '(500 ج)', 'الرصيد السالب فضل بين قوسين', egp(-500));
+
+const thermal = readFileSync(new URL('../thermal.js', import.meta.url), 'utf8');
+const share = readFileSync(new URL('../share.js', import.meta.url), 'utf8');
+const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+
+ok(!/egpDigits as egp/.test(thermal), 'الإيصال الحراري بيطبع العملة مش أرقام عريانة');
+ok(/egpMinus/.test(thermal), 'المرتجعات على الإيصال بشكل واحد');
+ok(/egpMinus/.test(share), 'المرتجعات في صورة المشاركة بشكل واحد');
+ok(/egpMinus\(returned\)/.test(app), 'المرتجعات في الفاتورة بشكل واحد');
+ok(/egpMinus\(r\.credit\)/.test(app), 'المرتجعات في كشف الحساب بشكل واحد');
+ok(!/['"]−['"]\s*\+\s*egp\(/.test(app), 'مفيش سالب ملزوق بإيده جنب egp');
+
+if (fails.length) {
+  console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
+  for (const f of fails) console.error('  - ' + f);
+  process.exit(1);
+}
+console.log(`✓ ${pass} اختبار ناجح (فلوس الورق)`);

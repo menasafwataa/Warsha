@@ -1,6 +1,6 @@
 // صورة الفاتورة للمشاركة على واتساب: بترسم على canvas على الجهاز، مفيش سيرفر ومفيش نت.
 import { sceneImage } from './scene3d.js';
-import { egp, arDigitsKeepingPhones, arDatesInText } from './model.js';
+import { egp, egpMinus, arDigitsKeepingPhones, arDatesInText } from './model.js';
 
 /** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
 const digitsOn = (ctx) => {
@@ -104,7 +104,7 @@ export function buildShareCanvas(data, settings) {
   // نفس تفصيل الفاتورة: المرتجعات سطر مستقل، والصافي = الإجمالي − المرتجعات، والباقي = الصافي − المدفوع
   if (Number(data.returned) > 0) {
     ctx.font = font(17); ctx.fillStyle = '#5b6f6e';
-    ctx.fillText('المرتجعات', W - pad, y); ctx.fillText(egp(-Math.abs(Number(data.returned))), W - pad - 260, y); y += 24;
+    ctx.fillText('المرتجعات', W - pad, y); ctx.fillText(egpMinus(data.returned), W - pad - 260, y); y += 24;
     ctx.fillStyle = '#16302f'; ctx.font = font(18, true);
     ctx.fillText('الصافي', W - pad, y); ctx.fillText(egp(data.net != null ? data.net : data.total), W - pad - 260, y); y += 24;
   }

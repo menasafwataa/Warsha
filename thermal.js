@@ -4,7 +4,7 @@
 // لو الجهاز أو المتصفح مابيدعمش Web Bluetooth، بنقول للمستخدم يطبع من الطباعة العادية.
 
 const WIDTHS = { 58: 384, 80: 576 };
-import { arDate, arDigitsKeepingPhones, arDatesInText, egpDigits as egp } from './model.js';
+import { arDate, arDigitsKeepingPhones, arDatesInText, egp, egpMinus } from './model.js';
 
 /** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
 const digitsOn = (ctx) => {
@@ -60,7 +60,7 @@ export function receiptCanvas(inv, settings, dots = 576) {
   ctx.font = font(15);
   // نفس تفصيل الفاتورة: المرتجعات مستند تاني، والصافي = الإجمالي − المرتجعات
   if (Number(inv.returned) > 0) {
-    ctx.fillText('المرتجعات', dots - pad, y); money(egp(-Math.abs(Number(inv.returned))), y); y += 20;
+    ctx.fillText('المرتجعات', dots - pad, y); money(egpMinus(inv.returned), y); y += 20;
     ctx.fillText('الصافي', dots - pad, y); money(egp(inv.net != null ? inv.net : inv.total), y); y += 20;
   }
   ctx.fillText(`المدفوع ${egp(inv.paid)} · الباقي ${egp(inv.remaining)}`, dots - pad, y);

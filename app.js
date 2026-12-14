@@ -4,7 +4,7 @@ import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceG
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag } from './steps.js';
-import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
+import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
 
@@ -3193,7 +3193,7 @@ function viewInvoice(id, draft = null) {
         const net = Number(inv.net != null ? inv.net : Math.max(0, (Number(inv.total) || 0) - returned));
         const paid = Number(inv.paid) || 0;
         const due = Number(inv.remaining != null ? inv.remaining : Math.round((net - paid) * 100) / 100);
-        return (returned > 0 ? `<div class="sum"><span>${t('inv.returnsLine')}</span><span>− ${egp(returned)}</span></div>
+        return (returned > 0 ? `<div class="sum"><span>${t('inv.returnsLine')}</span><span>${egpMinus(returned)}</span></div>
       <div class="sum"><span>${t('inv.netLine')}</span><b>${egp(net)}</b></div>` : '')
           + `<div class="sum"><span>${t('inv.paidLine')}</span><span>${egp(paid)}</span></div>
       <div class="sum"><span>${t('inv.dueLine')}</span><span>${egp(due)}</span></div>`;
@@ -9086,7 +9086,7 @@ function viewCustomerStatement(id) {
       <h2>الحركة</h2>
       ${st.rows.length ? st.rows.map((r) => `<div class="sum" style="align-items:flex-start">
         <span>${esc(r.date || '—')} · ${esc(r.label)}</span>
-        <span>${r.debit ? egp(r.debit) : egp(-(r.credit || 0))} · <b>${egp(r.balance)}</b></span>
+        <span>${r.debit ? egp(r.debit) : egpMinus(r.credit)} · <b>${egp(r.balance)}</b></span>
       </div>`).join('') : '<p class="muted">مفيش حركة على العميل ده.</p>'}
     </div>
     <div style="height:12px"></div>`;
