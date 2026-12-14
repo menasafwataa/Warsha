@@ -214,27 +214,38 @@ export function stockMoves(docs = {}, key = {}, opts = {}) {
     const m = /T(\d{2}:\d{2})/.exec(String(t));
     return m ? m[1] : '';
   };
+  // المرجع اللي بيتكتب على السطر لازم يكون رقم مستند يقدر مينا يدوّر بيه، مش id داخلي
+  const numOf = (list, prefix, extra = []) => {
+    const sorted = [...list].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const map = new Map();
+    sorted.forEach((x, i) => map.set(x, prefix + ' #' + (i + 1)));
+    return map;
+  };
+  const delivNo = numOf(deliveries.filter((d) => (!d.kind || d.kind === 'delivery') && same(d)), 'توريد');
+  const adjNo = numOf(adjustments.filter(same), 'جرد');
+  const retNo = numOf(returns.filter((r) => same(r) || (r.lines || []).some(same) || (r.restock || []).some(same)), 'مرتجع');
+  const issNo = numOf(issues.filter((it) => (it.lines || []).some(same)), 'أمر');
   for (const d of deliveries) {
     if (d.kind && d.kind !== 'delivery') continue;
     if (!same(d)) continue;
-    add(d.date, timeOf(d), 'توريد', d.invoiceNo || d.docNo || d.id || '', d.bars, 0);
+    add(d.date, timeOf(d), 'توريد', d.invoiceNo || d.docNo || delivNo.get(d) || '', d.bars, 0);
   }
   for (const it of issues) {
     for (const l of it.lines || []) {
       if (!same(l)) continue;
-      add(it.date, timeOf(it), 'صرف', it.orderLabel || it.orderId || it.id || '', 0, l.bars);
+      add(it.date, timeOf(it), 'صرف', it.orderLabel || issNo.get(it) || '', 0, l.bars);
     }
   }
   for (const r of returns) {
     if (r.kind === 'purchase') {
       for (const l of r.lines || []) {
         if (!same(l)) continue;
-        add(r.date, timeOf(r), 'مرتجع مورد', r.docNo || r.reason || r.id || '', 0, l.bars);
+        add(r.date, timeOf(r), 'مرتجع مورد', r.docNo || retNo.get(r) || '', 0, l.bars);
       }
     } else if (r.kind === 'sale') {
       for (const l of r.restock || []) {
         if (!same(l)) continue;
-        add(r.date, timeOf(r), 'مرتجع عميل', r.docNo || r.reason || r.id || '', l.bars, 0);
+        add(r.date, timeOf(r), 'مرتجع عميل', r.docNo || retNo.get(r) || '', l.bars, 0);
       }
     }
   }
@@ -242,7 +253,7 @@ export function stockMoves(docs = {}, key = {}, opts = {}) {
     if (!same(a)) continue;
     const bars = Number(a.bars) || 0;
     if (!bars) continue;
-    add(a.date, timeOf(a), 'تسوية جرد', a.countId || a.id || a.note || '', bars > 0 ? bars : 0, bars < 0 ? -bars : 0);
+    add(a.date, timeOf(a), 'تسوية جرد', adjNo.get(a) || a.countId || '', bars > 0 ? bars : 0, bars < 0 ? -bars : 0);
   }
   for (const t of stockTransfers) {
     for (const l of t.lines || []) {
