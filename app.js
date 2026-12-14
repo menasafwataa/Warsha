@@ -53,7 +53,7 @@ import { STAGES as PIPE_STAGES, OPEN_STAGES as PIPE_OPEN, newLead, moveStage, se
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, needSupplierOptions, pricePerMeter } from './prices.js';
 import { supplierPricesXlsx, readFirstSheet, validateSupplierPriceRows } from './supplierxlsx.js';
-import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState, accessoryBalances, accessoryLeft, accessoryMoves, accessoryAvgCost, accessoryIssueCost, upsertAccessoryIssue, openingAdjustments } from './accessories.js';
+import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState, accessoryBalances, accessoryLeft, accessoryMoves, accessoryAvgCost, accessoryValuation, accessoryIssueCost, upsertAccessoryIssue, openingAdjustments } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
@@ -8470,6 +8470,30 @@ function viewStock() {
           </details>`;
         })()}`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
     </div>
+
+    ${(() => {
+      // تقييم مخزون الإكسسوار بنفس قاعدة القطاعات: الكمية × متوسط التوريد،
+      // والصنف اللي من غير توريد بسعر قيمته «مش معروفة» — مش صفر في الإجمالي.
+      const av = accessoryValuation(accessoryDocs());
+      const cat = catalogOf(S);
+      const itemOf = (id) => cat.find((x) => x.id === id) || {};
+      const live = av.rows.filter((r) => r.qty > 0);
+      const unknown = av.unknownItems.map((id) => itemOf(id).name || id);
+      return `<div class="card">
+      <h2>تقييم مخزون الإكسسوار</h2>
+      <p class="muted" style="margin:0 0 8px;font-size:12px">الكمية × متوسط سعر التوريد الفعلي. الصنف اللي من غير توريد بسعر قيمته مش معروفة — مابيتحسبش صفر.</p>
+      ${live.length ? `<div class="sum"><span>قيمة المخزون المعروفة</span><b>${egp(av.total)}</b></div>
+      <div class="sum"><span>أصناف ليها رصيد</span><b>${arDigits(live.length)}</b></div>
+      ${unknown.length ? `<p style="color:#b00020;font-weight:700;font-size:12px;margin:4px 0">⚠ ${arDigits(unknown.length)} صنف من غير توريد مسجّل — قيمته مش معروفة: ${unknown.map((n) => esc(n)).join(' · ')}</p>` : ''}
+      <details style="margin-top:6px">
+        <summary class="muted" style="font-size:12px;cursor:pointer">التفصيل لكل صنف (${arDigits(live.length)})</summary>
+        ${live.map((r) => `<div class="sum" style="font-size:12px">
+          <span>${esc(itemOf(r.itemId).name || r.itemId)}</span>
+          <span>${arDigits(r.qty)} ${esc(itemOf(r.itemId).unit || 'قطعة')} × ${r.avgCost == null ? 'مش معروفة' : egp(r.avgCost)} · <b>${r.value == null ? 'مش معروفة' : egp(r.value)}</b></span>
+        </div>`).join('')}
+      </details>` : '<p class="muted">مفيش رصيد إكسسوار مسجل لسه.</p>'}
+    </div>`;
+    })()}
 
     ${(() => {
       const method = costMethodOf(S);
