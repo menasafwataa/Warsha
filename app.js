@@ -613,7 +613,7 @@ async function restorePayload(obj) {
   const have = await localCounts();
   const line = (k) => `${BACKUP_STORE_NAMES[k] || k}: عندك ${arDigits(have[k] || 0)} → الملف فيه ${arDigits((c.counts || {})[k] || 0)}`;
   const shown = ['invoices', 'customers', 'orders', 'payments', 'returns'].map(line).join('\n');
-  if (!confirm('استرجاع من ملف — استبدال كامل، مش دمج.\n\n' + shown + warn +
+  if (!await confirmSheet('استرجاع من ملف — استبدال كامل، مش دمج.\n\n' + shown + warn +
     '\n\nكل اللي عندك هيتمسح ويحل محله اللي في الملف (هتتحفظ نسخة أمان قبل الاسترجاع). نكمل؟')) return { ok: false, canceled: true };
   const data = decodeBackupPayload(obj);
   // نسخة أمان من الوضع الحالي قبل المسح — ترجع من النسخ اليومية لو حصل غلط
@@ -2114,7 +2114,7 @@ async function saveDraftInner(existing) {
   if (!draft.id) draft.id = uid('o');
   const known = existing || state.orders.find((o) => o.id === draft.id) || null;
   const draftKey=`unfinished-order:${wid()}:${known?.id||draft.id}`;
-  if (!db.isPersistent() && !confirm('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) return;
+  if (!db.isPersistent() && !await confirmSheet('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) return;
   if (!draft.customerId) { toast('اختار العميل الأول'); return; }
   const c = refreshEditor ? refreshEditor() : computeOrder(draft, state.settings);
   if (c.error || !c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
@@ -2472,7 +2472,7 @@ function viewOrder(id) {
     b.onclick = async () => {
       const rev = revisionById(state.designLog || [], b.dataset.revrestore);
       if (!rev || !rev.snapshot) { toast('الإصدار ده مش فيه نسخة محفوظة'); return; }
-      if (!confirm(`رجوع لإصدار ${String(rev.at).slice(0, 16).replace('T', ' ')}؟\nهيترجع الرسم (الوحدات والغرف) والفرق هيتسجل كإصدار جديد.`)) return;
+      if (!await confirmSheet(`رجوع لإصدار ${String(rev.at).slice(0, 16).replace('T', ' ')}؟\nهيترجع الرسم (الوحدات والغرف) والفرق هيتسجل كإصدار جديد.`)) return;
       try {
         await logDesignRevision(o, { ...o, units: rev.snapshot.units || [], rooms: rev.snapshot.rooms || [], layout: rev.snapshot.layout }, { kind: 'restore' });
         const next = { ...o, units: rev.snapshot.units || [], rooms: rev.snapshot.rooms || [], layout: rev.snapshot.layout };
@@ -2547,7 +2547,7 @@ function viewOrder(id) {
     vb.disabled = false; vb.textContent = 'فيديو للوحدة (٦ ثواني)';
   };
   $('#delOrder').onclick = async () => {
-    if (!confirm('تحذف أمر الشغل ده؟')) return;
+    if (!await confirmSheet('تحذف أمر الشغل ده؟')) return;
     await db.del('orders', o.id);
     state.orders = state.orders.filter((x) => x.id !== o.id);
     toast('اتحذف'); location.hash = '#/orders';
@@ -3633,7 +3633,7 @@ function viewSettings() {
   });
   root0.querySelectorAll('[data-glassDel]').forEach((b) => {
     b.addEventListener('click', async () => {
-      if (!confirm('تشيل نوع الزجاج ده؟')) return;
+      if (!await confirmSheet('تشيل نوع الزجاج ده؟')) return;
       delete state.settings.glass[b.dataset.glassDel];
       await saveGlass();
       viewSettings();
@@ -3652,7 +3652,7 @@ function viewSettings() {
   });
   root0.querySelectorAll('[data-accDel]').forEach((b) => {
     b.addEventListener('click', async () => {
-      if (!confirm('تشيل الصنف ده؟')) return;
+      if (!await confirmSheet('تشيل الصنف ده؟')) return;
       delete state.settings.accessories[b.dataset.accDel];
       await saveGlass();
       viewSettings();
@@ -6058,7 +6058,7 @@ function viewMarbleSettings() {
   };
   root.querySelectorAll('[data-mbdel]').forEach((b) => {
     b.onclick = async () => {
-      if (!confirm(t('marble.removeConfirm'))) return;
+      if (!await confirmSheet(t('marble.removeConfirm'))) return;
       state.settings = removeMarble(state.settings || {}, b.dataset.mbdel);
       await saveWorkshop();
       await db.saveSettings(state.settings);
@@ -6185,7 +6185,7 @@ function viewSyncSettings() {
     const code=input.value.trim();
     if (!code) { msg(t('sync.needPairCode')); return; }
     const localId=wid();
-    if (!confirm(t('sync.pairConfirm'))) return;
+    if (!await confirmSheet(t('sync.pairConfirm'))) return;
     enter.disabled=true;
     try {
       await pairDevice(code, '', localId);
@@ -6214,14 +6214,14 @@ function viewSyncSettings() {
     const target=root.querySelector('#syncDeviceList');
     const r=await remoteDevices();
     target.innerHTML=r.devices.map(d=>`<div class="sum"><span>${esc(d.label)}</span>${d.id===r.current ? t('sync.thisDevice') : `<button class="btn" data-revoke-device="${esc(d.id)}">${t('sync.unlink')}</button>`}</div>`).join('');
-    target.onclick=async e=>{const id=e.target.closest('[data-revoke-device]')?.dataset.revokeDevice;if(!id || !confirm(t('sync.revokeConfirm')))return;try{await revokeDevice(id);await listDevices();}catch{msg(t('sync.pairFailed'));}};
+    target.onclick=async e=>{const id=e.target.closest('[data-revoke-device]')?.dataset.revokeDevice;if(!id || !await confirmSheet(t('sync.revokeConfirm')))return;try{await revokeDevice(id);await listDevices();}catch{msg(t('sync.pairFailed'));}};
   }
   if(devices) devices.ontoggle=()=>{if(devices.open) listDevices().catch(()=>msg(t('sync.pairFailed')));};
   const auto = root.querySelector('#syncAuto');
   if (auto) auto.onchange = async () => { await setAutoSync(auto.checked); toast(t('sync.saved')); };
   const out = root.querySelector('#syncSignOut');
   if (out) out.onclick = async () => {
-    if (!confirm(t('sync.revokeConfirm'))) return;
+    if (!await confirmSheet(t('sync.revokeConfirm'))) return;
     try {await signOutSync();viewSyncSettings();} catch {msg(t('sync.pairFailed'));}
   };
   // صف واحد لكل مستند: القرار بيحل كل التعارضات المعلقة على نفس المستند
@@ -6348,7 +6348,7 @@ function bindDeductionPreferences(root,setup=false){
   button.onclick=async()=>{
     const fields=[...root.querySelectorAll('[data-default-ded]')];
     if(!fields.some(el=>el.value)){toast(t('ded.pickOne'));return;}
-    if(!confirm(t('ded.confirmDefault')))return;
+    if(!await confirmSheet(t('ded.confirmDefault')))return;
     const workshop=wid(), old=state.settings, next=structuredClone(old);
     next.defaultProfileSystem=null;next.defaultProfileSystemByType={};
     if(next.materials?.pvc){next.materials.pvc.defaultProfileSystem=null;next.materials.pvc.defaultProfileSystemByType={};}
@@ -6781,7 +6781,7 @@ function viewProfileEdit(id) {
     const entry = deductionById(id);
     const sys = systemKeyFor(id);
     if (!entry || !sys || entry.parts || (ps.deductionId && ps.deductionId!==(entry.system||id))) { toast(t('ded.wrongProfile')); return; }
-    if(!confirm(t('ded.confirmTable')))return;
+    if(!await confirmSheet(t('ded.confirmTable')))return;
     ps.rules = ps.rules || {};
     ps.rules[sys] = ps.rules[sys] || {};
     for (const n of Object.keys(entry.tables)) {
@@ -6916,7 +6916,7 @@ function viewProfileEdit(id) {
   });
   root.querySelectorAll('[data-finDel]').forEach((b) => {
     b.addEventListener('click', async () => {
-      if (!confirm('تشيل اللون ده من القطاع؟ الأوامر القديمة هتفضل باسمه.')) return;
+      if (!await confirmSheet('تشيل اللون ده من القطاع؟ الأوامر القديمة هتفضل باسمه.')) return;
       removeFinish(state.settings, id, b.dataset.finDel);
       await saveFin();
       viewProfileEdit(id);
@@ -7501,7 +7501,7 @@ function openAccessorySheet(item) {
   };
   const del = sheet.querySelector('#acDel');
   if (del) del.onclick = async () => {
-    if (!confirm('تمسح الصنف ده من الكتالوج؟')) return;
+    if (!await confirmSheet('تمسح الصنف ده من الكتالوج؟')) return;
     removeCatalogItem(S, rec.id);
     await saveWorkshop();
     await db.saveSettings(S);
@@ -7607,7 +7607,7 @@ function openGallerySheet(rec) {
   sheet.querySelector('#gsh').onclick = () => shareGallery([rec]);
   sheet.querySelector('#gclose').onclick = () => sheet.remove();
   sheet.querySelector('#gdel').onclick = async () => {
-    if (!confirm('تمسح الصورة دي من المعرض؟')) return;
+    if (!await confirmSheet('تمسح الصورة دي من المعرض؟')) return;
     await db.del(GALLERY_STORE, rec.id);
     state.gallery = (state.gallery || []).filter((g) => g.id !== rec.id);
     state.galleryPicked = (state.galleryPicked || []).filter((x) => x !== rec.id);
@@ -7834,11 +7834,11 @@ async function viewDesign(orderId, guided = false) {
     const heading = spot.id ? t('touch3.selected') : t('touch3.add');
     menu.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>${heading}</b><button type="button" class="btn" data-touch-action="close" aria-label="${t('touch3.close')}" style="width:44px;min-width:44px;min-height:44px;padding:0">×</button></div>
       <div style="display:flex;gap:6px;overflow-x:auto">${buttons.map(([id,label]) => `<button type="button" class="btn ${id === 'edit' || id === 'unit' ? 'primary' : ''}" style="min-height:44px;flex:0 0 auto" data-touch-action="${esc(id)}">${esc(label)}</button>`).join('')}</div>`;
-    menu.onclick = (ev) => {
+    menu.onclick = async (ev) => {
       const action = ev.target.closest('[data-touch-action]')?.dataset.touchAction;
       if (!action) return;
       if (action === 'unit') { paintMenu(spot, true); return; }
-      if (action === 'remove' && !confirm(t('touch3.confirm'))) return;
+      if (action === 'remove' && !await confirmSheet(t('touch3.confirm'))) return;
       menu.hidden = true;
       if (action === 'edit') { editing3d = true; syncSel(); $('#selCard', root).scrollIntoView({ block: 'nearest' }); }
       if (action === 'remove') { api.remove(); syncSel(); }
@@ -8511,6 +8511,25 @@ function accQty(v) {
   return Number.isFinite(n) ? n : NaN;
 }
 
+/** تأكيد في التطبيق بدل confirm بتاع المتصفح: نفس الكلام، وأزرار بتقول اللي هيحصل. */
+function confirmSheet(body, { okText = 'تمام، كمّل', cancelText = 'رجوع', danger = true } = {}) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.id = 'confirmAsk';
+    d.className = 'card no-print';
+    d.innerHTML = `<p style="white-space:pre-line;margin:0 0 12px">${esc(body)}</p>
+      <button class="btn ${danger ? 'danger' : 'primary'} block" id="cOk">${esc(okText)}</button>
+      <button class="btn block" id="cNo" style="margin-top:8px">${esc(cancelText)}</button>`;
+    document.body.append(d);
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); resolve(v); };
+    d.addEventListener('cancel', (ev) => { ev.preventDefault(); finish(false); });
+    d.querySelector('#cOk').onclick = () => finish(true);
+    d.querySelector('#cNo').onclick = () => finish(false);
+    d.showModal();
+  });
+}
+
 function viewStock() {
   setHeader('المخزون والمشتريات', '#/shop');
   const S = state.settings;
@@ -8920,7 +8939,7 @@ function viewStock() {
     if (!(rec.bars > 0)) { toast('اكتب عدد الأعواد'); return; }
     if (rec.terms === 'cash' && rec.amount > 0) {
       const after = Math.round((cashAccount().balance - rec.amount) * 100) / 100;
-      if (after < 0 && !confirm(t('dlv.cashWarn', { a: egp(rec.amount), b: egp(after), c: egp(cashAccount().balance) }))) return;
+      if (after < 0 && !await confirmSheet(t('dlv.cashWarn', { a: egp(rec.amount), b: egp(after), c: egp(cashAccount().balance) }))) return;
     }
     rec.workshopId = wid();
     // التوريد بينزل على المستودع الرئيسي للفرع (التحويل بينقل بين المستودعات بعد كده)
@@ -9184,7 +9203,7 @@ function viewBuy(orderId) {
   if (applySplit) applySplit.onclick = async () => {
     if ((split.orders || []).length > 1) {
       const list = split.orders.map((o) => t('sup.splitLine', { name: o.supplierName || '-', bars: arDigits(o.bars), amount: egp(o.amount) })).join('\n');
-      if (!confirm(t('sup.splitAsk', { n: arDigits(split.orders.length), list, saving: egp(split.saving || 0) }))) return;
+      if (!await confirmSheet(t('sup.splitAsk', { n: arDigits(split.orders.length), list, saving: egp(split.saving || 0) }))) return;
     }
     order.poAssignment = split.assignment || {};
     await db.put('orders', order);
@@ -9398,7 +9417,7 @@ function viewSaleReturn(invoiceId) {
     const bars=num(f.elements.namedItem('bars').value)||0;
     const requested=grossReturnTax(inv,enteredAmount,mine);
     if(!requested||requested.legacyMismatch)return;
-    if(!confirm(totals(requested)+'\n'+t('ret.confirmSave')))return;
+    if(!await confirmSheet(totals(requested)+'\n'+t('ret.confirmSave')))return;
     submit.disabled=true;
     try{
       const rec=await db.commitSaleReturn(invoiceId,(fresh,prior)=>{
@@ -10868,7 +10887,7 @@ function viewQuote(orderId) {
   if (toOrder) toOrder.onclick = async () => {
     const q = st.approved;
     if (!q) return;
-    if (!confirm(`أمر شغل جديد من عرض نسخة ${q.version}؟`)) return;
+    if (!await confirmSheet(`أمر شغل جديد من عرض نسخة ${q.version}؟`)) return;
     state.draft = draftFromQuote(q, state.settings, { customerId: order.customerId });
     location.hash = '#/order/new';
   };
@@ -10970,7 +10989,7 @@ function bindCustomerDelete(customer, rerender) {
       customers: state.customers, orders: state.orders, invoices: state.invoices, payments: state.payments,
       returns: state.returns, quotes: state.quotes, issues: state.issues, offcuts: state.offcuts
     });
-    if (!confirm(`هيتشال: ${cascadeSummary(cascade)}\n\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
+    if (!await confirmSheet(`هيتشال: ${cascadeSummary(cascade)}\n\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
     await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
     const typed = await new Promise((resolve) => askSheet({
       title: 'تأكيد الحذف',
@@ -11061,7 +11080,7 @@ function viewDanger() {
     migBtn.onclick = async () => {
       const plan = planDepositMigration({ invoices: billingDocs().invoices, payments: billingDocs().payments });
       if (!plan.count) return;
-      if (!confirm(`هيتعمل ${plan.count} مستند دفعة بإجمالي ${egp(plan.totalDiff)}. نكمل؟`)) return;
+      if (!await confirmSheet(`هيتعمل ${plan.count} مستند دفعة بإجمالي ${egp(plan.totalDiff)}. نكمل؟`)) return;
       migBtn.disabled = true;
       const out = root.querySelector('#migOut');
       if (out) out.textContent = 'بيتنفذ...';
@@ -11081,7 +11100,7 @@ function viewDanger() {
     };
   }
   root.querySelector('#resetBtn').onclick = async () => {
-    if (!confirm(`هيتشال ${plan.total} سجل من ${plan.rows.length} نوع.\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
+    if (!await confirmSheet(`هيتشال ${plan.total} سجل من ${plan.rows.length} نوع.\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
     await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
     const typed = await new Promise((resolve) => askSheet({
       title: 'تأكيد التصفير',
@@ -11464,7 +11483,7 @@ function bindNewProfiles() {
       const entry = pendingProfiles(state.settings).find((p) => p.key === b.dataset.addp);
       if (!entry) return;
       const warn = profileAddWarning(entry);
-      if (warn && !confirm(`${warn}\n\nنضيف النظام؟`)) return;
+      if (warn && !await confirmSheet(`${warn}\n\nنضيف النظام؟`)) return;
       state.settings = addProfile(state.settings, entry);
       await saveWorkshop();
       await db.saveSettings(state.settings);
@@ -11881,7 +11900,7 @@ function viewAlternatives(orderId) {
   root.querySelector('#altGo').onclick = () => { viewAlternatives(orderId); };
   const use = root.querySelector('#altUse');
   if (use) use.onclick = async () => {
-    if (!confirm('هيتغير القطاع/اللون على كل وحدات الأمر. نكمل؟')) return;
+    if (!await confirmSheet('هيتغير القطاع/اللون على كل وحدات الأمر. نكمل؟')) return;
     const next = {
       ...order,
       units: (order.units || []).map((u) => ({
@@ -11953,7 +11972,7 @@ function viewImport() {
   };
   const go = root.querySelector('#imGo');
   if (go) go.onclick = async () => {
-    if (!confirm(`استيراد ${st.preview.count} سطر؟`)) return;
+    if (!await confirmSheet(`استيراد ${st.preview.count} سطر؟`)) return;
     if (st.kind === 'customers') {
       const before = { count: (state.customers || []).length, total: (state.customers || []).reduce((a, c) => a + Number(c.openingBalance || 0), 0) };
       const res = importCustomers(st.preview, state.customers || [], { updateExisting: true });
@@ -13577,7 +13596,7 @@ function viewOrderField(id) {
     }
     const merged = { ...applied.order, ...orderRecord(applied.order, comp) };
     const ask = `${t('field.applyAsk', { n: applied.changes.length })}\n${egp(fresh.total)} ← ${egp(merged.total)}`;
-    if (!confirm(ask)) return;
+    if (!await confirmSheet(ask)) return;
     await db.put('orders', merged);
     const i = state.orders.findIndex((o) => o.id === id);
     if (i >= 0) state.orders[i] = merged;
@@ -13664,7 +13683,7 @@ function viewOrderDivisions(id) {
       const comp = computeOrder(draftOrder, state.settings);
       if (comp.error || (comp.problems || []).length) { toast(comp.error || t('field.notMeasured')); return; }
       const merged = { ...draftOrder, ...orderRecord(draftOrder, comp) };
-      if (!confirm(`${t('div.applyAsk')}\n${egp(order.total)} ← ${egp(merged.total)}`)) return;
+      if (!await confirmSheet(`${t('div.applyAsk')}\n${egp(order.total)} ← ${egp(merged.total)}`)) return;
       await db.put('orders', merged);
       const idx = state.orders.findIndex((o) => o.id === id);
       if (idx >= 0) state.orders[idx] = merged;
