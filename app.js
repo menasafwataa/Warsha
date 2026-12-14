@@ -850,6 +850,8 @@ function storageErrorBar(err) {
     // الشريط ثابت فوق شريط التنقل — لازم نزحّ المحتوى عشان ما يغطّيش الزرار الأساسي
     const pad = bar.getBoundingClientRect().height || 52;
     document.body.style.paddingBottom = `calc(var(--tab-h) + env(safe-area-inset-bottom) + ${Math.ceil(pad)}px)`;
+    // نزحّ المحتوى فورًا: الزرار الأساسي ما يفضلش تحت الشريط لحد ما المستخدم يعمل سكرول
+    try { window.scrollBy(0, Math.ceil(pad)); } catch (e) { void e; }
     close.addEventListener('click', () => { document.body.style.paddingBottom = ''; });
   }
   const t2 = document.getElementById('storageBarText');
