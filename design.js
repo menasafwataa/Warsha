@@ -608,7 +608,7 @@ export function mountDesign(root, opts) {
     const shp = unitShapeOf(u);
     shapeRow.innerHTML = SHAPE_NAMES.map(([k, n]) => `<button class="btn" data-shape-type="${k}" aria-pressed="${shp.type === k}" style="min-width:auto;padding:6px 10px;font-size:12px">${n}</button>`).join('');
     shapeOpts.innerHTML = shp.type === 'arch'
-      ? `<span class="muted" style="font-size:12px">ارتفاع القوس</span><input data-shape-opt="rise" type="number" inputmode="decimal" value="${Math.round(shp.rise || (num(u.widthCm) || 60) / 2)}" style="width:72px;min-height:36px">`
+      ? `<span class="muted" style="font-size:12px">ارتفاع القوس</span><input data-shape-opt="rise" type="text" inputmode="decimal" value="${Math.round(shp.rise || (num(u.widthCm) || 60) / 2)}" style="width:72px;min-height:36px">`
       : shp.type === 'poly'
         ? `<input data-shape-opt="points" value="${shp.points.map((pt) => `${Math.round(pt.x)},${Math.round(pt.y)}`).join(' ')}" style="min-width:190px;min-height:36px;font-size:12px" placeholder="0,0 100,0 100,60 50,100 0,60">`
         : '';
@@ -800,8 +800,8 @@ export function mountDesign(root, opts) {
         cfgBox.innerHTML = `<p class="muted" style="font-size:12px;margin:0 0 6px">مقاسات افتراضية لكل نوع (سم) — بتتغير في الإعدادات</p>
           ${unitTypes().map((t) => `<div class="row" style="align-items:center;margin-bottom:6px">
             <div style="flex:0 0 80px;font-size:13px">${t.name}</div>
-            <div style="flex:1"><input type="number" inputmode="decimal" data-tkey="${t.key}" data-dim="w" value="${t.widthCm}" style="min-height:40px"></div>
-            <div style="flex:1"><input type="number" inputmode="decimal" data-tkey="${t.key}" data-dim="h" value="${t.heightCm}" style="min-height:40px"></div>
+            <div style="flex:1"><input type="text" inputmode="decimal" data-tkey="${t.key}" data-dim="w" value="${t.widthCm}" style="min-height:40px"></div>
+            <div style="flex:1"><input type="text" inputmode="decimal" data-tkey="${t.key}" data-dim="h" value="${t.heightCm}" style="min-height:40px"></div>
           </div>`).join('')}`;
       }
     }
