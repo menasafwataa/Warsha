@@ -144,9 +144,12 @@ export function backupSummary(obj) {
 
 /** اسم ملف النسخة. */
 export function backupFileName(workshop, date = new Date()) {
-  const d = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const p2 = (n) => String(n).padStart(2, '0');
+  const d = `${date.getFullYear()}-${p2(date.getMonth() + 1)}-${p2(date.getDate())}`;
+  // الوقت كمان: عشان يعرف يختار الملف الصح من بين كذا نسخة على الموبايل
+  const hm = `${p2(date.getHours())}${p2(date.getMinutes())}`;
   const w = String(workshop || 'الورشة').replace(/[\\/:*?"<>|]/g, '-').trim().slice(0, 30);
-  return `نسخة-${w}-${d}.json`;
+  return `نسخة-${w}-${d}-${hm}.json`;
 }
 
 const SECURE_VERSION=1;

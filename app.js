@@ -576,6 +576,15 @@ async function autoSnapshot() {
 }
 
 /** استرجاع نسخة بعد فحصها (نفس المسار للملف وللنسخة المحلية). */
+/** عدد اللي عندي دلوقتي في المخازن اللي بتفرق — للعرض قبل الاسترجاع. */
+async function localCounts() {
+  const out = {};
+  for (const name of ['invoices', 'customers', 'orders', 'payments', 'returns']) {
+    try { out[name] = (await db.getAll(name)).length; } catch (e) { out[name] = 0; }
+  }
+  return out;
+}
+
 async function restorePayload(obj) {
   const c = checkBackup(obj);
   if (!c.ok) return { ok: false, error: c.error };
@@ -584,8 +593,18 @@ async function restorePayload(obj) {
   let warn = '';
   if (missing.length) warn += '\nالملف ده نسخة قديمة — مش فيه: ' + missing.map((n) => BACKUP_STORE_NAMES[n] || 'سجل').join('، ') + '.';
   if (skippedPhotos) warn += `\nفيه ${arDigits(skippedPhotos)} صورة مش داخلة في الملف (عدّت حد الحجم).`;
-  if (!confirm('استرجاع: ' + backupSummary(obj) + warn + '\nهيتضافوا/يتحدّثوا في البرنامج. نكمل؟')) return { ok: false, canceled: true };
+  // الاسترجاع بيستبدل، مش بيضيف: لازم المستخدم يشوف بالأرقام إيه اللي رايح وإيه اللي جاي
+  const have = await localCounts();
+  const line = (k) => `${BACKUP_STORE_NAMES[k] || k}: عندك ${arDigits(have[k] || 0)} → الملف فيه ${arDigits((c.counts || {})[k] || 0)}`;
+  const shown = ['invoices', 'customers', 'orders', 'payments', 'returns'].map(line).join('\n');
+  if (!confirm('استرجاع من ملف — استبدال كامل، مش دمج.\n\n' + shown + warn +
+    '\n\nكل اللي عندك هيتمسح ويحل محله اللي في الملف (هتتحفظ نسخة أمان قبل الاسترجاع). نكمل؟')) return { ok: false, canceled: true };
   const data = decodeBackupPayload(obj);
+  // نسخة أمان من الوضع الحالي قبل المسح — ترجع من النسخ اليومية لو حصل غلط
+  try { await takeSnapshot('before-restore'); } catch (e) { void e; }
+  for (const name of BACKUP_STORES) {
+    try { await db.clearStore(name); } catch (err) { void err; }
+  }
   for (const name of BACKUP_STORES) {
     for (const rec of data.stores[name] || []) {
       try { await db.put(name, rec); } catch (err) { void err; }
@@ -814,7 +833,7 @@ function storageErrorBar(err) {
     bar = document.createElement('div');
     bar.id = 'storageBar';
     bar.setAttribute('role', 'alert');
-    bar.style.cssText = 'position:fixed;inset-inline:0;bottom:0;z-index:200;background:#8a1f1f;color:#fff;padding:10px 12px;font-size:13px;display:flex;gap:8px;align-items:center;justify-content:space-between;box-shadow:0 -2px 10px rgba(0,0,0,.3)';
+    bar.style.cssText = 'position:fixed;inset-inline:0;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));z-index:200;background:#8a1f1f;color:#fff;padding:10px 12px;font-size:13px;display:flex;gap:8px;align-items:center;justify-content:space-between;box-shadow:0 -2px 10px rgba(0,0,0,.3)';
     const txt = document.createElement('span');
     txt.id = 'storageBarText';
     const btn = document.createElement('button');
