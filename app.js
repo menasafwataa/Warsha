@@ -1240,7 +1240,7 @@ function viewCustomerNew() {
         <div class="field"><label>طريقة الاتفاق</label><select name="terms">
           <option value="cash">كاش</option><option value="credit">آجل</option></select></div>
         <div class="field"><label>حد الائتمان (اختياري)</label><input name="creditLimit" type="text" inputmode="decimal"></div>
-        <div class="field"><label>رصيد افتتاحي (لو جاي من برنامج قديم)</label><input name="openingBalance" type="text" inputmode="decimal" placeholder="0"></div>
+        <div class="field"><label>رصيد افتتاحي (لو جاي من برنامج قديم)</label><input name="openingBalance" type="text" inputmode="decimal"></div>
         <div class="field"><label>ملاحظات</label><input name="notes"></div>
       </div>
       <p class="note" id="err" hidden></p>
@@ -4190,7 +4190,7 @@ function viewSupplierNew() {
         <div class="field"><label>العنوان</label><input name="address"></div>
         <div class="field"><label>النشاط</label><input name="category" list="supCats" placeholder="قطاعات، زجاج، إكسسوار...">
           <datalist id="supCats">${supplierCategories(state.suppliers || [], state.settings).map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
-        <div class="field"><label>رصيد افتتاحي (عليه لنا)</label><input name="openingBalance" type="text" inputmode="decimal" value="0"></div>
+        <div class="field"><label>رصيد افتتاحي (عليه لنا)</label><input name="openingBalance" type="text" inputmode="decimal" value=""></div>
         <div class="field"><label>ملاحظات</label><input name="notes"></div>
       </div>
       <button class="btn primary block" type="submit">حفظ</button>
@@ -4315,9 +4315,9 @@ function openMoveSheet(supplier, kind) {
       <div id="mvItems"></div>
       <button class="btn block" id="mvAddItem" style="margin:2px 0 10px">+ بند</button>
       <div class="sum" style="margin-bottom:10px"><span>إجمالي البنود</span><span id="mvTotal">٠ ج</span></div>
-      <div class="field"><label>أو اكتب المبلغ على طول (من غير بنود)</label><input id="mvAmount" type="text" inputmode="decimal" placeholder="0"></div>
+      <div class="field"><label>أو اكتب المبلغ على طول (من غير بنود)</label><input id="mvAmount" type="text" inputmode="decimal"></div>
     ` : `
-      <div class="field"><label>المبلغ</label><input id="mvAmount" type="text" inputmode="decimal" placeholder="0"></div>
+      <div class="field"><label>المبلغ</label><input id="mvAmount" type="text" inputmode="decimal"></div>
       <div class="field"><label>طريقة الدفع</label>${methodChips(defaultMethod(state.settings), 'mvPm')}</div>
     `}
     <div class="field"><label>ملاحظة</label><input id="mvNote"></div>
@@ -5422,7 +5422,7 @@ function viewExpenses() {
       <h2>تسجيل مصروف</h2>
       <div class="row">
         <div><label>التاريخ</label>${dmyField('exDate', esc(todayISO()), { target: '#exDate' })}<input id="exDate" type="hidden" value="${esc(todayISO())}"></div>
-        <div><label>المبلغ</label><input type="text" inputmode="decimal" id="exAmount" placeholder="0"></div>
+        <div><label>المبلغ</label><input type="text" inputmode="decimal" id="exAmount"></div>
       </div>
       <div class="field" style="margin-top:8px"><label>النوع</label><select id="exType">
         ${state.settings.expenseTypes.map((t) => `<option value="${esc(t.key)}">${esc(t.name)}</option>`).join('')}
@@ -6651,7 +6651,7 @@ function viewProfileEdit(id) {
               <div style="flex:1"><label${i ? ' class="sr"' : ''}>سعر المتر</label>${finishKind(f) === 'plain'
                 ? `<div class="muted" style="padding:9px 2px;font-size:12px">سعر السادة</div>`
                 : `<input data-fin="${esc(f.key)}" data-f="pricePerM2" type="text" inputmode="decimal" value="${Number(f.pricePerM2) > 0 ? esc(f.pricePerM2) : ''}">`}</div>
-              <div style="width:92px"><label${i ? ' class="sr"' : ''}>مخزون (م)</label><input data-fin="${esc(f.key)}" data-f="stockM" type="text" inputmode="decimal" value="${Number(f.stockM) > 0 ? esc(f.stockM) : ''}" placeholder="0"></div>
+              <div style="width:92px"><label${i ? ' class="sr"' : ''}>مخزون (م)</label><input data-fin="${esc(f.key)}" data-f="stockM" type="text" inputmode="decimal" value="${Number(f.stockM) > 0 ? esc(f.stockM) : ''}"></div>
               ${f.photoId ? `<button type="button" class="btn" data-finphotoDel="${esc(f.key)}" style="flex:0 0 auto">شيل الصورة</button>` : ''}
               <button type="button" class="x" data-finDel="${esc(f.key)}" aria-label="مسح" style="flex:0 0 auto">✕</button>
             </div>
@@ -7275,7 +7275,7 @@ function openAccessorySheet(item) {
     <div class="row">
       <div style="flex:1"><label>الوحدة</label><input id="acUnit" value="${esc(rec.unit)}"></div>
       <div style="flex:1"><label>السعر (فاضي = مش متسجل)</label><input id="acPrice" type="text" inputmode="decimal" value="${Number(rec.price) > 0 ? esc(rec.price) : ''}" placeholder="—"></div>
-      <div style="flex:1"><label>المخزون</label><input id="acStock" type="text" inputmode="decimal" value="${rec.stock ? esc(rec.stock) : ''}" placeholder="0"></div>
+      <div style="flex:1"><label>المخزون</label><input id="acStock" type="text" inputmode="decimal" value="${rec.stock ? esc(rec.stock) : ''}"></div>
     </div>
     <div class="field"><label>يدخل التكلفة كـ</label>
       <select id="acLink"><option value="" ${cur ? '' : 'selected'}>من غير ربط</option>
@@ -9300,7 +9300,7 @@ function viewTreasury() {
           <div style="width:110px"><label>${t('tr.kind')}</label><select name="kind">
             ${ACCOUNT_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}
           </select></div>
-          <div style="width:120px"><label>${t('tr.opening')}</label><input name="opening" type="text" inputmode="decimal" value="0"></div>
+          <div style="width:120px"><label>${t('tr.opening')}</label><input name="opening" type="text" inputmode="decimal" value=""></div>
         </div>
         <button class="btn block" type="submit">${t('tr.addAccount')}</button>
       </form>
@@ -9876,7 +9876,7 @@ function viewRequest(id) {
         ${prog.lines.filter((l) => l.remaining > 0).map((l, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
           <div style="flex:2"><label>${esc(poLineName(l))}</label>
             <div class="muted" style="font-size:12px">متبقي ${esc(l.remaining)}</div></div>
-          <div style="width:80px"><label>وصل</label><input data-bars="${i}" type="text" inputmode="decimal" inputmode="numeric" value="0"></div>
+          <div style="width:80px"><label>وصل</label><input data-bars="${i}" type="text" inputmode="decimal" inputmode="numeric" value=""></div>
           <div style="width:90px"><label>كجم</label><input data-kg="${i}" type="text" inputmode="decimal" placeholder="—"></div>
         </div>`).join('')}
         <button class="btn primary block" type="submit">سجّل الاستلام</button>
@@ -9966,14 +9966,14 @@ function viewColours() {
           <div class="sub">${r.missing ? 'سعر القطاع مش متسجل' : `${egp(r.pricePerM2)}/م² (${r.base ? egp(r.base) : '—'} + ${egp(r.extraPerM2)})`} · ${r.hasStock ? `${esc(r.barsLeft)} عود` : 'مفيش رصيد'}</div>
           ${r.missing ? '' : `<div class="sub muted" style="font-size:12px">مصدر الزيادة: ${esc(r.source)}</div>`}
         </div>
-        <div style="width:96px"><input type="text" inputmode="decimal" data-ex="${esc(r.profileSystem)}|${esc(r.colour)}" value="${esc(r.extraPerM2)}" placeholder="0"></div>
+        <div style="width:96px"><input type="text" inputmode="decimal" data-ex="${esc(r.profileSystem)}|${esc(r.colour)}" value="${esc(r.extraPerM2)}"></div>
       </div>`).join('')}
     </div>
     <div class="card">
       <h2>لون جديد</h2>
       <div class="row">
         <div style="flex:1"><label>اسم اللون</label><input id="colName" placeholder="مثال: رمادي مطفي"></div>
-        <div style="width:110px"><label>زيادة المتر</label><input id="colExtra" type="text" inputmode="decimal" value="0"></div>
+        <div style="width:110px"><label>زيادة المتر</label><input id="colExtra" type="text" inputmode="decimal" value=""></div>
       </div>
       <button class="btn primary block" id="colAdd" style="margin-top:8px">+ أضف اللون</button>
       <p class="muted" style="font-size:12px">الزيادة بتنطبق على كل القطاعات، وأي قطاع عايز رقم مختلف بتكتبه في خانته فوق.</p>
@@ -11314,8 +11314,8 @@ function viewReps() {
       <h2>مندوب جديد</h2>
       <div class="row">
         <div style="flex:2"><label>الاسم</label><input id="rpName" placeholder="مثال: منى"></div>
-        <div style="width:90px"><label>النسبة ٪</label><input id="rpPct" type="text" inputmode="decimal" value="0"></div>
-        <div style="width:100px"><label>ثابت</label><input id="rpFlat" type="text" inputmode="decimal" value="0"></div>
+        <div style="width:90px"><label>النسبة ٪</label><input id="rpPct" type="text" inputmode="decimal" value=""></div>
+        <div style="width:100px"><label>ثابت</label><input id="rpFlat" type="text" inputmode="decimal" value=""></div>
       </div>
       <button class="btn primary block" id="rpAdd" style="margin-top:8px">+ أضف</button>
     </div>
