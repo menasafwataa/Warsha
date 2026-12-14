@@ -1007,6 +1007,7 @@ const routes = [
   [/^\/settings\/materials$/, () => viewMaterials()],
   [/^\/settings\/material\/([^/]+)$/, (m) => viewMaterialEdit(m[1])],
   [/^\/stock$/, () => viewStock()],
+  [/^\/accessory\/([^/]+)$/, (m) => viewAccessory(m[1])],
   [/^\/reservations$/, () => viewReservations()],
   [/^\/colors$/, () => viewColours()],
   [/^\/requests$/, () => viewRequests()],
@@ -7233,6 +7234,7 @@ function viewAccessories() {
         <div class="accsub">${esc(categoryName(it.category))}${it.code ? ' · ' + esc(it.code) : ''} · ${esc(it.unit)}</div>
         <div class="accmeta">${Number(it.price) > 0 ? egp(it.price) : 'السعر مش متسجل'} · مخزون ${arDigits(it.stock || 0)}
           ${it.linkType && it.linkKey ? ' · <span class="badge">في التكلفة</span>' : ''}
+          · <a href="#/accessory/${esc(it.id)}" style="text-decoration:underline">الحركة والرصيد</a>
           ${!(Number(it.stock) > 0) ? ' · <span class="badge warn">مخزون صفر</span>' : ''}</div>
         ${(() => {
           const ps = priceState(it, todayISO());
@@ -7257,10 +7259,118 @@ function viewAccessories() {
   });
   $('#accAdd', root).onclick = () => openAccessorySheet(null);
   box.addEventListener('click', (e) => {
+    if (e.target.closest('a')) return;
     const card = e.target.closest('[data-acc]');
     if (!card) return;
     openAccessorySheet(catalogOf(S).find((x) => x.id === card.dataset.acc));
   });
+}
+
+/**
+ * حركة صنف إكسسوار: الرصيد من المستندات، استلام، تسوية، وسجل الحركة.
+ * مفيش رقم مخزّن بيتعدّل في مكانه — كل تعديل مستند بتاريخه.
+ */
+function viewAccessory(id) {
+  const S = state.settings;
+  const it = catalogOf(S).find((x) => x.id === id);
+  if (!it) { location.hash = '#/accessories'; return; }
+  setHeader(it.name, '#/accessories');
+  const docs = accessoryDocs();
+  const rows = accessoryBalances(docs);
+  const bal = rows.find((r) => r.itemId === id) || { in: 0, out: 0, left: 0 };
+  const avg = accessoryAvgCost(docs, id);
+  const val = avg == null ? null : Math.round(bal.left * avg * 100) / 100;
+  const mv = accessoryMoves(docs, id);
+  const mine = [...(docs.deliveries || []).filter((d) => d.itemId === id).map((d) => ({ ...d, kind: 'استلام' })),
+    ...(docs.issues || []).filter((i) => (i.lines || []).some((l) => l.itemId === id)).map((i) => ({ date: i.date, savedAt: i.savedAt, kind: 'صرف', note: i.orderLabel, qty: (i.lines || []).filter((l) => l.itemId === id).reduce((a, l) => a + Number(l.qty || 0), 0) })),
+    ...(docs.adjustments || []).filter((a) => a.itemId === id).map((a) => ({ ...a, kind: 'تسوية' }))]
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>الرصيد</span><b>${arDigits(bal.left)} ${esc(it.unit || 'قطعة')}</b></div>
+      <div class="sum"><span>داخل · خارج</span><span>${arDigits(bal.in)} · ${arDigits(bal.out)}</span></div>
+      <div class="sum"><span>متوسط التوريد</span><span>${avg == null ? 'مش معروفة' : egp(avg)}</span></div>
+      <div class="sum"><span>تقييم الرصيد</span><b>${val == null ? 'مش معروفة' : egp(val)}</b></div>
+      <p class="muted" style="margin:6px 0 0;font-size:12px">الرصيد = استلام − صرف ± تسوية. مفيش رقم مخزّن بيتعدّل في مكانه.</p>
+    </div>
+
+    <div class="card">
+      <h2>استلام إكسسوار</h2>
+      <p class="muted" style="margin:0 0 8px">الكمية اللي دخلت المخزن بسعر شرائها — متوسط التكلفة بيتحسب من هنا.</p>
+      <form id="accRcv">
+        <div class="row">
+          <div style="flex:1"><label>الكمية (${esc(it.unit || 'قطعة')})</label><input id="acRcvQty" inputmode="decimal" placeholder="—"></div>
+          <div style="flex:1"><label>سعر الوحدة</label><input id="acRcvCost" inputmode="decimal" placeholder="—"></div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div style="flex:1"><label>التاريخ</label>${dmyField('accrcv', todayISO(), { target: '#accrcv' })}<input id="accrcv" type="hidden" value="${todayISO()}"></div>
+          <div style="flex:1"><label>رقم فاتورة المورد (اختياري)</label><input id="acRcvInv"></div>
+        </div>
+        <button class="btn primary block" type="submit" style="margin-top:8px">سجّل الاستلام</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>تسوية</h2>
+      <p class="muted" style="margin:0 0 8px">فرق جرد أو تالف. اكتب الكمية بالسالب لو نقصت، وبالموجب لو زادت — والسبب اختياري.</p>
+      <form id="accAdj">
+        <div class="row">
+          <div style="flex:1"><label>الكمية (+/−)</label><input id="acAdjQty" inputmode="decimal" placeholder="—"></div>
+          <div style="flex:1"><label>السبب</label><input id="acAdjNote" placeholder="جرد، تالف..."></div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <div style="flex:1"><label>التاريخ</label>${dmyField('accadj', todayISO(), { target: '#accadj' })}<input id="accadj" type="hidden" value="${todayISO()}"></div>
+        </div>
+        <button class="btn block" type="submit" style="margin-top:8px">سجّل التسوية</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>سجل الحركة (${arDigits(mv.rows.length - 1)})</h2>
+      ${mine.length ? mv.rows.filter((r) => !r.opening).map((r) => `<div class="sum" style="font-size:12px">
+        <span>${esc(moveDate(r.date))}${r.ts ? ' · ' + esc(moveTime(r.ts)) : ''} · ${esc(r.kind)}${r.ref ? ' · ' + esc(r.ref) : ''}</span>
+        <span>${r.in ? 'داخل ' + esc(moveQty(r.in)) : ''}${r.out ? ' خارج ' + esc(moveQty(r.out)) : ''} · <b>الرصيد ${esc(moveQty(r.balance))}</b></span>
+      </div>`).join('') : '<p class="muted">مفيش حركة لسه.</p>'}
+      <p class="muted" style="font-size:12px;margin:6px 0 0">آخر رصيد ${esc(moveQty(mv.closing))}</p>
+    </div>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  $('#accRcv', root).onsubmit = async (e) => {
+    e.preventDefault();
+    const qty = accQty($('#acRcvQty', root).value);
+    const unitCost = accQty($('#acRcvCost', root).value);
+    if (qty == null || !(qty > 0)) { toast('اكتب الكمية اللي دخلت المخزن'); return; }
+    if (unitCost != null && !(unitCost >= 0)) { toast('سعر الوحدة مش رقم'); return; }
+    const rec = {
+      id: uid('accdel'), itemId: id, qty,
+      unitCost: unitCost == null ? null : unitCost,
+      date: $('#accrcv', root).value || todayISO(),
+      invoiceNo: String($('#acRcvInv', root).value || '').trim(),
+      savedAt: new Date().toISOString()
+    };
+    rec.workshopId = wid();
+    await db.put('accessoryDeliveries', rec);
+    state.accessoryDeliveries = [...(state.accessoryDeliveries || []), rec];
+    toast('اتسجل الاستلام');
+    viewAccessory(id);
+  };
+  $('#accAdj', root).onsubmit = async (e) => {
+    e.preventDefault();
+    const qty = accQty($('#acAdjQty', root).value);
+    if (qty == null || !qty) { toast('اكتب كمية التسوية (بالسالب لو نقصت)'); return; }
+    const rec = {
+      id: uid('accadj'), itemId: id, qty,
+      date: $('#accadj', root).value || todayISO(),
+      note: String($('#acAdjNote', root).value || '').trim(),
+      savedAt: new Date().toISOString()
+    };
+    rec.workshopId = wid();
+    await db.put('accessoryAdjustments', rec);
+    state.accessoryAdjustments = [...(state.accessoryAdjustments || []), rec];
+    toast('اتسجلت التسوية');
+    viewAccessory(id);
+  };
 }
 
 /** شيت صنف: إضافة أو تعديل — الاسم والكود والتصنيف والوحدة والسعر والمخزون والصورة والربط بالتكلفة. */
