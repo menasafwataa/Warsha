@@ -32,9 +32,10 @@ t('التكلفة مجموع البنود', () => {
   assert.equal(remakeCost(r).pieces, 2);
 });
 
-t('بند من غير تكلفة بيتحسب ناقص مش صفر', () => {
+t('بند من غير تكلفة بيخلي الإجمالي مش معروف مش مجموع اللي معروف', () => {
   const r = remakeRecord({ orderId: 'o1', lines: [{ name: 'a', cost: 100 }, { name: 'b' }] });
-  assert.equal(remakeCost(r).total, 100);
+  assert.equal(remakeCost(r).total, null);
+  assert.equal(remakeCost(r).knownTotal, 100);
   assert.equal(remakeCost(r).missing, 1);
 });
 

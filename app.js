@@ -10610,7 +10610,7 @@ function viewPainting() {
       <div class="sum"><span>مرفوض</span><span>${esc(sum.totals.rejected)} عود</span></div>
       <div class="sum"><span>تكلفة الدهان</span><b>${sum.totals.cost == null ? 'مش معروفة' : egp(sum.totals.cost)}</b></div>
       ${sum.totals.missingCost ? `<p class="muted" style="font-size:12px">${arDigits(sum.totals.missingCost)} دفعة من غير سعر مسجّل — الإجمالي مش معروف (المعروف ${egp(sum.totals.knownCost)}).</p>` : ''}
-      ${sum.totals.missingCost ? `<p class="muted">${esc(sum.totals.missingCost)} دفعة من غير سعر مسجل.</p>` : ''}
+
     </div>
     <div class="list">
       ${sum.rows.length ? sum.rows.map((r) => `<div class="item">
@@ -11573,11 +11573,11 @@ function viewRemakes() {
       <div class="sum"><span>مستندات</span><b>${esc(rep.documents)}</b></div>
       <div class="sum"><span>قطع</span><span>${esc(rep.totals.pieces)}</span></div>
       <div class="sum"><span>التكلفة</span><b>${rep.totals.cost == null ? 'مش معروفة' : egp(rep.totals.cost)}</b></div>
-      ${rep.totals.missing ? `<p class="muted">${esc(rep.totals.missing)} بند من غير تكلفة مسجلة.</p>` : ''}
+      ${rep.totals.missing ? `<p class="muted">${esc(rep.totals.missing)} بند من غير تكلفة مسجلة${rep.totals.unknownDocuments ? ` في ${arDigits(rep.totals.unknownDocuments)} مستند` : ''} — الإجمالي مش معروف (المعروف ${egp(rep.totals.knownCost)}).</p>` : ''}
     </div>
     ${rep.byReason.length ? `<div class="card">
       <h2>السبب بياكل كام</h2>
-      ${rep.byReason.map((r) => `<div class="sum"><span>${esc(r.reason)}</span><span>${egp(r.cost)}</span></div>`).join('')}
+      ${rep.byReason.map((r) => `<div class="sum"><span>${esc(r.reason)}</span><span>${r.cost == null ? 'مش معروفة' : egp(r.cost)}</span></div>`).join('')}
     </div>` : ''}
     <div class="card">
       <h2>ريميك جديد</h2>
