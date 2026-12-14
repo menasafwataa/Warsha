@@ -8160,12 +8160,16 @@ function viewStock() {
               <button class="btn" data-mfilter="all" aria-pressed="true">الكل</button>
               ${types.map((t) => `<button class="btn" data-mfilter="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join('')}
             </div>
-            <div style="display:flex;gap:6px;margin:0 2px 6px;align-items:center">
-              <label class="muted" style="font-size:12px">من</label>
-              ${dmyField('from')}
-              <label class="muted" style="font-size:12px">لـ</label>
-              ${dmyField('to')}
-              <button class="btn" data-mclear style="font-size:12px">مسح</button>
+            <div style="margin:0 2px 6px">
+              <div style="display:flex;gap:6px;align-items:center;margin-bottom:4px">
+                <span class="muted" style="font-size:12px;width:20px">من</span>
+                ${dmyField('from')}
+              </div>
+              <div style="display:flex;gap:6px;align-items:center">
+                <span class="muted" style="font-size:12px;width:20px">لـ</span>
+                ${dmyField('to')}
+                <button class="btn" data-mclear style="font-size:12px">مسح</button>
+              </div>
             </div>
             ${mv.balanced === false ? `<p style="color:#b00020;font-weight:700;margin:6px 2px;font-size:12px">⚠ السجل مش مطابق لرصيد الصنف: السجل بيقول ${esc(moveQty(mv.closing))} والجدول بيقول ${esc(moveQty(mv.tableBalance))}</p>` : ''}
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
@@ -8189,9 +8193,11 @@ function viewStock() {
         if (!val.groups.length) return `<p class="note">${t('cost.noStock')}</p>`;
         const live = val.groups.filter((g) => g.barsLeft > 0);
         const totalBars = live.reduce((a, g) => a + (Number(g.barsLeft) || 0), 0);
+        const tableBars = (bal || []).reduce((a, r) => a + (Number(r.barsLeft) || 0), 0);
         return `<div class="sum"><span>${t('cost.remainingValue')}</span><b>${egp(val.totals.remainingValue)}</b></div>
       <div class="sum"><span>عدد الأصناف</span><b>${live.length}</b></div>
       <div class="sum"><span>إجمالي الكمية</span><b>${totalBars} عود</b></div>
+      ${totalBars !== tableBars ? `<p style="color:#b00020;font-weight:700;font-size:12px;margin:4px 0">⚠ التقييم بيقول ${totalBars} عود وجدول الأرصدة بيقول ${tableBars} عود — مينفعش يختلفوا</p>` : ''}
       <details style="margin-top:6px">
         <summary class="muted" style="font-size:12px;cursor:pointer">التفصيل لكل قطاع (${live.length})</summary>
         ${live.map((g) => `<div class="sum">
@@ -13237,9 +13243,9 @@ function moveTime(t) {
 // فلتر سجل الحركة: النوع + الفترة (الاتنين مع بعض، والرصيد المعروض ما بيتغيّرش)
 function dmyField(which) {
   return `<span class="dmy" data-dmy="${which}" style="display:flex;gap:3px;flex:1;min-width:0">
-    <input data-d inputmode="numeric" maxlength="2" placeholder="يوم" aria-label="يوم" style="width:34px;padding:4px;text-align:center">
-    <input data-m inputmode="numeric" maxlength="2" placeholder="شهر" aria-label="شهر" style="width:34px;padding:4px;text-align:center">
-    <input data-y inputmode="numeric" maxlength="4" placeholder="سنة" aria-label="سنة" style="width:52px;padding:4px;text-align:center">
+    <input data-d inputmode="numeric" maxlength="2" placeholder="يوم" aria-label="يوم" style="flex:1;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
+    <input data-m inputmode="numeric" maxlength="2" placeholder="شهر" aria-label="شهر" style="flex:1;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
+    <input data-y inputmode="numeric" maxlength="4" placeholder="سنة" aria-label="سنة" style="flex:1.4;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
   </span>`;
 }
 function dmyISO(span) {

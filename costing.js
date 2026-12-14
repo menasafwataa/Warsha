@@ -45,7 +45,7 @@ export function costLayers({ deliveries = [] } = {}) {
   return [...map.values()];
 }
 
-/** الصرف لكل مجموعة: صرف لأوامر + مرتجع شراء + نقص جرد. */
+/** الصرف لكل مجموعة: صرف لأوامر + مرتجع شراء + نقص جرد (الزيادة بتتحسب طبقة في costLayers). */
 export function consumptionByGroup({ issues = [], returns = [], adjustments = [] } = {}) {
   const map = new Map();
   const add = (g, bars, why) => {
@@ -107,6 +107,33 @@ export function consumeLayers(layers = [], outBars = 0, method = 'fifo') {
  */
 export function stockValuation(docs = {}, method = 'fifo') {
   const layers = costLayers(docs);
+  // تسوية الجرد بالزيادة بتزوّد عهدة حقيقية. قبل كده كانت بتتطنّش، فالتقييم كان
+  // بيفضل على رصيد أقل من اللي السجل والملخص بيقولوه (100 عود بقيمة 95).
+  // بنحطها طبقة بسعر آخر عود معروف في نفس القطاع، ولو مفيش سعر بتفضل «سعر مش متسجل».
+  for (const g of layers) {
+    const ups = (docs.adjustments || [])
+      .filter((a) => keyOf(a) === g.key && Number(a.bars) > 0)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    for (const a of ups) {
+      const priced = [...g.layers].reverse().find((l) => l.pricePerBar != null);
+      g.layers.push({
+        bars: Number(a.bars), pricePerBar: priced ? priced.pricePerBar : null,
+        date: a.date, sourceId: a.id || null, fromAdjustment: true
+      });
+    }
+    if (ups.length) g.layers.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  }
+  // زيادة جرد لقطاع لسه ما اتورّدش خالص: لازم تبان برضه (بسعر مش متسجل) مش تختفي
+  for (const a of docs.adjustments || []) {
+    const bars = Number(a.bars) || 0;
+    if (!(bars > 0)) continue;
+    const k = keyOf(a);
+    if (layers.some((g) => g.key === k)) continue;
+    layers.push({
+      key: k, profileSystem: a.profileSystem || '', role: a.role || 'frame', color: a.color || '',
+      layers: [{ bars, pricePerBar: null, date: a.date, sourceId: a.id || null, fromAdjustment: true }]
+    });
+  }
   const cons = consumptionByGroup(docs);
   const consByKey = new Map(cons.map((c) => [c.key, c]));
   const groups = layers.map((g) => {
