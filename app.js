@@ -63,6 +63,7 @@ import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColou
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
 import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
+import { SHAPES, unitFromShape, shapeRulesFor } from './shapes.js';
 import { paintingBatch, paintingReturn, batchProgress, paintingSummary } from './painting.js';
 import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf, draftFromQuote, quoteUsedInOrder } from './quotes.js';
 import { glassOrderFor } from './glassorders.js';
@@ -1230,6 +1231,12 @@ function viewEditor(orderId) {
         <input data-draft="date" type="date" value="${esc(draft.date)}" aria-label="التاريخ">
       </div>
     </div>
+    <div class="card" id="shapeCard">
+      <h2>${t('shape.title')}</h2>
+      <p class="note" style="margin:0 0 8px">${t('shape.intro')}</p>
+      <div id="shapeGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px">${shapeTilesHtml()}</div>
+      <p class="note" id="shapeNote" hidden></p>
+    </div>
     <div id="units"></div>
     <button class="btn block" id="addUnit">+ إضافة وحدة</button>
     <div class="card" style="margin-top:12px">
@@ -1259,6 +1266,36 @@ function viewEditor(orderId) {
     <div style="height:12px"></div>`;
 
   const root = view();
+  // الأشكال بتتحاكم على قطاع الورشة الافتراضي (أو قطاع أول وحدة في الأمر)
+  function currentProfileForShapes() {
+    const first = (draft.units || []).find((u) => u && u.profileSystem);
+    return (first && first.profileSystem) || (state.settings || {}).defaultProfileSystem || '';
+  }
+  // كل شكل: صورة + اسم، ومقفول لو القطاع الحالي مش مسجّل النوع ده (بسبب مكتوب تحت)
+  function shapeTilesHtml() {
+    const profile = currentProfileForShapes();
+    return SHAPES.map((sh) => {
+      const r = shapeRulesFor(sh.key, profile, state.settings || {});
+      const off = !r.ok;
+      return `<button type="button" class="btn" data-shape="${esc(sh.key)}" ${off ? 'data-shape-off="1"' : ''}
+        style="height:auto;padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;${off ? 'opacity:.45' : ''}">
+        <img src="${esc(sh.image)}" alt="" width="64" height="64" style="width:64px;height:64px;display:block">
+        <span style="font-size:11.5px;line-height:1.25;text-align:center">${esc(sh.name)}</span>
+      </button>`;
+    }).join('');
+  }
+  function paintShapes() {
+    const grid = $('#shapeGrid', root);
+    if (!grid) return;
+    grid.innerHTML = shapeTilesHtml();
+    const profile = currentProfileForShapes();
+    const anyOn = SHAPES.some((sh) => shapeRulesFor(sh.key, profile, state.settings || {}).ok);
+    const note = $('#shapeNote', root);
+    if (note) {
+      note.hidden = anyOn;
+      note.textContent = anyOn ? '' : (profile ? t('shape.noRule') : t('shape.noProfile'));
+    }
+  }
   const unitsBox = $('#units', root);
   const extrasBox = $('#extras', root);
   $('#cutBtn',root).onclick=e=>{if(e.currentTarget.getAttribute('aria-disabled')==='true'){e.preventDefault();toast(t('ded.noCut'));}};
@@ -1478,7 +1515,7 @@ function viewEditor(orderId) {
       };
     }
   };
-  const renderUnits = () => { unitsBox.innerHTML = draft.units.map(unitCard).join(''); hydratePhotos(unitsBox); renderShots(); };
+  const renderUnits = () => { unitsBox.innerHTML = draft.units.map(unitCard).join(''); hydratePhotos(unitsBox); renderShots(); try { paintShapes(); } catch (e) { void e; } };
   const renderExtras = () => { extrasBox.innerHTML = draft.extras.map(extraRow).join(''); };
 
   // اللي مكتوب على الشاشة هو الحقيقة: الموبايل بيرجّع الصفحة بقيمها من غير ما يبعت input
@@ -1672,6 +1709,33 @@ function viewEditor(orderId) {
     if (tot.dataset.opendir) {
       const u = draft.units.find((x) => x.id === tot.dataset.opendir);
       if (u) { u.openDir = tot.dataset.dir; renderUnits(); refresh(); }
+      return;
+    }
+    if (tot.dataset.shape) {
+      const shapeKey = tot.dataset.shape;
+      const rules = shapeRulesFor(shapeKey, currentProfileForShapes(), state.settings || {});
+      if (!rules.ok) {
+        // مفيش قاعدة للقطاع ده: بنقول السبب، ومش بنضيف وحدة بأرقام مخترعة
+        const note = $('#shapeNote', root);
+        if (note) {
+          note.hidden = false;
+          note.textContent = rules.why === 'profile-missing' ? t('shape.noProfile') : t('shape.noRule');
+        }
+        return;
+      }
+      const base = defaultUnit(MS());
+      // الوحدة الجديدة بتاخد القطاع اللي اتاختار في الأمر، مش تبدأ فاضية
+      base.profileSystem = base.profileSystem || currentProfileForShapes();
+      const made = unitFromShape(shapeKey, { profileSystem: base.profileSystem, glass: base.glass, color: base.color });
+      Object.assign(base, {
+        system: made.system, leaves: made.leaves, opensFrom: made.opensFrom, shapeKey: made.shapeKey,
+        widthCm: made.widthCm, heightCm: made.heightCm, screen: made.screen,
+        ...(made.glass ? { glass: made.glass } : {})
+      });
+      draft.units.push(base);
+      const note = $('#shapeNote', root);
+      if (note) { note.hidden = true; note.textContent = ''; }
+      renderUnits(); refresh();
       return;
     }
     if (tot.id === 'addUnit') { draft.units.push(defaultUnit(MS())); renderUnits(); refresh(); }
