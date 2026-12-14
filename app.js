@@ -5142,9 +5142,9 @@ boot().catch(showFatal);
 // ===== الورشة: بوابة الصنايعية والحضور والمصاريف =====
 function viewShop() {
   const month = todayISO().slice(0, 7);
-  const wsum = workersSummary(state.workers, state.wages);
-  const rep = monthlyReport(state.expenses, month);
-  const todayRec = state.attendance.filter((r) => r.date === todayISO()).length;
+  const wsum = workersSum();
+  const rep = expensesOf(month);
+  const todayRec = payrollDocs().attendance.filter((r) => r.date === todayISO()).length;
   setHeader('الورشة', null);
   view().innerHTML = `<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -5221,7 +5221,7 @@ function viewShop() {
 
 // ===== الصنايعية =====
 function viewWorkers() {
-  const sum = workersSummary(state.workers, state.wages);
+  const sum = workersSum();
   setHeader('الصنايعية', '#/shop');
   view().innerHTML = `
     <div class="card"><a class="btn primary block" href="#/worker/new">+ صنايعي جديد</a></div>
@@ -5404,14 +5404,14 @@ function viewAttendance() {
 function workshopMonthProfit(month) {
   return monthlyProfit({
     orders: state.orders.map((o) => ({ name: o.customer && o.customer.name, date: o.date, sale: o.total || o.sale || 0, directCost: o.costTotal || 0, m2: o.areaM2 })),
-    expenses: state.expenses, wageEntries: state.wages, month
+    expenses: payrollDocs().expenses, wageEntries: payrollDocs().wages, month
   });
 }
 function viewExpenses() {
   const month = (state.expMonth || todayISO().slice(0, 7));
   state.expMonth = month;
-  const rep = monthlyReport(state.expenses, month);
-  const oh = overheadForMonth({ expenses: state.expenses, wageEntries: state.wages, month });
+  const rep = expensesOf(month);
+  const oh = overheadOf(month);
   const profit = workshopMonthProfit(month);
   setHeader('المصاريف والتقارير', '#/shop');
   view().innerHTML = `
@@ -5454,7 +5454,7 @@ function viewExpenses() {
     const amount = num($('#exAmount').value);
     if (!(amount > 0)) { toast('اكتب المبلغ'); return; }
     const type = state.settings.expenseTypes.find((t) => t.key === $('#exType').value) || { key: 'other', name: 'أخرى' };
-    const list = addExpense(state.expenses, {
+    const list = addExpense(payrollDocs().expenses, {
       date: $('#exDate').value || todayISO(), typeKey: type.key, typeName: type.name,
       amount, note: $('#exNote').value, recurring: $('#exRec').checked, id: uid('exp'), workshopId: wid()
     });
@@ -8095,6 +8095,25 @@ function reservationsNow() {
 // مستندات الفلوس (فواتير · مدفوعات · مرتجعات) في مكان واحد.
 // نفس عيب stockDocs: كل مكان كان بيكتب الأقلام بإيده، ولو مكان نسي المرتجعات
 // بيطلع رقم مختلف عن الشاشة التانية لنفس العميل.
+// مستندات الأجور والمصروفات في مكان واحد: الأجور كانت بتتمرر باسمين مختلفين
+// (`wages` و`wageEntries`) والحضور بيتحوّل لفلوس في مكانين — فأي اختلاف بيطلّع
+// تكلفة شهر مختلفة بين شاشة والتانية.
+function payrollDocs() {
+  return {
+    workers: state.workers || [],
+    wages: state.wages || [],
+    attendance: state.attendance || [],
+    expenses: state.expenses || [],
+    settings: state.settings || {}
+  };
+}
+/** ملخص العمال من نفس المدخلات في كل شاشة. */
+function workersSum() { const d = payrollDocs(); return workersSummary(d.workers, d.wages); }
+/** تكلفة الشهر (مصروفات + أجور مستحقة) — مصدر واحد. */
+function overheadOf(month) { const d = payrollDocs(); return overheadForMonth({ expenses: d.expenses, wageEntries: d.wages, month }); }
+/** تقرير المصروفات لشهر — نفس الدالة في كل مكان. */
+function expensesOf(month) { return monthlyReport(payrollDocs().expenses, month); }
+
 function billingDocs() {
   return {
     invoices: state.invoices || [],
