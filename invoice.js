@@ -21,7 +21,7 @@ export function invoiceStatus(inv) {
   return paid > 0 ? 'partial' : 'unpaid';
 }
 
-export const STATUS_LABEL = { paid: 'مدفوعة', partial: 'مدفوعة جزئي', unpaid: 'عليها باقي' };
+export const STATUS_LABEL = { paid: 'مدفوعة', partial: 'مدفوعة جزئياً', unpaid: 'عليها باقي' };
 
 /**
  * هل الأمر جاهز يتحوّل لفاتورة؟ بيرجع سبب واضح + مكان الحل.
