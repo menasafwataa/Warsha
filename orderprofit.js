@@ -12,7 +12,7 @@ export function saleReturnsForOrder(returns = [], orderId) {
   return { total: r2(rows.reduce((a, r) => a + num(r.amount), 0)), count: rows.length, known };
 }
 
-export function orderProfit({ order = {}, settings = {}, returns = [] } = {}) {
+export function orderProfit({ order = {}, settings = {}, returns = [], paintingBatches = [] } = {}) {
   const c = computeOrder(order, settings);
   const cost = (c && c.cost) || null;
   const parts = (cost && cost.labourParts) || { fabrication: 0, install: 0, paint: 0 };
@@ -24,7 +24,12 @@ export function orderProfit({ order = {}, settings = {}, returns = [] } = {}) {
   const saleEstimated = !!(c && c.priceEstimate);
   const ret = saleReturnsForOrder(returns, order.id);
   const netSale = sale == null ? null : r2(sale - ret.total);
-  const costTotal = cost ? num(cost.total) : null;
+  // دهان بالمستندات (دفعات الدهان المرسلة للمورد) — مكانه محفوظ ومحسوب بصفر
+  // لحد ما يتقرر يدخل في التكلفة ولا يفضل مصروف عام. التوصيلة واحدة لما يتقرر.
+  const painting = r2((paintingBatches || []).filter((b) => b && b.orderId === order.id)
+    .reduce((a, b) => a + num(b.cost), 0));
+  const paintingPending = true;
+  const costTotal = cost ? r2(num(cost.total) + painting) : null;
   const known = !!(cost && cost.known !== false && sale != null && ret.known);
   return {
     sale, netSale, saleEstimated,
@@ -40,6 +45,8 @@ export function orderProfit({ order = {}, settings = {}, returns = [] } = {}) {
     wages: cost ? num(cost.wages) : null,
     extras: cost ? num(cost.extras) : null,
     costTotal,
+    paintingBatches: painting,
+    paintingPending,
     returns: ret.total, returnsCount: ret.count, returnsKnown: ret.known,
     profit: known ? r2(netSale - costTotal) : null,
     marginPct: known && netSale > 0 ? Math.round(((netSale - costTotal) / netSale) * 1000) / 10 : null,
