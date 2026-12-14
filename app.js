@@ -8102,6 +8102,21 @@ function reservationsNow() {
 // وشاشة المورد والمساعد بيخصموا مرتجعات الشراء الآجلة — فرصيد المورد كان بيطلع رقمين.
 // تكلفة وربح أمر الشغل من مصدر واحد: كل الشاشات بتقرا من هنا، والمستندات
 // بتتجمّع جوّه مش بإيد كل شاشة. الدهان بند جوّاه بقيمة صفر لحد ما يتقرر.
+// مدخلات التقارير من المصادر المشتركة — التقارير كانت بتجمع المستندات بإيدها
+// في مكانين (شاشة التقارير والمساعد)، فأي مستند جديد بيتنسى في واحد منهم.
+function reportDocs() {
+  const b = billingDocs();
+  const t = treasuryDocs();
+  const st = stockDocs();
+  const p = payrollDocs();
+  return {
+    invoices: b.invoices, payments: b.payments, returns: b.returns,
+    orders: state.orders || [], expenses: p.expenses, wages: p.wages,
+    purchases: state.purchases || [], supplierMoves: t.supplierMoves,
+    deliveries: st.deliveries, issues: st.issues, offcuts: st.offcuts, adjustments: st.adjustments
+  };
+}
+
 function orderCostOf(order) {
   return orderProfit({
     order,
@@ -9403,11 +9418,7 @@ function viewReports() {
   const month = todayISO().slice(0, 7);
   const from = state.reportFrom || `${month}-01`;
   const to = state.reportTo || todayISO();
-  const docs = {
-    invoices: state.invoices || [], orders: state.orders || [], payments: state.payments || [],
-    expenses: state.expenses || [], returns: state.returns || [], purchases: state.purchases || [],
-    supplierMoves: state.supplierMoves || []
-  };
+  const docs = reportDocs();
   const r = rangeReport({ from, to }, docs);
   const tot = taxReport({ from, to }, docs, S);
   const st = stockPeriodReport({ from, to }, {
@@ -10552,7 +10563,7 @@ function viewDanger() {
     reconciliations: state.reconciliations, gallery: state.gallery
   });
   // ===== ترحيل العربون: فواتير اتسجل عليها مدفوع من غير مستند =====
-  const migPlan = planDepositMigration({ invoices: state.invoices || [], payments: state.payments || [] });
+  const migPlan = planDepositMigration({ invoices: billingDocs().invoices, payments: billingDocs().payments });
   const migLog = (state.settings.activity || []).filter((e) => e.kind === 'deposit-migration').slice(0, 3);
   view().innerHTML = `
     <div class="card">
@@ -10594,13 +10605,13 @@ function viewDanger() {
   const migBtn = root.querySelector('#migRun');
   if (migBtn) {
     migBtn.onclick = async () => {
-      const plan = planDepositMigration({ invoices: state.invoices || [], payments: state.payments || [] });
+      const plan = planDepositMigration({ invoices: billingDocs().invoices, payments: billingDocs().payments });
       if (!plan.count) return;
       if (!confirm(`هيتعمل ${plan.count} مستند دفعة بإجمالي ${egp(plan.totalDiff)}. نكمل؟`)) return;
       migBtn.disabled = true;
       const out = root.querySelector('#migOut');
       if (out) out.textContent = 'بيتنفذ...';
-      const result = applyDepositMigration({ invoices: state.invoices || [], payments: state.payments || [] }, {
+      const result = applyDepositMigration({ invoices: billingDocs().invoices, payments: billingDocs().payments }, {
         accountId: defaultAccountId(state.settings), workshopId: wid()
       });
       for (const rec of result.created) {
@@ -11532,12 +11543,7 @@ function viewDashboard() {
     monthlyReport: (exp) => monthlyReport(exp, month),
     salesReport: () => {
       try {
-        const r = rangeReport({ from: `${month}-01`, to: todayISO() }, {
-          invoices: state.invoices || [], orders: state.orders || [], expenses: state.expenses || [],
-          purchases: state.purchases || [], returns: state.returns || [], wages: state.wages || [],
-          deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
-          adjustments: state.adjustments || []
-        });
+        const r = rangeReport({ from: `${month}-01`, to: todayISO() }, reportDocs());
         return { profit: r.profit != null ? r.profit : (r.revenue != null && r.cost != null ? r.revenue - r.cost : null) };
       } catch (e) { return null; }
     },
