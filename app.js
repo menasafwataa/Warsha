@@ -8148,10 +8148,10 @@ function viewStock() {
       ${bal.length ? `<div class="sum"><span>القطاع / الجزء / اللون</span><span>وارد · صرف · باقي</span></div>
         ${bal.map((r) => `<div class="sum">
           <span>${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(roleLabel(r.role))}${r.color ? ' · ' + esc(r.color) : ''}</span>
-          <span>${r.barsIn} · ${r.barsOut} · <b>${r.barsLeft}</b> عود${(() => {
+          <span>${moveNum(r.barsIn)} · ${moveNum(r.barsOut)} · <b>${moveNum(r.barsLeft)}</b> عود${(() => {
             const a = (resAvail || []).find((x) => x.profileSystem === r.profileSystem && x.role === r.role && (x.color || '') === (r.color || ''));
             return a && a.reserved ? ` · محجوز ${a.reserved} · متاح ${a.available}` : '';
-          })()}${r.kgLeft ? ' · ' + r.kgLeft + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
+          })()}${r.kgLeft ? ' · ' + moveNum(r.kgLeft) + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
         </div>
         ${(() => {
           const mv = stockMoves({ deliveries: state.deliveries || [], issues: state.issues || [], returns: state.returns || [], adjustments: state.adjustments || [], stockTransfers: state.stockTransfers || [] }, r, { tableBalance: r.barsLeft });
@@ -13240,10 +13240,11 @@ function bindCurrencies() {
 }
 
 // سجل الحركة بيتكلم بالأعواد مش بالجنيه، والتاريخ بالشكل اللي مينا بيشوفه في الفواتير
-function moveQty(n) {
+function moveNum(n) {
   const v = Number(n) || 0;
-  return v < 0 ? `\u2066−${Math.abs(v)}\u2069 عود` : `${v} عود`;
+  return v < 0 ? `\u2066−${Math.abs(v)}\u2069` : String(v);
 }
+function moveQty(n) { return `${moveNum(n)} عود`; }
 function moveDate(d) {
   const t = String(d || '').split('-');
   return t.length === 3 ? `${t[2]}/${t[1]}/${t[0]}` : '—';
