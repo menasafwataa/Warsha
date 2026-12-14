@@ -25,7 +25,7 @@ import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE }
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { marbleList, addMarble, removeMarble } from './marble.js';
-import { BUNDLED_FINISHES, finishesOf, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
+import { BUNDLED_FINISHES, finishesOf, finishOptions, finishPriceNote, resolveColourName, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
@@ -1438,13 +1438,19 @@ function viewEditor(orderId) {
           </div>
           <select data-unit="${esc(u.id)}" data-field="color">
             ${(() => {
-              const fins = finishesOf(MS(), u.profileSystem);
-              const cur = u.color || 'أبيض';
+              // مفيش ورشة تقف عشان لسه مسجلتش ألوان: ألوان القطاع، ولو مفيش — الافتراضية
+              const fins = finishOptions(MS(), u.profileSystem);
+              const cur = resolveColourName(u.color || 'أبيض');
               const has = fins.some((f) => f.name === cur);
               const extra = (!has && u.colourRef) ? `<option value="${esc(cur)}" selected>${esc(unitColourLabel(u))} · السعر مش متسجل</option>` : '';
               return extra + fins.map((f) => `<option value="${esc(f.name)}" ${f.name === cur ? 'selected' : ''}>${esc(f.name)}${Number(f.pricePerM2) > 0 ? ' · ' + egp(f.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('');
             })()}
           </select>
+          ${(() => {
+            const note = finishPriceNote(MS(), u.profileSystem, u.color || 'أبيض');
+            return note ? `<p class="note" style="margin:2px 2px 0;color:#8a4b00">${esc(note)}</p>` : '';
+          })()}
+          <a class="note" style="display:inline-block;margin:4px 2px 0" href="${u.profileSystem ? '#/settings/profile/' + esc(u.profileSystem) : '#/settings/profile-setup'}">${t('colour.addYours')}</a>
           <div class="chips colorchips" style="margin-top:6px">
             ${finishesOf(MS(), u.profileSystem).map((f) => `<button type="button" class="chip colorchip ${f.name === (u.color || 'أبيض') ? 'on' : ''}" data-colorpick="${esc(f.name)}" data-colorunit="${esc(u.id)}">
               <span class="swatch" style="background:${esc(f.hex || '#cccccc')}">${f.photoId ? `<img data-photo="${esc(f.photoId)}" alt="">` : ''}</span>

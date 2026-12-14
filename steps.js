@@ -65,12 +65,14 @@ export function stepMissing(draft, key, settings) {
   }
   if (key === 'finish') {
     if (!u) return [{ why: 'مفيش وحدة في الأمر', fix: 'addUnit' }];
-    if (!u.color) return [{ why: 'اللون مش متحدد', fix: 'color' }];
-    if (!u.glass) return [{ why: 'نوع الزجاج مش متحدد', fix: 'glass' }];
-    const glass = (S.glass || {})[u.glass];
-    if (!glass) return [{ why: 'الزجاج المختار مش متسجل للورشة', fix: 'glass' }];
-    if (!(Number(glass.pricePerM2) > 0)) return [{ why: 'سعر الزجاج مش متسجل — السعر هيطلع ناقص', fix: 'glassPrice', blocking: false }];
-    return [];
+    // مفيش لون أو زجاج متسجل؟ بنمشي بالافتراضي وبنقول كده — الشاشة ما تقفش عشان الورشة لسه ما سجلتش
+    const out = [];
+    if (!u.color) out.push({ why: 'اللون مش متحدد — بنحسب بالأبيض لحد ما تختار', fix: 'color', blocking: false });
+    if (!u.glass) out.push({ why: 'نوع الزجاج مش متحدد — بنحسب بالزجاج الافتراضي', fix: 'glass', blocking: false });
+    const glass = u.glass ? (S.glass || {})[u.glass] : null;
+    if (u.glass && !glass) out.push({ why: 'الزجاج المختار مش متسجل للورشة — محسوب بالزجاج الأساسي', fix: 'glass', blocking: false });
+    else if (glass && !(Number(glass.pricePerM2) > 0)) out.push({ why: 'سعر الزجاج مش متسجل — محسوب بسعر الزجاج الأساسي', fix: 'glassPrice', blocking: false });
+    return out;
   }
   return [];
 }
