@@ -8059,8 +8059,12 @@ function viewStock() {
       <div class="tabs" style="margin-bottom:8px">
         ${COST_METHODS.map((m) => `<button class="btn" data-cost="${m.key}" aria-pressed="${m.key === method}">${esc(m.name)}</button>`).join('')}
       </div>
-      <div class="sum"><span>${t('cost.remainingValue')}</span><b>${egp(val.totals.remainingValue)}</b></div>
-      <div class="sum"><span>${t('cost.consumedCost')}</span><span>${egp(val.totals.consumedCost)}</span></div>
+      ${(() => {
+        // مفيش مخزون متسجل خالص؟ بنقول كده بكلام — مش «٠ ج» كإنها قيمة حقيقية
+        if (!val.groups.length) return `<p class="note">${t('cost.noStock')}</p>`;
+        return `<div class="sum"><span>${t('cost.remainingValue')}</span><b>${egp(val.totals.remainingValue)}</b></div>
+      <div class="sum"><span>${t('cost.consumedCost')}</span><span>${egp(val.totals.consumedCost)}</span></div>`;
+      })()}
       ${val.totals.unknownBars ? `<div class="muted" style="font-size:12px">${t('cost.unknown', { n: val.totals.unknownBars })}</div>` : ''}
       ${val.groups.filter((g) => g.barsLeft || g.consumedCost).map((g) => `<div class="sum">
         <span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem)} · ${esc(roleLabel(g.role))}${g.color ? ' · ' + esc(g.color) : ''}</span>
@@ -9089,7 +9093,8 @@ function viewReports() {
 
     <div class="card">
       <h2>مبيعات وأرباح</h2>
-      <div class="sum"><span>المبيعات</span><b>${egp(r.sales)}</b></div>
+      ${state.invoices.length ? '' : `<p class="note">${t('rep.noSales')}</p>`}
+      <div class="sum"><span>المبيعات</span><b>${state.invoices.length ? egp(r.sales) : t('rep.none')}</b></div>
       <div class="sum"><span>مرتجعات</span><span>${egp(-r.saleReturns)}</span></div>
       <div class="sum"><span>صافي المبيعات</span><b>${egp(r.netSales)}</b></div>
       <div class="sum"><span>التكلفة</span><span>${egp(r.cost)}</span></div>
