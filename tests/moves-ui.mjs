@@ -34,6 +34,15 @@ ok(/<b>\$\{moveNum\(r\.barsLeft\)\}<\/b>/.test(app), 'رصيد الجدول بي
 ok(/طول العود مم \(اختياري\)/.test(app), 'الليبل بيقول (اختياري)');
 ok(/name="barLengthMm"[^>]*placeholder="مثال:/.test(app), 'فيه مثال في خانة طول العود');
 
+// تحذير الخزنة: سطور صريحة، مفيش التفاف، و«ج» ملزوقة برقمها بـNBSP
+const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
+const short = /'dlv\.cashShort': '([^']+)'/.exec(i18n);
+ok(!!short, 'مفتاح تحذير الخزنة موجود');
+ok(short && short[1].split('\\n').length === 4, 'التحذير أربع سطور صريحة', short && String(short[1].split('\\n').length));
+ok(!/ · /i.test(short ? short[1] : ''), 'مفيش فواصل بتخلي النص يتكسر', short && short[1]);
+ok(/termsNote\.innerHTML = lines\.map/.test(app), 'الشاشة بتحوّل السطور لـdivs مش نص طويل');
+ok(/white-space:nowrap/.test(app), 'كل سطر ما يتكسرش');
+
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
   for (const f of fails) console.error('  - ' + f);

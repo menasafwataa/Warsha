@@ -8413,15 +8413,15 @@ function viewStock() {
   };
   const paintTerms = () => {
     if (!termsSel || !termsNote) return;
-    if (termsSel.value !== 'cash') { termsNote.textContent = t('dlv.termsDefault'); termsNote.style.color = ''; return; }
+    if (termsSel.value !== 'cash') { termsNote.textContent = t('dlv.termsDefault'); termsNote.style.color = ''; termsNote.style.fontWeight = ''; return; }
     const amount = draftAmount();
     const after = Math.round((cashAccount().balance - amount) * 100) / 100;
-    if (!(amount > 0)) { termsNote.textContent = t('dlv.cashPending'); termsNote.style.color = ''; return; }
+    if (!(amount > 0)) { termsNote.textContent = t('dlv.cashPending'); termsNote.style.color = ''; termsNote.style.fontWeight = ''; return; }
     const before = egp(cashAccount().balance);
-    // تحذير الخزنة بنفس شكل تحذير المخزون: أحمر وسميك وبعلامة — مش سطر رمادي
-    termsNote.textContent = after < 0
-      ? '⚠ ' + t('dlv.cashShort', { a: egp(amount), b: egp(after), c: before })
-      : t('dlv.cashPreview', { a: egp(amount), b: egp(after), c: before });
+    // كل جزء في سطر لوحده: النص الطويل في عمود ضيق بيكسر «ج» عن رقمها مهما ظبطت الاتجاه
+    const lines = (after < 0 ? t('dlv.cashShort', { a: egp(amount), b: egp(after), c: before })
+      : t('dlv.cashPreview', { a: egp(amount), b: egp(after), c: before })).split('\n');
+    termsNote.innerHTML = lines.map((ln, i) => `<div style="white-space:nowrap">${i === 0 && after < 0 ? '⚠ ' : ''}${esc(ln)}</div>`).join('');
     termsNote.style.color = after < 0 ? '#b00020' : '';
     termsNote.style.fontWeight = after < 0 ? '700' : '';
     termsNote.style.fontSize = after < 0 ? '12px' : '';
