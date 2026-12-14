@@ -153,8 +153,9 @@ export function treasuryMoves(settings = {}, documents = {}, accountId = '') {
     if (r.kind === 'sale' && r.refund === 'cash') add(r.date, 'مرتجع عميل نقدي', r.reason || '', 'out', r.amount);
   }
   for (const t of transfers) {
-    if (t.fromId === acc.id) add(t.date, 'تحويل خارج', t.toId || '', 'out', t.amount);
-    if (t.toId === acc.id) add(t.date, 'تحويل داخل', t.fromId || '', 'in', t.amount);
+    const nameOf = (id) => (accounts.find((a) => a.id === id) || {}).name || '';
+    if (t.fromId === acc.id) add(t.date, 'تحويل خارج', nameOf(t.toId), 'out', t.amount);
+    if (t.toId === acc.id) add(t.date, 'تحويل داخل', nameOf(t.fromId), 'in', t.amount);
   }
   for (const r of reconciliations) {
     if (!mine(r)) continue;
