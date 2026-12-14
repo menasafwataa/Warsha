@@ -3,7 +3,7 @@ import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceG
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
-import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag } from './steps.js';
+import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag } from './steps.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -1264,6 +1264,7 @@ function viewEditor(orderId) {
     <a class="btn block" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
     ${existing ? `<a class="btn block" href="#/order/${esc(existing.id)}/buy" style="margin-top:8px">الشراء والقص (نواقص · أمر شراء · زجاج · خريطة)</a>` : ''}
     <div class="totalbar"><span>الإجمالي</span><b id="total">—</b></div>
+    <p class="note" id="estPriceTag" style="margin:4px 2px 0;color:#8a4b00" hidden></p>
     ${profileEstimateTag(state.settings)?`<p class="note" id="estTag" style="margin:4px 2px 0;color:#8a4b00">${esc(profileEstimateTag(state.settings))}</p>`:''}
     <p class="note" id="warn" hidden></p>
     <div class="need" id="need" hidden></div>
@@ -1624,6 +1625,13 @@ function viewEditor(orderId) {
     }
     $('#total', root).textContent = blocked ? t('ded.unset') : c.error ? 'خطأ'
       : (c.priceLocked ? 'السعر مش متسجل' : egp(c.total));
+    // وسم السعر التقديري: لو الإجمالي محسوب من التكلفة + الهامش، لازم يبان جنبه
+    const tagEl = $('#estPriceTag', root);
+    if (tagEl) {
+      const tag = blocked || c.priceLocked ? null : priceEstimateTag(c);
+      tagEl.hidden = !tag;
+      tagEl.textContent = tag || '';
+    }
     const w = $('#warn', root);
     const msgs = [...(c.warnings || [])];
     if (c.error) msgs.unshift(c.error);

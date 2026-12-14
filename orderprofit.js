@@ -20,12 +20,14 @@ export function orderProfit({ order = {}, settings = {}, returns = [] } = {}) {
     ? r2(num(cost.aluminium) + num(cost.sheets) + num(cost.glass) + num(cost.accessories))
     : null;
   const sale = c && c.total != null ? num(c.total) : (order.total != null ? num(order.total) : null);
+  // البيع جاي من تقدير (تكلفة + هامش) مش من سعر متسجل؟ لازم يبان، عشان الربح كمان تقديري
+  const saleEstimated = !!(c && c.priceEstimate);
   const ret = saleReturnsForOrder(returns, order.id);
   const netSale = sale == null ? null : r2(sale - ret.total);
   const costTotal = cost ? num(cost.total) : null;
   const known = !!(cost && cost.known !== false && sale != null && ret.known);
   return {
-    sale, netSale,
+    sale, netSale, saleEstimated,
     materials: mats,
     aluminium: cost ? num(cost.aluminium) : null,
     waste: cost && cost.waste ? num(cost.waste.amount) : null,

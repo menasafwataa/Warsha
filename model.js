@@ -330,6 +330,8 @@ export function computeOrder(draft, settings) {
     areaM2: q.billableM2, cost: q.cost, profit: q.profit || null, warnings: q.warnings || [],
     problems, error: null, suggested: q.price.suggested,
     priceLocked, missingPrices, cut: q.cut || null,
+    // السعر ده تقديري (محسوب من التكلفة + الهامش) لأن سعر المتر مش متسجل — الوسم بيمشي مع الأمر والفاتورة
+    priceEstimate: (q.price && q.price.estimated) || null,
     flatM2: (q.items.find((it) => it.flatM2 != null) || {}).flatM2,
     slopeM2: (q.items.find((it) => it.slopeM2 != null) || {}).slopeM2
   };
@@ -362,6 +364,7 @@ export function orderRecord(draft, computed) {
     areaM2: computed.areaM2, itemsTotal: computed.itemsTotal,
     extrasTotal: computed.extrasTotal, total: computed.total,
     priceLocked: !!computed.priceLocked, missingPrices: computed.missingPrices || [],
+    priceEstimate: computed.priceEstimate || null,
     lines: computed.lines, extraLines: computed.extras,
     // التكلفة والربح: الرقم بيتحفظ، ومعاه علامة «معروف». لو الأسعار ناقصة، الربح مش معروف — مش صفر.
     costTotal: computed.cost ? computed.cost.total : null,

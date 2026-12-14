@@ -365,7 +365,12 @@ export function quote(items, settings, ctx = {}) {
   const marginCfg = S.pricing || {};
   const marginPct = Number(marginCfg.marginPct != null ? marginCfg.marginPct : marginCfg.suggestedMarginPct) || 0;
   const marginAmount = Number(marginCfg.marginAmount) || 0;
-  const autoPrice = !!marginCfg.autoPrice && (marginPct > 0 || marginAmount > 0) && billableM2 > 0;
+  // سعر المتر في الإعدادات مش متسجل؟ البرنامج بيحسب سعر العميل من التكلفة + الهامش،
+  // والرقم بيتكتب جنبه «تقديري — محسوب من التكلفة + X٪» في الشاشة والفاتورة والطبع.
+  // ده مش رقم متخترع: التكلفة من أسعار الورشة، والهامش رقمها. (قرار ٣:٢٠ ص)
+  const workshopPriceMissing = !(Number((S.pricing || {}).salePerM2) > 0);
+  const hasMargin = marginPct > 0 || marginAmount > 0;
+  const autoPrice = (!!marginCfg.autoPrice || workshopPriceMissing) && hasMargin && billableM2 > 0 && coreCost > 0;
   const autoPerM2 = autoPrice ? ((coreCost * (1 + marginPct / 100)) + marginAmount) / billableM2 : null;
 
   let sale = 0;
@@ -453,6 +458,8 @@ export function quote(items, settings, ctx = {}) {
       perM2: r2(pricePerM2), suggested, total: grandSale, lines: priceLines,
       itemsTotal: itemsSale, extrasTotal: extras.sale,
       locked: priceLocked, missing,
+      // وسم السعر التقديري: بيتحفظ مع الأمر والفاتورة، وبيختفي أول ما الورشة تسجل سعر المتر
+      estimated: autoPrice && workshopPriceMissing ? { pct: r2(marginPct), amount: r2(marginAmount) } : null,
       belowCost: grandSale == null ? null : grandSale < totalCost,
       marginAmount: grandSale == null ? null : r2(grandSale - totalCost),
       marginPctOfSale: grandSale ? r2(((grandSale - totalCost) / grandSale) * 100) : 0,
