@@ -14,7 +14,8 @@ export const BACKUP_STORES = [
   'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers',
   'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns',
   'quotes', 'measurements', 'rooms', 'designs', 'scans', 'remakes', 'media', 'gallery',
-  'warehouses', 'stockTransfers'
+  'warehouses', 'stockTransfers',
+  'accessoryDeliveries', 'accessoryIssues', 'accessoryAdjustments'
 ];
 
 /** أسماء عربية للعرض في ملخص النسخة والاسترجاع. */
@@ -27,7 +28,8 @@ export const BACKUP_STORE_NAMES = {
   reconciliations: 'مطابقة', counts: 'جرد', adjustments: 'تسوية', purchaseRequests: 'طلب شراء',
   paintings: 'دهان', paintingReturns: 'مرتجع دهان', quotes: 'عرض سعر', measurements: 'مقايسة',
   rooms: 'مسقط', designs: 'تصميم', scans: 'سكان', remakes: 'إعادة عمل', media: 'صورة',
-  gallery: 'معرض', warehouses: 'مخزن', stockTransfers: 'تحويل مخزن'
+  gallery: 'معرض', warehouses: 'مخزن', stockTransfers: 'تحويل مخزن',
+  accessoryDeliveries: 'استلام إكسسوار', accessoryIssues: 'صرف إكسسوار', accessoryAdjustments: 'تسوية إكسسوار'
 };
 
 /** بيعمل ملف النسخة من اللي في الذاكرة. الصور بتفضل Blob هنا، والتحويل لملف في encodeBackupFile. */
