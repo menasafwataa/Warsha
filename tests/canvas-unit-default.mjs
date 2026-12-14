@@ -11,7 +11,8 @@ const addUnit = design.slice(design.indexOf('function addUnit'), design.indexOf(
 
 // ١) الوحدة الجديدة بتاخد أول قطاع مسجّل
 assert.ok(/const systems = Object\.entries\(S\.profileSystems \|\| \{\}\)/.test(addUnit), 'مفيش قراءة للقطاعات');
-assert.ok(/const priced = systems\.find\(\(\[, p\]\) => Number\(p && p\.pricePerM\) > 0 \|\| Number\(p && p\.pricePerKg\) > 0\)/.test(addUnit), 'الافتراضي مش أول قطاع مسعّر');
+assert.ok(/const inOrder = \(order\.units \|\| \[\]\)\.map\(\(x\) => x && x\.profileSystem\)\.find\(Boolean\)/.test(addUnit), 'مفيش أولوية لقطاع وحدات الأمر');
+assert.ok(/const priced = systems\.find\(\(\[, p\]\) => Number\(p && p\.pricePerM\) > 0 \|\| Number\(p && p\.pricePerKg\) > 0\)/.test(addUnit), 'مفيش بديل: أول قطاع مسعّر');
 assert.ok(/u\.profileSystem = firstSystem/.test(addUnit), 'القطاع مش بيتحط على الوحدة');
 ok('الوحدة الجديدة بتاخد أول قطاع ليه سعر مسجّل');
 
