@@ -17,7 +17,7 @@ assert.deepEqual(row('sonata45'),[577,1158,478,1059,'frame']);
 assert.deepEqual(row('sonata45_pivot_h',1).slice(2,4),[942,942]);
 assert.deepEqual(row('sonata45_pivot_v',1).slice(2,4),[995,995]);
 assert(!deductionFor(DEFAULT_SETTINGS.profileSystems.mac_sonata45,'sliding'));
-assert.match(equationFor('sashW',toRules('jumbo100',2).sashW).text,/\(العرض − ٧ مم\) ÷ ٢/);
+assert.match(equationFor('sashW',toRules('jumbo100',2).sashW).text,/\(العرض − 7 مم\) ÷ 2/);
 const S=structuredClone(DEFAULT_SETTINGS);
 const K=settingsForMaterial(S,'pvc'), input={system:'sliding',widthCm:120,heightCm:120,leaves:2,profileSystem:'katra_s120'};
 assert.throws(()=>buildItem(input,K),/بدل لحام/);
@@ -35,7 +35,7 @@ console.log('Catalogue rows, formula positions, distinct frame/opening bases, no
 
 // Fresh workspaces do not inherit a guessed default; restored historical records keep explicit profiles.
 const {computeOrder, defaultUnit}=await import('../model.js');
-// قرار ٣:١٧ ص: ورشة جديدة بتاخد سلسلة بداية بمصدر منشور (مش تخمين)، والوسم «تقديري» لاصق
+// قرار 3:17 ص: ورشة جديدة بتاخد سلسلة بداية بمصدر منشور (مش تخمين)، والوسم «تقديري» لاصق
 // بالرقم لحد ما الورشة تأكد سلاسلها. الوحدة اللي من غير سلسلة خالص لسه بتوقف الحساب وتقول السبب.
 const {profileEstimateTag}=await import('../steps.js');
 const fresh=structuredClone(DEFAULT_SETTINGS);
