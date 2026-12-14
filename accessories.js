@@ -32,8 +32,26 @@ export function newCatalogItem(fields = {}) {
     linkType: fields.linkType === 'glass' ? 'glass' : (fields.linkType === 'accessory' ? 'accessory' : null),
     linkKey: fields.linkKey ? String(fields.linkKey) : null,
     note: String(fields.note || '').trim(),
+    // السعر من غير مصدر وتاريخ مش سعر يعتمد عليه. السوق متغير، والرقم القديم بيبقى كدبة.
+    priceSource: String(fields.priceSource || '').trim(),
+    priceUpdatedAt: fields.priceUpdatedAt ? String(fields.priceUpdatedAt).slice(0, 10) : null,
+    priceHistory: Array.isArray(fields.priceHistory) ? fields.priceHistory : [],
     at: new Date().toISOString()
   };
+}
+
+/** السعر عدّى ٣٠ يوم؟ السوق عندنا بيتغير بسرعة، فالرقم القديم بيتعلّم «قديم — راجعه». */
+export const PRICE_STALE_DAYS = 30;
+
+export function priceState(item = {}, today = new Date().toISOString().slice(0, 10)) {
+  const price = Number(item.price) || 0;
+  const at = item.priceUpdatedAt ? String(item.priceUpdatedAt).slice(0, 10) : '';
+  const src = String(item.priceSource || '').trim();
+  if (!(price > 0)) return { state: 'none', days: null, at, source: src };
+  if (!at) return { state: 'nodate', days: null, at: '', source: src };
+  const days = Math.round((Date.parse(today) - Date.parse(at)) / 86400000);
+  const stale = Number.isFinite(days) && days > PRICE_STALE_DAYS;
+  return { state: stale ? 'stale' : (src ? 'ok' : 'nosource'), days, at, source: src };
 }
 
 /** إضافة صنف أو تعديله (نفس المعرّف = تعديل). */
@@ -41,8 +59,28 @@ export function upsertItem(settings = {}, item = {}) {
   const list = catalogOf(settings).slice();
   const clean = newCatalogItem(item);
   const idx = list.findIndex((x) => x.id === clean.id);
-  if (idx >= 0) list[idx] = { ...list[idx], ...clean };
-  else list.push(clean);
+  if (idx >= 0) {
+    const before = list[idx];
+    // سعر اتغيّر: يتسجل في السجل بتاريخه ومصدره، والتاريخ بيتحدّث لوحده
+    const priceChanged = Number(before.price) !== Number(clean.price);
+    const srcChanged = String(before.priceSource || '') !== String(clean.priceSource || '');
+    const history = Array.isArray(before.priceHistory) ? before.priceHistory.slice() : [];
+    if (priceChanged) {
+      history.push({
+        at: clean.priceUpdatedAt || new Date().toISOString().slice(0, 10),
+        from: Number(before.price) || 0,
+        to: Number(clean.price) || 0,
+        source: clean.priceSource || ''
+      });
+    }
+    const stamped = priceChanged || srcChanged
+      ? { ...clean, priceUpdatedAt: clean.priceUpdatedAt || new Date().toISOString().slice(0, 10), priceHistory: history }
+      : { ...clean, priceUpdatedAt: before.priceUpdatedAt || clean.priceUpdatedAt, priceHistory: history };
+    list[idx] = { ...before, ...stamped };
+    settings.accessoryCatalog = list;
+    return list[idx];
+  }
+  list.push(clean);
   settings.accessoryCatalog = list;
   return clean;
 }

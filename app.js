@@ -52,7 +52,7 @@ import { STAGES as PIPE_STAGES, OPEN_STAGES as PIPE_OPEN, newLead, moveStage, se
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, needSupplierOptions, pricePerMeter } from './prices.js';
 import { supplierPricesXlsx, readFirstSheet, validateSupplierPriceRows } from './supplierxlsx.js';
-import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest } from './accessories.js';
+import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
@@ -7218,6 +7218,15 @@ function viewAccessories() {
         <div class="accmeta">${Number(it.price) > 0 ? egp(it.price) : 'السعر مش متسجل'} · مخزون ${arDigits(it.stock || 0)}
           ${it.linkType && it.linkKey ? ' · <span class="badge">في التكلفة</span>' : ''}
           ${!(Number(it.stock) > 0) ? ' · <span class="badge warn">مخزون صفر</span>' : ''}</div>
+        ${(() => {
+          const ps = priceState(it, todayISO());
+          if (ps.state === 'none') return '';
+          const when = ps.at ? `آخر تحديث ${moveDate(ps.at)}` : 'تاريخ التحديث مش متسجل';
+          const src = ps.source ? `المصدر: ${esc(ps.source)}` : 'المصدر مش متسجل';
+          const warn = ps.state === 'stale' ? '<span class="badge warn">قديم — راجعه</span>'
+            : (ps.state === 'nodate' || ps.state === 'nosource' ? '<span class="badge warn">من غير مصدر</span>' : '');
+          return `<div class="accsub" style="margin-top:2px">${when} · ${src} ${warn}</div>`;
+        })()}
       </div>
       <div class="accamt">›</div>
     </div>`).join('')}</div>` : `<div class="card"><p class="muted">${catalogOf(S).length
