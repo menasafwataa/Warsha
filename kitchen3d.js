@@ -690,7 +690,8 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   ); scene.add(hemi);
   const sun = new THREE.DirectionalLight(lightMode === 'night' ? 0xffe2b8 : 0xfff3e0, lightMode === 'night' ? 0.55 : 1.9);
   // استوديو: النور من فوق-يمين، وليلي: خافت من فوق-شمال
-  sun.position.set(lightMode === 'night' ? -2.2 : 2.8, 4.4, lightMode === 'night' ? 1.2 : 2.4);
+  // زاوية أشدّ ميلًا من فوق-يمين عشان ظل الوحدة يبان على الأرضية قصادها، مش ورا الحيطة
+  sun.position.set(lightMode === 'night' ? -6.0 : 6.0, 4.2, lightMode === 'night' ? -0.6 : 0.6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   // مدى خرايط الظل لازم يغطي الغرفة كلها وإلا حدود الخريطة بتظهر كشكل حاد على الأرضية
@@ -698,6 +699,11 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
   sun.shadow.radius = 3;
+  // الهدف في نص الأوضة: من غير كده اتجاه الضوء كان بيطلع بره الحيطة، فظل الوحدة
+  // على الحيطة الشمالية كان بيقع ورا الحيطة نفسها وما كانش بيبان على الأرضية.
+  sun.target.position.set((RW * M) / 2, 0, (RD * M) / 2);
+  sun.target.updateMatrixWorld();
+  scene.add(sun.target);
   scene.add(sun);
   const fill = new THREE.DirectionalLight(lightMode === 'night' ? 0x6f86b8 : 0xdce8f7, lightMode === 'night' ? 0.25 : 0.6);
   fill.position.set(-4.5, 2.2, 3); scene.add(fill);
