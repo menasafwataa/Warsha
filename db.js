@@ -9,7 +9,7 @@ const DB_NAME = 'sanaie-alumetal';
 const VERSION = 16;
 // media = صور الألوان وصور المعرض (Blob لوحده عشان النسخة الاحتياطية تفضل صغيرة)
 // gallery = سطور معرض الأعمال (بيانات الصورة: العميل والتاريخ والمقاسات)
-const STORES = ['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'rooms', 'designs', 'scans', 'remakes', 'media', 'gallery', 'warehouses', 'stockTransfers', 'syncops', 'syncdocs', 'syncconflicts', 'syncmeta'];
+export const STORES = ['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'rooms', 'designs', 'scans', 'remakes', 'media', 'gallery', 'warehouses', 'stockTransfers', 'syncops', 'syncdocs', 'syncconflicts', 'syncmeta'];
 
 let dbPromise = null;
 let memory = null;
@@ -19,7 +19,7 @@ export const isPersistent = () => !memory;
 export const persistenceInfo = () => ({ persistent: !memory, reason: failReason });
 
 function mem() {
-  if (!memory) memory = Object.fromEntries(['customers', 'orders', 'invoices', 'settings', 'workers', 'wages', 'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves', 'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers', 'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns', 'quotes', 'measurements', 'rooms', 'designs', 'scans', 'remakes', 'media', 'gallery', 'warehouses', 'stockTransfers', 'syncops', 'syncdocs', 'syncconflicts', 'syncmeta'].map((n) => [n, new Map()]));
+  if (!memory) memory = Object.fromEntries([...STORES, 'media', 'syncops', 'syncdocs', 'syncconflicts', 'syncmeta'].map((n) => [n, new Map()]));
   return memory;
 }
 
