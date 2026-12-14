@@ -2011,12 +2011,17 @@ function readinessCardHtml(r) {
     if (p.date) p.date = arDate(p.date);
     return t(`ready.${it.key}.${it.state}`, p);
   };
+  // اسم الزرار بيقول الفعل اللي هيتعمل، مش «كمّل» مكررة ست مرات
+  const fixLabel = (it) => {
+    const key = `ready.fix.${it.key}`;
+    return hasKey(key) ? t(key) : t('ready.fix');
+  };
   return `<div class="card" id="readyCard">
     <h2>${t('ready.title')}</h2>
-    <div class="sum"><span>${r.ready ? t('ready.ready') : t('ready.open', { n: arDigits(r.open) })}</span><b>${arDigits(r.items.length - r.open)}/${arDigits(r.items.length)}</b></div>
+    <div class="sum"><span>${r.ready ? t('ready.ready') : t('ready.open', { n: arDigits(r.open) })}</span><b>${t('ready.count', { done: arDigits(r.items.length - r.open), total: arDigits(r.items.length) })}</b></div>
     ${r.items.map((it) => `<div class="sum" data-ready="${esc(it.key)}" data-state="${esc(it.state)}" style="align-items:center">
       <span><b style="color:${color[it.state]}">${icon[it.state]}</b> ${t(`ready.${it.key}.label`)}<br><span class="muted" style="font-size:12px">${esc(detail(it))}</span></span>
-      ${it.state === 'done' ? '' : `<a class="btn" href="${esc(it.href)}">${t('ready.fix')}</a>`}
+      ${it.state === 'done' ? '' : `<a class="btn" href="${esc(it.href)}">${esc(fixLabel(it))}</a>`}
     </div>`).join('')}
   </div>`;
 }
@@ -10520,7 +10525,7 @@ function viewProduction() {
         const r = risk.rows.find((x) => x.orderId === o.id) || {};
         return `<div class="item">
           <div class="grow"><div class="name">${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
-            <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · وعد ' + esc(p.dueDate) : ''} · ${esc(p.doneCount)}/4</div>
+            <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · وعد ' + esc(p.dueDate) : ''} · ${t('prod.steps', { done: arDigits(p.doneCount), total: arDigits(4) })}</div>
             <div class="row" style="margin-top:6px">
               <div style="flex:1"><input type="date" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
               <div style="flex:1"><select data-bench="${esc(o.id)}"><option value="">بنش</option>
