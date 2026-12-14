@@ -37,10 +37,16 @@ export function settingsForMaterial(settings, key) {
     // سعر متر الخامة لو متسجل، وإلا سعر الورشة العام (صفر معناه مش متسجل مش سعر)
     pricing: { ...settings.pricing, salePerM2: m.salePerM2 > 0 ? m.salePerM2 : settings.pricing.salePerM2 }
   };
-  // Aluminium and PVC profile choices are explicit; don't pick the first catalogue row.
+  // Aluminium and PVC: الورشة هي اللي بتختار سلسلتها. بس ورشة جديدة مش هتقف —
+  // بتاخد «سلسلة البداية» من الخامة (الجامبو ١٠٠ للألوميتال، كاترا ١٢٠ للـPVC)،
+  // وطول ما السلاسل مش متأكدة الوسم «تقديري — السلسلة دي مش متأكدة» لاصق بالرقم.
   const selectable = key==='aluminium' || key==='pvc';
   const ownProfiles = !!m.profileSystems;
-  out.defaultProfileSystem = selectable ? null : m.defaultProfileSystem || (!ownProfiles ? settings.defaultProfileSystem : null) || null;
+  const unconfirmed = settings.profileChoicesConfirmed !== true;
+  const startingProfile = m.defaultProfileSystem || null;
+  out.defaultProfileSystem = unconfirmed
+    ? (startingProfile || (selectable ? null : settings.defaultProfileSystem) || null)
+    : (selectable ? null : m.defaultProfileSystem || (!ownProfiles ? settings.defaultProfileSystem : null) || null);
   out.defaultProfileSystemByType = selectable && settings.profileChoicesConfirmed!==true ? {} :
     (key==='aluminium' ? settings.defaultProfileSystemByType : m.defaultProfileSystemByType || (!ownProfiles ? settings.defaultProfileSystemByType : null)) || {};
   return out;

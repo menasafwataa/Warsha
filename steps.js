@@ -5,6 +5,16 @@
 
 import { computeOrder, unitSizeState } from './model.js';
 
+/**
+ * وسم السلسلة التقديرية: طول ما الورشة ما أكدتش سلاسلها، أي رقم خارج منها تقديري.
+ * بعد التأكيد بيرجع null ويختفي لوحده.
+ */
+export function profileEstimateTag(settings) {
+  const S = settings || {};
+  if (S.profileChoicesConfirmed === true) return null;
+  return 'تقديري — السلسلة دي مش متأكدة. أكد سلاسل ورشتك.';
+}
+
 export const ORDER_STEPS = [
   { key: 'system', label: 'السلسلة' },
   { key: 'shape', label: 'الشكل' },

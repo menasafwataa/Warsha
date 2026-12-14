@@ -769,7 +769,10 @@ export const DEFAULT_SETTINGS = {
   // أرقامها تقديرية ولازم تتظبط من الورشة قبل ما تتعرض على عميل.
   materials: {
     aluminium: {
-      name: 'ألوميتال', pricePerKg: 250, salePerM2: 0, estimated: false
+      name: 'ألوميتال', pricePerKg: 250, salePerM2: 0, estimated: false,
+      // سلسلة البداية: الجامبو ١٠٠ بجداوله المنشورة، عشان ورشة جديدة تشتغل من أول لحظة.
+      // لحد ما الورشة تأكد سلسلتها، أي رقم خارج منها بيتكتب جنبه «تقديري — السلسلة دي مش متأكدة».
+      defaultProfileSystem: 'mac_jumbo100'
       // من غير profileSystems/systems → بياخد الأساس (الألوميتال) زي ما هو
     },
     acrylic: {
@@ -835,7 +838,8 @@ export const DEFAULT_SETTINGS = {
     },
     pvc: {
       name: 'PVC', pricePerKg: 95, salePerM2: 0, estimated: true,
-      defaultProfileSystem: null,
+      // سلسلة البداية للـPVC: كاترا ١٢٠ بجدولها المنشور
+      defaultProfileSystem: 'katra_s120',
       defaultProfileSystemByType: {},
       profileSystems: {
         katra_s120:catalogueProfile('katrapro'),
