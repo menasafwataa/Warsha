@@ -7,9 +7,36 @@ export const BUNDLED_FINISHES = [
   { key: 'white', name: 'أبيض', hex: '#f2f2f2', kind: 'plain' },
   { key: 'grey', name: 'رصاصي', hex: '#9aa3a8', kind: 'plain' },
   { key: 'black', name: 'أسود', hex: '#2b2b2b', kind: 'plain' },
+  { key: 'silver', name: 'فضي', hex: '#c3c7cb', kind: 'plain' },
+  { key: 'beige', name: 'بيج', hex: '#d9cbb0', kind: 'plain' },
+  { key: 'brown', name: 'بني', hex: '#6b4423', kind: 'special' },
   { key: 'wood', name: 'خشبي', hex: '#8b5a2b', kind: 'special' },
   { key: 'gold', name: 'ذهبي', hex: '#c9a227', kind: 'special' }
 ];
+
+/** مرادفات الألوان: «رمادي» هو «رصاصي» نفسه — لون واحد مش لونين. */
+export const COLOUR_ALIASES = { 'رمادي': 'رصاصي', 'رمادى': 'رصاصي', 'grey': 'رصاصي', 'gray': 'رصاصي' };
+export function resolveColourName(name) {
+  const clean = String(name || '').trim();
+  return COLOUR_ALIASES[clean] || clean;
+}
+
+/** الألوان اللي بتتعرض في الاختيار: ألوان القطاع، ولو القطاع لسه مش متسجل أو من غير ألوان — الافتراضية. */
+export function finishOptions(settings, profileKey) {
+  const list = finishesOf(settings, profileKey);
+  if (list.length) return list;
+  return BUNDLED_FINISHES.map((f) => ({ ...f, pricePerM2: 0, stockM: 0 }));
+}
+
+/** اللون مش متسعر؟ بيظهر جنبه إنه محسوب بسعر القطاع، والشغل مايقفش. */
+export function finishPriceNote(settings, profileKey, nameOrKey) {
+  const list = finishOptions(settings, profileKey);
+  const clean = resolveColourName(nameOrKey);
+  const f = list.find((x) => x.name === clean || x.key === nameOrKey);
+  if (!f) return null;
+  if (finishPrice(settings, profileKey, f.name) > 0) return null;
+  return 'اللون ده مش متسعر — محسوب بسعر القطاع';
+}
 
 /** الألوان السادة بتاخد سعر واحد للقطاع، والخاصة (خشبي/ذهبي...) ليها سعرها. */
 export const PLAIN_NAMES = ['أبيض', 'أسود', 'رصاصي', 'فضي', 'أوف وايت'];

@@ -81,7 +81,8 @@ const entries = catalogueEntries();
 // ===== ٦) الخمس ألوان القديمة لسه شغالة =====
 {
   eq(LEGACY_COLOUR_NAMES.length, 5, 'خمس ألوان محفوظة');
-  ok(BUNDLED_FINISHES.every((f) => LEGACY_COLOUR_NAMES.includes(f.name)), 'ألوان القطاع الأساسية هي الخمسة');
+  ok(LEGACY_COLOUR_NAMES.every((n) => BUNDLED_FINISHES.some((f) => f.name === n)), 'الخمسة القدام لسه موجودين في الافتراضي');
+  ok(BUNDLED_FINISHES.length > LEGACY_COLOUR_NAMES.length, 'ألوان السوق المصري اتضافت فوقهم (فضي/بني/بيج)');
   ok(isLegacyColour('خشبي'), 'خشبي لون محفوظ');
   ok(!isLegacyColour('RAL 9016'), 'كود الكتالوج مش لون محفوظ');
   eq(unitColourLabel({ color: 'أبيض' }), 'أبيض', 'بند قديم من غير كتالوج بيتعرض باسمه');
