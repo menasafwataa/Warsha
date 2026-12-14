@@ -13720,6 +13720,8 @@ function viewOrderDivisions(id) {
         <p class="muted" style="margin:0 0 8px">${esc(t('div.sashGapLine', { a: arDigits(total), b: arDigits(sashes), c: arDigits(Math.abs(diff)) }))}</p>
         <button class="btn primary block" id="sashFixGo">${esc(t('div.sashFixGo', { n: arDigits(total) }))}</button>
         <p class="muted" style="font-size:12px;margin:8px 2px 0">${esc(t('div.sashFixNote'))}</p>`;
+      // الرسالة لازم تبان في عين المستخدم: نزحلقها له بدل ما يفضل يدوّر تحتها
+      box.scrollIntoView({ block: 'nearest' });
       const go = box.querySelector('#sashFixGo');
       if (go) go.onclick = async () => { fix.u.sashes = fix.gap.total; box.hidden = true; await applyDivisions(); };
     };
