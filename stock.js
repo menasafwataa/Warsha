@@ -209,10 +209,16 @@ export function stockMoves(docs = {}, key = {}, opts = {}) {
     date: date || '', time: time || '', type, ref: ref || '',
     in: r2(barsIn || 0), out: r2(barsOut || 0)
   });
+  // الوقت بتوقيت الجهاز مش UTC — اللي بيسجّل الساعة ٩ الصبح لازم يشوف ٩
   const timeOf = (d) => {
     const t = d.savedAt || d.createdAt || d.at || '';
-    const m = /T(\d{2}:\d{2})/.exec(String(t));
-    return m ? m[1] : '';
+    if (!t) return '';
+    const dt = new Date(t);
+    if (Number.isNaN(dt.getTime())) {
+      const m = /T(\d{2}:\d{2})/.exec(String(t));
+      return m ? m[1] : '';
+    }
+    return String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0');
   };
   // المرجع اللي بيتكتب على السطر لازم يكون رقم مستند يقدر مينا يدوّر بيه، مش id داخلي
   const numOf = (list, prefix, extra = []) => {
