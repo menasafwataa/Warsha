@@ -61,6 +61,11 @@ assert.equal(val.rows.find((r) => r.itemId === 'b').value, null);
 assert.deepEqual(val.unknownItems, ['b']);
 ok('استلام من غير سعر: التكلفة والتقييم «مش معروفة»');
 
+// ٩ب) سجل الحركة بوحدة الصنف مش «عود»
+assert.ok(!/moveQty\(/.test(scr), 'السجل بيستخدم moveQty (كلمة «عود») بدل وحدة الصنف');
+assert.ok(/arDigits\(r\.balance\)/.test(scr), 'الرصيد مش مكتوب بوحدة الصنف');
+ok('سجل الحركة بوحدة الصنف (قطعة/متر)');
+
 // 10) كل دالة إكسسوار مستخدمة في app.js لازم تكون مستوردة — عيب «accessoryMoves is not defined» طلع لايف
 {
   const imp = (app.match(/import \{([^}]*)\} from '\.\/accessories\.js'/) || [])[1] || '';
