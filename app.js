@@ -2262,7 +2262,7 @@ function viewOrder(id) {
     <div class="card">
       <div class="name" style="font-size:17px;font-weight:700">${esc(o.customer.name || '—')}</div>
       <div class="muted">${esc(o.customer.phone || '')} ${o.customer.address ? '· ' + esc(o.customer.address) : ''}</div>
-      <div class="muted">${esc(o.date)} · ${o.areaM2} م²</div>
+      <div class="muted">${esc(arDate(o.date))} · ${o.areaM2} م²</div>
       <div class="tabs" style="margin:10px 0 0">
         ${ORDER_STAGES.map((st) => `<button class="btn" data-status="${st.key}" aria-pressed="${stageOf(o) === st.key}">${st.name}</button>`).join('')}
       </div>
@@ -3387,13 +3387,13 @@ function viewCustomer(id) {
     <div class="card">
       <h2>الفواتير</h2>
       ${acc.invoices.length ? acc.invoices.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}" style="margin-bottom:6px">
-        <div class="grow"><div class="name">فاتورة ${i.number}</div><div class="sub">${esc(i.date)} · ${STATUS_LABEL[i.status]}</div></div>
+        <div class="grow"><div class="name">فاتورة ${i.number}</div><div class="sub">${esc(arDate(i.date))} · ${STATUS_LABEL[i.status]}</div></div>
         <div class="amt">${egp(i.total)}</div></a>`).join('') : '<div class="muted">مفيش فواتير</div>'}
     </div>
     <div class="card">
       <h2>أوامر الشغل</h2>
       ${acc.orders.length ? acc.orders.map((o) => `<a class="item" href="#/order/${esc(o.id)}" style="margin-bottom:6px">
-        <div class="grow"><div class="name">${esc(o.date)}</div><div class="sub">${(o.units || []).length} وحدة · ${statusName(o.status)}${o.invoiceId ? ' · مفوتَرة' : ''}</div></div>
+        <div class="grow"><div class="name">${esc(arDate(o.date))}</div><div class="sub">${(o.units || []).length} وحدة · ${statusName(o.status)}${o.invoiceId ? ' · مفوتَرة' : ''}</div></div>
         <div class="amt">${egp(o.total)}</div></a>`).join('') : '<div class="muted">مفيش أوامر</div>'}
     </div>`;
   const nb = view().querySelector('[data-new]');
@@ -4037,7 +4037,7 @@ function viewCollections() {
         const inv = state.invoices.find((i) => i.id === p.invoiceId);
         return `<div class="item">
           <div class="grow"><div class="name">${esc(methodName(state.settings, p.method))}${inv ? ` · فاتورة ${esc(String(inv.number))}` : ''}</div>
-          <div class="sub">${esc(p.date)}${inv ? ' · ' + esc((inv.customer || {}).name || '') : ''}</div></div>
+          <div class="sub">${esc(arDate(p.date))}${inv ? ' · ' + esc((inv.customer || {}).name || '') : ''}</div></div>
           <div class="amt">${egp(p.amount)}</div></div>`;
       }).join('') : '<div class="muted">مفيش حركات</div>'}
     </div>
@@ -4272,7 +4272,7 @@ function viewSupplier(id) {
     <div class="card">
       <h2>كشف الحساب</h2>
       ${st.rows.length ? st.rows.map((m) => `<div class="sum" style="align-items:flex-start">
-        <span>${esc(m.date)} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'}${m.kind !== 'purchase' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}
+        <span>${esc(arDate(m.date))} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'}${m.kind !== 'purchase' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}
         ${(m.items || []).length ? `<div class="sub">${m.items.map((it) => `${esc(it.name || 'بند')} ${it.qty || ''}${it.qty ? '×' : ''}${it.unitPrice ? egp(it.unitPrice) : ''}`).join(' · ')}</div>` : ''}</span>
         <b>${egp(m.amount)} · ${egp(m.balance)}</b></div>`).join('') : '<div class="muted">مفيش حركات</div>'}
     </div>
@@ -4703,7 +4703,7 @@ function viewInvoices() {
   const list = [...state.invoices].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   view().innerHTML = list.length ? `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
       <div class="grow"><div class="name">${t('inv.no', { n: esc(String(i.number)) })}</div>
-      <div class="sub">${esc(i.date)} · ${esc((i.customer || {}).name || '')} · ${esc(STATUS_LABEL[i.status] || '')}</div></div>
+      <div class="sub">${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')} · ${esc(STATUS_LABEL[i.status] || '')}</div></div>
       <div class="amt">${i.total == null ? '—' : egp(i.total)}</div></a>`).join('')}</div>`
     : `<div class="card"><p class="muted">${t('inv.empty')}</p></div>`;
 }
@@ -5321,7 +5321,7 @@ function viewWorker(id) {
     <div class="card">
       <h2>كشف الحساب</h2>
       ${st.lines.length ? st.lines.map((l) => `<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)">
-        <span>${esc(l.date)} · ${l.label}<br><span class="muted">${esc(l.note || '')}</span></span>
+        <span>${esc(arDate(l.date))} · ${l.label}<br><span class="muted">${esc(l.note || '')}</span></span>
         <b>${egp(l.delta)}</b></div>`).join('')
         : '<div class="muted">مفيش حركة لسه</div>'}
     </div>
@@ -7594,7 +7594,7 @@ function openGallerySheet(rec) {
   sheet.innerHTML = `<div class="sheetbox">
     <h2 style="margin:0 0 10px">${esc(rec.customerName || 'تصميم')}</h2>
     <div class="galbig"><img data-photo="${esc(rec.imageId || '')}" alt=""></div>
-    <div class="sum"><span>التاريخ</span><span>${esc(rec.date)}</span></div>
+    <div class="sum"><span>التاريخ</span><span>${esc(arDate(rec.date))}</span></div>
     <div class="sum"><span>المقاسات</span><span>${esc(rec.sizes)}</span></div>
     ${rec.total != null ? `<div class="sum"><span>قيمة الأمر</span><span>${egp(rec.total)}</span></div>` : ''}
     <button class="btn primary block" id="gsh" style="margin-top:10px">شارك الصورة للعميل</button>
@@ -8754,7 +8754,7 @@ function viewStock() {
         <div class="field" style="margin-top:8px"><label>السبب (اختياري)</label><input id="cntReason" placeholder="جرد شهري، تالف، فرق عد..."></div>
         <button class="btn primary block" type="submit">احفظ الجرد والتسوية</button>
       </form>` : '<p class="muted">مفيش أصناف في المخزون لسه.</p>'}
-      ${(() => { const lc = lastCount(state.counts || []); return lc ? `<div class="muted" style="font-size:12px;margin-top:6px">آخر جرد: ${esc(lc.date)} · ${lc.lines.length} صنف</div>` : ''; })()}
+      ${(() => { const lc = lastCount(state.counts || []); return lc ? `<div class="muted" style="font-size:12px;margin-top:6px">آخر جرد: ${esc(arDate(lc.date))} · ${lc.lines.length} صنف</div>` : ''; })()}
     </div>
 
     <div class="card">
@@ -9050,7 +9050,7 @@ function viewBuy(orderId) {
         <button class="btn" id="offcutBtn">سجّل بواقي القص</button>
         <button class="btn" id="printBtn">طباعة</button>
       </div>
-      ${issued ? `<p class="muted">اتصرف للأمر ده في ${esc(issued.date)}: ${issued.lines.map((l) => `${esc(roleAr(l.role))} ${l.bars}`).join(' · ')}</p>` : ''}
+      ${issued ? `<p class="muted">اتصرف للأمر ده في ${esc(arDate(issued.date))}: ${issued.lines.map((l) => `${esc(roleAr(l.role))} ${l.bars}`).join(' · ')}</p>` : ''}
     </div>
 
     <div class="card" id="accIssueCard">
@@ -9390,7 +9390,7 @@ function viewSaleReturn(invoiceId) {
     </div>
     <div class="card">
       <h2>مرتجعات الفاتورة</h2>
-      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.reason || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · رجّع ' + r.restock.map((x) => x.bars).join('+') + ' عود' : ''}${r.taxAppliedFromInvoice || Number(r.taxAmount) > 0 ? ' · ' + t('ret.paperSplit', { base:egp(r.taxBase ?? (Number(r.amount)-Number(r.taxAmount))), vat:egp(r.taxAmount), r:arDigits(r.taxRate || inv.taxRate) }) : ''}</span><b>${egp(r.amount)}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(r.reason || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · رجّع ' + r.restock.map((x) => x.bars).join('+') + ' عود' : ''}${r.taxAppliedFromInvoice || Number(r.taxAmount) > 0 ? ' · ' + t('ret.paperSplit', { base:egp(r.taxBase ?? (Number(r.amount)-Number(r.taxAmount))), vat:egp(r.taxAmount), r:arDigits(r.taxRate || inv.taxRate) }) : ''}</span><b>${egp(r.amount)}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
     </div>
     <button class="btn block no-print" id="returnPrint">${t('ret.print')}</button>`;
   $('#returnPrint').onclick=()=>window.print();
@@ -9478,7 +9478,7 @@ function viewPurchaseReturn(supplierId) {
     </div>
     <div class="card">
       <h2>مرتجعات المورد</h2>
-      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(r.date)} · ${esc(r.reason || 'مرتجع')} · ${r.terms === 'cash' ? 'نقدي' : 'آجل'}</span><b>${r.amount != null ? egp(r.amount) : 'السعر مش متسجل'}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات.</p>'}
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(r.reason || 'مرتجع')} · ${r.terms === 'cash' ? 'نقدي' : 'آجل'}</span><b>${r.amount != null ? egp(r.amount) : 'السعر مش متسجل'}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات.</p>'}
     </div>
     <div style="height:12px"></div>`;
   const root = view();
@@ -9519,7 +9519,7 @@ function viewPurchases() {
         const sup = (state.suppliers || []).find((s) => s.id === i.supplierId) || {};
         return `<a class="item" href="#/purchase/${esc(i.id)}">
           <div class="grow"><div class="name">${t('inv.no', { n: esc(i.number || '—') })} · ${esc(sup.name || t('pur.noSupplier'))}</div>
-          <div class="sub">${esc(i.date)} · ${t('pur.barsCount', { n: i.bars })} · ${i.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</div></div>
+          <div class="sub">${esc(arDate(i.date))} · ${t('pur.barsCount', { n: i.bars })} · ${i.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</div></div>
           <b>${i.amount == null ? t('common.notRecorded') : egp(i.amount)}</b>
         </a>`;
       }).join('') : `<div class="empty">${t('pur.empty')}</div>`}
@@ -9640,7 +9640,7 @@ function viewPurchase(id) {
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>${t('pur.supplier')}</span><b>${esc(sup.name || t('pur.noSupplier'))}</b></div>
-      <div class="sum"><span>${t('common.date')}</span><span>${esc(inv.date)}</span></div>
+      <div class="sum"><span>${t('common.date')}</span><span>${esc(arDate(inv.date))}</span></div>
       <div class="sum"><span>${t('pur.supplierInvoice')}</span><span>${esc(inv.supplierInvoiceNo || '—')}</span></div>
       <div class="sum"><span>${t('pur.payment')}</span><span>${inv.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</span></div>
       ${inv.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${t('pur.barsCount', { n: l.bars })}${l.totalKg ? t('pur.kg', { n: l.totalKg }) : ''}${l.amount != null ? ' · ' + egp(l.amount) : t('pur.noPrice')}</span></div>`).join('')}
@@ -10218,7 +10218,7 @@ function viewRequests() {
     <div class="list">
       ${sum.rows.length ? sum.rows.map(({ po, statusName, ordered, received, remaining, amount }) => `<a class="item" href="#/request/${esc(po.id)}">
         <div class="grow"><div class="name">${esc((state.suppliers || []).find((s) => s.id === po.supplierId) ? state.suppliers.find((s) => s.id === po.supplierId).name : 'من غير مورد')}</div>
-          <div class="sub">${esc(po.date)} · ${esc(statusName)} · ${esc(received)}/${esc(ordered)} عود${remaining ? ` · متبقي ${esc(remaining)}` : ''}${amount ? ' · ' + egp(amount) : ''}</div></div>
+          <div class="sub">${esc(arDate(po.date))} · ${esc(statusName)} · ${esc(received)}/${esc(ordered)} عود${remaining ? ` · متبقي ${esc(remaining)}` : ''}${amount ? ' · ' + egp(amount) : ''}</div></div>
         <div class="amt">›</div></a>`).join('') : '<div class="empty">مفيش طلبيات لسه.</div>'}
     </div>
     <div style="height:12px"></div>`;
@@ -10313,7 +10313,7 @@ function viewRequest(id) {
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>المورد</span><span>${esc(sup ? sup.name : 'من غير مورد')}</span></div>
-      <div class="sum"><span>التاريخ</span><span>${esc(po.date)}</span></div>
+      <div class="sum"><span>التاريخ</span><span>${esc(arDate(po.date))}</span></div>
       <div class="sum"><span>الحالة</span><b>${esc(prog.statusName)}</b></div>
       <div class="sum"><span>مستلم من مطلوب</span><span>${esc(prog.received)} من ${esc(prog.ordered)} وحدة</span></div>
       ${prog.amount ? `<div class="sum"><span>المبلغ</span><span>${egp(prog.amount)}</span></div>` : '<div class="sum"><span>المبلغ</span><span>السعر مش متسجل</span></div>'}
@@ -10532,7 +10532,7 @@ function viewOrderLabels(orderId) {
             <div style="font-weight:700;font-size:13px">${esc(l.customer || 'من غير عميل')}</div>
             <div style="font-size:12px">${esc(l.unitName)} ${l.wCm ? `· ${esc(l.wCm)}×${esc(l.hCm)} سم` : ''}</div>
             <div style="font-size:12px">${esc(l.colour || '')}${l.profileCode ? ' · ' + esc(l.profileCode) : ''}</div>
-            <div style="font-size:11px" class="muted">${esc(l.orderLabel)} · ${esc(l.date)}</div>
+            <div style="font-size:11px" class="muted">${esc(l.orderLabel)} · ${esc(arDate(l.date))}</div>
             <div style="margin-top:4px">${bc.svg}</div>
           </div>`;
         }).join('') : '<p class="muted">الأمر ده مفيش فيه وحدات متسجلة.</p>'}
@@ -10580,11 +10580,11 @@ function viewAging() {
       <h2>${t('ag.unlinkedTitle', { n: rep.unlinked.length })}</h2>
       <p class="muted">${t('ag.unlinkedNote')}</p>
       ${rep.unlinked.length ? rep.unlinked.map((p) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
-        <div class="sum"><span>${esc(p.date)} · ${esc(p.method || '')}${p.note ? ' · ' + esc(p.note) : ''}</span><b>${egp(p.amount)}</b></div>
+        <div class="sum"><span>${esc(arDate(p.date))} · ${esc(p.method || '')}${p.note ? ' · ' + esc(p.note) : ''}</span><b>${egp(p.amount)}</b></div>
         <div class="row" style="margin-top:6px">
           <div style="flex:1"><select data-pay="${esc(p.id)}">
             <option value="">${t('ag.pickInvoice')}</option>
-            ${open.map((i) => `<option value="${esc(i.id)}">${esc((i.customer && i.customer.name) || '')} · ${esc(i.date)} · باقي ${egp(Math.max(0, Number(i.total) - Number(i.paid || 0)))}</option>`).join('')}
+            ${open.map((i) => `<option value="${esc(i.id)}">${esc((i.customer && i.customer.name) || '')} · ${esc(arDate(i.date))} · باقي ${egp(Math.max(0, Number(i.total) - Number(i.paid || 0)))}</option>`).join('')}
           </select></div>
           <button class="btn" data-link="${esc(p.id)}">اربط</button>
         </div>
@@ -10636,7 +10636,7 @@ function viewInstalls() {
     <div class="card">
       <h2>جدول التركيب</h2>
       ${sched.days.length ? sched.days.map((d) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
-        <div class="sum"><span><b>${esc(d.date)}</b></span><span>${d.rows.length} تركيب</span></div>
+        <div class="sum"><span><b>${esc(arDate(d.date))}</b></span><span>${d.rows.length} تركيب</span></div>
         ${d.rows.map((r) => `<div class="sum" style="font-size:13px"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span>
           <span>${esc((crews.find((c) => c.id === r.crewId) || {}).name || 'من غير فريق')} · ${esc(stageName(r.stage))}</span></div>`).join('')}
       </div>`).join('') : '<p class="muted">مفيش تركيبات مجدولة.</p>'}
@@ -10716,7 +10716,7 @@ function viewPainting() {
     <div class="list">
       ${sum.rows.length ? sum.rows.map((r) => `<div class="item">
         <div class="grow"><div class="name">${esc((state.suppliers || []).find((s) => s.id === r.batch.supplierId) ? state.suppliers.find((s) => s.id === r.batch.supplierId).name : 'من غير مورد')}</div>
-          <div class="sub">${esc(r.batch.date)}${r.dueDate ? ' · وعد ' + esc(r.dueDate) : ''} · ${esc(r.statusName)}</div>
+          <div class="sub">${esc(r.batch.date)}${r.dueDate ? ' · وعد ' + esc(arDate(r.dueDate)) : ''} · ${esc(r.statusName)}</div>
           <div class="sub" style="font-size:12px">مرسل ${esc(r.sent)} · رجع ${esc(r.accepted)} · مرفوض ${esc(r.rejected)} · عند الدهان ${esc(r.pending)}${r.cost != null ? ' · ' + egp(r.cost) : ' · السعر مش متسجل'}</div>
           ${r.pending > 0 ? `<form data-ret="${esc(r.batch.id)}" style="margin-top:6px">
             ${r.lines.filter((l) => l.pending > 0).map((l, i) => `<div class="row" style="margin-bottom:4px">
@@ -10865,7 +10865,7 @@ function viewQuote(orderId) {
     </div>` : ''}
     <div class="list">
       ${versions.length ? [...versions].reverse().map((v) => `<div class="item">
-        <div class="grow"><div class="name">نسخة ${esc(v.version)} · ${esc(v.date)}</div>
+        <div class="grow"><div class="name">نسخة ${esc(v.version)} · ${esc(arDate(v.date))}</div>
           <div class="sub">${v.total != null ? egp(v.total) : 'السعر مش متسجل'}${v.perM2 ? ` · ${egp(v.perM2)}/م²` : ''} · ${esc(v.items.length)} بند</div>
           <div class="sub" style="font-size:12px">${v.approved ? `معتمدة: ${esc(v.approved.by)} · ${esc(v.approved.at)}${v.approved.channel ? ' · ' + esc(v.approved.channel) : ''}` : 'مش معتمدة'}</div>
         </div>
@@ -11514,14 +11514,14 @@ function viewProduction() {
     </div>
     ${risk.late.length ? `<div class="card" style="border:1px solid #e0b4b4">
       <h2>فات وعده (${risk.late.length})</h2>
-      ${risk.late.map((r) => `<div class="sum"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span><span>وعد ${esc(r.dueDate)} · ${esc(r.doneCount)} من ٤ مراحل</span></div>`).join('')}
+      ${risk.late.map((r) => `<div class="sum"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span><span>وعد ${esc(arDate(r.dueDate))} · ${esc(r.doneCount)} من ٤ مراحل</span></div>`).join('')}
     </div>` : ''}
     <div class="card">
       <h2>خطة البنشات</h2>
       <p class="muted">الترتيب بالأقرب وعد. الطاقة اليومية لكل بنش رقم في الإعدادات.</p>
       ${plan.days.length ? plan.days.map((d) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
-        <div class="sum"><span><b>${esc(d.date)}</b></span><span>${d.items.length} أمر</span></div>
-        ${d.items.map((it) => `<div class="sum" style="font-size:13px"><span>${esc(it.label)} · ${esc((benches.find((b) => b.id === it.bench) || {}).name || it.bench)}</span><span>${it.dueDate ? 'وعد ' + esc(it.dueDate) : 'من غير وعد'}</span></div>`).join('')}
+        <div class="sum"><span><b>${esc(arDate(d.date))}</b></span><span>${d.items.length} أمر</span></div>
+        ${d.items.map((it) => `<div class="sum" style="font-size:13px"><span>${esc(it.label)} · ${esc((benches.find((b) => b.id === it.bench) || {}).name || it.bench)}</span><span>${it.dueDate ? 'وعد ' + esc(arDate(it.dueDate)) : 'من غير وعد'}</span></div>`).join('')}
       </div>`).join('') : '<p class="muted">مفيش أوامر مفتوحة.</p>'}
     </div>
     <div class="list">
@@ -11530,7 +11530,7 @@ function viewProduction() {
         const r = risk.rows.find((x) => x.orderId === o.id) || {};
         return `<div class="item">
           <div class="grow"><div class="name">${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
-            <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · وعد ' + esc(p.dueDate) : ''} · ${t('prod.steps', { done: arDigits(p.doneCount), total: arDigits(4) })}</div>
+            <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · وعد ' + esc(arDate(p.dueDate)) : ''} · ${t('prod.steps', { done: arDigits(p.doneCount), total: arDigits(4) })}</div>
             <div class="row" style="margin-top:6px">
               <div style="flex:1">${dmyField('dmyescoid16', esc(p.dueDate || ''), { target: '#dmyescoid16' })}<input id="dmyescoid16" type="hidden" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
               <div style="flex:1"><select data-bench="${esc(o.id)}"><option value="">بنش</option>
@@ -11728,7 +11728,7 @@ function viewRemakes() {
         const o = orders.find((x) => x.id === r.orderId);
         return `<div class="item"><div class="grow">
           <div class="name">${esc((o && (o.label || o.id)) || r.orderId || '—')}${o && o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
-          <div class="sub">${esc(r.date)} · ${esc(c.pieces)} قطعة · ${c.total != null ? egp(c.total) : 'التكلفة مش متسجلة'}</div>
+          <div class="sub">${esc(arDate(r.date))} · ${esc(c.pieces)} قطعة · ${c.total != null ? egp(c.total) : 'التكلفة مش متسجلة'}</div>
           <div class="sub" style="font-size:12px">${(r.lines || []).map((l) => esc(l.name) + ' (' + esc(l.reason) + ')').join(' · ')}</div>
         </div></div>`;
       }).join('') : '<div class="empty">مفيش ريميك مسجل.</div>'}
@@ -12043,7 +12043,7 @@ function viewDashboard() {
     </div>
     ${d.lateOrders.length ? `<div class="card" style="border:1px solid #e0b4b4">
       <h2>متأخر (${d.lateOrders.length})</h2>
-      ${d.lateOrders.slice(0, 6).map((r) => `<div class="sum"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span><span>وعد ${esc(r.dueDate)}</span></div>`).join('')}
+      ${d.lateOrders.slice(0, 6).map((r) => `<div class="sum"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span><span>وعد ${esc(arDate(r.dueDate))}</span></div>`).join('')}
     </div>` : ''}
     ${d.lowStock.length ? `<div class="card">
       <h2>تحت الحد الأدنى</h2>
@@ -13272,7 +13272,7 @@ function viewWaste() {
     </div>
     <div class="card">
       <h2>بالأمر (الأسوأ الأول)</h2>
-      ${rep.byOrder.length ? rep.byOrder.slice(0, 20).map((o) => `<div class="sum"><span>${esc(o.label)} · ${esc(o.date)}</span><span>${esc(Math.round(o.wasteMm / 10))} سم · ${esc(o.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش أوامر في الفترة.</p>'}
+      ${rep.byOrder.length ? rep.byOrder.slice(0, 20).map((o) => `<div class="sum"><span>${esc(o.label)} · ${esc(arDate(o.date))}</span><span>${esc(Math.round(o.wasteMm / 10))} سم · ${esc(o.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش أوامر في الفترة.</p>'}
     </div>
     <button class="btn block" id="wsPrint">طباعة</button>
     <div style="height:12px"></div>`;
