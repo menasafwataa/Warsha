@@ -8113,7 +8113,7 @@ function viewStock() {
         </div>
         <div class="row" style="flex-wrap:wrap;gap:8px">
           <div style="flex:1 1 45%"><label>عدد الأعواد</label><input name="bars" type="text" inputmode="decimal" required></div>
-          <div style="flex:1 1 45%"><label>طول العود مم</label><input name="barLengthMm" type="text" inputmode="decimal" placeholder=""></div>
+          <div style="flex:1 1 45%"><label>طول العود مم (اختياري)</label><input name="barLengthMm" type="text" inputmode="decimal" placeholder="مثال: ${esc(String(((state.settings.bar || {}).lengthMm) || 6000))}"></div>
           <div style="flex:1 1 100%"><label>الوزن الفعلي كجم</label><input name="totalKg" type="text" inputmode="decimal" placeholder="وزن التوريد"></div>
         </div>
         <div class="row" style="flex-wrap:wrap;gap:8px">
@@ -8162,14 +8162,14 @@ function viewStock() {
             </div>
             <div style="display:flex;gap:6px;margin:0 2px 6px;align-items:center">
               <label class="muted" style="font-size:12px">من</label>
-              <input type="date" data-mfrom lang="ar-EG" style="flex:1;min-width:0" aria-label="من تاريخ">
+              ${dmyField('from')}
               <label class="muted" style="font-size:12px">لـ</label>
-              <input type="date" data-mto lang="ar-EG" style="flex:1;min-width:0" aria-label="لتاريخ">
+              ${dmyField('to')}
               <button class="btn" data-mclear style="font-size:12px">مسح</button>
             </div>
             ${mv.balanced === false ? `<p style="color:#b00020;font-weight:700;margin:6px 2px;font-size:12px">⚠ السجل مش مطابق لرصيد الصنف: السجل بيقول ${esc(moveQty(mv.closing))} والجدول بيقول ${esc(moveQty(mv.tableBalance))}</p>` : ''}
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
-            ${mv.rows.map((x) => `<div class="sum mrow" data-mtype="${esc(x.type)}" data-mdate="${esc(x.date)}" style="font-size:12px"><span>${esc(moveDate(x.date))}${x.time ? ' · ' + esc(moveTime(x.time)) : ''} · ${esc(x.type)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>داخل ${x.in ? esc(moveSigned(x.in, '+')) : '—'} · خارج ${x.out ? esc(moveSigned(x.out, '−')) : '—'} · <b>الرصيد ${esc(moveQty(x.balance))}</b></span></div>`).join('')}
+            ${mv.rows.map((x) => `<div class="sum mrow" data-mtype="${esc(x.type)}" data-mdate="${esc(x.date)}" style="font-size:12px"><span>${esc(moveDate(x.date))}${x.time ? ' · ' + esc(moveTime(x.time)) : ''} · ${esc(x.type)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>داخل ${x.in ? esc(String(x.in)) : '—'} · خارج ${x.out ? esc(String(x.out)) : '—'} · <b>الرصيد ${esc(moveQty(x.balance))}</b></span></div>`).join('')}
             <button class="btn" data-mprint style="margin:6px 2px">طباعة / مشاركة</button>
           </details>`;
         })()}`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
@@ -8187,14 +8187,21 @@ function viewStock() {
       ${(() => {
         // مفيش مخزون متسجل خالص؟ بنقول كده بكلام — مش «٠ ج» كإنها قيمة حقيقية
         if (!val.groups.length) return `<p class="note">${t('cost.noStock')}</p>`;
+        const live = val.groups.filter((g) => g.barsLeft > 0);
+        const totalBars = live.reduce((a, g) => a + (Number(g.barsLeft) || 0), 0);
         return `<div class="sum"><span>${t('cost.remainingValue')}</span><b>${egp(val.totals.remainingValue)}</b></div>
-      <div class="sum"><span>${t('cost.consumedCost')}</span><span>${egp(val.totals.consumedCost)}</span></div>`;
-      })()}
-      ${val.totals.unknownBars ? `<div class="muted" style="font-size:12px">${t('cost.unknown', { n: val.totals.unknownBars })}</div>` : ''}
-      ${val.groups.filter((g) => g.barsLeft || g.consumedCost).map((g) => `<div class="sum">
+      <div class="sum"><span>عدد الأصناف</span><b>${live.length}</b></div>
+      <div class="sum"><span>إجمالي الكمية</span><b>${totalBars} عود</b></div>
+      <details style="margin-top:6px">
+        <summary class="muted" style="font-size:12px;cursor:pointer">التفصيل لكل قطاع (${live.length})</summary>
+        ${live.map((g) => `<div class="sum">
         <span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem)} · ${esc(roleLabel(g.role))}${g.color ? ' · ' + esc(g.color) : ''}</span>
         <span>${t('cost.row', { n: g.barsLeft, v: egp(g.remainingValue) })}</span>
       </div>`).join('')}
+      </details>
+      <div class="sum" style="opacity:.75"><span>${t('cost.consumedCost')}</span><span>${egp(val.totals.consumedCost)}</span></div>`;
+      })()}
+      ${val.totals.unknownBars ? `<div class="muted" style="font-size:12px">${t('cost.unknown', { n: val.totals.unknownBars })}</div>` : ''}
       ${val.groups.some((g) => g.shortBars) ? `<div class="muted" style="font-size:12px;color:var(--accent)">${t('cost.short')}</div>` : ''}
     </div>`;
     })()}
@@ -13214,7 +13221,6 @@ function bindCurrencies() {
 
 // سجل الحركة بيتكلم بالأعواد مش بالجنيه، والتاريخ بالشكل اللي مينا بيشوفه في الفواتير
 function moveQty(n) { return `${n} عود`; }
-function moveSigned(n, sign) { return `\u2066${sign}${n}\u2069`; }
 function moveDate(d) {
   const t = String(d || '').split('-');
   return t.length === 3 ? `${t[2]}/${t[1]}/${t[0]}` : '—';
@@ -13229,11 +13235,26 @@ function moveTime(t) {
 }
 
 // فلتر سجل الحركة: النوع + الفترة (الاتنين مع بعض، والرصيد المعروض ما بيتغيّرش)
+function dmyField(which) {
+  return `<span class="dmy" data-dmy="${which}" style="display:flex;gap:3px;flex:1;min-width:0">
+    <input data-d inputmode="numeric" maxlength="2" placeholder="يوم" aria-label="يوم" style="width:34px;padding:4px;text-align:center">
+    <input data-m inputmode="numeric" maxlength="2" placeholder="شهر" aria-label="شهر" style="width:34px;padding:4px;text-align:center">
+    <input data-y inputmode="numeric" maxlength="4" placeholder="سنة" aria-label="سنة" style="width:52px;padding:4px;text-align:center">
+  </span>`;
+}
+function dmyISO(span) {
+  if (!span) return '';
+  const d = (span.querySelector('[data-d]') || {}).value || '';
+  const m = (span.querySelector('[data-m]') || {}).value || '';
+  const y = (span.querySelector('[data-y]') || {}).value || '';
+  if (!d || !m || !y || y.length < 4) return '';
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
 function applyMoveFilter(box) {
   if (!box) return;
   const type = box.dataset.mtype || 'all';
-  const from = (box.querySelector('[data-mfrom]') || {}).value || '';
-  const to = (box.querySelector('[data-mto]') || {}).value || '';
+  const from = dmyISO(box.querySelector('[data-dmy="from"]'));
+  const to = dmyISO(box.querySelector('[data-dmy="to"]'));
   for (const row of box.querySelectorAll('.mrow')) {
     const d = row.dataset.mdate || '';
     const okType = type === 'all' || row.dataset.mtype === type;
@@ -13244,10 +13265,12 @@ function applyMoveFilter(box) {
 }
 
 // سجل الحركة: فلتر النوع والفترة وطباعة داخل تفاصيل الأرصدة (تفويض عام، مرة واحدة)
-document.addEventListener('change', (e) => {
-  const el = e.target instanceof Element ? e.target : null;
-  if (el && (el.matches('[data-mfrom]') || el.matches('[data-mto]'))) applyMoveFilter(el.closest('details'));
-});
+for (const ev of ['change', 'input']) {
+  document.addEventListener(ev, (e) => {
+    const el = e.target instanceof Element ? e.target : null;
+    if (el && el.closest('[data-dmy]')) applyMoveFilter(el.closest('details'));
+  });
+}
 document.addEventListener('click', (e) => {
   const el = e.target instanceof Element ? e.target : null;
   if (!el) return;
@@ -13265,10 +13288,7 @@ document.addEventListener('click', (e) => {
   if (clr) {
     const box = clr.closest('details');
     if (box) {
-      const a = box.querySelector('[data-mfrom]');
-      const b = box.querySelector('[data-mto]');
-      if (a) a.value = '';
-      if (b) b.value = '';
+      for (const inp of box.querySelectorAll('[data-dmy] input')) inp.value = '';
       applyMoveFilter(box);
     }
     return;
