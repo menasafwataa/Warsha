@@ -6,7 +6,7 @@ import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAP
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
-import { applyPrice, priceAge, priceMetaOf, historyFor, num } from './pricemeta.js';
+import { applyPrice, priceAge, priceMetaOf, historyFor, num, priceOrNull, priceFieldValue } from './pricemeta.js';
 import { shareInvoiceImage } from './share.js';
 import { printThermal, printWorkOrderThermal, printerError, paperMmOf, PAPER_WIDTHS } from './thermal.js';
 import { shareUnitVideo, videoSupported } from './video.js';
@@ -3240,13 +3240,13 @@ function viewSettings() {
             <h2>${t('price.historyTitle')}</h2>
             ${rows.map((e) => `<div style="padding:7px 0;border-bottom:1px solid rgba(0,0,0,.07)">
               <div class="muted" style="font-size:12px">${esc(priceKeyLabel(e.key))}</div>
-              <div style="margin-top:2px;line-height:1.6;overflow-wrap:anywhere"><bdi>${e.from == null || e.from === 0 ? t('price.never') : egp(e.from)} ← ${e.to == null ? t('price.never') : egp(e.to)}</bdi>
+              <div style="margin-top:2px;line-height:1.6;overflow-wrap:anywhere"><bdi>${e.from == null || e.from === 0 ? t('price.firstEntry') : egp(e.from)} ← ${e.to == null ? t('price.never') : egp(e.to)}</bdi>
                 <span class="muted" style="font-size:12px">· ${esc(arDate(e.at))}${e.source ? ' · ' + esc(e.source) : ''}</span></div>
             </div>`).join('')}
           </div>`;
         })()}
         ${Object.entries(s.systems).map(([k, d]) => `<div class="field"><label>${esc(d.name)}</label>
-          <input name="type_${esc(k)}" type="number" inputmode="decimal" value="${esc(d.pricePerM2 || 0)}"></div>`).join('')}
+          <input name="type_${esc(k)}" type="number" inputmode="decimal" placeholder="${t('price.notSet')}" value="${esc(priceFieldValue(d.pricePerM2))}"></div>`).join('')}
         <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="number" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
         <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="number" inputmode="decimal" min="0" value="${esc((s.pricing || {}).wastePct != null ? s.pricing.wastePct : 10)}"></div>
         <div class="row">
@@ -3607,9 +3607,11 @@ function viewSettings() {
     s.pricing.autoPrice = !!f.get('autoPrice');
     for (const k of Object.keys(s.systems)) {
       const v = f.get('type_' + k);
-      if (v != null) s.systems[k].pricePerM2 = Number(v) || 0;
+      if (v == null) continue;
+      // سعر مش متسجل = null، مش صفر: الصفر معناه «ببلاش» في أي حساب
+      s.systems[k].pricePerM2 = priceOrNull(v);
     }
-    (s.extras || []).forEach((ex, i) => { const v = f.get('ex_' + i); if (v != null) ex.amount = Number(v) || 0; });
+    (s.extras || []).forEach((ex, i) => { const v = f.get('ex_' + i); if (v != null) { const n = num(v); ex.amount = n > 0 ? n : 0; } });
     await saveWorkshop();
     await db.saveSettings(s);
     toast('تم حفظ الإعدادات');
