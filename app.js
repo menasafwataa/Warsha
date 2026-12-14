@@ -2547,7 +2547,7 @@ function viewOrder(id) {
     vb.disabled = false; vb.textContent = 'فيديو للوحدة (٦ ثواني)';
   };
   $('#delOrder').onclick = async () => {
-    if (!await confirmSheet('تحذف أمر الشغل ده؟')) return;
+    if (!await confirmSheet('تحذف أمر الشغل ده؟', { okText: 'احذف الأمر' })) return;
     await db.del('orders', o.id);
     state.orders = state.orders.filter((x) => x.id !== o.id);
     toast('اتحذف'); location.hash = '#/orders';
@@ -3633,7 +3633,7 @@ function viewSettings() {
   });
   root0.querySelectorAll('[data-glassDel]').forEach((b) => {
     b.addEventListener('click', async () => {
-      if (!await confirmSheet('تشيل نوع الزجاج ده؟')) return;
+      if (!await confirmSheet('تشيل نوع الزجاج ده؟', { okText: 'شيله' })) return;
       delete state.settings.glass[b.dataset.glassDel];
       await saveGlass();
       viewSettings();
@@ -3652,7 +3652,7 @@ function viewSettings() {
   });
   root0.querySelectorAll('[data-accDel]').forEach((b) => {
     b.addEventListener('click', async () => {
-      if (!await confirmSheet('تشيل الصنف ده؟')) return;
+      if (!await confirmSheet('تشيل الصنف ده؟', { okText: 'شيله' })) return;
       delete state.settings.accessories[b.dataset.accDel];
       await saveGlass();
       viewSettings();
@@ -6916,7 +6916,7 @@ function viewProfileEdit(id) {
   });
   root.querySelectorAll('[data-finDel]').forEach((b) => {
     b.addEventListener('click', async () => {
-      if (!await confirmSheet('تشيل اللون ده من القطاع؟ الأوامر القديمة هتفضل باسمه.')) return;
+      if (!await confirmSheet('تشيل اللون ده من القطاع؟ الأوامر القديمة هتفضل باسمه.', { okText: 'شيله' })) return;
       removeFinish(state.settings, id, b.dataset.finDel);
       await saveFin();
       viewProfileEdit(id);
@@ -7501,7 +7501,7 @@ function openAccessorySheet(item) {
   };
   const del = sheet.querySelector('#acDel');
   if (del) del.onclick = async () => {
-    if (!await confirmSheet('تمسح الصنف ده من الكتالوج؟')) return;
+    if (!await confirmSheet('تمسح الصنف ده من الكتالوج؟', { okText: 'امسح الصنف' })) return;
     removeCatalogItem(S, rec.id);
     await saveWorkshop();
     await db.saveSettings(S);
@@ -7607,7 +7607,7 @@ function openGallerySheet(rec) {
   sheet.querySelector('#gsh').onclick = () => shareGallery([rec]);
   sheet.querySelector('#gclose').onclick = () => sheet.remove();
   sheet.querySelector('#gdel').onclick = async () => {
-    if (!await confirmSheet('تمسح الصورة دي من المعرض؟')) return;
+    if (!await confirmSheet('تمسح الصورة دي من المعرض؟', { okText: 'امسح الصورة' })) return;
     await db.del(GALLERY_STORE, rec.id);
     state.gallery = (state.gallery || []).filter((g) => g.id !== rec.id);
     state.galleryPicked = (state.galleryPicked || []).filter((x) => x !== rec.id);
@@ -7838,7 +7838,7 @@ async function viewDesign(orderId, guided = false) {
       const action = ev.target.closest('[data-touch-action]')?.dataset.touchAction;
       if (!action) return;
       if (action === 'unit') { paintMenu(spot, true); return; }
-      if (action === 'remove' && !await confirmSheet(t('touch3.confirm'))) return;
+      if (action === 'remove' && !await confirmSheet(t('touch3.confirm'), { okText: t('touch3.remove') })) return;
       menu.hidden = true;
       if (action === 'edit') { editing3d = true; syncSel(); $('#selCard', root).scrollIntoView({ block: 'nearest' }); }
       if (action === 'remove') { api.remove(); syncSel(); }
@@ -8517,7 +8517,8 @@ function confirmSheet(body, { okText = 'تمام، كمّل', cancelText = 'رج
     const d = document.createElement('dialog');
     d.id = 'confirmAsk';
     d.className = 'card no-print';
-    d.innerHTML = `<p style="white-space:pre-line;margin:0 0 12px">${esc(body)}</p>
+    d.style.cssText = 'max-width:min(92vw,420px);width:100%;font-size:15px';
+    d.innerHTML = `<p style="white-space:pre-line;margin:0 0 12px;font-size:15px;line-height:1.65">${esc(body)}</p>
       <button class="btn ${danger ? 'danger' : 'primary'} block" id="cOk">${esc(okText)}</button>
       <button class="btn block" id="cNo" style="margin-top:8px">${esc(cancelText)}</button>`;
     document.body.append(d);
