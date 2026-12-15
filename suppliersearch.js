@@ -47,3 +47,15 @@ export function filterSuppliers(suppliers = [], movesOf = () => ({ balance: 0 })
     totalCredit: Math.round(rows.reduce((a, r) => a + Math.min(0, r.balance), 0) * 100) / 100
   };
 }
+
+/**
+ * كلام رصيد المورد باتجاهه — الموجب علينا له، والسالب لينا عنده.
+ * الرقم السالب لوحده بيتقري بالعكس، فلازم الكلمة تتغير مع الإشارة.
+ */
+export function supplierBalanceLabel(balance) {
+  const b = Math.round((Number(balance) || 0) * 100) / 100;
+  if (!b) return { dir: 'zero', label: 'مفيش رصيد مستحق', amount: 0 };
+  return b > 0
+    ? { dir: 'due', label: 'علينا للمورد', amount: b }
+    : { dir: 'credit', label: 'لينا عنده', amount: -b };
+}
