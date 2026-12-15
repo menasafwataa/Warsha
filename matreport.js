@@ -8,6 +8,7 @@ import { isApplianceGap } from './designparts.js';
 // مفيش سعر بيتخترع هنا: اللي مش متسجل بيطلع «مش متسجل» وبيتقال في آخر التقرير.
 
 import { buildAny } from './cost.js';
+import { marbleMetres, marblePrice, marbleKeyOf } from './marble.js';
 import { nest, totalWaste } from './nesting.js';
 import { cutLengthMm } from './miter.js';
 import { profileWidth, profileBar, profileCost, profileLabel, materialName, num } from './profiles.js';
@@ -260,6 +261,26 @@ export function materialsReport(draft = {}, settings = {}) {
     return { key, name: def.name || key, unit: def.unit || 'قطعة', qty: q, price, cost: price > 0 ? r2(q * price) : null };
   }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
 
+  // الرخامة: أمتار × سعر المتر المسجّل لنوعها. من غير سعر = «مش متسجل»، مش صفر.
+  const marbleM = marbleMetres(unitsIn, settings.systems || {});
+  const marbleTypeKey = (() => {
+    const raw = (draft.design && draft.design.room && draft.design.room.finish && draft.design.room.finish.marble) || draft.marble || '';
+    if (!raw) return '';
+    const list = Object.values((settings || {}).marble || {});
+    const byKey = (settings || {}).marble && (settings || {}).marble[raw] ? raw : '';
+    if (byKey) return byKey;
+    const byName = Object.entries((settings || {}).marble || {}).find(([, m]) => String((m && m.name) || '').trim() === String(raw).trim());
+    return byName ? byName[0] : marbleKeyOf(raw) && (settings || {}).marble ? (marbleKeyOf(raw) in ((settings || {}).marble || {}) ? marbleKeyOf(raw) : '') : '';
+  })();
+  const marble = [];
+  if (marbleM > 0) {
+    const pricePerM = marbleTypeKey ? marblePrice(settings, marbleTypeKey) : null;
+    const name = marbleTypeKey ? String(((settings.marble || {})[marbleTypeKey] || {}).name || marbleTypeKey) : '';
+    if (!marbleTypeKey) missing.add('نوع الرخامة مش متسجل');
+    else if (pricePerM == null) missing.add(`${name}: سعر متر الرخامة مش متسجل`);
+    marble.push({ key: marbleTypeKey, name: name || 'رخامة', metres: marbleM, pricePerM, cost: pricePerM != null ? r2(marbleM * pricePerM) : null });
+  }
+
   const bars = groups.reduce((a, g) => a + g.bars, 0);
   const waste = totalWaste(groups.map((g) => ({
     wasteMm: g.wasteMm, usedMm: g.usedMm, cutMm: g.cutMm, reusableMm: g.reusableMm, barCount: g.bars
@@ -277,10 +298,12 @@ export function materialsReport(draft = {}, settings = {}) {
     profilesCost: costKnown ? r2(groups.reduce((a, g) => a + g.cost, 0)) : null,
     glassCost: glass.every((g) => g.cost != null) ? r2(glass.reduce((a, g) => a + (g.cost || 0), 0)) : null,
     accessoriesCost: accessories.every((g) => g.cost != null) ? r2(accessories.reduce((a, g) => a + (g.cost || 0), 0)) : null,
-    glassAreaM2: r2(glass.reduce((a, g) => a + g.areaM2, 0))
+    glassAreaM2: r2(glass.reduce((a, g) => a + g.areaM2, 0)),
+    marbleMetres: marbleM,
+    marbleCost: marble.length ? (marble.every((m) => m.cost != null) ? r2(marble.reduce((a, m) => a + (m.cost || 0), 0)) : null) : 0
   };
-  totals.materialsCost = (totals.profilesCost != null && totals.glassCost != null && totals.accessoriesCost != null)
-    ? r2(totals.profilesCost + totals.glassCost + totals.accessoriesCost) : null;
+  totals.materialsCost = (totals.profilesCost != null && totals.glassCost != null && totals.accessoriesCost != null && totals.marbleCost != null)
+    ? r2(totals.profilesCost + totals.glassCost + totals.accessoriesCost + totals.marbleCost) : null;
 
   const barGroups = groups.map((g) => ({
     group: `${g.psName} · ${g.roleName}${g.color ? ' · ' + g.color : ''}`,
@@ -289,7 +312,7 @@ export function materialsReport(draft = {}, settings = {}) {
     usedMm: g.usedMm, cutMm: g.cutMm, reusableMm: g.reusableMm
   }));
   totals.bars = barGroups.reduce((a, b) => a + (b.barCount || 0), 0);
-  return { units, groups, barGroups, glass, accessories, totals, warnings: [...new Set(warnings)], missing: [...missing] };
+  return { units, groups, barGroups, glass, accessories, marble, totals, warnings: [...new Set(warnings)], missing: [...missing] };
 }
 
 // ===== تصدير Excel: نفس التقرير على ورقتين =====

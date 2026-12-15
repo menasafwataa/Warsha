@@ -10,6 +10,7 @@
 // مفيش تخمين: اللي مش مسجّل بيرجع null أو صفر مع سبب في notes.
 
 import { materialsReport } from './matreport.js';
+import { marbleMetres } from './marble.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -21,12 +22,6 @@ function isAppliance(unit, systems) {
   if (unit.kind && APPLIANCE_KINDS.includes(String(unit.kind))) return true;
   if (def.appliance) return true;
   return /fridge|washer|stove|dispenser/.test(String(unit.system || ''));
-}
-
-/** الوحدة من دور أرضي (بتشيل رخامة) ولا معلقة/عالية؟ */
-function isBaseTier(unit) {
-  if (unit.tier) return unit.tier === 'base';
-  return true;
 }
 
 export function orderTakeoff(order = {}, settings = {}) {
@@ -49,13 +44,11 @@ export function orderTakeoff(order = {}, settings = {}) {
     const accQty = { ...(u.accessoryQty || {}) };
     for (const a of def.accessories || []) if (accQty[a.key] == null && typeof a.qty === 'number') accQty[a.key] = a.qty;
     drawers += (Number(accQty['درج']) || 0) * count;
-    // الرخامة: عرض الوحدة الأرضية × عددها
-    if (isBaseTier(u) && /kitchen|fridge_base|washer_base|stove_base|dispenser_base/.test(String(u.system))) {
-      marbleM += (Number(u.widthCm) / 100) * count;
-    }
     if (isAppliance(u, systems)) appliances += count;
   }
 
+  // الرخامة من نفس الدالة اللي التقرير بيستخدمها — مفيش حسابين لنفس الرقم
+  marbleM = marbleMetres(units, systems);
   const report = materialsReport({ ...order, units }, settings);
   const bars = (report.groups || []).map((g) => ({
     profileSystem: g.profileSystem || g.psId,
