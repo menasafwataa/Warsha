@@ -58,7 +58,7 @@ import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
 import { monthPayroll, monthsWithWork } from './payroll.js';
-import { filterSuppliers, supplierCategories } from './suppliersearch.js';
+import { filterSuppliers, supplierBalanceLabel, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
 import { allocateReservations, reservedByGroup } from './reservations.js';
 import { purchaseRequest, purchaseFromOrder, purchaseLinesFromOrder, poProgress, receiveInto, poSummary } from './purchaseorders.js';
@@ -4177,8 +4177,8 @@ function viewSuppliers() {
         </select></div>
         <div style="flex:1"><label>الرصيد</label><select id="sbal">
           <option value="" ${sel('', f.balance)}>الكل</option>
-          <option value="due" ${sel('due', f.balance)}>عليه لنا</option>
-          <option value="credit" ${sel('credit', f.balance)}>ليه عندنا</option>
+          <option value="due" ${sel('due', f.balance)}>علينا للمورد</option>
+          <option value="credit" ${sel('credit', f.balance)}>لينا عنده</option>
           <option value="zero" ${sel('zero', f.balance)}>مصفّر</option>
         </select></div>
       </div>
@@ -4187,8 +4187,8 @@ function viewSuppliers() {
         // مفيش أي رصيد مسجل؟ «مفيش حساب» — مش «٠ ج» كإنه رصيد حقيقي
         const any = Number(res.totalDue) !== 0 || Number(res.totalCredit) !== 0;
         return any
-          ? `<div class="sum"><span>عليه لنا في النتيجة</span><b>${egp(res.totalDue)}</b></div>
-      <div class="sum"><span>ليه عندنا في النتيجة</span><span>${egp(Math.abs(res.totalCredit))}</span></div>`
+          ? `<div class="sum"><span>علينا للموردين في النتيجة</span><b>${egp(res.totalDue)}</b></div>
+      <div class="sum"><span>لينا عندهم في النتيجة</span><span>${egp(Math.abs(res.totalCredit))}</span></div>`
           : `<p class="note">${t('sup.noAccount')}</p>`;
       })()}
       <a class="btn primary block" href="#/supplier/new" style="margin-top:10px">+ مورد جديد</a>
@@ -4224,7 +4224,7 @@ function viewSupplierNew() {
         <div class="field"><label>العنوان</label><input name="address"></div>
         <div class="field"><label>النشاط</label><input name="category" list="supCats" placeholder="قطاعات، زجاج، إكسسوار...">
           <datalist id="supCats">${supplierCategories(state.suppliers || [], state.settings).map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
-        <div class="field"><label>رصيد افتتاحي (عليه لنا)</label><input name="openingBalance" type="text" inputmode="decimal" value=""></div>
+        <div class="field"><label>رصيد افتتاحي (علينا للمورد)</label><input name="openingBalance" type="text" inputmode="decimal" value=""></div>
         <div class="field"><label>ملاحظات</label><input name="notes"></div>
       </div>
       <button class="btn primary block" type="submit">حفظ</button>
@@ -4259,7 +4259,8 @@ function viewSupplier(id) {
   setHeader(s.name, '#/suppliers');
   view().innerHTML = `
     <div class="card">
-      <div class="sum"><span>عليه</span><b>${egp(stNet.balance)}</b></div>
+      ${(() => { const w = supplierBalanceLabel(stNet.balance);
+        return `<div class="sum"><span>${esc(w.label)}</span><b>${w.amount ? egp(w.amount) : '—'}</b></div>`; })()}
       ${retEff.credit ? `<div class="sum"><span>مرتجعات آجلة</span><span>${egpMinus(retEff.credit)}</span></div>` : ''}
       ${retEff.cash ? `<div class="sum"><span>مرتجعات نقدية (اتردّت)</span><span>${egp(retEff.cash)}</span></div>` : ''}
       <div class="sum"><span>مشتريات</span><span>${egp(st.purchases)}</span></div>
@@ -11374,7 +11375,7 @@ function openGlobalAssistant() {
       const named=request.query.replace(/(?:^| )(?:عليا|علي|كام|للمورد|المورد|مورد|للموردين|مستحق|ايه|بتاع|ده)(?= |$)/g,' ').trim();
       const suppliers=named?requestMatches(named,state.suppliers):state.suppliers.filter(s=>s.id===supplierId);
       const paint=s=>{const b=supplierBalanceOf(s);
-        show(row(s.name,b>0?`${egp(b)} علينا للمورد`:b<0?`${egp(-b)} رصيد لينا`:'مفيش رصيد مستحق')+link(`/supplier/${encodeURIComponent(s.id)}`,'افتح كشف حساب المورد'));};
+        show(row(s.name,(()=>{const w=supplierBalanceLabel(b);return w.amount?`${egp(w.amount)} ${w.label}`:'مفيش رصيد مستحق';})())+link(`/supplier/${encodeURIComponent(s.id)}`,'افتح كشف حساب المورد'));};
       if(suppliers.length===1) paint(suppliers[0]);
       else if(suppliers.length>1 || (!named && state.suppliers.length)) choose(suppliers.length?suppliers:state.suppliers,s=>s.name,paint,'تقصد أنهي مورد؟');
       else show(msg('مش لاقي المورد ده.')+link('/suppliers','افتح الموردين'));
