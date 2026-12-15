@@ -626,12 +626,21 @@ async function restorePayload(obj) {
       try { await db.put(name, rec); } catch (err) { void err; }
     }
   }
-  if (obj.settings) {
+  // إعدادات الورشة بتيجي من مستند الورشة اللي في الملف نفسه.
+  // قبل كده كان بيخلط إعدادات الجهاز الحالي (الفاضية) مع الملف، فتضيع أسعار الورشة
+  // والكتالوج وأنواع الرخام — البيانات ترجع والأسعار لأ.
+  const restoredWs = await db.getAll('workshops');
+  if (restoredWs.length) {
+    const keep = restoredWs.find((x) => x.id === state.current) || restoredWs[0];
+    state.current = keep.id;
+    state.settings = keep.settings || state.settings;
+    await db.saveSettings(state.settings);
+  } else if (obj.settings && !Array.isArray(obj.settings)) {
+    // نسخة قديمة من غير مستند ورشة: نستخدم إعدادات الملف لو كانت كائن
     state.settings = { ...state.settings, ...obj.settings };
-    const w = state.workshops.find((x) => x.id === state.current);
-    if (w) { w.settings = state.settings; await db.put('workshops', w); }
     await db.saveSettings(state.settings);
   }
+  state.workshops = restoredWs.length ? restoredWs : state.workshops;
   if (obj.counters) { state.counters = obj.counters; await db.put('settings', { key: 'counters', value: state.counters }); }
   await loadAll();
   return { ok: true, summary: backupSummary(obj), missing, skippedPhotos };
