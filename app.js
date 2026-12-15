@@ -87,6 +87,7 @@ import * as COSTSET from './costsettings.js';
 import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf } from './costsettings.js';
 import { installArabicInputs } from './digits.js';
 import { DEFAULT_TAX_RATE, grossReturnTax } from './tax.js';
+import { OFFLINE_ONLY, OFFLINE_NOTE } from './offline-mode.js';
 import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict, activateDevice, cloudSnapshotUpload, cloudSnapshotList, cloudSnapshotGet } from './synclocal.js';
 import { conflictRows, firstConflictIndex, conflictAt } from './syncconflicts.js';
 import { orderDisplayTotal } from './orderdisplay.js';
@@ -453,7 +454,7 @@ async function boot() {
   db.onWriteError((store, err) => storageErrorBar(err));
   askPersistentStorage();
   // المزامنة اختيارية: بتتفعّل بس لو الورشة سجلت دخول قبل كده
-  syncBoot().then(() => startAutoSync()).catch(() => {});
+  if (!OFFLINE_ONLY) syncBoot().then(() => startAutoSync()).catch(() => {});
   applyDocumentLang(getLang());
   applyNavLabels();
   const homeEntry=['','#','#/'].includes(location.hash);
@@ -3589,7 +3590,8 @@ function viewSettings() {
         <label class="btn block" style="margin-top:8px;text-align:center">استرجاع من ملف
           <input type="file" id="restoreFile" accept="application/json,.json,.warsha" style="display:none">
         </label>
-        ${syncConfigured() ? `<div id="cloudSnapBox" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+        ${OFFLINE_ONLY ? `<p class="muted" style="font-size:12px;margin:8px 4px 0" id="offlineOnlyNote">${esc(OFFLINE_NOTE)}</p>` : ''}
+        ${OFFLINE_ONLY ? '' : syncConfigured() ? `<div id="cloudSnapBox" style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
           <div class="muted" style="font-size:12px;margin-bottom:6px">${t('cloud.title')}</div>
           <button class="btn block" type="button" id="cloudSnapUp">${t('cloud.up')}</button>
           <button class="btn block" type="button" id="cloudSnapShow" style="margin-top:6px">${t('cloud.list')}</button>
@@ -6098,6 +6100,15 @@ function viewMarbleSettings() {
 }
 
 function viewSyncSettings() {
+  if (OFFLINE_ONLY) {
+    setHeader(t('sync.title'), '#/settings');
+    view().innerHTML = `<div class="card" style="margin-top:16px">
+      <h2>${t('sync.offlineTitle')}</h2>
+      <p class="note" style="margin:0 4px 10px">${esc(OFFLINE_NOTE)}</p>
+      <a class="btn primary block" href="#/settings">${t('sync.offlineBack')}</a>
+    </div>`;
+    return;
+  }
   setHeader(t('sync.title'), '#/settings');
   const info = syncInfo();
   const st = statusText();
