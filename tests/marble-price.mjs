@@ -1,5 +1,6 @@
 // سعر الرخامة: أمتار × سعر متر مسجّل. من غير سعر = «مش متسجل»، ومش صفر.
 import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { marbleMetres, marblePrice, setMarblePrice, addMarble } from '../marble.js';
 import { materialsReport } from '../matreport.js';
 
@@ -54,3 +55,11 @@ assert.equal(marblePrice(added.settings, added.key), 800);
 ok('إضافة نوع رخام بسعر');
 
 console.log(`\n${n} اختبار ناجح (سعر الرخامة)`);
+
+// ٧) شرح شاشة الرخام ما يقولش «مفيش سعر هنا» وهو فيه خانة سعر
+{
+  const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
+  assert.ok(!/مفيش سعر هنا/.test(i18n), 'شرح شاشة الرخام لسه بيقول مفيش سعر');
+  assert.ok(/سعر المتر/.test(i18n), 'الشرح مش بيقول إن سعر المتر بيتسجل هنا');
+  console.log('✓ شرح شاشة الرخام بيوصف خانة سعر المتر');
+}
