@@ -15,7 +15,8 @@
    `*.js *.html *.css *.png *.webmanifest` + `fonts/` + `vendor/`.
 4. `npx cap add android` (أول مرة بس).
 5. `npx cap sync android` بعد أي تغيير في ملفات الويب.
-6. `cd android && ./gradlew assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk`.
+6. `python3 android-package/make-icons.py <مسار الحزمة>` عشان الأيقونة وشاشة البداية يبقوا شعار الورشة مش الافتراضي.
+7. `cd android && ./gradlew assembleDebug` → `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## نسخة التحديث
 - كل بناء جديد لازم `versionCode` أعلى في `android/app/build.gradle`.
