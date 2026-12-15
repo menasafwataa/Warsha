@@ -3755,8 +3755,12 @@ function viewSettings() {
       if (r.ok) {
         const tail = (r.missing && r.missing.length ? ' · ' + t('backup.missingInFile', { list: r.missing.map((n) => BACKUP_STORE_NAMES[n] || t('backup.record')).join(t('common.listSep')) }) : '')
           + (r.skippedPhotos ? ' · ' + t('backup.photosSkipped', { n: arDigits(r.skippedPhotos) }) : '');
-        out.textContent = t('backup.restoredOk') + ' · ' + r.summary + tail;
+        const msg = t('backup.restoredOk') + ' · ' + r.summary + tail;
         toast('رجعت البيانات');
+        // الشاشة تعرض أرقام الملف اللي رجع، مش أرقام قبل الاسترجاع
+        viewSettings();
+        const fresh = $('#restoreOut');
+        if (fresh) fresh.textContent = msg;
       }
       else if (!r.canceled) out.textContent = r.error;
     } catch (err) { out.textContent = 'الملف مش مقروء: ' + err.message; }
