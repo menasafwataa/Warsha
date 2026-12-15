@@ -16,14 +16,15 @@ export function marbleKeyOf(name) {
 }
 
 /** إضافة نوع رخام: بيرجع {ok, settings, key, error}. مفيش تكرار بالاسم. */
-export function addMarble(settings, { name = '', hex = '' } = {}) {
+export function addMarble(settings, { name = '', hex = '', pricePerM = null } = {}) {
   const clean = String(name).trim();
   if (!clean) return { ok: false, code: 'need-name' };
   const list = marbleList(settings);
   if (list.some((m) => m.name === clean)) return { ok: false, code: 'duplicate' };
   const key = marbleKeyOf(clean) || `marble-${list.length + 1}`;
   const next = { ...(settings || {}) };
-  next.marble = { ...(next.marble || {}), [key]: { name: clean, hex: HEX.test(String(hex)) ? String(hex).toLowerCase() : '' } };
+  const price = Number(pricePerM);
+  next.marble = { ...(next.marble || {}), [key]: { name: clean, hex: HEX.test(String(hex)) ? String(hex).toLowerCase() : '', pricePerM: price > 0 ? price : null } };
   return { ok: true, settings: next, key };
 }
 
@@ -39,4 +40,40 @@ export function removeMarble(settings, key) {
 export function marbleKnown(settings, key) {
   if (!key) return true;
   return !!(settings && settings.marble && settings.marble[key]);
+}
+
+/** الوحدة من دور أرضي (بتشيل رخامة) ولا معلقة/عالية؟ */
+function isBaseTier(unit) {
+  if (unit.tier) return unit.tier === 'base';
+  return true;
+}
+
+/** أمتار الرخامة = عرض كل وحدة مطبخ أرضية × عددها. مصدر واحد للحصر والتقرير. */
+export function marbleMetres(units = [], systems = {}) {
+  let m = 0;
+  for (const u of units || []) {
+    const count = Number(u.count) || 1;
+    if (!isBaseTier(u)) continue;
+    if (!/kitchen|fridge_base|washer_base|stove_base|dispenser_base/.test(String(u.system || ''))) continue;
+    m += ((Number(u.widthCm) || 0) / 100) * count;
+  }
+  return Math.round(m * 100) / 100;
+}
+
+/** سعر متر الرخامة المسجّل لنوع معيّن — null يعني مش متسجل (مش صفر). */
+export function marblePrice(settings, key) {
+  const rec = key && settings && settings.marble ? settings.marble[key] : null;
+  const v = rec ? Number(rec.pricePerM) : NaN;
+  return v > 0 ? v : null;
+}
+
+/** تسجيل سعر المتر لنوع رخام — بيرجّع إعدادات جديدة. */
+export function setMarblePrice(settings, key, price) {
+  const next = { ...(settings || {}) };
+  const map = { ...(next.marble || {}) };
+  if (!map[key]) return next;
+  const v = Number(price);
+  map[key] = { ...map[key], pricePerM: v > 0 ? v : null };
+  next.marble = map;
+  return next;
 }

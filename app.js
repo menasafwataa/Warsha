@@ -28,7 +28,7 @@ import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, tran
 import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE } from './currencies.js';
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
-import { marbleList, addMarble, removeMarble } from './marble.js';
+import { marbleList, addMarble, removeMarble, setMarblePrice } from './marble.js';
 import { BUNDLED_FINISHES, finishesOf, finishOptions, finishPriceNote, resolveColourName, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement } from './payments.js';
@@ -1294,7 +1294,10 @@ function draftFromOrder(o) {
     units: o.units.map((u) => ({ ...u })), extras: (o.extras || []).map((e) => ({ ...e })),
     pricePerM2: o.pricePerM2 == null ? '' : o.pricePerM2, priceByType: { ...(o.priceByType || {}) },
     deposit: o.deposit == null ? '' : o.deposit, note: o.note || '',
-    deliveryDate: o.deliveryDate || '', deliveryTime: o.deliveryTime || ''
+    deliveryDate: o.deliveryDate || '', deliveryTime: o.deliveryTime || '',
+    // نوع الرخامة بييجي من تصميم الغرفة — من غيره الرخامة بتطلع «السعر مش متسجل»
+    marble: (o.design && o.design.room && o.design.room.finish && o.design.room.finish.marble) || o.marble || '',
+    design: o.design || null
   };
 }
 
@@ -5749,6 +5752,8 @@ function viewMaterialsReport(orderId) {
     <div class="sum"><span>الهالك</span><span>${report.totals.wastePct}٪</span></div>
     <div class="sum"><span>الأمتار</span><span>${report.totals.meters} م</span></div>
     <div class="sum"><span>الكيلو</span><span>${report.totals.kg}</span></div>
+    ${(report.totals.marbleMetres || 0) > 0 ? `<div class="sum"><span>الرخامة</span><span>${report.totals.marbleMetres} م · ${(report.marble || []).map((m) => esc(m.name) + (m.pricePerM != null ? ' ' + egp(m.pricePerM) + '/م' : ' — سعر المتر مش متسجل')).join(' · ')}</span></div>
+    <div class="sum"><span>تكلفة الرخامة</span><b>${report.totals.marbleCost != null ? egp(report.totals.marbleCost) : 'السعر مش متسجل'}</b></div>` : ''}
     <div class="sum"><span>تكلفة المواد</span><b>${report.totals.materialsCost != null ? egp(report.totals.materialsCost) : 'مش متسجل'}</b></div>
   </div>`;
 
@@ -6040,6 +6045,7 @@ function viewMarbleSettings() {
     <div class="list">
       ${rows.length ? rows.map((m) => `<div class="item">
         <div class="grow"><div class="name"><span class="swatch" style="background:${esc(m.hex || '#cccccc')};display:inline-block;width:14px;height:14px;border-radius:3px;margin-inline-end:6px"></span>${esc(m.name)}</div></div>
+        <div style="flex:1"><label>سعر المتر (ج)</label><input data-mbprice="${esc(m.key)}" type="text" inputmode="decimal" value="${Number(m.pricePerM) > 0 ? esc(m.pricePerM) : ''}" placeholder="—"></div>
         <button class="btn" data-mbdel="${esc(m.key)}">${t('marble.remove')}</button>
       </div>`).join('') : `<div class="empty">${t('marble.empty')}</div>`}
     </div>
@@ -6057,6 +6063,15 @@ function viewMarbleSettings() {
     toast(t('marble.saved'));
     viewMarbleSettings();
   };
+  root.querySelectorAll('[data-mbprice]').forEach((inp) => {
+    inp.onchange = async () => {
+      const v = num(inp.value);
+      state.settings = setMarblePrice(state.settings || {}, inp.dataset.mbprice, v);
+      await saveWorkshop();
+      await db.saveSettings(state.settings);
+      toast(v > 0 ? 'اتحفظ سعر المتر' : 'السعر اتشال — الرخامة هتبقى «السعر مش متسجل»');
+    };
+  });
   root.querySelectorAll('[data-mbdel]').forEach((b) => {
     b.onclick = async () => {
       if (!await confirmSheet(t('marble.removeConfirm'))) return;
