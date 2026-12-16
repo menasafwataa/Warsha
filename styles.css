@@ -203,6 +203,38 @@ summary { font-size: 13px; color: var(--teal-2); cursor: pointer; padding: 6px 0
 }
 
 /* ورق حراري ضيق (٥٨ و٨٠ مم): هامش أصغر، والصف بيتحول كارت بعنوان لكل خانة */
+/* ===== طباعة على رول إيصالات 80 مللي (وضع صريح من زرار الطباعة) =====
+   مش بنعتمد على استعلام عرض الصفحة: بعض تعريفات الطابعات بتقول 80 مللي لكن
+   المتصفح بيحسب على عرض تاني، فالمستخدم بيطلع بورقة A4 مصغّرة. الوضع ده بيتفعّل
+   من التطبيق نفسه، وبيدّي عمود واحد وخط مقروء ورسم مخفي. */
+@media print {
+  body.print-receipt .paper { font-size: 9.5pt; line-height: 1.45; }
+  body.print-receipt .paper h1, body.print-receipt .paper h2 { font-size: 11.5pt; margin: 0 0 1mm; }
+  body.print-receipt .paper .muted { font-size: 9pt; }
+  body.print-receipt .paper table,
+  body.print-receipt .paper tbody,
+  body.print-receipt .paper tr,
+  body.print-receipt .paper td { display: block; width: 100%; }
+  body.print-receipt .paper thead,
+  body.print-receipt .paper th { display: none; }
+  body.print-receipt .paper tr { border-bottom: 1px dashed #999; padding: 1.5mm 0; }
+  body.print-receipt .paper tr:first-child { border-top: 1px dashed #999; }
+  body.print-receipt .paper td {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 3mm;
+    border: 0 !important; padding: 0.4mm 0 !important; font-size: 9.5pt; text-align: start;
+  }
+  body.print-receipt .paper td::before { content: attr(data-label); font-weight: 700; color: #000; flex: 0 0 auto; }
+  body.print-receipt .paper td:empty { display: none; }
+  body.print-receipt .paper td.num { text-align: end; }
+  /* الرسم مش بيتطبع على رول الإيصالات: بياخد نص الورقة ومش مقروء */
+  body.print-receipt #invScenes, body.print-receipt .paper canvas, body.print-receipt .paper img.doc-scene { display: none !important; }
+  body.print-receipt .paper .sum { font-size: 9.5pt; padding: 0.4mm 0; }
+  body.print-receipt .paper .sum.big { font-size: 12pt; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 1mm 0; margin-top: 1mm; }
+  body.print-receipt .paper .sig { font-size: 8pt; margin-top: 2mm; }
+  body.print-receipt .paper .badge { font-size: 8.5pt; padding: 0.5mm 2mm; }
+  body.print-receipt .paper, body.print-receipt #docPaper { max-width: 74mm !important; width: 74mm !important; }
+}
+
 @media print and (max-width: 90mm) {
   @page { margin: 4mm; }
   .doc-print table, .doc-print tbody, .doc-print tr, .doc-print td { display: block; width: 100%; }
