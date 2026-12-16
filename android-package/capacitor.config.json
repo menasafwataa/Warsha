@@ -1,0 +1,13 @@
+{
+  "appId": "com.menasafwat.warsha",
+  "appName": "الورشة",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "adjustMarginsForEdgeToEdge": "auto"
+  }
+}
