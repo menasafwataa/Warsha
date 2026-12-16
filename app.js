@@ -3324,7 +3324,7 @@ function viewInvoice(id, draft = null) {
     $('#askWorkshopCommit').onclick=draft.confirm;
     drawScenes($('#invScenes'),order?.units || [],state.settings,{});return;
   }
-  $('#printBtn').onclick = () => window.print();
+  $('#printBtn').onclick = () => printInvoiceChoice();
   blockIfIncomplete(order || inv, { editHash: order ? `#/order/${order.id}/edit` : '#/orders' });
   $('#shareBtn').onclick = () => shareInvoiceImage({
     title: `فاتورة ${inv.number}`, workshop: state.settings.workshop, date: arDate(inv.date),
@@ -14127,3 +14127,50 @@ document.addEventListener('click', (e) => {
     window.print();
   }
 });
+
+/**
+ * طباعة الفاتورة: اختيار مقاس الورق قبل الطباعة.
+ * A4 = التصميم العادي. رول ٨٠ مللي = وضع print-receipt (عمود واحد، خط مقروء، بدون رسم)
+ * و@page بمقاس الرول، عشان المتصفح ما يصغّرش تصميم A4 على ورق الإيصالات.
+ */
+function printInvoiceChoice() {
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet no-print';
+  sheet.innerHTML = `<div class="sheetbox">
+    <h2 style="margin:0 0 6px">${t('print.paperTitle')}</h2>
+    <p class="muted" style="margin:0 0 12px;font-size:13px">${t('print.paperHint')}</p>
+    <button class="btn primary block" type="button" data-paper="receipt" style="margin-bottom:8px">${t('print.paperReceipt')}</button>
+    <button class="btn block" type="button" data-paper="a4" style="margin-bottom:8px">${t('print.paperA4')}</button>
+    <button class="btn block" type="button" data-paper="cancel">${t('common.cancel')}</button>
+  </div>`;
+  document.body.appendChild(sheet);
+  sheet.querySelectorAll('[data-paper]').forEach((b) => {
+    b.onclick = () => {
+      const mode = b.dataset.paper;
+      sheet.remove();
+      if (mode === 'cancel') return;
+      printWithPaper(mode);
+    };
+  });
+}
+
+/** يطبع المستند الحالي بمقاس ورق محدد، وينضّف الحالة بعده. */
+function printWithPaper(mode) {
+  const receipt = mode === 'receipt';
+  let style = null;
+  if (receipt) {
+    style = document.createElement('style');
+    style.id = 'receiptPageStyle';
+    style.textContent = '@page { size: 80mm auto; margin: 3mm; }';
+    document.head.appendChild(style);
+    document.body.classList.add('print-receipt');
+  }
+  const cleanup = () => {
+    document.body.classList.remove('print-receipt');
+    const el = document.getElementById('receiptPageStyle');
+    if (el) el.remove();
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  try { window.print(); } finally { setTimeout(cleanup, 30000); }
+}

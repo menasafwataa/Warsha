@@ -1,0 +1,30 @@
+// طباعة الفاتورة على رول ٨٠ مللي: وضع صريح من التطبيق، مش A4 مصغّر.
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert';
+const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+let n = 0; const ok = (m) => { n += 1; console.log('✓ ' + m); };
+
+// ١) زرار الطباعة بيسأل على الورق
+assert.ok(/const printInvoiceChoice = |function printInvoiceChoice\(\)/.test(app), 'مفيش اختيار مقاس ورق');
+assert.ok(/\$\('#printBtn'\)\.onclick = \(\) => printInvoiceChoice\(\);/.test(app), 'زرار الطباعة لسه بيطبع على طول');
+ok('زرار «طباعة / PDF» بيسأل: رول ٨٠ مللي ولا A4');
+
+// ٢) وضع الرول بيفعّل @page ٨٠ مللي + كلاس الجسم
+assert.ok(/size: 80mm auto; margin: 3mm/.test(app), 'مفيش @page بمقاس الرول');
+assert.ok(/document\.body\.classList\.add\('print-receipt'\)/.test(app), 'كلاس وضع الرول مش بيتضاف');
+assert.ok(/document\.body\.classList\.remove\('print-receipt'\)/.test(app), 'وضع الرول مش بيتنضّف بعد الطباعة');
+ok('الوضع بيتفعّل وينضّف لوحده');
+
+// ٣) تنسيق الرول: عمود واحد، خط مقروء، والرسم مخفي
+assert.ok(/body\.print-receipt \.paper td \{[\s\S]{0,200}display: flex/.test(css), 'الخلايا مش عمود واحد');
+assert.ok(/body\.print-receipt \.paper td::before \{ content: attr\(data-label\)/.test(css), 'مفيش اسم لكل خانة على الرول');
+assert.ok(/body\.print-receipt #invScenes[\s\S]{0,80}display: none/.test(css), 'الرسم لسه بيتطبع على الرول');
+assert.ok(/body\.print-receipt \.paper \{[^}]*font-size: 9\.5pt/.test(css), 'خط الرول مش محدد');
+ok('الرول: عمود واحد بأسماء الخانات، خط ٩٫٥، والرسم مخفي');
+
+// ٤) A4 لسه زي ما هو (الوضع مش بيمسّه)
+assert.ok(/@page \{ margin: 12mm; \}/.test(css), 'تنسيق A4 اتغيّر');
+ok('A4 لسه على حاله');
+
+console.log(`\n${n} اختبار ناجح (طباعة الرول)`);
