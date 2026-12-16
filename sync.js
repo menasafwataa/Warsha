@@ -46,6 +46,20 @@ export function createMemoryStore() {
  * transport: { push({deviceId, ops}) -> {accepted:[id], conflicts:[{op, serverDoc}]},
  *              pull({cursor}) -> {changes:[{id, hlc, kind, doc, deleted}], cursor} }
  */
+/**
+ * نسخة عميقة للمستند وقت ما بيتسجل في الطابور.
+ * النسخة السطحية ({...doc}) بتخلي البنود والكائنات الجوّاها مشتركة مع الشاشة، فأي تعديل
+ * بعد التسجيل بيغيّر العملية اللي في الطابور (شفتها: الإجمالي ٣٠٠٠ والبنود بقت ٩ قطع).
+ */
+function deepCopy(v) {
+  try {
+    if (typeof structuredClone === 'function') return structuredClone(v);
+    return JSON.parse(JSON.stringify(v));
+  } catch (e) {
+    return { ...v };
+  }
+}
+
 export function createSync({ device, store, transport, now = () => Date.now() }) {
   const clock = createClock(device, now);
   let lastError = null;
@@ -54,7 +68,7 @@ export function createSync({ device, store, transport, now = () => Date.now() })
     const hlc = clock.send();
     const op = {
       id: `${device}-${hlc.ts}-${hlc.c}-${Math.random().toString(36).slice(2, 8)}`,
-      device, kind, docId, doc: doc ? { ...doc } : null, deleted,
+      device, kind, docId, doc: doc ? deepCopy(doc) : null, deleted,
       hlc: hlcToString(hlc), baseHlc: (store.getDoc(docId) || {}).hlc || null,
       money: isMoneyKind(kind), sent: false, queuedAt: now()
     };

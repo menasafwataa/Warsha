@@ -8,6 +8,7 @@
 //  ٤) مستندات الفلوس مش بتتدمج: التعارض بيتحفظ والورشة تختار.
 
 import * as db from './db.js';
+import { OFFLINE_ONLY } from './offline-mode.js';
 import { createSync, fetchTransport } from './sync.js';
 import { uid } from './model.js';
 
@@ -38,6 +39,7 @@ let running = false;
 let lastResult = null;
 
 export function syncConfigured() {
+  if (OFFLINE_ONLY) return false;
   return !!(cfg?.auth === 'device' && /^dv_[A-Za-z0-9_-]{43}$/.test(cfg.token || '') && cfg.workshopId && cfg.localWorkshopId);
 }
 
@@ -126,6 +128,7 @@ function makeLocalStore({ ops = [], docs = [], conflicts = [], cursor = 0 } = {}
 
 /** تجهيز المخزن والمحرك. بيتنادى مرة واحدة عند فتح التطبيق. */
 export async function syncBoot() {
+  if (OFFLINE_ONLY) return null; // وضع أوفلاين: مفيش محرك مزامنة ولا أي نداء شبكة
   if (engine) return engine;
   try {
     await loadConfig();
@@ -186,6 +189,7 @@ export async function enqueueEverything() {
 
 /** مزامنة واحدة: رفع اللي مستني، وسحب الجديد. بترجع نتيجة مفهومة للشاشة. */
 export async function syncNow({ reason = 'manual' } = {}) {
+  if (OFFLINE_ONLY) return { skipped: true, reason: 'offline-only' };
   if (!engine || !syncConfigured() || running) return { skipped: true };
   running = true;
   let out = { ok: false };
@@ -276,6 +280,7 @@ export async function cloudSnapshotGet(id, opts = {}) {
  * كود ربط من شاشة المالك بعد كده.
  */
 export async function activateDevice(code, label, localWorkshopId) {
+  if (OFFLINE_ONLY) throw new Error('offline-only'); // مفيش تفعيل ولا مسح لبيانات مزامنة قديمة
   await syncBoot();
   if (!db.isPersistent() || !/^ac_[A-Za-z0-9_-]{32}$/.test(code) || !localWorkshopId || !engine) throw new Error('activate-denied');
   if (syncConfigured() || running) throw new Error('pair-existing');
@@ -291,6 +296,7 @@ export async function activateDevice(code, label, localWorkshopId) {
 }
 
 export async function pairDevice(code, label, localWorkshopId) {
+  if (OFFLINE_ONLY) throw new Error('offline-only');
   await syncBoot();
   if (!db.isPersistent() || !firstCode.test(code) || !localWorkshopId || !engine) throw new Error('pair-denied');
   if (syncConfigured() || (cfg?.localWorkshopId && cfg.localWorkshopId !== localWorkshopId) || running) throw new Error('pair-existing');
@@ -346,6 +352,7 @@ export function conflictsList() {
 
 /** المزامنة التلقائية: بتشتغل بس لو مفعّلة ومفيش مزامنة شغالة. */
 export function startAutoSync(intervalMs = 5 * 60 * 1000) {
+  if (OFFLINE_ONLY) return () => {};
   if (typeof window === 'undefined') return () => {};
   const tick = () => {
     if (!cfg || !cfg.auto || !syncConfigured()) return;
