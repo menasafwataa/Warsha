@@ -950,6 +950,7 @@ export function mountDesign(root, opts) {
       canvas.style.display = '';
       glCanvas.style.display = '';
       // راسم الشاشة (view3d): ترتيبه سليم ومجرّب — والمطبخ (أبواب/رخام/قاعدة/علوي) مبني جواه.
+      const stageH = boxH > 0 ? boxH : vp.h;
       canvas.style.height = stageH + 'px';
       draw3d(ctx, vp, room, units(), sel, opts.settings);
     } else {
