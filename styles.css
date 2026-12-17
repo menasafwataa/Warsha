@@ -464,3 +464,18 @@ body:has(#designPriceBar) #toast { bottom:auto; top:calc(64px + env(safe-area-in
 #view[data-focus] #save { position: fixed; inset-inline: 12px; bottom: 68px; z-index: 41; box-shadow: 0 -2px 14px rgba(0,0,0,.14); }
 /* مساحة سفلية في وضع الخطوة الواحدة عشان الحقول ما تتقطعش تحت الشريط الثابت */
 #view[data-focus] { padding-bottom: 130px; }
+
+/* حاسبة التخصيم — جدول القطع */
+.calc-cut { width: 100%; border-collapse: collapse; font-size: 13px; }
+.calc-cut th, .calc-cut td { padding: 6px 4px; border-bottom: 1px solid #e6eceb; text-align: start; vertical-align: top; }
+.calc-cut th { font-size: 12px; font-weight: 600; color: var(--teal-2); background: #f4f8f7; }
+.calc-cut td { font-variant-numeric: tabular-nums; }
+.badge.ok { background: #e8f3ef; color: #0f6b53; }
+
+/* حاسبة التخصيم — شاشة بسيطة: خط كبير وأرقام بتظهر لوحدها */
+label.cl { display: block; font-size: 13px; color: #5b6b69; margin: 10px 2px 4px; }
+input.big, select.big { font-size: 19px !important; padding: 14px 12px !important; border-radius: 12px !important; min-height: 52px; }
+.btn.big { font-size: 19px !important; padding: 16px !important; }
+.cres { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 10px 2px; border-bottom: 1px solid #e6eceb; }
+.cres span { font-size: 15px; color: #41504e; }
+.cres b { font-size: 24px; }
