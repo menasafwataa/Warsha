@@ -500,6 +500,8 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 
 /* تصميم المطبخ 3D — شاشة واحدة */
 .d3stage { background: #efece6; border-radius: 16px; overflow: hidden; touch-action: none; height: clamp(280px, calc(100dvh - 250px), 640px); }
+/* الكانفس بيملا الكادر: من غير السطر ده ارتفاعه بيقيس صفر في أول رسم، فالـ3D بيطلع مش باين. */
+.d3stage > canvas { display: block; width: 100%; height: 100%; }
 .d3size { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 12px 0 10px; }
 .d3size b { font-size: 26px; min-width: 74px; text-align: center; }
 .dsz { width: 58px; height: 58px; border-radius: 50%; border: 1px solid #d7dfdd; background: #fff; font-size: 26px; line-height: 1; }

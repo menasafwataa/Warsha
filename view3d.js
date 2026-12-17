@@ -194,6 +194,8 @@ export function render3d(ctx, scene, opts = {}) {
     shadows.push({ c, rx, ry });
   }
   for (const sh of shadows) {
+    // وحدة بلا مكان سليم ما ترسمش ظل — بدل ما الشاشة كلها تقع على قيمة مش رقم.
+    if (![sh.c[0], sh.c[1], sh.rx, sh.ry].every(Number.isFinite)) continue;
     const g = ctx.createRadialGradient(sh.c[0], sh.c[1], 1, sh.c[0], sh.c[1], Math.max(sh.rx, sh.ry));
     g.addColorStop(0, 'rgba(38,44,50,0.30)');
     g.addColorStop(0.5, 'rgba(38,44,50,0.14)');
