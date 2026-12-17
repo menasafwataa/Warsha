@@ -110,9 +110,28 @@ export function render3d(ctx, scene, opts = {}) {
 
   const cam = makeCamera(room, w, h, opts);
   const pad = Math.min(w, h) * 0.06;
-  // ملاءمة المشهد للكانفس: نقيس أركان الغرفة وبعدين نكبّر/نصغّر
+  /**
+   * ملاءمة المشهد للكانفس.
+   *
+   * مينا (١٨ ديسمبر): «الأوضة كبيرة والمطبخ صغير جواها». الكاميرا كانت بتأطّر **الغرفة**،
+   * فالمطبخ بيطلع نقطة في نص فراغ. دلوقتي بتأطّر **حدود المطبخ** — والحيطة والأرضية
+   * بتفضل ورا كخلفية. لو مفيش وحدات (أو حدودها مش سليمة) بترجع تأطّر الغرفة زي الأول.
+   */
+  const kitchenPoints = [];
+  for (const item of units) {
+    const pl = item.placement || {};
+    const x0 = num(pl.xCm), y0 = num(pl.yCm);
+    const span = unitSpanOf(item, pl.rotationDeg);
+    const dep = depthOf(item, settings);
+    const uw = span.w > 0 ? span.w : num(item.widthCm) || 60;
+    const z0 = num(pl.zCm);
+    const z1 = z0 + (num(item.heightCm) || 85);
+    if (!Number.isFinite(x0) || !Number.isFinite(y0)) continue;
+    for (const x of [x0, x0 + uw]) for (const y of [y0, y0 + dep]) for (const z of [z0, z1]) kitchenPoints.push(cam([x, y, z]));
+  }
   const corners = [];
-  for (const x of [0, W]) for (const y of [0, D]) for (const z of [0, H]) corners.push(cam([x, y, z]));
+  if (kitchenPoints.length) corners.push(...kitchenPoints);
+  else for (const x of [0, W]) for (const y of [0, D]) for (const z of [0, H]) corners.push(cam([x, y, z]));
   const xs = corners.map((c) => c.x), ys = corners.map((c) => c.y);
   const bw = Math.max(...xs) - Math.min(...xs);
   const bh = Math.max(...ys) - Math.min(...ys);

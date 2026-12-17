@@ -7981,7 +7981,10 @@ async function viewDesign(orderId, guided = false) {
     order.design = { ...(order.design || {}), room: newRoom({ name: 'المطبخ', widthCm: 300, depthCm: 220, heightCm: 260 }), units: [] };
   }
   const style = order.design.kitchen || (order.design.kitchen = { shape: 'line', lengthCm: 300, secondCm: 200, thirdCm: 150, baseHCm: 85, wallHCm: 70, marbleHCm: 4 });
-  if (!Array.isArray(order.units) || !order.units.length) {
+  // الافتراضي: مطبخ ٣٠٠ كامل من المحرك. الأمر اللي جاي من تصميم فيه وحدة واحدة (رسم قديم أو
+  // نصّ شغل) ما يفتحش على أوضة شبه فاضية — مينا (١٨ ديسمبر): «أول ما تفتح يلاقي مطبخ كامل».
+  // تصميم فيه وحدتين أو أكتر بيتحترم زي ما هو.
+  if (!Array.isArray(order.units) || order.units.length < 2) {
     order.units = d3Units(layoutKitchen({ shape: style.shape, lengthCm: style.lengthCm, secondCm: style.secondCm, thirdCm: style.thirdCm, baseHCm: style.baseHCm, wallHCm: style.wallHCm, marbleHCm: style.marbleHCm }), state.settings, []);
   }
 
