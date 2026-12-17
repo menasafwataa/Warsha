@@ -4565,73 +4565,37 @@ function todayCardHtml() {
 function viewHome() {
   setHeader(t('nav.home'), null);
   const items = homeItems();
-  const gaps = setupGaps();
-  const missingPrices = items.length && state.settings && !((state.settings.pricing || {}).salePerM2 > 0);
+  const big = [
+    { key: 'new', label: t('home.bigNew'), href: '#/order/new', icon: 'plus' },
+    { key: 'orders', label: t('home.bigWorking'), href: '#/orders', icon: 'list' },
+    { key: 'collections', label: t('home.bigMoney'), href: '#/collections', icon: 'receipt' }
+  ];
+  const rest = items.filter((it) => !big.some((b) => b.key === it.key));
+  // اللي بيتستخدم كل يوم بيبان على طول، والباقي تحت «زيادة»
+  const TOP = ['customers', 'invoices', 'suppliers', 'designs', 'gallery', 'settings'];
+  const top = TOP.map((k) => rest.find((it) => it.key === k)).filter(Boolean);
+  const more = rest.filter((it) => !top.includes(it));
+  const miniTile = (it) => {
+    const off = !!it.blocked;
+    const tag = off ? 'div' : 'a';
+    return `<${tag} class="mini${off ? ' off' : ''}" ${off ? '' : `href="${esc(it.href || '#')}"`} ${it.onOpen && !off ? `data-open="${esc(it.key)}"` : ''}>
+      <span class="micon">${icon(it.icon, 30, off)}</span>
+      <span class="mname">${esc(it.name)}</span>
+    </${tag}>`;
+  };
+  const stale = backupWarning(state.lastSnapshot || null, { days: 7 });
   view().innerHTML = `
-    <div class="card" style="padding:14px 14px 6px">
-      <div style="font-size:17px;font-weight:700">${esc((state.settings.workshop || {}).name || t('home.workshopFallback'))}</div>
-      <div class="muted" style="font-size:13px;margin-top:2px">${esc(todayISO())}${missingPrices ? t('home.missingPrices') : ''}</div>
+    ${stale.show ? `<a class="stalebar" href="#/settings">${t('home.backupStale')}</a>` : ''}
+    <div class="home3">
+      ${big.map((b) => `<a class="h3" href="${b.href}"><span class="h3i">${icon(b.icon, 60)}</span><span class="h3n">${esc(b.label)}</span></a>`).join('')}
     </div>
-    ${todayCardHtml()}
-    ${(() => {
-      const w = backupWarning(state.lastSnapshot || null, { days: 7 });
-      if (!w.show) return '';
-      return `<div class="card" style="border-color:#e0b4b4;background:#fff6f6">
-        <h2>نسخة احتياطية</h2>
-        <p class="muted" style="margin:0 0 8px">${esc(w.text)}</p>
-        <a class="btn block" href="#/settings">${t('home.backupCta')}</a>
-      </div>`;
-    })()}
-    ${(() => {
-      const pu = (state.settings || {}).priceUpdates;
-      if (!pu || !pu.items || !pu.items.length) return '';
-      return `<div class="card" style="border-color:#cfe0dc;background:#f4faf8" id="priceUpdCard">
-        <h2>${pu.source === 'estimate' ? t('prices.estimatedTitle') : t('prices.updatedTitle')}</h2>
-        <p class="muted" style="margin:0 0 8px">${pu.source === 'estimate' ? t('prices.estimatedIntro', { d: arDate(pu.at) }) : t('prices.updatedNote', { d: arDate(pu.at) })}</p>
-        ${pu.items.map((c) => `<div class="sum"><span>${esc(c.name)}</span><span>${c.from == null ? t('prices.newPrice') : egp(c.from) + ' → '}${c.unit === 'kg' ? egp(c.to) + '/كجم' : egp(c.to) + '/م'}</span></div>`).join('')}
-        <button class="btn block" id="priceUpdSeen" style="margin-top:8px">${t('prices.seen')}</button>
-      </div>`;
-    })()}
-    ${gaps.length ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
-      <h2>${t('home.gapsTitle')}</h2>
-      <p class="muted" style="margin:0 0 8px">${t('home.gapsBody')}</p>
-      ${gaps.map((g) => `<a class="item" href="${g.href}" style="margin-bottom:6px;text-decoration:none;color:inherit">
-        <div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(g.why)}</div></div>
-        <div class="amt">›</div></a>`).join('')}
-    </div>` : ''}
-    ${(() => {
-      const recent = ordersSummary(state.orders).slice(0, 3);
-      if (!recent.length) return '';
-      return `<div class="card" id="recentOrders">
-        <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('home.recentOrders')}</h2><a href="#/orders" style="font-size:13px">${t('home.allOrders')}</a></div>
-        ${recent.map((r) => {
-          const o = state.orders.find((x) => x.id === r.id) || {};
-          return `<a class="item" href="#/order/${esc(r.id)}" style="text-decoration:none;color:inherit;margin-top:6px">
-            <div class="grow"><div class="name">${esc(r.customerName)}</div>
-              <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${statusName(o.status)}</div></div>
-            <div class="amt">${r.total == null ? t('ord.noPrice') : egp(r.total)}</div></a>`;
-        }).join('')}
-      </div>`;
-    })()}
-    <div class="homegrid">
-      ${items.map((it) => {
-        const disabled = !!it.blocked;
-        return `<${disabled ? 'div' : 'a'} class="homecard${disabled ? ' off' : ''}" ${disabled ? '' : `href="${esc(it.href || '#')}"`} ${it.onOpen && !disabled ? `data-open="${esc(it.key)}"` : ''}>
-          <span class="hicon">${icon(it.icon, 46, disabled)}</span>
-          <span class="hname">${esc(it.name)}</span>
-          <span class="hhint">${esc(disabled ? it.blocked : it.hint || '')}</span>
-        </${disabled ? 'div' : 'a'}>`;
-      }).join('')}
+    <div class="minigrid">
+      ${top.map((it) => miniTile(it)).join('')}
+      ${more.length ? `<details class="morewrap"><summary class="mini more"><span class="micon">${icon('plus', 30)}</span><span class="mname">${t('home.more')}</span></summary>
+        <div class="minigrid" style="margin-top:8px">${more.map((it) => miniTile(it)).join('')}</div></details>` : ''}
     </div>
     <div style="height:12px"></div>`;
   const root = view();
-  const seen = root.querySelector('#priceUpdSeen');
-  if (seen) seen.onclick = async () => {
-    state.settings.priceUpdates = null;
-    await saveWorkshop();
-    await db.saveSettings(state.settings);
-    viewHome();
-  };
   for (const el of root.querySelectorAll('[data-open]')) {
     el.onclick = (e) => {
       e.preventDefault();
