@@ -772,7 +772,8 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     // إطار الكاميرا: على الأقل ٢.٤ متر عرض و٢.٢ متر ارتفاع، فالمشهد الصغير ميتقصّش
     const spanX = Math.max(size.x, Math.min(RW * M, 2.4));
     const spanY = Math.max(size.y, Math.min(RH * M, 2.2));
-    const dist = Math.max((spanX * 1.45) / 2 / Math.tan(hfov / 2), (spanY * 1.45) / 2 / Math.tan((vfov * Math.PI / 180) / 2)) + size.z / 2;
+    const fit = opts.fit > 0 ? opts.fit : 1.45; // ١.٤٥ = إطار واسع للتصدير، أقل = المطبخ أكبر في الشاشة
+    const dist = Math.max((spanX * fit) / 2 / Math.tan(hfov / 2), (spanY * fit) / 2 / Math.tan((vfov * Math.PI / 180) / 2)) + size.z / 2;
     const a = yawDeg * Math.PI / 180;
     const el = (opts.pitch ?? 10) * Math.PI / 180;
     camera.position.set(center.x + Math.sin(a) * dist * Math.cos(el), center.y + Math.sin(el) * dist,

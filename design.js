@@ -905,14 +905,16 @@ export function mountDesign(root, opts) {
     return kitchen;
   };
   const draw3dScene = () => {
-    const wide = Math.max(240, Math.min(520, Math.round((glCanvas.parentElement.clientWidth || 360) * 0.95)));
+    const box = glCanvas.parentElement;
+    const tall = Math.round(box.clientHeight || 0);
+    const wide = Math.max(240, Math.min(700, tall > 260 ? tall : Math.round((box.clientWidth || 360) * 0.95)));
     const k = kitchenOf();
     if (!k.supported) { canvas.style.display = ''; glCanvas.style.display = 'none'; return false; }
     canvas.style.display = 'none';
     glCanvas.style.display = 'block';
     // كادر الـ٣D أوسع من شريط الـ٢D عشان الواجهة تبان كاملة
     glCanvas.style.height = wide + 'px';
-    k.render(yawDeg, { pitch: 4, selectedId: sel?.unitId, showRoomPhoto: true });
+    k.render(yawDeg, { pitch: 4, selectedId: sel?.unitId, showRoomPhoto: true, fit: 1.15 });
     return true;
   };
   let mode = '2d';

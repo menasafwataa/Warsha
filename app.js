@@ -7997,9 +7997,9 @@ async function viewDesign(orderId, guided = false) {
       <button class="dbar" type="button" id="dSize">${t('d3.size')}</button>
       <button class="dbar" type="button" id="dColour">${t('d3.colour')}</button>
       <button class="dbar primary" type="button" id="dSave">${t('d3.save')}</button>
+      <button class="dbar ic" type="button" id="d2d" aria-label="2D"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 9h18M9 3v18" stroke="currentColor" stroke-width="2"/></svg></button>
       <button class="dbar ic" type="button" id="dOpening">+${t('d3.opening')}</button>
-      <label class="dbar ic" style="margin:0">▣<input type="file" id="dPhotoFile" accept="image/*" capture="environment" hidden></label>
-      <button class="dbar ic" type="button" id="d2d">2D</button>
+      <label class="dbar ic" style="margin:0" aria-label="${t('d3.photo')}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 8h3l2-2h6l2 2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="2"/></svg><input type="file" id="dPhotoFile" accept="image/*" capture="environment" hidden></label>
     </div>
     <div class="d3sheet" id="dSheet" hidden><div class="d3sheetin" id="dSheetIn"></div></div>
     <div class="card" id="selCard" hidden style="margin-top:10px">
@@ -8144,7 +8144,7 @@ async function viewDesign(orderId, guided = false) {
     } catch (err) { void err; }
   };
   let is2d = false;
-  $('#d2d', root).onclick = () => { is2d = !is2d; api.setMode(is2d ? '2d' : '3d'); };
+  $('#d2d', root).onclick = () => { is2d = !is2d; stage.style.height = is2d ? 'auto' : ''; api.setMode(is2d ? '2d' : '3d'); };
 
   // ٧) اللمس: إصبع يدوّر، إصبعين يكبّر
   const cv = $('#designCanvas', root);
