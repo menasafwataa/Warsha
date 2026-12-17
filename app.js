@@ -7958,7 +7958,10 @@ function d3Units(layout, settings, prev = [], style = {}) {
       color: (old && old.color) || color,
       profileSystem: (old && old.profileSystem) || kitchenProfile,
       openDir: 'right',
-      count: 1
+      count: 1,
+      // مكان الوحدة على الحيطة: المحرك بيرجّعه xCm/yCm، والرسم ٣D بيقرا placement —
+      // من غير السطر ده كل وحدة بتوصل من غير مكان، والظل بيتحسب على NaN والشاشة بتقع.
+      placement: (old && old.placement) || { xCm: u.xCm || 0, yCm: u.yCm || 0, rotationDeg: 0 }
     };
   });
 }
