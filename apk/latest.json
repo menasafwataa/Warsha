@@ -1,8 +1,8 @@
 {
-  "version_name": "1.6.80",
-  "version_code": 90,
-  "sha256": "579ed9d8d8730a2136c5e185b9cf0110086176c6ffb15c093e8223685139f296",
-  "size": 10676711,
-  "published_at": "2026-12-17T05:49:18Z",
+  "version_name": "1.6.81",
+  "version_code": 91,
+  "sha256": "4a49c53f95fe54d3dedd40c043d867dcc12858b6f1fb1f2842273972f40482fb",
+  "size": 10680807,
+  "published_at": "2026-12-17T13:48:42Z",
   "url": "apk/latest.apk"
 }
