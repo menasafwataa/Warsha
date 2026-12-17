@@ -248,6 +248,53 @@ export function render3d(ctx, scene, opts = {}) {
     push([[x, y, 0], [x, y + dep, 0], [x, y + dep, hgt], [x, y, hgt]], shade(tint, 0.86), 1, [-1, 0, 0]);
     // القمة
     push([[x, y, hgt], [x + span.w, y, hgt], [x + span.w, y + dep, hgt], [x, y + dep, hgt]], shade(tint, 1.06), 1, [0, 0, 1]);
+    /**
+     * المطبخ مش شباك: الوحدة السفلية جسم مقفول + باب/درج + مقبض، وفوقها رخام، وتحتها قاعدة
+     * غامقة. الوحدات العلوية نفس الجسم من غير زجاج. الزجاج بيرجع بس لو الوحدة زجاج فعلًا.
+     * مينا (١٨ ديسمبر): «ده مش مطبخ، ده ٤ شبابيك سحاب على الأرض».
+     */
+    const isKitchen = item.system === 'kitchen' || item.tier === 'base' || item.tier === 'wall_low' || item.tier === 'wall_high';
+    const wantsGlass = item.glass === true || item.front === 'glass' || item.front === 'showcase';
+    if (isKitchen && !wantsGlass) {
+      const wallUnit = item.tier === 'wall_low' || item.tier === 'wall_high';
+      const inset = Math.min(3, Math.max(1.5, span.w * 0.04));
+      const panel = shade(tint, 0.97);
+      const panelEdge = shade(tint, 0.72);
+      const doorTop = hgt - inset, doorBottom = wallUnit ? inset : 10 + inset;
+      // باب/درف: مستطيل مسطّح بلون مختلف شوية عن الجسم، بارز ٠٫٤ سم
+      const leaves = Math.max(1, Math.min(4, Math.round(num(item.leaves) || 1)));
+      const lw = (span.w - inset * 2 - (leaves - 1) * 0.6) / leaves;
+      const drawers = Math.round(num(item.drawers) || 0);
+      if (drawers > 0) {
+        const dh = (doorTop - doorBottom) / drawers;
+        for (let i = 0; i < drawers; i++) {
+          const z0 = doorBottom + i * dh, z1 = z0 + dh - 0.5;
+          push([[x + inset, y - 0.4, z0], [x + span.w - inset, y - 0.4, z0], [x + span.w - inset, y - 0.4, z1], [x + inset, y - 0.4, z1]], panel, 1, [0, -1, 0]);
+          // مقبض الدرج
+          const hz = (z0 + z1) / 2;
+          push([[x + span.w / 2 - 6, y - 0.9, hz], [x + span.w / 2 + 6, y - 0.9, hz], [x + span.w / 2 + 6, y - 0.9, hz + 0.8], [x + span.w / 2 - 6, y - 0.9, hz + 0.8]], [70, 74, 78], 1, [0, -1, 0]);
+        }
+      } else {
+        for (let i = 0; i < leaves; i++) {
+          const lx = x + inset + i * (lw + 0.6);
+          push([[lx, y - 0.4, doorBottom], [lx + lw, y - 0.4, doorBottom], [lx + lw, y - 0.4, doorTop], [lx, y - 0.4, doorTop]], panel, 1, [0, -1, 0]);
+          // خط فاصل رفيع بين الأبواب
+          push([[lx + lw, y - 0.5, doorBottom], [lx + lw + 0.6, y - 0.5, doorBottom], [lx + lw + 0.6, y - 0.5, doorTop], [lx + lw, y - 0.5, doorTop]], panelEdge, 1, [0, -1, 0]);
+          // مقبض: خط صغير جنب حرف الباب
+          const hx = i % 2 === 0 ? lx + lw - 2.4 : lx + 1.4;
+          const hz = wallUnit ? doorBottom + 6 : doorTop - 8;
+          push([[hx, y - 0.9, hz], [hx + 1, y - 0.9, hz], [hx + 1, y - 0.9, hz + 5], [hx, y - 0.9, hz + 5]], [70, 74, 78], 1, [0, -1, 0]);
+        }
+      }
+      if (!wallUnit) {
+        // قاعدة غامقة ١٠ سم تحت الوحدة
+        push([[x, y - 0.3, 0], [x + span.w, y - 0.3, 0], [x + span.w, y - 0.3, 10], [x, y - 0.3, 10]], [42, 44, 46], 1, [0, -1, 0]);
+        // رخام: بلاطة أفتح بارزة ٢ سم لبرّه
+        push([[x - 0.4, y - 2, hgt], [x + span.w + 0.4, y - 2, hgt], [x + span.w + 0.4, y + dep, hgt], [x - 0.4, y + dep, hgt]], [233, 228, 217], 1, [0, 0, 1]);
+        push([[x - 0.4, y - 2, hgt - 3], [x + span.w + 0.4, y - 2, hgt - 3], [x + span.w + 0.4, y - 2, hgt], [x - 0.4, y - 2, hgt]], [206, 200, 189], 1, [0, -1, 0]);
+      }
+      continue;
+    }
     // زجاج مقسوم على عدد الدرف + عمدان الإطار بنفس لون القطاع
     const leaves = Math.max(1, Math.min(6, Math.round(num(item.leaves) || 1)));
     const gl = glassColor(settings, item.glassType || (settings.glass && settings.glass.default) || 'clear');
