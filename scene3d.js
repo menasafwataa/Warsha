@@ -471,6 +471,16 @@ export function buildRoomScene(design = {}, settings = {}, opts = {}) {
         const rz = b.x * sin + b.z * cos;
         boxes.push({ ...b, x: px + rx, z: pz + rz, y: b.y - minY + lift });
       }
+      // قاعدة غامقة ١٠ سم تحت الوحدة الأرضية (شريط أسود زي المطبخ الحقيقي)
+      if ((p.tier || 'base') === 'base') {
+        const pw = Number(p.widthCm) || 60;
+        boxes.push({
+          x: px - ux * 0, z: pz, y: 5,
+          w: isXWall(ux, uy) ? pw : depth - 6,
+          d: isXWall(ux, uy) ? depth - 6 : pw,
+          h: 10, color: '#33383a', kind: 'plinth',
+        });
+      }
       // ظل بسيط على الأرضية تحت الوحدة
       boxes.push({
         x: px + nx * 6, z: pz + ny * 6, y: 0.6,

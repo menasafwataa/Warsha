@@ -976,7 +976,8 @@ export function mountDesign(root, opts) {
         }
         made = drawDesign(canvas, { room: { ...room, walls }, units: list.map((u) => ({ ...u, fromDesign: u.id })) }, opts.settings || {}, {
           height: vp.h,
-          zoom: 1,
+          zoom: 0.85,
+          distFactor: 3.1,
           yaw: (yawDeg * Math.PI) / 180,
         });
       } catch (e) {
