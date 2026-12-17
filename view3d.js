@@ -236,18 +236,19 @@ export function render3d(ctx, scene, opts = {}) {
     const span = unitSpanOf(item, p.rotationDeg);
     const dep = depthOf(item, settings);
     const hgt = Math.min(num(item.heightCm) || 100, H);
+    const zb = Math.max(0, num(p.zCm)); // الوحدة العلوية بتبدأ فوق الرخام مش من الأرض
     const x = num(p.xCm), y = num(p.yCm);
     const base = profileColor(settings, item.profileSystem);
     const sel = selectedId && selectedId === item.id;
     const tint = sel ? [Math.min(255, base[0] * 0.92 + 30), base[1] * 0.8, base[2] * 0.7] : base;
     const frame = shade(tint, 0.78);
     // الوش القدام (ناحية الكاميرا: y الأصغر)
-    push([[x, y, 0], [x + span.w, y, 0], [x + span.w, y, hgt], [x, y, hgt]], tint, 1, [0, -1, 0]);
+    push([[x, y, zb], [x + span.w, y, zb], [x + span.w, y, zb + hgt], [x, y, zb + hgt]], tint, 1, [0, -1, 0]);
     // الجناب
-    push([[x + span.w, y, 0], [x + span.w, y + dep, 0], [x + span.w, y + dep, hgt], [x + span.w, y, hgt]], shade(tint, 0.9), 1, [1, 0, 0]);
-    push([[x, y, 0], [x, y + dep, 0], [x, y + dep, hgt], [x, y, hgt]], shade(tint, 0.86), 1, [-1, 0, 0]);
+    push([[x + span.w, y, zb], [x + span.w, y + dep, zb], [x + span.w, y + dep, zb + hgt], [x + span.w, y, zb + hgt]], shade(tint, 0.9), 1, [1, 0, 0]);
+    push([[x, y, zb], [x, y + dep, zb], [x, y + dep, zb + hgt], [x, y, zb + hgt]], shade(tint, 0.86), 1, [-1, 0, 0]);
     // القمة
-    push([[x, y, hgt], [x + span.w, y, hgt], [x + span.w, y + dep, hgt], [x, y + dep, hgt]], shade(tint, 1.06), 1, [0, 0, 1]);
+    push([[x, y, zb + hgt], [x + span.w, y, zb + hgt], [x + span.w, y + dep, zb + hgt], [x, y + dep, zb + hgt]], shade(tint, 1.06), 1, [0, 0, 1]);
     /**
      * المطبخ مش شباك: الوحدة السفلية جسم مقفول + باب/درج + مقبض، وفوقها رخام، وتحتها قاعدة
      * غامقة. الوحدات العلوية نفس الجسم من غير زجاج. الزجاج بيرجع بس لو الوحدة زجاج فعلًا.
@@ -260,7 +261,7 @@ export function render3d(ctx, scene, opts = {}) {
       const inset = Math.min(3, Math.max(1.5, span.w * 0.04));
       const panel = shade(tint, 0.97);
       const panelEdge = shade(tint, 0.72);
-      const doorTop = hgt - inset, doorBottom = wallUnit ? inset : 10 + inset;
+      const doorTop = zb + hgt - inset, doorBottom = wallUnit ? zb + inset : zb + 10 + inset;
       // باب/درف: مستطيل مسطّح بلون مختلف شوية عن الجسم، بارز ٠٫٤ سم
       const leaves = Math.max(1, Math.min(4, Math.round(num(item.leaves) || 1)));
       const lw = (span.w - inset * 2 - (leaves - 1) * 0.6) / leaves;
@@ -288,10 +289,10 @@ export function render3d(ctx, scene, opts = {}) {
       }
       if (!wallUnit) {
         // قاعدة غامقة ١٠ سم تحت الوحدة
-        push([[x, y - 0.3, 0], [x + span.w, y - 0.3, 0], [x + span.w, y - 0.3, 10], [x, y - 0.3, 10]], [42, 44, 46], 1, [0, -1, 0]);
+        push([[x, y - 0.3, zb], [x + span.w, y - 0.3, zb], [x + span.w, y - 0.3, zb + 10], [x, y - 0.3, zb + 10]], [42, 44, 46], 1, [0, -1, 0]);
         // رخام: بلاطة أفتح بارزة ٢ سم لبرّه
-        push([[x - 0.4, y - 2, hgt], [x + span.w + 0.4, y - 2, hgt], [x + span.w + 0.4, y + dep, hgt], [x - 0.4, y + dep, hgt]], [233, 228, 217], 1, [0, 0, 1]);
-        push([[x - 0.4, y - 2, hgt - 3], [x + span.w + 0.4, y - 2, hgt - 3], [x + span.w + 0.4, y - 2, hgt], [x - 0.4, y - 2, hgt]], [206, 200, 189], 1, [0, -1, 0]);
+        push([[x - 0.4, y - 2, zb + hgt], [x + span.w + 0.4, y - 2, zb + hgt], [x + span.w + 0.4, y + dep, zb + hgt], [x - 0.4, y + dep, zb + hgt]], [233, 228, 217], 1, [0, 0, 1]);
+        push([[x - 0.4, y - 2, zb + hgt - 3], [x + span.w + 0.4, y - 2, zb + hgt - 3], [x + span.w + 0.4, y - 2, zb + hgt], [x - 0.4, y - 2, zb + hgt]], [206, 200, 189], 1, [0, -1, 0]);
       }
       continue;
     }
