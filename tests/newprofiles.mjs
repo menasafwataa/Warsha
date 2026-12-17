@@ -5,9 +5,23 @@ import { NEW_PROFILES, pendingProfiles, toProfileSystem, addProfile, profileNeed
 let pass = 0;
 const t = (name, fn) => { fn(); pass++; console.log('  ✓', name); };
 
-t('خمسة أنظمة مطلوبة', () => {
-  assert.equal(NEW_PROFILES.length, 5);
-  assert.deepEqual(NEW_PROFILES.map((p) => p.key), ['katra_s120', 'katra_c70', 'uae_aluminium', 'yemeni_aluminium', 'z_no_pocket']);
+t('أنظمة السوق + قطاعات الملف المرجعي', () => {
+  // الخمسة الأصلية زي ما هي، والزيادة من ملف التخصيمات (١٧ ديسمبر ٢٠٢٦)
+  assert.equal(NEW_PROFILES.length, 15);
+  assert.deepEqual(NEW_PROFILES.slice(0, 5).map((p) => p.key), ['katra_s120', 'katra_c70', 'uae_aluminium', 'yemeni_aluminium', 'z_no_pocket']);
+  assert.deepEqual(NEW_PROFILES.slice(5).map((p) => p.key), ['ps4800_door', 'ps4800_window', 'saad_casement', 'saad_door', 'valve_large', 'valve_mini', 'volcano70', 'volcano120', 'teknal', 'shutter']);
+});
+
+t('القطاعات الناقصة تتضاف فاضية من غير أرقام', () => {
+  for (const key of ['volcano70', 'volcano120', 'teknal', 'shutter']) {
+    const p = NEW_PROFILES.find((x) => x.key === key);
+    assert.equal(p.needsNumbers, true);
+    assert.deepEqual(p.rules, {});
+  }
+  const v = NEW_PROFILES.find((x) => x.key === 'valve_large');
+  assert.equal(v.deductionId, 'valve');
+  assert.equal(v.rules.sliding[2].sashW.offset, 2.2); // ٢٢ مم
+  assert.equal(v.strict, true);
 });
 
 t('كاترا بأرقام منشورة ومصدرها مكتوب', () => {
@@ -65,7 +79,7 @@ t('الإضافة مابتحولش الأصل', () => {
 t('اللي اتضاف مايتعرضش تاني', () => {
   const next = addProfile({ profileSystems: {} }, NEW_PROFILES[1]);
   const pend = pendingProfiles(next);
-  assert.equal(pend.length, 4);
+  assert.equal(pend.length, NEW_PROFILES.length - 1);
   assert.equal(pend.some((p) => p.key === 'katra_c70'), false);
 });
 

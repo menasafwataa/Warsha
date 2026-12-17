@@ -35,7 +35,7 @@ import { methods, methodName, defaultMethod, collectionsByMethod, collectionReco
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
-import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, CONFLICTS, byId as deductionById, deductionFor, bySystem, quickCut } from './deductions.js';
+import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, CONFLICTS, byId as deductionById, deductionFor, bySystem, quickCut, calcRow, cutListFor, MISSING_PROFILES, SAMPLE_NOTE, WORKSHOP_WARNING, KITCHEN_CODES, KITCHEN_UNITS, KITCHEN_CONSTS, calcKitchen } from './deductions.js';
 import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, applyImport, touchProfile } from './catalog.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
@@ -95,7 +95,7 @@ import { orderDisplayTotal } from './orderdisplay.js';
 // أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
 const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
 const DEFAULT_WAGES = COSTSET.DEFAULT_WAGES || { alu_tech: 650, helper: 325, painter: 550 };
-import { pendingProfiles, addProfile, profileAddWarning } from './newprofiles.js';
+import { pendingProfiles, addProfile, profileAddWarning, NEW_PROFILES } from './newprofiles.js';
 import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
 import { remakeRecord, remakeCost, remakesOf, orderRemakeSummary, remakeReport, remakeReasons } from './remake.js';
@@ -991,7 +991,7 @@ const routes = [
   [/^\/settings\/profiles$/, () => viewProfiles()],
   [/^\/settings\/profile-setup$/, () => viewProfileSetup()],
   [/^\/settings\/deduction-compare\/setup$/, () => viewDeductionCompare(true)],
-  [/^\/settings\/deduction-compare$/, () => viewDeductionCompare()],
+  [/^\/settings\/deduction-compare(?:\?.*)?$/, () => viewDeductionCompare()],
   [/^\/settings\/catalog$/, () => viewCatalog()],
   [/^\/settings\/costs$/, () => viewCosts()],
   [/^\/settings\/tax$/, () => viewTaxSettings()],
@@ -4565,73 +4565,37 @@ function todayCardHtml() {
 function viewHome() {
   setHeader(t('nav.home'), null);
   const items = homeItems();
-  const gaps = setupGaps();
-  const missingPrices = items.length && state.settings && !((state.settings.pricing || {}).salePerM2 > 0);
+  const big = [
+    { key: 'new', label: t('home.bigNew'), href: '#/order/new', icon: 'plus' },
+    { key: 'orders', label: t('home.bigWorking'), href: '#/orders', icon: 'list' },
+    { key: 'collections', label: t('home.bigMoney'), href: '#/collections', icon: 'receipt' }
+  ];
+  const rest = items.filter((it) => !big.some((b) => b.key === it.key));
+  // اللي بيتستخدم كل يوم بيبان على طول، والباقي تحت «زيادة»
+  const TOP = ['customers', 'invoices', 'suppliers', 'designs', 'gallery', 'settings'];
+  const top = TOP.map((k) => rest.find((it) => it.key === k)).filter(Boolean);
+  const more = rest.filter((it) => !top.includes(it));
+  const miniTile = (it) => {
+    const off = !!it.blocked;
+    const tag = off ? 'div' : 'a';
+    return `<${tag} class="mini${off ? ' off' : ''}" ${off ? '' : `href="${esc(it.href || '#')}"`} ${it.onOpen && !off ? `data-open="${esc(it.key)}"` : ''}>
+      <span class="micon">${icon(it.icon, 30, off)}</span>
+      <span class="mname">${esc(it.name)}</span>
+    </${tag}>`;
+  };
+  const stale = backupWarning(state.lastSnapshot || null, { days: 7 });
   view().innerHTML = `
-    <div class="card" style="padding:14px 14px 6px">
-      <div style="font-size:17px;font-weight:700">${esc((state.settings.workshop || {}).name || t('home.workshopFallback'))}</div>
-      <div class="muted" style="font-size:13px;margin-top:2px">${esc(todayISO())}${missingPrices ? t('home.missingPrices') : ''}</div>
+    ${stale.show ? `<a class="stalebar" href="#/settings">${t('home.backupStale')}</a>` : ''}
+    <div class="home3">
+      ${big.map((b) => `<a class="h3" href="${b.href}"><span class="h3i">${icon(b.icon, 60)}</span><span class="h3n">${esc(b.label)}</span></a>`).join('')}
     </div>
-    ${todayCardHtml()}
-    ${(() => {
-      const w = backupWarning(state.lastSnapshot || null, { days: 7 });
-      if (!w.show) return '';
-      return `<div class="card" style="border-color:#e0b4b4;background:#fff6f6">
-        <h2>نسخة احتياطية</h2>
-        <p class="muted" style="margin:0 0 8px">${esc(w.text)}</p>
-        <a class="btn block" href="#/settings">${t('home.backupCta')}</a>
-      </div>`;
-    })()}
-    ${(() => {
-      const pu = (state.settings || {}).priceUpdates;
-      if (!pu || !pu.items || !pu.items.length) return '';
-      return `<div class="card" style="border-color:#cfe0dc;background:#f4faf8" id="priceUpdCard">
-        <h2>${pu.source === 'estimate' ? t('prices.estimatedTitle') : t('prices.updatedTitle')}</h2>
-        <p class="muted" style="margin:0 0 8px">${pu.source === 'estimate' ? t('prices.estimatedIntro', { d: arDate(pu.at) }) : t('prices.updatedNote', { d: arDate(pu.at) })}</p>
-        ${pu.items.map((c) => `<div class="sum"><span>${esc(c.name)}</span><span>${c.from == null ? t('prices.newPrice') : egp(c.from) + ' → '}${c.unit === 'kg' ? egp(c.to) + '/كجم' : egp(c.to) + '/م'}</span></div>`).join('')}
-        <button class="btn block" id="priceUpdSeen" style="margin-top:8px">${t('prices.seen')}</button>
-      </div>`;
-    })()}
-    ${gaps.length ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
-      <h2>${t('home.gapsTitle')}</h2>
-      <p class="muted" style="margin:0 0 8px">${t('home.gapsBody')}</p>
-      ${gaps.map((g) => `<a class="item" href="${g.href}" style="margin-bottom:6px;text-decoration:none;color:inherit">
-        <div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(g.why)}</div></div>
-        <div class="amt">›</div></a>`).join('')}
-    </div>` : ''}
-    ${(() => {
-      const recent = ordersSummary(state.orders).slice(0, 3);
-      if (!recent.length) return '';
-      return `<div class="card" id="recentOrders">
-        <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('home.recentOrders')}</h2><a href="#/orders" style="font-size:13px">${t('home.allOrders')}</a></div>
-        ${recent.map((r) => {
-          const o = state.orders.find((x) => x.id === r.id) || {};
-          return `<a class="item" href="#/order/${esc(r.id)}" style="text-decoration:none;color:inherit;margin-top:6px">
-            <div class="grow"><div class="name">${esc(r.customerName)}</div>
-              <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${statusName(o.status)}</div></div>
-            <div class="amt">${r.total == null ? t('ord.noPrice') : egp(r.total)}</div></a>`;
-        }).join('')}
-      </div>`;
-    })()}
-    <div class="homegrid">
-      ${items.map((it) => {
-        const disabled = !!it.blocked;
-        return `<${disabled ? 'div' : 'a'} class="homecard${disabled ? ' off' : ''}" ${disabled ? '' : `href="${esc(it.href || '#')}"`} ${it.onOpen && !disabled ? `data-open="${esc(it.key)}"` : ''}>
-          <span class="hicon">${icon(it.icon, 46, disabled)}</span>
-          <span class="hname">${esc(it.name)}</span>
-          <span class="hhint">${esc(disabled ? it.blocked : it.hint || '')}</span>
-        </${disabled ? 'div' : 'a'}>`;
-      }).join('')}
+    <div class="minigrid">
+      ${top.map((it) => miniTile(it)).join('')}
+      ${more.length ? `<details class="morewrap"><summary class="mini more"><span class="micon">${icon('plus', 30)}</span><span class="mname">${t('home.more')}</span></summary>
+        <div class="minigrid" style="margin-top:8px">${more.map((it) => miniTile(it)).join('')}</div></details>` : ''}
     </div>
     <div style="height:12px"></div>`;
   const root = view();
-  const seen = root.querySelector('#priceUpdSeen');
-  if (seen) seen.onclick = async () => {
-    state.settings.priceUpdates = null;
-    await saveWorkshop();
-    await db.saveSettings(state.settings);
-    viewHome();
-  };
   for (const el of root.querySelectorAll('[data-open]')) {
     el.onclick = (e) => {
       e.preventDefault();
@@ -6439,19 +6403,271 @@ function viewProfileSetup(){
     } catch (err) { toast(t('backup.unreadable')); }
   };
 }
-function viewDeductionCompare(fromSetup=false){
-  setHeader(t('ded.compare'),fromSetup?'#/settings/profile-setup':'#/settings/profiles');
-  const S=state.settings;
-  const sample=[['جامبو ١٠٠','jumbo100',2],['تانجو ٦٠','tango60',2],['سوناتا ٤٥ (مفصلي)','sonata45',2],['Aluminco SL200','aluminco_sl200',2],['Aluminco SL2700','aluminco_sl2700',4],['كاترا برو Red S120','katrapro',2],['كاترا برو Red C70 (مفصلي)','katra_c70',2],['PS كبير','ps_large',2],['سوناتا ٤٥ (محوري أفقي)','sonata45_pivot_h',1],['سوناتا ٤٥ (محوري رأسي)','sonata45_pivot_v',1]];
-  const number=n=>n==null?t('ded.blank'):arDigits(String(Math.round(n*10)/10).replace('.', '٫'));
-  const pair=(w,h)=>[number(w),number(h)];
-  const sampleRows=sample.map(([name,id,n])=>{const r=quickCut(id,n,1200,1200);return [name,n,pair(r.sashW,r.sashH),pair(r.glassW,r.glassH),r.basis];});
-  let custom;
-  try {custom=buildItem({system:'sliding',widthCm:120,heightCm:120,leaves:2,profileSystem:'mena_custom'},S);}catch{}
-  const rule=S.profileSystems.mena_custom?.rules?.sliding?.[2];
-  if(custom&&rule?.glassW&&rule?.glassH){const vals={W:120,H:120};vals.sashW=evalLen(rule.sashW,vals,2);vals.sashH=evalLen(rule.sashH,vals,2);
-     sampleRows.unshift([S.profileSystems.mena_custom.name,2,pair(vals.sashW*10,vals.sashH*10),pair(evalLen(rule.glassW,vals,2)*10,evalLen(rule.glassH,vals,2)*10),'frame']);}
-  view().innerHTML=`<div class="card"><h2>${t('ded.sample')}</h2><p class="muted">${t('ded.compareNote')}</p>${sampleRows.map(([name,n,sash,glass,basis])=>`<div class="sum" style="gap:12px;align-items:flex-start"><b>${esc(name)}</b><div><span>${arDigits(n)} درفة · ${t(basis==='opening'?'ded.opening':'ded.frame')}</span><br>${t('ded.sash')}: ${t('ded.width')} ${esc(sash[0])} · ${t('ded.height')} ${esc(sash[1])}<br>${t('ded.glass')}: ${t('ded.width')} ${esc(glass[0])} · ${t('ded.height')} ${esc(glass[1])}</div></div>`).join('')}<p class="muted">${t('ded.beadNote')}</p><a class="btn block" href="#/settings/profile/mac_sonata45">${t('ded.pivot')}</a></div>`;
+const CALC_TYPES = ['sliding', 'casement', 'door', 'sliding_door', 'kitchen', 'pivot_h', 'pivot_v', 'screen', 'fixed'];
+const calcTypeLabel = (k) => (CALC_TYPES.includes(k) ? t('calc.t.' + k) : k);
+
+// كل القطاعات اللي الورشة تقدر تحسب عليها (ألوميتال + PVC)
+function calcProfiles(S) {
+  const out = [];
+  for (const p of profileList(S)) out.push({ id: p.id, ps: p, material: 'aluminium' });
+  for (const [id, p] of Object.entries(S.materials?.pvc?.profileSystems || {})) out.push({ id, ps: { id, ...p }, material: 'pvc' });
+  return out;
+}
+
+// قاعدة القطاع لفتحة وعدد درف — الرقم المسجّل بس، من غير أي اشتقاق
+function calcRuleOf(ps, type, leaves) {
+  const set = (ps?.rules || {})[type];
+  if (!set) return null;
+  return set[String(leaves)] || set.n || null;
+}
+
+const calcNeedsH1 = (rule) => ['sashW', 'sashH', 'glassW', 'glassH'].some((k) => rule?.[k]?.base === 'H1');
+const mmTxt = (mm) => `${Math.round(Number(mm) * 10) / 10} ${t('calc.mm')}`;
+const cmTxt = (cm) => `${Math.round(Number(cm) * 10) / 10}`;
+const naHtml = () => `<b style="color:#b45309">${esc(t('calc.missing'))}</b>`;
+
+/** حاسبة التخصيم: قطاع وفتحة ومقاس — والنتيجة بتظهر لوحدها تحت المقاس. */
+function viewDeductionCompare(fromSetup = false) {
+  setHeader(t('calc.title'), fromSetup ? '#/settings/profile-setup' : '#/settings/profiles');
+  const S = state.settings;
+  const qs = new URLSearchParams((location.hash.split('?')[1] || ''));
+  const all = calcProfiles(S);
+  const missing = MISSING_PROFILES.find((m) => m.id === (qs.get('m') || state.calc?.missing || '')) || null;
+  const wantP = qs.get('p') || state.calc?.profile || '';
+  const cur = missing ? null : (all.find((x) => x.id === wantP) || all.find((x) => Object.keys(x.ps.rules || {}).length) || all[0] || null);
+  const ps = cur ? cur.ps : null;
+  const types = Object.keys(ps?.rules || {}).filter((k) => Object.keys(ps.rules[k] || {}).length);
+  const type = qs.get('t') || state.calc?.type || types[0] || 'sliding';
+  const leafKeys = Object.keys(ps?.rules?.[type] || {});
+  const leavesRaw = qs.get('n') || state.calc?.leaves || leafKeys.find((k) => k !== 'n') || leafKeys[0] || 2;
+  const leaves = Number.isFinite(Number(leavesRaw)) ? Number(leavesRaw) : 2;
+  const wCm = Number(qs.get('w') || state.calc?.wCm || 120);
+  const hCm = Number(qs.get('h') || state.calc?.hCm || 100);
+  const rule = ps ? calcRuleOf(ps, type, leaves) : null;
+  const h1Cm = Number(qs.get('h1') || state.calc?.h1Cm || hCm);
+  const needsH1 = calcNeedsH1(rule);
+  const showSample = !!(state.calc && state.calc.sample === true) || qs.get('s') === '1';
+
+  const profileOpts = `<optgroup label="${esc(t('calc.groupWorkshop'))}">${all.map((x) => `<option value="${esc(x.id)}" ${ps && !missing && x.id === ps.id ? 'selected' : ''}>${esc(x.ps.name)}${Object.keys(x.ps.rules || {}).length ? '' : ' — ' + esc(t('calc.noNumbers'))}</option>`).join('')}</optgroup><optgroup label="${esc(t('calc.groupMissing'))}">${MISSING_PROFILES.map((m) => `<option value="missing:${esc(m.id)}" ${missing && missing.id === m.id ? 'selected' : ''}>${esc(m.name.ar)} — ${esc(t('calc.missingSizes'))}</option>`).join('')}</optgroup>`;
+  const typeOpts = types.map((k) => `<option value="${esc(k)}" ${k === type ? 'selected' : ''}>${esc(calcTypeLabel(k))}</option>`).join('') || `<option value="sliding">${esc(calcTypeLabel('sliding'))}</option>`;
+  const leafOpts = (leafKeys.filter((k) => k !== 'n').map(Number).sort((a, b) => a - b)).map((n) => `<option value="${n}" ${n === leaves ? 'selected' : ''}>${n}</option>`).join('') || `<option value="${leaves}" selected>${leaves}</option>`;
+
+  view().innerHTML = `<div class="calc">
+    <label class="cl">${t('calc.profile')}</label>
+    <select id="calcProfile" class="big">${profileOpts}</select>
+    <div class="row" style="gap:8px">
+      <div style="flex:1"><label class="cl">${t('calc.opening')}</label><select id="calcType" class="big">${typeOpts}</select></div>
+      <div style="width:96px"><label class="cl">${t('calc.leaves')}</label><select id="calcLeaves" class="big">${leafOpts}</select></div>
+    </div>
+    <div class="row" style="gap:8px">
+      <div style="flex:1"><label class="cl">${t('calc.widthCm')}</label><input id="calcW" class="big" type="text" inputmode="decimal" value="${esc(wCm)}"></div>
+      <div style="flex:1"><label class="cl">${t('calc.heightCm')}</label><input id="calcH" class="big" type="text" inputmode="decimal" value="${esc(hCm)}"></div>
+      ${needsH1 ? `<div style="flex:1"><label class="cl">${t('calc.h1')}</label><input id="calcH1" class="big" type="text" inputmode="decimal" value="${esc(h1Cm)}"></div>` : ''}
+    </div>
+    <div id="calcOut"></div>
+    <button class="btn block big" id="calcSample" ${!ps || missing ? 'disabled' : ''}>${t('calc.sample')}</button>
+    ${kitchenSection()}
+  </div>`;
+
+  const root = view();
+  const readNums = () => {
+    const w = Number(String($('#calcW', root).value).replace(',', '.'));
+    const h = Number(String($('#calcH', root).value).replace(',', '.'));
+    const h1el = $('#calcH1', root);
+    const h1 = h1el ? Number(String(h1el.value).replace(',', '.')) : h;
+    return { w, h, h1: h1 > 0 ? h1 : h };
+  };
+  const paint = () => {
+    const { w, h, h1 } = readNums();
+    $('#calcOut', root).innerHTML = missing ? missingHtml(missing) : calcResultHtml({ ps, type, leaves, wCm: w, hCm: h, h1Cm: h1, rule, showSample });
+  };
+  const go = (patch) => {
+    const { w, h, h1 } = readNums();
+    state.calc = { profile: ps ? ps.id : '', type, leaves, wCm: w, hCm: h, h1Cm: h1, missing: missing ? missing.id : '', sample: showSample, ...patch };
+    if (String(location.hash).includes('?')) { history.replaceState(history.state, '', '#/settings/deduction-compare'); renderedHash = location.hash; }
+    viewDeductionCompare(fromSetup);
+  };
+  const on = (sel, ev, fn) => { const el = $(sel, root); if (el) el[ev] = fn; };
+  on('#calcProfile', 'onchange', (e) => {
+    const v = e.target.value;
+    if (v.startsWith('missing:')) go({ missing: v.slice(8), profile: '' });
+    else go({ profile: v, missing: '' });
+  });
+  on('#calcType', 'onchange', (e) => {
+    const v = e.target.value;
+    const ks = Object.keys(ps?.rules?.[v] || {}).filter((k) => k !== 'n').map(Number).sort((a, b) => a - b);
+    go({ type: v, leaves: ks[0] || 2 });
+  });
+  on('#calcLeaves', 'onchange', (e) => go({ leaves: Number(e.target.value) || 2 }));
+  ['#calcW', '#calcH', '#calcH1'].forEach((sel) => on(sel, 'oninput', paint));
+  on('#calcSample', 'onclick', () => go({ sample: true }));
+  bindKitchen(root);
+  on('#calcAddMissing', 'onclick', async () => {
+    const entry = NEW_PROFILES.find((x) => x.key === missing.id);
+    if (!entry) { toast(t('calc.cardNotReady')); return; }
+    state.settings = addProfile(state.settings, entry);
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast(t('calc.cardAdded'));
+    go({ missing: '', profile: entry.key, sample: false });
+  });
+  paint();
+}
+
+/** صف نتيجة: العنوان شمال والرقم كبير يمين. */
+function calcRowHtml(label, cm) {
+  return `<div class="cres"><span>${esc(label)}</span><b>${cm == null ? naHtml() : `${esc(cmTxt(cm))} ${t('unit.cm')}`}</b></div>`;
+}
+
+/** نتيجة التخصيم لشباك واحد — بتتحسب على طول، من غير زرار. */
+function calcResultHtml({ ps, type, leaves, wCm, hCm, h1Cm, rule, showSample }) {
+  const vars = { W: wCm, H: hCm, H1: h1Cm };
+  const safe = (spec) => { try { const v = evalLen(spec, vars, leaves); return Number.isFinite(v) ? v : null; } catch (e) { return null; } };
+  const sashW = rule ? safe(rule.sashW) : null;
+  const sashH = rule ? safe(rule.sashH) : null;
+  const glassW = rule ? safe(rule.glassW) : null;
+  const glassH = rule ? safe(rule.glassH) : null;
+  const refEntry = ps ? deductionFor(ps, type) : null;
+  const ref = refEntry ? calcRow(refEntry.id, leaves, wCm * 10, hCm * 10, { H1: h1Cm * 10 }) : null;
+  const cuts = refEntry ? cutListFor(refEntry.id, leaves, wCm * 10, hCm * 10, { H1: h1Cm * 10 }) : [];
+  const src = rule?.source || (ps?.source === 'published' ? 'official' : null);
+  const srcMeta = src ? SOURCES[src] : null;
+  const diffs = [];
+  const cmp = (label, mineCm, refMm) => {
+    if (mineCm == null || refMm == null) return;
+    const mine = Math.round(mineCm * 100) / 10;
+    const d = Math.round((mine - refMm) * 10) / 10;
+    if (Math.abs(d) >= 1) diffs.push({ label, mine, ref: refMm, diff: d });
+  };
+  if (ref) { cmp(t('calc.sashW'), sashW, ref.sashW); cmp(t('calc.sashH'), sashH, ref.sashH); cmp(t('calc.glassW'), glassW, ref.glassW); cmp(t('calc.glassH'), glassH, ref.glassH); }
+  const cutRow = (c) => `<tr><td><bdi dir="ltr">${esc(c.code)}</bdi></td><td>${esc(c.role)}</td><td>${c.lengthMm == null ? '—' : esc(c.heightMm == null ? mmTxt(c.lengthMm) : `${cmTxt(c.lengthMm / 10)} × ${cmTxt(c.heightMm / 10)}`)}</td><td>${c.qty == null ? '—' : esc(c.qty)}</td></tr>`;
+  const cutTable = cuts.length ? `<table class="calc-cut"><thead><tr><th>${t('calc.cutCode')}</th><th>${t('calc.cutPart')}</th><th>${t('calc.cutLength')}</th><th>${t('calc.cutQty')}</th></tr></thead><tbody>${cuts.map(cutRow).join('')}</tbody></table>` : '';
+  const out = `<div class="card" style="margin-top:10px">
+    ${rule ? `${calcRowHtml(t('calc.sashW'), sashW)}${calcRowHtml(t('calc.sashH'), sashH)}${calcRowHtml(t('calc.glassW'), glassW)}${calcRowHtml(t('calc.glassH'), glassH)}` : `<p class="note">${esc(t('calc.noRule'))}</p>`}
+    ${src && src !== 'official' ? `<p class="note">${esc(WORKSHOP_WARNING)}</p>` : ''}
+    ${srcMeta ? `<p class="muted" style="font-size:12px;margin:2px 0">${esc(srcMeta.label)}${rule?.sourceLabel ? ' · ' + esc(rule.sourceLabel) : ''}</p>` : ''}
+    ${(ref && ref.source && rule?.source && ref.source !== rule.source) ? `<p class="note" style="font-size:12px">${esc(t('calc.sourceMismatch', { mine: (SOURCES[rule.source] || {}).label || rule.source, ref: (SOURCES[ref.source] || {}).label || ref.source }))}</p>` : ''}
+    ${diffs.length ? `<p class="note" style="margin-top:6px">${esc(t('calc.diffLine', { list: diffs.map((d) => `${d.label} ${mmTxt(d.mine)}/${mmTxt(d.ref)}`).join(' · ') }))}</p>` : ''}
+    ${cutTable}
+  </div>`;
+  const sample = (showSample && ps) ? `<div class="card doc-print" id="calcSampleCard" style="margin-top:10px">
+    <h2>${t('calc.sampleTitle')}</h2>
+    <div class="cres"><span>${t('calc.profile')}</span><b>${esc(ps.name)}</b></div>
+    <div class="cres"><span>${t('calc.size')}</span><b>${esc(cmTxt(wCm))} × ${esc(cmTxt(hCm))} ${t('unit.cm')}</b></div>
+    ${calcRowHtml(t('calc.sashW'), sashW)}${calcRowHtml(t('calc.sashH'), sashH)}${calcRowHtml(t('calc.glassW'), glassW)}${calcRowHtml(t('calc.glassH'), glassH)}
+    ${cutTable}
+    <p class="note">${esc(SAMPLE_NOTE)}</p>
+    <div class="row no-print" style="gap:8px">
+      <button class="btn primary big" id="calcPrint" style="flex:1">${t('calc.print')}</button>
+      <button class="btn big" id="calcCloseSample" style="flex:1">${t('calc.close')}</button>
+    </div>
+  </div>` : '';
+  setTimeout(() => {
+    const pr = $('#calcPrint');
+    if (pr) pr.onclick = () => window.print();
+    const cl = $('#calcCloseSample');
+    if (cl) cl.onclick = () => { state.calc = { ...(state.calc || {}), sample: false }; if (String(location.hash).includes('?')) history.replaceState(history.state, '', '#/settings/deduction-compare'); viewDeductionCompare(); };
+  }, 0);
+  return out + sample;
+}
+
+/** قطاع لسه مالهوش أرقام: خانة فاضية ومكتوب جنبها المطلوب. */
+function missingHtml(m) {
+  return `<div class="card" style="margin-top:10px">
+    <h2>${esc(m.name.ar)}</h2>
+    <p class="note">${esc(t('calc.missingFill'))}</p>
+    ${m.openings ? `<div class="cres"><span>${esc(t('calc.openings'))}</span><b>${esc(m.openings)}</b></div>` : ''}
+    ${m.frameWidthMm ? `<div class="cres"><span>${esc(t('calc.frameWidthW'))}</span><b>${esc(m.frameWidthMm)} ${t('calc.mm')}</b></div>` : ''}
+    <button class="btn primary block big" id="calcAddMissing">${t('calc.addEmptyCard')}</button>
+  </div>`;
+}
+
+// ===== المطابخ =====
+// ثوابت الورشة بتتحفظ على الجهاز. أي ثابت فاضي = مفيش حساب — مفيش رقم افتراضي.
+function kitchenSection() {
+  const k = state.settings.kitchenCalc || {};
+  const unit = k.unit || 'base';
+  const joint = k.joint === 'straight' ? 'straight' : '45';
+  return `<div class="card" id="kitchenCard" style="margin-top:10px">
+    <h2>${t('kit.title')}</h2>
+    <label class="cl">${t('kit.unit')}</label>
+    <select id="kUnit" class="big">${KITCHEN_UNITS.map((u) => `<option value="${esc(u.key)}" ${unit === u.key ? 'selected' : ''}>${esc(t('kit.u.' + u.key))}</option>`).join('')}</select>
+    <div class="row" style="gap:8px">
+      <div style="flex:1"><label class="cl">${t('kit.widthCm')}</label><input id="kW" class="big" type="text" inputmode="decimal" value="${esc(k.wCm || 80)}"></div>
+      <div style="flex:1"><label class="cl">${t('kit.heightCm')}</label><input id="kH" class="big" type="text" inputmode="decimal" value="${esc(k.hCm || 80)}"></div>
+      <div style="flex:1"><label class="cl">${t('kit.depthCm')}</label><input id="kD" class="big" type="text" inputmode="decimal" value="${esc(k.dCm || 55)}"></div>
+    </div>
+    <div class="row" style="gap:8px">
+      ${unit === 'corner' ? `<div style="flex:1"><label class="cl">${t('kit.w2Cm')}</label><input id="kW2" class="big" type="text" inputmode="decimal" value="${esc(k.w2Cm || '')}"></div>` : ''}
+      ${unit === 'drawer' ? `<div style="flex:1"><label class="cl">${t('kit.drawers')}</label><input id="kN" class="big" type="text" inputmode="decimal" value="${esc(k.drawers || 3)}"></div>` : ''}
+      <div style="flex:1"><label class="cl">${t('kit.joint')}</label><select id="kJoint" class="big"><option value="45" ${joint === '45' ? 'selected' : ''}>${t('kit.joint45')}</option><option value="straight" ${joint === 'straight' ? 'selected' : ''}>${t('kit.jointStraight')}</option></select></div>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      ${KITCHEN_CONSTS.map((c) => `<div style="flex:1 1 44%;min-width:150px"><label class="cl">${esc(t('kit.c.' + c.key))}</label><input data-kconst="${esc(c.key)}" class="big" type="text" inputmode="decimal" value="${k[c.key] != null && Number(k[c.key]) > 0 ? esc(k[c.key]) : ''}" placeholder="${t('calc.mm')}"></div>`).join('')}
+    </div>
+    <div id="kOut"></div>
+  </div>`;
+}
+
+function bindKitchen(root) {
+  const card = $('#kitchenCard', root);
+  if (!card) return;
+  const saveK = async () => {
+    state.settings.kitchenCalc = { ...(state.settings.kitchenCalc || {}) };
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+  };
+  const numOf = (sel) => {
+    const el = $(sel, card);
+    return el ? Number(String(el.value).replace(',', '.')) : NaN;
+  };
+  const paint = () => {
+    const k = state.settings.kitchenCalc || {};
+    const consts = Object.fromEntries(KITCHEN_CONSTS.map((c) => [c.key, Number(k[c.key]) || 0]));
+    const input = { unit: $('#kUnit', card).value, wCm: numOf('#kW'), hCm: numOf('#kH'), dCm: numOf('#kD'), w2Cm: numOf('#kW2'), drawers: numOf('#kN'), joint: $('#kJoint', card).value };
+    const out = $('#kOut', card);
+    const r = calcKitchen(input, consts);
+    if (!r.ok) {
+      out.innerHTML = `<p class="note">${esc(t('kit.needConsts'))}${r.missing && r.missing.length ? ` — ${esc(r.missing.map((m) => t('kit.c.' + m)).join(' · '))}` : ''}</p>`;
+      return;
+    }
+    const legs = r.legs.map((lg) => `<div>
+      ${lg.name ? `<p class="muted" style="margin:8px 0 2px">${esc(lg.name === 'A' ? t('kit.legA') : t('kit.legB'))} ${esc(cmTxt(lg.w))} × ${esc(cmTxt(lg.h))}</p>` : ''}
+      <div class="cres"><span>${t('kit.carcass')}</span><b>${esc(cmTxt(lg.out.vertical.length))} ${t('unit.cm')} × ${lg.out.vertical.count}</b></div>
+      <div class="cres"><span>${t('kit.rail')}</span><b>${esc(cmTxt(lg.out.horizontal.length))} ${t('unit.cm')} × ${lg.out.horizontal.count}</b></div>
+      <div class="cres"><span>${t('kit.filler')}</span><b>${esc(cmTxt(lg.out.filler.w))} × ${esc(cmTxt(lg.out.filler.h))}</b></div>
+      <div class="cres"><span>${t('kit.glass')}</span><b>${esc(cmTxt(lg.out.glass.w))} × ${esc(cmTxt(lg.out.glass.h))}</b></div>
+      <div class="cres"><span>${t('kit.door')}</span><b>${esc(cmTxt(lg.out.door.w))} × ${esc(cmTxt(lg.out.door.h))}${lg.out.door.count > 1 ? ' × ' + lg.out.door.count : ''}</b></div>
+    </div>`).join('');
+    out.innerHTML = `<div style="margin-top:8px">${legs}<p class="muted" style="font-size:12px">${esc(r.note)}</p></div>`;
+  };
+  const bindSave = (sel, key, cast) => {
+    const el = $(sel, card);
+    if (!el) return;
+    el.onchange = async () => {
+      state.settings.kitchenCalc = { ...(state.settings.kitchenCalc || {}), [key]: cast(el.value) };
+      await saveK();
+      if (key === 'unit') { state.calc = { ...(state.calc || {}) }; viewDeductionCompare(); return; }
+      paint();
+    };
+  };
+  bindSave('#kUnit', 'unit', String);
+  bindSave('#kJoint', 'joint', String);
+  bindSave('#kW', 'wCm', Number);
+  bindSave('#kH', 'hCm', Number);
+  bindSave('#kD', 'dCm', Number);
+  bindSave('#kW2', 'w2Cm', Number);
+  bindSave('#kN', 'drawers', Number);
+  card.querySelectorAll('[data-kconst]').forEach((el) => {
+    el.oninput = () => {
+      const v = Number(String(el.value).replace(',', '.'));
+      state.settings.kitchenCalc = { ...(state.settings.kitchenCalc || {}), [el.dataset.kconst]: v > 0 ? v : null };
+      paint();
+    };
+    el.onchange = saveK;
+  });
+  ['#kW', '#kH', '#kD', '#kW2', '#kN'].forEach((sel) => { const el = $(sel, card); if (el) el.oninput = paint; });
+  paint();
 }
 
 function viewProfiles() {
@@ -14174,3 +14390,4 @@ function printWithPaper(mode) {
   window.addEventListener('afterprint', cleanup);
   try { window.print(); } finally { setTimeout(cleanup, 30000); }
 }
+
