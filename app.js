@@ -8173,8 +8173,11 @@ async function viewDesign(orderId, guided = false) {
     const sel = api.selection;
     const card = $('#selCard', root);
     const u = sel ? (order.units || []).find((x) => x.id === sel.unitId) : null;
-    if (!u) { card.hidden = true; return; }
+    if (!u) { card.hidden = true; stage.style.height = ''; api.render(); return; }
+    // لما تختار وحدة الكادر بيصغر شوية عشان كارت الوحدة يبان تحت من غير سكرول
+    stage.style.height = 'clamp(200px, 32dvh, 320px)';
     card.hidden = false;
+    api.render();
     $('#selW', root).value = Math.round(u.widthCm);
     $('#selH', root).value = Math.round(u.heightCm);
     $('#selDrawers', root).value = Number(u.drawers) || 0;
