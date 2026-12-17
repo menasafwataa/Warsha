@@ -7966,7 +7966,7 @@ function d3Units(layout, settings, prev = [], style = {}) {
       placement: (old && old.placement) || {
         xCm: u.xCm || 0,
         yCm: 0,
-        zCm: u.tier === 'wall' ? (style.baseHCm || u.heightCm || 85) + 4 : 0,
+        zCm: u.tier === 'wall' ? (u.yCm || (style.baseHCm || 85) + 4) : 0,
         rotationDeg: 0,
       }
     };
