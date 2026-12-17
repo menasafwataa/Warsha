@@ -489,9 +489,6 @@ export function buildRoomScene(design = {}, settings = {}, opts = {}) {
           h: 10, color: '#33383a', kind: 'plinth',
         });
       }
-        const bx = unitBoxes.map((b) => ({ l: +(b.x - b.w / 2).toFixed(1), r: +(b.x + b.w / 2).toFixed(1) }));
-        globalThis.__dbgBox.push({ id: p.id, tier: p.tier, center: +px.toFixed(1), w: p.widthCm, boxes: bx.slice(0, 4), n: unitBoxes.length });
-      }
       // ظل بسيط على الأرضية تحت الوحدة
       boxes.push({
         x: px + nx * 6, z: pz + ny * 6, y: 0.6,
