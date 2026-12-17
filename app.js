@@ -7961,7 +7961,14 @@ function d3Units(layout, settings, prev = [], style = {}) {
       count: 1,
       // مكان الوحدة على الحيطة: المحرك بيرجّعه xCm/yCm، والرسم ٣D بيقرا placement —
       // من غير السطر ده كل وحدة بتوصل من غير مكان، والظل بيتحسب على NaN والشاشة بتقع.
-      placement: (old && old.placement) || { xCm: u.xCm || 0, yCm: u.yCm || 0, rotationDeg: 0 }
+      // x على الحيطة، والعمق من الحيطة لبرّه (صفر)، والارتفاع عن الأرض: الوحدة العلوية
+      // بتقعد فوق الرخام مش على الأرض — `yCm` اللي جاي من المحرك ارتفاع مش عمق.
+      placement: (old && old.placement) || {
+        xCm: u.xCm || 0,
+        yCm: 0,
+        zCm: u.tier === 'wall' ? (style.baseHCm || u.heightCm || 85) + 4 : 0,
+        rotationDeg: 0,
+      }
     };
   });
 }
