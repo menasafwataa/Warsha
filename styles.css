@@ -507,10 +507,10 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .dsz { width: 58px; height: 58px; border-radius: 50%; border: 1px solid #d7dfdd; background: #fff; font-size: 26px; line-height: 1; }
 .d3bar { position: fixed; z-index: 5; inset-inline: 0; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom));
   display: flex; gap: 6px; padding: 8px 10px; background: var(--card); border-top: 1px solid var(--line); }
-.d3bar .dbar { flex: 1; min-width: 0; height: 54px; border-radius: 14px; border: 1px solid #d7dfdd; background: #fff; font-size: 15px; padding: 0 4px; overflow: hidden; white-space: nowrap; }
+.d3bar .dbar { flex: 1 1 0; min-width: 0; height: 54px; border-radius: 14px; border: 1px solid #d7dfdd; background: #fff; font-size: 13px; padding: 0 2px; overflow: hidden; white-space: nowrap; text-overflow: clip; letter-spacing: 0; }
 .d3bar input[type=file] { display: none; }
 .d3bar .dbar.primary { background: #0f3d3e; color: #fff; border-color: #0f3d3e; }
-.d3bar .dbar.ic { flex: 0 0 auto; min-width: 54px; font-size: 15px; }
+.d3bar .dbar.ic { flex: 0 0 auto; min-width: 46px; font-size: 13px; }
 .d3sheet { position: fixed; z-index: 6; inset-inline: 0; bottom: 0; background: var(--card); border-radius: 18px 18px 0 0;
   padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 24px #0002; }
 .d3sheetin { max-width: 750px; margin: auto; }

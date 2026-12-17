@@ -929,7 +929,15 @@ export function mountDesign(root, opts) {
     .filter((u) => u.placement);
 
   function render() {
-    const vp = viewport(canvas, room, { wallIndex: focusWall(room, units(), sel, curWall), depthCm: bandDepth(room, focusWall(room, units(), sel, curWall)) });
+    const vp0 = viewport(canvas, room, { wallIndex: focusWall(room, units(), sel, curWall), depthCm: bandDepth(room, focusWall(room, units(), sel, curWall)) });
+    // مقاس مش رقمي أو صفر بيخلّي الكانفس ارتفاعه صفر والشاشة تطلع فاضية —
+    // فبنرجع لمقاس الكادر، ولو هو كمان مش مقيس بنرسم على ارتفاع افتراضي.
+    const boxH = Math.round((canvas.parentElement && canvas.parentElement.clientHeight) || 0);
+    const vp = {
+      ...vp0,
+      w: Number.isFinite(vp0.w) && vp0.w > 0 ? vp0.w : (canvas.clientWidth || 320),
+      h: Number.isFinite(vp0.h) && vp0.h > 0 ? vp0.h : (boxH > 0 ? boxH : 320),
+    };
     paintWarnings();
     paintSelTools();
     const dpr = window.devicePixelRatio || 1;
