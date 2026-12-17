@@ -485,6 +485,11 @@ export function mountDesign(root, opts) {
   let roomWarnings = [];
   function applyLayout() {
     const { items, warnings } = layoutUnits(order.units || [], room);
+    // الوحدة العلوية بتقعد فوق الرخام: بنحسب أعلى وحدة أرضية على الحيطة ونحط العلوية فوقها.
+    // من غير `zCm` الراسم بيرسمها على الأرض فتختفي ورا السفلية.
+    const baseTopOf = (wallIndex) => Math.max(0, ...items
+      .filter((x) => x.wallIndex === wallIndex && x.tier === 'base')
+      .map((x) => Number(x.unit.heightCm) || 85)) || 85;
     room.placements = items.map((it) => ({
       unitId: it.unit.id,
       wall: it.wallIndex + 1,
@@ -497,6 +502,7 @@ export function mountDesign(root, opts) {
       xCm: Math.round(it.xCm * 10) / 10,
       yCm: Math.round(it.yCm * 10) / 10,
       rotationDeg: it.wallIndex === 1 || it.wallIndex === 3 ? 90 : 0,
+      zCm: it.tier === 'wall_low' || it.tier === 'wall_high' ? baseTopOf(it.wallIndex) + 4 : 0,
       mount: it.opening || it.tier === 'wall_low' || it.tier === 'wall_high' ? 'wall' : 'floor'
     }));
     roomWarnings = warnings;
