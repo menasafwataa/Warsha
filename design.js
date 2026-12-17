@@ -564,7 +564,11 @@ export function mountDesign(root, opts) {
   let dragType = null;
   let selToolsEl = null;
 
-  const typesCard = document.createElement('div');
+  // الشريط ده (أنواع الوحدات + الحيطة + المقاسات) بيتبني بس لو الشاشة طالباه.
+  // الشاشة البسيطة (تصميم المطبخ) مش محتاجاه: الوحدات بتتوزّع لوحدها من الطول.
+  const wantTypeBar = opts.typeBar !== false;
+  const typesCard = wantTypeBar ? document.createElement('div') : null;
+  if (typesCard) {
   typesCard.className = 'card';
   typesCard.style.cssText = 'margin-top:10px;padding:10px';
   typesCard.innerHTML = `
@@ -591,14 +595,15 @@ export function mountDesign(root, opts) {
     <div id="typeCfgBox" hidden style="margin-top:8px"></div>`;
   const canvasCard = canvas.closest('.card') || canvas;
   canvasCard.insertAdjacentElement('afterend', typesCard);
+  }
 
-  const typeRow = typesCard.querySelector('#typeRow');
-  const wallRow = typesCard.querySelector('#wallRow');
-  const selTools = typesCard.querySelector('#selTools');
-  const cfgBox = typesCard.querySelector('#typeCfgBox');
-  const shapeBox = typesCard.querySelector('#shapeBox');
-  const shapeRow = typesCard.querySelector('#shapeRow');
-  const shapeOpts = typesCard.querySelector('#shapeOpts');
+  const typeRow = typesCard && typesCard.querySelector('#typeRow');
+  const wallRow = typesCard && typesCard.querySelector('#wallRow');
+  const selTools = typesCard && typesCard.querySelector('#selTools');
+  const cfgBox = typesCard && typesCard.querySelector('#typeCfgBox');
+  const shapeBox = typesCard && typesCard.querySelector('#shapeBox');
+  const shapeRow = typesCard && typesCard.querySelector('#shapeRow');
+  const shapeOpts = typesCard && typesCard.querySelector('#shapeOpts');
   const SHAPE_NAMES = [['rect', 'مستطيل'], ['arch', 'قوس'], ['round', 'دائري'], ['poly', 'حر']];
 
   function paintShape(u) {
@@ -629,6 +634,7 @@ export function mountDesign(root, opts) {
   }
 
   function paintTypes() {
+    if (!typeRow || !wallRow) return;
     typeRow.innerHTML = unitTypes().map((t) => `<button class="btn" data-type="${t.key}" draggable="true" style="flex:0 0 auto;white-space:nowrap">${t.name}<span class="muted" style="font-size:11px"> ${t.widthCm}${t.heightCm ? '×' + t.heightCm : ' سم عرض'}</span></button>`).join('');
     wallRow.innerHTML = WALL_NAMES.map((n, i) => `<button class="btn" data-wall="${i}" aria-pressed="${i === curWall}" style="min-width:auto;padding:6px 10px;font-size:12px">${n}</button>`).join('');
   }
@@ -782,7 +788,8 @@ export function mountDesign(root, opts) {
     const u = sel && (order.units || []).find((x) => x.id === sel.unitId);
     if (!u) { selToolsEl.style.display = 'none'; paintShape(null); return; }
     selToolsEl.style.display = 'flex';
-    typesCard.querySelector('#delSel').style.display = mode === '3d' && kitchenOf().supported ? 'none' : '';
+    const delSel = typesCard && typesCard.querySelector('#delSel');
+    if (delSel) delSel.style.display = mode === '3d' && kitchenOf().supported ? 'none' : '';
     const name = u.kind === 'fridge' ? 'ثلاجة' : u.kind === 'washer' ? 'غسالة' : u.kind === 'hob' ? 'بوتاجاز'
       : u.kind === 'sink' ? 'حوض' : u.kind === 'rack' ? 'مطبقية' : u.tier === 'wall_low' || u.tier === 'wall_high' ? 'معلقة' : 'وحدة';
     selToolsEl.querySelector('#selToolsName').textContent = `${name} · ${u.tier === 'tall' ? 'دولاب' : u.tier === 'base' ? 'أرضية' : 'معلقة'}`;
@@ -791,7 +798,7 @@ export function mountDesign(root, opts) {
   }
   selToolsEl = selTools;
 
-  typeRow.addEventListener('dragstart', (ev) => {
+  if (typeRow) typeRow.addEventListener('dragstart', (ev) => {
     const chip = ev.target.closest('[data-type]');
     if (!chip) return;
     dragType = chip.dataset.type;
@@ -809,7 +816,7 @@ export function mountDesign(root, opts) {
     addUnit(key, Math.max(0, along));
   });
 
-  typesCard.addEventListener('click', (ev) => {
+  if (typesCard) typesCard.addEventListener('click', (ev) => {
     const tBtn = ev.target.closest('[data-type]');
     if (tBtn) { addUnit(tBtn.dataset.type); return; }
     const sBtn = ev.target.closest('[data-shape-type]');
@@ -833,7 +840,7 @@ export function mountDesign(root, opts) {
       }
     }
   });
-  cfgBox.addEventListener('change', (ev) => {
+  if (cfgBox) cfgBox.addEventListener('change', (ev) => {
     const inp = ev.target.closest('[data-tkey]');
     if (!inp) return;
     const list = unitTypes().map((t) => (t.key === inp.dataset.tkey
@@ -843,7 +850,7 @@ export function mountDesign(root, opts) {
     paintTypes();
   });
 
-  typesCard.addEventListener('change', (ev) => {
+  if (typesCard) typesCard.addEventListener('change', (ev) => {
     const inp = ev.target.closest('[data-shape-opt]');
     if (!inp || !sel) return;
     const u = (order.units || []).find((x) => x.id === sel.unitId);
@@ -898,14 +905,16 @@ export function mountDesign(root, opts) {
     return kitchen;
   };
   const draw3dScene = () => {
-    const wide = Math.max(240, Math.min(430, Math.round((glCanvas.parentElement.clientWidth || 360) * 0.72)));
+    const box = glCanvas.parentElement;
+    const tall = Math.round(box.clientHeight || 0);
+    const wide = Math.max(240, Math.min(700, tall > 260 ? tall : Math.round((box.clientWidth || 360) * 0.95)));
     const k = kitchenOf();
     if (!k.supported) { canvas.style.display = ''; glCanvas.style.display = 'none'; return false; }
     canvas.style.display = 'none';
     glCanvas.style.display = 'block';
     // كادر الـ٣D أوسع من شريط الـ٢D عشان الواجهة تبان كاملة
     glCanvas.style.height = wide + 'px';
-    k.render(yawDeg, { pitch: 4, selectedId: sel?.unitId, showRoomPhoto: true });
+    k.render(yawDeg, { pitch: 4, selectedId: sel?.unitId, showRoomPhoto: true, fit: 1.15 });
     return true;
   };
   let mode = '2d';

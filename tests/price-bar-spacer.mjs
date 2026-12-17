@@ -1,5 +1,6 @@
-// شريط السعر التقديري في شاشة التصميم ثابت تحت — المحتوى لازم ياخد مساحة بقدره.
-// الرقم الثابت كان 68 والشريط 80، فآخر 12 بكسل من المحتوى كانت تحته.
+// شريط شاشة التصميم ثابت تحت — المحتوى لازم ياخد مساحة بقدره.
+// الشريط القديم كان بغطّي آخر ١٢ بكسل من المحتوى؛ الشريط الجديد فوق شريط التابات
+// والمقاس اللي تحته ليه مساحة تحته مباشرة، فمفيش حاجة مستخبية.
 import { readFileSync } from 'node:fs';
 
 let pass = 0;
@@ -7,10 +8,13 @@ const fails = [];
 const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-ok(/id="designPriceSpacer"/.test(app), 'فيه سبيسر مسمّى لشريط السعر');
-ok(/function fitPriceSpacer\(/.test(app), 'فيه دالة بتظبط المساحة على ارتفاع الشريط');
-ok(/spacer\.style\.height = `\$\{h \+ 12\}px`/.test(app), 'المساحة = ارتفاع الشريط + 12');
-ok(/fitPriceSpacer\(\);\n/.test(app), 'بتتنادي مع رسم السعر');
+const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+const bar = (css.match(/\.d3bar \{[^}]*\}/) || [''])[0];
+const size = (css.match(/\.d3size \{[^}]*\}/) || [''])[0];
+ok(/position: fixed/.test(bar), 'شريط التصميم ثابت تحت');
+ok(/bottom: calc\(var\(--tab-h\)/.test(bar), 'الشريط فوق شريط التابات مش فوقه');
+ok(/margin: 12px 0 10px/.test(size), 'المقاس مش لازق في الشريط');
+ok(/\.d3bar input\[type=file\] \{ display: none; \}/.test(css), 'زر الصورة مش بيعرض input خام');
 ok(!/<div style="height:68px"><\/div>/.test(app), 'الرقم الثابت القديم اتشال');
 
 if (fails.length) {
@@ -18,4 +22,4 @@ if (fails.length) {
   for (const f of fails) console.error('  - ' + f);
   process.exit(1);
 }
-console.log(`✓ ${pass} اختبار ناجح (مساحة شريط السعر)`);
+console.log(`✓ ${pass} اختبار ناجح (مساحة شريط التصميم)`);

@@ -31,10 +31,13 @@ ok('مفيش قطاع مسجّل = مفيش قطاع وهمي (السعر مش �
 assert.ok(/if \(!isApplianceGap\(u\) && !isGreaseHood\(u\)\)/.test(addUnit), 'الأجهزة بتاخد قطاع');
 ok('الأجهزة (مكان محجوز) مالها قطاع');
 
-// ٥) القطاع ظاهر في كارت الوحدة المختارة ومتغيّر
-assert.ok(/id="selSystem"/.test(app), 'مفيش اختيار قطاع في كارت الوحدة');
-assert.ok(/sysSelEl\.onchange/.test(app), 'تغيير القطاع مش موصول');
-assert.ok(/u\.profileSystem = key/.test(app), 'تغيير القطاع مش بيوصل للوحدة');
-ok('القطاع ظاهر ومتغيّر من كارت الوحدة');
+// ٥) كارت الوحدة الجديد: عرض · ارتفاع · أدراج · واجهة · مسح — ومن غير اختيار قطاع
+assert.ok(/id="selW"/.test(app) && /id="selH"/.test(app), 'مفيش عرض وارتفاع في كارت الوحدة');
+assert.ok(/id="selDrawers"/.test(app) && /id="selFront"/.test(app), 'مفيش أدراج وواجهة في كارت الوحدة');
+assert.ok(/id="selRemove"/.test(app), 'مفيش زرار مسح الوحدة');
+assert.ok(/onSelect: \(\) => syncSel\(\)/.test(app), 'كارت الوحدة مش موصول باللمس');
+assert.ok(/typeBar: false/.test(app) && /const wantTypeBar = opts\.typeBar !== false/.test(design), 'شريط الأنواع لسه بيتعمل في شاشة التصميم');
+assert.ok(!/id="selSystem"/.test(app), 'اختيار القطاع لسه في شاشة التصميم');
+ok('كارت الوحدة بسيط: مقاس وواجهة ومسح — من غير قطاع');
 
 console.log(`\n${n} اختبار ناجح (افتراضي وحدة الكانفس)`);
