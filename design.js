@@ -9,6 +9,9 @@ import { GAP_NAMES, isApplianceGap, isGreaseHood } from './designparts.js';
 import { newRoom, addOpening, placeUnit, removeUnit, measure, WALLS, OPENING_KINDS } from './room.js';
 import { render3d } from './view3d.js';
 import { createKitchen3D } from './kitchen3d.js';
+// راسم المطبخ الوحيد في البرنامج (رخام + قاعدة + وحدات علوية + أبواب). الشاشة بتستخدمه
+// في وضع ٣D بدل راسم الشبابيك اللي كان بيرسم إطار وزجاج لكل وحدة.
+import { drawDesign } from './scene3d.js';
 import { layoutUnits, isOpeningUnit, wallIndexOf, wallLengthCm, TIERS as LAYOUT_TIERS, WALL_NAMES } from './layout.js';
 import { openWizard, defaultPlan, unitsFromPlan } from './wizard.js';
 import { leavesForWidth } from './designs.js';
@@ -946,8 +949,20 @@ export function mountDesign(root, opts) {
     canvas.style.height = vp.h + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (mode === '3d') {
-      const shown = draw3dScene();
-      if (!shown) draw3d(ctx, vp, room, units(), sel, opts.settings);
+      // الرسم من راسم المطبخ، واللمس والتدوير على الطبقة اللي فوق (glCanvas) زي ما هو.
+      canvas.style.display = '';
+      glCanvas.style.display = '';
+      let made = null;
+      try {
+        made = drawDesign(canvas, { room, units: units() }, opts.settings || {}, {
+          height: vp.h,
+          zoom: 1,
+          yaw: (yawDeg * Math.PI) / 180,
+        });
+      } catch (e) {
+        made = null;
+      }
+      if (!made) draw3d(ctx, vp, room, units(), sel, opts.settings);
     } else {
       canvas.style.display = '';
       glCanvas.style.display = 'none';
