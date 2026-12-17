@@ -37,11 +37,12 @@ assert.ok(failed.missingDeduction, 'computeOrder مش بيمرّر السبب');
 assert.equal(failed.missingDeduction.systemKey, 'mac_jumbo100');
 ok('computeOrder بيمرّر السبب للشاشة');
 
-// ٤) الشاشة: كارت الناقص + الأربعة أرقام + زرار للمكان الصح
-assert.ok(/id="deductionMissingCard"/.test(app), 'مفيش كارت للناقص');
-assert.ok(/miss\.need\.join\('، '\)/.test(app), 'الشاشة مش بتكتب الأربعة أرقام');
-assert.ok(/location\.hash = `#\/settings\/profile\/\$\{miss\.systemKey\}`/.test(app), 'الزرار مش بيوصل لشاشة القطاع');
-ok('الشاشة بتقول الناقص وتوديه على شاشة القطاع');
+// ٤) الشاشة: حاسبة التخصيم بتقول الناقص وتفتح كارت القطاع فاضي — وشاشة التصميم مالهاش تخصيم
+assert.ok(/function missingHtml\(/.test(app), 'مفيش كارت للناقص');
+assert.ok(/calc\.missingFill/.test(app), 'الشاشة مش بتشرح الناقص');
+assert.ok(/calcAddMissing/.test(app), 'مفيش زرار يزوّد القطاع الناقص');
+assert.ok(!/id="selSystem"/.test(app), 'شاشة التصميم لسه فيها اختيار قطاع');
+ok('حاسبة التخصيم بتقول الناقص وتوديه على قطاعه');
 
 // ٥) ومفيش رقم مخترع: القطاع غير المؤهل ما بيرجّعش إجمالي
 assert.equal(failed.total, 0);

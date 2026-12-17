@@ -36,6 +36,7 @@ import { materialsReport, reportSheets, modelsRows, projectRows } from './matrep
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
 import { matchByProfile, tableRows, toRules, systemKeyFor, SOURCES, DEDUCTIONS, CONFLICTS, byId as deductionById, deductionFor, bySystem, quickCut, calcRow, cutListFor, MISSING_PROFILES, SAMPLE_NOTE, WORKSHOP_WARNING, KITCHEN_CODES, KITCHEN_UNITS, KITCHEN_CONSTS, calcKitchen } from './deductions.js';
+import { layoutKitchen } from './kitchenlayout.js';
 import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, applyImport, touchProfile } from './catalog.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
@@ -7933,614 +7934,270 @@ const assistantDesignSteps=[
       ['اختار المقبض المتسجل أو مدمج في القطاع لو ده اللي اخترته. لو مش موجود، سيبه.','#designPart-handle'],
       ['راجع كل التعديلات على الرسم. لسه مفيش حاجة اتحفظت. لو كده تمام، اضغط تأكيد حفظ التصميم.','#designStage']
     ];
+// ===== تصميم المطبخ 3D — شاشة واحدة =====
+// المطبخ بيتوزّع لوحده على الطول (خط · L · U)، والمقاس بأزرار + / −،
+// وشريط واحد تحت: شكل · مقاس · لون · حفظ + فتحة · صورة · 2D.
+const D3_LADDER = [90, 80, 60, 45, 30];
+
+function d3Units(layout, settings, prev = [], style = {}) {
+  const systems = Object.entries(settings.profileSystems || {});
+  const kitchenProfile = (systems.find(([, p]) => p && p.rules && p.rules.kitchen && !p.referenceOnly) || systems[0] || [])[0] || '';
+  const color = style.color || (prev[0] && prev[0].color) || 'أبيض';
+  return layout.units.map((u) => {
+    const old = prev.find((p) => p && p.id === 'dk-' + u.key);
+    return {
+      id: 'dk-' + u.key,
+      system: 'kitchen',
+      kind: u.front === 'drawers' ? 'drawers' : 'door',
+      widthCm: old ? old.widthCm : u.widthCm,
+      heightCm: u.tier === 'base' ? (style.baseHCm || u.heightCm) : (style.wallHCm || u.heightCm),
+      tier: u.tier === 'wall' ? 'wall_low' : 'base',
+      wall: u.wallIndex + 1,
+      leaves: u.widthCm >= 75 ? 2 : 1,
+      drawers: old ? old.drawers || 0 : u.drawers || 0,
+      color: (old && old.color) || color,
+      profileSystem: (old && old.profileSystem) || kitchenProfile,
+      openDir: 'right',
+      count: 1
+    };
+  });
+}
+
 async function viewDesign(orderId, guided = false) {
   const savedOrder = state.orders.find((o) => o.id === orderId);
   const order = guided && savedOrder ? structuredClone(savedOrder) : savedOrder;
   if (!order) { location.hash = '#/orders'; return; }
-  if (guided && order.invoiceId) {toast(assistantDesignText.locked);location.replace(`#/order/${orderId}`);return;}
-  setHeader('تصميم الغرفة', `#/order/${orderId}`);
-  const original=guided?JSON.stringify(savedOrder):null;
-  const workshop=wid(), guidePath=location.hash;
-  if(guided)registerScreenDraft({dirty:()=>JSON.stringify(order)!==original});
-  const room = (order.design && order.design.room) || {};
-  const windowLabel = key => t('touch3.position.' + key);
+  if (guided && order.invoiceId) { toast(assistantDesignText.locked); location.replace(`#/order/${orderId}`); return; }
+  setHeader('', `#/order/${orderId}`);
+  const original = guided ? JSON.stringify(savedOrder) : null;
+  const guidePath = location.hash;
+  if (guided) registerScreenDraft({ dirty: () => JSON.stringify(order) !== original });
+
+  // ١) المطبخ الافتراضي: ٣٠٠ سم خط واحد، ومفيش شاشة إعداد قبله
+  if (!order.design || !order.design.room) {
+    order.design = { ...(order.design || {}), room: newRoom({ name: 'المطبخ', widthCm: 300, depthCm: 220, heightCm: 260 }), units: [] };
+  }
+  const style = order.design.kitchen || (order.design.kitchen = { shape: 'line', lengthCm: 300, secondCm: 200, thirdCm: 150, baseHCm: 85, wallHCm: 70, marbleHCm: 4 });
+  if (!Array.isArray(order.units) || !order.units.length) {
+    order.units = d3Units(layoutKitchen({ shape: style.shape, lengthCm: style.lengthCm, secondCm: style.secondCm, thirdCm: style.thirdCm, baseHCm: style.baseHCm, wallHCm: style.wallHCm, marbleHCm: style.marbleHCm }), state.settings, []);
+  }
+
   view().innerHTML = `
     ${guided ? assistantDesignBanner : ''}
-    <div class="tabs" style="margin-bottom:10px">
-      <button class="btn" data-mode="2d" aria-pressed="true">٢D</button>
-      <button class="btn" data-mode="3d" aria-pressed="false">٣D</button>
-      <button class="btn" id="measureBtn">قياس</button>
+    <div id="designStage" class="d3stage">
+      <canvas id="designCanvas" style="width:100%;display:block;border-radius:16px;touch-action:none"></canvas>
     </div>
-    <div class="card" style="padding:10px">
-      <div id="designStage" style="position:relative"><canvas id="designCanvas" style="width:100%;display:block;border-radius:12px;touch-action:none"></canvas>
-      <div id="designTapMenu" hidden style="position:absolute;inset-inline:6px;top:6px;z-index:2;background:var(--card);padding:10px;border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 16px #0003"></div></div>
-      <p id="designTapHint" class="muted" hidden style="margin:8px 0 0">${t('touch3.hint')}</p>
-      <p id="designPlanHint" class="muted" style="margin:8px 0 0">اسحب الوحدة بإصبعك عشان تحركها. دوس عليها تختارها.</p>
-      <div id="designColors" hidden style="margin-top:8px"></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
-        <button class="btn primary" type="button" id="designAddQuick">${t('touch3.addUnit')}</button>
-        <button class="btn" type="button" id="designCamera">${t('touch3.camera')}</button>
-        <input type="file" id="designCameraFile" accept="image/*" capture="environment" hidden>
-        <button class="btn" type="button" id="designRemovePhoto" hidden>${t('touch3.removePhoto')}</button>
-      </div>
-      <p id="designCameraNote" class="muted" style="margin:6px 0 0" hidden>${t('touch3.cameraNote')}</p>
+    <div class="d3size">
+      <button class="dsz" type="button" id="dPlus">+</button>
+      <b id="dLen">${esc(Math.round(style.lengthCm))}</b>
+      <button class="dsz" type="button" id="dMinus">−</button>
     </div>
-    <div class="card" id="selCard" hidden>
-      <h2>الوحدة المختارة</h2>
-      <div id="selName" class="muted"></div>
-      <div class="row" style="margin-top:8px">
-        <div style="flex:1"><label>العرض سم</label><input id="selW" type="text" inputmode="decimal"></div>
-        <div style="flex:1"><label>الارتفاع سم</label><input id="selH" type="text" inputmode="decimal"></div>
-      </div>
-      <div class="field" id="selSystemField"><label>القطاع (السعر على أساسه)</label><select id="selSystem"></select></div>
-      <p id="designGapNote" class="muted" hidden>${t('touch3.gapNote')}</p>
-      <div id="designUnitParts" style="margin-top:8px"></div>
-      <div id="designQuickSizes" style="margin-top:8px">
-        <div class="muted">${t('touch3.quickWidths')}</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${[60, 70, 80, 90, 100].map(w => `<button type="button" class="btn" data-design-width="${w}" aria-pressed="false" style="min-width:48px;min-height:44px">${arDigits(w)}</button>`).join('')}</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-          <button type="button" class="btn" data-design-measure="selW" style="min-height:44px">${t('touch3.measureWidth')}</button>
-          <button type="button" class="btn" data-design-measure="selH" style="min-height:44px">${t('touch3.measureHeight')}</button>
-        </div>
-        <p class="muted" style="margin:6px 0 0">${t(bluetoothSupported() ? 'touch3.measureLaser' : 'touch3.measureNoLaser')}</p>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <div style="flex:1"><label for="selTier">${t('touch3.position')}</label><select id="selTier">${KITCHEN_TIERS.map((t) => `<option value="${t.key}">${esc(windowLabel(t.key))}</option>`).join('')}</select></div>
-        <div style="flex:1"><label for="selKind">${t('touch3.whatUnit')}</label><select id="selKind">${KITCHEN_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <div style="flex:1"><label for="selOpen">${t('touch3.doorOpens')}</label><select id="selOpen"><option value="right">↪ ${t('touch3.right')}</option><option value="left">↩ ${t('touch3.left')}</option></select></div>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <button class="btn" id="rotBtn" style="flex:1">لف ٩٠°</button>
-        <button class="btn danger" id="delUnit" style="flex:1">شيل من الغرفة</button>
-      </div>
+    <div class="d3bar">
+      <button class="dbar" type="button" id="dShape">${t('d3.shape')}</button>
+      <button class="dbar" type="button" id="dSize">${t('d3.size')}</button>
+      <button class="dbar" type="button" id="dColour">${t('d3.colour')}</button>
+      <button class="dbar primary" type="button" id="dSave">${t('d3.save')}</button>
+      <button class="dbar ic" type="button" id="dOpening">+${t('d3.opening')}</button>
+      <label class="dbar ic" style="margin:0">▣<input type="file" id="dPhotoFile" accept="image/*" capture="environment" hidden></label>
+      <button class="dbar ic" type="button" id="d2d">2D</button>
     </div>
-    <div class="card" id="deductionMissingCard" hidden>
-      <h2>التخصيم ناقص</h2>
-      <p id="dedMissText" class="muted" style="margin:0 0 6px;font-weight:700;color:#b00020"></p>
-      <p id="dedMissNeed" class="muted" style="margin:0 0 8px;font-size:12px"></p>
-      <button class="btn primary block" id="dedMissGo">سجّل التخصيم</button>
-      <p class="muted" style="font-size:12px;margin:6px 0 0">الرقم بيتسجل مرة واحدة لكل قطاع، وبعدها كل وحدة من النوع ده بتتسعر لوحدها.</p>
-    </div>
-    <div class="card">
-      <h2>الغرفة</h2>
+    <div class="d3sheet" id="dSheet" hidden><div class="d3sheetin" id="dSheetIn"></div></div>
+    <div class="card" id="selCard" hidden style="margin-top:10px">
       <div class="row">
-        <div style="flex:1"><label>العرض سم</label><input id="roomW" type="text" inputmode="decimal" value="${esc(room.widthCm || 400)}"></div>
-        <div style="flex:1"><label>العمق سم</label><input id="roomD" type="text" inputmode="decimal" value="${esc(room.depthCm || 350)}"></div>
-        <div style="flex:1"><label>الارتفاع سم</label><input id="roomH" type="text" inputmode="decimal" value="${esc(room.heightCm || 300)}"></div>
-      </div>
-      <button class="btn block" id="roomSave" style="margin-top:8px">تطبيق مقاس الغرفة</button>
-    </div>
-    <div class="card">
-      <h2>${t('touch3.opening')}</h2>
-      <div class="row">
-        <div style="flex:1"><label>الحيطة</label><select id="opWall">${WALLS.map((w) => `<option value="${w.key}">${esc(w.name)}</option>`).join('')}</select></div>
-        <div style="flex:1"><label>النوع</label><select id="opKind">${OPENING_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>${t('d3.w')}</label><input id="selW" class="big" type="text" inputmode="decimal"></div>
+        <div style="flex:1"><label>${t('d3.h')}</label><input id="selH" class="big" type="text" inputmode="decimal"></div>
       </div>
       <div class="row" style="margin-top:8px">
-        <div style="flex:1"><label>بعدها عن أول الحيطة سم</label><input id="opOff" type="text" inputmode="decimal" value="50"></div>
-        <div style="flex:1"><label>عرضها سم</label><input id="opW" type="text" inputmode="decimal" value="120"></div>
-        <div style="flex:1"><label>ارتفاعها سم</label><input id="opH" type="text" inputmode="decimal" value="140"></div>
+        <div style="flex:1"><label>${t('d3.drawers')}</label><input id="selDrawers" class="big" type="text" inputmode="decimal"></div>
+        <div style="flex:1"><label>${t('d3.front')}</label><select id="selFront" class="big"><option value="door">${t('d3.frontDoor')}</option><option value="drawers">${t('d3.frontDrawers')}</option></select></div>
       </div>
-      <button class="btn block" id="opAdd" style="margin-top:8px">+ إضافة فتحة</button>
-    </div>
-    <button class="btn primary block" id="shareDesign">صورة التصميم للعميل</button>
-    <p class="muted" style="margin:6px 4px 0">الصورة بتتحفظ في «معرض الأعمال» لوحدها مع اسم العميل والتاريخ والمقاسات.</p>
-    <button class="btn block" id="kitchenVideo" style="margin-top:8px">فيديو المطبخ (١٥ ثانية · ٩:١٦ للسوشيال)</button>
-    <button class="btn block" id="storeVideo" style="margin-top:8px">فيديو المتجر (٤٠ ثانية · 1080×720)</button>
-    <button class="btn block" id="storeCover" style="margin-top:8px">غلاف المتجر (١٢٨٠×٧٢٠)</button>
-    <div id="designPriceSpacer" style="height:88px"></div>
-    <div id="designPriceBar" class="no-print" style="position:fixed;z-index:4;bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));inset-inline:0;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -3px 12px #0001">
-      <div style="margin:auto;max-width:750px;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px" role="status"><div><span id="designPriceLabel">${t('touch3.price')}</span><div class="muted">${t('touch3.pricePrivate')}</div></div><b id="designPriceAmount" style="font-size:20px;white-space:nowrap"></b></div>
+      <button class="btn block big" type="button" id="selRemove">${t('d3.remove')}</button>
+      <div id="typesCard" hidden>
+        <div id="typeRow"></div><div id="wallRow"></div><div id="selTools"></div><div id="typeCfgBox"></div>
+        <div id="shapeBox"></div><div id="shapeRow"></div><div id="shapeOpts"></div>
+      </div>
     </div>`;
 
   const root = view();
-  let lastDesignWrite=Promise.resolve();
-  const storeDesign=()=>guided ? Promise.resolve() : (lastDesignWrite=db.put('orders',order));
-  let editing3d = false;
-  let attachedPhotoId = null;
-  const photoKey = `design-room-photo:${wid()}:${order.id}`;
-  const menu = $('#designTapMenu', root);
   const stage = $('#designStage', root);
-  function refreshOrderAmounts() {
-    if (order.invoiceId) return;
-    const q = computeOrder(order, state.settings);
-    const total = q.error || q.problems.length ? null : q.total;
-    Object.assign(order, { areaM2:q.areaM2, itemsTotal:q.itemsTotal, extrasTotal:q.extrasTotal, total,
-      priceLocked:q.priceLocked || total == null, missingPrices:q.missingPrices,
-      lines:q.lines, extraLines:q.extras, costTotal:q.cost?.total || 0 });
-  }
+  let lastWrite = Promise.resolve();
+  const storeDesign = () => (guided ? Promise.resolve() : (lastWrite = db.put('orders', order)));
   let mountDesign;
-  try { ({mountDesign}=await loadDesignModule()); } catch {if(stage.isConnected)toast('التصميم ما فتحش. جرّب تاني.');return;}
-  if(!stage.isConnected||guidePath!==location.hash)return;
+  try { ({ mountDesign } = await loadDesignModule()); } catch { if (stage.isConnected) toast(t('d3.failed')); return; }
+  if (!stage.isConnected || guidePath !== location.hash) return;
+
   const api = mountDesign(root, {
     order,
+    typeBar: false,
     settings: guided ? structuredClone(state.settings) : state.settings,
     labelOf: (u) => ((state.settings.systems || {})[u.system] || {}).name || u.system,
-    onChange: async (design) => {
-      order.design = design;
-      refreshOrderAmounts();
-      try { await storeDesign(); } catch (e) { void e; }
-      syncSel();
-    },
-    // الوحدات اللي بتتضاف من شريط الأنواع بتتحفظ في أمر الشغل نفسه
-    onUnitsChange: async () => {
-      refreshOrderAmounts();
-      try { await storeDesign(); } catch (e) { void e; }
-      syncSel();
-    },
-    onSettings: async () => {
-      if (guided) return;
-      try { await db.saveSettings(state.settings); } catch (e) { void e; }
-    },
-    cutList: () => { try { return cutListOf(order); } catch (e) { void e; return null; } },
-    onSelect: () => syncSel(),
-    onSceneTap: (spot) => { editing3d = false; syncSel(); paintMenu(spot); }
+    onChange: async (design) => { order.design = design; try { await storeDesign(); } catch (e) { void e; } },
+    onUnitsChange: async () => { try { await storeDesign(); } catch (e) { void e; } syncSel(); },
+    onSelect: () => syncSel()
   });
-  disposeDesign=()=>api.destroy();
-  // صور الألوان بقت خامة في الـ3D: بنجيبها من الجهاز وندفعها للمشهد بعد ما يتركب
-  loadDesignPhotos(order).then((photos) => { if(!stage.isConnected)return;try { if(Object.keys(photos).length)api.setPhotos(photos); } catch (e) { void e; } }).catch(() => {});
+  disposeDesign = () => api.destroy();
+  api.setMode('3d');
 
-  function paintMenu(spot, chooseType = false) {
-    menu.hidden = false;
-    const buttons = spot.id
-      ? [['edit', t('touch3.edit')], ['remove', t('touch3.remove')]]
-      : chooseType ? api.unitTypes().map(u => ['type:' + u.key, u.name])
-      : [['unit', t('touch3.unit')], ['door', t('touch3.door')], ['window', t('touch3.window')]];
-    const heading = spot.id ? t('touch3.selected') : t('touch3.add');
-    menu.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><b>${heading}</b><button type="button" class="btn" data-touch-action="close" aria-label="${t('touch3.close')}" style="width:44px;min-width:44px;min-height:44px;padding:0">×</button></div>
-      <div style="display:flex;gap:6px;overflow-x:auto">${buttons.map(([id,label]) => `<button type="button" class="btn ${id === 'edit' || id === 'unit' ? 'primary' : ''}" style="min-height:44px;flex:0 0 auto" data-touch-action="${esc(id)}">${esc(label)}</button>`).join('')}</div>`;
-    menu.onclick = async (ev) => {
-      const action = ev.target.closest('[data-touch-action]')?.dataset.touchAction;
-      if (!action) return;
-      if (action === 'unit') { paintMenu(spot, true); return; }
-      if (action === 'remove' && !await confirmSheet(t('touch3.confirm'), { okText: t('touch3.remove') })) return;
-      menu.hidden = true;
-      if (action === 'edit') { editing3d = true; syncSel(); $('#selCard', root).scrollIntoView({ block: 'nearest' }); }
-      if (action === 'remove') { api.remove(); syncSel(); }
-      if (action.startsWith('type:')) { api.addAt(action.slice(5), spot); }
-      if (action === 'door' || action === 'window') {
-        const walls = ['north', 'east', 'south', 'west'];
-        const wall = walls[spot.wall];
-        const wallLength = spot.wall % 2 ? api.room.depthCm : api.room.widthCm;
-        const width = Math.min(wallLength, num($('#opW', root).value) || 0);
-        if (wall) {
-          $('#opWall', root).value = wall;
-          $('#opOff', root).value = Math.round(Math.max(0, Math.min(wallLength - width, spot.along - width / 2)));
-        }
-        $('#opKind', root).value = action;
-        $('#opAdd', root).scrollIntoView({ block: 'center' });
-        $('#opW', root).focus({ preventScroll: true });
-      }
+  // ٢) إعادة بناء المطبخ من الطول والشكل
+  const rebuild = async (patch = {}, keepUnits = false) => {
+    Object.assign(style, patch);
+    order.design.kitchen = style;
+    const layout = layoutKitchen({ shape: style.shape, lengthCm: style.lengthCm, secondCm: style.secondCm, thirdCm: style.thirdCm, baseHCm: style.baseHCm, wallHCm: style.wallHCm, marbleHCm: style.marbleHCm });
+    const prev = keepUnits ? order.units : [];
+    order.units = d3Units(layout, state.settings, prev, { color: (order.units[0] || {}).color, baseHCm: style.baseHCm, wallHCm: style.wallHCm });
+    const depth = style.shape === 'line' ? Math.max(120, Math.min(240, style.lengthCm / 2)) : Math.max(160, Math.min(260, style.secondCm || 200));
+    api.setRoom({ widthCm: style.lengthCm, depthCm: depth, heightCm: 260 });
+    api.render();
+    const lenEl = $('#dLen', root);
+    if (lenEl) lenEl.textContent = String(Math.round(style.lengthCm));
+    try { await storeDesign(); } catch (e) { void e; }
+  };
+
+  // ٣) المقاس: + / −
+  const step = (d) => {
+    const next = Math.max(60, Math.min(900, Math.round(style.lengthCm + d)));
+    if (next === style.lengthCm) return;
+    rebuild({ lengthCm: next });
+  };
+  $('#dMinus', root).onclick = () => step(-10);
+  $('#dPlus', root).onclick = () => step(10);
+
+  // ٤) الشيتات: شكل · مقاس · لون · فتحة
+  const sheet = $('#dSheet', root);
+  const sheetIn = $('#dSheetIn', root);
+  const closeSheet = () => { sheet.hidden = true; sheetIn.innerHTML = ''; };
+  const openSheet = (html) => { sheetIn.innerHTML = html; sheet.hidden = false; };
+  sheet.onclick = (e) => { if (e.target === sheet) closeSheet(); };
+
+  $('#dShape', root).onclick = () => {
+    openSheet(`<div class="row" style="gap:8px">
+      ${[['line', 'd3.shapeLine'], ['l', 'd3.shapeL'], ['u', 'd3.shapeU']].map(([k, key]) => `<button class="shapebtn ${style.shape === k ? 'on' : ''}" type="button" data-shape="${k}">${t(key)}</button>`).join('')}
+    </div>`);
+    sheetIn.querySelectorAll('[data-shape]').forEach((b) => {
+      b.onclick = async () => { closeSheet(); await rebuild({ shape: b.dataset.shape, lengthCm: b.dataset.shape === 'line' ? style.lengthCm : style.lengthCm }); viewDesign(orderId, guided); };
+    });
+  };
+
+  $('#dSize', root).onclick = () => {
+    openSheet(`<div class="d3row"><span>${t('d3.base')}</span><button class="dsz" data-h="-5">−</button><b>${esc(style.baseHCm)}</b><button class="dsz" data-h="5">+</button></div>
+      <div class="d3row"><span>${t('d3.wall')}</span><button class="dsz" data-wh="-5">−</button><b>${esc(style.wallHCm)}</b><button class="dsz" data-wh="5">+</button></div>
+      <div class="d3row"><span>${t('d3.marble')}</span><button class="dsz" data-mh="-1">−</button><b>${esc(style.marbleHCm)}</b><button class="dsz" data-mh="1">+</button></div>`);
+    sheetIn.querySelectorAll('[data-h]').forEach((b) => { b.onclick = () => { rebuild({ baseHCm: Math.max(60, Math.min(110, style.baseHCm + Number(b.dataset.h))) }, true).then(() => viewDesign(orderId, guided)); }; });
+    sheetIn.querySelectorAll('[data-wh]').forEach((b) => { b.onclick = () => { rebuild({ wallHCm: Math.max(40, Math.min(110, style.wallHCm + Number(b.dataset.wh))) }, true).then(() => viewDesign(orderId, guided)); }; });
+    sheetIn.querySelectorAll('[data-mh]').forEach((b) => { b.onclick = () => { rebuild({ marbleHCm: Math.max(2, Math.min(8, style.marbleHCm + Number(b.dataset.mh))) }, true).then(() => viewDesign(orderId, guided)); }; });
+  };
+
+  $('#dColour', root).onclick = () => {
+    const fins = finishesOf(state.settings, (order.units[0] || {}).profileSystem || '');
+    openSheet(`<div class="row" style="gap:8px;flex-wrap:wrap">${fins.map((f) => `<button class="colbtn" type="button" data-col="${esc(f.name)}" style="background:${esc(f.hex || '#f2f2f2')}"><span>${esc(f.name)}</span></button>`).join('')}</div>`);
+    sheetIn.querySelectorAll('[data-col]').forEach((b) => {
+      b.onclick = async () => {
+        const name = b.dataset.col;
+        order.units = order.units.map((u) => ({ ...u, color: name }));
+        closeSheet();
+        api.render();
+        try { await storeDesign(); } catch (e) { void e; }
+      };
+    });
+  };
+
+  $('#dOpening', root).onclick = () => {
+    openSheet(`<div class="row" style="gap:8px">
+      <div style="flex:1"><label class="cl">${t('d3.wall')}</label><select id="opWall" class="big">${WALLS.map((w) => `<option value="${w.key}">${esc(w.name)}</option>`).join('')}</select></div>
+      <div style="flex:1"><label class="cl">${t('d3.kind')}</label><select id="opKind" class="big">${OPENING_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
+    </div>
+    <div class="row" style="gap:8px;margin-top:8px">
+      <div style="flex:1"><label class="cl">${t('d3.w')}</label><input id="opW" class="big" type="text" inputmode="decimal" value="120"></div>
+      <div style="flex:1"><label class="cl">${t('d3.h')}</label><input id="opH" class="big" type="text" inputmode="decimal" value="140"></div>
+    </div>
+    <button class="btn primary block big" type="button" id="opAdd" style="margin-top:10px">${t('d3.add')}</button>`);
+    $('#opAdd', sheetIn).onclick = async () => {
+      const wallKey = $('#opWall', sheetIn).value;
+      const kind = $('#opKind', sheetIn).value;
+      const w = Number(String($('#opW', sheetIn).value).replace(',', '.'));
+      const h = Number(String($('#opH', sheetIn).value).replace(',', '.'));
+      api.addOpening({ wall: wallKey, kind, offsetCm: 0, widthCm: w, heightCm: h });
+      closeSheet();
+      try { await storeDesign(); } catch (e) { void e; }
     };
-  }
+  };
 
-  // مساحة تحت المحتوى بقدر ارتفاع شريط السعر بالظبط — الرقم الثابت كان أقل من
-  // الشريط فآخر سطر في الشاشة كان بيتغطى.
-  function fitPriceSpacer() {
-    const bar = $('#designPriceBar', root);
-    const spacer = $('#designPriceSpacer', root);
-    if (!bar || !spacer) return;
-    const h = Math.ceil(bar.getBoundingClientRect().height);
-    if (h > 0) spacer.style.height = `${h + 12}px`;
-  }
-  window.addEventListener('resize', fitPriceSpacer);
+  // ٥) الحفظ
+  $('#dSave', root).onclick = async () => {
+    order.design.kitchen = style;
+    try { await storeDesign(); } catch (e) { void e; }
+    if (guided) { if (original !== null && JSON.stringify(order) !== original) permitLeaving(); location.replace(`#/order/${orderId}`); return; }
+    permitLeaving(); // اتحفظ: مفيش كلام ضايع، ما نسألش المستخدم تاني
+    toast(t('d3.saved'));
+    location.hash = `#/order/${orderId}`;
+  };
 
-  function paintDesignPrice() {
-    // السعر تقدير من حاسبة الأمر نفسها، من غير تعديل أي فاتورة أو عرض سعر محفوظ.
-    const locked = !!order.invoiceId;
-    const draft = locked ? null : computeOrder(order, state.settings);
-    const amount = locked ? state.invoices.find(i => i.id === order.invoiceId)?.total : draft?.total;
-    const available = locked ? Number.isFinite(amount) : draft && !draft.error && !draft.problems.length && draft.lines.length && Number.isFinite(amount);
-    $('#designPriceLabel', root).textContent = t(locked ? 'touch3.invoicePrice' : 'touch3.price');
-    fitPriceSpacer();
-    // نفس تنسيق الفلوس في البرنامج كله (أرقام لاتينية + «ج» ملزوقة) — Intl بـar-EG
-    // كان بيطلع أرقام عربية-هندية «١٦٬٠٠٦٫٩٦» على شاشة وأرقام لاتينية على الباقي.
-    $('#designPriceAmount', root).textContent = available ? egp(amount) : t('touch3.priceMissing');
-    // «السعر مش متسجل» لوحده مش كفاية: نقول الناقص بالاسم ونوديه على مكانه
-    const miss = !available && draft && draft.missingDeduction;
-    const missCard = $('#deductionMissingCard', root);
-    if (missCard) {
-      missCard.hidden = !miss;
-      if (miss) {
-        const typeName = deductionTypeLabels[miss.type] || miss.type || '';
-        const leavesTxt = Number(miss.leaves) === 1 ? 'درفة واحدة' : `${arDigits(miss.leaves)} درفة`;
-        $('#dedMissText', root).textContent = `التخصيم مش متسجل — ${miss.systemName} · ${typeName} · ${leavesTxt}`;
-        $('#dedMissNeed', root).textContent = `محتاج ${miss.need.length} أرقام لكل عدد درف: ${miss.need.join('، ')}.`;
-        const go = $('#dedMissGo', root);
-        go.onclick = () => { location.hash = `#/settings/profile/${miss.systemKey}`; };
-      }
+  // ٦) صورة المطبخ و2D
+  const photoInput = $('#dPhotoFile', root);
+  if (photoInput) photoInput.onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file || !api.setRoomPhoto) return;
+    try {
+      const id = await savePhotoFile(file, { id: mediaId('design-room'), maxSide: 1440 });
+      await api.setRoomPhoto(id);
+      toast(t('d3.photo'));
+    } catch (err) { void err; }
+  };
+  let is2d = false;
+  $('#d2d', root).onclick = () => { is2d = !is2d; api.setMode(is2d ? '2d' : '3d'); };
+
+  // ٧) اللمس: إصبع يدوّر، إصبعين يكبّر
+  const cv = $('#designCanvas', root);
+  let yaw = -48, pinch = 1, pts = new Map(), lastX = null;
+  const applyZoom = () => { stage.style.transform = pinch === 1 ? '' : `scale(${pinch})`; stage.style.transformOrigin = '50% 50%'; };
+  cv.addEventListener('pointerdown', (e) => { pts.set(e.pointerId, e); lastX = e.clientX; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, e);
+    if (pts.size === 1 && !api.selection) { const dx = e.clientX - lastX; lastX = e.clientX; yaw -= dx * 0.6; api.orbit(yaw); }
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (!cv.dataset.p0) { cv.dataset.p0 = String(d); return; }
+      const p0 = Number(cv.dataset.p0) || d;
+      pinch = Math.max(0.8, Math.min(2.4, d / p0));
+      applyZoom();
     }
-  }
-  paintDesignPrice();
+  });
+  const lift = (e) => { pts.delete(e.pointerId); lastX = null; if (pts.size < 2) { cv.dataset.p0 = ''; } };
+  cv.addEventListener('pointerup', lift);
+  cv.addEventListener('pointercancel', lift);
 
-  function syncSel() {
-    paintDesignPrice();
+  // ٨) الوحدة المختارة: عرض · ارتفاع · أدراج · باب/درج · حذف
+  const syncSel = () => {
     const sel = api.selection;
     const card = $('#selCard', root);
-    const colors = $('#designColors', root);
-    if (!sel) { card.hidden = colors.hidden = true; return; }
-    const u = (order.units || []).find((x) => x.id === sel.unitId);
-    if (!u) { card.hidden = colors.hidden = true; return; }
-    const direct = api.mode === '3d' && api.webgl3d;
-    card.hidden = direct && !editing3d;
-    colors.hidden = (!(guided && !direct) && (!direct || !editing3d)) || isApplianceGap(u);
-    $('#delUnit', root).style.display = direct ? 'none' : '';
-    const gap = isApplianceGap(u);
-    $('#designGapNote', root).hidden = !gap;
-    const typeName = gap ? GAP_NAMES[u.kind] || t('touch3.gap') : (((state.settings.systems || {})[u.system] || {}).name || u.system);
-    $('#selName', root).textContent = `${typeName}${u.leaves > 1 ? ' ' + u.leaves + ' درفة' : ''} · ${u.widthCm} × ${u.heightCm} سم`;
-    $('#selW', root).value = u.widthCm;
-    $('#selH', root).value = u.heightCm;
-    root.querySelectorAll('[data-design-width]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.designWidth) === Number(u.widthCm))));
-    const tierSel = $('#selTier', root), kindSel = $('#selKind', root);
-    if (tierSel) tierSel.value = u.tier || 'base';
-    if (kindSel) kindSel.value = u.kind || 'door';
-    const openSel = $('#selOpen', root);
-    if (openSel) openSel.value = u.opensFrom || 'right';
-    // القطاع ظاهر ومتغيّر بضغطة: الوحدة اللي بتتضاف بتاخد الافتراضي، ومينا لازم يشوف
-    // إنها اتسعرت على أساس إيه. الجهاز مكان محجوز مالهوش قطاع.
-    const sysField = $('#selSystemField', root), sysSel = $('#selSystem', root);
-    if (sysField && sysSel) {
-      const systems = Object.entries(state.settings.profileSystems || {});
-      sysField.hidden = gap || !systems.length;
-      sysSel.innerHTML = systems.map(([k, p]) => `<option value="${esc(k)}" ${k === u.profileSystem ? 'selected' : ''}>${esc(p.name || k)}</option>`).join('');
-    }
-    const partFields = $('#designUnitParts', root);
-    const choices = gap ? [] : [['profile', 'profileFinishId'], ['handle', 'handleChoice'], ...(u.system === 'kitchen' ? [['panel', 'panelId'], ['cladding','claddingId']] : ['cladding','facade','screen'].includes(u.system) ? [['cladding','claddingId']] : [])];
-    partFields.innerHTML = choices.map(([type, key]) => {
-      const list = designParts(state.settings, type), current = u[key] || '';
-      return `<div style="margin:8px 0"><label for="designPart-${type}">${t('touch3.part.' + type)}</label>
-        <div style="display:flex;gap:6px"><select id="designPart-${type}" data-design-part="${key}">
-          <option value="">${t('touch3.part.current')}</option>
-          ${type === 'handle' ? `<option value="${INTEGRATED_HANDLE}" ${current === INTEGRATED_HANDLE ? 'selected' : ''}>${t('touch3.part.integrated')}</option>` : ''}
-          ${current && current !== INTEGRATED_HANDLE && !list.some(p => p.id === current) ? `<option selected value="${esc(current)}">${t('touch3.part.unavailable')}</option>` : ''}
-          ${list.map(p => `<option value="${esc(p.id)}" ${current === p.id ? 'selected' : ''}>${esc([p.brand,p.code,p.name].filter(Boolean).join(' · '))}${p.unverified ? ' · ' + t('touch3.part.unverified') : ''}</option>`).join('')}
-        </select><button class="btn" type="button" data-new-design-part="${type}" style="flex:0 0 auto">${t('touch3.part.add')}</button></div></div>`;
-    }).join('');
-    const options = finishesOf(settingsForMaterial(state.settings, order.material || 'aluminium'), u.profileSystem);
-    const palette = options.length ? options : BUNDLED_FINISHES;
-    colors.innerHTML = `<div class="muted">${t('touch3.colors')}</div><div class="chips colorchips" style="margin-top:4px">${palette.map(f => {
-      const hex = /^#[0-9a-f]{6}$/i.test(f.hex) ? f.hex : '#cccccc';
-      const active = f.name === u.color;
-      return `<button type="button" data-design-color="${esc(f.name)}" aria-pressed="${active}" class="chip colorchip ${active ? 'on' : ''}" style="min-height:44px"><span class="swatch" style="background:${hex}"></span><span>${esc(f.name)}</span></button>`;
-    }).join('')}</div>`;
-  }
-
-  function changeMode(mode) {
-    root.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.mode === mode)));
-    editing3d = false;
-    menu.hidden = true;
-    api.setMode(mode);
-    const direct = mode === '3d' && api.webgl3d;
-    $('#designTapHint', root).hidden = !direct;
-    $('#designPlanHint', root).hidden = direct;
-    syncSel();
-  }
-  root.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => changeMode(b.dataset.mode); });
-  changeMode(!guided && api.webgl3d ? '3d' : '2d');
-  $('#designAddQuick', root).onclick = () => { stage.scrollIntoView({ block: 'nearest' }); paintMenu({}, true); };
-  const fileInput = $('#designCameraFile', root);
-  const photoButton = $('#designCamera', root);
-  const removePhotoButton = $('#designRemovePhoto', root);
-  const onDesign = () => stage.isConnected;
-  async function showDesignPhoto(id) {
-    const image = id ? await photoImage(id) : null;
-    if (!onDesign() || id !== attachedPhotoId) return;
-    api.setRoomPhoto(image);
-    $('#designCameraNote', root).hidden = !image;
-    removePhotoButton.hidden = !id;
-  }
-  photoButton.disabled = true;
-  photoButton.onclick = () => fileInput.click();
-  fileInput.onchange = async () => {
-    const file = fileInput.files?.[0];
-    fileInput.value = '';
-    if (!file || photoButton.disabled) return;
-    photoButton.disabled = removePhotoButton.disabled = true;
-    const oldId = attachedPhotoId;
-    let newId;
-    try {
-      newId = await savePhotoFile(file, { id: mediaId('design-room'), maxSide: 1440 });
-      if (!onDesign()) { await dropPhoto(newId); return; }
-      try { await db.put('settings', { key: photoKey, value: newId }); }
-      catch (err) { await dropPhoto(newId); throw err; }
-      attachedPhotoId = newId;
-      if (oldId) await dropPhoto(oldId);
-      if (onDesign() && api.webgl3d) changeMode('3d');
-      await showDesignPhoto(newId);
-    } catch { if (onDesign()) toast(t('touch3.photoError')); }
-    finally { photoButton.disabled = removePhotoButton.disabled = false; }
+    const u = sel ? (order.units || []).find((x) => x.id === sel.unitId) : null;
+    if (!u) { card.hidden = true; return; }
+    card.hidden = false;
+    $('#selW', root).value = Math.round(u.widthCm);
+    $('#selH', root).value = Math.round(u.heightCm);
+    $('#selDrawers', root).value = Number(u.drawers) || 0;
+    $('#selFront', root).value = u.kind === 'drawers' ? 'drawers' : 'door';
   };
-  removePhotoButton.onclick = async () => {
-    const oldId = attachedPhotoId;
-    if (!oldId) return;
-    photoButton.disabled = removePhotoButton.disabled = true;
-    try {
-      await db.del('settings', photoKey);
-      attachedPhotoId = null;
-      await showDesignPhoto(null);
-      await dropPhoto(oldId);
-    } catch { if (onDesign()) toast(t('touch3.photoError')); }
-    finally { photoButton.disabled = removePhotoButton.disabled = false; }
+  $('#selW', root).onchange = () => { api.resize(Number(String($('#selW', root).value).replace(',', '.')) || 0, 0); syncSel(); };
+  $('#selH', root).onchange = () => { api.resize(0, Number(String($('#selH', root).value).replace(',', '.')) || 0); syncSel(); };
+  $('#selDrawers', root).onchange = async () => {
+    const sel = api.selection; if (!sel) return;
+    const u = (order.units || []).find((x) => x.id === sel.unitId); if (!u) return;
+    u.drawers = Math.max(0, Math.min(4, Number($('#selDrawers', root).value) || 0));
+    api.render(); try { await storeDesign(); } catch (e) { void e; }
   };
-  db.get('settings', photoKey).then(row => {
-    if (!onDesign()) return;
-    attachedPhotoId = row?.value || null;
-    return showDesignPhoto(attachedPhotoId);
-  }).catch(() => {}).finally(() => { if (!guided && onDesign()) photoButton.disabled = !api.webgl3d; });
-  root.querySelectorAll('[data-design-width]').forEach(b => {
-    b.onclick = () => { api.resize(Number(b.dataset.designWidth), 0); syncSel(); };
-  });
-  root.querySelectorAll('[data-design-measure]').forEach(b => {
-    b.onclick = () => {
-      const field = root.querySelector('#' + b.dataset.designMeasure);
-      field.focus();
-      if (bluetoothSupported()) laserRead(field);
-      if (typeof field.select === 'function') field.select();
-    };
-  });
-  $('#measureBtn', root).onclick = () => { api.measureStart(); toast('دوس على وحدة، وبعدها على وحدة تانية'); };
-  $('#rotBtn', root).onclick = () => { api.rotate(); syncSel(); };
-  $('#delUnit', root).onclick = async () => {
-    api.remove();
-    await storeDesign();
-    toast('اتشالت من الغرفة ومن الأمر');
-    syncSel();
+  $('#selFront', root).onchange = async () => {
+    const sel = api.selection; if (!sel) return;
+    const u = (order.units || []).find((x) => x.id === sel.unitId); if (!u) return;
+    u.kind = $('#selFront', root).value === 'drawers' ? 'drawers' : 'door';
+    api.render(); try { await storeDesign(); } catch (e) { void e; }
   };
-  $('#selW', root).onchange = () => { api.resize(num($('#selW', root).value), 0); syncSel(); };
-  $('#selH', root).onchange = () => { api.resize(0, num($('#selH', root).value)); syncSel(); };
-  const applyRoomSize=()=>{
-    api.setRoom({
-      widthCm: num($('#roomW', root).value), depthCm: num($('#roomD', root).value),
-      heightCm: num($('#roomH', root).value)
-    });
-    for(const key of ['roomW','roomD','roomH']){const el=$('#'+key,root);rememberedFields.set(el,fieldStamp(el));}
-    toast('مقاس الغرفة اتظبط');
-  };
-  $('#roomSave',root).onclick=applyRoomSize;
-  if(!guided)registerScreenDraft({save:async()=>{
-    const pending=[...root.querySelectorAll(watchedFields)].filter(el=>!el.disabled && !el.readOnly && rememberedFields.has(el)&&rememberedFields.get(el)!==fieldStamp(el));
-    if(!pending.length||pending.some(el=>!['roomW','roomD','roomH'].includes(el.id)))return false;
-    await lastDesignWrite.catch(()=>{});applyRoomSize();await lastDesignWrite;return true;
-  }});
-  $('#opAdd', root).onclick = () => {
-    try {
-      api.addOpening({
-        wall: $('#opWall', root).value, kind: $('#opKind', root).value,
-        offsetCm: num($('#opOff', root).value), widthCm: num($('#opW', root).value),
-        heightCm: num($('#opH', root).value)
-      });
-      toast('الفتحة اتضافت');
-    } catch (e) { toast(e.message); }
-  };
-  const saveUnitField = async (field, value) => {
-    const sel = api.selection;
-    if (!sel) return;
-    const u = (order.units || []).find((x) => x.id === sel.unitId);
-    if (!u) return;
-    u[field] = value;
-    if (value && field === 'panelId') u.claddingId = '';
-    if (value && field === 'claddingId') u.panelId = '';
-    if (value && field === 'color') u.profileFinishId = '';
-    if (value && field === 'profileFinishId') {
-      const chosen = designParts(state.settings,'profile').find(p=>p.id===value);
-      if (chosen) u.color = [chosen.brand,chosen.code,chosen.name].filter(Boolean).join(' · ');
-    }
-    refreshOrderAmounts();
-    try { await storeDesign(); } catch (e) { void e; }
-    api.render();
-    syncSel();
-  };
-  $('#designColors', root).onclick = ev => {
-    const b = ev.target.closest('[data-design-color]');
-    if (b) saveUnitField('color', b.dataset.designColor);
-  };
-  const partPicker = $('#designUnitParts', root);
-  partPicker.onchange = ev => {
-    if (ev.target.dataset.designPart) saveUnitField(ev.target.dataset.designPart, ev.target.value);
-  };
-  partPicker.onclick = ev => {
-    const type = ev.target.closest('[data-new-design-part]')?.dataset.newDesignPart;
-    if (!type) return;
-    if (guided) { toast(assistantDesignText.catalogue); return; }
-    const unitId = api.selection?.unitId;
-    const list = catalogueParts(designCatalogue,type).filter(r=>!r.integrated);
-    const groups = {panel:'panels',handle:'handles',profile:'profileFinishes',cladding:'claddingFinishes'};
-    const fields = {panel:'panelId',handle:'handleChoice',profile:'profileFinishId',cladding:'claddingId'};
-    const sheet = document.createElement('div');
-    sheet.className = 'sheet';
-    sheet.innerHTML = `<form class="sheetbox">
-      <h2>${t('touch3.part.new.' + type)}</h2>
-      <div class="field"><label for="dpCatalog">${t('touch3.part.catalog')}</label><input id="dpSearch" placeholder="${t('touch3.part.search')}"><select id="dpCatalog" data-latin></select><div id="dpSource" class="muted"></div></div>
-      <div class="row"><div><label for="dpBrand">${t('touch3.part.brand')}</label><input id="dpBrand" maxlength="60"></div><div><label for="dpCode">${t('touch3.part.code')}</label><input id="dpCode" maxlength="40" data-keep-latin></div></div>
-      <div class="field"><label for="dpName">${t('touch3.part.name')}</label><input id="dpName" name="name" maxlength="80" required></div>
-      <div class="field"><label for="dpColor">${t('touch3.colors')}</label><input id="dpColor" name="color" type="color" value="#b0b5b9"></div>
-      ${type === 'handle' ? `<div class="field"><label for="dpLook">${t('touch3.part.look')}</label><select id="dpLook" name="look"><option value="bar">${t('touch3.part.bar')}</option><option value="round">${t('touch3.part.round')}</option></select></div>` : ''}
-      <div class="field"><label for="dpCost">${t('touch3.part.cost.' + type)}</label><input id="dpCost" name="cost" inputmode="decimal" data-keep-latin></div>
-      <div class="field"><label for="dpSale">${t('touch3.part.sale.' + type)}</label><input id="dpSale" name="sale" inputmode="decimal" data-keep-latin></div>
-      <p class="muted" id="dpError" role="status">${t('touch3.part.priceNote')}</p>
-      <div class="row"><button class="btn primary" type="submit">${t('sync.save')}</button><button class="btn" type="button" id="dpClose">${t('touch3.close')}</button></div>
-    </form>`;
-    document.body.appendChild(sheet);
-    sheet.querySelector('#dpClose').onclick = () => sheet.remove();
-    const listBox = sheet.querySelector('#dpCatalog'), search = sheet.querySelector('#dpSearch');
-    const paintCatalogue = () => {
-      const q = search.value.trim().toLowerCase();
-      listBox.innerHTML = `<option value="">${t('touch3.part.own')}</option>` + list.map((r,i)=>({r,i})).filter(({r})=>!q || [r.name,r.code,r.brand,r.family].join(' ').toLowerCase().includes(q)).map(({r,i})=>`<option value="${i}">${esc([r.brand,r.code,r.name].filter(Boolean).join(' · '))}${r.unverified ? ' · ' + t('touch3.part.unverified') : ''}</option>`).join('');
-    };
-    let source = null;
-    paintCatalogue();
-    search.oninput = paintCatalogue;
-    listBox.onchange = () => {
-      source = listBox.value === '' ? null : list[num(listBox.value)];
-      sheet.querySelector('#dpName').value = source?.name || '';
-      sheet.querySelector('#dpBrand').value = source?.brand || '';
-      sheet.querySelector('#dpCode').value = source?.code || '';
-      const link = source?.source && /^https:\/\//.test(source.source) ? `<a href="${esc(source.source)}" target="_blank" rel="noopener noreferrer">${t('touch3.part.source')}</a>` : '';
-      sheet.querySelector('#dpSource').innerHTML = `${source?.unverified ? t('touch3.part.unverified') + ': ' : ''}${esc(source?.note || '')} ${link}`;
-    };
-    sheet.querySelector('form').onsubmit = async e => {
-      e.preventDefault();
-      const name = sheet.querySelector('#dpName').value.trim();
-      const rawCost = sheet.querySelector('#dpCost').value.trim(), rawSale = sheet.querySelector('#dpSale').value.trim();
-      const asPrice = v => v ? partPrice(v.replace(/[٠-٩]/g,d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.')) : null;
-      const cost = asPrice(rawCost), sale = asPrice(rawSale);
-      if (!name || (rawCost && cost == null) || (rawSale && sale == null) || designParts(state.settings,type).some(p => p.name === name && (p.brand || '') === sheet.querySelector('#dpBrand').value.trim() && (p.code || '') === sheet.querySelector('#dpCode').value.trim())) {
-        sheet.querySelector('#dpError').textContent = t('touch3.part.invalid'); return;
-      }
-      const button = sheet.querySelector('[type="submit"]'); button.disabled = true;
-      const item = { id: uid(type), name, brand:sheet.querySelector('#dpBrand').value.trim(), code:sheet.querySelector('#dpCode').value.trim(), source:source?.source || '', unverified:!!source?.unverified, hex: sheet.querySelector('#dpColor').value, look: sheet.querySelector('#dpLook')?.value || '', cost, sale };
-      const group = groups[type];
-      const previous = state.settings.kitchen;
-      state.settings.kitchen = { ...previous, [group]: [...designParts(state.settings, type), item] };
-      try {
-        await saveWorkshop();
-        sheet.remove();
-        if (stage.isConnected && api.selection?.unitId === unitId) await saveUnitField(fields[type], item.id);
-        else if (stage.isConnected) syncSel();
-      } catch { state.settings.kitchen = previous; button.disabled = false; sheet.querySelector('#dpError').textContent = t('touch3.part.failed'); }
-    };
-  };
-  $('#selTier', root).onchange = () => saveUnitField('tier', $('#selTier', root).value);
-  $('#selKind', root).onchange = () => saveUnitField('kind', $('#selKind', root).value);
-  $('#selOpen', root).onchange = () => saveUnitField('opensFrom', $('#selOpen', root).value);
-  // تغيير القطاع: السعر بيتغير معاه. اللون الحالي مش موجود في القطاع الجديد؟ بياخد أول لون فيه.
-  const sysSelEl = $('#selSystem', root);
-  if (sysSelEl) sysSelEl.onchange = async () => {
-    const sel = api.selection;
-    const u = sel && (order.units || []).find((x) => x.id === sel.unitId);
-    if (!u) return;
-    const key = sysSelEl.value;
-    const fins = finishesOf(settingsForMaterial(state.settings, order.material || 'aluminium'), key);
-    u.profileSystem = key;
-    u.profileFinishId = '';
-    if (!fins.some((f) => f.name === u.color)) u.color = (fins[0] && fins[0].name) || 'أبيض';
-    refreshOrderAmounts();
-    try { await storeDesign(); } catch (e) { void e; }
-    api.render();
-    syncSel();
-  };
-  if (guided) {
-    for (const id of ['shareDesign','kitchenVideo','storeVideo','storeCover','designCamera','designRemovePhoto']) {
-      const el=$('#'+id,root);if(el)el.style.display='none';
-    }
-    const steps=assistantDesignSteps;
-    let step=0;
-    const note=$('#designAssistantStep',root),next=$('#designAssistantNext',root);
-    const stepPaint=()=>{note.textContent=`الخطوة ${arDigits(step+1)} من ${arDigits(steps.length)}: ${steps[step][0]}`;next.textContent=step===steps.length-1?assistantDesignText.save:assistantDesignText.next;};
-    $('#designAssistantShow',root).onclick=()=>{
-      const field=$(steps[step][1],root);
-      if (!field || !field.getClientRects().length || field.closest('[hidden]')) {toast(assistantDesignText.select);return;}
-      field.scrollIntoView({block:'center'});if(field.matches('input,select'))field.focus({preventScroll:true});
-    };
-    $('#designAssistantExit',root).onclick=()=>location.hash=`#/order/${orderId}/design`;
-    next.onclick=async()=>{
-      if(step<steps.length-1){step++;stepPaint();return;}
-      if(next.disabled || guidePath!==location.hash || workshop!==wid() || isLocked() || !canAccess(session.role,'/order')) return;
-      next.disabled=true;
-      try {
-        const fresh=await db.get('orders',orderId);
-        if(guidePath!==location.hash || workshop!==wid() || !fresh || JSON.stringify(fresh)!==original){note.textContent=assistantDesignText.changed;return;}
-        await db.put('orders',order);
-        const index=state.orders.findIndex(o=>o.id===orderId);if(index>=0)state.orders[index]=order;
-        if(guidePath===location.hash){permitLeaving();location.replace(`#/order/${orderId}/design`);toast(assistantDesignText.saved);}
-      } catch {note.textContent=assistantDesignText.failed;}
-      finally {next.disabled=false;}
-    };
-    stepPaint();
-  }
-  $('#kitchenVideo', root).onclick = async () => {
-    const btn = $('#kitchenVideo', root);
-    btn.disabled = true;
-    const wasText = btn.textContent;
-    btn.textContent = 'بيسجل… استنى ١٥ ثانية';
-    try {
-      const blob = await api.recordVideo({seconds:15,width:720,height:1280});
-      if (!blob) { toast('الفيديو مش متاح على الجهاز ده'); return; }
-      const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
-      const file = new File([blob], `فيديو-المطبخ.${ext}`, { type: blob.type });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'فيديو المطبخ' });
-      } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = `فيديو-المطبخ.${ext}`;
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 8000);
-        toast('الفيديو اتنزّل');
-      }
-    } catch (e) { console.warn('design video',e);toast('حصل خطأ في التسجيل'); }
-    finally { btn.disabled = false; btn.textContent = wasText; }
-  };
-  $('#storeVideo', root).onclick = async () => {
-    const btn = $('#storeVideo', root);
-    const wasText = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = 'بيسجل… ٤٠ ثانية · سيب الشاشة مفتوحة';
-    try {
-      const blob = await api.recordVideo({ seconds: 40, width: 1080, height: 720, title: true, titleSeconds: 10 });
-      if (!blob) { toast('الفيديو مش متاح على الجهاز ده'); return; }
-      const ext=blob.type.includes('mp4')?'mp4':'webm';
-      const file = new File([blob], `فيديو-المتجر.${ext}`, { type: blob.type });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'فيديو المتجر' });
-      } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = file.name;
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 8000);
-        toast('فيديو المتجر اتنزّل');
-      }
-    } catch (e) { console.warn('design video',e);toast('حصل خطأ في التسجيل'); }
-    finally { btn.disabled = false; btn.textContent = wasText; }
-  };
-  $('#storeCover', root).onclick = async () => {
-    const cv = api.coverImage(1280);
-    if (!cv) { toast('الغلاف مش جاهز'); return; }
-    const out = document.createElement('canvas');
-    out.width = 1280; out.height = 720;
-    out.getContext('2d').drawImage(cv, 0, 0, 1280, 720);
-    const url = out.toDataURL('image/jpeg', 0.9);
-    const a = document.createElement('a');
-    a.href = url; a.download = 'غلاف-المتجر.jpg';
-    document.body.appendChild(a); a.click(); a.remove();
-    toast('الغلاف اتنزّل');
-  };
-  $('#shareDesign', root).onclick = async () => {
-    // نفس كادر الكاميرا اللي على الشاشة، بمقاس الورقة ١٢٠٠×٨٠٠
-    const cv = (await api.snapshot(1200, 800)) || api.image(1400);
-    try {
-      order.design = order.design || {};
-      order.design.image = cv.toDataURL('image/jpeg', 0.85);
-      order.design.imageAt = new Date().toISOString();
-      await storeDesign();
-    } catch (e) { void e; }
-    // كل صورة للعميل بتتحفظ في المعرض تلقائي: صورة + اسم العميل + التاريخ + المقاسات
-    try { await saveOrderToGallery(order, cv); } catch (e) { void e; }
-    cv.toBlob(async (blob) => {
-      if (!blob) { toast('الصورة مش جاهزة'); return; }
-      const file = new File([blob], 'تصميم-الغرفة.png', { type: 'image/png' });
-      try {
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], title: 'تصميم الغرفة' });
-        } else {
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url; a.download = 'تصميم-الغرفة.png';
-          document.body.appendChild(a); a.click(); a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 5000);
-          toast('الصورة اتنزّلت');
-        }
-      } catch (e) { void e; }
-    }, 'image/png');
-  };
+  $('#selRemove', root).onclick = async () => { api.remove(); syncSel(); try { await storeDesign(); } catch (e) { void e; } };
+  syncSel();
 }
 
-
-// ===== مشاركة نصية (واتساب) وطبع ورقة — نفس الشكل لكل الأوراق =====
 async function shareText(title, text) {
   try {
     if (navigator.share) { await navigator.share({ title, text }); return; }
