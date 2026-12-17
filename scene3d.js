@@ -455,6 +455,14 @@ export function buildRoomScene(design = {}, settings = {}, opts = {}) {
       const px = ax + ux * along + nx * (depth / 2);
       const pz = ay + uy * along + ny * (depth / 2);
       const unitBoxes = buildBoxes(u, settings);
+      // صناديق الوحدة بتترسم بإحداثيات محلية؛ بنوسّطها على مركز الوحدة عشان الوش ما يتزحزش
+      // نص عرض (ده اللي كان بيخلّي كل وحدة تقطع اللي جنبها).
+      if (unitBoxes.length) {
+        const minBx = Math.min(...unitBoxes.map((b) => b.x - b.w / 2));
+        const maxBx = Math.max(...unitBoxes.map((b) => b.x + b.w / 2));
+        const mid = (minBx + maxBx) / 2;
+        if (Number.isFinite(mid) && Math.abs(mid) > 0.01) for (const b of unitBoxes) b.x -= mid;
+      }
       // جسم الخزانة: يعطي الوحدة عمقها الحقيقي بدل ما تبقى واجهة رفيعة
       const h = Number(u.heightCm) || 85;
       unitBoxes.unshift({ x: 0, y: 0, z: 0, w: Number(u.widthCm) - 2, h, d: depth - 4, color: '#e4dfd2', kind: 'body' });
