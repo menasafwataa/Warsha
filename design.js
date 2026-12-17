@@ -954,7 +954,27 @@ export function mountDesign(root, opts) {
       glCanvas.style.display = '';
       let made = null;
       try {
-        made = drawDesign(canvas, { room, units: units() }, opts.settings || {}, {
+        // راسم المطبخ بيقرا الأماكن من `walls[].placed`، والشاشة بتحسبها في `room.placements`.
+        // الجسر هنا: كل حيطة تاخد الوحدات اللي عليها، والوحدة تتعرف بالـid.
+        const list = units();
+        const walls = ((room.walls || []).length ? room.walls : [{ ax: 0, ay: 0, bx: Number(room.widthCm) || 400, by: 0 }])
+          .map((w, i) => ({ ...w, placed: [] , _i: i }));
+        for (const pl of room.placements || []) {
+          const w = walls[Math.min(walls.length - 1, Math.max(0, Number(pl.wallIndex) || 0))];
+          const u = list.find((x) => x.id === pl.unitId);
+          if (!w || !u) continue;
+          const width = Number(pl.planW) || Number(u.widthCm) || 60;
+          const offset = Math.max(0, (Number(pl.along) || 0) - width / 2);
+          w.placed.push({
+            id: u.id,
+            offsetCm: offset,
+            widthCm: width,
+            depthCm: Number(pl.planD) || 60,
+            heightCm: Number(u.heightCm) || 85,
+            tier: (pl.tier === 'wall_low' || pl.tier === 'wall_high') ? 'top' : 'base',
+          });
+        }
+        made = drawDesign(canvas, { room: { ...room, walls }, units: list.map((u) => ({ ...u, fromDesign: u.id })) }, opts.settings || {}, {
           height: vp.h,
           zoom: 1,
           yaw: (yawDeg * Math.PI) / 180,
