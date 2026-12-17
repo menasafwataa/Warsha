@@ -138,9 +138,9 @@ export function render3d(ctx, scene, opts = {}) {
   // هامش أمان ١٢٪ عشان الحواف والظل ميتقطعوش
   // المطبخ نفسه بيكبر شوية وينزل للنص، عشان ياخد أغلب الكادر وميسيبش فراغ تحته.
   const framed = kitchenPoints.length > 0;
-  const scale = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh) * (framed ? 1.06 : 0.88);
+  const scale = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh) * (framed ? 0.95 : 0.88);
   const cx = w / 2 - ((Math.max(...xs) + Math.min(...xs)) / 2) * scale;
-  const cy = h / 2 - ((Math.max(...ys) + Math.min(...ys)) / 2) * scale + h * (framed ? 0.1 : 0.02);
+  const cy = h / 2 - ((Math.max(...ys) + Math.min(...ys)) / 2) * scale + h * (framed ? 0.06 : 0.02);
   const P = (p) => { const c = cam(p); return [cx + c.x * scale, cy + c.y * scale, c.z]; };
 
   const light = norm([-0.45, -0.7, 0.85]);
