@@ -974,6 +974,7 @@ export function mountDesign(root, opts) {
             tier: (pl.tier === 'wall_low' || pl.tier === 'wall_high') ? 'top' : 'base',
           });
         }
+        if (window.__dbg3d) console.log('DBG3D', JSON.stringify({ walls: walls.length, wallsGeom: (room.walls||[]).map(w=>({ax:w.ax,ay:w.ay,bx:w.bx,by:w.by})), placed: walls.map(w=>w.placed.length), pl: (room.placements||[]).map(p=>({wi:p.wallIndex, a:p.along, w:p.planW, d:p.planD, t:p.tier})) }));
         made = drawDesign(canvas, { room: { ...room, walls }, units: list.map((u) => ({ ...u, fromDesign: u.id })) }, opts.settings || {}, {
           height: vp.h,
           zoom: 0.85,
