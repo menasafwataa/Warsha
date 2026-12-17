@@ -9,9 +9,6 @@ import { GAP_NAMES, isApplianceGap, isGreaseHood } from './designparts.js';
 import { newRoom, addOpening, placeUnit, removeUnit, measure, WALLS, OPENING_KINDS } from './room.js';
 import { render3d } from './view3d.js';
 import { createKitchen3D } from './kitchen3d.js';
-// راسم المطبخ الوحيد في البرنامج (رخام + قاعدة + وحدات علوية + أبواب). الشاشة بتستخدمه
-// في وضع ٣D بدل راسم الشبابيك اللي كان بيرسم إطار وزجاج لكل وحدة.
-import { drawDesign } from './scene3d.js';
 import { layoutUnits, isOpeningUnit, wallIndexOf, wallLengthCm, TIERS as LAYOUT_TIERS, WALL_NAMES } from './layout.js';
 import { openWizard, defaultPlan, unitsFromPlan } from './wizard.js';
 import { leavesForWidth } from './designs.js';
@@ -952,43 +949,9 @@ export function mountDesign(root, opts) {
       // الرسم من راسم المطبخ، واللمس والتدوير على الطبقة اللي فوق (glCanvas) زي ما هو.
       canvas.style.display = '';
       glCanvas.style.display = '';
-      let made = null;
-      // الكادر بيفضل واخد الشاشة بعد أي تغيير مقاس: بنفرض ارتفاع الكادر على الكانفس
-      // قبل الرسم، وإلا بيرجع لارتفاع شريط صغير (مينا، ١٨ ديسمبر: «الكادر اتقفل»).
-      const stageH = boxH > 0 ? boxH : vp.h;
+      // راسم الشاشة (view3d): ترتيبه سليم ومجرّب — والمطبخ (أبواب/رخام/قاعدة/علوي) مبني جواه.
       canvas.style.height = stageH + 'px';
-      try {
-        // راسم المطبخ بيقرا الأماكن من `walls[].placed`، والشاشة بتحسبها في `room.placements`.
-        // الجسر هنا: كل حيطة تاخد الوحدات اللي عليها، والوحدة تتعرف بالـid.
-        const list = units();
-        const walls = ((room.walls || []).length ? room.walls : [{ ax: 0, ay: 0, bx: Number(room.widthCm) || 400, by: 0 }])
-          .map((w, i) => ({ ...w, placed: [] , _i: i }));
-        for (const pl of room.placements || []) {
-          const w = walls[Math.min(walls.length - 1, Math.max(0, Number(pl.wallIndex) || 0))];
-          const u = list.find((x) => x.id === pl.unitId);
-          if (!w || !u) continue;
-          const width = Number(pl.planW) || Number(u.widthCm) || 60;
-          // الراسم بيحسب المنتصف بنفسه (offset + width/2)، فبنديله بداية الوحدة على الحيطة.
-          const offset = Math.max(0, Number(pl.along) || 0);
-          w.placed.push({
-            id: u.id,
-            offsetCm: offset,
-            widthCm: width,
-            depthCm: Number(pl.planD) || 60,
-            heightCm: Number(u.heightCm) || 85,
-            tier: (pl.tier === 'wall_low' || pl.tier === 'wall_high') ? 'top' : 'base',
-          });
-        }
-        made = drawDesign(canvas, { room: { ...room, walls }, units: list.map((u) => ({ ...u, fromDesign: u.id })) }, opts.settings || {}, {
-          height: stageH,
-          zoom: 0.85,
-          distFactor: 3.1,
-          yaw: (yawDeg * Math.PI) / 180,
-        });
-      } catch (e) {
-        made = null;
-      }
-      if (!made) draw3d(ctx, vp, room, units(), sel, opts.settings);
+      draw3d(ctx, vp, room, units(), sel, opts.settings);
     } else {
       canvas.style.display = '';
       glCanvas.style.display = 'none';
