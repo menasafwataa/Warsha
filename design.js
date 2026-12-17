@@ -952,7 +952,6 @@ export function mountDesign(root, opts) {
       // الرسم من راسم المطبخ، واللمس والتدوير على الطبقة اللي فوق (glCanvas) زي ما هو.
       canvas.style.display = '';
       glCanvas.style.display = '';
-      globalThis.__dbgBox = [];
       let made = null;
       // الكادر بيفضل واخد الشاشة بعد أي تغيير مقاس: بنفرض ارتفاع الكادر على الكانفس
       // قبل الرسم، وإلا بيرجع لارتفاع شريط صغير (مينا، ١٨ ديسمبر: «الكادر اتقفل»).
@@ -969,7 +968,8 @@ export function mountDesign(root, opts) {
           const u = list.find((x) => x.id === pl.unitId);
           if (!w || !u) continue;
           const width = Number(pl.planW) || Number(u.widthCm) || 60;
-          const offset = Math.max(0, (Number(pl.along) || 0) - width / 2);
+          // الراسم بيحسب المنتصف بنفسه (offset + width/2)، فبنديله بداية الوحدة على الحيطة.
+          const offset = Math.max(0, Number(pl.along) || 0);
           w.placed.push({
             id: u.id,
             offsetCm: offset,
@@ -988,7 +988,6 @@ export function mountDesign(root, opts) {
       } catch (e) {
         made = null;
       }
-      if (globalThis.__dbgBox?.length) console.log('DBGBOX', JSON.stringify(globalThis.__dbgBox));
       if (!made) draw3d(ctx, vp, room, units(), sel, opts.settings);
     } else {
       canvas.style.display = '';
