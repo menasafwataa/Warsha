@@ -953,6 +953,10 @@ export function mountDesign(root, opts) {
       canvas.style.display = '';
       glCanvas.style.display = '';
       let made = null;
+      // الكادر بيفضل واخد الشاشة بعد أي تغيير مقاس: بنفرض ارتفاع الكادر على الكانفس
+      // قبل الرسم، وإلا بيرجع لارتفاع شريط صغير (مينا، ١٨ ديسمبر: «الكادر اتقفل»).
+      const stageH = boxH > 0 ? boxH : vp.h;
+      canvas.style.height = stageH + 'px';
       try {
         // راسم المطبخ بيقرا الأماكن من `walls[].placed`، والشاشة بتحسبها في `room.placements`.
         // الجسر هنا: كل حيطة تاخد الوحدات اللي عليها، والوحدة تتعرف بالـid.
@@ -975,7 +979,7 @@ export function mountDesign(root, opts) {
           });
         }
         made = drawDesign(canvas, { room: { ...room, walls }, units: list.map((u) => ({ ...u, fromDesign: u.id })) }, opts.settings || {}, {
-          height: vp.h,
+          height: stageH,
           zoom: 0.85,
           distFactor: 3.1,
           yaw: (yawDeg * Math.PI) / 180,
