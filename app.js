@@ -2437,7 +2437,7 @@ function viewOrder(id) {
         <a class="btn block" href="#/reservations" style="margin-top:8px">${t('res.open')}</a>
       </div>`;
     })()}
-    ${profitCard(o)}
+    ${canAccess(session.role, '/reports') ? profitCard(o) : ''}
     <div class="row" style="margin-bottom:8px">
       <a class="btn" href="#/sheet/${esc(o.id)}">ورقة العميل</a>
       <a class="btn" href="#/order/${esc(o.id)}/field">${t('field.title')}</a>
@@ -2446,7 +2446,7 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>
     </div>
     ${videoSupported() && (o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>` : ''}
-    ${inv
+    ${!canAccess(session.role, '/invoice') ? '' : inv
       ? `<a class="btn primary block" href="#/invoice/${esc(inv.id)}">فاتورة رقم ${inv.number} — ${STATUS_LABEL[inv.status]}</a>`
       : (() => {
           const ready = invoiceReadiness(o);
@@ -2455,7 +2455,7 @@ function viewOrder(id) {
             <p class="note" style="margin:6px 4px 0">${ready.why === 'no-total' ? t('inv.noTotal') : t('inv.already')}
             <a href="${esc(ready.fix)}">${ready.why === 'no-total' ? t('inv.fixPrice') : t('inv.openIt')}</a></p>`;
         })()}
-    <button class="btn danger block" id="delOrder" style="margin-top:8px">حذف الأمر</button>`;
+    ${session.role === 'owner' ? '<button class="btn danger block" id="delOrder" style="margin-top:8px">حذف الأمر</button>' : ''}`;
 
   // رجوع لإصدار قديم من سجل التصميم
 
