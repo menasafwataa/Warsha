@@ -60,5 +60,9 @@ export function quoteSheet(order = {}, opts = {}) {
   const mismatch = !unknown && orderTotal != null && Math.abs(netSum - orderTotal) >= 0.005;
   // مفيش إجمالي مطبوع لو فيه بند مش متسجل أو البنود − الخصم مش مطابقة لإجمالي الأمر
   const total = unknown || mismatch || orderTotal == null ? null : netSum;
-  return { rows, unknown, mismatch, sum, discountAmount, netSum, orderTotal, total };
+  // الأسعار غير شاملة ض.ق.م — السطر لازم يطلع في كل ورقة (مش في مسار الطباعة بس)
+  const rate = Number(((opts.settings || {}).tax || {}).rate != null ? (opts.settings || {}).tax.rate : (((opts.settings || {}).invoice || {}).taxRate));
+  const taxRate = Number.isFinite(rate) ? rate : Number(order.taxRate) || 0;
+  const taxNote = taxRate > 0 ? `غير شامل ضريبة القيمة المضافة ${taxRate}٪ تُضاف على الفاتورة` : '';
+  return { rows, unknown, mismatch, sum, discountAmount, netSum, orderTotal, total, taxRate, taxNote };
 }

@@ -71,7 +71,8 @@ export function invoiceFromOrder(order, number, opts = {}) {
     createdAt: new Date().toISOString()
   };
   // الضريبة: على مستوى العميل، وبس لو رقم الورشة الضريبي متسجل.
-  // الإجمالي بيبقى شامل الضريبة، والقيمة قبلها بتتحفظ في taxBase.
+  // أسعار الورشة **غير شاملة** ض.ق.م: الضريبة بتتضاف فوق الإجمالي،
+  // فـ inv.total = taxBase + taxAmount. (taxBase هو اللي قبل الضريبة، مش شاملها.)
   const tax = computeTax({ base: total, customer: opts.customer || order.customer || {}, settings: opts.settings || {} });
   inv.taxBase = tax.base;
   inv.taxApplies = tax.applies;
