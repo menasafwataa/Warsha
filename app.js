@@ -8429,7 +8429,7 @@ async function viewDesign(orderId, guided = false) {
       <div class="d3presets" style="flex-wrap:wrap">${list.map((tp) => `<button class="dpreset" type="button" data-addtype="${esc(tp.key)}" style="flex:0 0 auto;min-width:96px">${esc(tp.name)}<span class="muted" style="font-size:11px"> ${arDigits(tp.widthCm)}${tp.heightCm ? '×' + arDigits(tp.heightCm) : ''}</span></button>`).join('')}</div>` : '';
     openSheet(`
       <div class="sheethead"><b>${esc(t('d3.unit'))}</b><button class="x" type="button" id="dAddClose" aria-label="${esc(t('common.close'))}">✕</button></div>
-      ${block(t('d3.gAppliances'), group((x) => /fridge|washer|hob|sink|oven|hood|microwave/.test(x.kind)))}
+      ${block(t('d3.gAppliances'), group((x) => !/^base_/.test(x.kind) && /fridge|washer|hob|sink|oven|hood|microwave/.test(x.kind)))}
       ${block(t('d3.gBases'), group((x) => /^base_/.test(x.kind)))}
       ${block(t('d3.gBase'), group((x) => x.tier === 'base' && !/^base_/.test(x.kind) && !/fridge|washer|hob|sink|oven|hood|microwave/.test(x.kind)))}
       ${block(t('d3.gWall'), group((x) => x.tier === 'wall_low' || x.tier === 'wall_high'))}
