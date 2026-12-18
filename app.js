@@ -1216,7 +1216,7 @@ function viewCustomers() {
   const list = [...state.customers]
     .filter((c) => !q || String(c.name || '').includes(q)
       || [c.phone, c.phone2, c.whatsapp].some((p) => p && (String(p).includes(q) || digits(p).includes(digits(q)))))
-    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || String(b.name || '').localeCompare(String(a.name || ''), 'ar'));
   view().innerHTML = `
     <div class="card">
       <input id="custSearch" placeholder="${t('cust.search')}" value="${esc(q)}" style="margin-bottom:8px">

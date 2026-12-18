@@ -39,6 +39,8 @@ export function filterSuppliers(suppliers = [], movesOf = () => ({ balance: 0 })
   }
   if (opts.sort === 'balance') rows.sort((a, b) => b.balance - a.balance);
   else if (opts.sort === 'name') rows.sort((a, b) => String(a.supplier.name).localeCompare(String(b.supplier.name), 'ar'));
+  // الافتراضي: الأحدث فوق. أي ترتيب المستخدم بيختاره فوق بيلغي ده.
+  else rows.sort((a, b) => String(b.supplier.createdAt || '').localeCompare(String(a.supplier.createdAt || '')));
   return {
     rows,
     total: rows.length,
