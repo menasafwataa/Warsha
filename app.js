@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v362 · 2026-12-18';
+const APP_VERSION = 'v363 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -5732,8 +5732,20 @@ function viewAttendance() {
   if (gen) gen.onclick = async () => {
     const entries = attendanceToWageEntries(state.attendance, state.workers, state.settings, month);
     if (!entries.length) { toast('مفيش مستحقات تتحسب'); return; }
+    // التوليد بيستبدل كل حركات الشهر لكل صنايعي ظاهر — الـid فيه عدّاد تسلسل بيتغيّر
+    // لو ترتيب المجموعات اتغيّر، فالحركة القديمة كانت بتفضل والفلوس تتضاعف (٦٠٠ → ١,٥٠٠).
+    const monthPrefix = `wage-`;
+    const touched = new Set(entries.map((e) => e.workerId));
+    const isMine = (w) => {
+      if (!w || !w.id || !String(w.id).startsWith(monthPrefix)) return false;
+      if (!touched.has(w.workerId)) return false;
+      const m = String(w.id).slice(monthPrefix.length);
+      return m.startsWith(`${w.workerId}-${month}-`);
+    };
+    const stale = (state.wages || []).filter(isMine);
+    for (const w of stale) { try { await db.del('wages', w.id); } catch (e) { void e; } }
     for (const e of entries) { e.workshopId = wid(); await db.put('wages', e); }
-    state.wages = [...state.wages.filter((w) => !entries.some((e) => e.id === w.id)), ...entries];
+    state.wages = [...(state.wages || []).filter((w) => !isMine(w) && !entries.some((e) => e.id === w.id)), ...entries];
     toast(`اتولد ${entries.length} استحقاق`);
     viewAttendance();
   };
