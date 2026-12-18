@@ -79,7 +79,10 @@ export const RESET_STORES = [
   'customers', 'orders', 'invoices', 'payments', 'returns', 'quotes', 'issues', 'offcuts',
   'deliveries', 'supplierMoves', 'purchaseRequests', 'paintings', 'paintingReturns', 'rooms', 'designs',
   'counts', 'adjustments', 'expenses', 'attendance', 'wages', 'maintenance',
-  'transfers', 'reconciliations', 'gallery'
+  'transfers', 'reconciliations', 'gallery',
+  // ناقصة وكانت بتخلي المخزون سالب بعد التصفير (تحويل ٥ أعواد → الرئيسي −٥)
+  'stockTransfers', 'accessoryIssues', 'accessoryDeliveries', 'accessoryAdjustments',
+  'scans', 'remakes', 'supplierPrices', 'purchases', 'workers'
 ];
 
 /** خطة التصفير: كل متجر وكام سجل فيه. */

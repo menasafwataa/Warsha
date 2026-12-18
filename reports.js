@@ -53,7 +53,10 @@ export function rangeReport({ from, to } = {}, docs = {}) {
   const purchasesTotal = r2(purchs.reduce((a, p) => a + (Number(p.amount) || 0), 0));
   const supplierPaid = r2(supplierMoves.filter((m) => m.kind === 'payment' && inRange(m.date, from, to))
     .reduce((a, m) => a + (Number(m.amount) || 0), 0));
-  const expensesTotal = r2(exps.reduce((a, e) => a + (Number(e.amount) || 0), 0));
+  // أجور الصنايعية جزء من تكلفة الشهر: كان التقرير بيطلع ضعف الربح الحقيقي في ورشة فيها صنايعية
+  const wagesTotal = r2((docs.wages || []).filter((w) => inRange(w.date || w.month || '', from, to))
+    .reduce((a, w) => a + (Number(w.amount) || 0), 0));
+  const expensesTotal = r2(exps.reduce((a, e) => a + (Number(e.amount) || 0), 0) + wagesTotal);
   // التكلفة بتتنسب لنفس الفاتورة: أمر اتقري في نوفمبر واتفوتر في ديسمبر،
   // تكلفته تتحسب في ديسمبر مع بيعه — مش شهر لوحده وشهر تاني.
   const invoicedOrderIds = new Set(invs.map((i) => i.orderId).filter(Boolean));
@@ -68,7 +71,7 @@ export function rangeReport({ from, to } = {}, docs = {}) {
     from: from || null, to: to || null,
     counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
     sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
-    cost, gross, expenses: expensesTotal, net,
+    cost, gross, expenses: expensesTotal, wages: wagesTotal, net,
     collections, purchasesTotal, supplierPaid,
     marginPct: netSales > 0 ? r2((gross / netSales) * 100) : null,
     missingCost: ords.filter((o) => !(Number(o.costTotal) > 0)).length
