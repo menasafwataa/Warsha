@@ -993,13 +993,37 @@ export function mountDesign(root, opts) {
     const start = touchStart;
     touchStart = null;
     if (mode !== '3d' || !start || ev.pointerId !== start.id || Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 12) return;
-    const picked = kitchenOf().pick(ev.clientX, ev.clientY);
+    const k = kitchenOf();
+    let picked = k.pick(ev.clientX, ev.clientY);
+    // لو الـraycast ملقاش وحدة: بنسقط مركز كل وحدة على الشاشة وناخد الأقرب للمسة
+    if (!picked || !picked.id) {
+      const near = nearestUnitAt(ev.clientX, ev.clientY);
+      if (near) picked = { id: near };
+    }
     if (!picked) return;
     sel = picked.id ? { unitId: picked.id } : null;
     render();
     opts.onSelect?.(picked.id || null);
     opts.onSceneTap?.(picked, ev);
   });
+
+  // أقرب وحدة لنقطة اللمس على الشاشة — احتياطي لما الـ3D raycast مابيلقطش
+  function nearestUnitAt(px, py) {
+    const k = kitchenOf();
+    if (!k || !k.project || mode !== '3d') return null;
+    let best = null;
+    for (const u of units()) {
+      const p = u.placement || {};
+      const cx = (Number(p.xCm) || 0) + (Number(u.widthCm) || 0) / 2;
+      const cy = (Number(p.yCm) || 0) + (Number(u.heightCm) || 0) / 2;
+      const cz = (Number(p.zCm) || 0) + 2;
+      const proj = k.project(cx, cy, cz);
+      if (!proj) continue;
+      const d = Math.hypot(proj.x - px, proj.y - py);
+      if (!best || d < best.d) best = { id: u.id, d };
+    }
+    return best && best.d < 90 ? best.id : null;
+  }
 
   const hit = (px, py) => {
     const vp = canvas._vp;

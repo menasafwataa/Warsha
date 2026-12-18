@@ -811,8 +811,17 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     for (const surf of surfaces) surf.visible = true;
     return dist;
   }
+  // إسقاط نقطة (سم) على الشاشة: بيستخدم في اختيار الوحدة باللمس لما الـraycast يفشل
+  function project(xCm, yCm, zCm) {
+    if (!lastCamera) return null;
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const v = new THREE.Vector3(xCm * M, yCm * M, zCm * M).project(lastCamera);
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, z: v.z };
+  }
+
   return {
-    supported: true, render, pick, scene, camera: () => lastCamera,
+    supported: true, render, pick, project, scene, camera: () => lastCamera,
     dispose() {
       const geometry = new Set(), materials = new Set();
       scene.traverse(o => {
