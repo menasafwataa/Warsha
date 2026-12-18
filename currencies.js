@@ -4,6 +4,44 @@
 // العملة التانية بتتسجل على المستند (العملة + سعر التحويل + المبلغ الأصلي) للمراجعة،
 // لكن الرقم اللي بيدخل الخزنة والحسابات هو الجنيه — عشان مايبقاش عندنا رقمين لنفس الفلوس.
 
+/**
+ * عملة الورشة: **اختيار عرض بس، من غير أي تحويل**. الورشة اللي في السعودية بتشتغل
+ * بالريال من أول يوم، والأرقام اللي بتتكتب هي اللي بتتحفظ — مفيش سعر تحويل ولا عملة أساس.
+ * الرمز بيختلف بين العربي والإنجليزي، والأرقام لاتينية في الحالتين.
+ */
+export const WORKSHOP_CURRENCIES = [
+  { code: 'EGP', nameAr: 'جنيه مصري', nameEn: 'Egyptian pound', ar: 'ج', en: 'EGP' },
+  { code: 'SAR', nameAr: 'ريال سعودي', nameEn: 'Saudi riyal', ar: 'ر.س', en: 'SAR' },
+  { code: 'AED', nameAr: 'درهم إماراتي', nameEn: 'UAE dirham', ar: 'د.إ', en: 'AED' },
+  { code: 'KWD', nameAr: 'دينار كويتي', nameEn: 'Kuwaiti dinar', ar: 'د.ك', en: 'KWD' },
+  { code: 'QAR', nameAr: 'ريال قطري', nameEn: 'Qatari riyal', ar: 'ر.ق', en: 'QAR' },
+  { code: 'BHD', nameAr: 'دينار بحريني', nameEn: 'Bahraini dinar', ar: 'د.ب', en: 'BHD' },
+  { code: 'OMR', nameAr: 'ريال عماني', nameEn: 'Omani rial', ar: 'ر.ع', en: 'OMR' },
+  { code: 'JOD', nameAr: 'دينار أردني', nameEn: 'Jordanian dinar', ar: 'د.أ', en: 'JOD' },
+  { code: 'LBP', nameAr: 'ليرة لبنانية', nameEn: 'Lebanese pound', ar: 'ل.ل', en: 'LBP' },
+  { code: 'SYP', nameAr: 'ليرة سورية', nameEn: 'Syrian pound', ar: 'ل.س', en: 'SYP' },
+  { code: 'IQD', nameAr: 'دينار عراقي', nameEn: 'Iraqi dinar', ar: 'ع.د', en: 'IQD' },
+  { code: 'YER', nameAr: 'ريال يمني', nameEn: 'Yemeni rial', ar: 'ر.ي', en: 'YER' },
+  { code: 'LYD', nameAr: 'دينار ليبي', nameEn: 'Libyan dinar', ar: 'د.ل', en: 'LYD' },
+  { code: 'TND', nameAr: 'دينار تونسي', nameEn: 'Tunisian dinar', ar: 'د.ت', en: 'TND' },
+  { code: 'DZD', nameAr: 'دينار جزائري', nameEn: 'Algerian dinar', ar: 'د.ج', en: 'DZD' },
+  { code: 'MAD', nameAr: 'درهم مغربي', nameEn: 'Moroccan dirham', ar: 'د.م', en: 'MAD' },
+  { code: 'MRU', nameAr: 'أوقية موريتانية', nameEn: 'Mauritanian ouguiya', ar: 'أ.م', en: 'MRU' },
+  { code: 'SDG', nameAr: 'جنيه سوداني', nameEn: 'Sudanese pound', ar: 'ج.س', en: 'SDG' },
+  { code: 'SOS', nameAr: 'شلن صومالي', nameEn: 'Somali shilling', ar: 'ش.ص', en: 'SOS' },
+  { code: 'DJF', nameAr: 'فرنك جيبوتي', nameEn: 'Djiboutian franc', ar: 'ف.ج', en: 'DJF' },
+  { code: 'KMF', nameAr: 'فرنك قمري', nameEn: 'Comorian franc', ar: 'ف.ق', en: 'KMF' },
+  { code: 'USD', nameAr: 'دولار أمريكي', nameEn: 'US dollar', ar: '$', en: 'USD' }
+];
+
+export const DEFAULT_WORKSHOP_CURRENCY = 'EGP';
+
+/** عملة الورشة كاملة (الرمز بالعربي والإنجليزي) من الكود المحفوظ. */
+export function workshopCurrency(code) {
+  const want = String(code || DEFAULT_WORKSHOP_CURRENCY).toUpperCase();
+  return WORKSHOP_CURRENCIES.find((c) => c.code === want) || WORKSHOP_CURRENCIES[0];
+}
+
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 export const BASE_CODE = 'EGP';
