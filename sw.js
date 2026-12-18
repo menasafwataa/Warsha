@@ -6,7 +6,7 @@
 // cache-first، لأنها نادرًا ما تتغير وأول تحميل لها هو اللي بيهم.
 //
 // ولما الشبكة تفشل (ورشة من غير نت)، بنرجع للكاش — فالتطبيق يفضل شغال أوف لاين زي الأول.
-const CACHE = 'sanaie-v339';
+const CACHE = 'sanaie-v340';
 const CODE_RE = /\.(?:js|mjs|css|html|webmanifest|json)$/i;
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
@@ -19,7 +19,7 @@ const ASSETS = [
   './icon-192.png', './icon-512.png', './apple-touch-icon.png', './stageguide.js', './pipeline.js',
   './icon-192-maskable.png', './icon-512-maskable.png', './field.js', './paymigrate.js', './divisions.js', './costing.js', './instalments.js', './warehouses.js', './currencies.js', './assistant.js', './workshop-prices.js', './digits.js', './tax.js',
   './fonts/cairo-arabic.woff2', './fonts/cairo-latin.woff2',
-  './colour-catalogue.js', './shapes-icons.js',
+  './colour-catalogue.js', './shapes-icons.js', './glass-catalogue.js', './accessories-catalogue.js',
   './design-alts.js',
   './design-print.js',
   './designs.js',

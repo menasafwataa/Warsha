@@ -1647,6 +1647,12 @@ const DICT = {
     'q.deliverySaved': "مدة التنفيذ اتحفظت",
     'q.noPhone': "مفيش رقم للعميل",
     'q.waMsg': "عرض سعر رقم {v} من {n}. الإجمالي: {t}. الورقة مرفقة.",
+    'gc.title': "كتالوج الزجاج",
+    'gc.add': "أضف",
+    'gc.addAll': "أضف كل الأنواع",
+    'gc.added': "اتضاف {n} نوع",
+    'ac.title': "كتالوج الإكسسوارات",
+    'ac.already': "موجود عندك",
   },
   en: {
     'app.name': 'Sanaie',
@@ -3275,6 +3281,12 @@ const DICT = {
     'q.deliverySaved': "Delivery time saved",
     'q.noPhone': "No phone number for the customer",
     'q.waMsg': "Quotation v{v} from {n}. Total: {t}. The sheet is attached.",
+    'gc.title': "Glass catalogue",
+    'gc.add': "Add",
+    'gc.addAll': "Add all types",
+    'gc.added': "{n} added",
+    'ac.title': "Accessories catalogue",
+    'ac.already': "already in your list",
   }
 };
 
