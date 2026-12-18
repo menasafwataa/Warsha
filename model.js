@@ -25,6 +25,23 @@ export const arDigits = (v) => String(v == null ? '' : v);
  * جمع عربي للعدد اللي قبله: 1 مفرد · 2 مثنى · 3–10 جمع · 11+ مفرد.
  * «4 صنف» غلط، الصح «4 أصناف». أي نص مولّد فيه رقم + اسم يستخدم دي.
  */
+
+/** قارئ أرقام الفلوس: «1,500» و«1،500» و«١٬٥٠٠» كلهم 1500 — مش NaN ولا 1.5. */
+export function moneyNum(v) {
+  if (v == null) return NaN;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  let s = String(v).trim();
+  if (!s) return NaN;
+  s = s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+       .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+       .replace(/[٬،,]/g, '')
+       .replace(/٫/g, '.')
+       .replace(/[\sج‏‎]/g, '')
+       .replace(/(?:جنيه|EGP|LE|L\.E)/gi, '');
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+
 export function arPlural(n, forms = []) {
   const v = Math.abs(Number(n) || 0);
   const [one, two, few, many] = forms;
@@ -168,7 +185,7 @@ export function validateCustomer(c = {}) {
   if (!phoneOk(phone2)) errors.push('رقم الأرضي مش مظبوط');
   if (!phoneOk(whatsapp)) errors.push('رقم الواتساب مش مظبوط');
   const terms = c.terms === 'credit' ? 'credit' : 'cash';
-  const creditLimit = Number(c.creditLimit);
+  const creditLimit = moneyNum(c.creditLimit);
   if (terms === 'credit' && c.creditLimit !== '' && c.creditLimit != null && !(creditLimit >= 0)) errors.push('حد الائتمان لازم رقم');
   // العناوين: واحد أساسي على الأقل لو فيه عناوين
   let addresses = Array.isArray(c.addresses) ? c.addresses.map((a) => str(a)).filter(Boolean) : [];
@@ -184,7 +201,7 @@ export function validateCustomer(c = {}) {
       // مسجل في القيمة المضافة؟ افتراضي مقفول، ورقم العميل الضريبي هو نفس خانة taxId
       taxRegistered: c.taxRegistered === true || c.taxRegistered === 'on' || c.taxRegistered === 'true',
       terms, creditLimit: terms === 'credit' && Number.isFinite(creditLimit) ? creditLimit : null,
-      openingBalance: Number(c.openingBalance) || 0
+      openingBalance: Number.isFinite(moneyNum(c.openingBalance)) ? moneyNum(c.openingBalance) : 0
     }
   };
 }
@@ -371,7 +388,7 @@ export function computeOrder(draft, settings) {
   // الخصم: مبلغ أو نسبة، بيتخصم من (البنود + الإضافات). صفر = مفيش خصم، والأرقام زي ما هي.
   const baseTotal = Math.round((itemsTotal + extrasTotal) * 100) / 100;
   const dType = draft.discountType === 'pct' ? 'pct' : 'amount';
-  const dRaw = Number(String(draft.discountValue == null ? '' : draft.discountValue).trim() || 0);
+  const dRaw = moneyNum(draft.discountValue == null ? '' : draft.discountValue);
   const dValue = Number.isFinite(dRaw) && dRaw > 0 ? dRaw : 0;
   const discountAmount = dValue > 0
     ? (dType === 'pct' ? Math.round(baseTotal * Math.min(100, dValue) / 100 * 100) / 100 : Math.round(dValue * 100) / 100)
@@ -417,7 +434,7 @@ export function orderRecord(draft, computed) {
     extras: (draft.extras || []).map((e) => deepCopy(e)),
     pricePerM2: draft.pricePerM2 === '' ? null : draft.pricePerM2,
     priceByType: { ...(draft.priceByType || {}) },
-    deposit: draft.deposit === '' ? null : Number(draft.deposit),
+    deposit: draft.deposit === '' ? null : (Number.isFinite(moneyNum(draft.deposit)) ? moneyNum(draft.deposit) : null),
     // الخصم بيتحفظ مع الأمر: تعديل سعر أو نسبة بعدين ما بيغيّرش أمر متفق عليه
     discount: computed.discount || { type: 'amount', value: 0, amount: 0 },
     discountAmount: Number(computed.discountAmount) || 0,

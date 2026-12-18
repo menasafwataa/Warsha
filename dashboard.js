@@ -40,7 +40,7 @@ export function dashboardData(state = {}, helpers = {}, opts = {}) {
     { key: 'collected', label: `محصّل ${month}`, value: r2(collectedMonth), kind: 'money', href: '#/collections' },
     { key: 'due', label: 'مستحق عند العملاء', value: r2(num(aging.totals && aging.totals.total)), kind: 'money', href: '#/aging' },
     { key: 'expenses', label: `مصاريف ${month}`, value: r2(num(expenses.total)), kind: 'money', href: '#/expenses' },
-    { key: 'profit', label: `ربح ${month}`, value: sales ? r2(num(sales.profit)) : null, kind: 'money', href: '#/reports' },
+    { key: 'profit', label: `ربح ${month}`, value: sales && sales.profit != null ? r2(num(sales.profit)) : null, kind: 'money', href: '#/reports' },
     { key: 'low', label: 'أصناف تحت الحد', value: low.length, kind: 'count', alert: low.length > 0, href: '#/stock' },
     { key: 'offcuts', label: 'بواكي متاحة', value: freeOffcuts, kind: 'count', href: '#/stock' },
     { key: 'scans', label: 'مسحات النهاردة', value: num(bench.totals && bench.totals.scansToday), kind: 'count', href: '#/bench' },

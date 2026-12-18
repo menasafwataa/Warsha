@@ -19,6 +19,7 @@ export function toLatinDigits(v) {
     .replace(FA_DIGITS, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/\u066B/g, '.')   // الفاصل العشري العربي
     .replace(/\u066C/g, '')    // فاصل الآلاف العربي
+    .replace(/,/g, '')          // فاصل الآلاف اللاتيني
     .replace(/\u060C/g, '')
     .replace(/\u2212/g, '-');  // علامة السالب
 }
