@@ -31,15 +31,18 @@ export function alternativeColours(settings = {}, stockColours = []) {
 
 /** صف مقارنة من نتيجة حساب واحد. */
 export function compareRow(label, computed = {}, extra = {}) {
-  const sale = computed.sale != null ? r2(num(computed.sale)) : null;
+  // computeOrder بيرجّع total و cost (كائن فيه total) و areaM2 — الأسماء القديمة كانت بتطلع أصفار
+  const sale = computed.sale != null ? r2(num(computed.sale))
+    : (computed.total != null ? r2(num(computed.total)) : null);
   const cost = computed.coreCost != null ? r2(num(computed.coreCost))
-    : computed.cost != null ? r2(num(computed.cost)) : null;
+    : computed.costTotal != null ? r2(num(computed.costTotal))
+    : (computed.cost && typeof computed.cost === 'object' ? r2(num(computed.cost.total)) : (computed.cost != null ? r2(num(computed.cost)) : null));
   const profit = sale != null && cost != null ? r2(sale - cost) : null;
   return {
     label,
     sale, cost, profit,
     perM2: computed.perM2 && computed.perM2.sale != null ? r2(num(computed.perM2.sale)) : null,
-    areaM2: computed.billableM2 != null ? r2(num(computed.billableM2)) : null,
+    areaM2: computed.areaM2 != null ? r2(num(computed.areaM2)) : (computed.billableM2 != null ? r2(num(computed.billableM2)) : null),
     missing: computed.missing || [],
     ...extra
   };
