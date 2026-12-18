@@ -55,6 +55,14 @@ const g = quoteSheet(noName, { nameOf: (u) => u.name || (u.system === 'sliding' 
 ok(g.rows[0].name === 'شباك سحّاب', 'اسم البند بيظهر لما الوحدة مفيهاش اسم', g.rows[0].name);
 ok(g.rows[0].total === null, 'والسعر لسه مش متسجل');
 
+// ٨) أمر عليه خصم: البنود − الخصم = الإجمالي المطبوع
+const disc = { units: [{ widthCm: 300, heightCm: 220, count: 1, pricePerM2: 5500 }], discountAmount: 1000, total: 35300 };
+const h = quoteSheet(disc);
+ok(h.sum === 36300, 'مجموع البنود قبل الخصم', String(h.sum));
+ok(h.total === 35300, 'الإجمالي المطبوع بعد الخصم', String(h.total));
+ok(h.total === h.netSum, 'المطبوع = البنود − الخصم');
+ok(quoteSheet({ ...disc, total: 36000 }).total === null, 'خصم مش مطابق ما بيطبعش إجمالي');
+
 console.log(`\n${fails.length ? '✗' : '✓'} ${pass} اختبار ناجح${fails.length ? ` — ${fails.length} فشل` : ''} (ورقة السعر)`);
 for (const x of fails) console.log('  - ' + x);
 process.exit(fails.length ? 1 : 0);
