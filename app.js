@@ -115,7 +115,7 @@ import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
 import { translateDom } from './en-extra.js';
 import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
-import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2 } from './kitchens.js';
+import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2, PART_ROLES, unitTemplate, templateAreaCm2, templateSummary } from './kitchens.js';
 import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -1024,6 +1024,7 @@ const routes = [
   [/^\/sheets$/, () => viewSheets()],
   [/^\/settings\/kitchen$/, () => viewKitchenSettings()],
   [/^\/unit$/, () => viewUnitEntry()],
+  [/^\/unit\/templates$/, () => viewUnitTemplates()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
@@ -5321,6 +5322,8 @@ function viewShop() {
       <div class="sub">مصاريف ${monthLabel(month)}: ${egp(rep.total)}</div></div></a>
     <a class="item" href="#/unit"><div class="grow"><div class="name">${esc(t('uent.title'))}</div>
       <div class="sub">${esc(t('uent.add'))} · ${esc(t('uent.door'))} · ${esc(t('uent.area'))}</div></div></a>
+    <a class="item" href="#/unit/templates"><div class="grow"><div class="name">${esc(t('tpl.title'))}</div>
+      <div class="sub">${esc(t('tpl.hint')).slice(0, 60)}…</div></div></a>
     <a class="item" href="#/sheets"><div class="grow"><div class="name">${esc(t('sheet.title'))}</div>
       <div class="sub">${esc(t('sheet.hint')).slice(0, 60)}…</div></div></a>
     <a class="item" href="#/reports"><div class="grow"><div class="name">التقارير</div>
@@ -10227,6 +10230,89 @@ function viewUnitEntry() {
   };
   root.querySelectorAll('[data-udel]').forEach((b) => {
     b.onclick = () => { state.unitList.splice(Number(b.dataset.udel), 1); viewUnitEntry(); };
+  });
+}
+
+// ===== الوحدات المجمعة: قوالب محفوظة =====
+// المستخدم بيبني وحدة من أجزاء (جنب/رف/أرضية/ظهرية/درفة…) ويحفظها كقالب،
+// وبعدين يستخدمها في أي أمر من غير ما يكتب المقاسات تاني. القوالب على الجهاز.
+function unitTemplatesOf() {
+  if (!state.tplDraft) state.tplDraft = { name: '', parts: [{ role: 'side', name: '', wCm: '', hCm: '', count: 2 }] };
+  return (state.settings && Array.isArray(state.settings.unitTemplates)) ? state.settings.unitTemplates : [];
+}
+
+function viewUnitTemplates() {
+  setHeader(t('tpl.title'), '#/unit');
+  const list = unitTemplatesOf();
+  const d = state.tplDraft;
+  view().innerHTML = `
+    <div class="card">
+      <h2>${esc(t('tpl.title'))}</h2>
+      <p class="muted" style="font-size:12px">${esc(t('tpl.hint'))}</p>
+      ${list.length ? list.map((tpl) => `<div class="item">
+        <div class="grow"><div class="name">${esc(tpl.name)}</div>
+          <div class="sub">${esc(templateSummary(tpl))} · ${arDigits(Math.round(templateAreaCm2(tpl) / 100) / 10)} ${esc(t('uent.m2'))}</div></div>
+        <button class="btn" type="button" data-tpluse="${esc(tpl.id)}">${esc(t('tpl.use'))}</button>
+        <button class="x" type="button" data-tpldel="${esc(tpl.id)}" aria-label="${esc(t('common.delete'))}">✕</button>
+      </div>`).join('') : `<div class="empty">${esc(t('tpl.none'))}</div>`}
+    </div>
+    <div class="card">
+      <h2>${esc(t('tpl.new'))}</h2>
+      <div class="field"><label>${esc(t('tpl.name'))}</label><input id="tplName" value="${esc(d.name)}" placeholder="${esc(t('tpl.namePh'))}"></div>
+      ${d.parts.map((p, i) => `<div class="row" style="gap:6px;margin-bottom:6px" data-tprow="${i}">
+        <select data-tpf="role" data-i="${i}" style="flex:1.2">${PART_ROLES.map((r) => `<option value="${esc(r.key)}" ${p.role === r.key ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
+        <input data-tpf="wCm" data-i="${i}" type="text" inputmode="decimal" value="${esc(p.wCm)}" style="flex:1" placeholder="${esc(t('uent.w'))}">
+        <input data-tpf="hCm" data-i="${i}" type="text" inputmode="decimal" value="${esc(p.hCm)}" style="flex:1" placeholder="${esc(t('uent.h'))}">
+        <input data-tpf="count" data-i="${i}" type="text" inputmode="numeric" value="${esc(p.count)}" style="width:52px" placeholder="×">
+        <button class="x" type="button" data-tpdel="${i}" aria-label="${esc(t('common.delete'))}">✕</button>
+      </div>`).join('')}
+      <button class="btn block" type="button" id="tpAdd" style="margin-top:8px">${esc(t('tpl.addPart'))}</button>
+      <button class="btn primary block" type="button" id="tpSave" style="margin-top:8px">${esc(t('tpl.save'))}</button>
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const read = () => {
+    const nm = $('#tplName', root); if (nm) d.name = nm.value;
+    root.querySelectorAll('[data-tpf]').forEach((el) => {
+      const i = Number(el.dataset.i); const f = el.dataset.tpf;
+      d.parts[i][f] = f === 'role' ? el.value : (el.value === '' ? '' : Number(el.value));
+    });
+  };
+  root.querySelectorAll('input,select').forEach((el) => { el.onchange = () => { read(); viewUnitTemplates(); }; });
+  root.querySelectorAll('[data-tpdel]').forEach((b) => { b.onclick = () => { read(); d.parts.splice(Number(b.dataset.tpdel), 1); viewUnitTemplates(); }; });
+  const add = $('#tpAdd', root);
+  if (add) add.onclick = () => { read(); d.parts.push({ role: 'shelf', name: '', wCm: '', hCm: '', count: 1 }); viewUnitTemplates(); };
+  const save = $('#tpSave', root);
+  if (save) save.onclick = async () => {
+    read();
+    const tpl = unitTemplate({ name: d.name, parts: d.parts });
+    if (!tpl.parts.length) { toast(t('tpl.needPart')); return; }
+    state.settings.unitTemplates = [...unitTemplatesOf(), tpl];
+    await saveWorkshop();
+    state.tplDraft = { name: '', parts: [{ role: 'side', name: '', wCm: '', hCm: '', count: 2 }] };
+    toast(t('tpl.saved'));
+    route();
+  };
+  root.querySelectorAll('[data-tpldel]').forEach((b) => {
+    b.onclick = async () => {
+      state.settings.unitTemplates = unitTemplatesOf().filter((x) => x.id !== b.dataset.tpldel);
+      await saveWorkshop(); toast(t('tpl.deleted')); route();
+    };
+  });
+  root.querySelectorAll('[data-tpluse]').forEach((b) => {
+    b.onclick = () => {
+      const tpl = unitTemplatesOf().find((x) => x.id === b.dataset.tpluse);
+      if (!tpl) return;
+      // القالب بيتحوّل لقطع في شاشة تقسيم الألواح — نفس المحرك اللي بيرص
+      state.sheetDraft = {
+        sheet: (state.sheetDraft && state.sheetDraft.sheet) || { wCm: 244, hCm: 122, kerfMm: 4, grain: 'none' },
+        pieces: tpl.parts.filter((p) => p.wCm > 0 && p.hCm > 0).map((p) => ({
+          name: (PART_ROLES.find((r) => r.key === p.role) || { name: p.name }).name,
+          wCm: p.wCm, hCm: p.hCm, count: p.count
+        }))
+      };
+      location.hash = '#/sheets';
+    };
   });
 }
 

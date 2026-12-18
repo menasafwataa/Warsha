@@ -81,3 +81,49 @@ export function cornerAreaCm2(settings = {}) {
   const factor = deg >= 90 ? 1 : Math.max(0.5, deg / 90);
   return Math.round(a * factor * 10) / 10;
 }
+
+// ===== قوالب الوحدات المجمعة =====
+// الوحدة المجمعة = مجموعة أجزاء بأبعادها وعددها (جنب، رف، أرضية، ظهرية، درفة، مقبض…).
+// القالب بيتحفظ في إعدادات الورشة، وبيستخدمه المستخدم بعدين من غير ما يكتب المقاسات تاني.
+
+export const PART_ROLES = [
+  { key: 'side', name: 'جنب' },
+  { key: 'shelf', name: 'رف' },
+  { key: 'floor', name: 'أرضية' },
+  { key: 'back', name: 'ظهرية' },
+  { key: 'door', name: 'درفة' },
+  { key: 'handle', name: 'مقبض' },
+  { key: 'rail', name: 'وزرة' },
+  { key: 'other', name: 'تاني' }
+];
+
+/** قالب جديد: الاسم + الأجزاء. بيرجع نسخة نظيفة صالحة للحفظ. */
+export function unitTemplate({ name = '', parts = [] } = {}) {
+  const clean = (parts || []).map((p) => ({
+    role: PART_ROLES.some((r) => r.key === p.role) ? p.role : 'other',
+    name: String(p.name || '').trim(),
+    wCm: num(p.wCm, 0),
+    hCm: num(p.hCm, 0),
+    count: Math.max(1, Math.round(num(p.count, 1))),
+    lengthCm: p.lengthCm == null || p.lengthCm === '' ? null : num(p.lengthCm, 0)
+  })).filter((p) => (p.wCm > 0 && p.hCm > 0) || (p.lengthCm > 0));
+  return {
+    id: `tpl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    name: String(name || '').trim() || 'وحدة مجمعة',
+    parts: clean,
+    createdAt: new Date().toISOString()
+  };
+}
+
+/** مساحة القالب بالسنتيمتر المربع (الأجزاء اللي ليها عرض وارتفاع). */
+export function templateAreaCm2(tpl = {}) {
+  const a = (tpl.parts || []).reduce((sum, p) => sum + (num(p.wCm, 0) * num(p.hCm, 0) * Math.max(1, Math.round(num(p.count, 1)))), 0);
+  return Math.round(a * 10) / 10;
+}
+
+/** ملخص قصير للقالب: عدد الأجزاء وأنواعها. */
+export function templateSummary(tpl = {}) {
+  const counts = new Map();
+  for (const p of tpl.parts || []) counts.set(p.role, (counts.get(p.role) || 0) + Math.max(1, Math.round(num(p.count, 1))));
+  return [...counts.entries()].map(([role, n]) => `${(PART_ROLES.find((r) => r.key === role) || { name: role }).name} ${n}`).join(' · ');
+}
