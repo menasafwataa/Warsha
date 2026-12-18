@@ -53,7 +53,7 @@ export function paintingReturn({ batchId, date, lines = [], note } = {}) {
 const lineKey = (l) => `${l.profileSystem}|${l.role}|${l.color || ''}`;
 
 /** حالة الدفعة: المرسل، الراجع، المرفوض، والباقي عند الدهان. */
-export function batchProgress(batch, returns = []) {
+export function batchProgress(batch, returns = [], opts = {}) {
   const mine = returns.filter((r) => r.batchId === batch.id);
   const lines = (batch.lines || []).map((l) => {
     const k = lineKey(l);
@@ -74,7 +74,10 @@ export function batchProgress(batch, returns = []) {
   const pending = r2(sent - accepted - rejected);
   let status = 'sent';
   if (accepted + rejected > 0) status = pending > 0 ? 'partial' : 'done';
-  return { lines, sent, accepted, rejected, pending, status, statusName: PAINT_STATUS[status] };
+  // دفعة عدّى وعد رجوعها ولسه فيه أعواد عند الدهان
+  const today = opts.today || new Date().toISOString().slice(0, 10);
+  const late = !!(batch.dueDate && pending > 0 && String(batch.dueDate) < String(today));
+  return { lines, sent, accepted, rejected, pending, status, statusName: PAINT_STATUS[status], late };
 }
 
 /** تكلفة الدفعة على المقبول (+ المرفوض لو متفق عليه). */
@@ -91,9 +94,9 @@ export function batchCost(batch, returns = []) {
 }
 
 /** ملخّص كل الدفعات. */
-export function paintingSummary(batches = [], returns = []) {
+export function paintingSummary(batches = [], returns = [], opts = {}) {
   const rows = batches.map((b) => {
-    const p = batchProgress(b, returns);
+    const p = batchProgress(b, returns, opts);
     const c = batchCost(b, returns);
     return { batch: b, ...p, cost: c.amount, costBasis: c.basis, dueDate: b.dueDate || null };
   });
@@ -109,8 +112,13 @@ export function paintingSummary(batches = [], returns = []) {
       // دفعة سعرها مش متسجل بتخلي إجمالي الدهان «مش معروف» — مش مجموع الدفعات المعروفة بس
       cost: missingCost ? null : knownCost,
       knownCost,
-      missingCost
+      missingCost,
+      // قيمة العود المرفوض: مادة ضاعت في الدهان — مش بتتحسب في تكلفة الدفعة (المقبول بس)
+      rejectedValue: rows.every((r) => r.cost == null || r.batch.pricePerBar != null)
+        ? r2(rows.reduce((a, r) => a + r.rejected * num(r.batch.pricePerBar), 0))
+        : null
     },
+    late: rows.filter((r) => r.late).length,
     open: rows.filter((r) => r.pending > 0).length
   };
 }

@@ -4,11 +4,39 @@
 // مفيش خطوة بتتخطى من غير ما تقول ليه، ومفيش رقم بيتحسب من غير ما يكون متسجل.
 
 import { computeOrder, unitSizeState } from './model.js';
+import { buildItem } from './geometry.js';
+import { checkUnit } from './units.js';
+
+/**
+ * مقاسات الدرفة والحلق بالملليمتر من نفس محرك القص — عشان حدود الإعدادات
+ * (أقل/أكبر عرض وارتفاع وحلق وعدد درف) تتفحص في شاشة الأمر مش تتحفظ وخلاص.
+ */
+function limitsOf(unit, S) {
+  try {
+    const b = buildItem({
+      system: unit.system, widthCm: Number(unit.widthCm), heightCm: Number(unit.heightCm),
+      leaves: unit.leaves, profileSystem: unit.profileSystem, glass: unit.glass,
+      color: unit.color, sashes: unit.sashes, count: 1
+    }, S);
+    const leaf = (b.leaves || [])[0] || {};
+    const psKey = b.profileSystem && b.profileSystem.id;
+    const ps = (S.profileSystems || {})[psKey] || {};
+    return {
+      sashWMm: leaf.wCm != null ? Number(leaf.wCm) * 10 : null,
+      sashHMm: leaf.hCm != null ? Number(leaf.hCm) * 10 : null,
+      frameMm: ps.frameMm != null ? Number(ps.frameMm) : null,
+      leaves: Number(unit.leaves) || 1
+    };
+  } catch (e) { return null; }
+}
 
 /**
  * وسم السلسلة التقديرية: طول ما الورشة ما أكدتش سلاسلها، أي رقم خارج منها تقديري.
  * بعد التأكيد بيرجع null ويختفي لوحده.
  */
+const AR_D = '٠١٢٣٤٥٦٧٨٩';
+const arNum = (n) => String(Math.round(Number(n) * 10) / 10).replace(/[0-9]/g, (d) => AR_D[d]);
+
 export function profileEstimateTag(settings) {
   const S = settings || {};
   if (S.profileChoicesConfirmed === true) return null;
@@ -99,6 +127,17 @@ export function stepMissing(draft, key, settings) {
     const lim = S.limits || {};
     if (lim.maxSashWidthMm > 0 && w * 10 > Number(lim.maxSashWidthMm)) return [{ why: 'العرض عدّى أقصى حد للسلسلة', fix: 'size' }];
     if (lim.maxSashHeightMm > 0 && h * 10 > Number(lim.maxSashHeightMm)) return [{ why: 'الارتفاع عدّى أقصى حد للسلسلة', fix: 'size' }];
+    // الحدود المسجلة في الإعدادات (أقل عرض/ارتفاع، أقل حلق، أقصى عدد درف) — كانت بتتحفظ ومحدش بيقراها
+    const facts = limitsOf(u, S);
+    if (facts) {
+      const chk = checkUnit({ ...facts, name: u.name }, S);
+      if (chk.failures && chk.failures.length) {
+        return chk.failures.map((f) => ({
+          why: `${f.label}: ${arNum(f.value)} مقابل الحد ${arNum(f.limit)}`,
+          fix: 'size', blocking: false
+        }));
+      }
+    }
     return [];
   }
   if (key === 'finish') {
