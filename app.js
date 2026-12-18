@@ -118,6 +118,8 @@ import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
 import { miterAllowanceMm } from './miter.js';
 import { SHUTTER_TYPES, SLAT_TYPES, shutterSettings, slatCount, shutterReport } from './shutter.js';
 import { PLEAT_DIRECTIONS, pleatSettings, pleatReport, awningSettings, awningReport } from './shading.js';
+import { bestHeights } from './heights.js';
+import { HOME_ART } from './homesvg.js';
 import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2, PART_ROLES, unitTemplate, templateAreaCm2, templateSummary } from './kitchens.js';
 import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
@@ -1031,6 +1033,7 @@ const routes = [
   [/^\/angles$/, () => viewAngles()],
   [/^\/shutter$/, () => viewShutter()],
   [/^\/shading$/, () => viewShading()],
+  [/^\/heights$/, () => viewHeights()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
@@ -5326,13 +5329,36 @@ const TILE_ICONS = {
   users: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 6a3 3 0 0 1 0 6M18 20a6 6 0 0 0-3-5.2"/>'
 };
 
+// كروت بصور: رسمة SVG + عنوان + سطر صغير — نفس فكرة شاشة المنافس بس برسمنا
+function artCard(href, title, sub, art, cls = '') {
+  return `<a class="artcard ${cls}" href="${esc(href)}">
+    <span class="artbox">${HOME_ART[art] ? HOME_ART[art]() : ''}</span>
+    <span class="arttext"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>
+  </a>`;
+}
+
 function homeGrid() {
-  return `<div class="homegrid">
-    ${HOME_TILES.map((tl) => `<a class="hometile" href="${esc(tl.href)}">
-      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${TILE_ICONS[tl.icon] || ''}</svg>
-      <span>${esc(t(tl.key))}</span>
-    </a>`).join('')}
-  </div>`;
+  return `
+    <div class="sechead"><h2>${esc(t('home.secTools'))}</h2><span class="badge">${esc(t('home.offline'))}</span></div>
+    <div class="artgrid small">
+      ${artCard('#/angles', t('ang.title'), t('ang.subtitle'), 'angles')}
+      ${artCard('#/unit', t('uent.title'), t('uent.add'), 'kitchen')}
+      ${artCard('#/order/new', t('tile.newOrder'), t('home.newOrderSub'), 'window')}
+      ${artCard('#/shading', t('shd.awning'), t('shd.title'), 'awning')}
+      ${artCard('#/shading', t('shd.pleat'), t('shd.liveNote'), 'pleat')}
+      ${artCard('#/shutter', t('sh.title'), t('sh.report'), 'shutter')}
+    </div>
+    <div class="artgrid big">
+      ${artCard('#/designs', t('tile.design'), t('home.d3sub'), 'cube', 'wide')}
+      ${artCard('#/sheets', t('sheet.title'), t('home.sheetsSub'), 'sheets', 'wide')}
+    </div>
+    <div class="sechead"><h2>${esc(t('home.secServices'))}</h2></div>
+    <div class="artgrid small">
+      ${artCard('#/customers', t('nav.customers'), '', 'door')}
+      ${artCard('#/gallery', t('home.gallery'), '', 'shutter')}
+      ${artCard('#/heights', t('ht.title'), t('ht.ceiling'), 'kitchen')}
+      ${artCard('#/settings/kitchen', t('kitset.title'), t('kitset.type'), 'window')}
+    </div>`;
 }
 
 function viewShop() {
@@ -10335,6 +10361,36 @@ function viewUnitEntry() {
   root.querySelectorAll('[data-udel]').forEach((b) => {
     b.onclick = () => { state.unitList.splice(Number(b.dataset.udel), 1); viewUnitEntry(); };
   });
+}
+
+// ===== الارتفاع الأنسب =====
+// بتدخل ارتفاع السقف، وبيطلعلك ارتفاع الوحدة الأرضية والعلوية والمسافة بينهم.
+function viewHeights() {
+  setHeader(t('ht.title'), '#/shop');
+  if (!state.heightDraft) state.heightDraft = { ceiling: 260 };
+  const d = state.heightDraft;
+  const r = bestHeights(d.ceiling, state.settings);
+  view().innerHTML = `
+    <div class="card">
+      <p class="muted" style="font-size:12px">${esc(t('ht.hint'))}</p>
+      <div class="field"><label>${esc(t('ht.ceiling'))}</label><input id="htCeil" type="text" inputmode="decimal" value="${esc(d.ceiling)}"></div>
+      ${r.ok ? `
+        <div class="sum"><span>${esc(t('ht.base'))}</span><b>${arDigits(r.baseHCm)} ${esc(t('uent.cm'))}</b></div>
+        <div class="sum"><span>${esc(t('ht.marble'))}</span><b>${arDigits(r.marbleHCm)} ${esc(t('uent.cm'))}</b></div>
+        <div class="sum"><span>${esc(t('ht.gap'))}</span><b>${arDigits(r.splashCm)} ${esc(t('uent.cm'))}</b></div>
+        <div class="sum"><span>${esc(t('ht.wall'))}</span><b>${arDigits(r.wallHCm)} ${esc(t('uent.cm'))}</b></div>
+        <div class="sum big"><span>${esc(t('ht.total'))}</span><b>${arDigits(r.totalCm)} ${esc(t('uent.cm'))}</b></div>
+        ${r.note ? `<p class="note" style="color:#b03030">${esc(r.note)}</p>` : `<p class="muted" style="font-size:12px">${esc(t('ht.note'))}</p>`}
+      ` : `<p class="note" style="color:#b03030">${esc(r.reason)}</p>`}
+    </div>
+    <div class="card">
+      <p class="muted" style="font-size:12px">${esc(t('ht.formula'))}</p>
+      <div class="muted" style="font-size:12px"><bdi dir="ltr" data-latin>${arDigits(85)} + ${arDigits(4)} + ${esc(t('ht.gap'))} + ${arDigits(70)} + ${arDigits(10)} = ${esc(t('ht.ceiling'))}</bdi></div>
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const el = $('#htCeil', root);
+  if (el) el.oninput = () => { d.ceiling = el.value === '' ? '' : Number(el.value); viewHeights(); };
 }
 
 // ===== السلك البليسيه والتند الإيطالي =====

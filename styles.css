@@ -553,3 +553,22 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .hometile span { color: var(--ink); }
 .hometile:active { background: #f3f1ea; }
 @media (max-width: 340px) { .homegrid { grid-template-columns: repeat(3, 1fr); } }
+
+/* كروت الرئيسية بالصور: قسم بعنوان، كروت صغيرة ٣ في سطر، وكروت كبيرة بعرض الشاشة */
+.sechead { display: flex; align-items: center; justify-content: space-between; margin: 14px 4px 8px; }
+.sechead h2 { font-size: 15px; margin: 0; }
+.sechead .badge { background: #e7f0ec; color: #2f6f6b; font-size: 11px; padding: 3px 8px; border-radius: 999px; }
+.artgrid { display: grid; gap: 8px; margin-bottom: 6px; }
+.artgrid.small { grid-template-columns: repeat(3, 1fr); }
+.artgrid.big { grid-template-columns: 1fr; }
+.artcard { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; text-decoration: none; color: var(--ink); }
+.artcard .artbox { display: block; aspect-ratio: 4 / 3; background: #f7f4ec; }
+.artcard .arttext { padding: 7px 8px 9px; display: flex; flex-direction: column; gap: 2px; }
+.artcard .arttext b { font-size: 12px; font-weight: 600; line-height: 1.25; }
+.artcard .arttext span { font-size: 10.5px; color: var(--muted); line-height: 1.2; }
+.artcard.wide { flex-direction: row; align-items: stretch; }
+.artcard.wide .artbox { width: 44%; aspect-ratio: auto; }
+.artcard.wide .arttext { flex: 1; justify-content: center; padding: 10px 12px; }
+.artcard.wide .arttext b { font-size: 14px; }
+.artcard.wide .arttext span { font-size: 11.5px; }
+@media (max-width: 340px) { .artgrid.small { grid-template-columns: repeat(2, 1fr); } }
