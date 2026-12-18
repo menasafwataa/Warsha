@@ -3766,6 +3766,10 @@ function viewSettings() {
     try {
       await takeSnapshot('manual');
       await downloadBackupFile(await buildBackupPayload());
+      // «آخر نسخة» = آخر **ملف** اتنزّل على جهاز المستخدم. النسخة الداخلية بتتمسح مع بيانات الموقع،
+      // فمينفعش تكون هي المقياس اللي يطمّن صاحب الورشة.
+      state.settings.backup = { ...(state.settings.backup || {}), lastFileAt: new Date().toISOString() };
+      try { await db.saveSettings(state.settings); } catch (e) { void e; }
       toast('النسخة اتنزّلت');
       await snapInfo();
     } catch (err) { toast('النسخة مش اتنزّلت: ' + err.message); }
@@ -5176,7 +5180,8 @@ function viewShop() {
   const todayRec = payrollDocs().attendance.filter((r) => r.date === todayISO()).length;
   setHeader('الورشة', null);
   // تحذير النسخة الاحتياطية لازم يبان على الشاشة اللي بيفتحها كل يوم — مش على شاشة جانبية
-  const stale = backupWarning(state.lastSnapshot || null, { days: 7 });
+  const lastFile = (state.settings.backup || {}).lastFileAt || null;
+  const stale = backupWarning(lastFile ? { at: lastFile } : null, { days: 7 });
   const hasWork = (state.orders || []).length + (state.customers || []).length + (state.invoices || []).length > 0;
   view().innerHTML = `${stale.show && hasWork ? `<a class="stalebar" href="#/settings">${esc(stale.text)} ${t('backup.tapSave')}</a>` : ''}
     <div class="card">
