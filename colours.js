@@ -42,7 +42,11 @@ export function colourExtra(settings = {}, profileSystem, colour) {
 
 /** سعر المتر للقطاع باللون. */
 export function colourPrice(settings = {}, profileSystem, colour, basePrice) {
-  const base = num(basePrice != null ? basePrice : ((settings.profileSystems || {})[profileSystem] || {}).pricePerM2);
+  // سعر القطاع متسجل في pricePerM — قبل كده كان بيقرا pricePerM2 فماكانش بيلاقيه،
+  // فسعر اللون يطلع null وزيادة اللون تضيع خالص.
+  const ps = (settings.profileSystems || {})[profileSystem] || {};
+  const stored = ps.pricePerM != null && ps.pricePerM !== '' ? ps.pricePerM : ps.pricePerM2;
+  const base = num(basePrice != null ? basePrice : stored);
   const ex = colourExtra(settings, profileSystem, colour);
   const price = base > 0 ? r2(base + ex.extraPerM2) : null;
   return {
@@ -113,7 +117,7 @@ export function colourMatrix(settings = {}, balances = []) {
   const rows = [];
   for (const [psKey, ps] of systems) {
     for (const colour of colours) {
-      const price = colourPrice(settings, psKey, colour, ps.pricePerM2);
+      const price = colourPrice(settings, psKey, colour, ps.pricePerM != null && ps.pricePerM !== '' ? ps.pricePerM : ps.pricePerM2);
       const barRows = stock.rows.filter((r) => r.profileSystem === psKey && r.colour === colour);
       rows.push({
         profileSystem: psKey, profileName: ps.name || psKey, colour,

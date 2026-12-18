@@ -68,7 +68,7 @@ import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, 
 import { allocateReservations, reservedByGroup } from './reservations.js';
 import { purchaseRequest, purchaseFromOrder, purchaseLinesFromOrder, poProgress, receiveInto, poSummary } from './purchaseorders.js';
 import { orderReadiness } from './readiness.js';
-import { orderProfit } from './orderprofit.js';
+import { orderProfit, orderWagesOf } from './orderprofit.js';
 import { todaySummary } from './today.js';
 import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, searchMakers, colourChoiceLabel, isFabricUnit, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v370 · 2026-12-18';
+const APP_VERSION = 'v371 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -2291,7 +2291,11 @@ async function saveDraftInner(existing) {
   const draftKey=`unfinished-order:${wid()}:${known?.id||draft.id}`;
   if (!db.isPersistent() && !await confirmSheet('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) return;
   if (!draft.customerId) { toast('اختار العميل الأول'); return; }
-  const c = refreshEditor ? refreshEditor() : computeOrder(draft, state.settings);
+  if (refreshEditor) refreshEditor();
+  // أجور الصنايعية المربوطة بالأمر بتدخل التكلفة المحفوظة — من غيرها تكلفة الأمر
+  // (اللي التقارير وربح الشهر بيقروا منها) بتطلع أقل من الحقيقة والربح أعلى.
+  const wagesOfOrder = orderWagesOf({ id: known ? known.id : draft.id }, state.wages || [], state.settings);
+  const c = computeOrder(wagesOfOrder.length ? { ...draft, wages: wagesOfOrder } : draft, state.settings);
   if (c.error || !c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
   const rec = orderRecord({ ...draft, id: known ? known.id : draft.id, status: known ? known.status : 'new' }, c);
   rec.workshopId = wid();
@@ -8917,7 +8921,9 @@ function orderCostOf(order) {
     paintingReturns: state.paintingReturns || [],
     accessoryIssues: acc.issues,
     accessoryDeliveries: acc.deliveries,
-    accessoryNeeds: needs
+    accessoryNeeds: needs,
+    // أجور الصنايعية المربوطة بالأمر بتدخل تكلفته — من غير كده الربح بيطلع أعلى من الحقيقة
+    wageEntries: state.wages || []
   });
 }
 

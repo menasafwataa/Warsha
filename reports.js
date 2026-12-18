@@ -53,8 +53,12 @@ export function rangeReport({ from, to } = {}, docs = {}) {
   const purchasesTotal = r2(purchs.reduce((a, p) => a + (Number(p.amount) || 0), 0));
   const supplierPaid = r2(supplierMoves.filter((m) => m.kind === 'payment' && inRange(m.date, from, to))
     .reduce((a, m) => a + (Number(m.amount) || 0), 0));
-  // أجور الصنايعية جزء من تكلفة الشهر: كان التقرير بيطلع ضعف الربح الحقيقي في ورشة فيها صنايعية
-  const wagesTotal = r2((docs.wages || []).filter((w) => inRange(w.date || w.month || '', from, to))
+  // أجور الصنايعية جزء من تكلفة الشهر — مرة واحدة:
+  //  • الاستحقاق (due) بس هو التكلفة؛ الدفعات والسلف حركة خزنة مش تكلفة تانية.
+  //  • الاستحقاق المربوط بأمر شغل داخل في تكلفة الأمر نفسها (costTotal)، فمايتحسبش هنا تاني.
+  // قبل كده كان بيجمع due + payment + advance مع بعض، فالتكلفة تتضاعف.
+  const wagesTotal = r2((docs.wages || [])
+    .filter((w) => w && w.kind === 'due' && !w.orderId && inRange(w.date || w.month || '', from, to))
     .reduce((a, w) => a + (Number(w.amount) || 0), 0));
   const expensesTotal = r2(exps.reduce((a, e) => a + (Number(e.amount) || 0), 0) + wagesTotal);
   // التكلفة بتتنسب لنفس الفاتورة: أمر اتقري في نوفمبر واتفوتر في ديسمبر،

@@ -350,6 +350,8 @@ export function computeOrder(draft, settings) {
       order: {
         pricePerM2: draft.pricePerM2 === '' ? null : draft.pricePerM2,
         priceByType: draft.priceByType || {},
+        // أجور الصنايعية المربوطة بالأمر — من غيرها التكلفة بتطلع ناقصة والربح عالي
+        wages: Array.isArray(draft.wages) ? draft.wages : [],
         extras: (draft.extras || []).map((e) => ({
           // لو الاسم مطابق لبند في الإعدادات، البند بياخد حالته (بالمبلغ أو بتكلفة + هامش) من هناك
           key: ((settings.extras || []).find((d) => d.name === e.name) || {}).key || e.key,

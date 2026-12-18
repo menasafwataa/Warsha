@@ -177,6 +177,25 @@ export function monthAttendance(records = [], workers = [], settings = {}, month
  * صنايعي + أمر شغل = استحقاق واحد. صنايعي من غير أمر = استحقاق على الورشة.
  * الحركات دي هي اللي بتدخل بعد كده تكلفة الأمر أو مصاريف الورشة — مرة واحدة.
  */
+/** آخر يوم في الشهر (٢٨/٢٩/٣٠/٣١) — الاحتياطي لو مفيش حضور مسجل. */
+export function monthEndDate(month) {
+  const m = String(month || '');
+  if (!/^\d{4}-\d{2}$/.test(m)) return m;
+  const [y, mo] = m.split('-').map(Number);
+  const d = new Date(Date.UTC(y, mo, 0));
+  return d.toISOString().slice(0, 10);
+}
+
+/** آخر يوم حضور في مجموعة سجلات — الاستحقاق بيتاريخ الشغل نفسه مش ٢٨ ثابت. */
+function lastDayOf(rows, fallback) {
+  let max = '';
+  for (const r of rows) {
+    const d = String((r && r.date) || '');
+    if (d > max) max = d;
+  }
+  return max || fallback;
+}
+
 export function attendanceToWageEntries(records = [], workers = [], settings = {}, month) {
   const entries = [];
   let seq = 0;
@@ -194,6 +213,9 @@ export function attendanceToWageEntries(records = [], workers = [], settings = {
       // الأيام بتتحسب على الحضور دايمًا جوه أمر معين؛ قاعدة الخصم بتخص الشهر كله تحت
       const pay = attendancePay(w, group, settings, month, { rule: 'attendance' });
       if (!pay.applies || !(pay.amount > 0)) continue;
+      // تاريخ الاستحقاق = آخر يوم اشتغل فيه على الأمر ده. كان ٢٨ ثابت، فأي فترة
+      // مش شاملة ٢٨ (١–٢٥ مثلًا) كانت بتفوّت الأجر كله.
+      const entryDate = lastDayOf(group, monthEndDate(month));
       const parts = [];
       if (pay.days.present) parts.push(`حضور ${pay.days.present}`);
       if (pay.days.half) parts.push(`نص يوم ${pay.days.half}`);
@@ -202,7 +224,7 @@ export function attendanceToWageEntries(records = [], workers = [], settings = {
       if (pay.overtimeHours) parts.push(`إضافي ${pay.overtimeHours} س`);
       entries.push({
         id: `wage-${w.id}-${month}-${orderId || 'general'}-${++seq}`,
-        workerId: w.id, workerName: w.name, date: `${month}-28`,
+        workerId: w.id, workerName: w.name, date: entryDate,
         kind: 'due', orderId: orderId || null, month,
         amount: pay.amount,
         note: parts.join('، ') || 'استحقاق شهر'
@@ -218,7 +240,7 @@ export function attendanceToWageEntries(records = [], workers = [], settings = {
       if (Math.abs(diff) >= 0.01) {
         entries.push({
           id: `wage-${w.id}-${month}-adjust-${++seq}`,
-          workerId: w.id, workerName: w.name, date: `${month}-28`,
+          workerId: w.id, workerName: w.name, date: lastDayOf(mine, monthEndDate(month)),
           kind: 'due', orderId: null, month, amount: diff,
           note: diff < 0
             ? `خصم غياب (${monthPay.days.absent} يوم)`

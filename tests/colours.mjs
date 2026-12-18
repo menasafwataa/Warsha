@@ -51,6 +51,14 @@ t('سعر المتر للون = سعر القطاع + الزيادة', () => {
   assert.equal(colourPrice(settings, 'sono', 'خشبي').pricePerM2, null);
 });
 
+t('سعر القطاع بيتقرا من pricePerM (مكانه الحقيقي)', () => {
+  const s2 = { ...settings, profileSystems: { mac: { name: 'MAC', pricePerM: 900 } } };
+  assert.equal(colourPrice(s2, 'mac', 'أبيض').pricePerM2, 900);
+  assert.equal(colourPrice(s2, 'mac', 'خشبي').pricePerM2, 1100);
+  const d = applyColourPrices({ units: [{ color: 'خشبي', profileSystem: 'mac' }] }, s2);
+  assert.equal(d.units[0].finishPricePerM2, 1100);
+});
+
 t('قطاع من غير سعر: السعر مش متسجل', () => {
   const p = colourPrice(settings, 'sono', 'أبيض');
   assert.equal(p.pricePerM2, null);
