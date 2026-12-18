@@ -22,7 +22,7 @@ import { wageAmount, workerStatement, workersSummary, wageSplit } from './worker
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit, prefillRecurring } from './overheads.js';
 import { drawUnit, drawOrder, orderImage, drawDesign, designYaw } from './scene3d.js';
-import { newDesign, syncDesignUnits, mergeOpeningUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
+import { newDesign, syncDesignUnits, mergeOpeningUnits, ensureDesignRoom, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
 import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, applyRoomFinish, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v401 · 2026-12-18';
+const APP_VERSION = 'v402 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -8582,13 +8582,11 @@ async function viewDesignWizard(orderId) {
 
   const rebuild = () => {
     order.design.kitchen = style;
-    // أوضة افتراضية بمقاسات الستايل: من غير حيطان، «+ وحدة» مالهاش مكان تحط فيه الفتحة
-    // (وكانت بتطلع رسالة «التصميم مفيهوش حيطة لسه»). بنعيد بناءها بس لو مفيش فتحات/وحدات محطوطة.
-    const wallsNow = (order.design.room && order.design.room.walls) || [];
-    const usedRoom = wallsNow.some((w) => (w.openings || []).length || (w.placed || []).length);
-    if (!wallsNow.length || !usedRoom) {
-      order.design.room = newRoom({ shape: 'rect', widthCm: style.lengthCm, depthCm: style.secondCm || 220, heightCm: 260, name: t('q3.room') });
-    }
+    // أوضة افتراضية بمقاسات الستايل: من غير حيطان، «+ وحدة» مالهاش مكان تحط فيه الفتحة.
+    // القاعدة نفسها بتتنادى وقت الضغط على «+ وحدة» كمان — لأن اللي بيوصل الزرار
+    // ممكن يكون تصميم من غير الأوضة اللي اتعملت هنا.
+    const ensured = ensureDesignRoom(order.design, style, t('q3.room'));
+    order.design = ensured.design;
     const ks = kitchenSettings(state.settings);
     const layout = layoutKitchen({
       shape: style.shape, lengthCm: style.lengthCm, secondCm: style.secondCm, thirdCm: style.thirdCm,
@@ -8629,8 +8627,11 @@ async function viewDesignWizard(orderId) {
       };
     });
     root.querySelectorAll('[data-dwadd]').forEach((b) => {
-      b.onclick = () => addDesignUnitSheet(
-        { id: order.id, room: order.design.room, units: order.units || [] },
+      b.onclick = () => {
+        const ok = ensureDesignRoom(order.design, style, t('q3.room'));
+        order.design = ok.design;
+        return addDesignUnitSheet(
+        { id: order.id, room: ok.room, units: order.units || [] },
         () => render(),
         async (d) => {
           order.design = { ...(order.design || {}), room: d.room };
@@ -8639,7 +8640,8 @@ async function viewDesignWizard(orderId) {
           const i = state.orders.findIndex((x) => x.id === order.id);
           if (i >= 0) state.orders[i] = order;
         }
-      );
+        );
+      };
     });
     root.querySelectorAll('[data-dwnav]').forEach((b) => {
       b.onclick = () => { state.dw.step = Number(b.dataset.dwnav); render(); };
