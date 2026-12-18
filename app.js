@@ -4732,7 +4732,7 @@ function viewHome() {
   ];
   const rest = items.filter((it) => !big.some((b) => b.key === it.key));
   // اللي بيتستخدم كل يوم بيبان على طول، والباقي تحت «زيادة»
-  const TOP = ['customers', 'invoices', 'suppliers', 'designs', 'gallery', 'settings'];
+  const TOP = ['customers', 'unit', 'shading', 'shutter', 'angles', 'suppliers', 'designs', 'settings'];
   const top = TOP.map((k) => rest.find((it) => it.key === k)).filter(Boolean);
   const more = rest.filter((it) => !top.includes(it));
   const miniTile = (it) => {
