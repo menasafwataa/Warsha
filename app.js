@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v354 · 2026-12-18';
+const APP_VERSION = 'v355 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -657,7 +657,9 @@ async function buildBackupPayload() {
 
 /** نسخة جديدة (تلقائية أو يدوية) + تحديث «آخر نسخة». */
 async function takeSnapshot(kind = 'auto') {
-  const payload = await buildBackupPayload();
+  // الصور Blob، وJSON.stringify بيحوّلها {} — النسخة المحلية كانت بتتخزن بدون صور
+  // والرجوع ليها كان بيمسح الصور الأصلية. encodeBackupFile بيحوّلها base64 الأول.
+  const payload = await encodeBackupFile(await buildBackupPayload());
   const rec = await saveSnapshot(payload, { kind });
   state.lastSnapshot = { at: rec.at, bytes: rec.bytes, id: rec.id };
   return rec;
@@ -669,7 +671,7 @@ async function autoSnapshot() {
     const latest = await latestSnapshot();
     state.lastSnapshot = latest || null;
     if (needsAutoSnapshot(latest)) await takeSnapshot('auto');
-  } catch (err) { console.warn('snapshot', err); }
+  } catch (err) { state.snapshotError = String((err && err.message) || err || ''); console.warn('snapshot', err); }
 }
 
 /** استرجاع نسخة بعد فحصها (نفس المسار للملف وللنسخة المحلية). */
@@ -697,6 +699,17 @@ async function restorePayload(obj) {
   if (!await confirmSheet('استرجاع من ملف — استبدال كامل، مش دمج.\n\n' + shown + warn +
     '\n\nكل اللي عندك هيتمسح ويحل محله اللي في الملف (هتتحفظ نسخة أمان قبل الاسترجاع). نكمل؟')) return { ok: false, canceled: true };
   const data = decodeBackupPayload(obj);
+  // نسخ محلية قديمة كانت بتخزن الصور {} — ما نكتبهاش فوق الصور السليمة
+  let badPhotos = 0;
+  if (Array.isArray(data.stores.media)) {
+    data.stores.media = data.stores.media.filter((m) => {
+      if (!m || m.blob == null) return true;
+      const okBlob = (typeof Blob !== 'undefined' && m.blob instanceof Blob) || typeof m.blob === 'string';
+      if (!okBlob) badPhotos += 1;
+      return okBlob;
+    });
+    if (badPhotos) warn += `\n${arDigits(badPhotos)} صورة في النسخة تالفة (نسخة محلية قديمة) — هتتخطى.`;
+  }
   // نسخة أمان من الوضع الحالي قبل المسح — ترجع من النسخ اليومية لو حصل غلط
   try { await takeSnapshot('before-restore'); } catch (e) { void e; }
   for (const name of BACKUP_STORES) {
