@@ -1,4 +1,5 @@
 import { unitColourLabel } from './colours.js';
+import { taxApplies } from './tax.js';
 
 // بنود ورقة عرض السعر: الورقة بتقرا السعر المحفوظ على الأمر، مش بتخترع رقم.
 // الترتيب: إجمالي البند المحفوظ ← سعر المتر المحفوظ × المساحة ← «مش متسجل».
@@ -61,8 +62,20 @@ export function quoteSheet(order = {}, opts = {}) {
   // مفيش إجمالي مطبوع لو فيه بند مش متسجل أو البنود − الخصم مش مطابقة لإجمالي الأمر
   const total = unknown || mismatch || orderTotal == null ? null : netSum;
   // الأسعار غير شاملة ض.ق.م — السطر لازم يطلع في كل ورقة (مش في مسار الطباعة بس)
-  const rate = Number(((opts.settings || {}).tax || {}).rate != null ? (opts.settings || {}).tax.rate : (((opts.settings || {}).invoice || {}).taxRate));
-  const taxRate = Number.isFinite(rate) ? rate : Number(order.taxRate) || 0;
-  const taxNote = taxRate > 0 ? `غير شامل ضريبة القيمة المضافة ${taxRate}٪ تُضاف على الفاتورة` : '';
+  // السطر بيتطبع على أساس الحساب الحقيقي (taxApplies)، مش على أساس النسبة في الإعدادات:
+  // عميل مش مسجل = مفيش ضريبة على فاتورته، فورقته ما توعدوش بحاجة مش هتتحسب.
+  const S2 = opts.settings || {};
+  const rateCfg = Number(S2.tax && S2.tax.rate != null ? S2.tax.rate : (S2.invoice || {}).taxRate);
+  const configuredRate = Number.isFinite(rateCfg) ? rateCfg : (Number(order.taxRate) || 0);
+  let taxState = { applies: false, reason: '' };
+  try { taxState = taxApplies({ customer: opts.customer || order.customer || {}, settings: S2 }); } catch (e) { void e; }
+  const taxRate = taxState.applies ? configuredRate : 0;
+  const taxNote = taxState.applies && taxRate > 0
+    ? `غير شامل ضريبة القيمة المضافة ${taxRate}٪ تُضاف على الفاتورة`
+    : (configuredRate > 0 && !taxState.applies
+      ? (taxState.reason === 'no-workshop-number'
+        ? 'الورشة مش مسجلة في القيمة المضافة — مفيش ضريبة على الفاتورة'
+        : (taxState.reason === 'customer-not-registered' ? 'العميل مش مسجل في القيمة المضافة — مفيش ضريبة على الفاتورة' : ''))
+      : '');
   return { rows, unknown, mismatch, sum, discountAmount, netSum, orderTotal, total, taxRate, taxNote };
 }

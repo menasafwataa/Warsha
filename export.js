@@ -8,7 +8,7 @@
 // واحد، فمفيش تقرير «ناسيينه».
 
 import { roleAr } from './stock.js';
-import { paidFromDocs } from './invoice.js';
+import { paidFromDocs, withDocumentedPaid } from './invoice.js';
 
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -65,20 +65,27 @@ export function datasets(state = {}, helpers = {}) {
       status: o.status || ''
     })));
 
+  // الفواتير: كل رقم من **نفس دالة الشاشة** (withDocumentedPaid) — المدفوع من مستندات
+  // الدفع، والباقي بعد المرتجعات. قبل كده التصدير كان بيحسب total − paid بلا مرتجع،
+  // فالباقي في الملف كان يزيد عن الشاشة بقيمة المرتجع من غير أي عمود يفسّر الفرق.
   push('invoices', 'الفواتير',
-    [{ key: 'id', name: 'رقم الفاتورة' }, { key: 'date', name: 'التاريخ' }, { key: 'customer', name: 'العميل' }, { key: 'total', name: 'الإجمالي' }, { key: 'paid', name: 'المدفوع' }, { key: 'remaining', name: 'الباقي' }],
-    (state.invoices || []).map((i) => ({
-      id: i.id, date: iso(i.date), customer: (i.customer && i.customer.name) || i.customerName || '',
-      // المدفوع من مستندات الدفع (زي الشاشة بالظبط)، مش من رقم مخزّن على الفاتورة:
-      // العربون مستند دفعة، ولو قرينا i.paid بس بيطلع صفر والملف بيناقض الشاشة.
-      total: num(i.total),
-      paid: (() => { const docs = paidFromDocs(i.id, state.payments || []); return r2(docs > 0 ? docs : num(i.paid)); })(),
-      remaining: (() => {
-        const docs = paidFromDocs(i.id, state.payments || []);
-        const paid = r2(docs > 0 ? docs : num(i.paid));
-        return r2(Math.max(0, num(i.total) - paid));
-      })()
-    })));
+    [{ key: 'id', name: 'رقم الفاتورة' }, { key: 'date', name: 'التاريخ' }, { key: 'customer', name: 'العميل' }, { key: 'total', name: 'الإجمالي' },
+     { key: 'returned', name: 'المرتجع' }, { key: 'net', name: 'الصافي' }, { key: 'paid', name: 'المدفوع' }, { key: 'remaining', name: 'الباقي' }],
+    (state.invoices || []).map((i) => {
+      const docs = (state.payments || []);
+      const rets = (state.returns || []);
+      const hasDocs = paidFromDocs(i.id, docs) !== 0 || rets.some((r) => r && r.invoiceId === i.id);
+      const shown = withDocumentedPaid(i, docs, rets);
+      // فاتورة قديمة مالهاش مستندات: بنقع على الرقم المخزّن بدل ما نطلع صفر كدب
+      const paid = hasDocs ? shown.paid : r2(num(i.paid));
+      const returned = hasDocs ? r2(shown.returned || 0) : 0;
+      const net = hasDocs ? r2(shown.net) : r2(num(i.total));
+      const remaining = hasDocs ? r2(shown.remaining) : r2(Math.max(0, num(i.total) - paid));
+      return {
+        id: i.id, date: iso(i.date), customer: (i.customer && i.customer.name) || i.customerName || '',
+        total: num(i.total), returned, net, paid, remaining
+      };
+    }));
 
   push('payments', 'الدفعات',
     [{ key: 'id', name: 'رقم الدفعة' }, { key: 'date', name: 'التاريخ' }, { key: 'amount', name: 'المبلغ' }, { key: 'method', name: 'الطريقة' }, { key: 'invoiceId', name: 'الفاتورة' }],
