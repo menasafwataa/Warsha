@@ -1,8 +1,8 @@
 {
-  "version_name": "1.8.3",
-  "version_code": 123,
-  "sha256": "cad5bccba922bb89b3b71a1fd1d3ccf550ee14e73854cf53de70dfd089e8eb77",
+  "version_name": "1.8.4",
+  "version_code": 124,
+  "sha256": "2b5756950685bddc808bda8a25e6c3cb8ee1dd7daa1dbffba9da1e48e860ac84",
   "size": 10767190,
-  "published_at": "2026-12-18T09:15:00Z",
+  "published_at": "2026-12-18T09:28:00Z",
   "url": "apk/latest.apk"
 }
