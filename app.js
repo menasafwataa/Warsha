@@ -91,7 +91,7 @@ import { countRefs, movedTotal, PROFILE_MERGES, findProfileKey } from './profile
 import * as COSTSET from './costsettings.js';
 import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf } from './costsettings.js';
 import { installArabicInputs } from './digits.js';
-import { DEFAULT_TAX_RATE, grossReturnTax } from './tax.js';
+import { DEFAULT_TAX_RATE, grossReturnTax, taxApplies } from './tax.js';
 import { OFFLINE_ONLY, OFFLINE_NOTE } from './offline-mode.js';
 import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict, activateDevice, cloudSnapshotUpload, cloudSnapshotList, cloudSnapshotGet } from './synclocal.js';
 import { conflictRows, firstConflictIndex, conflictAt } from './syncconflicts.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v388 · 2026-12-18';
+const APP_VERSION = 'v389 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -913,7 +913,7 @@ async function seedDemo() {
   rec.workshopId = wid();
   await db.put('orders', rec);
   state.orders.push(rec);
-  const inv = { ...invoiceFromOrder(rec, 1), id: 'demo-inv1', workshopId: wid() };
+  const inv = { ...invoiceFromOrder(rec, 1, { customer: customerOf(rec.customerId) || rec.customer, settings: state.settings }), id: 'demo-inv1', workshopId: wid() };
   await db.put('invoices', inv);
   state.invoices.push(inv);
   rec.invoiceId = inv.id;
@@ -6168,7 +6168,12 @@ function viewMaintenanceItem(id) {
         lines: [{ name: 'صيانة', size: '—', areaM2: 0, pricePerM2: 0, total: t3.labor, count: 1 }],
         extraLines: t3.parts.map((p) => ({ name: p.name, qty: p.qty, unit: 'قطعة', amount: p.amount }))
       };
-      const inv = { ...invoiceFromOrder(pseudo, number), workshopId: wid(), kind: 'maintenance', sourceId: m.id };
+      // الفاتورة لازم تاخد نفس إعدادات الفواتير العادية (رقم ضريبي + عميل)،
+      // وإلا الضريبة بتتحسب على {} وتطلع «مفيش ضريبة» — فاتورة صيانة من غير ضريبة.
+      const inv = {
+        ...invoiceFromOrder(pseudo, number, { customer: customerOf(m.customerId) || m.customer, settings: state.settings }),
+        workshopId: wid(), kind: 'maintenance', sourceId: m.id
+      };
       await db.put('invoices', inv); state.invoices.push(inv);
       state.counters.invoice = number;
       await db.put('settings', { key: 'counters', value: state.counters });
@@ -15594,7 +15599,12 @@ function viewPrintDoc(orderId, kind) {
         (() => {
           try {
             const rate = Number((S.tax || {}).rate != null ? S.tax.rate : ((S.invoice || {}).taxRate));
-            return Number.isFinite(rate) && rate > 0 ? `غير شامل ضريبة القيمة المضافة ${arDigits(rate)}٪ تُضاف على الفاتورة.` : '';
+            // نفس قاعدة الفاتورة: الضريبة بتتطبق على العميل المسجل والورشة المسجلة بس
+            const st = taxApplies({ customer: (src && src.customer) || order.customer || {}, settings: S });
+            if (!(Number.isFinite(rate) && rate > 0)) return '';
+            if (!st.applies) return st.reason === 'no-workshop-number'
+              ? t('tax.noWorkshop') : (st.reason === 'customer-not-registered' ? t('tax.noCustomer') : '');
+            return t('tax.notIncluded', { rate: arDigits(rate) });
           } catch (e) { return ''; }
         })()
       ].filter(Boolean).join(' · ')

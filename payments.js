@@ -83,6 +83,8 @@ export function reversalRecord(original = {}, { reason = '', date, workshopId = 
     accountId: original.accountId || null,
     kind: 'reversal',
     reverses: original.id || null,
+    // السند العكسي بياخد مندوب الدفعة الأصلية — من غيره العمولة بتتحسب على فلوس اترجعت
+    repId: original.repId || null,
     note: reason || '',
     workshopId: workshopId || original.workshopId || null
   };
