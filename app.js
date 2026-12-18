@@ -5827,8 +5827,8 @@ function viewExpenses() {
     const list = addExpense(payrollDocs().expenses, {
       date: $('#exDate').value || todayISO(), typeKey: type.key, typeName: type.name,
       amount, note: $('#exNote').value, recurring: $('#exRec').checked, id: uid('exp'), workshopId: wid(),
-      // المصروف افتراضيًا نقدي من الخزنة — البنك له الحساب البنكي
-      method: 'نقدي', accountId: accountForMethod(state.settings, 'نقدي')
+      // المصروف افتراضيًا نقدي من الخزنة (الطريقة بالكود عشان نص الشاشة ما يزيدش)
+      method: 'cash', accountId: accountForMethod(state.settings, 'cash')
     });
     const rec = list[list.length - 1];
     await db.put('expenses', rec);
