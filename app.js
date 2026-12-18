@@ -1,5 +1,6 @@
 import designCatalogue from './design-catalogue.js';
 import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceGap, GAP_NAMES } from './designparts.js';
+import DESIGN_CATALOGUE from './design-catalogue.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
@@ -8472,14 +8473,49 @@ async function viewDesign(orderId, guided = false) {
         <button class="dpreset" type="button" id="dDepthFromMore" style="flex:1">${esc(t('d3.depth'))}</button>
       </div>
       <div class="row" style="gap:8px;margin-top:8px">
+        <button class="dpreset" type="button" id="dHandleFromMore" style="flex:1">${esc(t('d3.handle'))}</button>
         <button class="dpreset" type="button" id="dMarbleFromMore" style="flex:1">${esc(t('d3.marble'))}</button>
+      </div>
+      <div class="row" style="gap:8px;margin-top:8px">
         <button class="dpreset" type="button" id="dPrintFromMore" style="flex:1">${esc(t('d3.customerSheet'))}</button>
       </div>`);
     const cl = $('#dMoreClose', sheetIn); if (cl) cl.onclick = () => closeSheet();
     const m = $('#dMarbleFromMore', sheetIn); if (m) m.onclick = () => $('#dMarble', root).click();
     const hg = $('#dHeightFromMore', sheetIn); if (hg) hg.onclick = () => $('#dHeight', root).click();
+    const hd = $('#dHandleFromMore', sheetIn); if (hd) hd.onclick = () => openHandleSheet();
     const dp = $('#dDepthFromMore', sheetIn); if (dp) dp.onclick = () => $('#dDepth', root).click();
     const pr = $('#dPrintFromMore', sheetIn); if (pr) pr.onclick = () => { closeSheet(); $('#dPrint', root).click(); };
+  };
+
+  // المقبض: مدمج في القطاع أو نوع من الكتالوج — بيتحسب في التكلفة (قطعة لكل درفة)
+  const openHandleSheet = () => {
+    const list = [];
+    try {
+      const types = ((DESIGN_CATALOGUE.lists || {}).handles || {}).types || [];
+      for (const h of types) list.push({ id: h.code || h.nameAr, name: h.nameAr, note: h.detailAr || '', code: h.code || '' });
+    } catch (e) { /* كتالوج مش متاح */ }
+    const current = (order.units[0] || {}).handleChoice || '';
+    openSheet(`
+      <div class="sheethead"><b>${esc(t('d3.handle'))}</b><button class="x" type="button" id="dHndClose" aria-label="${esc(t('common.close'))}">✕</button></div>
+      <div class="colrow" style="padding-inline:0">
+        <button class="colchip${current === INTEGRATED_HANDLE ? ' on' : ''}" type="button" data-hnd="${esc(INTEGRATED_HANDLE)}">
+          <span class="colname">${esc(t('d3.handleIntegrated'))}</span><span class="colcode">${esc(t('d3.handleIntegratedNote'))}</span>
+        </button>
+        ${list.map((h) => `<button class="colchip${current === h.id ? ' on' : ''}" type="button" data-hnd="${esc(h.id)}" title="${esc(h.note)}">
+          <span class="colname">${esc(h.name)}</span><span class="colcode">${esc(h.code || '')}</span>
+        </button>`).join('')}
+      </div>`);
+    const cl = $('#dHndClose', sheetIn); if (cl) cl.onclick = () => closeSheet();
+    sheetIn.querySelectorAll('[data-hnd]').forEach((b) => {
+      b.onclick = async () => {
+        const id = b.dataset.hnd;
+        order.units = order.units.map((u) => ({ ...u, handleChoice: id }));
+        closeSheet();
+        try { api.render(); } catch (e) { void e; }
+        try { await storeDesign(); } catch (e) { void e; }
+        toast(t('d3.handleSet'));
+      };
+    });
   };
 
   // الرخامة: سمك وحرف وظهر — بتتحفظ في إعدادات الورشة، وبتتحسب في الحصر والتكلفة

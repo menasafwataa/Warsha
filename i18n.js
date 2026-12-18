@@ -1631,6 +1631,10 @@ const DICT = {
     'd3.tWall': 'الوحدات العلوية',
     'd3.tDoors': 'الأبواب',
     'd3.more': 'المزيد',
+    'd3.handle': 'المقبض',
+    'd3.handleIntegrated': 'مدمج في القطاع',
+    'd3.handleIntegratedNote': 'من غير قطعة زيادة',
+    'd3.handleSet': 'المقبض اتغيّر',
   },
   en: {
     'app.name': 'Sanaie',
@@ -3243,6 +3247,10 @@ const DICT = {
     'd3.tWall': 'Wall units',
     'd3.tDoors': 'Doors',
     'd3.more': 'More',
+    'd3.handle': 'Handle',
+    'd3.handleIntegrated': 'Integrated in the profile',
+    'd3.handleIntegratedNote': 'No extra part',
+    'd3.handleSet': 'Handle changed',
   }
 };
 
