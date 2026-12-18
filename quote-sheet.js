@@ -1,3 +1,5 @@
+import { unitColourLabel } from './colours.js';
+
 // بنود ورقة عرض السعر: الورقة بتقرا السعر المحفوظ على الأمر، مش بتخترع رقم.
 // الترتيب: إجمالي البند المحفوظ ← سعر المتر المحفوظ × المساحة ← «مش متسجل».
 // الإجمالي المطبوع = مجموع البنود بالظبط، وبس لو طابق إجمالي الأمر المحفوظ.
@@ -16,6 +18,7 @@ export function quoteSheet(order = {}, opts = {}) {
   const rows = saved
     ? saved.map((l) => ({
       name: l.name || '',
+      colour: l.colour || '',
       size: l.size || '',
       qty: Number(l.count) || 1,
       pricePerM2: num(l.pricePerM2),
@@ -29,6 +32,7 @@ export function quoteSheet(order = {}, opts = {}) {
       const total = savedTotal != null ? savedTotal : (perM2 != null && area > 0 ? r2(perM2 * area) : null);
       return {
         name: nameOf(u) || '',
+        colour: unitColourLabel(u) || '',
         size: u.widthCm && u.heightCm ? `${u.widthCm} × ${u.heightCm}` : '',
         qty: count,
         pricePerM2: perM2,
@@ -39,6 +43,7 @@ export function quoteSheet(order = {}, opts = {}) {
   for (const e of extras) {
     rows.push({
       name: e.name || '',
+      colour: '',
       size: '',
       qty: Number(e.qty) || 1,
       pricePerM2: null,
