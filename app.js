@@ -8326,10 +8326,11 @@ async function viewDesign(orderId, guided = false) {
       <button class="dbar" type="button" id="dHeight">${t('d3.height')} ٨٥</button>
       <button class="dbar" type="button" id="dDepth">${t('d3.depth')} ٦٠</button>
       <button class="dbar" type="button" id="dAddUnit">+ ${t('d3.unit')}</button>
-      <button class="dbar" type="button" id="dMarble">${t('d3.marble')}</button>
       <button class="dbar" type="button" id="dColour">${t('d3.colour')}</button>
-      <button class="dbar" type="button" id="dPrint">${t('d3.customerSheet')}</button>
+      <button class="dbar ic" type="button" id="dMore" aria-label="${esc(t('d3.more'))}">⋯</button>
       <button class="dbar primary" type="button" id="dSave">${t('d3.save')}</button>
+      <button hidden type="button" id="dMarble"></button>
+      <button hidden type="button" id="dPrint"></button>
     </div>
     <div class="d3sheet" id="dSheet" hidden><div class="d3sheetin" id="dSheetIn"></div></div>
     <div class="card" id="selCard" hidden style="margin-top:10px">
@@ -8458,6 +8459,19 @@ async function viewDesign(orderId, guided = false) {
         try { await storeDesign(); } catch (e) { void e; }
       };
     });
+  };
+
+  // «المزيد»: الرخامة ورسمة العميل — الشريط يفضل بأزرار تبان كاملة على ٣٦٠ بكسل
+  $('#dMore', root).onclick = () => {
+    openSheet(`
+      <div class="sheethead"><b>${esc(t('d3.more'))}</b><button class="x" type="button" id="dMoreClose" aria-label="${esc(t('common.close'))}">✕</button></div>
+      <div class="row" style="gap:8px">
+        <button class="dpreset" type="button" id="dMarbleFromMore" style="flex:1">${esc(t('d3.marble'))}</button>
+        <button class="dpreset" type="button" id="dPrintFromMore" style="flex:1">${esc(t('d3.customerSheet'))}</button>
+      </div>`);
+    const cl = $('#dMoreClose', sheetIn); if (cl) cl.onclick = () => closeSheet();
+    const m = $('#dMarbleFromMore', sheetIn); if (m) m.onclick = () => $('#dMarble', root).click();
+    const pr = $('#dPrintFromMore', sheetIn); if (pr) pr.onclick = () => { closeSheet(); $('#dPrint', root).click(); };
   };
 
   // الرخامة: سمك وحرف وظهر — بتتحفظ في إعدادات الورشة، وبتتحسب في الحصر والتكلفة

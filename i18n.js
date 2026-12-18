@@ -1630,6 +1630,7 @@ const DICT = {
     'd3.tBase': 'الوحدات السفلية',
     'd3.tWall': 'الوحدات العلوية',
     'd3.tDoors': 'الأبواب',
+    'd3.more': 'المزيد',
   },
   en: {
     'app.name': 'Sanaie',
@@ -3241,6 +3242,7 @@ const DICT = {
     'd3.tBase': 'Base units',
     'd3.tWall': 'Wall units',
     'd3.tDoors': 'Doors',
+    'd3.more': 'More',
   }
 };
 
