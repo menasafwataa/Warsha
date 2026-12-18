@@ -1,6 +1,8 @@
 import designCatalogue from './design-catalogue.js';
 import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceGap, GAP_NAMES } from './designparts.js';
 import DESIGN_CATALOGUE from './design-catalogue.js';
+import { GLASS_CATALOGUE, GLASS_USES, GLASS_NOTE, GLASS_CHECKED, glassSeeds } from './glass-catalogue.js';
+import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogueSeeds } from './accessories-catalogue.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
@@ -1053,6 +1055,8 @@ const routes = [
   [/^\/bench$/, () => viewBench()],
   [/^\/remakes$/, () => viewRemakes()],
   [/^\/reps$/, () => viewReps()],
+  [/^\/settings\/glass-catalogue$/, () => viewGlassCatalogue()],
+  [/^\/settings\/accessory-catalogue$/, () => viewAccessoryCatalogue()],
   [/^\/installs$/, () => viewInstalls()],
   [/^\/painting$/, () => viewPainting()],
   [/^\/glass$/, () => viewGlassOrder()],
@@ -12081,6 +12085,87 @@ function viewRequest(id) {
   root.querySelector('#poPrint').onclick = () => window.print();
 }
 // ===== الألوان: سعر ومخزون لكل لون =====
+
+// ===== كتالوج الزجاج: أنواع وسماكات السوق، والسعر من الورشة =====
+function viewGlassCatalogue() {
+  setHeader('كتالوج الزجاج', '#/settings');
+  const uses = (keys) => keys.map((k) => (GLASS_USES.find((u) => u.key === k) || {}).label || k).join(' · ');
+  view().innerHTML = `
+    <div class="card">
+      <h2>${t('gc.title')}</h2>
+      <p class="muted" style="font-size:12.5px">${esc(GLASS_NOTE)}</p>
+      ${GLASS_CATALOGUE.map((g) => `<div class="row" style="align-items:flex-start;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)">
+        <div style="flex:1">
+          <b>${esc(g.name)}</b>
+          <div class="muted" style="font-size:12px">${g.thicknesses.map((x) => arDigits(x)).join(' · ')} مم · ${esc(uses(g.uses))}</div>
+          <div class="muted" style="font-size:11.5px">${esc(g.note)}</div>
+        </div>
+        <button class="btn" type="button" data-glass-add="${esc(g.key)}">${t('gc.add')}</button>
+      </div>`).join('')}
+      <button class="btn primary block" id="gcAddAll" style="margin-top:10px">${t('gc.addAll')}</button>
+      <p class="muted" style="font-size:11px;margin-top:10px">${esc(t('colour.checked', { date: GLASS_CHECKED, note: '' }))}</p>
+    </div>
+    <div style="height:12px"></div>`;
+  const add = async (keys) => {
+    const next = { ...(state.settings || {}) };
+    next.glass = { ...(next.glass || {}) };
+    let n = 0;
+    for (const seed of glassSeeds()) {
+      if (keys && !keys.includes(seed.family)) continue;
+      if (next.glass[seed.key]) continue;
+      next.glass[seed.key] = { name: seed.name, thicknessMm: seed.thicknessMm, pricePerM2: 0 };
+      n += 1;
+    }
+    state.settings = next;
+    try { await db.saveSettings(next); } catch (e) { void e; }
+    toast(t('gc.added', { n: arDigits(n) }));
+    route();
+  };
+  view().querySelectorAll('[data-glass-add]').forEach((b) => { b.onclick = () => add([b.dataset.glassAdd]); });
+  const all = view().querySelector('#gcAddAll'); if (all) all.onclick = () => add(null);
+}
+
+// ===== كتالوج الإكسسوارات: طبقة تحت، وقايمة الورشة فوقها =====
+function viewAccessoryCatalogue() {
+  setHeader('كتالوج الإكسسوارات', '#/settings');
+  const own = (state.settings.accessoryCatalog || []).map((a) => a.name);
+  view().innerHTML = `
+    <div class="card">
+      <h2>${t('ac.title')}</h2>
+      <p class="muted" style="font-size:12.5px">${esc(ACC_NOTE)}</p>
+      ${ACC_CATEGORIES.map((c) => {
+        const items = ACCESSORY_CATALOGUE.filter((a) => a.category === c.key);
+        if (!items.length) return '';
+        return `<h3 style="font-size:14px;margin:12px 0 4px">${esc(c.label)}</h3>
+          ${items.map((a) => `<div class="row" style="align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)">
+            <div style="flex:1"><b>${esc(a.name)}</b><span class="muted" style="font-size:12px"> · ${esc(a.unit)}${a.code ? ' · ' + esc(a.code) : ''}${own.includes(a.name) ? ' · ' + esc(t('ac.already')) : ''}</span></div>
+            <button class="btn" type="button" data-acc-add="${esc(a.key)}">${t('gc.add')}</button>
+          </div>`).join('')}`;
+      }).join('')}
+      <button class="btn primary block" id="acAddAll" style="margin-top:10px">${t('gc.addAll')}</button>
+      <p class="muted" style="font-size:11px;margin-top:10px">${esc(t('colour.checked', { date: ACC_CHECKED, note: '' }))}</p>
+    </div>
+    <div style="height:12px"></div>`;
+  const add = async (keys) => {
+    const next = { ...(state.settings || {}) };
+    const list = Array.isArray(next.accessoryCatalog) ? next.accessoryCatalog.map((a) => ({ ...a })) : [];
+    let n = 0;
+    for (const seed of accCatalogueSeeds()) {
+      if (keys && !keys.includes(seed.key)) continue;
+      if (list.some((a) => a.name === seed.name)) continue;
+      list.push({ ...seed });
+      n += 1;
+    }
+    next.accessoryCatalog = list;
+    state.settings = next;
+    try { await db.saveSettings(next); } catch (e) { void e; }
+    toast(t('gc.added', { n: arDigits(n) }));
+    route();
+  };
+  view().querySelectorAll('[data-acc-add]').forEach((b) => { b.onclick = () => add([b.dataset.accAdd]); });
+  const all = view().querySelector('#acAddAll'); if (all) all.onclick = () => add(null);
+}
+
 function viewColours() {
   setHeader('الألوان والتشطيبات', '#/stock');
   const S = state.settings;
@@ -12091,6 +12176,11 @@ function viewColours() {
     // مفيش ولا سعر متر متسجل: بدل حيطة «مش متسجل» بنطلب السعر مرة واحدة لكل قطاع.
     const systems = Object.entries(S.profileSystems || {});
     view().innerHTML = `
+    <div class="card">
+      <a href="#/settings/glass-catalogue" class="row" style="justify-content:space-between;text-decoration:none;color:inherit;padding:10px 0;border-bottom:1px solid var(--line)"><b>${t('gc.title')}</b><span class="muted">›</span></a>
+      <a href="#/settings/accessory-catalogue" class="row" style="justify-content:space-between;text-decoration:none;color:inherit;padding:10px 0"><b>${t('ac.title')}</b><span class="muted">›</span></a>
+    </div>
+    <div style="height:12px"></div>
       <div class="card">
         <h2>ابدأ بأسعارك</h2>
         <p class="muted">مفيش سعر متر متسجل لسه. اكتب سعر المتر لكل قطاع مرة واحدة، وبعدها شاشة الألوان كلها بتحسب.</p>
@@ -12123,6 +12213,11 @@ function viewColours() {
     return;
   }
   view().innerHTML = `
+    <div class="card">
+      <a href="#/settings/glass-catalogue" class="row" style="justify-content:space-between;text-decoration:none;color:inherit;padding:10px 0;border-bottom:1px solid var(--line)"><b>${t('gc.title')}</b><span class="muted">›</span></a>
+      <a href="#/settings/accessory-catalogue" class="row" style="justify-content:space-between;text-decoration:none;color:inherit;padding:10px 0"><b>${t('ac.title')}</b><span class="muted">›</span></a>
+    </div>
+    <div style="height:12px"></div>
     <div class="card">
       <h2>سعر المتر لكل لون</h2>
       <p class="muted">سعر المتر للون = سعر القطاع + زيادة اللون. الزيادة رقم بيتسجل هنا (مش مثبت في البرنامج)، وتقدر تختلف من قطاع لقطاع. الرصيد جانب كل لون من توريداته هو.</p>
