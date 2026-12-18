@@ -122,6 +122,7 @@ import { bestHeights } from './heights.js';
 import { HOME_ART } from './homesvg.js';
 import { KING_TYPES, kingEntry, filterKings, kingOptions, distanceKm } from './kings.js';
 import { storeProduct, storeOrder, paymentMethods } from './store.js';
+import { locationOf, mapLink, lonToTileX, latToTileY, tileToLon, tileToLat, tileUrl } from './geo.js';
 import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2, PART_ROLES, unitTemplate, templateAreaCm2, templateSummary } from './kitchens.js';
 import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
@@ -1039,6 +1040,7 @@ const routes = [
   [/^\/kings$/, () => viewKings()],
   [/^\/store$/, () => viewStore()],
   [/^\/store\/admin$/, () => viewStoreAdmin()],
+  [/^\/customer\/([^/]+)\/location$/, (m) => viewCustomerLocation(m[1])],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
@@ -3512,6 +3514,16 @@ function viewCustomer(id) {
       ${(c.addresses && c.addresses.length) ? c.addresses.map((a, i) => `<div class="muted">${esc(a)}${i === (c.primaryAddress || 0) ? ' <span class="badge">أساسي</span>' : ''}</div>`).join('') : (c.address ? `<div class="muted">${esc(c.address)}</div>` : '')}
       ${c.taxId ? `<div class="muted">ضريبي: ${esc(c.taxId)}</div>` : ''}
       ${c.crn ? `<div class="muted">سجل تجاري: ${esc(c.crn)}</div>` : ''}
+      ${(() => {
+        // الموقع: الوصف لو مكتوب، والإحداثيات لو متسجلة — والزرار بيفتح خرايط الموبايل
+        const loc = locationOf(c);
+        const link = mapLink(c);
+        return `<div class="sum" style="margin-top:6px"><span>${esc(t('loc.label'))}</span><span>${loc.label ? esc(loc.label) : `<span class="muted">${esc(t('loc.none'))}</span>`}</span></div>
+          <div class="row" style="gap:6px;margin-top:6px">
+            <a class="btn" href="#/customer/${esc(c.id)}/location" style="flex:1">${loc.has || loc.note ? esc(t('loc.change')) : esc(t('loc.pick'))}</a>
+            ${link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener" style="flex:1">${esc(t('loc.open'))}</a>` : ''}
+          </div>`;
+      })()}
       <div style="margin-top:6px"><span class="badge ${c.terms === 'credit' ? 'warn' : ''}">${c.terms === 'credit' ? `آجل${c.creditLimit ? ' · حد ' + egp(c.creditLimit) : ''}` : 'كاش'}</span></div>
       ${c.notes ? `<div class="muted" style="margin-top:6px">${esc(c.notes)}</div>` : ''}
       <div class="row" style="margin-top:10px">
@@ -10405,7 +10417,91 @@ function viewUnitEntry() {
   });
 }
 
-// ===== متجر الورشة =====
+// ===== موقع العميل: خريطة تتحرّك باللمس، والوسط هو المكان المختار =====
+// الخريطة بتحمّل مربّعات OSM وقت ما يكون فيه نت. لو مفيش نت، الشاشة بتفضل شغالة:
+// الوصف والإحداثيات بيتحفظوا، والزرار بيفتح تطبيق الخرايط بتاع الموبايل.
+function viewCustomerLocation(id) {
+  const c = (state.customers || []).find((x) => x.id === id);
+  if (!c) { toast(t('cust.notFound')); location.hash = '#/customers'; return; }
+  setHeader(t('loc.title'), '#/customer/' + id);
+  if (!state.locDraft || state.locDraft.id !== id) {
+    const loc = locationOf(c);
+    state.locDraft = { id, lat: loc.lat != null ? loc.lat : 30.0444, lon: loc.lon != null ? loc.lon : 31.2357, note: loc.note, zoom: 16, has: loc.has };
+  }
+  const d = state.locDraft;
+  const center = { x: lonToTileX(d.lon, d.zoom), y: latToTileY(d.lat, d.zoom) };
+  const cx = Math.floor(center.x); const cy = Math.floor(center.y);
+  const ox = (center.x - cx) * 256; const oy = (center.y - cy) * 256;
+  const tiles = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    tiles.push(`<img src="${tileUrl(cx + dx, cy + dy, d.zoom)}" width="256" height="256" alt=""
+      style="position:absolute;left:${dx * 256 - ox + 130}px;top:${dy * 256 - oy + 130}px;user-select:none;pointer-events:none">`);
+  }
+  view().innerHTML = `
+    <div class="card">
+      <div id="mapBox" style="position:relative;height:260px;overflow:hidden;border-radius:12px;background:#e9e6df;touch-action:none">
+        ${tiles.join('')}
+        <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);font-size:26px;pointer-events:none">📍</div>
+        <div style="position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:10px;color:#555;background:#ffffffcc">© OpenStreetMap</div>
+      </div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        <button class="btn" type="button" id="locMinus">−</button>
+        <button class="btn" type="button" id="locPlus">+</button>
+        <button class="btn" type="button" id="locHere" style="flex:1">${esc(t('loc.myPlace'))}</button>
+      </div>
+      <div class="sum"><span>${esc(t('loc.coords'))}</span><b>${arDigits(d.lat.toFixed(5))} , ${arDigits(d.lon.toFixed(5))}</b></div>
+      <div class="field"><label>${esc(t('loc.note'))}</label><input id="locNote" value="${esc(d.note)}" placeholder="${esc(t('loc.notePh'))}"></div>
+      <p class="muted" style="font-size:12px">${esc(t('loc.hint'))}</p>
+      <button class="btn primary block" type="button" id="locSave">${esc(t('loc.save'))}</button>
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  let drag = null;
+  const box = $('#mapBox', root);
+  const move = (dx, dy) => {
+    // السحب بيحرّك الخريطة: البكسل ← إحداثيات جديدة للمركز
+    const z = d.zoom;
+    const nx = lonToTileX(d.lon, z) - dx / 256;
+    const ny = latToTileY(d.lat, z) - dy / 256;
+    d.lon = Math.max(-180, Math.min(180, tileToLon(nx, z)));
+    d.lat = Math.max(-85, Math.min(85, tileToLat(ny, z)));
+    d.has = true;
+    viewCustomerLocation(id);
+  };
+  box.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; box.setPointerCapture(e.pointerId); });
+  box.addEventListener('pointerup', () => { drag = null; });
+  box.addEventListener('pointercancel', () => { drag = null; });
+  box.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
+    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+    drag = { x: e.clientX, y: e.clientY };
+    move(dx, dy);
+  });
+  $('#locPlus', root).onclick = () => { d.zoom = Math.min(19, d.zoom + 1); viewCustomerLocation(id); };
+  $('#locMinus', root).onclick = () => { d.zoom = Math.max(10, d.zoom - 1); viewCustomerLocation(id); };
+  $('#locHere', root).onclick = () => {
+    if (!navigator.geolocation) { toast(t('loc.noGeo')); return; }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { d.lat = pos.coords.latitude; d.lon = pos.coords.longitude; d.has = true; toast(t('loc.got')); viewCustomerLocation(id); },
+      () => toast(t('loc.geoFailed')),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+  const noteEl = $('#locNote', root);
+  if (noteEl) noteEl.onchange = () => { d.note = noteEl.value; };
+  $('#locSave', root).onclick = async () => {
+    const idx = (state.customers || []).findIndex((x) => x.id === id);
+    if (idx < 0) return;
+    const note = ($('#locNote', root) || {}).value || '';
+    state.customers[idx] = { ...state.customers[idx], lat: d.lat, lon: d.lon, placeNote: note };
+    await saveWorkshop();
+    toast(t('loc.saved'));
+    location.hash = '#/customer/' + id;
+  };
+}
+
+// ===== متجر الورشة ====
 // منتجات صاحب الورشة بيبيعها بنفسه. مفيش بوابة دفع ولا عمولة — ورقة طلب بتتطبع وتتبعت.
 function storeProductsOf() { return Array.isArray(state.settings.storeProducts) ? state.settings.storeProducts : []; }
 function storeOrdersOf() { return Array.isArray(state.storeOrders) ? state.storeOrders : []; }
