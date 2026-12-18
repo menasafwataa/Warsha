@@ -22,7 +22,8 @@ export const FILLS = [
 ];
 export const fillOf = (input = {}) => (FILLS.some((f) => f.key === input.fill) ? input.fill : 'glass');
 export const fillLabel = (key) => (FILLS.find((f) => f.key === key) || FILLS[0]).label;
-export const DEFAULT_KITCHEN_PER_M2 = 5500;
+// مفيش سعر متر افتراضي: الورشة اللي ما سجلتش سعر بتشوف «مش متسجل» مش رقم من الكود
+export const DEFAULT_KITCHEN_PER_M2 = null;
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 

@@ -463,11 +463,15 @@ export function cutMap(report, opts = {}) {
       // cutMm = مجموع أطوال القطع على العود: تقرير الهالك بيقراه، ومن غيره
       // كان بيعتبر كل العود هالك (٦٤٪ على الموقع الحي).
       const cutMm = p.pieces.reduce((a, x) => a + (Number(x.lengthMm) || 0), 0);
+      // usableMm = طول العود المتاح للقص (طول العود − تريم الطرف)، مش طول الباقة.
+      // قبل كده كان بيبقى طول الباقة أو صفر، وwasteFromCut كانت تطرح المقصوص منه
+      // فتطلع «مستخدم = مجموع البواقي» والهالك صفر دايمًا (٤٫٥٢٪ على الحقيقة).
+      const trimMm = Number((p && (p.trimMm != null ? p.trimMm : p.endTrimMm)) || 0);
       bars.push({
         group, barLengthMm: L, index: p.index,
         pieces: p.pieces.map((x) => x.lengthMm),
         cutMm,
-        usableMm: p.reusable ? p.offcutMm : 0,
+        usableMm: Math.max(0, Number(L) - trimMm),
         method: p.method,
         wasteMm: p.wasteMm, wastePct: p.wastePct,
         offcutUsableMm: p.reusable ? p.offcutMm : 0,
