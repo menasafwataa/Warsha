@@ -58,3 +58,17 @@ t('أطول حيطة بتتختار من الأوضة نفسها', () => {
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (أوضة المعالج قبل «+ وحدة»)`);
+
+import { widestRunCm } from '../designs.js';
+t('عرض الأوضة = أوسع حيطة في الـlayout', () => {
+  assert.equal(widestRunCm([{ wallIndex: 0, widthCm: 90 }, { wallIndex: 0, widthCm: 90 }, { wallIndex: 1, widthCm: 120 }]), 180);
+  assert.equal(widestRunCm([]), 0);
+});
+t('الأوضة اللي بتتعمل بمقاس الـlayout بتستقبل الوحدات', () => {
+  const need = widestRunCm([{ wallIndex: 0, widthCm: 120 }, { wallIndex: 0, widthCm: 120 }, { wallIndex: 0, widthCm: 120 }]);
+  const r = ensureDesignRoom({}, { lengthCm: 300, secondCm: 220 }, '');
+  assert.ok(widestRunCm([{ wallIndex: 0, widthCm: 0 }]) === 0);
+  const room = ensureDesignRoom({}, { lengthCm: Math.max(300, need), secondCm: 220 }, '').room;
+  const w = longestWall(room);
+  assert.ok(Math.round(Math.hypot(w.bx - w.ax, w.by - w.ay)) >= need);
+});

@@ -14,6 +14,17 @@ const nowIso = () => new Date().toISOString();
  *  القاعدة دي بتتطبق وقت إنشاء الوحدة بس — الوحدات المحفوظة بتفضل بعدد درفها المسجل. */
 export const leavesForWidth = (widthCm) => (Number(widthCm) >= 75 ? 2 : 1);
 
+/** أوسع حيطة محتاجة من وحدات الـlayout (مجموع عرض الوحدات على أطول حيطة).
+ *  عرض الأوضة الافتراضية في المعالج بيتبني عليها — من غيرها الأوضة بتطلع أضيق من الشغل. */
+export function widestRunCm(units) {
+  const perWall = {};
+  for (const u of (units || [])) {
+    const k = (u && u.wallIndex) || 0;
+    perWall[k] = (perWall[k] || 0) + (Number(u && u.widthCm) || 0);
+  }
+  return Math.ceil(Math.max(0, ...Object.values(perWall)));
+}
+
 /** أطول حيطة في الأوضة — الفتحة بتتحط عليها، عشان أوضة ضيقة ما ترفضش الفتحة
  *  وحيطة تانية فاضية جنبها. */
 export function longestWall(room) {
