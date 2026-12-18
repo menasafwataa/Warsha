@@ -278,7 +278,9 @@ export function quote(items, settings, ctx = {}) {
   }
   const accLines = [];
   for (const [key, rawQty] of accMap) {
-    const def = S.accessories[key];
+    // إكسسوار مش في الإعدادات = رسالة عربي مفهومة، مش TypeError في وش الورشة
+    const def = S.accessories[key] || { name: key, unit: 'قطعة', price: 0 };
+    if (!S.accessories[key]) miss(`الإكسسوار «${key}» مش متسجل في الإعدادات — ضيفه بسعره`);
     // اللي بيتشرى بالقطعة بيتقرّب لفوق: مفيش ٥٧.٦ كليبس
     const qty = def.unit === 'قطعة' ? Math.ceil(rawQty) : r2(rawQty);
     if (!(def.price > 0)) missCost(`${def.name}: السعر مش متسجل`);
