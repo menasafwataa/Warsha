@@ -6,7 +6,6 @@
 // مفيش ترجمة لبيانات المستخدم (أسماء عملاء، عناوين) — دي بتفضل زي ما هو كتبها.
 
 export const AR_EN = {
-  // حالات وشارات
   'مش متسجل': 'Not recorded',
   'عرف ورش': 'Workshop standard',
   'عرف ورش — مش متسجل': 'Workshop standard — not recorded',
@@ -42,7 +41,6 @@ export const AR_EN = {
   'سم': 'cm',
   'مم': 'mm',
   'أبيض': 'White',
-  // أشكال وأماكن المطبخ
   'أرضية': 'Floor',
   'معلقة تحت': 'Wall, low',
   'معلقة فوق': 'Wall, high',
@@ -66,12 +64,11 @@ export const AR_EN = {
   'درف تحت': 'Lower doors',
   'فوق': 'Upper',
   'تحت': 'Lower',
-  // أعطال ومشاكل
   'المفصلات والكالون والعجل': 'Hinges, locks and wheels',
   'كسر الزجاج وسوء الاستخدام': 'Broken glass and misuse',
   'نقل': 'Transport',
   'إيجار': 'Rent',
-  'إيجار الورشة': 'Workshop rent'
+  'إيجار الورشة': 'Workshop rent',
   'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)': 'Estimated — published figures (Cairo, December 2026)',
   'الورشة: ': 'Workshop: ',
   'وليد عادل': 'Walid Adel',
@@ -315,7 +312,7 @@ export const AR_EN = {
   ' عود)': ' bars)',
   'تقرير المواد الخام': 'Raw materials report',
   'اتحفظ سعر المتر': 'Price per metre saved',
-  'السعر اتشال — الرخامة هتبقى «السعر مش متسجل»': 'Price removed — marble will show as "price not recorded"',
+  'السعر اتشال — الرخامة هتبقى «السعر مش متسجل»': 'Price removed — marble will show as \"price not recorded\"',
   'شباك سحّاب': 'Sliding window',
   'شباك مفصلي': 'Casement window',
   'باب مفصلي': 'Hinged door',
