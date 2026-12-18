@@ -600,6 +600,17 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .colcard .colname { font-size: 12px; font-weight: 600; }
 .colcard .colcode { font-size: 10.5px; color: var(--muted); }
 
+/* لوحة اللون: شريط رفيع تحت — الرسم هو البطل */
+.d3sheet { max-height: 40dvh; overflow-y: auto; }
+.colrow { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: none; }
+.colrow::-webkit-scrollbar { display: none; }
+.colchip { flex: 0 0 auto; width: 74px; display: flex; flex-direction: column; gap: 3px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 5px; }
+.colchip.on { border: 2px solid #0f3d3e; box-shadow: 0 0 0 2px #0f3d3e22; }
+.colchip .colsw { display: block; height: 34px; border-radius: 8px; border: 1px solid #0001; overflow: hidden; }
+.colchip .colsw img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.colchip .colname { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.colchip .colcode { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* اختيار الجزء في لوحة الألوان */
 .coltargets { display: flex; gap: 6px; margin-bottom: 10px; }
 .coltargets .dpreset { flex: 1 1 0; font-size: 12px; }
