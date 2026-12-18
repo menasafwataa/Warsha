@@ -8311,6 +8311,7 @@ async function viewDesign(orderId, guided = false) {
     <div class="d3bar">
       <button class="dbar" type="button" id="dHeight">${t('d3.height')} ٨٥</button>
       <button class="dbar" type="button" id="dDepth">${t('d3.depth')} ٦٠</button>
+      <button class="dbar" type="button" id="dAddUnit">+ ${t('d3.unit')}</button>
       <button class="dbar" type="button" id="dMarble">${t('d3.marble')}</button>
       <button class="dbar" type="button" id="dColour">${t('d3.colour')}</button>
       <button class="dbar primary" type="button" id="dSave">${t('d3.save')}</button>
@@ -8420,6 +8421,30 @@ async function viewDesign(orderId, guided = false) {
   // قايمة الألوان: كل لون بكوده واسمه وصورته (لو مسجّلة)، والاختيار بيغيّر
   // المجسم في نفس اللحظة — من غير «تطبيق» ولا «حفظ». القايمة بتفضل مفتوحة
   // عشان تجرّب كذا لون ورا بعض، والمختار معلّم.
+  // مكتبة الوحدات: كل نوع بضغطة، وبيتحط في آخر الحيطة الحالية فورًا
+  $('#dAddUnit', root).onclick = () => {
+    const all = api.types ? api.types() : [];
+    const group = (test) => all.filter(test);
+    const block = (title, list) => list.length ? `<div class="sheethead" style="margin-top:10px"><b style="font-size:13px">${esc(title)}</b></div>
+      <div class="d3presets" style="flex-wrap:wrap">${list.map((tp) => `<button class="dpreset" type="button" data-addtype="${esc(tp.key)}" style="flex:0 0 auto;min-width:96px">${esc(tp.name)}<span class="muted" style="font-size:11px"> ${arDigits(tp.widthCm)}${tp.heightCm ? '×' + arDigits(tp.heightCm) : ''}</span></button>`).join('')}</div>` : '';
+    openSheet(`
+      <div class="sheethead"><b>${esc(t('d3.unit'))}</b><button class="x" type="button" id="dAddClose" aria-label="${esc(t('common.close'))}">✕</button></div>
+      ${block(t('d3.gAppliances'), group((x) => /fridge|washer|hob|sink|oven|hood|microwave/.test(x.kind)))}
+      ${block(t('d3.gBases'), group((x) => /^base_/.test(x.kind)))}
+      ${block(t('d3.gBase'), group((x) => x.tier === 'base' && !/^base_/.test(x.kind) && !/fridge|washer|hob|sink|oven|hood|microwave/.test(x.kind)))}
+      ${block(t('d3.gWall'), group((x) => x.tier === 'wall_low' || x.tier === 'wall_high'))}
+      ${block(t('d3.gTall'), group((x) => x.tier === 'tall'))}`);
+    const cl = $('#dAddClose', sheetIn); if (cl) cl.onclick = () => closeSheet();
+    sheetIn.querySelectorAll('[data-addtype]').forEach((b) => {
+      b.onclick = async () => {
+        api.addAt(b.dataset.addtype);
+        closeSheet();
+        try { api.render(); } catch (e) { void e; }
+        try { await storeDesign(); } catch (e) { void e; }
+      };
+    });
+  };
+
   // الرخامة: سمك وحرف وظهر — بتتحفظ في إعدادات الورشة، وبتتحسب في الحصر والتكلفة
   $('#dMarble', root).onclick = () => {
     const spec = marbleSpec(state.settings);
