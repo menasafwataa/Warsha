@@ -5300,7 +5300,7 @@ function drawScenes(box, units, settings, opts = {}) {
   // سحب بالإصبع/الماوس للتحريك
   let dragging = false, lastX = 0, lastY = 0;
   cv.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; cv.setPointerCapture(e.pointerId); });
-  surface.addEventListener('pointermove', (e) => {
+  cv.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     panX += e.clientX - lastX; panY += e.clientY - lastY;
     lastX = e.clientX; lastY = e.clientY;
@@ -8455,7 +8455,7 @@ async function viewDesign(orderId, guided = false) {
     tapAt = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
     try { surface.setPointerCapture(e.pointerId); } catch (err) { /* مش كل المتصفحات */ }
   });
-  cv.addEventListener('pointermove', (e) => {
+  surface.addEventListener('pointermove', (e) => {
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, e);
     if (pts.size === 1 && !api.selection) { const dx = e.clientX - lastX; lastX = e.clientX; yaw -= dx * 0.6; api.orbit(yaw); }
