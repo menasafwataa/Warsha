@@ -22,7 +22,7 @@ import { wageAmount, workerStatement, workersSummary, wageSplit } from './worker
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit, prefillRecurring } from './overheads.js';
 import { drawUnit, drawOrder, orderImage, drawDesign, designYaw } from './scene3d.js';
-import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
+import { newDesign, syncDesignUnits, mergeOpeningUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
 import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, applyRoomFinish, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v399 · 2026-12-18';
+const APP_VERSION = 'v400 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -8588,9 +8588,16 @@ async function viewDesignWizard(orderId) {
       baseHCm: style.baseHCm, wallHCm: style.wallHCm, marbleHCm: style.marbleHCm,
       fillerGapCm: ks.fillerGapCm, corner: ks.corner
     });
-    order.units = d3Units(layout, state.settings, order.units || [], {
+    // وحدات الـlayout + أي وحدة مصدرها فتحة في الحيطة (اللي «+ وحدة» بتضيفها).
+    // من غير الدمج ده، الفتحة كانت بتتسجل والوحدة تختفي من العدد والسعر.
+    const fromLayout = d3Units(layout, state.settings, order.units || [], {
       color: (order.units && order.units[0] && order.units[0].color) || '', baseHCm: style.baseHCm, wallHCm: style.wallHCm
     });
+    let fromRoom = [];
+    try {
+      fromRoom = syncDesignUnits({ room: order.design.room, units: order.units || [] }, state.settings || {});
+    } catch (e) { void e; }
+    order.units = mergeOpeningUnits(fromLayout, fromRoom);
     if (api) {
       const depth = style.shape === 'line' ? Math.max(120, Math.min(240, style.lengthCm / 2)) : Math.max(160, Math.min(260, style.secondCm || 200));
       try { api.setRoom({ widthCm: style.lengthCm, depthCm: depth, heightCm: 260 }); api.render(); } catch (e) { void e; }
