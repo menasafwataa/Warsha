@@ -63,7 +63,7 @@ const cut = (system, ps, leaves, W, H, extra = {}) => buildItem({
 }
 {
   const X=S(); const row=X.profileSystems.mac_sonata45.rules.door[1];
-  let blocked=false;try{cut('door','mac_sonata45',1,100,220);}catch(e){blocked=e.message.includes('مش متسجل');}
+  let blocked=false;try{cut('door','mac_sonata45',1,100,220);}catch(e){blocked=/ناقص مقاس الزجاج/.test(e.message)&&/سوناتا/.test(e.message);}
   ok(blocked,'لا قياس زجاج لباب السوناتا من غير أرقام الورشة');
   row.glassW={base:'sashW',offset:-2};row.glassH={base:'sashH',offset:-2};
   const b=buildItem({system:'door',profileSystem:'mac_sonata45',leaves:1,widthCm:100,heightCm:220},X);

@@ -244,11 +244,26 @@ export function buildItem(input, settings) {
   if (def.leaves) {
     const { rules, estimated, fallback, glassNote, derived, strict } = rulesFor(def, ps, type, leaves);
     if(strict && (!rules.sashW || !rules.sashH || !rules.glass?.w || !rules.glass?.h)){
-      // السبب الناقص منظم عشان الشاشة تقول إيه بالظبط وتوديه على المكان الصح
-      const err = new Error(`${ps.name}: التخصيم مش متسجل للنوع وعدد الدرف ده. سجّل المقاسات قبل القص.`);
+      // الرسالة بتقول الناقص بالاسم: الصنايعي مش هيدوّر لوحده في مقاسات القطاع
+      const need = [];
+      const parts = [];
+      if (!rules.sashW || !rules.sashH) {
+        if (!rules.sashW) need.push('عرض الضلفة');
+        if (!rules.sashH) need.push('ارتفاع الضلفة');
+        parts.push('مقاس الضلفة (عرض × ارتفاع)');
+      }
+      if (!rules.glass?.w || !rules.glass?.h) {
+        if (!rules.glass?.w) need.push('عرض الزجاج');
+        if (!rules.glass?.h) need.push('ارتفاع الزجاج');
+        parts.push('مقاس الزجاج (عرض × ارتفاع)');
+      }
+      const what = type === 'door' ? 'للباب' : type === 'sliding' ? 'للشباك السحّاب' : 'للنوع ده';
+      const n = Number(leaves) || 1;
+      const leavesAr = n === 1 ? 'درفة واحدة' : `${n} درفة`;
+      const err = new Error(`${ps.name}: ناقص ${parts.join(' و')} ${what} ${leavesAr}. سجّله في مقاسات القطاع.`);
       err.missingDeduction = {
         systemKey: ps.id || '', systemName: ps.name || '', type: type || '', leaves: Number(leaves) || 1,
-        need: ['عرض الضلفة', 'ارتفاع الضلفة', 'عرض الزجاج', 'ارتفاع الزجاج']
+        need
       };
       throw err;
     }
