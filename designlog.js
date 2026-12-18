@@ -31,7 +31,12 @@ export function snapshotOf(order = {}) {
       ...Object.fromEntries(FIELDS.map((f) => [f.key, u[f.key] == null ? '' : u[f.key]]))
     })),
     rooms: (order.rooms || []).map((r) => ({ id: r.id || null, name: r.name || '', widthCm: r.widthCm, depthCm: r.depthCm })),
-    layout: order.layout ? JSON.parse(JSON.stringify(order.layout)) : null
+    layout: order.layout ? JSON.parse(JSON.stringify(order.layout)) : null,
+    // السعر جزء من الرسم: تغيير سعر المتر لازم يبان في النسخة
+    price: {
+      pricePerM2: order.pricePerM2 == null || order.pricePerM2 === '' ? '' : Number(order.pricePerM2),
+      total: order.total == null || order.total === '' ? '' : Number(order.total)
+    }
   };
 }
 
@@ -67,6 +72,13 @@ export function diffSnapshots(before, after) {
   if (!sameValue(b.layout, a.layout)) {
     out.push({ unitKey: null, field: 'layout', label: 'تخطيط الغرفة', from: 'قديم', to: 'متغيّر' });
   }
+  const bp = b.price || {};
+  const ap = a.price || {};
+  for (const f of [{ key: 'pricePerM2', label: 'سعر المتر' }, { key: 'total', label: 'الإجمالي' }]) {
+    if (bp[f.key] === undefined && ap[f.key] === undefined) continue;
+    if (sameValue(bp[f.key], ap[f.key])) continue;
+    out.push({ unitKey: null, field: f.key, label: f.label, from: bp[f.key] === '' || bp[f.key] === undefined ? '—' : bp[f.key], to: ap[f.key] === '' || ap[f.key] === undefined ? '—' : ap[f.key] });
+  }
   return out;
 }
 
@@ -98,7 +110,9 @@ export function addRevision(log = [], revision, { maxPerOrder = 20, max = null }
     kind: revision.kind || 'edit',
     changes: revision.changes || [],
     summary: revision.summary || summarize(revision.changes || []),
-    snapshot: revision.snapshot || null
+    snapshot: revision.snapshot || null,
+    // للتصميم: نسخة كاملة من التصميم نفسه وقتها — الرجوع بيرجّعها زي ما كانت
+    designSnapshot: revision.designSnapshot || null
   };
   const rest = (log || []).filter((r) => r && r.orderId !== entry.orderId);
   const mine = (log || []).filter((r) => r && r.orderId === entry.orderId);

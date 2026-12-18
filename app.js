@@ -548,6 +548,40 @@ async function logDesignRevision(prevOrder, nextOrder, { kind = 'edit' } = {}) {
   return res.entry;
 }
 
+/**
+ * نسخة للتصميم من حفظ التصميم نفسه (مش من أمر الشغل بس).
+ * المقارنة مع آخر نسخة **مسجّلة**، والتعديلات اللي بتحصل في أقل من دقيقتين بتتجمّع في النسخة اللي بعدها —
+ * عشان التصميم بيتحفظ لوحده مع كل حركة، ومش عايزين ٤٠ نسخة في دقيقة.
+ */
+const DESIGN_VERSION_GAP_MS = 2 * 60 * 1000;
+async function logDesignSave(design, prevDesign) {
+  const orderId = `design:${design.id}`;
+  const log = await loadDesignLog();
+  const revs = revisionsOf(log, orderId);
+  const last = revs[0] || null;
+  const after = snapshotOf(designAsOrder(design, state.settings || {}));
+  const before = (last && last.snapshot)
+    ? last.snapshot
+    : snapshotOf(designAsOrder(prevDesign || { id: design.id }, state.settings || {}));
+  const changes = diffSnapshots(before, after);
+  if (!shouldLog(changes)) return null;
+  if (last && Date.now() - (Date.parse(last.at) || 0) < DESIGN_VERSION_GAP_MS) return null;
+  const u = currentUser();
+  const res = addRevision(log, {
+    at: new Date().toISOString(),
+    orderId,
+    by: (u && u.name) || (state.settings.workshop || {}).name || 'الورشة',
+    byId: (u && u.id) || null,
+    kind: last ? 'edit' : 'create',
+    changes,
+    summary: summarizeDesign(changes),
+    snapshot: before,
+    designSnapshot: JSON.parse(JSON.stringify(prevDesign || design))
+  });
+  await saveDesignLog(res.log);
+  return res.entry;
+}
+
 /** هل التصميم اتعدل بعد الاعتماد؟ */
 function designChangedAfterApproval(log = [], order = {}) {
   const agree = (order.agreement || {}).date;
@@ -12184,11 +12218,15 @@ function viewDesignRecord(id) {
   if (!design) { location.hash = '#/designs'; return; }
   setHeader(design.name || t('design.untitled'), '#/designs');
   const saveDesign = async (room) => {
+    const prevDesign = JSON.parse(JSON.stringify(design));
     design.room = room;
     const ready = touchDesign(design, state.settings || {});
     Object.assign(design, ready);
     await db.put('designs', design);
     state.designs = (state.designs || []).map((x) => (x.id === design.id ? design : x));
+    // نسخة الرسم بتتسجل من هنا — قبل كده كانت بتتسجل من حفظ أمر الشغل بس،
+    // فالتصميم اللي لسه تصميم كان بيعدّل من غير ما يبان في السجل
+    try { await logDesignSave(design, prevDesign); } catch (err) { console.warn('designlog', err); }
   };
   const priceCard = () => {
   const tot = designTotals(design, state.settings || {});
@@ -12225,6 +12263,24 @@ function viewDesignRecord(id) {
     </div>`;
   };
   const bindCard = () => {
+    // الرجوع لنسخة قديمة: بيرجّع التصميم زي ما كان وقت النسخة (وحدات + غرفة + سعر)
+    view().querySelectorAll('[data-designrestore]').forEach((btn) => {
+      btn.onclick = async () => {
+        const rev = revisionById(state.designLog || [], btn.dataset.designrestore);
+        if (!rev || !rev.designSnapshot) { toast(t('ord.noVersions')); return; }
+        if (!await confirmSheet(t('ord.restoreAsk'), { okText: t('ord.restore') })) return;
+        const before = JSON.parse(JSON.stringify(design));
+        const restored = JSON.parse(JSON.stringify(rev.designSnapshot));
+        Object.assign(design, restored);
+        const ready = touchDesign(design, state.settings || {});
+        Object.assign(design, ready);
+        await db.put('designs', design);
+        state.designs = (state.designs || []).map((x) => (x.id === design.id ? design : x));
+        try { await logDesignSave(design, before); } catch (err) { console.warn('designlog', err); }
+        toast(t('ord.restored'));
+        route();
+      };
+    });
     const priceEl = $('#designPricePerM2');
     if (priceEl) priceEl.onchange = async () => {
       design.pricing = { ...(design.pricing || {}), pricePerM2: priceEl.value === '' ? null : num(priceEl.value) };
@@ -12265,7 +12321,23 @@ function viewDesignRecord(id) {
       location.hash = `#/order/${rec.id}`;
     };
   };
-  renderRoomPlan(design.room, { back: '#/designs', save: saveDesign, topHtml: priceCard, afterRender: bindCard });
+  const versionsCard = () => {
+    const revs = revisionsOf(state.designLog || [], `design:${design.id}`);
+    return `<div class="card" id="designVersions">
+      <h2>${t('ord.drawingVersion')}</h2>
+      <p class="muted" style="margin:0 0 8px">${t('ord.drawingNote')}</p>
+      <div class="sum"><span>${t('ord.versionsCount')}</span><b>${arDigits(revs.length)}</b></div>
+      <div class="muted" style="font-size:12px">${t('ver.capNote', { n: arDigits(DESIGN_VERSION_CAP) })}</div>
+      ${revs.length ? revs.map((r, i) => `<div class="item">
+          <div class="grow">
+            <div class="name">${t('ord.versionNo', { n: arDigits(revs.length - i) })} · ${esc(String(r.at).slice(0, 16).replace('T', ' '))}</div>
+            <div class="sub">${esc(r.by)} · ${esc(r.summary)}</div>
+          </div>
+          <button class="btn" type="button" data-designrestore="${esc(r.id)}">${t('ord.restore')}</button>
+        </div>`).join('') : `<p class="muted">${t('ord.noVersions')}</p>`}
+    </div>`;
+  };
+  renderRoomPlan(design.room, { back: '#/designs', save: saveDesign, topHtml: () => priceCard() + versionsCard(), afterRender: bindCard });
 }
 
 
