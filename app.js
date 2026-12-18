@@ -2359,6 +2359,8 @@ function viewOrder(id) {
       </div>`;
     })()}
     ${(() => {
+      // أرباح الأمر للمحاسب وصاحب الورشة بس — الفني وأمين المخزن دورهم «من غير فلوس»
+      if (!canAccess(session.role, '/reports')) return '';
       let p = null;
       try { p = orderCostOf(o); } catch (e) { void e; return ''; }
       if (!p) return '';

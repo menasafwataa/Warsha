@@ -15,6 +15,7 @@ const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 ok(app.includes("canAccess(session.role, '/reports') ? profitCard(o) : ''"), 'كارت أرباح الأمر متقيّد بصلاحية التقارير');
 ok(app.includes("canAccess(session.role, '/invoice') ? '' : inv"), 'زرار تحويل الفاتورة متقيّد بصلاحية الفواتير');
 ok(app.includes("session.role === 'owner' ? '<button class=\"btn danger block\" id=\"delOrder\""), 'حذف الأمر لصاحب الورشة بس');
+ok(app.includes("if (!canAccess(session.role, '/reports')) return '';"), 'كارت الأرباح التاني (orderCostOf) متقيّد كمان');
 
 console.log(fail ? `✗ ${fail} فشل من ${pass + fail}` : `✓ ${pass} اختبار ناجح`);
 process.exit(fail ? 1 : 0);
