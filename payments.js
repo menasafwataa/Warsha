@@ -66,6 +66,34 @@ export function collectionRecord({ amount, method, date, invoiceId, customerId, 
 }
 
 /**
+ * سند عكسي لدفعة: بند ١٤ — الدفعة الغلط **مش بتتمسح** (المسح الصامت بيموّت أثر الفلوس)،
+ * بيتعمل مستند عكسي بمبلغ سالب مربوط بالأصلي. المجاميع (الفاتورة، كشف الحساب، الخزنة)
+ * بتتحسب بالجمع، فالسالب بيرجّع الرقم لوحده من غير أي كتابة بإيد.
+ */
+export function reversalRecord(original = {}, { reason = '', date, workshopId = null } = {}) {
+  const amt = r2(original.amount);
+  return {
+    id: `rev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    date: date || todayISO(),
+    amount: -Math.abs(amt),
+    method: original.method || 'cash',
+    invoiceId: original.invoiceId || null,
+    customerId: original.customerId || null,
+    orderId: original.orderId || null,
+    accountId: original.accountId || null,
+    kind: 'reversal',
+    reverses: original.id || null,
+    note: reason || '',
+    workshopId: workshopId || original.workshopId || null
+  };
+}
+
+/** الدفعة دي اتعملها عكس ولا لسه؟ (العكس نفسه مش بيتعكس) */
+export function reversalOf(payments = [], paymentId) {
+  return (payments || []).find((p) => p && p.kind === 'reversal' && p.reverses === paymentId) || null;
+}
+
+/**
  * مستند دفعة للعربون اللي بيتكتب على الفاتورة وقت إنشائها.
  * من غيره الفلوس بتتحسب في كشف الحساب وتغيب عن الخزنة — وده اللي كان بيحصل.
  */
