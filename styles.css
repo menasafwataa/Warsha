@@ -18,7 +18,7 @@
 }
 
 :root {
-  --ad-h: 34px;
+  --ad-h: 0px;
   --ink: #16302f;
   --ink-soft: #5b6f6e;
   --teal: #0f3d3e;
@@ -126,16 +126,7 @@ summary { font-size: 13px; color: var(--teal-2); cursor: pointer; padding: 6px 0
 }
 .totalbar b { font-size: 20px; }
 
-/* مكان الإعلان: شريط صغير فوق شريط التنقل، بيظهر بس لما يكون فيه نت.
-   مفيش شبكة إعلانات متوصّلة — ده مكان فاضي محجوز. لو النت قطع بيختفي ومساحته بترجع للشاشة. */
-#adSlot {
-  position: fixed; left: 0; right: 0; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom));
-  z-index: 24; display: flex; align-items: center; justify-content: center;
-  height: var(--ad-h); background: #f3f1ea; border-top: 1px solid var(--line);
-  font-size: 10.5px; line-height: 1.1; color: #8a8577; letter-spacing: 0.2px;
-  padding: 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-#adSlot[hidden] { display: none; }
+/* مكان الإعلان اتشال — مفيش شبكة إعلانات ولا شريط فاضي. */
 body.has-ad main { padding-bottom: calc(24px + var(--ad-h)); }
 /* شريط التصميم بيقعد فوق شريط الإعلان (--ad-h = 0 لما مفيش إعلان) */
 body.has-ad #toast { bottom: calc(var(--tab-h) + var(--ad-h) + 24px); }

@@ -1635,6 +1635,10 @@ const DICT = {
     'd3.handleIntegrated': 'مدمج في القطاع',
     'd3.handleIntegratedNote': 'من غير قطعة زيادة',
     'd3.handleSet': 'المقبض اتغيّر',
+    'd3.colourBase': 'لون السفلي',
+    'd3.colourWall': 'لون العلوي',
+    'd3.colourDoors': 'لون الأبواب',
+    'd3.handleLine': 'المقبض',
   },
   en: {
     'app.name': 'Sanaie',
@@ -3251,6 +3255,10 @@ const DICT = {
     'd3.handleIntegrated': 'Integrated in the profile',
     'd3.handleIntegratedNote': 'No extra part',
     'd3.handleSet': 'Handle changed',
+    'd3.colourBase': 'Base colour',
+    'd3.colourWall': 'Wall colour',
+    'd3.colourDoors': 'Door colour',
+    'd3.handleLine': 'Handle',
   }
 };
 
