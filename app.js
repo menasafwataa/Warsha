@@ -29,6 +29,7 @@ import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE }
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { marbleList, addMarble, removeMarble, setMarblePrice, marbleSpec, MARBLE_EDGES, marbleTakeoff } from './marble.js';
+import { translateUi, watchUi } from './ui-map.js';
 import { BUNDLED_FINISHES, finishesOf, finishOptions, finishPriceNote, resolveColourName, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement } from './payments.js';
@@ -1236,6 +1237,12 @@ function route() {
   if(path==='/'&&!isLocked()&&state.settings.profileChoicesConfirmed!==true&&state.settings.profileSetupDismissed!==true&&canAccess(session.role,'/settings/profile-setup')){
     if(!session.profileSetupSeen?.has(wid())){session.profileSetupSeen ||= new Set();session.profileSetupSeen.add(wid());permitLeaving();location.replace('#/settings/profile-setup');return;}
   }
+  // نصوص الواجهة بالإنجليزي: بعد كل رسم، وبمراقبة إعادة الرسم
+  try {
+    const host = document.getElementById('view');
+    translateUi(host, getLang());
+    if (!window.__uiWatch) window.__uiWatch = watchUi(host, getLang);
+  } catch (e) { /* مش حرج */ }
   $('#globalAsst').hidden = isLocked() || !canAccess(session.role, path);
   if (isLocked()) { window.scrollTo(0, 0); return viewLock(); }
   if (!canAccess(session.role, path)) { window.scrollTo(0, 0); return viewDenied(path); }
