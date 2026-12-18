@@ -534,8 +534,12 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .d3bar { position: fixed; z-index: 26; inset-inline: 0;
   bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + var(--ad-h, 0px));
   display: flex; gap: 6px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
-.d3bar { overflow-x: auto; scrollbar-width: none; padding-inline: 12px; scroll-padding-inline: 12px; scroll-snap-type: x proximity; }
-.d3bar .dbar { scroll-snap-align: start; }
+/* «حفظ» ثابت في الطرف، والباقي بيتمرر — فالزرار المهم ما يغيبش أبدًا */
+.d3bar { padding-inline: 10px; }
+.dbarscroll { display: flex; gap: 6px; flex: 1 1 auto; overflow-x: auto; scrollbar-width: none; padding-inline: 2px; scroll-padding-inline: 2px; scroll-snap-type: x proximity; }
+.dbarscroll::-webkit-scrollbar { display: none; }
+.dbarscroll .dbar { scroll-snap-align: start; flex: 0 0 auto; }
+.d3bar > .dbar.primary { flex: 0 0 auto; }
 .d3bar::-webkit-scrollbar { display: none; }
 /* الشريط بيمتد أفقيًا بدل ما يقصّ النص: كل زرار بياخد عرضه الطبيعي */
 .d3bar .dbar { flex: 0 0 auto; min-width: 76px; height: 54px; border-radius: 14px; border: 1px solid #d7dfdd; background: #fff; font-size: 13px; padding: 0 10px; overflow: visible; white-space: nowrap; text-overflow: clip; letter-spacing: 0; }
