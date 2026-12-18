@@ -1241,6 +1241,7 @@ export function mountDesign(root, opts) {
         const r = canvas.getBoundingClientRect();
         const u = hit(clientX - r.left, clientY - r.top);
         id = u ? u.id : null;
+        try { window.__rects = (k && k.screenRects) ? k.screenRects().map((r) => ({ id: r.id, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h), d: Math.round(r.depth * 100) / 100 })) : 'no screenRects'; } catch (e) { window.__rects = String(e).slice(0, 80); }
         try {
           const vp = canvas._vp || {};
           window.__pick2d = {
