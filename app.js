@@ -3,7 +3,7 @@ import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceG
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
-import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag } from './steps.js';
+import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag, priceEstimateShort } from './steps.js';
 import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
@@ -3316,7 +3316,8 @@ function viewInvoice(id, draft = null) {
           + (tax ? `<div class="sum"><span>${t('inv.taxLine', { r: arDigits(inv.taxRate) })}</span><span>${egp(tax)}</span></div>` : '');
       })()}
       <div class="sum big"><span>${inv.taxAmount ? t('inv.totalWithTax') : t('inv.total')}</span><span>${egp(inv.total)}</span></div>
-      ${priceEstimateTag(inv) ? `<div class="muted" style="font-size:12px;color:#8a4b00;margin:2px 0 6px">${esc(priceEstimateTag(inv))}</div>` : ''}
+      ${priceEstimateTag(inv) ? `<div class="muted no-print" style="font-size:12px;color:#8a4b00;margin:2px 0 6px">${esc(priceEstimateTag(inv))}</div>` : ''}
+      ${priceEstimateShort(inv) ? `<div class="muted print-only" style="font-size:12px;color:#8a4b00;margin:2px 0 6px">${esc(priceEstimateShort(inv))}</div>` : ''}
       ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: `<bdi dir="ltr" data-latin>${esc(inv.taxWorkshopNumber || '')}</bdi>`, c: inv.taxCustomerNumber ? `<bdi dir="ltr" data-latin>${esc(inv.taxCustomerNumber)}</bdi>` : esc(t('inv.noCustomerTaxNo')) })}</div>` : ''}
       ${(!inv.taxAmount && inv.taxReason === 'no-workshop-number') ? `<div class="muted" style="font-size:12px;color:#b45309">${t('inv.taxNoWorkshop')}</div>` : ''}
       ${(() => {

@@ -30,6 +30,14 @@ export function priceEstimateTag(computed) {
   return `تقديري — محسوب من التكلفة + ${bits.join(' + ') || '٠'}`;
 }
 
+/**
+ * نفس الوسم لكن للورق: كلمة واحدة بس. الورقة اللي بتطلع للعميل ما تقولش إزاي السعر
+ * اتحدد ولا الهامش كام — التفسير الكامل لصاحب الورشة على الشاشة بس.
+ */
+export function priceEstimateShort(computed) {
+  return (computed && computed.priceEstimate) ? 'تقديري' : null;
+}
+
 export const ORDER_STEPS = [
   { key: 'system', label: 'السلسلة' },
   { key: 'shape', label: 'الشكل' },
