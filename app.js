@@ -4749,6 +4749,7 @@ function viewHome() {
   const stale = backupWarning(state.lastSnapshot || null, { days: 7 });
   view().innerHTML = `
     ${stale.show ? `<a class="stalebar" href="#/settings">${t('home.backupStale')}</a>` : ''}
+    ${homeGrid()}
     <div class="home3">
       ${big.map((b) => `<a class="h3" href="${b.href}"><span class="h3i">${icon(b.icon, 60)}</span><span class="h3n">${esc(b.label)}</span></a>`).join('')}
     </div>
