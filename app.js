@@ -3610,6 +3610,7 @@ function viewSettings() {
         </div>
         <button class="btn primary block" type="button" id="secureBackupOpen" style="margin-top:8px">${t('backup.secureOpen')}</button>
         <button class="btn block" type="button" id="backupBtn" style="margin-top:8px">تنزيل نسخة احتياطية</button>
+        <p class="note" style="margin:6px 2px 0">${t('backup.localOnly')}</p>
         <div id="snapList" class="list" style="margin-top:10px"></div>
         <a class="btn block" href="#/settings/import" style="margin-top:8px">استيراد من Excel (عملاء/أصناف)</a>
         <a class="btn block" href="#/settings/danger" style="margin-top:8px">تصفير الدفتر والبدء من جديد</a>
@@ -5174,7 +5175,11 @@ function viewShop() {
   const rep = expensesOf(month);
   const todayRec = payrollDocs().attendance.filter((r) => r.date === todayISO()).length;
   setHeader('الورشة', null);
-  view().innerHTML = `<div class="card">
+  // تحذير النسخة الاحتياطية لازم يبان على الشاشة اللي بيفتحها كل يوم — مش على شاشة جانبية
+  const stale = backupWarning(state.lastSnapshot || null, { days: 7 });
+  const hasWork = (state.orders || []).length + (state.customers || []).length + (state.invoices || []).length > 0;
+  view().innerHTML = `${stale.show && hasWork ? `<a class="stalebar" href="#/settings">${esc(stale.text)} ${t('backup.tapSave')}</a>` : ''}
+    <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div><div class="name" style="font-weight:700">${esc(state.settings.workshop.name)}</div>
         <div class="muted">${state.workshops.length > 1 ? `${state.workshops.length} ورش` : 'الورشة الحالية'}</div></div>
