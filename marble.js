@@ -130,11 +130,20 @@ export function marbleTakeoff(units = [], settings = {}) {
   const baseUnits = (units || []).filter((u) => isBaseTier(u)
     && /kitchen|fridge_base|washer_base|stove_base|dispenser_base/.test(String(u.system || 'kitchen')));
   const runCm = baseUnits.reduce((a, u) => a + (n(u.widthCm) * (Number(u.count) || 1)), 0);
-  const splashM = spec.backsplashCm > 0 ? Math.round((runCm / 100) * 100) / 100 : 0;
+  // الظهر: مساحة = طول الوحدات × ارتفاع الظهر. قبل كده كان الطول نفسه بيتضاف تاني،
+  // فسطح ٣ م وظهر ١٠ سم كانوا بيطلعوا ٦ م (نفس الطول مرتين) وبسعر ١,٢٠٠ ج/م = ٧,٢٠٠ ج.
+  // سعر المتر للظهر بياخد عمقه (splashDepthCm) زي ما الورشة بتقصه، والارتفاع بيتعرض في الورقة.
+  const splashDepthM = Number(spec.splashDepthCm) > 0 ? Number(spec.splashDepthCm) / 100 : 0;
+  const splashM = spec.backsplashCm > 0 && splashDepthM > 0
+    ? Math.round((runCm / 100) * splashDepthM * 100) / 100
+    : 0;
+  const splashM2 = spec.backsplashCm > 0
+    ? Math.round((runCm / 100) * (Number(spec.backsplashCm) / 100) * 100) / 100
+    : 0;
   const totalM = Math.round((topM + splashM) * 100) / 100;
   const cutouts = marbleCutouts(units);
   return {
-    spec, topM, splashM, totalM, cutouts,
+    spec, topM, splashM, splashM2, totalM, cutouts,
     cutoutCount: cutouts.reduce((a, c) => a + c.count, 0),
     // مساحة السطح بالمتر المربع (للتقدير) — العرض × العمق القياسي
     areaM2: Math.round((topM * 0.6) * 100) / 100
