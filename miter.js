@@ -90,7 +90,7 @@ export function cutList(rows, settings) {
     try {
       res = nest(g.pieces, g.bar, { defaultAngle: defAngle });
     } catch (e) {
-      res = { barCount: 0, wastePct: 0, wasteMm: 0, usedMm: 0, cutMm: 0, reusableMm: 0, plans: [], error: e.message, barLengthMm: g.bar.lengthMm };
+      res = { barCount: 0, wastePct: 0, wasteMm: 0, usedMm: 0, cutMm: 0, reusableMm: 0, scrapMm: 0, scrapPct: 0, reusablePct: 0, plans: [], error: e.message, barLengthMm: g.bar.lengthMm };
     }
     packs.push({
       psId: g.psId, role: g.role, color: g.color, psName: g.psName,
@@ -103,6 +103,9 @@ export function cutList(rows, settings) {
     bars: tot.bars,
     barLengthMm: (packs[0] && packs[0].barLengthMm) || (settings.bar || {}).lengthMm || 6000,
     wastePct: tot.wastePct, wasteMm: tot.wasteMm, reusableMm: tot.reusableMm, usedMm: tot.usedMm,
+    // الهالك اللي بيكلّف (مش هينفع تاني) والبواقي الصالحة — كل واحد بنسبته.
+    // قبل كده الشاشة كانت بتقرا scrapPct مش موجود فيطلع «بواقي ٠٪» و«هالك فعلي ٤٨٪».
+    scrapMm: tot.scrapMm, scrapPct: tot.scrapPct, reusablePct: tot.reusablePct,
     meters: tot.meters,
     setups: packs.reduce((a, p) => a + (p.setups || 0), 0),
     packs
