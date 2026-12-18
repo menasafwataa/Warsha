@@ -1640,6 +1640,13 @@ const DICT = {
     'd3.colourDoors': 'لون الأبواب',
     'd3.handleLine': 'المقبض',
     'd3.handleInline': 'مدمج',
+    'q.print': "طباعة العرض",
+    'q.whatsapp': "واتساب",
+    'q.deliveryDays': "مدة التنفيذ (يوم)",
+    'q.deliveryDaysPh': "مثال: ١٥",
+    'q.deliverySaved': "مدة التنفيذ اتحفظت",
+    'q.noPhone': "مفيش رقم للعميل",
+    'q.waMsg': "عرض سعر رقم {v} من {n}. الإجمالي: {t}. الورقة مرفقة.",
   },
   en: {
     'app.name': 'Sanaie',
@@ -3261,6 +3268,13 @@ const DICT = {
     'd3.colourDoors': 'Door colour',
     'd3.handleLine': 'Handle',
     'd3.handleInline': 'Integrated',
+    'q.print': "Print the quote",
+    'q.whatsapp': "WhatsApp",
+    'q.deliveryDays': "Delivery (days)",
+    'q.deliveryDaysPh': "e.g. 15",
+    'q.deliverySaved': "Delivery time saved",
+    'q.noPhone': "No phone number for the customer",
+    'q.waMsg': "Quotation v{v} from {n}. Total: {t}. The sheet is attached.",
   }
 };
 
