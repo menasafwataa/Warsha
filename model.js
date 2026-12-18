@@ -131,7 +131,10 @@ const money = (n) => `${LRI}${arNumber(n)}${NBSP}ج${PDI}`;
 // السالب: علامة الطرح الحقيقية ملزوقة في الرقم (مفيش مسافة) جوّه نفس العزل الاتجاهي.
 // الأقواس عُرف محاسبين ومينا مش محاسب، والمسافة بين العلامة والرقم بتخليها تقرا شرطة.
 export const egp = (n) => {
-  const v = Number(n) || 0;
+  // قيمة مش موجودة = «—» مش صفر. صفر مكان رقم حقيقي بيدّي إحساس غلط إن الحساب خلص.
+  if (n == null || n === '') return '—';
+  const v = Number(n);
+  if (!Number.isFinite(v)) return '—';
   return v < 0 ? `${LRI}−${arNumber(Math.abs(v))}${NBSP}ج${PDI}` : money(v);
 };
 
@@ -139,7 +142,10 @@ export const egp = (n) => {
  * سطر خصم (مرتجعات، خصم): علامة ناقص **قبل** الرقم في نفس النص، على الشاشة والورق بشكل واحد.
  * مش بنستخدم egp للسالب هنا: القوسين عُرف محاسبين والعميل ممكن يقراها رقم موجب.
  */
-export const egpMinus = (n) => `${LRI}−${arNumber(Math.abs(Number(n) || 0))}${NBSP}ج${PDI}`;
+export const egpMinus = (n) => {
+  const v = Math.abs(Number(n) || 0);
+  return v === 0 ? money(0) : `${LRI}−${arNumber(v)}${NBSP}ج${PDI}`; // مفيش «−0»
+};
 
 /** نسبة مئوية آمنة في الاتجاه: السالب بين قوسين، والأرقام عربية زي باقي الشاشة. */
 export const pctLabel = (n) => {
