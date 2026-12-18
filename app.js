@@ -8416,18 +8416,40 @@ async function viewDesign(orderId, guided = false) {
     });
   };
 
+  // قايمة الألوان: كل لون بكوده واسمه وصورته (لو مسجّلة)، والاختيار بيغيّر
+  // المجسم في نفس اللحظة — من غير «تطبيق» ولا «حفظ». القايمة بتفضل مفتوحة
+  // عشان تجرّب كذا لون ورا بعض، والمختار معلّم.
   $('#dColour', root).onclick = () => {
-    const fins = finishesOf(state.settings, (order.units[0] || {}).profileSystem || '');
-    openSheet(`<div class="row" style="gap:8px;flex-wrap:wrap">${fins.map((f) => `<button class="colbtn" type="button" data-col="${esc(f.name)}" style="background:${esc(f.hex || '#f2f2f2')}"><span>${esc(f.name)}</span></button>`).join('')}</div>`);
-    sheetIn.querySelectorAll('[data-col]').forEach((b) => {
-      b.onclick = async () => {
-        const name = b.dataset.col;
-        order.units = order.units.map((u) => ({ ...u, color: name }));
-        closeSheet();
-        api.render();
-        try { await storeDesign(); } catch (e) { void e; }
-      };
-    });
+    const current = (order.units[0] || {}).color || '';
+    const renderList = () => {
+      const fins = finishesOf(state.settings, (order.units[0] || {}).profileSystem || '');
+      openSheet(`
+        <div class="sheethead"><b>${esc(t('d3.colour'))}</b><button class="x" type="button" id="dColClose" aria-label="${esc(t('common.close'))}">✕</button></div>
+        <div class="colgrid">
+          ${fins.map((f) => {
+            const on = String(f.name) === String((order.units[0] || {}).color || '');
+            return `<button class="colcard${on ? ' on' : ''}" type="button" data-col="${esc(f.name)}">
+              <span class="colsw" style="background:${esc(f.hex || '#f2f2f2')}">${f.photo ? `<img src="${esc(f.photo)}" alt="">` : ''}</span>
+              <span class="colname">${esc(f.name)}</span>
+              <span class="colcode">${esc(f.code || f.key || '')}</span>
+            </button>`;
+          }).join('')}
+        </div>`);
+      const cl = $('#dColClose', sheetIn);
+      if (cl) cl.onclick = () => closeSheet();
+      sheetIn.querySelectorAll('[data-col]').forEach((b) => {
+        b.onclick = async () => {
+          const name = b.dataset.col;
+          order.units = order.units.map((u) => ({ ...u, color: name }));
+          // الرسم فورًا — والحفظ في الخلفية
+          try { api.render(); } catch (e) { void e; }
+          renderList();          // القايمة تفضل مفتوحة والمختار معلّم
+          try { await storeDesign(); } catch (e) { void e; }
+        };
+      });
+    };
+    renderList();
+    void current;
   };
 
   // ٥) الحفظ
