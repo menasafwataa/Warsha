@@ -148,12 +148,21 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v407 · 2026-12-19';
+const APP_VERSION = 'v408 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
+/** اسم اللون للعرض: الألوان الجاهزة بتتترجم بالقاموس، واللون اللي الورشة سمّته بنفسها بيفضل زي ما هو.
+ *  القيمة المخزّنة والمقارنات بتفضل بالاسم العربي — الترجمة للعرض بس. */
+function finishLabel(f) {
+  const key = 'finish.' + ((f && f.key) || '');
+  const bundled = BUNDLED_FINISHES.find((b) => b.key === (f && f.key));
+  if (bundled && f && String(f.name) === String(bundled.name) && hasKey(key)) return t(key);
+  return (f && f.name) || '';
+}
+
 const $ = (s, r = document) => r.querySelector(s);
 const view = () => $('#view');
 
@@ -1782,7 +1791,7 @@ function viewEditor(orderId) {
               const cur = resolveColourName(u.color || 'أبيض');
               const has = fins.some((f) => f.name === cur);
               const extra = (!has && u.colourRef) ? `<option value="${esc(cur)}" selected>${esc(unitColourLabel(u))} · السعر مش متسجل</option>` : '';
-              return extra + fins.map((f) => `<option value="${esc(f.name)}" ${f.name === cur ? 'selected' : ''}>${esc(f.name)}${Number(f.pricePerM2) > 0 ? ' · ' + egp(f.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('');
+              return extra + fins.map((f) => `<option value="${esc(f.name)}" ${f.name === cur ? 'selected' : ''}>${esc(finishLabel(f))}${Number(f.pricePerM2) > 0 ? ' · ' + egp(f.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('');
             })()}
           </select>
           ${(() => {
@@ -1793,7 +1802,7 @@ function viewEditor(orderId) {
           <div class="chips colorchips" style="margin-top:6px">
             ${finishesOf(MS(), u.profileSystem).map((f) => `<button type="button" class="chip colorchip ${f.name === (u.color || 'أبيض') ? 'on' : ''}" data-colorpick="${esc(f.name)}" data-colorunit="${esc(u.id)}">
               <span class="swatch" style="background:${esc(f.hex || '#cccccc')}">${f.photoId ? `<img data-photo="${esc(f.photoId)}" alt="">` : ''}</span>
-              <span>${esc(f.name)}</span></button>`).join('')}
+              <span>${esc(finishLabel(f))}</span></button>`).join('')}
           </div>
         </div>
         <div class="field"><label>زاوية القص</label>
@@ -2263,7 +2272,7 @@ function viewEditor(orderId) {
             <div class="muted" style="font-size:12px;margin-bottom:6px">${t('colour.legacySection')}</div>
             <div class="chips" style="gap:6px">
               ${finishesOf(MS(), unit.profileSystem).map((f) => `<button type="button" class="chip ${(!unit.colourRef && f.name === (unit.color || 'أبيض')) ? 'on' : ''}" data-cplegacy="${esc(f.name)}">
-                <span class="swatch" style="background:${esc(f.hex || '#cccccc')}"></span><span>${esc(f.name)}</span></button>`).join('')}
+                <span class="swatch" style="background:${esc(f.hex || '#cccccc')}"></span><span>${esc(finishLabel(f))}</span></button>`).join('')}
             </div>
           </div>`
         : '';
@@ -8733,7 +8742,7 @@ function dwControlsHTML(step, style, order) {
     const fins = finishesOf(state.settings, ((order.units || [])[0] || {}).profileSystem || '');
     const cur = ((order.units || [])[0] || {}).color || '';
     return `<div class="colrow">${fins.map((f) => `<button type="button" class="colchip${String(f.name) === String(cur) ? ' on' : ''}" data-dw="colour" data-dwv="${esc(f.name)}">
-      <span class="colsw" style="background:${esc(f.hex || '#f2f2f2')}"></span><span class="colname">${esc(f.name)}</span></button>`).join('')}</div>`;
+      <span class="colsw" style="background:${esc(f.hex || '#f2f2f2')}"></span><span class="colname">${esc(finishLabel(f))}</span></button>`).join('')}</div>`;
   }
   if (key === 'dw.s6') {
     const opts = [{ key: '', name: t('dw.marbleNone') }].concat(((state.settings || {}).marbles || []).map((m) => ({ key: m.key || m.name, name: m.name })));
@@ -9045,7 +9054,7 @@ async function viewDesign(orderId, guided = false) {
             const on = String(f.name) === String((order.units[0] || {}).color || '');
             return `<button class="colchip${on ? ' on' : ''}" type="button" data-col="${esc(f.name)}">
               <span class="colsw" style="background:${esc(f.hex || '#f2f2f2')}">${f.photo ? `<img src="${esc(f.photo)}" alt="">` : ''}</span>
-              <span class="colname">${esc(f.name)}</span>
+              <span class="colname">${esc(finishLabel(f))}</span>
               <span class="colcode">${esc(f.code || f.key || '')}</span>
             </button>`;
           }).join('')}
@@ -14575,7 +14584,7 @@ function viewDesigns() {
         </select>
       </div>
       <div class="row" style="gap:6px;flex-wrap:wrap">
-        ${ROOM_SHAPES.map((sh) => `<button type="button" class="btn" data-newdesign="${esc(sh.key)}" style="flex:1;min-width:110px;height:44px">${esc(sh.name)}</button>`).join('')}
+        ${ROOM_SHAPES.map((sh) => `<button type="button" class="btn" data-newdesign="${esc(sh.key)}" style="flex:1;min-width:110px;height:44px">${esc(t('room.shape.' + sh.key))}</button>`).join('')}
       </div>
       <p class="muted" style="font-size:12px;margin:8px 4px 0">${t('design.note')}</p>
     </div>
@@ -15104,14 +15113,14 @@ function viewRooms() {
     <div class="card">
       <h2>${t('room.new')}</h2>
       <div class="row" style="gap:6px;flex-wrap:wrap">
-        ${ROOM_SHAPES.map((sh) => `<button type="button" class="btn" data-newroom="${esc(sh.key)}" style="flex:1;min-width:120px;height:44px">${esc(sh.name)}</button>`).join('')}
+        ${ROOM_SHAPES.map((sh) => `<button type="button" class="btn" data-newroom="${esc(sh.key)}" style="flex:1;min-width:120px;height:44px">${esc(t('room.shape.' + sh.key))}</button>`).join('')}
       </div>
       <p class="muted" style="font-size:12px;margin:8px 4px 0">${t('room.note')}</p>
     </div>
     <div class="list">
       ${list.length ? list.map((r) => `<a class="item" href="#/room/${esc(r.id)}">
         <div class="grow"><div class="name">${esc(r.name || t('room.untitled'))}</div>
-        <div class="sub">${esc((ROOM_SHAPES.find((s2) => s2.key === r.shape) || {}).name || '')} · ${arDigits(roomPerimeterCm(r))} ${t('unit.cm')} محيط · ${arDigits(roomAreaM2(r))} ${t('unit.m2')} · ${arDigits((r.walls || []).reduce((a, w) => a + (w.openings || []).length, 0))} ${t('room.openings')}</div></div>
+        <div class="sub">${esc(hasKey('room.shape.' + r.shape) ? t('room.shape.' + r.shape) : ((ROOM_SHAPES.find((s2) => s2.key === r.shape) || {}).name || ''))} · ${arDigits(roomPerimeterCm(r))} ${t('unit.cm')} محيط · ${arDigits(roomAreaM2(r))} ${t('unit.m2')} · ${arDigits((r.walls || []).reduce((a, w) => a + (w.openings || []).length, 0))} ${t('room.openings')}</div></div>
         <div class="amt">›</div></a>`).join('') : `<div class="empty">${t('room.empty')}</div>`}
     </div>`;
   view().querySelectorAll('[data-newroom]').forEach((b) => {
@@ -15189,7 +15198,7 @@ function renderRoomPlan(room, opts = {}) {
           <div style="flex:1"><label>${t('room.length')}</label><input type="text" inputmode="decimal" data-walllen="${esc(d.id)}" value="${esc(d.lengthCm)}"></div>
           <div style="flex:1"><label>${t('room.angle')}</label><input type="text" inputmode="decimal" data-wallang="${esc(d.id)}" value="${esc(d.angleDeg)}"></div>
         </div>
-        ${(room.walls[i].openings || []).map((o) => `<div class="sum"><span>${esc((ROOM_OPENING_KINDS.find((k) => k.key === o.kind) || {}).name || '')} ${arDigits(o.widthCm)}×${arDigits(o.heightCm)} ${t('unit.cm')}</span>
+        ${(room.walls[i].openings || []).map((o) => `<div class="sum"><span>${esc(hasKey('room.opening.' + o.kind) ? t('room.opening.' + o.kind) : ((ROOM_OPENING_KINDS.find((k) => k.key === o.kind) || {}).name || ''))} ${arDigits(o.widthCm)}×${arDigits(o.heightCm)} ${t('unit.cm')}</span>
           <span class="muted">${t('room.at')} ${arDigits(o.offsetCm)} ${t('unit.cm')}</span></div>
           <div class="row" style="gap:6px;margin:4px 0 2px;align-items:flex-end">
             <div style="flex:1"><label>${t('unit.sashes')}</label><input type="text" inputmode="decimal" inputmode="numeric" min="1" max="8" data-opsashes="${esc(o.id)}" data-wall="${esc(d.id)}" value="${esc(o.sashes == null ? 1 : o.sashes)}"></div>
@@ -15199,7 +15208,7 @@ function renderRoomPlan(room, opts = {}) {
             </select></div>
           </div>`).join('')}
         <div class="row" style="gap:6px;margin-top:6px;align-items:flex-end">
-          <div style="flex:1.2"><label>${t('room.openingKind')}</label><select data-opkind="${esc(d.id)}">${ROOM_OPENING_KINDS.map((k) => `<option value="${esc(k.key)}">${esc(k.name)}</option>`).join('')}</select></div>
+          <div style="flex:1.2"><label>${t('room.openingKind')}</label><select data-opkind="${esc(d.id)}">${ROOM_OPENING_KINDS.map((k) => `<option value="${esc(k.key)}">${esc(t('room.opening.' + k.key))}</option>`).join('')}</select></div>
           <div style="flex:1"><label>${t('room.width')}</label><input type="text" inputmode="decimal" data-opw="${esc(d.id)}" value="120"></div>
           <div style="flex:1"><label>${t('room.height')}</label><input type="text" inputmode="decimal" data-oph="${esc(d.id)}" value="140"></div>
           <button class="btn" type="button" data-addop="${esc(d.id)}">${t('room.addOpening')}</button>
