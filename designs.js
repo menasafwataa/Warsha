@@ -14,6 +14,24 @@ const nowIso = () => new Date().toISOString();
  *  القاعدة دي بتتطبق وقت إنشاء الوحدة بس — الوحدات المحفوظة بتفضل بعدد درفها المسجل. */
 export const leavesForWidth = (widthCm) => (Number(widthCm) >= 75 ? 2 : 1);
 
+/** أوضة المعالج: بترجّع أوضة فيها حيطان. لو التصميم مفيهوش حيطان (أو الحيطة
+ *  اتمسحت)، بتتعمل أوضة بمقاسات الستايل — عشان «+ وحدة» تلاقي حيطة تحط فيها الفتحة.
+ *  الأوضة المستخدمة (فيها فتحة أو وحدة محطوطة) ما تتلمسش. */
+export function ensureDesignRoom(design, style = {}, roomName = '') {
+  const d = design || {};
+  const walls = (d.room && d.room.walls) || [];
+  const used = walls.some((w) => (w.openings || []).length || (w.placed || []).length);
+  if (walls.length && used) return { design: d, room: d.room };
+  const room = newRoom({
+    shape: 'rect',
+    widthCm: Number(style.lengthCm) || 300,
+    depthCm: Number(style.secondCm) || 220,
+    heightCm: 260,
+    name: roomName || ''
+  });
+  return { design: { ...d, room }, room };
+}
+
 /** تصميم جديد: أوضة فاضية بمقاس افتراضي، ومن غير سعر لحد ما تحدد. */
 export function newDesign({ name = '', customerId = null, customer = null, shape = 'rect', widthCm = 400, heightCm = 300 } = {}) {
   return {
