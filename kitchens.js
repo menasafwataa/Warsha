@@ -15,6 +15,8 @@ export const KITCHEN_DEFAULTS = {
   diffThickness: false,      // سماكة مختلفة للأرضيات والأرفف
   thicknessMm: { side: 18, shelf: 18, floor: 18, back: 6, door: 18 },
   fillerGapCm: 4,            // خلوص حشو الوحدات
+  sashSizeCm: 5,             // مقاس السواس (بيستخدم في حساب القص)
+  barInCut: false,           // إضافة مقاس البار للتقطيع
   integratedHandle: false,   // مقبض بيلت إن
   lowClearance: false,       // يفضّل الخلوص المنخفض في حساب ارتفاع الدرفة
   doorProfile: '3d',
@@ -44,7 +46,9 @@ export function kitchenSettings(settings = {}) {
     trimMm: num(k.trimMm, KITCHEN_DEFAULTS.trimMm),
     doorWidthTrimMm: num(k.doorWidthTrimMm, KITCHEN_DEFAULTS.doorWidthTrimMm),
     doorHeightTrimMm: num(k.doorHeightTrimMm, KITCHEN_DEFAULTS.doorHeightTrimMm),
-    fillerGapCm: num(k.fillerGapCm, KITCHEN_DEFAULTS.fillerGapCm)
+    fillerGapCm: num(k.fillerGapCm, KITCHEN_DEFAULTS.fillerGapCm),
+    sashSizeCm: num(k.sashSizeCm, KITCHEN_DEFAULTS.sashSizeCm),
+    barInCut: !!k.barInCut
   };
 }
 
