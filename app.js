@@ -28,7 +28,7 @@ import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, tran
 import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE } from './currencies.js';
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
-import { marbleList, addMarble, removeMarble, setMarblePrice, marbleSpec, MARBLE_EDGES } from './marble.js';
+import { marbleList, addMarble, removeMarble, setMarblePrice, marbleSpec, MARBLE_EDGES, marbleTakeoff } from './marble.js';
 import { BUNDLED_FINISHES, finishesOf, finishOptions, finishPriceNote, resolveColourName, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement } from './payments.js';
@@ -8314,6 +8314,7 @@ async function viewDesign(orderId, guided = false) {
       <button class="dbar" type="button" id="dAddUnit">+ ${t('d3.unit')}</button>
       <button class="dbar" type="button" id="dMarble">${t('d3.marble')}</button>
       <button class="dbar" type="button" id="dColour">${t('d3.colour')}</button>
+      <button class="dbar" type="button" id="dPrint">${t('d3.customerSheet')}</button>
       <button class="dbar primary" type="button" id="dSave">${t('d3.save')}</button>
     </div>
     <div class="d3sheet" id="dSheet" hidden><div class="d3sheetin" id="dSheetIn"></div></div>
@@ -8503,6 +8504,47 @@ async function viewDesign(orderId, guided = false) {
     };
     renderList();
     void current;
+  };
+
+  // رسمة العميل: ورقة A4 فيها الرسم بمقاساته + الألوان + الرخامة + السعر
+  $('#dPrint', root).onclick = () => {
+    const c = (state.customers || []).find((x) => x.id === order.customerId) || {};
+    const units = order.units || [];
+    const spec = marbleSpec(state.settings);
+    const take = (() => { try { return marbleTakeoff(units, { ...state.settings, systems: (state.settings || {}).systems || {} }); } catch (e) { return null; } })();
+    const kindName = (k) => ((state.settings.kitchen && (state.settings.kitchen.unitTypes || []).find((x) => x.key === k)) || {}).name || k;
+    const rows = units.map((u, i) => [
+      String(i + 1), kindName(u.kind || u.type || ''), `${Math.round(u.widthCm)} × ${Math.round(u.heightCm)}`,
+      u.color || '—', u.kind === 'drawers' ? String(Number(u.drawers) || 3) : '—'
+    ]);
+    // صورة الرسم من الكانفس الظاهر (3D أو 2D) — العميل بيشوف اللي على الشاشة
+    let shot = '';
+    try {
+      const cv = (api.scene3dCanvas || null) || $('#designCanvas', root);
+      if (cv && cv.toDataURL) shot = cv.toDataURL('image/png');
+    } catch (e) { shot = ''; }
+    const doc = printDocument({
+      kind: 'quote',
+      settings: state.settings,
+      lang: state.docLang || getLang(),
+      title: t('d3.sheetTitle'),
+      meta: [
+        { label: t('d3.customer'), value: c.name || '' },
+        { label: t('d3.date'), value: new Date().toISOString().slice(0, 10) },
+        { label: t('d3.roomSize'), value: `${Math.round(style.lengthCm)} سم` }
+      ],
+      head: [t('d3.no'), t('d3.kind'), t('d3.size'), t('d3.colour'), t('d3.drawers')],
+      rows,
+      totals: [
+        { label: t('d3.unitsCount'), value: arDigits(units.length) },
+        { label: t('d3.marbleLine'), value: take ? `${arDigits(take.totalM)} ${t('d3.metre')} · ${arDigits(spec.thicknessCm)} ${t('d3.cm')}` : '—' },
+        { label: t('d3.cutouts'), value: take ? arDigits(take.cutoutCount) : '0' },
+        { label: t('d3.price'), value: order.total ? egp(order.total) : t('d3.priceUnset') }
+      ],
+      note: t('d3.sheetNote'),
+      images: shot ? [shot] : []
+    });
+    openPrintDoc(doc);
   };
 
   // ٥) الحفظ
