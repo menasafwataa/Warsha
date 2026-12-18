@@ -8499,8 +8499,8 @@ async function viewDesign(orderId, guided = false) {
     openSheet(`
       <div class="sheethead"><b>${esc(t('d3.handle'))}</b><button class="x" type="button" id="dHndClose" aria-label="${esc(t('common.close'))}">✕</button></div>
       <div class="colrow" style="padding-inline:0">
-        <button class="colchip${current === INTEGRATED_HANDLE ? ' on' : ''}" type="button" data-hnd="${esc(INTEGRATED_HANDLE)}">
-          <span class="colname">${esc(t('d3.handleIntegrated'))}</span><span class="colcode">${esc(t('d3.handleIntegratedNote'))}</span>
+        <button class="colchip${current === INTEGRATED_HANDLE ? ' on' : ''}" type="button" data-hnd="${esc(INTEGRATED_HANDLE)}" data-full="${esc(t('d3.handleIntegrated'))}" data-note="${esc(t('d3.handleIntegratedNote'))}">
+          <span class="colname">${esc(t('d3.handleInline'))}</span><span class="colcode">—</span>
         </button>
         ${list.map((h) => `<button class="colchip${current === h.id ? ' on' : ''}" type="button" data-hnd="${esc(h.id)}" data-full="${esc(h.full || h.name)}" data-note="${esc(h.note || '')}">
           <span class="colname">${esc(h.name)}</span><span class="colcode">${esc(h.code || '')}</span>
