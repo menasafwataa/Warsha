@@ -10191,6 +10191,10 @@ function viewSheets() {
     ${err ? `<div class="card"><p class="muted" style="color:#b03030">${esc(err)}</p></div>` : ''}
     ${res ? `<div class="card">
       <h2>${esc(t('sheet.result'))}</h2>
+      <div class="row" style="gap:6px;margin-bottom:8px">
+        <button class="btn" type="button" id="sheetPrint" style="flex:1">${esc(t('sheet.print'))}</button>
+        <button class="btn" type="button" id="sheetXlsx" style="flex:1">${esc(t('sheet.excel'))}</button>
+      </div>
       <div class="sum"><span>${esc(t('sheet.count'))}</span><b>${arDigits(res.sheetCount)}</b></div>
       <div class="sum"><span>${esc(t('sheet.waste'))}</span><b>${arDigits(res.wastePct)}٪</b></div>
       <div class="sum"><span>${esc(t('sheet.wasteCm2'))}</span><b>${arDigits(Math.round((res.sheetAreaMm2 - res.usedAreaMm2) / 100))}</b></div>
@@ -10219,6 +10223,57 @@ function viewSheets() {
   if (add) add.onclick = () => { read(); d.pieces.push({ name: '', wCm: '', hCm: '', count: 1 }); viewSheets(); };
   const kit = $('#pKitchen', root);
   if (kit) kit.onclick = () => { read(); d.pieces.push(...kitchenPieces(60, 72, 32)); viewSheets(); };
+  // تصدير: نفس أرقام الشاشة، من غير حساب تاني
+  const planRows = () => {
+    const rows = [];
+    if (!res) return rows;
+    res.sheets.forEach((sh, i) => {
+      (sh.pieces || []).forEach((pc) => rows.push({
+        sheet: i + 1, name: pc.label || '', w: Math.round(pc.wMm / 10), h: Math.round(pc.hMm / 10),
+        x: Math.round(pc.x / 10), y: Math.round(pc.y / 10), rot: pc.rotated ? '✓' : ''
+      }));
+    });
+    return rows;
+  };
+  const pr = $('#sheetPrint', root);
+  if (pr) pr.onclick = () => {
+    const rows = planRows();
+    const doc = printDocument({
+      kind: 'quote',
+      settings: state.settings,
+      lang: state.docLang || getLang(),
+      title: t('sheet.title'),
+      meta: [
+        { label: t('sheet.w'), value: String(s.wCm) },
+        { label: t('sheet.h'), value: String(s.hCm) },
+        { label: t('sheet.kerf'), value: String(s.kerfMm) }
+      ],
+      head: [t('sheet.col.sheet'), t('sheet.piece.name'), t('sheet.w'), t('sheet.h'), 'X', 'Y', t('sheet.col.rot')],
+      rows: rows.map((r) => [String(r.sheet), r.name, String(r.w), String(r.h), String(r.x), String(r.y), r.rot]),
+      totals: [
+        { label: t('sheet.count'), value: String(res.sheetCount) },
+        { label: t('sheet.waste'), value: `${res.wastePct}٪` },
+        { label: t('sheet.wasteCm2'), value: String(Math.round((res.sheetAreaMm2 - res.usedAreaMm2) / 100)) }
+      ],
+      note: t('sheet.printNote')
+    });
+    openPrintDoc(doc);
+  };
+  const xl = $('#sheetXlsx', root);
+  if (xl) xl.onclick = () => {
+    const rows = planRows();
+    const csv = toCSV(
+      [t('sheet.col.sheet'), t('sheet.piece.name'), t('sheet.w'), t('sheet.h'), 'X', 'Y', t('sheet.col.rot')],
+      rows.map((r) => [r.sheet, r.name, r.w, r.h, r.x, r.y, r.rot])
+    );
+    const blob = new Blob([csvBlobText(csv)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = csvFileName(t('sheet.title'), todayISO());
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast(`${t('sheet.title')}: ${arDigits(rows.length)} ${t('sheet.col.row')}`);
+  };
 }
 
 function viewSubscribe() {

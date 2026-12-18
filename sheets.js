@@ -56,50 +56,67 @@ export function nestSheets(pieces, sheet, opts = {}) {
     return { sheetW: SW, sheetH: SH, kerfMm: kerf, sheetCount: 0, wastePct: 0, usedAreaMm2: 0, sheetAreaMm2: 0, sheets: [] };
   }
 
-  const packOne = (order) => {
+  // MaxRects: بنحتفظ بأكبر الفراغات المستطيلة، وكل قطعة بتتحط في أضيق فراغ يستحملها
+  // (Best Short Side Fit)، وبعدها الفراغات اللي بتتقاطع معاها بتتقسم لأربع. ده بيوصل لهالك
+  // أقل بكتير من «أول فراغ» في قطع المطابخ المستطيلة.
+  const packOne = (order, scoreOf = 'bssf') => {
     const sheets = [];
-    const addSheet = () => {
-      const s = { pieces: [], free: [{ x: 0, y: 0, w: SW, h: SH }] };
-      sheets.push(s);
-      return s;
+    const newSheet = () => {
+      const sh = { pieces: [], free: [{ x: 0, y: 0, w: SW, h: SH }] };
+      sheets.push(sh);
+      return sh;
+    };
+    const splitFree = (free, placed) => {
+      const out = [];
+      for (const f of free) {
+        const noOverlap = placed.x >= f.x + f.w - EPS || placed.x + placed.w <= f.x + EPS
+          || placed.y >= f.y + f.h - EPS || placed.y + placed.h <= f.y + EPS;
+        if (noOverlap) { out.push(f); continue; }
+        // شمال
+        if (placed.x > f.x + EPS) out.push({ x: f.x, y: f.y, w: placed.x - f.x, h: f.h });
+        // يمين
+        if (placed.x + placed.w < f.x + f.w - EPS) out.push({ x: placed.x + placed.w, y: f.y, w: f.x + f.w - (placed.x + placed.w), h: f.h });
+        // فوق
+        if (placed.y > f.y + EPS) out.push({ x: f.x, y: f.y, w: f.w, h: placed.y - f.y });
+        // تحت
+        if (placed.y + placed.h < f.y + f.h - EPS) out.push({ x: f.x, y: placed.y + placed.h, w: f.w, h: f.y + f.h - (placed.y + placed.h) });
+      }
+      // الفراغات اللي جوه فراغ أكبر مالهاش لازمة
+      return out.filter((a, i) => !out.some((b, j) => j !== i
+        && a.x >= b.x - EPS && a.y >= b.y - EPS
+        && a.x + a.w <= b.x + b.w + EPS && a.y + a.h <= b.y + b.h + EPS
+        && (a.w > b.w + EPS || a.h > b.h + EPS || j < i)));
     };
     for (const p of order) {
       let best = null;
-      for (const s of sheets) {
-        for (const r of s.free) {
+      for (const sh of sheets) {
+        for (const f of sh.free) {
           for (const rot of (rotateAllowed ? [false, true] : [false])) {
             const w = rot ? p.hMm : p.wMm;
             const h = rot ? p.wMm : p.hMm;
-            if (w > r.w + EPS || h > r.h + EPS) continue;
-            // أحسن ملاءمة: أقل فراغ في الضلع القصير، وبعده الأقرب في الطول
-            const shortSide = Math.min(r.w - w, r.h - h);
-            const longSide = Math.max(r.w - w, r.h - h);
-            const score = shortSide * 1e6 + longSide;
-            if (!best || score < best.score) best = { s, r, w, h, rot, score };
+            if (w > f.w + EPS || h > f.h + EPS) continue;
+            const shortSide = Math.min(f.w - w, f.h - h);
+            const longSide = Math.max(f.w - w, f.h - h);
+            // ثلاث طرق تقييم: أقصر ضلع فاضل · أقل مساحة فاضلة · أسفل-يسار
+            const score = scoreOf === 'baf' ? (f.w * f.h - w * h) * 1e3 + shortSide
+              : scoreOf === 'bl' ? (f.y + h) * 1e9 + f.x * 1e3 + shortSide
+                : shortSide * 1e9 + longSide;
+            if (!best || score < best.score) best = { sh, f, w, h, rot, score };
           }
         }
       }
-      let target = best;
-      if (!target) {
-        const s = addSheet();
-        const r = s.free[0];
-        const rot = rotateAllowed && (p.wMm > r.w + EPS || p.hMm > r.h + EPS);
-        target = { s, r, w: rot ? p.hMm : p.wMm, h: rot ? p.wMm : p.hMm, rot, score: 0 };
+      if (!best) {
+        const sh = newSheet();
+        const f = sh.free[0];
+        const rot = rotateAllowed && (p.wMm > f.w + EPS || p.hMm > f.h + EPS);
+        best = { sh, f, w: rot ? p.hMm : p.wMm, h: rot ? p.wMm : p.hMm, rot, score: 0 };
       }
-      const { s, r, w, h, rot } = target;
-      s.pieces.push({ x: r.x, y: r.y, wMm: w, hMm: h, rotated: !!rot, label: p.label });
-      // قص مستقيم: الباقي يمين القطعة (بطول اللوح) وتحتها (بعرض القطعة)، من غير تراكب
-      const right = { x: r.x + w + kerf, y: r.y, w: r.w - w - kerf, h: r.h };
-      const bottom = { x: r.x, y: r.y + h + kerf, w, h: r.h - h - kerf };
-      s.free.splice(s.free.indexOf(r), 1);
-      for (const nr of [right, bottom]) {
-        if (nr.w > 1 && nr.h > 1) s.free.push(nr);
-      }
-      // الفراغ اللي جوه فراغ أكبر منه مالهاش لازمة
-      s.free = s.free.filter((a, i) => !s.free.some((b, j) => j !== i
-        && a.x >= b.x - EPS && a.y >= b.y - EPS
-        && a.x + a.w <= b.x + b.w + EPS && a.y + a.h <= b.y + b.h + EPS
-        && (a.w < b.w - EPS || a.h < b.h - EPS || j < i)));
+      const { sh, f, w, h, rot } = best;
+      const placed = { x: f.x, y: f.y, w, h };
+      sh.pieces.push({ x: placed.x, y: placed.y, wMm: w, hMm: h, rotated: !!rot, label: p.label });
+      // سماكة المنشار: القطعة بتحجز مكانها + سماكة القص
+      const blocked = { x: placed.x, y: placed.y, w: w + kerf, h: h + kerf };
+      sh.free = splitFree(sh.free, blocked);
     }
     return sheets;
   };
@@ -107,15 +124,31 @@ export function nestSheets(pieces, sheet, opts = {}) {
   const orders = [
     [...list].sort((a, b) => b.wMm * b.hMm - a.wMm * a.hMm),
     [...list].sort((a, b) => Math.max(b.wMm, b.hMm) - Math.max(a.wMm, a.hMm) || b.wMm * b.hMm - a.wMm * a.hMm),
-    [...list].sort((a, b) => b.hMm - a.hMm || b.wMm - a.wMm)
+    [...list].sort((a, b) => b.hMm - a.hMm || b.wMm - a.wMm),
+    [...list].sort((a, b) => b.wMm - a.wMm || b.hMm - a.hMm),
+    [...list].sort((a, b) => (b.wMm + b.hMm) - (a.wMm + a.hMm) || b.wMm * b.hMm - a.wMm * a.hMm),
+    // الأكبر مساحة الأول لكن مع تفضيل اللي يشبه مقاس اللوح
+    [...list].sort((a, b) => (b.wMm / SW + b.hMm / SH) - (a.wMm / SW + a.hMm / SH) || b.wMm * b.hMm - a.wMm * a.hMm)
   ];
   const sheetArea = SW * SH;
+  // ترتيبات عشوائية ثابتة البذرة: بندوّر على ترتيب أفضل من الترتيبات المرتبة،
+  // والنتيجة بتفضل نفسها كل مرة (مفيش عشوائية حقيقية في وش المستخدم).
+  const rnd = (seed) => { let x = seed; return () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; }; };
+  for (let k = 1; k <= 40; k++) {
+    const r = rnd(k * 7919);
+    const shuffled = [...list].map((p) => ({ p, key: r() + (p.wMm * p.hMm) / (SW * SH) }))
+      .sort((a, b) => b.key - a.key).map((x) => x.p);
+    orders.push(shuffled);
+  }
   let best = null;
-  for (const order of orders) {
-    const sheets = packOne(order);
-    const used = sheets.reduce((a, s) => a + s.pieces.reduce((b, p) => b + p.wMm * p.hMm, 0), 0);
-    const score = sheets.length * 1e15 + (sheets.length * sheetArea - used);
-    if (!best || score < best.score) best = { sheets, used, score };
+  for (const scoreOf of ['bssf', 'baf', 'bl']) {
+    for (const order of orders) {
+      const sheets = packOne(order, scoreOf);
+      const used = sheets.reduce((a, s) => a + s.pieces.reduce((b, p) => b + p.wMm * p.hMm, 0), 0);
+      // الأهم: عدد ألواح أقل. بعده: مساحة مستخدمة أكبر في نفس عدد الألواح
+      const score = sheets.length * 1e15 + (sheets.length * sheetArea - used);
+      if (!best || score < best.score) best = { sheets, used, score, scoreOf };
+    }
   }
 
   const sheetsOut = best.sheets.map((s, i) => {
