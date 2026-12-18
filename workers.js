@@ -32,11 +32,15 @@ export function wageAmount(worker, entry = {}, settings = {}, order = null) {
     case 'per_piece':
       return { amount: r2(num(entry.pieces) * rate), calc, rate, qty: num(entry.pieces) };
     case 'per_m2': {
-      const m = entry.meters != null ? num(entry.meters) : num(order && order.billableM2);
+      // الأمر المحفوظ فيه areaM2 (وbillableM2 وقت الحساب) — كان بيقرا billableM2 بس فيرجع صفر
+      const raw = entry.meters != null ? entry.meters
+        : (order && order.areaM2 != null ? order.areaM2 : (order && order.billableM2));
+      const m = num(raw);
       return { amount: r2(m * rate), calc, rate, qty: m };
     }
     case 'pct_of_sale': {
-      const sale = num(order && order.sale);
+      // السعر المحفوظ اسمه total مش sale
+      const sale = num(order && (order.total != null ? order.total : order.sale));
       return { amount: r2((sale * rate) / 100), calc, rate, qty: sale };
     }
     default: {
