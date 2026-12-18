@@ -196,11 +196,13 @@ export function render3d(ctx, scene, opts = {}) {
   // (نفس المنطق بيشتغل في الصورة الثابتة وفي الفيديو اللي بيلف حوالين الغرفة)
   const eye = cam.eye;
   const backY = hasKitchen ? kYWall : (eye[1] < D / 2 ? D : 0); // حيطة الخلف — ملزوقة في ظهر المطبخ
+  // حيطة المطبخ أطول من الكادر عشان حرفها العلوي يطلع بره الصورة (مش سقف)
+  const wallH = hasKitchen ? Math.max(H, kZ1 * 1.9) : H;
   const sideX = eye[0] < W / 2 ? W : 0;          // حيطة اليمين/الشمال
   const wallN = eye[1] < backY ? [0, -1, 0] : [0, 1, 0];
   const sideN = sideX === W ? [-1, 0, 0] : [1, 0, 0];
-  push([[0, backY, 0], [W, backY, 0], [W, backY, H], [0, backY, H]], hexToRgb('#f7f5f1'), 1, wallN, { layer: 'base' });
-  push([[sideX, 0, 0], [sideX, D, 0], [sideX, D, H], [sideX, 0, H]], hexToRgb('#f1eee8'), 1, sideN, { layer: 'base' });
+  push([[0, backY, 0], [W, backY, 0], [W, backY, wallH], [0, backY, wallH]], hexToRgb('#f7f5f1'), 1, wallN, { layer: 'base' });
+  push([[sideX, 0, 0], [sideX, D, 0], [sideX, D, wallH], [sideX, 0, wallH]], hexToRgb('#f1eee8'), 1, sideN, { layer: 'base' });
   // بلاك تحت الحيطة
   push([[0, backY, 0], [W, backY, 0], [W, backY, 8], [0, backY, 8]], hexToRgb('#e4dfd5'), 1, wallN, { layer: 'base' });
   push([[sideX, 0, 0], [sideX, D, 0], [sideX, D, 8], [sideX, 0, 8]], hexToRgb('#ded9cf'), 1, sideN, { layer: 'base' });
@@ -264,6 +266,7 @@ export function render3d(ctx, scene, opts = {}) {
     ctx.restore();
   }
 
+  const slabs = []; // الرخام: بلاطة واحدة على طول الصف مش بلاطة لكل وحدة
   // الوحدات: صندوق بلون القطاع + إطار وزجاج على الوش
   for (const item of units) {
     const p = item.placement || {};
@@ -331,13 +334,8 @@ export function render3d(ctx, scene, opts = {}) {
         push([[x, y - 2, zb], [x + span.w, y - 2, zb], [x + span.w, y - 2, zb + 10], [x, y - 2, zb + 10]], [38, 40, 42], 1, [0, -1, 0]);
         // وش القاعدة البارز (باين من فوقها)
         push([[x, y - 2, zb + 10], [x + span.w, y - 2, zb + 10], [x + span.w, y, zb + 10], [x, y, zb + 10]], [58, 61, 64], 1, [0, 0, 1]);
-        // رخام: بلاطة ٤ سم، بارزة ٢ سم لبرّه من الواجهة ومن الجناب
-        const mTop = zb + hgt + 4;
-        const mx0 = x - 2, mx1 = x + span.w + 2, my0 = y - 2, my1 = y + dep;
-        push([[mx0, my0, mTop], [mx1, my0, mTop], [mx1, my1, mTop], [mx0, my1, mTop]], [237, 233, 223], 1, [0, 0, 1]);
-        push([[mx0, my0, mTop - 4], [mx1, my0, mTop - 4], [mx1, my0, mTop], [mx0, my0, mTop]], [216, 211, 200], 1, [0, -1, 0]);
-        push([[mx0, my0, mTop - 4], [mx0, my1, mTop - 4], [mx0, my1, mTop], [mx0, my0, mTop]], [208, 203, 192], 1, [-1, 0, 0]);
-        push([[mx1, my0, mTop - 4], [mx1, my1, mTop - 4], [mx1, my1, mTop], [mx1, my0, mTop]], [202, 197, 186], 1, [1, 0, 0]);
+        // الرخام: بيتجمع هنا ويتترسم بلاطة واحدة على طول الصف بعد اللوب
+        slabs.push({ x0: x, x1: x + span.w, y0: y, y1: y + dep, top: zb + hgt });
       }
       continue;
     }
@@ -370,6 +368,26 @@ export function render3d(ctx, scene, opts = {}) {
           frame, 1, [0, -1, 0]);
       }
     }
+  }
+
+  /**
+   * رخام: بلاطة واحدة متصلة على طول الصف (٤ سم سُمك، بارزة ٢ سم من الجناب والواجهة).
+   * مينا (١٨ ديسمبر): «بيتقطع لكل وحدة وفيه خط رفيع بينهم».
+   */
+  const runs = new Map();
+  for (const sl of slabs) {
+    const k = Math.round(sl.top * 10) / 10;
+    const cur = runs.get(k);
+    if (!cur) runs.set(k, { top: sl.top, x0: sl.x0, x1: sl.x1, y0: sl.y0, y1: sl.y1 });
+    else { cur.x0 = Math.min(cur.x0, sl.x0); cur.x1 = Math.max(cur.x1, sl.x1); cur.y0 = Math.min(cur.y0, sl.y0); cur.y1 = Math.max(cur.y1, sl.y1); }
+  }
+  for (const r of runs.values()) {
+    const mTop = r.top + 4;
+    const mx0 = r.x0 - 2, mx1 = r.x1 + 2, my0 = r.y0 - 2, my1 = r.y1;
+    push([[mx0, my0, mTop], [mx1, my0, mTop], [mx1, my1, mTop], [mx0, my1, mTop]], [237, 233, 223], 1, [0, 0, 1]);
+    push([[mx0, my0, mTop - 4], [mx1, my0, mTop - 4], [mx1, my0, mTop], [mx0, my0, mTop]], [216, 211, 200], 1, [0, -1, 0]);
+    push([[mx0, my0, mTop - 4], [mx0, my1, mTop - 4], [mx0, my1, mTop], [mx0, my0, mTop]], [208, 203, 192], 1, [-1, 0, 0]);
+    push([[mx1, my0, mTop - 4], [mx1, my1, mTop - 4], [mx1, my1, mTop], [mx1, my0, mTop]], [202, 197, 186], 1, [1, 0, 0]);
   }
 
   faces.sort((a, b) => b.z - a.z);
