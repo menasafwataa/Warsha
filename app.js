@@ -58,7 +58,7 @@ import { STAGES as PIPE_STAGES, OPEN_STAGES as PIPE_OPEN, newLead, moveStage, se
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, needSupplierOptions, pricePerMeter } from './prices.js';
 import { supplierPricesXlsx, readFirstSheet, validateSupplierPriceRows } from './supplierxlsx.js';
-import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState, accessoryBalances, accessoryLeft, accessoryMoves, accessoryAvgCost, accessoryValuation, accessoryIssueCost, upsertAccessoryIssue, openingAdjustments } from './accessories.js';
+import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState, accessoryBalances, accessoryLeft, accessoryMoves, accessoryAvgCost, accessoryValuation, accessoryIssueCost, openingAdjustments, accessoryIssueRecord, appendAccessoryIssue, accessoryIssuedForOrder } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
 import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
@@ -75,7 +75,7 @@ import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
 import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
 import { SHAPES, unitFromShape, shapeRulesFor } from './shapes.js';
-import { paintingBatch, paintingReturn, batchProgress, paintingSummary } from './painting.js';
+import { paintingBatch, paintingReturn, batchProgress, paintingSummary, paintingMovements, paintingScrap } from './painting.js';
 import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf, draftFromQuote, quoteUsedInOrder } from './quotes.js';
 import { glassOrderFor } from './glassorders.js';
 import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupName, RESET_WORD, CUSTOMER_DELETE_WORD, RESET_STORES } from './dataadmin.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v376 · 2026-12-18';
+const APP_VERSION = 'v377 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -9691,11 +9691,11 @@ function viewBuy(orderId) {
   // الإكسسوار: الرصيد من مستنداته (مش الرقم اليدوي في الكتالوج)، والصرف مستند واحد للأمر
   const accDocs = accessoryDocs();
   const accBal = new Map(accessoryBalances(accDocs).map((b) => [b.itemId, b.left]));
-  const accIssued = (accDocs.issues || []).find((i) => i.orderId === orderId) || null;
-  const accIssuedQty = (id) => {
-    const l = accIssued && (accIssued.lines || []).find((x) => x.itemId === id);
-    return l ? l.qty : null;
-  };
+  // بند ٩٧: المصروف بيتجمع من **كل** مستندات الصرف (كل صرف مستند بمعرّف فريد)
+  const accIssuedMap = accessoryIssuedForOrder(accDocs.issues || [], orderId);
+  const accIssuedDocs = (accDocs.issues || []).filter((i) => i.orderId === orderId);
+  const accIssued = accIssuedDocs.length ? accIssuedDocs[accIssuedDocs.length - 1] : null;
+  const accIssuedQty = (id) => (accIssuedMap.has(id) ? accIssuedMap.get(id) : null);
   view().innerHTML = `
     <div class="card">
       <h2>النواقص = المطلوب − (المخزون + بواقي القص)</h2>
@@ -9719,22 +9719,21 @@ function viewBuy(orderId) {
 
     <div class="card" id="accIssueCard">
       <h2>صرف الإكسسوار (اختياري)</h2>
-      <p class="muted" style="margin:0 0 8px">البنود اللي الأمر محتاجها. الكمية اللي هتصرفها تعدّلها، أو تسيبها فاضية لأي صنف مش هتصرفه. أمر الشغل له صرف واحد — لو صرفت تاني بيتحدّث نفس المستند مش مستند جديد.</p>
+      <p class="muted" style="margin:0 0 8px">البنود اللي الأمر محتاجها. الخانة دي <b>كمية إضافية</b>: كل صرف بيتسجل مستند جديد لوحده، والمصروف بيتجمع.</p>
       ${accNeed.rows.length ? accNeed.rows.map((r) => {
         const left = accBal.has(r.id) ? accBal.get(r.id) : 0;
-        const done = accIssuedQty(r.id);
-        const val = done != null ? done : r.qty;
-        const short = Math.round((r.qty - left) * 100) / 100;
+        const done = accIssuedQty(r.id) || 0;
+        const short = Math.round((r.qty - done - left) * 100) / 100;
         return `<div style="border-top:1px solid var(--line);padding:8px 0">
           <div class="sum"><span>${esc(r.name)}${r.code ? ' · ' + esc(r.code) : ''}</span>
-            <span>مطلوب ${arDigits(r.qty)} ${esc(r.unit)} · متاح ${arDigits(left)}${short > 0 ? ` · <span class="badge warn">ناقص ${arDigits(short)}</span>` : ''}</span></div>
-          <div class="field" style="margin:6px 0 0"><label style="font-size:12px">الكمية اللي هتصرفها (${esc(r.unit)})</label>
-            <input data-accqty="${esc(r.id)}" inputmode="decimal" value="${esc(val)}" placeholder="سيبها فاضية = مش هتصرف"></div>
+            <span>مطلوب ${arDigits(r.qty)} ${esc(r.unit)} · اتصرف ${arDigits(done)} · متاح ${arDigits(left)}${short > 0 ? ` · <span class="badge warn">ناقص ${arDigits(short)}</span>` : ''}</span></div>
+          <div class="field" style="margin:6px 0 0"><label style="font-size:12px">الكمية الإضافية (${esc(r.unit)})</label>
+            <input data-accqty="${esc(r.id)}" inputmode="decimal" value="" placeholder="سيبها فاضية = مفيش صرف جديد"></div>
         </div>`;
       }).join('') : '<p class="muted">مفيش أصناف إكسسوار مربوطة بالأمر ده. اربط أصناف الكتالوج ببنود التكلفة من شاشة الإكسسوارات.</p>'}
-      ${accNeed.rows.length ? `<div class="sum" id="accIssueCostLine"><span>تكلفة الصرف بمتوسط التوريد</span><b>${accCostText(accNeed.rows.map((r) => ({ itemId: r.id, qty: accIssuedQty(r.id) != null ? accIssuedQty(r.id) : r.qty })).filter((l) => l.qty > 0))}</b></div>
-      <button class="btn block" id="accIssueBtn" style="margin-top:8px">${accIssued ? 'حدّث صرف الإكسسوار' : 'صرف الإكسسوار من المخزون'}</button>` : ''}
-      ${accIssued ? `<p class="muted">اتصرف للأمر ده في ${esc(moveDate(accIssued.date))}: ${(accIssued.lines || []).map((l) => `${esc((accNeed.rows.find((r) => r.id === l.itemId) || {}).name || '')} ${arDigits(l.qty)}`).join(' · ')}</p>` : ''}
+      ${accNeed.rows.length ? `<div class="sum" id="accIssueCostLine"><span>تكلفة الصرف بمتوسط التوريد</span><b>${accCostText([])}</b></div>
+      <button class="btn block" id="accIssueBtn" style="margin-top:8px">صرف الإكسسوار (إضافة)</button>` : ''}
+      ${accIssuedDocs.length ? `<p class="muted">اتصرف للأمر ده على ${esc(accIssuedDocs.length)} مستند · آخرهم ${esc(moveDate(accIssued.date))}: ${[...accIssuedMap.entries()].map(([id, q]) => `${esc((accNeed.rows.find((r) => r.id === id) || {}).name || '')} ${arDigits(q)}`).join(' · ')}</p>` : ''}
     </div>
 
     <div class="card">
@@ -9950,20 +9949,15 @@ function viewBuy(orderId) {
         }).join(' · ');
         if (!window.confirm(`المخزون مش كفاية (${txt}). الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل. متأكد؟`)) return;
       }
-      const rec = {
-        id: `acciss-${orderId}`,
-        kind: 'accessoryIssue',
+      const rec = accessoryIssueRecord({
         orderId,
         orderLabel: `${order.customer && order.customer.name ? order.customer.name + ' · ' : ''}${order.date || ''}`,
-        date: todayISO(),
-        lines,
-        note: '',
-        savedAt: new Date().toISOString()
-      };
+        date: todayISO(), lines
+      });
       rec.workshopId = wid();
       await db.put('accessoryIssues', rec);
-      state.accessoryIssues = upsertAccessoryIssue(state.accessoryIssues || [], rec);
-      toast('اتصرف الإكسسوار · مستند واحد للأمر');
+      state.accessoryIssues = appendAccessoryIssue(state.accessoryIssues || [], rec);
+      toast(t('acc.issueAdded'));
       viewBuy(orderId);
     };
   }
@@ -12749,8 +12743,10 @@ function viewPainting() {
     b.workshopId = wid();
     await db.put('paintings', b);
     state.paintings = [...(state.paintings || []), b];
+    // بند ٥٣: المرسل للدهان بيطلع من المخزون بمستند صرف — كان بيحفظ الدفعة بس والمخزون ما بيتحركش
+    await savePaintingIssue(b);
     state.paintDraft = null;
-    toast('الدفعة اتحفظت');
+    toast('الدفعة اتحفظت وخرجت من المخزون');
     viewPainting();
   };
   root.querySelectorAll('[data-ret]').forEach((form) => {
@@ -12770,7 +12766,9 @@ function viewPainting() {
       r.workshopId = wid();
       await db.put('paintingReturns', r);
       state.paintingReturns = [...(state.paintingReturns || []), r];
-      toast('الرجوع اتسجل');
+      // بند ٥٣: المرفوض بيرجع المخزون بمستند توريد (والمقبول بيفضل خارج)
+      await savePaintingReturnDocs(batch, r);
+      toast('الرجوع اتسجل — المرفوض رجع المخزون');
       viewPainting();
     });
   });
@@ -12789,6 +12787,51 @@ function orderForDoc(id) {
 }
 
 /** عرض السعر: نسخ وموافقة ===== */
+/**
+ * بند ٥٣ — مستندات المخزون من الدفعة:
+ * الصرف للمرسل، وتوريد للمرفوض لما يرجع. المقبول بيفضل خارج المخزون (راح على الشغل).
+ * الهالك بيتحسب من paintingScrap() — مش مستند مخزون، عشان الكمية رجعت فوق بالفعل.
+ */
+async function savePaintingIssue(batch) {
+  const moves = paintingMovements(batch, []).filter((m) => m.kind === 'issue');
+  if (!moves.length) return null;
+  const rec = issueRecord({
+    orderLabel: `دهان${batch.supplierId ? ' · ' + ((state.suppliers || []).find((x) => x.id === batch.supplierId) || {}).name || '' : ''}`,
+    date: batch.date, warehouseId: MAIN_WAREHOUSE_ID,
+    note: `دفعة دهان ${batch.id}`,
+    lines: moves.map((m) => ({ profileSystem: m.profileSystem, role: m.role, color: m.color, bars: m.bars, barLengthMm: m.barLengthMm }))
+  });
+  rec.workshopId = wid();
+  rec.paintingBatchId = batch.id;
+  await db.put('issues', rec);
+  state.issues = upsertIssue(state.issues || [], rec);
+  return rec;
+}
+
+async function savePaintingReturnDocs(batch, ret) {
+  const moves = paintingMovements(batch, [ret]).filter((m) => m.kind === 'delivery');
+  const made = [];
+  for (const m of moves) {
+    const rec = {
+      id: `dlv-${ret.id}-${made.length + 1}`,
+      kind: 'delivery',
+      supplierId: batch.supplierId || null,
+      date: ret.date,
+      profileSystem: m.profileSystem, role: m.role, color: m.color,
+      bars: m.bars, barLengthMm: m.barLengthMm,
+      totalKg: null, kgPerBar: null, kgPerM: null, pricePerKg: null, pricePerBar: null,
+      amount: null, terms: 'credit', invoiceNo: '',
+      note: `مرتجع دهان مرفوض · دفعة ${batch.id}`,
+      source: 'painting', ref: ret.id, paintingBatchId: batch.id,
+      workshopId: wid()
+    };
+    await db.put('deliveries', rec);
+    state.deliveries = [...(state.deliveries || []), rec];
+    made.push(rec);
+  }
+  return made;
+}
+
 function viewQuote(orderId) {
   const order = orderForDoc(orderId);
   if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
@@ -15322,6 +15365,7 @@ function viewWaste() {
     } catch (e) { void e; }
   }
   const rep = wasteReport(rows, { from: from || undefined, to: to || undefined });
+  const pScrap = paintingScrap(state.paintings || [], state.paintingReturns || [], { from: from || undefined, to: to || undefined });
   view().innerHTML = `
     <div class="card">
       <h2>الهالك</h2>
@@ -15334,6 +15378,13 @@ function viewWaste() {
       <div class="sum"><span>أعواد</span><span>${esc(rep.totals.bars)}</span></div>
       <div class="sum"><span>هالك</span><b>${esc(Math.round(rep.totals.wasteMm / 10))} سم · ${esc(rep.totals.wastePct)}٪</b></div>
       <div class="sum"><span>بواقي صالحة</span><span>${esc(Math.round(rep.totals.reusableMm / 10))} سم</span></div>
+    </div>
+    <div class="card">
+      <h2>${esc(t('waste.paintTitle'))}</h2>
+      <p class="muted">${esc(t('waste.paintNote'))}</p>
+      <div class="sum"><span>${esc(t('waste.paintBars'))}</span><b>${esc(pScrap.bars)}</b></div>
+      <div class="sum"><span>${esc(t('waste.paintValue'))}</span><b>${pScrap.value == null ? esc(t('common.notRecorded')) : egp(pScrap.value)}</b></div>
+      ${pScrap.missingPrice ? `<div class="muted">${esc(t('waste.paintMissing'))}</div>` : ''}
     </div>
     <div class="card">
       <h2>بالقطاع واللون</h2>

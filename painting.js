@@ -123,7 +123,16 @@ export function paintingSummary(batches = [], returns = [], opts = {}) {
   };
 }
 
-/** مستندات الصرف والتوريد اللي بتتولد من دفعة ورجوعها (بتتسجل في المخزون). */
+/**
+ * مستندات الصرف والتوريد اللي بتتولد من دفعة ورجوعها (بتتسجل في المخزون).
+ *
+ * القاعدة (بند ٥٣):
+ *   - **المرسل للدهان** بيطلع من المخزون: مستند صرف (out) بعدد الأعواد.
+ *   - **المقبول** بيفضل خارج المخزون (راح على الشغل) — مفيش مستند توريد ليه.
+ *   - **المرفوض** بيرجع المخزون: مستند توريد (in) مربوط بالرجوع، **وبيتسجل خسارة مادة
+ *     في الهالك** (scrap) بقيمة العود — عشان الفلوس ما تختفيش من غير أثر.
+ * قبل كده المرفوض كان بيختفي: خرج من المخزون وما رجعش، وما اتسجلش عليه خسارة.
+ */
 export function paintingMovements(batch, returns = []) {
   const out = [];
   for (const l of batch.lines || []) {
@@ -134,12 +143,48 @@ export function paintingMovements(batch, returns = []) {
   }
   for (const r of returns.filter((x) => x.batchId === batch.id)) {
     for (const l of r.lines || []) {
+      const rejected = num(l.rejected);
+      if (rejected > 0) {
+        // رجوع للمخزون
+        out.push({
+          kind: 'delivery', direction: 'in', profileSystem: l.profileSystem, role: l.role, color: l.color,
+          bars: rejected, barLengthMm: l.barLengthMm, ref: r.id, batchId: batch.id,
+          date: r.date, reason: 'مرتجع من الدهان (مرفوض)'
+        });
+        // خسارة مادة في الهالك: القيمة بس (الكمية رجعت فوق) — والسعر لو مش متسجل يبقى «مش معروف»
+        const perBar = batch.pricePerBar != null ? num(batch.pricePerBar) : null;
+        out.push({
+          kind: 'scrap', direction: 'none', profileSystem: l.profileSystem, role: l.role, color: l.color,
+          bars: rejected, barLengthMm: l.barLengthMm, ref: r.id, batchId: batch.id, date: r.date,
+          pricePerBar: perBar, value: perBar == null ? null : r2(rejected * perBar),
+          reason: 'هالك دهان'
+        });
+      }
       if (!(num(l.accepted) > 0)) continue;
-      out.push({
-        kind: 'delivery', direction: 'in', profileSystem: l.profileSystem, role: l.role, color: l.color,
-        bars: num(l.accepted), barLengthMm: l.barLengthMm, ref: r.id, date: r.date, reason: 'رجوع من الدهان'
-      });
+      // المقبول بيفضل خارج المخزون — مفيش توريد
     }
   }
   return out;
+}
+
+/** هالك الدهان: الأعواد المرفوضة وقيمتها (مصدر تقرير الهالك). */
+export function paintingScrap(batches = [], returns = [], { from, to } = {}) {
+  const rows = [];
+  for (const b of batches) {
+    for (const m of paintingMovements(b, returns)) {
+      if (m.kind !== 'scrap') continue;
+      if (from && String(m.date) < String(from)) continue;
+      if (to && String(m.date) > String(to)) continue;
+      rows.push(m);
+    }
+  }
+  const bars = rows.reduce((a, r) => a + num(r.bars), 0);
+  const priced = rows.filter((r) => r.value != null);
+  return {
+    rows,
+    bars,
+    value: priced.length === rows.length ? r2(rows.reduce((a, r) => a + num(r.value), 0)) : null,
+    knownValue: r2(priced.reduce((a, r) => a + num(r.value), 0)),
+    missingPrice: rows.length - priced.length
+  };
 }

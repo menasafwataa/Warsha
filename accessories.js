@@ -132,13 +132,56 @@ export function accessoryLeft(docs = {}, itemId) {
   return r ? r.left : 0;
 }
 
-/** الأمر بيعمل صرف واحد بس: إعادة الصرف بتستبدل المستند. */
+let accIssueSeq = 0;
+
 /**
- * صرف الإكسسوار: مستند واحد لكل أمر — الشاشة محرّر لصرف الأمر (بتعرض المصروف
- * لكل صنف وتحدّثه)، فالاستبدال مقصود. (صرف الأعواد بقى مستندات منفصلة بمعرّف فريد.)
+ * صرف الإكسسوار: **مستند لكل صرف** بمعرّف فريد (بند ٩٧).
+ * قبل كده كان مستند واحد ثابت لكل أمر، فالصرف التاني كان بيستبدل الأول —
+ * يعني الكمية القديمة تختفي والرصيد يرجع. دلوقتي الخانة في الشاشة «كمية إضافية»،
+ * وكل ضغطة بتضيف مستند جديد، والرصيد والمصروف بيتجمعوا من كل المستندات.
  */
-export function upsertAccessoryIssue(issues = [], rec = {}) {
-  return [...issues.filter((i) => i.orderId !== rec.orderId), rec];
+export function accessoryIssueRecord({ orderId, orderLabel = '', date, lines = [], note = '', warehouseId = null } = {}) {
+  accIssueSeq += 1;
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    id: `acciss-${orderId || 'x'}-${Date.now().toString(36)}-${accIssueSeq}`,
+    kind: 'accessoryIssue',
+    orderId: orderId || null,
+    orderLabel: String(orderLabel || ''),
+    date: date || today,
+    warehouseId: warehouseId || null,
+    lines: (lines || []).filter((l) => num(l.qty) > 0).map((l) => ({ itemId: l.itemId, qty: num(l.qty), unit: l.unit || '' })),
+    note: String(note || ''),
+    savedAt: new Date().toISOString()
+  };
+}
+
+/** إضافة صرف جديد للسجل — مفيش استبدال. */
+export function appendAccessoryIssue(issues = [], rec = {}) {
+  return [...issues, rec];
+}
+
+/** المصروف الكلي لصنف في أمر (كل المستندات). */
+export function accessoryIssuedQty(issues = [], orderId, itemId) {
+  let q = 0;
+  for (const it of issues) {
+    if (orderId && it.orderId !== orderId) continue;
+    for (const l of it.lines || []) {
+      if (itemId && l.itemId !== itemId) continue;
+      q += num(l.qty);
+    }
+  }
+  return r2(q);
+}
+
+/** كل المصروف للأمر (لكل الأصناف) — للعرض في الشاشة. */
+export function accessoryIssuedForOrder(issues = [], orderId) {
+  const map = new Map();
+  for (const it of issues) {
+    if (it.orderId !== orderId) continue;
+    for (const l of it.lines || []) map.set(l.itemId, r2((map.get(l.itemId) || 0) + num(l.qty)));
+  }
+  return map;
 }
 
 /**

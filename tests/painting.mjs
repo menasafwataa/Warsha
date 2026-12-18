@@ -90,7 +90,7 @@ t('ملخص الدفعات', () => {
   assert.equal(s.open, 2);
 });
 
-t('حركات المخزون: خروج ومرجوع', () => {
+t('حركات المخزون: خروج، والمرفوض بس هو اللي بيرجع (بند ٥٣)', () => {
   const b = mk();
   const r = paintingReturn({ batchId: b.id, date: '2026-12-06', lines: [{ profileSystem: 'mac', role: 'frame', color: 'أبيض', accepted: 8, rejected: 2 }] });
   const mv = paintingMovements(b, [r]);
@@ -99,7 +99,11 @@ t('حركات المخزون: خروج ومرجوع', () => {
   assert.equal(out.length, 2);
   assert.equal(out.reduce((a, m) => a + m.bars, 0), 14);
   assert.equal(back.length, 1);
-  assert.equal(back[0].bars, 8); // المرفوض مايرجعش مخزون
+  assert.equal(back[0].bars, 2, 'المرفوض هو اللي بيرجع، والمقبول بيفضل خارج');
+  const scrap = mv.filter((m) => m.kind === 'scrap');
+  assert.equal(scrap.length, 1);
+  assert.equal(scrap[0].bars, 2);
+  assert.equal(scrap[0].value, 120, '٢ عود × ٦٠ — خسارة مادة في الهالك');
 });
 
 
