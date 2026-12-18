@@ -145,7 +145,8 @@ import {
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
-const APP_VERSION = 'v174 · 2026-12-12';
+// رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
+const APP_VERSION = 'v335 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -15163,7 +15164,15 @@ function viewPrintDoc(orderId, kind) {
           value: egp(l.amount)
         })))
       ].filter((r) => r.value !== '' && r.value != null),
-      note: (src && src.terms) || ''
+      note: [
+        (src && src.terms) || '',
+        (() => {
+          try {
+            const rate = Number((S.tax || {}).rate != null ? S.tax.rate : ((S.invoice || {}).taxRate));
+            return Number.isFinite(rate) && rate > 0 ? `غير شامل ضريبة القيمة المضافة ${arDigits(rate)}٪ تُضاف على الفاتورة.` : '';
+          } catch (e) { return ''; }
+        })()
+      ].filter(Boolean).join(' · ')
     });
   }
   // ورقة صورة التصميم: مسقط بمقاسات + شكل التصميم — بتطلع مع عرض سعر التصميم دايمًا
