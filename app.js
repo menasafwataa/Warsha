@@ -13312,9 +13312,9 @@ function viewPrintDoc(orderId, kind) {
       })),
       // مفيش إجمالي لو أي بند سعره مش متسجل — ورقة العميل ما تطلعش بأرقام متضاربة
       totals: quotePricesUnknown ? [] : [
-        { label: 'الإجمالي', value: sheet ? egp(sheet.total) : (src && src.total != null ? egp(src.total) : (order.total ? egp(order.total) : 'مش متسجل')) },
         { label: 'سعر المتر', value: src && src.perM2 != null ? egp(src.perM2) : (order.pricePerM2 ? egp(order.pricePerM2) : '') },
         { label: tl('inv.discount'), value: Number(order.discountAmount) > 0 ? `− ${egp(order.discountAmount)}` : '' },
+        { label: 'الإجمالي', value: sheet ? egp(sheet.total) : (src && src.total != null ? egp(src.total) : (order.total ? egp(order.total) : 'مش متسجل')) },
         ...(((order.instalments || {}).lines || []).map((l) => ({
           label: `${docLang === 'en' ? 'Instalment' : 'قسط'} ${l.no} — ${l.due}`,
           value: egp(l.amount)
