@@ -28,14 +28,21 @@ ok((await verifyCode('not-a-code', fp)).why === 'shape', 'كود مش على ا�
 
 // حالة الباقة
 ok(licenseState({}).pro === false, 'من غير كود = مجاني');
-const lic = { license: { payload: { v: 1, fp, plan: 'pro', exp: '2027-12-31', features: ['*'] } } };
+const lic = { license: { verified: true, payload: { v: 1, fp, plan: 'pro', exp: '2027-12-31', features: ['*'] } } };
 ok(licenseState(lic, new Date('2026-12-18')).pro === true, 'كود سليم = مدفوع');
 ok(licenseState(lic, new Date('2028-06-01')).pro === false, 'بعد الانتهاء = رجع مجاني');
 ok(hasPro(lic, 'excel') === true, 'الباقة المفتوحة تفتح كل البنود');
-const part = { license: { payload: { v: 1, fp, plan: 'pro', exp: null, features: ['excel'] } } };
+const part = { license: { verified: true, payload: { v: 1, fp, plan: 'pro', exp: null, features: ['excel'] } } };
 ok(hasPro(part, 'excel') === true && hasPro(part, 'users') === false, 'كود ببنود محددة يفتح المذكور بس');
 ok(shortCode('ABCD1234') === 'ABCD-1234', 'كود الجهاز بيتقري بشرطات');
 ok(deviceParts('x').includes('x') && (await deviceFingerprint('x')).length === 24, 'بصمة الجهاز ثابتة الطول');
 
 console.log(fail ? `✗ ${fail} فشل من ${pass + fail}` : `✓ ${pass} اختبار ناجح`);
 process.exit(fail ? 1 : 0);
+// payload معدّل بإيد (من نسخة احتياطية) من غير تحقق = مجاني
+{
+  const forged = { license: { payload: { v: 1, fp, plan: 'pro', exp: null, features: ['*'] } } };
+  const st = licenseState(forged);
+  ok(st.pro === false, 'payload من غير verified = مش مدفوع');
+  ok(hasPro(forged, 'profits') === false, 'الأرباح مقفولة على payload معدّل');
+}
