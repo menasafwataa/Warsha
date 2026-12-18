@@ -483,7 +483,7 @@ async function boot() {
   applyDocumentLang(getLang());
   applyNavLabels();
   const homeEntry=['','#','#/'].includes(location.hash);
-  if(homeEntry) history.replaceState(history.state,'',state.settings.profileChoicesConfirmed===true?'#/':'#/settings/profile-setup');
+  if(homeEntry) history.replaceState(history.state,'',(state.settings.profileChoicesConfirmed===true||state.settings.profileSetupDismissed===true)?'#/':'#/settings/profile-setup');
   route();
   const afterPaint=window.requestIdleCallback || (fn=>setTimeout(fn,350));
   afterPaint(()=>{autoSnapshot();loadDesignModule().catch(()=>{});});
@@ -837,7 +837,7 @@ async function switchWorkshop(id) {
   await loadAll();
   state.draft = null;
   toast('الورشة: ' + state.settings.workshop.name);
-  location.hash = state.settings.profileChoicesConfirmed===true?'#/shop':'#/settings/profile-setup';
+  location.hash = (state.settings.profileChoicesConfirmed===true||state.settings.profileSetupDismissed===true)?'#/shop':'#/settings/profile-setup';
 }
 
 async function saveWorkshop() {
@@ -1233,7 +1233,7 @@ function route() {
   if (assistantInvoiceDraft && location.hash!==`#/invoice/draft/${encodeURIComponent(assistantInvoiceDraft.invoice.orderId)}`) assistantInvoiceDraft=null;
   refreshEditor = null;
   const path = location.hash.replace(/^#/, '') || '/orders';
-  if(path==='/'&&!isLocked()&&state.settings.profileChoicesConfirmed!==true&&canAccess(session.role,'/settings/profile-setup')){
+  if(path==='/'&&!isLocked()&&state.settings.profileChoicesConfirmed!==true&&state.settings.profileSetupDismissed!==true&&canAccess(session.role,'/settings/profile-setup')){
     if(!session.profileSetupSeen?.has(wid())){session.profileSetupSeen ||= new Set();session.profileSetupSeen.add(wid());permitLeaving();location.replace('#/settings/profile-setup');return;}
   }
   $('#globalAsst').hidden = isLocked() || !canAccess(session.role, path);
@@ -6676,8 +6676,15 @@ function viewProfileSetup(){
     +`<label class="btn block" style="margin-top:8px;text-align:center">${t('backup.restoreNewDevice')}
         <input type="file" id="setupRestore" accept="application/json,.json,.warsha" style="display:none"></label>`
     +`<p class="muted" style="font-size:12px;margin:4px 4px 0">${t('backup.restoreNewDeviceNote')}</p>`
-    +`<a class="btn block" href="#/order/new" style="margin-top:8px">${t('ded.later')}</a>`;
+    +`<a class="btn block" id="setupLater" href="#/order/new" style="margin-top:8px">${t('ded.later')}</a>`;
   bindDeductionPreferences(view(),true);
+  // «اختار بعدين» بيتسجّل — الشاشة ما تفتحش لوحدها تاني في كل تشغيل
+  const later = $('#setupLater');
+  if (later) later.onclick = () => {
+    const next = { ...state.settings, profileSetupDismissed: true };
+    state.settings = next;
+    db.saveSettings(next).catch(() => {});
+  };
   // جهاز جديد: استرجاع النسخة من الملف قبل أي إعداد — بيستبدل بيانات الورشة كلها بعد تأكيد
   const inp = $('#setupRestore');
   if (inp) inp.onchange = async (e) => {
@@ -8274,7 +8281,7 @@ async function viewDesign(orderId, guided = false) {
   const order = guided && savedOrder ? structuredClone(savedOrder) : savedOrder;
   if (!order) { location.hash = '#/orders'; return; }
   if (guided && order.invoiceId) { toast(assistantDesignText.locked); location.replace(`#/order/${orderId}`); return; }
-  setHeader('', `#/order/${orderId}`);
+  setHeader(t('d3.sheetTitle'), `#/order/${orderId}`);
   const original = guided ? JSON.stringify(savedOrder) : null;
   const guidePath = location.hash;
   if (guided) registerScreenDraft({ dirty: () => JSON.stringify(order) !== original });
@@ -10522,7 +10529,7 @@ function viewUnitEntry() {
       </div>
     </div>
     <div class="card">
-      <div class="sum"><span>${esc(t('uent.area'))}</span><b>${arDigits(Math.round(areaCm2 / 100) / 10)} ${esc(t('uent.m2'))}</b></div>
+      <div class="sum"><span>${esc(t('uent.area'))}</span><b>${arDigits(Math.round(areaCm2 / 100) / 100)} ${esc(t('uent.m2'))}</b></div>
       <div class="sum"><span>${esc(t('uent.door'))}</span><b>${arDigits(door.wCm)} × ${arDigits(door.hCm)} ${esc(t('uent.cm'))}</b></div>
       <div class="sum"><span>${esc(t('uent.shelves'))}</span><b>${arDigits(u.shelves)}</b></div>
     </div>
@@ -10936,7 +10943,7 @@ function viewHeights() {
     </div>
     <div class="card">
       <p class="muted" style="font-size:12px">${esc(t('ht.formula'))}</p>
-      <div class="muted" style="font-size:12px"><bdi dir="ltr" data-latin>${arDigits(85)} + ${arDigits(4)} + ${esc(t('ht.gap'))} + ${arDigits(70)} + ${arDigits(10)} = ${esc(t('ht.ceiling'))}</bdi></div>
+      <div class="muted" style="font-size:12px"><bdi dir="ltr" data-latin>${arDigits(r.baseHCm)} + ${arDigits(r.marbleHCm)} + ${arDigits(r.splashCm)} + ${arDigits(r.wallHCm)} + ${arDigits(r.topGapCm)} = ${arDigits(r.ceilingCm)} ${esc(t('uent.cm'))}</bdi></div>
     </div>
     <div style="height:12px"></div>`;
   const root = view();

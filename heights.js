@@ -47,6 +47,7 @@ export function bestHeights(ceilingCm, settings = {}) {
     marbleHCm: marble,
     wallHCm: wall,
     splashCm: gap,
+    topGapCm: topGap,
     gapOk: gap >= minGap,
     totalCm: r1(baseBest + marble + gap + wall + topGap),
     note: gap >= minGap ? '' : `المسافة بين السفلي والعلوي ${gap} سم — أقل من ${minGap} سم`
