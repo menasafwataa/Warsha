@@ -4625,6 +4625,11 @@ function homeItems() {
   return [
     { key: 'new', name: 'أمر شغل جديد', icon: 'plus', href: '#/order/new', hint: 'مقاس وسعر في دقيقة' },
     { key: 'quickkitchen', name: 'مطبخ سريع', icon: 'plus', href: '#/kitchen-simple', hint: 'كل درفة ومقاسها — القطع والتكلفة' },
+    { key: 'unit', name: t('uent.title'), icon: 'cube', href: '#/unit', hint: 'مقاس · درفة · مساحة — في ٤ لمسات' },
+    { key: 'unitTpl', name: t('tpl.title'), icon: 'layers', href: '#/unit/templates', hint: 'قوالب محفوظة تاستخدمها تاني' },
+    { key: 'shutter', name: t('sh.title'), icon: 'layers', href: '#/shutter', hint: 'تقرير الإكسسوارات لكل مقاس' },
+    { key: 'shading', name: t('shd.title'), icon: 'scissors', href: '#/shading', hint: 'بليسيه وتند · رسم ونتيجة فورًا' },
+    { key: 'angles', name: t('ang.title'), icon: 'scale', href: '#/angles', hint: 'دورانات · ركنة · شطرات · منشار' },
     { key: 'rooms', name: t('room.title'), icon: 'cube', href: '#/rooms', hint: `${(state.rooms || []).length} ${t('room.count')}` },
     { key: 'designs', name: t('design.title'), icon: 'layers', href: '#/designs', hint: `${(state.designs || []).length}` },
     { key: 'orders', name: 'أوامر الشغل', icon: 'list', href: '#/orders', hint: `${state.orders.length} أمر` },
