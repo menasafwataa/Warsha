@@ -1230,6 +1230,13 @@ export function mountDesign(root, opts) {
         // بنضمن إن المشهد مرسوم على نفس النسخة اللي بنختار منها — من غير كده
         // الكاميرا بتاعة الرسم ممكن تكون لنسخة تانية، والمستطيلات تطلع فاضية
         try { k.render(yawDeg, { pitch: 4, selectedId: sel && sel.unitId, showRoomPhoto: true, fit: 1.15 }); } catch (e) { /* بنكمل بالـpick */ }
+        try {
+          const cvRect = glCanvas.getBoundingClientRect();
+          window.__rects = {
+            canvas: { x: Math.round(cvRect.left), y: Math.round(cvRect.top), w: Math.round(cvRect.width), h: Math.round(cvRect.height), bufW: glCanvas.width, bufH: glCanvas.height, dpr: window.devicePixelRatio || 1 },
+            units: (k.screenRects ? k.screenRects() : []).map((r) => ({ id: r.id, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) }))
+          };
+        } catch (e) { window.__rects = String(e).slice(0, 100); }
         // 3D متاح: raycast، وبعده إسقاط المراكز
         try { const picked = k.pick ? k.pick(clientX, clientY) : null; id = picked && picked.id ? picked.id : null; } catch (e) { id = null; }
         if (!id) id = nearestUnitAt(clientX, clientY);
