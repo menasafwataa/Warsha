@@ -1,0 +1,55 @@
+// بنود ورقة عرض السعر: الورقة بتقرا السعر المحفوظ على الأمر، مش بتخترع رقم.
+// الترتيب: إجمالي البند المحفوظ ← سعر المتر المحفوظ × المساحة ← «مش متسجل».
+// الإجمالي المطبوع = مجموع البنود بالظبط، وبس لو طابق إجمالي الأمر المحفوظ.
+const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const num = (v) => {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+export function quoteSheet(order = {}) {
+  const units = Array.isArray(order.units) ? order.units : [];
+  const saved = Array.isArray(order.lines) && order.lines.length ? order.lines : null;
+  const rows = saved
+    ? saved.map((l) => ({
+      name: l.name || '',
+      size: l.size || '',
+      qty: Number(l.count) || 1,
+      pricePerM2: num(l.pricePerM2),
+      total: num(l.total)
+    }))
+    : units.map((u) => {
+      const count = Number(u.count) || 1;
+      const area = ((Number(u.widthCm) || 0) * (Number(u.heightCm) || 0) / 10000) * count;
+      const savedTotal = num(u.total != null ? u.total : (u.lineTotal != null ? u.lineTotal : u.priceTotal));
+      const perM2 = num(u.pricePerM2);
+      const total = savedTotal != null ? savedTotal : (perM2 != null && area > 0 ? r2(perM2 * area) : null);
+      return {
+        name: u.name || '',
+        size: u.widthCm && u.heightCm ? `${u.widthCm} × ${u.heightCm}` : '',
+        qty: count,
+        pricePerM2: perM2,
+        total
+      };
+    });
+  const extras = Array.isArray(order.extraLines) ? order.extraLines : (Array.isArray(order.extras) ? order.extras : []);
+  for (const e of extras) {
+    rows.push({
+      name: e.name || '',
+      size: '',
+      qty: Number(e.qty) || 1,
+      pricePerM2: null,
+      total: num(e.amount != null ? e.amount : (e.sale != null ? e.sale : e.total)),
+      extra: true
+    });
+  }
+  const unknown = rows.length === 0 || rows.some((r) => r.total == null);
+  const sum = r2(rows.reduce((a, r) => a + (r.total || 0), 0));
+  const orderTotal = num(order.total);
+  const mismatch = !unknown && orderTotal != null && Math.abs(sum - orderTotal) >= 0.005;
+  // مفيش إجمالي مطبوع لو فيه بند مش متسجل أو مجموع البنود مش مطابق لإجمالي الأمر
+  // مفيش إجمالي مطبوع كمان لو الأمر نفسه مش متسعّر (مفيش إجمالي محفوظ نقارن بيه)
+  const total = unknown || mismatch || orderTotal == null ? null : sum;
+  return { rows, unknown, mismatch, sum, orderTotal, total };
+}
