@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v389 · 2026-12-18';
+const APP_VERSION = 'v390 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -15557,7 +15557,12 @@ function viewPrintDoc(orderId, kind) {
     // عرض سعر التصميم من غير نسخة محفوظة: البنود بأسعارها من نفس حساب التصميم
     const designLines = order.isDesignQuote && !src ? (order.lines || []) : [];
     // الأمر العادي: البنود بتقرا السعر المحفوظ على الأمر (إجمالي البند ← سعر المتر × المساحة ← مش متسجل)
-    const sheet = !src && !order.isDesignQuote ? quoteSheet(order, { nameOf: (u) => u.name || systemName(u.system) }) : null;
+    const sheet = !src && !order.isDesignQuote ? quoteSheet(order, {
+      nameOf: (u) => u.name || systemName(u.system),
+      // العميل الكامل والإعدادات — من غيرهم سطر الضريبة بيحكم على نسخة مختصرة بلا رقم ضريبي
+      customer: customerOf(order.customerId) || order.customer || null,
+      settings: S
+    }) : null;
     const items = (src && src.items) || (designLines.length
       ? designLines.map((l) => ({ name: l.name || systemName(l.system), size: l.size, qty: l.count, pricePerM2: l.missingPrice ? null : l.pricePerM2, total: l.missingPrice ? null : l.total }))
       : (sheet ? sheet.rows : units.map((u) => ({ name: u.name || systemName(u.system), wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null }))));
@@ -15600,7 +15605,8 @@ function viewPrintDoc(orderId, kind) {
           try {
             const rate = Number((S.tax || {}).rate != null ? S.tax.rate : ((S.invoice || {}).taxRate));
             // نفس قاعدة الفاتورة: الضريبة بتتطبق على العميل المسجل والورشة المسجلة بس
-            const st = taxApplies({ customer: (src && src.customer) || order.customer || {}, settings: S });
+            const cust = customerOf(order.customerId) || (src && src.customer) || order.customer || {};
+            const st = taxApplies({ customer: cust, settings: S });
             if (!(Number.isFinite(rate) && rate > 0)) return '';
             if (!st.applies) return st.reason === 'no-workshop-number'
               ? t('tax.noWorkshop') : (st.reason === 'customer-not-registered' ? t('tax.noCustomer') : '');

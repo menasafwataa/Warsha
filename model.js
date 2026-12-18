@@ -1,4 +1,5 @@
 import { isApplianceGap } from './designparts.js';
+import { addMonthsISO } from './instalments.js';
 // طبقة المنطق: بتحوّل اللي الورشة بتدخله على الشاشة إلى حساب من غير أي DOM.
 // كل الحساب في src/، وهنا بس التجميع والتحقق — عشان الشاشات تبقى رقيقة وتتختبر لوحدها.
 
@@ -495,10 +496,10 @@ export function orderWarranty(order = {}, settings = {}) {
   const deliveredAt = order.deliveredAt || null;
   let endsAt = null;
   if (deliveredAt && months > 0) {
-    // حساب بالـUTC عشان التاريخ ما يتزحلقش ساعتين بسبب التوقيت المحلي
-    const [y, m, dd] = deliveredAt.split('-').map(Number);
-    const d = new Date(Date.UTC(y, m - 1 + months, dd));
-    endsAt = d.toISOString().slice(0, 10);
+    // حساب التواريخ في مكان واحد: addMonthsISO بتقصّر على آخر يوم في الشهر.
+    // قبل كده Date.UTC(y, m-1+months, dd) كانت بتدوّر الشهر: ٢٠٢٦-٠١-٣١ + شهر =
+    // ٢٠٢٦-٠٣-٠٣ بدل ٢٠٢٦-٠٢-٢٨ — ضمان بيطول ٣ أيام على الورق.
+    endsAt = addMonthsISO(deliveredAt, months);
   }
   return { perType, months: months || null, deliveredAt, endsAt, registered: months > 0 };
 }

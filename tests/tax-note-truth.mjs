@@ -26,4 +26,21 @@ t('ورشة مش مسجلة: سبب مختلف', () => {
   assert.ok(/الورشة مش مسجلة/.test(sh.taxNote), sh.taxNote);
 });
 
+t('نسخة العميل المختصرة على الأمر مش بتحكم — السجل الكامل هو المرجع', () => {
+  const truncated = { name: 'بيت الرحمة', phone: '0100', address: 'القاهرة' };
+  const full = { id: 'c1', name: 'بيت الرحمة', phone: '0100', taxRegistered: true, taxId: '999' };
+  const ord = { ...order, customerId: 'c1', customer: truncated };
+  const sh = quoteSheet(ord, { settings, customerOf: (id) => (id === 'c1' ? full : null) });
+  assert.ok(/تُضاف على الفاتورة/.test(sh.taxNote), `طلع: ${sh.taxNote}`);
+  assert.ok(!/العميل مش مسجل/.test(sh.taxNote));
+});
+
+t('ونفس الأمر لعميل مش مسجل: مفيش ضريبة', () => {
+  const truncated = { name: 'أحمد كمال', phone: '0111' };
+  const full = { id: 'c2', name: 'أحمد كمال', phone: '0111', taxRegistered: false };
+  const ord = { ...order, customerId: 'c2', customer: truncated };
+  const sh = quoteSheet(ord, { settings, customerOf: (id) => (id === 'c2' ? full : null) });
+  assert.ok(/العميل مش مسجل/.test(sh.taxNote), `طلع: ${sh.taxNote}`);
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (سطر الضريبة)`);
