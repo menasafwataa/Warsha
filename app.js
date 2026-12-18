@@ -5295,6 +5295,38 @@ window.addEventListener('unhandledrejection', (e) => showFatal(e.reason));
 boot().catch(showFatal);
 
 // ===== الورشة: بوابة الصنايعية والحضور والمصاريف =====
+// شبكة الأيقونات في الرئيسية: كل زرار مربع بأيقونة واسم — زي شاشة البداية في برامج الورش
+const HOME_TILES = [
+  { href: '#/order/new', key: 'tile.newOrder', icon: 'plus' },
+  { href: '#/unit', key: 'uent.title', icon: 'unit' },
+  { href: '#/unit/templates', key: 'tpl.title', icon: 'blocks' },
+  { href: '#/sheets', key: 'sheet.title', icon: 'sheet' },
+  { href: '#/shutter', key: 'sh.title', icon: 'shutter' },
+  { href: '#/angles', key: 'ang.title', icon: 'angle' },
+  { href: '#/designs', key: 'tile.design', icon: 'cube' },
+  { href: '#/customers', key: 'nav.customers', icon: 'users' }
+];
+
+const TILE_ICONS = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  unit: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 10v10"/>',
+  blocks: '<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>',
+  sheet: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14M15 5v14"/>',
+  shutter: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 8h16M4 12h16M4 16h16"/>',
+  angle: '<path d="M4 20L20 20M4 20L16 6"/><path d="M11 20a7 7 0 0 0-2-4"/>',
+  cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
+  users: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 6a3 3 0 0 1 0 6M18 20a6 6 0 0 0-3-5.2"/>'
+};
+
+function homeGrid() {
+  return `<div class="homegrid">
+    ${HOME_TILES.map((tl) => `<a class="hometile" href="${esc(tl.href)}">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${TILE_ICONS[tl.icon] || ''}</svg>
+      <span>${esc(t(tl.key))}</span>
+    </a>`).join('')}
+  </div>`;
+}
+
 function viewShop() {
   const month = todayISO().slice(0, 7);
   const wsum = workersSum();
@@ -5306,6 +5338,7 @@ function viewShop() {
   const stale = backupWarning(lastFile ? { at: lastFile } : null, { days: 7 });
   const hasWork = (state.orders || []).length + (state.customers || []).length + (state.invoices || []).length > 0;
   view().innerHTML = `${stale.show && hasWork ? `<a class="stalebar" href="#/settings">${esc(stale.text)} ${t('backup.tapSave')}</a>` : ''}
+    ${homeGrid()}
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div><div class="name" style="font-weight:700">${esc(state.settings.workshop.name)}</div>
