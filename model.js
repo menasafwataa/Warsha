@@ -538,6 +538,14 @@ export function moveOrderStage(order = {}, to, when = new Date().toISOString()) 
   if (!last || last.stage !== stage) history.push({ stage, at: String(when) });
   const next = { ...order, stage, status: stage, stageHistory: history };
   if (stage === 'done' && !next.deliveredAt) next.deliveredAt = String(when).slice(0, 10);
+  // رجوع لمرحلة قبل «تم»: التسليم ما حصلش، فتاريخ التسليم (والضمان اللي بيتبني عليه) بيتشال.
+  // قبل كده الأمر كان بيرجع «تصنيع» والضمان لسه شغال — باقي ٣٥٧ يوم على شغل في الورشة.
+  else if (stage !== 'done' && next.deliveredAt) {
+    const back = { at: String(when), deliveredAt: next.deliveredAt, reason: 'returned-from-done' };
+    next.deliveredAtHistory = [...(next.deliveredAtHistory || []), back];
+    delete next.deliveredAt;
+    if (next.warrantyStart) delete next.warrantyStart;
+  }
   return next;
 }
 
@@ -582,9 +590,13 @@ export function deliveryState(o, now = new Date()) {
   const t = (o && o.deliveryTime) || '23:59';
   const due = new Date(`${d}T${String(t).length === 5 ? t : '23:59'}:00`);
   if (Number.isNaN(due.getTime())) return { key: 'none', label: 'مفيش ميعاد تسليم', days: null };
-  const ms = due.getTime() - now.getTime();
-  const days = Math.ceil(ms / 86400000);
-  if (ms < 0) return { key: 'late', label: 'متأخر ' + arDays(Math.floor(Math.abs(ms) / 86400000)), days };
-  if (days <= 2) return { key: 'soon', label: days <= 0 ? 'التسليم النهاردة' : 'التسليم بعد ' + arDays(days), days };
+  // بالأيام التقويمية مش بالساعات المتقطعة: ميعاد النهاردة ٢٣:٥٩ كان بيطلع «بعد يوم واحد»،
+  // وميعاد أمس كان بيطلع «متأخر ٠ أيام». الفرق بين اليومين بنحسبه على التاريخ نفسه.
+  const dayOf = (x) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  const days = Math.round((dayOf(due) - dayOf(now)) / 86400000);
+  if (due.getTime() < now.getTime() && days === 0) return { key: 'late', label: 'متأخر النهاردة', days: 0 };
+  if (days < 0) return { key: 'late', label: 'متأخر ' + arDays(Math.abs(days)) + ' يوم', days };
+  if (days === 0) return { key: 'soon', label: 'التسليم النهاردة', days };
+  if (days <= 2) return { key: 'soon', label: 'التسليم بعد ' + arDays(days) + (days === 1 ? ' يوم' : ' يوم'), days };
   return { key: 'ok', label: 'التسليم ' + arDate(d), days };
 }

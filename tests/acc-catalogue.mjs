@@ -49,5 +49,17 @@ eq(categoryName('locks'), 'كالون', 'تصنيف الكالون له اسم')
   if (v && Number(v) > 0) ok('index.html فيه رقم نسخة للأصول', 'v=' + v); else { fail += 1; console.log('✗ index.html بلا رقم نسخة'); }
 }
 
+// الربط بأمر الشغل: الصنف لازم linkType/linkKey عشان يظهر في نواقص أمر وتكلفته
+{
+  const linked = seeds.filter((x) => x.linkType === 'accessory' && x.linkKey);
+  if (linked.length >= 12) ok('أصناف مربوطة بأمر الشغل', linked.length + '/' + seeds.length);
+  else { fail += 1; console.log('✗ أصناف مربوطة قليلة:', linked.length); }
+  const { needsForItems } = await import('../accessories.js');
+  const items = [{ accessories: [{ key: 'مفصلات', qty: 4 }, { key: 'مقبض', qty: 2 }, { key: 'سيلكون', qty: 1.5 }] }];
+  const need = needsForItems(items, { accessoryCatalog: seeds.map((x) => ({ ...x })) });
+  if (need.rows.length >= 3) ok('النواقص بقت تشوف أصناف الكتالوج', need.rows.length);
+  else { fail += 1; console.log('✗ النواقص فاضية:', JSON.stringify(need.rows)); }
+}
+
 console.log(fail ? `✗ ${fail} فشل` : `✓ ${pass} اختبار ناجح`);
 process.exit(fail ? 1 : 0);

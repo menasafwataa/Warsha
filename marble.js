@@ -84,8 +84,9 @@ export function setMarblePrice(settings, key, price) {
 export const MARBLE_DEFAULTS = {
   thicknessCm: 4,      // سمك الرخامة
   edge: 'straight',    // straight مستقيم · bevel مشطوف · bullnose مدوّر
-  backsplashCm: 0,     // ارتفاع الظهر (٠ = مفيش)
-  splashDepthCm: 2     // سمك الظهر
+  backsplashCm: 0,     // ارتفاع الظهر لو الورشة مفعّلاه (٠ = مفيش) — الافتراضي بيتحط في الإعدادات
+  splashHeightCm: 10,  // ارتفاع الظهر الافتراضي (قيمة مبدئية في الإعدادات، مش مخفية)
+  splashDepthCm: 2     // سُمك بلاطة الظهر — مش داخل حساب المساحة
 };
 
 export const MARBLE_EDGES = [
@@ -103,6 +104,7 @@ export function marbleSpec(settings = {}) {
     thicknessCm: n(m.thicknessCm, MARBLE_DEFAULTS.thicknessCm) || MARBLE_DEFAULTS.thicknessCm,
     edge: MARBLE_EDGES.some((e) => e.key === m.edge) ? m.edge : MARBLE_DEFAULTS.edge,
     backsplashCm: Math.max(0, n(m.backsplashCm, MARBLE_DEFAULTS.backsplashCm)),
+    splashHeightCm: Math.max(0, n(m.splashHeightCm, MARBLE_DEFAULTS.splashHeightCm)),
     splashDepthCm: n(m.splashDepthCm, MARBLE_DEFAULTS.splashDepthCm) || MARBLE_DEFAULTS.splashDepthCm
   };
 }
@@ -133,13 +135,12 @@ export function marbleTakeoff(units = [], settings = {}) {
   // الظهر: مساحة = طول الوحدات × ارتفاع الظهر. قبل كده كان الطول نفسه بيتضاف تاني،
   // فسطح ٣ م وظهر ١٠ سم كانوا بيطلعوا ٦ م (نفس الطول مرتين) وبسعر ١,٢٠٠ ج/م = ٧,٢٠٠ ج.
   // سعر المتر للظهر بياخد عمقه (splashDepthCm) زي ما الورشة بتقصه، والارتفاع بيتعرض في الورقة.
-  const splashDepthM = Number(spec.splashDepthCm) > 0 ? Number(spec.splashDepthCm) / 100 : 0;
-  const splashM = spec.backsplashCm > 0 && splashDepthM > 0
-    ? Math.round((runCm / 100) * splashDepthM * 100) / 100
-    : 0;
-  const splashM2 = spec.backsplashCm > 0
-    ? Math.round((runCm / 100) * (Number(spec.backsplashCm) / 100) * 100) / 100
-    : 0;
+  // الظهر بيتسعّر بالمتر المسطح: طول الوحدات × ارتفاع الظهر (backsplashCm،
+  // وsplashHeightCm هو الافتراضي اللي شاشة الإعدادات بتقترحه)،
+  // زي السطح بالظبط. splashDepthCm سُمك البلاطة ومش داخل الحساب.
+  const heightCm = Number(spec.backsplashCm) > 0 ? Number(spec.backsplashCm) : 0;
+  const splashM2 = heightCm > 0 ? Math.round((runCm / 100) * (heightCm / 100) * 100) / 100 : 0;
+  const splashM = splashM2;
   const totalM = Math.round((topM + splashM) * 100) / 100;
   const cutouts = marbleCutouts(units);
   return {

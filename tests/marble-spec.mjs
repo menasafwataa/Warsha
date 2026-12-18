@@ -23,9 +23,8 @@ ok(noSplash.cutouts.some((c) => c.type === 'sink') && noSplash.cutouts.some((c) 
 
 const withSplash = marbleTakeoff(units, { marbleSpec: { backsplashCm: 10 } });
 // الظهر = طول الوحدات × عمق الظهر (٥ سم افتراضي)، مش نفس الطول تاني
-ok(withSplash.splashM === 0.05, 'ظهر = طول ٢٫٦ م × عمق ٢ سم = ٠٫٠٥ م', String(withSplash.splashM));
-ok(withSplash.totalM === 2.65, 'الإجمالي = سطح + ظهر (٢٫٦٥ م)', String(withSplash.totalM));
-ok(withSplash.splashM2 === 0.26, 'مساحة الظهر ٢٫٦ × ٠٫١٠ = ٠٫٢٦ م²', String(withSplash.splashM2));
+ok(withSplash.splashM2 === 0.26, 'ظهر = ٢٫٦ م × ١٠ سم = ٠٫٢٦ م²', String(withSplash.splashM2));
+ok(withSplash.totalM === 2.86, 'الإجمالي = سطح + ظهر بالمساحة (٢٫٨٦)', String(withSplash.totalM));
 ok(withSplash.totalM < 2.6 + 2.6, 'الطول مش بيتعدّ مرتين', String(withSplash.totalM));
 
 const noSink = marbleCutouts([{ system: 'kitchen', tier: 'base', widthCm: 60, kind: 'door' }]);

@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v344 · 2026-12-18';
+const APP_VERSION = 'v345 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -9307,8 +9307,16 @@ function viewStock() {
     cntBal.forEach((b, i) => {
       const el = root.querySelector(`[data-cnt="${i}"]`);
       const minEl = root.querySelector(`[data-min="${i}"]`);
-      if (minEl) setMin(S, b, minEl.value);
-      if (el) lines.push({ profileSystem: b.profileSystem, role: b.role, color: b.color, counted: el.value });
+      // الحد الأدنى بيتكتب بس لو المستخدم عدّله — حفظ الجرد مش بيمسحه
+      if (minEl) {
+        const before = (S.stock && S.stock.min ? S.stock.min[`${b.profileSystem}|${b.role || 'frame'}`] : null);
+        const now = String(minEl.value == null ? '' : minEl.value).trim();
+        if (now !== '' && Number(now) !== Number(before == null ? 0 : before)) setMin(S, b, now);
+      }
+      // الخانة الفاضية مش بتدخل الجرد خالص (مش صفر)
+      if (el && String(el.value == null ? '' : el.value).trim() !== '') {
+        lines.push({ profileSystem: b.profileSystem, role: b.role, color: b.color, counted: el.value });
+      }
     });
     const count = countRecord({ date: todayISO(), lines, warehouseId: countWhId });
     // السبب بيتسجل على مستند الجرد وعلى كل تسوية ناتجة عنه — عشان الحركة تبقى مفهومة بعد شهر
