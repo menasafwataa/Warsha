@@ -4762,10 +4762,12 @@ function viewHome() {
   // اللي بيتستخدم كل يوم بيبان على طول، والباقي تحت «زيادة»
   // اللي بيظهر فوق ككارت مصوّر مش بيتكرر تاني في شبكة الأيقونات —
   // مينا: «في أيقونات متكررة في الرئيسية».
-  const shownAsCard = new Set(['angles', 'unit', 'new', 'shading', 'shutter', 'designs', 'sheets', 'customers', 'gallery', 'store', 'heights', 'settings']);
-  const TOP = ['suppliers', 'settings', 'production', 'stock'].filter((k) => !shownAsCard.has(k));
+  // اللي بيظهر فوق ككارت مصوّر مش بيتكرر تحت — بالمكان (href) مش بالاسم
+  const shownAsCard = new Set(['#/angles', '#/unit', '#/order/new', '#/shading', '#/shutter', '#/designs', '#/sheets', '#/store', '#/customers', '#/gallery', '#/heights', '#/settings/kitchen']);
+  const dupOfCard = (it) => shownAsCard.has(String(it.href || ''));
+  const TOP = ['customers', 'unit', 'shading', 'shutter', 'angles', 'suppliers', 'designs', 'settings'].filter((k) => !shownAsCard.has(`#/${k}`));
   const top = TOP.map((k) => rest.find((it) => it.key === k)).filter(Boolean);
-  const more = rest.filter((it) => !top.includes(it) && !shownAsCard.has(it.key));
+  const more = rest.filter((it) => !top.includes(it) && !dupOfCard(it));
   const miniTile = (it) => {
     const off = !!it.blocked;
     const tag = off ? 'div' : 'a';
