@@ -225,6 +225,8 @@ export function workOrderRows(order = {}, settings = {}) {
     const left = Number(order.total) - Number(order.deposit);
     if (Number(order.total) > 0 && Number.isFinite(left)) rows.push({ text: 'الباقي', size: 17, bold: true, amount: egpNum(left) });
   }
+  // السعر قبل الضريبة — نفس سطر ورقة عرض السعر، وإلا العميل يشوف رقمين
+  if (Number(order.taxRate) > 0) rows.push({ text: `غير شامل ضريبة القيمة المضافة ${order.taxRate}٪ تُضاف على الفاتورة`, size: 13 });
   if (order.deliveryDate) rows.push({ text: `التسليم: ${order.deliveryDate}${order.deliveryTime ? ' ' + order.deliveryTime : ''}`, size: 14 });
   if (order.note) rows.push({ text: `ملاحظة: ${order.note}`, size: 14 });
   return rows;
