@@ -49,9 +49,11 @@ export function quoteSheet(order = {}, opts = {}) {
   const unknown = rows.length === 0 || rows.some((r) => r.total == null);
   const sum = r2(rows.reduce((a, r) => a + (r.total || 0), 0));
   const orderTotal = num(order.total);
-  const mismatch = !unknown && orderTotal != null && Math.abs(sum - orderTotal) >= 0.005;
-  // مفيش إجمالي مطبوع لو فيه بند مش متسجل أو مجموع البنود مش مطابق لإجمالي الأمر
-  // مفيش إجمالي مطبوع كمان لو الأمر نفسه مش متسعّر (مفيش إجمالي محفوظ نقارن بيه)
-  const total = unknown || mismatch || orderTotal == null ? null : sum;
-  return { rows, unknown, mismatch, sum, orderTotal, total };
+  // الخصم: البنود بتتجمع قبل الخصم، والإجمالي المحفوظ بعد الخصم — فالمقارنة بعد الخصم
+  const discountAmount = Math.max(0, num(order.discountAmount) || 0);
+  const netSum = r2(sum - discountAmount);
+  const mismatch = !unknown && orderTotal != null && Math.abs(netSum - orderTotal) >= 0.005;
+  // مفيش إجمالي مطبوع لو فيه بند مش متسجل أو البنود − الخصم مش مطابقة لإجمالي الأمر
+  const total = unknown || mismatch || orderTotal == null ? null : netSum;
+  return { rows, unknown, mismatch, sum, discountAmount, netSum, orderTotal, total };
 }
