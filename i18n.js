@@ -1618,6 +1618,15 @@ const DICT = {
     'd3.price': 'السعر',
     'd3.priceUnset': 'السعر لسه مش محسوب',
     'd3.sheetNote': 'المقاسات نهائية بعد المعاينة على الأرض. الأسعار سارية ١٥ يوم.',
+    'set.l20': 'التكلفة بتيجي من أسعارك إنت (قطاعات وزجاج وإكسسوار ومصنعية)، والهامش رقمك إنت. الفاتورة للعميل مابتعرضش غير سعره.',
+    'set.l16': 'استيراد من Excel (عملاء/أصناف)',
+    'set.l22': 'الحدود دي بتحذّر قبل القص على مقاس مش منطقي. سيبها فاضية لو مش عايز تحذير.',
+    'set.l39': 'سعر المتر المربع لكل نوع زجاج. صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.',
+    'set.l35': 'تصفير الدفتر والبدء من جديد',
+    'set.l13': 'احسب سعر العميل من التكلفة + الهامش لما مفيش سعر متر متسجل',
+    'set.l27': 'المبلغ ٠ معناه البند مش بيتحسب.',
+    'set.l29': 'الهالك بيتحسب على كمية القطاعات في التكلفة (الكمية + النسبة). مش بيتحسب على الزجاج ولا الإكسسوار.',
+    'set.l19': 'البرنامج بيحفظ نسخة كل يوم لوحده جوه الجهاز (آخر ٧ نسخ)، وبتنزّل ملف لما تحب. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين.',
   },
   en: {
     'app.name': 'Sanaie',
@@ -3217,6 +3226,15 @@ const DICT = {
     'd3.price': 'Price',
     'd3.priceUnset': 'Price not calculated yet',
     'd3.sheetNote': 'Final sizes after the on-site survey. Prices valid for 15 days.',
+    'set.l20': 'Cost comes from your own prices (profiles, glass, accessories, labour), and the margin is your number. The customer invoice shows only their price.',
+    'set.l16': 'Import from Excel (customers/items)',
+    'set.l22': 'These limits warn before cutting an illogical size. Leave them empty to turn the warning off.',
+    'set.l39': 'Price per square metre for each glass type. Zero means “not recorded” — the app never invents a price.',
+    'set.l35': 'Reset the ledger and start over',
+    'set.l13': 'Calculate the customer price from cost + margin when no per-metre price is recorded',
+    'set.l27': 'An amount of 0 means the item is not counted.',
+    'set.l29': 'Waste is applied to profile quantities in the cost (quantity + percentage). It is not applied to glass or accessories.',
+    'set.l19': 'The app saves one backup a day on this device (last 7). Download a file any time. Do it before changing phones or clearing storage.',
   }
 };
 

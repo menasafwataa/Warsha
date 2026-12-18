@@ -3656,9 +3656,9 @@ function viewSettings() {
           <div style="flex:1"><label>أقصى عدد درف</label><input name="limMaxLeaves" type="text" inputmode="decimal" inputmode="numeric" value="${esc(((s.limits || {}).maxLeaves) || '')}"></div>
           <div style="flex:1"><label>أقل عرض حلق (مم)</label><input name="limMinFrame" type="text" inputmode="decimal" value="${esc(((s.limits || {}).minFrameMm) || '')}"></div>
         </div>
-        <p class="muted" style="margin:0 4px">الحدود دي بتحذّر قبل القص على مقاس مش منطقي. سيبها فاضية لو مش عايز تحذير.</p>
+        <p class="muted" style="margin:0 4px">${t('set.l22')}</p>
         <p class="muted" style="margin:0 4px">طول القص = الطول الصافي + بدل الزاويه + سماحية القص اللي فوق. جداول التخصيم بتدي مقاس القطعة النهائي، فالسماحية فاضية أو صفر معناها مفيش زيادة.</p>
-        <p class="muted" style="margin:0 4px">الهالك بيتحسب على كمية القطاعات في التكلفة (الكمية + النسبة). مش بيتحسب على الزجاج ولا الإكسسوار.</p>
+        <p class="muted" style="margin:0 4px">${t('set.l29')}</p>
       </div>
       <div class="card">
         <h2>الهامش وسعر العميل</h2>
@@ -3668,9 +3668,9 @@ function viewSettings() {
         </div>
         <label style="display:flex;gap:8px;align-items:center;margin-top:10px">
           <input type="checkbox" name="autoPrice" ${s.pricing.autoPrice ? 'checked' : ''} style="width:auto">
-          <span>احسب سعر العميل من التكلفة + الهامش لما مفيش سعر متر متسجل</span>
+          <span>${t('set.l13')}</span>
         </label>
-        <p class="muted">التكلفة بتيجي من أسعارك إنت (قطاعات وزجاج وإكسسوار ومصنعية)، والهامش رقمك إنت. الفاتورة للعميل مابتعرضش غير سعره.</p>
+        <p class="muted">${t('set.l20')}</p>
       </div>
       <div class="card">
         <h2>بنود المصاريف الإضافية</h2>
@@ -3678,7 +3678,7 @@ function viewSettings() {
           <div style="flex:2"><label>${esc(e.name)}</label></div>
           <div><input name="ex_${i}" type="text" inputmode="decimal" value="${esc(e.amount || 0)}" aria-label="${esc(e.name)}"></div>
         </div>`).join('')}
-        <p class="muted">المبلغ ٠ معناه البند مش بيتحسب.</p>
+        <p class="muted">${t('set.l27')}</p>
       </div>
       <div class="card" id="accCard">
         <h2>الإكسسوارات</h2>
@@ -3698,7 +3698,7 @@ function viewSettings() {
       </div>
       <div class="card" id="glassCard">
         <h2>الزجاج</h2>
-        <p class="muted">سعر المتر المربع لكل نوع زجاج. صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.</p>
+        <p class="muted">${t('set.l39')}</p>
         ${Object.entries(s.glass || {}).map(([k, g], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-glassrow="${esc(k)}">
           <div style="flex:2"><label${i ? ' class="sr"' : ''}>النوع</label><input data-glass="${esc(k)}" data-gf="name" value="${esc(g.name)}"></div>
           <div style="width:110px"><label${i ? ' class="sr"' : ''}>سعر المتر م²</label><input data-glass="${esc(k)}" data-gf="pricePerM2" type="text" inputmode="decimal" value="${Number(g.pricePerM2) > 0 ? esc(g.pricePerM2) : ''}"></div>
@@ -3723,7 +3723,7 @@ function viewSettings() {
       </div>
       <div class="card">
         <h2>${t('home.backupTitle')}</h2>
-        <p class="muted">البرنامج بيحفظ نسخة كل يوم لوحده جوه الجهاز (آخر ٧ نسخ)، وبتنزّل ملف لما تحب. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين.</p>
+        <p class="muted">${t('set.l19')}</p>
         <div class="sum"><span>آخر نسخة</span><span id="snapLast">—</span></div>
         <div class="row" style="margin-top:8px">
           <button class="btn" type="button" id="snapNow" style="flex:1">نسخة دلوقتي</button>
@@ -3733,8 +3733,8 @@ function viewSettings() {
         <button class="btn block" type="button" id="backupBtn" style="margin-top:8px">تنزيل نسخة احتياطية</button>
         <p class="note" style="margin:6px 2px 0">${t('backup.localOnly')}</p>
         <div id="snapList" class="list" style="margin-top:10px"></div>
-        <a class="btn block" href="#/settings/import" style="margin-top:8px">استيراد من Excel (عملاء/أصناف)</a>
-        <a class="btn block" href="#/settings/danger" style="margin-top:8px">تصفير الدفتر والبدء من جديد</a>
+        <a class="btn block" href="#/settings/import" style="margin-top:8px">${t('set.l16')}</a>
+        <a class="btn block" href="#/settings/danger" style="margin-top:8px">${t('set.l35')}</a>
         <label class="btn block" style="margin-top:8px;text-align:center">استرجاع من ملف
           <input type="file" id="restoreFile" accept="application/json,.json,.warsha" style="display:none">
         </label>
