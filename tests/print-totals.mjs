@@ -49,6 +49,12 @@ const noTotal = { units: [{ widthCm: 300, heightCm: 220, count: 1, pricePerM2: 5
 const f = quoteSheet(noTotal);
 ok(f.total === null, 'أمر من غير إجمالي ما بيطبعش إجمالي');
 
+// ٧) اسم البند لازم يظهر حتى لو الوحدة مفيهاش اسم — السعر هو اللي بيغيب
+const noName = { units: [{ system: 'sliding', widthCm: 300, heightCm: 220, count: 1 }], total: null };
+const g = quoteSheet(noName, { nameOf: (u) => u.name || (u.system === 'sliding' ? 'شباك سحّاب' : '') });
+ok(g.rows[0].name === 'شباك سحّاب', 'اسم البند بيظهر لما الوحدة مفيهاش اسم', g.rows[0].name);
+ok(g.rows[0].total === null, 'والسعر لسه مش متسجل');
+
 console.log(`\n${fails.length ? '✗' : '✓'} ${pass} اختبار ناجح${fails.length ? ` — ${fails.length} فشل` : ''} (ورقة السعر)`);
 for (const x of fails) console.log('  - ' + x);
 process.exit(fails.length ? 1 : 0);
