@@ -10248,7 +10248,7 @@ function viewSheets() {
         { label: t('sheet.h'), value: String(s.hCm) },
         { label: t('sheet.kerf'), value: String(s.kerfMm) }
       ],
-      head: [t('sheet.col.sheet'), t('sheet.piece.name'), t('sheet.w'), t('sheet.h'), 'X', 'Y', t('sheet.col.rot')],
+      head: [t('sheet.col.sheet'), t('sheet.piece.name'), t('sheet.col.w'), t('sheet.col.h'), 'X', 'Y', t('sheet.col.rot')],
       rows: rows.map((r) => [String(r.sheet), r.name, String(r.w), String(r.h), String(r.x), String(r.y), r.rot]),
       totals: [
         { label: t('sheet.count'), value: String(res.sheetCount) },
@@ -10263,7 +10263,7 @@ function viewSheets() {
   if (xl) xl.onclick = () => {
     const rows = planRows();
     const csv = toCSV(
-      [t('sheet.col.sheet'), t('sheet.piece.name'), t('sheet.w'), t('sheet.h'), 'X', 'Y', t('sheet.col.rot')],
+      [t('sheet.col.sheet'), t('sheet.piece.name'), t('sheet.col.w'), t('sheet.col.h'), 'X', 'Y', t('sheet.col.rot')],
       rows.map((r) => [r.sheet, r.name, r.w, r.h, r.x, r.y, r.rot])
     );
     const blob = new Blob([csvBlobText(csv)], { type: 'text/csv;charset=utf-8' });
