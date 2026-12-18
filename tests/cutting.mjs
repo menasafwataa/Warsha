@@ -128,9 +128,11 @@ const bar = { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 };
   ok(q.cost.waste.pct > 0, 'الهالك الحقيقي من التقطيع دخل التكلفة', String(q.cost.waste.pct));
   ok(q.cost.waste.pct === q.cost.waste.nestPct, 'الورشة مصفّرة الحد الأدنى → بيتحسب هالك التقطيع');
   ok(q.cost.waste.pct < q.cost.waste.wastePctAll + 0.01, 'البواقي الصالحة مش بتتحسب هالك في التكلفة');
-  // القطاعات بتتحسب بأعواد كاملة، فالباقي اتدفع جوه تمن العود: الهالك مابيتضافش تاني
-  ok(q.cost.waste.basis === 'bars', 'الهالك داخل في تمن الأعواد (مش مضاف فوقه)', String(q.cost.waste.basis));
-  ok(q.cost.waste.amount === 0, 'مفيش هالك مضاف فوق تمن الأعواد');
+  // المحرك بيسعّر بالمتر/الكيلو (basis: 'meter'/'kg')، فالهالك لازم يتضاف مبلغ.
+  // الشرط القديم كان بيشيل الهالك لمجرد إن في أعواد في خطة القص — فكان بيبقى صفر في كل أمر.
+  ok(q.cost.waste.basis === 'meters', 'الأساس بالمتر مش بالأعواد', String(q.cost.waste.basis));
+  ok(q.cost.waste.amount > 0, 'الهالك مضاف مبلغ على التكلفة', String(q.cost.waste.amount));
+  ok(q.cost.waste.amount === Math.round(q.cost.aluminium * q.cost.waste.pct) / 100, 'الهالك = الألمنيوم × نسبة الهالك', `${q.cost.waste.amount}`);
   // ولو القطاعات اتحسبت بالمتر، الهالك بيتحسب بمبلغ
   const byMeters = quote([{ kind: 'window', system: 'sliding', widthCm: 200, heightCm: 120, leaves: 2, profileSystem: 'mac_jumbo100', glass: 'سنجل 6', color: 'أبيض' }], { ...S2, pricing: { ...(S2.pricing || {}), wastePct: 10 } });
   ok(byMeters.cost.waste.amount >= 0, 'حساب بالمتر بيرجع مبلغ هالك رقم');

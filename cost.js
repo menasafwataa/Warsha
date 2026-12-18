@@ -331,7 +331,10 @@ export function quote(items, settings, ctx = {}) {
   // لما القطاعات بتتحسب بأعواد كاملة، الباقي اتدفع خلاص جوه تمن العود —
   // فمفيش هالك يتحسب فوقه (وإلا الهالك يتحسب مرتين). الهالك بيظهر كسطر
   // بيقول إنه داخل في تمن الأعواد، مش كرقم مضاف.
-  const barsBasis = profilesCost.some((p) => (Number(p.bars) || 0) > 0);
+  // الأساس لازم يكون «سعر العود الكامل» فعلًا (basis === 'bar')، مش مجرد وجود عدد أعواد
+  // في خطة القص: المحرك بيسعّر بالمتر/الكيلو، فعدد الأعواد موجود في أي أمر — والشرط القديم
+  // كان بيصفّر الهالك في كل أمر (٥٠٤ ج على شباك ١٢٠×١٢٠).
+  const barsBasis = profilesCost.length > 0 && profilesCost.every((p) => p && p.basis === 'bar');
   const waste = barsBasis || !(wastePct > 0) ? 0 : r2(aluminium * wastePct / 100);
   const wasteBasis = barsBasis ? 'bars' : (waste > 0 ? 'meters' : 'none');
 
