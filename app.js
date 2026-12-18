@@ -8512,10 +8512,10 @@ async function viewDesign(orderId, guided = false) {
         <div class="coltargets">
           ${[['base', t('d3.tBase')], ['wall', t('d3.tWall')], ['doors', t('d3.tDoors')]].map(([k, lbl]) => `<button class="dpreset${target === k ? ' on' : ''}" type="button" data-ctarget="${k}">${esc(lbl)}</button>`).join('')}
         </div>
-        <div class="colgrid">
+        <div class="colrow">
           ${fins.map((f) => {
             const on = String(f.name) === String((order.units[0] || {}).color || '');
-            return `<button class="colcard${on ? ' on' : ''}" type="button" data-col="${esc(f.name)}">
+            return `<button class="colchip${on ? ' on' : ''}" type="button" data-col="${esc(f.name)}">
               <span class="colsw" style="background:${esc(f.hex || '#f2f2f2')}">${f.photo ? `<img src="${esc(f.photo)}" alt="">` : ''}</span>
               <span class="colname">${esc(f.name)}</span>
               <span class="colcode">${esc(f.code || f.key || '')}</span>
