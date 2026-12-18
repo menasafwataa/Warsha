@@ -115,6 +115,7 @@ import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
 import { translateDom } from './en-extra.js';
 import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
+import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2 } from './kitchens.js';
 import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -1021,6 +1022,8 @@ const routes = [
   [/^\/$/, () => viewHome()],
   [/^\/subscribe$/, () => viewSubscribe()],
   [/^\/sheets$/, () => viewSheets()],
+  [/^\/settings\/kitchen$/, () => viewKitchenSettings()],
+  [/^\/unit$/, () => viewUnitEntry()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
@@ -5316,6 +5319,8 @@ function viewShop() {
       <div class="sub">${(state.maintenance || []).filter((m) => m.status !== 'done').length} طلب مفتوح</div></div></a>
     <a class="item" href="#/expenses"><div class="grow"><div class="name">المصاريف والتقارير</div>
       <div class="sub">مصاريف ${monthLabel(month)}: ${egp(rep.total)}</div></div></a>
+    <a class="item" href="#/unit"><div class="grow"><div class="name">${esc(t('uent.title'))}</div>
+      <div class="sub">${esc(t('uent.add'))} · ${esc(t('uent.door'))} · ${esc(t('uent.area'))}</div></div></a>
     <a class="item" href="#/sheets"><div class="grow"><div class="name">${esc(t('sheet.title'))}</div>
       <div class="sub">${esc(t('sheet.hint')).slice(0, 60)}…</div></div></a>
     <a class="item" href="#/reports"><div class="grow"><div class="name">التقارير</div>
@@ -5366,6 +5371,8 @@ function viewShop() {
       <div class="sub">الأرخص لكل قطاع والفرق بالنسبة</div></div></a>
     <a class="item" href="#/suppliers"><div class="grow"><div class="name">الموردين</div>
       <div class="sub">${(state.suppliers || []).length} مورد · أرصدة وكشوف</div></div></a>
+    <a class="item" href="#/settings/kitchen"><div class="grow"><div class="name">${esc(t('kitset.title'))}</div>
+      <div class="sub">${esc(t('kitset.type'))} · ${esc(t('kitset.doorTrim'))}</div></div></a>
     <a class="item" href="#/subscribe"><div class="grow"><div class="name">${esc(t('pro.current'))}</div>
       <div class="sub">${licenseState(state.settings).pro ? esc(t('pro.paid')) : esc(t('pro.free'))} · ${esc(t('pro.activateShort'))}</div></div></a>
     <a class="item" href="#/settings/users"><div class="grow"><div class="name">المستخدمين والصلاحيات</div>
@@ -10120,6 +10127,181 @@ function proGate(featureKey, { title = '', hint = '' } = {}) {
       ${hint ? `<p class="muted" style="font-size:12px">${esc(hint)}</p>` : ''}
       <a class="btn primary block" href="#/subscribe" style="text-align:center">${esc(t('pro.gateCta'))}</a>
     </div>`;
+}
+
+// ===== إدخال الوحدة: شاشة واحدة، نتيجة بتتحدّث وانت بتكتب =====
+// القاعدة: مفيش «التالي» ولا معالج خطوات. تدوس على النوع، تكتب المقاس، تدوس «أضف».
+// كل حاجة بتتحسب في نفس اللحظة (input مش change)، والإعدادات في تاب تاني خالص.
+const UNIT_TYPES = [
+  { key: 'base', name: 'سفلي' },
+  { key: 'wall', name: 'علوي' },
+  { key: 'tall', name: 'دولاب' },
+  { key: 'corner', name: 'ركنة' },
+  { key: 'fixed', name: 'تابث' },
+  { key: 'reinforced', name: 'مدعم' }
+];
+
+function unitDraftOf() {
+  if (!state.unitDraft) state.unitDraft = { type: 'base', w: 60, h: 85, d: 60, shelves: 1 };
+  if (!Array.isArray(state.unitList)) state.unitList = [];
+  return state.unitDraft;
+}
+
+function unitAreaCm2(u) {
+  const w = Number(u.w) || 0; const h = Number(u.h) || 0;
+  return Math.round(w * h * 10) / 10;
+}
+
+function viewUnitEntry() {
+  setHeader(t('uent.title'), '#/shop');
+  const u = unitDraftOf();
+  const door = doorSize(u.w, u.h, state.settings);
+  const areaCm2 = unitAreaCm2(u);
+  const totalCm2 = state.unitList.reduce((a, x) => a + unitAreaCm2(x), 0);
+  view().innerHTML = `
+    <div class="card">
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        ${UNIT_TYPES.map((ty) => `<button class="btn${u.type === ty.key ? ' primary' : ''}" type="button" data-utype="${esc(ty.key)}" style="flex:1;min-width:88px">${esc(ty.name)}</button>`).join('')}
+      </div>
+    </div>
+    <div class="card">
+      <div style="background:#f6f4ee;border:1px solid var(--line);border-radius:10px;padding:14px;text-align:center">
+        <div style="font-size:22px;font-weight:700">${arDigits(u.w)} × ${arDigits(u.h)} × ${arDigits(u.d)}</div>
+        <div class="muted" style="font-size:12px">${esc(t('uent.cm'))} · ${esc((UNIT_TYPES.find((x) => x.key === u.type) || UNIT_TYPES[0]).name)}</div>
+      </div>
+      <div class="row" style="gap:6px;margin-top:10px">
+        <div style="flex:1"><label>${esc(t('uent.w'))}</label><input data-uf="w" type="text" inputmode="numeric" value="${esc(u.w)}"></div>
+        <div style="flex:1"><label>${esc(t('uent.h'))}</label><input data-uf="h" type="text" inputmode="numeric" value="${esc(u.h)}"></div>
+        <div style="flex:1"><label>${esc(t('uent.d'))}</label><input data-uf="d" type="text" inputmode="numeric" value="${esc(u.d)}"></div>
+      </div>
+      <div class="row" style="gap:8px;align-items:center;margin-top:10px;justify-content:space-between">
+        <span>${esc(t('uent.shelves'))}</span>
+        <div class="row" style="gap:6px;align-items:center">
+          <button class="btn" type="button" id="uMinus" style="width:46px">−</button>
+          <b style="min-width:24px;text-align:center">${arDigits(u.shelves)}</b>
+          <button class="btn" type="button" id="uPlus" style="width:46px">+</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="sum"><span>${esc(t('uent.area'))}</span><b>${arDigits(Math.round(areaCm2 / 100) / 10)} ${esc(t('uent.m2'))}</b></div>
+      <div class="sum"><span>${esc(t('uent.door'))}</span><b>${arDigits(door.wCm)} × ${arDigits(door.hCm)} ${esc(t('uent.cm'))}</b></div>
+      <div class="sum"><span>${esc(t('uent.shelves'))}</span><b>${arDigits(u.shelves)}</b></div>
+    </div>
+    <button class="btn primary block" type="button" id="uAdd">${esc(t('uent.add'))}</button>
+    ${state.unitList.length ? `<div class="card" style="margin-top:12px">
+      <h2>${esc(t('uent.added'))}</h2>
+      ${state.unitList.map((x, i) => `<div class="item"><div class="grow"><div class="name">${esc((UNIT_TYPES.find((ty) => ty.key === x.type) || UNIT_TYPES[0]).name)} ${arDigits(x.w)}×${arDigits(x.h)}×${arDigits(x.d)}</div>
+        <div class="sub">${esc(t('uent.shelves'))}: ${arDigits(x.shelves)}</div></div>
+        <button class="x" type="button" data-udel="${i}" aria-label="${esc(t('common.delete'))}">✕</button></div>`).join('')}
+      <div class="sum"><span>${esc(t('uent.total'))}</span><b>${arDigits(Math.round(totalCm2 / 100) / 10)} ${esc(t('uent.m2'))}</b></div>
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  const live = () => {
+    root.querySelectorAll('[data-uf]').forEach((el) => { u[el.dataset.uf] = el.value === '' ? '' : Number(el.value); });
+    // بنعيد رسم الأرقام بس، من غير ما نلمس الخانة اللي بيكتب فيها
+    const card = root.querySelectorAll('.card')[2];
+    const d = doorSize(u.w, u.h, state.settings);
+    const a = unitAreaCm2(u);
+    if (card) {
+      card.innerHTML = `<div class="sum"><span>${esc(t('uent.area'))}</span><b>${arDigits(Math.round(a / 100) / 10)} ${esc(t('uent.m2'))}</b></div>
+        <div class="sum"><span>${esc(t('uent.door'))}</span><b>${arDigits(d.wCm)} × ${arDigits(d.hCm)} ${esc(t('uent.cm'))}</b></div>
+        <div class="sum"><span>${esc(t('uent.shelves'))}</span><b>${arDigits(u.shelves)}</b></div>`;
+    }
+    const head = root.querySelector('.card div[style*="font-size:22px"]');
+    if (head) head.textContent = `${u.w} × ${u.h} × ${u.d}`;
+  };
+  root.querySelectorAll('[data-uf]').forEach((el) => { el.oninput = live; });
+  root.querySelectorAll('[data-utype]').forEach((b) => {
+    b.onclick = () => { u.type = b.dataset.utype; viewUnitEntry(); };
+  });
+  const minus = $('#uMinus', root); const plus = $('#uPlus', root);
+  if (minus) minus.onclick = () => { u.shelves = Math.max(0, (Number(u.shelves) || 0) - 1); viewUnitEntry(); };
+  if (plus) plus.onclick = () => { u.shelves = (Number(u.shelves) || 0) + 1; viewUnitEntry(); };
+  const add = $('#uAdd', root);
+  if (add) add.onclick = () => {
+    state.unitList.push({ ...u });
+    toast(t('uent.addedToast'));
+    viewUnitEntry();
+  };
+  root.querySelectorAll('[data-udel]').forEach((b) => {
+    b.onclick = () => { state.unitList.splice(Number(b.dataset.udel), 1); viewUnitEntry(); };
+  });
+}
+
+// ===== إعدادات وحدات المطبخ =====
+function viewKitchenSettings() {
+  setHeader(t('kitset.title'), '#/settings');
+  const k = kitchenSettings(state.settings);
+  const sel = (key, cur) => (String(cur) === String(key) ? 'selected' : '');
+  const opts = (list) => list.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('');
+  const door = doorSize(60, 85, state.settings);
+  view().innerHTML = `
+    <div class="card">
+      <h2>${esc(t('kitset.unit'))}</h2>
+      <div class="field"><label>${esc(t('kit.type'))}</label><select id="kUnitType">${opts(KITCHEN_OPTIONS.unitType)}</select></div>
+      <div class="field"><label>${esc(t('kit.assembly'))}</label><select id="kAssembly">${opts(KITCHEN_OPTIONS.assembly)}</select></div>
+      <div class="field"><label>${esc(t('kit.drawerTrim'))}</label><select id="kDrawerTrim">${opts(KITCHEN_OPTIONS.drawerTrim)}</select></div>
+      <div class="field"><label>${esc(t('kit.shelfProfile'))}</label><select id="kShelfProfile">${opts(KITCHEN_OPTIONS.shelfProfile)}</select></div>
+      <div class="field"><label>${esc(t('kit.doorProfile'))}</label><select id="kDoorProfile">${opts(KITCHEN_OPTIONS.doorProfile)}</select></div>
+    </div>
+    <div class="card">
+      <h2>${esc(t('kit.doorTrim'))}</h2>
+      <div class="row">
+        <div style="flex:1"><label>${esc(t('kit.trim'))}</label><input id="kTrim" type="text" inputmode="decimal" value="${esc(k.trimMm)}"></div>
+        <div style="flex:1"><label>${esc(t('kit.trimW'))}</label><input id="kTrimW" type="text" inputmode="decimal" value="${esc(k.doorWidthTrimMm)}"></div>
+        <div style="flex:1"><label>${esc(t('kit.trimH'))}</label><input id="kTrimH" type="text" inputmode="decimal" value="${esc(k.doorHeightTrimMm)}"></div>
+      </div>
+      <div class="sum"><span>${esc(t('kit.doorPreview'))}</span><b>${esc(String(door.wCm))} × ${esc(String(door.hCm))} ${esc(t('kit.cm'))}</b></div>
+      <p class="muted" style="font-size:12px">${esc(t('kit.doorNote'))}</p>
+    </div>
+    <div class="card">
+      <h2>${esc(t('kit.options'))}</h2>
+      <label class="row" style="align-items:center;gap:8px"><input id="kDiff" type="checkbox" ${k.diffThickness ? 'checked' : ''} style="width:auto"> <span>${esc(t('kit.diffThickness'))}</span></label>
+      ${k.diffThickness ? `<div class="row" style="margin-top:8px">
+        ${['side', 'shelf', 'floor', 'back', 'door'].map((part) => `<div style="flex:1"><label>${esc(t('kit.th.' + part))}</label><input data-th="${part}" type="text" inputmode="decimal" value="${esc(k.thicknessMm[part])}"></div>`).join('')}
+      </div>` : `<div class="sum"><span>${esc(t('kit.th.shelf'))}</span><b>${arDigits(partThicknessMm('shelf', state.settings))} ${esc(t('kit.mm'))}</b></div>`}
+      <div class="field" style="margin-top:8px"><label>${esc(t('kitset.filler'))}</label><input id="kFiller" type="text" inputmode="decimal" value="${esc(k.fillerGapCm)}"></div>
+      <label class="row" style="align-items:center;gap:8px;margin-top:8px"><input id="kHandle" type="checkbox" ${k.integratedHandle ? 'checked' : ''} style="width:auto"> <span>${esc(t('kit.handle'))}</span></label>
+      <label class="row" style="align-items:center;gap:8px;margin-top:8px"><input id="kLow" type="checkbox" ${k.lowClearance ? 'checked' : ''} style="width:auto"> <span>${esc(t('kit.lowClearance'))}</span></label>
+    </div>
+    <div class="card">
+      <h2>${esc(t('kit.corner'))}</h2>
+      <div class="row">
+        <div style="flex:1"><label>${esc(t('kit.cornerL'))}</label><input id="kcL" type="text" inputmode="decimal" value="${esc(k.corner.lengthCm)}"></div>
+        <div style="flex:1"><label>${esc(t('kit.cornerW'))}</label><input id="kcW" type="text" inputmode="decimal" value="${esc(k.corner.widthCm)}"></div>
+        <div style="flex:1"><label>${esc(t('kit.cornerH'))}</label><input id="kcH" type="text" inputmode="decimal" value="${esc(k.corner.heightCm)}"></div>
+      </div>
+      <div class="field"><label>${esc(t('kit.wallAngle'))}</label><input id="kcAngle" type="text" inputmode="decimal" value="${esc(k.corner.wallAngleDeg)}"></div>
+      <div class="sum"><span>${esc(t('kit.cornerArea'))}</span><b>${arDigits(cornerAreaCm2(state.settings))} ${esc(t('kit.cm2'))}</b></div>
+    </div>
+    <button class="btn primary block" type="button" id="kSave">${esc(t('common.save'))}</button>
+    <div style="height:12px"></div>`;
+  const root = view();
+  // القيم المعروضة بتتحدد من الإعدادات المحفوظة
+  const setSel = (id, val) => { const el = $('#' + id, root); if (el) el.value = val; };
+  setSel('kUnitType', k.unitType); setSel('kAssembly', k.assembly); setSel('kDrawerTrim', k.drawerTrim);
+  setSel('kShelfProfile', k.shelfProfile); setSel('kDoorProfile', k.doorProfile);
+  $('#kSave', root).onclick = async () => {
+    const val = (id) => { const el = $('#' + id, root); return el ? el.value : ''; };
+    const chk = (id) => { const el = $('#' + id, root); return !!(el && el.checked); };
+    const th = { ...k.thicknessMm };
+    root.querySelectorAll('[data-th]').forEach((el) => { th[el.dataset.th] = Number(el.value) || 0; });
+    state.settings.kitchen = {
+      unitType: val('kUnitType'), assembly: val('kAssembly'), drawerTrim: val('kDrawerTrim'),
+      shelfProfile: val('kShelfProfile'), doorProfile: val('kDoorProfile'),
+      trimMm: Number(val('kTrim')) || 0, doorWidthTrimMm: Number(val('kTrimW')) || 0, doorHeightTrimMm: Number(val('kTrimH')) || 0,
+      diffThickness: chk('kDiff'), thicknessMm: th,
+      fillerGapCm: Number(val('kFiller')) || 0,
+      integratedHandle: chk('kHandle'), lowClearance: chk('kLow'),
+      corner: { lengthCm: Number(val('kcL')) || 0, widthCm: Number(val('kcW')) || 0, heightCm: Number(val('kcH')) || 0, wallAngleDeg: Number(val('kcAngle')) || 90 }
+    };
+    await saveWorkshop();
+    toast(t('kit.saved'));
+    route();
+  };
+  root.querySelectorAll('input[type=checkbox]').forEach((el) => { el.onchange = () => { $('#kSave', root).dataset.dirty = '1'; route(); }; });
 }
 
 // ===== تقسيم الألواح (٢D) =====
