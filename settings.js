@@ -582,7 +582,7 @@ export const DEFAULT_SETTINGS = {
       module: { wCm: 122, hCm: 244 },
       name: 'دولاب دريسنج', calc: 'sheets', material: 'كونتر 18', wastePct: 12, billing: 'net', pricePerM2: 0,
       accessories: [
-        { key: 'مرايا', qty: 1 }, { key: 'درج', qty: 4 }, { key: 'مجرى', qty: 6 },
+        { key: 'مرايا', qty: 1 }, { key: 'درج', qty: 4 }, { key: 'مجري', qty: 6 },
         { key: 'مفصلات', qty: 'hinges' }, { key: 'مقبض', qty: 4 }, { key: 'بلينث', qty: 4 }
       ]
     },
