@@ -1,0 +1,13 @@
+# مفاتيح التوقيع ما تدخلش الريبو أبدًا — المفتاح بيتحفظ بره (مساحة العمل + Google Drive)
+*.jks
+*.keystore
+*.p12
+*.pfx
+storepass*.txt
+
+# ملفات بناء/بيئة
+node_modules/
+.env
+.env.*
+*.log
+.DS_Store

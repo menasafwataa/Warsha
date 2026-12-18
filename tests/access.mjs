@@ -43,6 +43,34 @@ t('مسار فيه معرّف بيمشي على أوله', () => {
   assert.equal(canAccess('tech', '/reports/x'), false);
 });
 
+t('الفني: بيان العميل والأقساط والسعر مقفولين — الشغل مفتوح', () => {
+  assert.equal(canAccess('tech', '/customer/c1'), true);
+  assert.equal(canAccess('tech', '/customer/c1/statement'), false);
+  assert.equal(canAccess('tech', '/order/o1'), true);
+  assert.equal(canAccess('tech', '/order/o1/instalments'), false);
+  assert.equal(canAccess('tech', '/order/o1/quote'), false);
+  assert.equal(canAccess('tech', '/invoice/i1'), false);
+});
+
+t('أمين المخزن: سعر البيع مقفول، التوريد مفتوح', () => {
+  assert.equal(canAccess('store', '/order/o1'), true);
+  assert.equal(canAccess('store', '/order/o1/quote'), false);
+  assert.equal(canAccess('store', '/customer/c1/statement'), false);
+  assert.equal(canAccess('store', '/purchases'), true);
+});
+
+t('المحاسب: أعمار الديون والمصاريف مفتوحين', () => {
+  assert.equal(canAccess('acc', '/aging'), true);
+  assert.equal(canAccess('acc', '/expenses'), true);
+  assert.equal(canAccess('acc', '/settings'), false);
+});
+
+t('مفيش خلط بادئات: /customers مش /customer', () => {
+  assert.equal(canAccess('tech', '/customers'), true);   // مسار مسموح بنفسه
+  assert.equal(canAccess('store', '/customers'), false); // مش في قايمته
+  assert.equal(canAccess('store', '/customer'), false);
+});
+
 t('دور مش معروف بيرجع لصلاحيات المالك', () => {
   assert.equal(canAccess('weird', '/reports'), true);
 });
