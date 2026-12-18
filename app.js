@@ -28,7 +28,7 @@ import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, tran
 import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE } from './currencies.js';
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
-import { marbleList, addMarble, removeMarble, setMarblePrice } from './marble.js';
+import { marbleList, addMarble, removeMarble, setMarblePrice, marbleSpec, MARBLE_EDGES } from './marble.js';
 import { BUNDLED_FINISHES, finishesOf, finishOptions, finishPriceNote, resolveColourName, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement } from './payments.js';
@@ -8311,6 +8311,7 @@ async function viewDesign(orderId, guided = false) {
     <div class="d3bar">
       <button class="dbar" type="button" id="dHeight">${t('d3.height')} ٨٥</button>
       <button class="dbar" type="button" id="dDepth">${t('d3.depth')} ٦٠</button>
+      <button class="dbar" type="button" id="dMarble">${t('d3.marble')}</button>
       <button class="dbar" type="button" id="dColour">${t('d3.colour')}</button>
       <button class="dbar primary" type="button" id="dSave">${t('d3.save')}</button>
     </div>
@@ -8419,6 +8420,33 @@ async function viewDesign(orderId, guided = false) {
   // قايمة الألوان: كل لون بكوده واسمه وصورته (لو مسجّلة)، والاختيار بيغيّر
   // المجسم في نفس اللحظة — من غير «تطبيق» ولا «حفظ». القايمة بتفضل مفتوحة
   // عشان تجرّب كذا لون ورا بعض، والمختار معلّم.
+  // الرخامة: سمك وحرف وظهر — بتتحفظ في إعدادات الورشة، وبتتحسب في الحصر والتكلفة
+  $('#dMarble', root).onclick = () => {
+    const spec = marbleSpec(state.settings);
+    openSheet(`
+      <div class="sheethead"><b>${esc(t('d3.marble'))}</b><button class="x" type="button" id="dMarClose" aria-label="${esc(t('common.close'))}">✕</button></div>
+      <div class="row" style="gap:6px">
+        ${[2, 3, 4, 6].map((v) => `<button class="dpreset${spec.thicknessCm === v ? ' on' : ''}" type="button" data-mth="${v}">${arDigits(v)} ${esc(t('d3.cm'))}</button>`).join('')}
+      </div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        ${MARBLE_EDGES.map((e) => `<button class="dpreset${spec.edge === e.key ? ' on' : ''}" type="button" data-medge="${esc(e.key)}">${esc(e.name)}</button>`).join('')}
+      </div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        ${[0, 10, 15, 20].map((v) => `<button class="dpreset${spec.backsplashCm === v ? ' on' : ''}" type="button" data-mspl="${v}">${v === 0 ? esc(t('d3.noSplash')) : arDigits(v) + ' ' + esc(t('d3.cm'))}</button>`).join('')}
+      </div>
+      <div class="sum" style="margin-top:10px"><span>${esc(t('d3.marbleNote'))}</span><span>${arDigits(spec.thicknessCm)} ${esc(t('d3.cm'))}</span></div>`);
+    const cl = $('#dMarClose', sheetIn); if (cl) cl.onclick = () => closeSheet();
+    const save = async (patch) => {
+      state.settings.marbleSpec = { ...marbleSpec(state.settings), ...patch };
+      try { await saveWorkshop(); } catch (e) { void e; }
+      try { api.render(); } catch (e) { void e; }
+      $('#dMarble', root).click();
+    };
+    sheetIn.querySelectorAll('[data-mth]').forEach((b) => { b.onclick = () => save({ thicknessCm: Number(b.dataset.mth) }); });
+    sheetIn.querySelectorAll('[data-medge]').forEach((b) => { b.onclick = () => save({ edge: b.dataset.medge }); });
+    sheetIn.querySelectorAll('[data-mspl]').forEach((b) => { b.onclick = () => save({ backsplashCm: Number(b.dataset.mspl) }); });
+  };
+
   $('#dColour', root).onclick = () => {
     const current = (order.units[0] || {}).color || '';
     const renderList = () => {

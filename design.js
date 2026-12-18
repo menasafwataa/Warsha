@@ -536,8 +536,15 @@ export function mountDesign(root, opts) {
     { key: 'oven',     name: 'فرن',      kind: 'oven',     widthCm: 60, heightCm: 85,  tier: 'base' },
     { key: 'hood',     name: 'شفاط',     kind: 'hood',     widthCm: 60, heightCm: 70,  tier: 'wall_low' },
     { key: 'micro',    name: 'مايكروويف', kind: 'microwave', widthCm: 60, heightCm: 45, tier: 'wall_low' },
+    // قواعد الأجهزة: الوحدة اللي الجهاز بيقف عليها/فيها — غير الجهاز نفسه
+    { key: 'base_dispenser', name: 'قاعدة الديسبنسر', kind: 'base_dispenser', widthCm: 30, heightCm: 85, tier: 'base', depthCm: 60 },
+    { key: 'base_fridge',    name: 'قاعدة الثلاجة',   kind: 'base_fridge',    widthCm: 70, heightCm: 85, tier: 'base', depthCm: 65 },
+    { key: 'base_washer',    name: 'قاعدة الغسالة',   kind: 'base_washer',    widthCm: 60, heightCm: 85, tier: 'base', depthCm: 60 },
+    { key: 'base_stove',     name: 'قاعدة البوتاجاز', kind: 'base_stove',     widthCm: 60, heightCm: 85, tier: 'base', depthCm: 60 },
     // وحدات أرضية
     { key: 'unit60',   name: 'وحدة ٦٠',  kind: 'door',     widthCm: 60, heightCm: 85,  tier: 'base' },
+    { key: 'chalkboard', name: 'السبورة', kind: 'chalkboard', widthCm: 60, heightCm: 60, tier: 'wall_low', depthCm: 8 },
+    { key: 'shoe_rack',  name: 'الجزامة', kind: 'shoe_rack',  widthCm: 80, heightCm: 85, tier: 'base', depthCm: 35 },
     { key: 'unit90',   name: 'وحدة ٩٠',  kind: 'door',     widthCm: 90, heightCm: 85,  tier: 'base' },
     { key: 'unit120',  name: 'وحدة ١٢٠', kind: 'door',     widthCm: 120, heightCm: 85, tier: 'base' },
     { key: 'drawers',  name: 'أدراج',    kind: 'drawers',  widthCm: 60, heightCm: 85,  tier: 'base' },
@@ -662,6 +669,8 @@ export function mountDesign(root, opts) {
       ...(t.source ? { sizeSource: t.source } : {}),
       widthCm: t.widthCm,
       heightCm: t.heightCm,
+      // العمق الافتراضي لكل نوع (قواعد الأجهزة والسبورة والجزامة ليها أعماق مختلفة)
+      ...(t.depthCm ? { depthCm: t.depthCm } : {}),
       tier: t.tier,
       wall: curWall + 1,
       // عدد الدرف من عرض الوحدة (قاعدة الورشة): ٧٥ سم وأكثر = درفتين، أقل = درفة
