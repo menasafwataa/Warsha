@@ -599,3 +599,8 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .colcard .colsw img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .colcard .colname { font-size: 12px; font-weight: 600; }
 .colcard .colcode { font-size: 10.5px; color: var(--muted); }
+
+/* اختيار الجزء في لوحة الألوان */
+.coltargets { display: flex; gap: 6px; margin-bottom: 10px; }
+.coltargets .dpreset { flex: 1 1 0; font-size: 12px; }
+.coltargets .dpreset.on { background: #0f3d3e; color: #fff; border-color: #0f3d3e; }
