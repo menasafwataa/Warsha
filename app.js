@@ -4760,9 +4760,12 @@ function viewHome() {
   ];
   const rest = items.filter((it) => !big.some((b) => b.key === it.key));
   // اللي بيتستخدم كل يوم بيبان على طول، والباقي تحت «زيادة»
-  const TOP = ['customers', 'unit', 'shading', 'shutter', 'angles', 'suppliers', 'designs', 'settings'];
+  // اللي بيظهر فوق ككارت مصوّر مش بيتكرر تاني في شبكة الأيقونات —
+  // مينا: «في أيقونات متكررة في الرئيسية».
+  const shownAsCard = new Set(['angles', 'unit', 'new', 'shading', 'shutter', 'designs', 'sheets', 'customers', 'gallery', 'store', 'heights', 'settings']);
+  const TOP = ['suppliers', 'settings', 'production', 'stock'].filter((k) => !shownAsCard.has(k));
   const top = TOP.map((k) => rest.find((it) => it.key === k)).filter(Boolean);
-  const more = rest.filter((it) => !top.includes(it));
+  const more = rest.filter((it) => !top.includes(it) && !shownAsCard.has(it.key));
   const miniTile = (it) => {
     const off = !!it.blocked;
     const tag = off ? 'div' : 'a';
