@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v395 · 2026-12-18';
+const APP_VERSION = 'v396 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -14929,12 +14929,12 @@ function viewQuick3D() {
           <span class="colsw" style="background:${esc(f.hex || '#f2f2f2')}"></span><span class="colname">${esc(f.name)}</span></button>`).join('')}</div>
       </div>
     </div>
-    <div id="q3box"></div>
-    <div class="card">
-      <div class="sum"><span>${esc(t('design.unitsCount'))}</span><b>${esc(arDigits((design.units || []).length))}</b></div>
-      <div class="field"><label>${esc(t('q3.nameLabel'))}</label><input id="q3Name" value="${esc(q.name)}" placeholder="${esc(t('q3.name'))}"></div>
-      <button class="btn primary block" type="button" id="q3Save" style="margin-top:8px">${esc(t('q3.save'))}</button>
+    <div class="card" style="display:flex;gap:8px;align-items:flex-end">
+      <div style="flex:1"><label>${esc(t('q3.nameLabel'))}</label><input id="q3Name" value="${esc(q.name)}" placeholder="${esc(t('q3.name'))}"></div>
+      <div style="text-align:center"><div class="muted" style="font-size:11px">${esc(t('design.unitsCount'))}</div><b>${esc(arDigits((design.units || []).length))}</b></div>
+      <button class="btn primary" type="button" id="q3Save">${esc(t('q3.save'))}</button>
     </div>
+    <div id="q3box"></div>
     <div style="height:12px"></div>`;
   drawDesignScene($('#q3box'), design, state.settings || {});
 
