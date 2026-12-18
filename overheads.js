@@ -29,7 +29,9 @@ export function addExpense(expenses = [], exp = {}) {
     id: exp.id || `exp-${expenses.length + 1}-${exp.date}`,
     date: exp.date, typeKey: exp.typeKey || 'other', typeName: exp.typeName || '',
     amount: r2(num(exp.amount)), note: exp.note || '',
-    recurring: !!exp.recurring, workerId: exp.workerId || null, fromWages: !!exp.fromWages
+    recurring: !!exp.recurring, workerId: exp.workerId || null, fromWages: !!exp.fromWages,
+    // الحساب اللي اتدفع منه — من غيره المصروف بينزل من الخزنة حتى لو اتدفع من البنك
+    accountId: exp.accountId || null, method: exp.method || null
   }];
 }
 

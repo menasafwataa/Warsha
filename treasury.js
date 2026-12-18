@@ -36,6 +36,21 @@ export function defaultAccountId(settings = {}) {
   return (list.find((a) => a.kind === 'cash') || list[0]).id;
 }
 
+
+/**
+ * حساب الحركة من طريقة الدفع: نقدي → أول خزنة · أي طريقة تانية (إنستاباي/تحويل/شيك/فيزا)
+ * → أول حساب بنكي. قبل كده كل الحركات كانت بتقع على أول خزنة والبنك يفضل صفر،
+ * فجرد الدرج بيخصم فلوس في البنك.
+ */
+export function accountForMethod(settings = {}, method = '') {
+  const list = accountsOf(settings);
+  const m = String(method || '').trim();
+  const cash = /نقد|كاش|cash/i.test(m) || !m;
+  if (cash) return (list.find((a) => a.kind === 'cash') || list[0]).id;
+  const bank = list.find((a) => a.kind === 'bank');
+  return (bank || list.find((a) => a.kind === 'cash') || list[0]).id;
+}
+
 export function accountRecord({ name, kind, opening } = {}) {
   return {
     id: uid('acc'),
