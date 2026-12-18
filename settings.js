@@ -947,6 +947,27 @@ export const DEFAULT_SETTINGS = {
  *   - أي رقم الورشة كتبته بنفسها بيتحوّل من سم لمم وبيفضل زي ما هو.
  * الترحيل بيتسجل في cut.migrated عشان الشاشة تقول اللي حصل — مفيش تعديل صامت.
  */
+/**
+ * ترحيل وزن متر الكاوتش: الإعدادات القديمة اتسجلت قبل ما الخانة توجد، فالكاوتش
+ * بيتحسب صفر والتكلفة تطلع «ناقصة». بنضيف الوزن الافتراضي **بس** لو الخانة فاضية
+ * و**السعر لسه هو الافتراضي القديم/الجديد** — يعني حد عدّل سعره بإيده ما يتلمسش.
+ * بيرجّع true لو غيّر حاجة (عشان ينحفظ).
+ */
+export function migrateRubberWeight(settings) {
+  if (!settings) return false;
+  const acc = settings.accessories;
+  if (!acc || typeof acc !== 'object') return false;
+  const rubber = acc['كاوتش'];
+  if (!rubber) return false;
+  if (Number(rubber.kgPerM) > 0) return false;
+  const price = Number(rubber.price);
+  // ٧٦ كان الافتراضي القديم، ٨٥ الجديد — أي سعر تاني معناه الورشة سعّرت بإيدها
+  if (Number.isFinite(price) && price > 0 && price !== 76 && price !== 85) return false;
+  if (!Number.isFinite(price) || price <= 0) return false;
+  rubber.kgPerM = 0.0833;
+  return true;
+}
+
 export function migrateCutAllowance(settings) {
   if (!settings) return false;
   const cut = settings.cut || (settings.cut = {});
