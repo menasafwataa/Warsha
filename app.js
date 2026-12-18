@@ -1,7 +1,7 @@
 import designCatalogue from './design-catalogue.js';
 import { INTEGRATED_HANDLE, designParts, partPrice, catalogueParts, isApplianceGap, GAP_NAMES } from './designparts.js';
 import DESIGN_CATALOGUE from './design-catalogue.js';
-import { GLASS_CATALOGUE, GLASS_USES, GLASS_NOTE, GLASS_CHECKED, glassSeeds } from './glass-catalogue.js';
+import { GLASS_CATALOGUE, GLASS_USES, GLASS_NOTE, GLASS_CHECKED, glassSeeds, glassSeedExists } from './glass-catalogue.js';
 import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogueSeeds } from './accessories-catalogue.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance } from './settings.js';
@@ -142,13 +142,13 @@ import { buildItem,evalLen } from './geometry.js';
 import { kitchenFittings, fittingsOf, FITTING_FIELDS } from './fittings.js';
 import {
   deliveryRecord, issueRecord, offcutRecord, stockBalances, stockMoves, planOrder, purchaseOrder,
-  glassList, cutMap, issueLinesFromPlan, upsertIssue, termsName, TERMS, actualWeight, supplierPrice, roleAr
+  glassList, cutMap, issueLinesFromPlan, issuedForOrder, upsertIssue, termsName, TERMS, actualWeight, supplierPrice, roleAr
 } from './stock.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v373 · 2026-12-18';
+const APP_VERSION = 'v374 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -9838,9 +9838,13 @@ function viewBuy(orderId) {
   $('#issueBtn', root).onclick = async () => {
     const shortBars = (plan.rows || []).reduce((a, r) => a + Math.max(0, Number(r.barsNeeded) - Number(r.barsFromStock || 0)), 0);
     if (shortBars > 0 && !window.confirm(`المخزون مش كفاية: ناقص ${shortBars} ${arPlural(shortBars, ['عود', 'عودين', 'أعواد', 'عود'])}. الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل. متأكد؟`)) return;
+    // بنصرف الفرق بس: اللي الخطة بتطلبه ناقص اللي اتصرف قبل كده لنفس الأمر
+    const alreadyIssued = issuedForOrder(state.issues || [], orderId);
+    const newLines = issueLinesFromPlan(plan, alreadyIssued);
+    if (!newLines.length) { toast('الأمر ده اتصرف له كل اللي محتاجه'); return; }
     const rec = issueRecord({
       orderId, orderLabel: `${order.customer && order.customer.name ? order.customer.name + ' · ' : ''}${order.date || ''}`,
-      date: todayISO(), lines: issueLinesFromPlan(plan), warehouseId: MAIN_WAREHOUSE_ID
+      date: todayISO(), lines: newLines, warehouseId: MAIN_WAREHOUSE_ID
     });
     rec.workshopId = wid();
     await db.put('issues', rec);
@@ -9854,6 +9858,13 @@ function viewBuy(orderId) {
         if (before.get(o.id) !== o) await db.put('offcuts', o);
       }
       state.offcuts = after;
+    }
+    // باقي الباقات المستخدمة بيرجع للمخزون كباقة أصغر (بدل ما يضيع)
+    for (const d of plan.offcutRemainders || []) {
+      const rec = offcutRecord({ profileSystem: d.profileSystem, role: d.role, color: d.color, lengthMm: d.lengthMm, orderId: null, date: todayISO(), warehouseId: MAIN_WAREHOUSE_ID });
+      rec.remainderOf = d.remainderOf || null;
+      await db.put('offcuts', rec);
+      state.offcuts = [...(state.offcuts || []), rec];
     }
     toast(usedIds.length ? `اتصرف من المخزون · اتستخدم ${usedIds.length} باقة` : 'اتصرف من المخزون');
     viewBuy(orderId);
@@ -12218,6 +12229,8 @@ function viewGlassCatalogue() {
     for (const seed of glassSeeds()) {
       if (keys && !keys.includes(seed.family)) continue;
       if (next.glass[seed.key]) continue;
+      // الصنف اللي ليه مقابل موجود باسم تاني (سيكوريت ٨ مم = زجاج سيكوريت ٨) مايتضافش تاني بسعر صفر
+      if (glassSeedExists(seed, next.glass)) continue;
       next.glass[seed.key] = { name: seed.name, thicknessMm: seed.thicknessMm, pricePerM2: 0 };
       n += 1;
     }

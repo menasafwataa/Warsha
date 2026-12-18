@@ -133,6 +133,10 @@ export function accessoryLeft(docs = {}, itemId) {
 }
 
 /** الأمر بيعمل صرف واحد بس: إعادة الصرف بتستبدل المستند. */
+/**
+ * صرف الإكسسوار: مستند واحد لكل أمر — الشاشة محرّر لصرف الأمر (بتعرض المصروف
+ * لكل صنف وتحدّثه)، فالاستبدال مقصود. (صرف الأعواد بقى مستندات منفصلة بمعرّف فريد.)
+ */
 export function upsertAccessoryIssue(issues = [], rec = {}) {
   return [...issues.filter((i) => i.orderId !== rec.orderId), rec];
 }

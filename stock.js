@@ -63,9 +63,13 @@ export function deliveryRecord({
 }
 
 /** صرف لأمر شغل: بنود بالقطاع والجزء واللون وعدد الأعواد. */
+let issueSeq = 0;
 export function issueRecord({ orderId, orderLabel, date, lines, note, warehouseId } = {}) {
+  // معرّف فريد لكل مستند صرف: كان `iss-<orderId>` ثابت، فالصرف التاني لنفس الأمر
+  // كان بيستبدل الأول ويرجّع أعواد للمخزون (١٤ → ١٦ في المثال).
+  issueSeq += 1;
   return {
-    id: `iss-${orderId || uid('o')}`,
+    id: `iss-${orderId || uid('o')}-${Date.now().toString(36)}-${issueSeq}`,
     kind: 'issue',
     orderId: orderId || null,
     orderLabel: orderLabel || '',
@@ -296,24 +300,33 @@ export function stockMoves(docs = {}, key = {}, opts = {}) {
  * (عشان الباقة الكبيرة تفضل تنفع لقطعة كبيرة).
  * بيرجع {used: [offcut...], rest: [pieces...]}
  */
-export function consumeOffcuts(pieces, offcuts, { kerfMm = 4 } = {}) {
+export function consumeOffcuts(pieces, offcuts, { kerfMm = 4, minOffcutMm = 300 } = {}) {
   const pool = offcuts
     .filter((o) => !o.usedBy)
     .map((o) => ({ ...o }))
     .sort((a, b) => a.lengthMm - b.lengthMm);
   const used = [];
   const rest = [];
+  const remainders = [];
   for (const p of [...pieces].sort((a, b) => b.lengthMm - a.lengthMm)) {
     const need = p.lengthMm + kerfMm;
     const hit = pool.find((o) => o.lengthMm >= need);
     if (hit) {
       used.push({ ...hit, forLengthMm: p.lengthMm });
       pool.splice(pool.indexOf(hit), 1);
+      // باقي الباقة بيرجع للمخزون كباقة أصغر — كان بيضيع خلاص،
+      // فأمر تاني كان بيشتري عود جديد وفيه باقة صالحة.
+      const left = r2(hit.lengthMm - need);
+      if (left >= Number(minOffcutMm || 0)) {
+        const tail = { ...hit, id: null, remainderOf: hit.id, lengthMm: left, usedBy: null };
+        pool.push(tail);
+        remainders.push(tail);
+      }
     } else {
       rest.push(p);
     }
   }
-  return { used, rest };
+  return { used, rest, remainders };
 }
 
 /**
@@ -321,7 +334,7 @@ export function consumeOffcuts(pieces, offcuts, { kerfMm = 4 } = {}) {
  * الأعواد المطلوبة، اللي بيتغطى من المخزون، والناقص اللي بيتشرى.
  * report = نتيجة materialsReport (بتشيل اللون في مجموعاتها).
  */
-export function planOrder(report, { deliveries = [], issues = [], offcuts = [], returns = [], adjustments = [], stockTransfers = [], kerfMm = 4, endTrimMm = 10 } = {}) {
+export function planOrder(report, { deliveries = [], issues = [], offcuts = [], returns = [], adjustments = [], stockTransfers = [], kerfMm = 4, endTrimMm = 10, minOffcutMm = 300 } = {}) {
   const groups = (report && report.groups) || [];
   // نفس مصدر شاشة المخزون بالظبط: الجرد ومرتجع الشراء والتحويلات بتقلّل المتاح
   const stock = new Map(stockBalances({ deliveries, issues, offcuts, returns, adjustments, stockTransfers }).map((r) => [keyOf(r), r]));
@@ -331,7 +344,7 @@ export function planOrder(report, { deliveries = [], issues = [], offcuts = [], 
     const pool = offcuts.filter((o) => !o.usedBy && keyOf(o) === key);
     const pieces = [];
     for (const p of g.pieces) for (let i = 0; i < p.count; i++) pieces.push({ lengthMm: p.cutMm, netMm: p.netMm });
-    const { used, rest } = consumeOffcuts(pieces, pool, { kerfMm });
+    const { used, rest, remainders } = consumeOffcuts(pieces, pool, { kerfMm, minOffcutMm });
     // الأعواد المطلوبة بعد بواقي القص: نفس توزيع البرنامج على العود
     const barLen = g.barLengthMm || 6000;
     // نفس محرك التقطيع بتاع البرنامج — مفيش توزيع تاني بيتحسب هنا
@@ -347,6 +360,8 @@ export function planOrder(report, { deliveries = [], issues = [], offcuts = [], 
       profileSystem: g.profileSystem, profileName: g.label, code: g.code || '', role: g.role, roleName: g.roleName,
       color: g.color || '', barLengthMm: barLen, pricePerKg: g.pricePerKg,
       pieces: pieces.length, offcutsUsed: used.length, offcutIds: used.map((o) => o.id),
+      // البواكي الصغيرة اللي رجعت من الباقات المستخدمة — بتتسجل باقات جديدة
+      offcutRemainders: remainders.map((o) => ({ profileSystem: g.profileSystem, role: g.role, color: g.color || '', lengthMm: o.lengthMm, remainderOf: o.remainderOf })),
       offcutMm: used.reduce((a, o) => a + o.lengthMm, 0),
       barsNeeded: bars, barsFromStock: fromStock,
       barsToBuy: Math.max(0, bars - fromStock),
@@ -355,9 +370,12 @@ export function planOrder(report, { deliveries = [], issues = [], offcuts = [], 
   }
   return {
     rows,
+    // البواكي الراجعة من الباقات المستخدمة (باقة استُخدم جزء منها والباقي لسه ينفع)
+    offcutRemainders: rows.flatMap((r) => r.offcutRemainders || []),
     totals: {
       pieces: rows.reduce((a, r) => a + r.pieces, 0),
       offcutsUsed: rows.reduce((a, r) => a + r.offcutsUsed, 0),
+      offcutsReturned: rows.reduce((a, r) => a + (r.offcutRemainders || []).length, 0),
       barsNeeded: rows.reduce((a, r) => a + r.barsNeeded, 0),
       barsFromStock: rows.reduce((a, r) => a + r.barsFromStock, 0),
       barsToBuy: rows.reduce((a, r) => a + r.barsToBuy, 0)
@@ -492,13 +510,37 @@ export function cutMap(report, opts = {}) {
  * الأمر بيعمل صرف واحد بس: إعادة الصرف بتستبدل مستند الأمر، مش بتضيف خصم تاني.
  * (لو ضافت، كل دوسة على الزرار كانت بتنقص المخزون من غير ما حد ياخد باله.)
  */
+/** الصرف مستندات مش سجل واحد: نفس المعرّف يتحدّث، ومستند جديد بيتضاف. */
 export function upsertIssue(issues = [], rec = {}) {
-  return [...issues.filter((i) => i.orderId !== rec.orderId), rec];
+  const i = issues.findIndex((x) => x.id === rec.id);
+  if (i < 0) return [...issues, rec];
+  const next = issues.slice();
+  next[i] = rec;
+  return next;
 }
 
-export function issueLinesFromPlan(plan) {
-  return ((plan && plan.rows) || []).filter((r) => r.barsNeeded > 0).map((r) => ({
-    profileSystem: r.profileSystem, role: r.role, color: r.color,
-    bars: r.barsNeeded, barLengthMm: r.barLengthMm
-  }));
+/** اللي اتصرف فعلًا لأمر، مجموع بالمفتاح (قطاع/جزء/لون). */
+export function issuedForOrder(issues = [], orderId) {
+  const out = new Map();
+  for (const doc of issues) {
+    if (doc.orderId !== orderId) continue;
+    for (const l of doc.lines || []) {
+      const k = `${l.profileSystem}|${l.role}|${l.color || ''}`;
+      out.set(k, (out.get(k) || 0) + (Number(l.bars) || 0));
+    }
+  }
+  return out;
+}
+
+/**
+ * صفوف الصرف من خطة الأمر: **الفرق** بين اللي الخطة بتطلبه واللي اتصرف قبل كده.
+ * من غير الفرق ده، الصرف التاني كان بيصرف الكمية كلها تاني (أو بيستبدل الأول).
+ */
+export function issueLinesFromPlan(plan, issued = new Map()) {
+  return ((plan && plan.rows) || []).map((r) => {
+    const k = `${r.profileSystem}|${r.role}|${r.color || ''}`;
+    const already = typeof issued.get === 'function' ? (issued.get(k) || 0) : 0;
+    const bars = Math.max(0, (Number(r.barsNeeded) || 0) - already);
+    return { profileSystem: r.profileSystem, role: r.role, color: r.color, bars, barLengthMm: r.barLengthMm };
+  }).filter((l) => l.bars > 0);
 }
