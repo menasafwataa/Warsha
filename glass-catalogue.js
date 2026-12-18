@@ -69,6 +69,43 @@ export function glassSeeds() {
   return out;
 }
 
+/** كلمات كل عائلة زجاج — عشان نعرف إن «سيكوريت ٨ مم» هو نفس «زجاج سيكوريت ٨» */
+export const GLASS_FAMILY_WORDS = {
+  securit: ['سيكوريت', 'سكوريت', 'مقسى', 'مقسّى'],
+  clear: ['سادة', 'شفاف', 'عادي'],
+  reflective: ['عاكس', 'ريفلكت'],
+  frosted: ['مصنفر', 'مطفي'],
+  milky: ['حليبي', 'لبني'],
+  double: ['دبل', 'مزدوج'],
+  single: ['سنجل', 'مفرد']
+};
+
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const normName = (s) => String(s || '')
+  .replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)))
+  .replace(/[()]/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+/**
+ * الصنف ده موجود أصلًا في إعدادات الورشة؟ (بالاسم الموحّد + السماكة، مش بالمفتاح الحرفي)
+ * «أضف الكل» كان بيضيف ٢٢ صنف ٩ منهم نفس الموجود باسم تاني وبسعر صفر —
+ * والصنف المكرر بسعر صفر بيقفل سعر الأمر (الزجاج ١٬٥٧٦٫٧٢ → ٠).
+ */
+export function glassSeedExists(seed, existing = {}) {
+  const rows = Object.entries(existing || {}).map(([k, v]) => ({
+    key: k, name: normName(v && v.name ? v.name : k),
+    thicknessMm: v && v.thicknessMm != null ? Number(v.thicknessMm) : null
+  }));
+  const words = GLASS_FAMILY_WORDS[seed.family] || [];
+  const seedHead = normName(String(seed.name || '').split(' ')[0]);
+  return rows.some((g) => {
+    const th = g.thicknessMm != null ? g.thicknessMm : Number((g.name.match(/(\d+)/) || [])[1]);
+    if (Number(th) !== Number(seed.thicknessMm)) return false;
+    return words.some((w) => g.name.includes(normName(w))) || (!!seedHead && g.name.includes(seedHead));
+  });
+}
+
 /** بحث بسيط بالاسم أو السماكة. */
 export function searchGlass(q, list = GLASS_CATALOGUE) {
   const s = String(q || '').trim();
