@@ -147,16 +147,22 @@ export const looksLikeCode = (v) => {
 const NBSP = '\u00A0';
 const LRI = '\u2066';
 const PDI = '\u2069';
-const money = (n) => `${LRI}${arNumber(n)}${NBSP}ج${PDI}`;
+const money = (n, cur = 'ج') => `${LRI}${arNumber(n)}${NBSP}${cur}${PDI}`;
 
 // السالب: علامة الطرح الحقيقية ملزوقة في الرقم (مفيش مسافة) جوّه نفس العزل الاتجاهي.
 // الأقواس عُرف محاسبين ومينا مش محاسب، والمسافة بين العلامة والرقم بتخليها تقرا شرطة.
-export const egp = (n) => {
+// العملة بتبدّل مع لغة المستند: الورقة اللي بتتطبع بالإنجليزي بتطلع EGP مش «ج»
+export const egp = (n, code = 'ar') => {
   // قيمة مش موجودة = «—» مش صفر. صفر مكان رقم حقيقي بيدّي إحساس غلط إن الحساب خلص.
   if (n == null || n === '') return '—';
   const v = Number(n);
   if (!Number.isFinite(v)) return '—';
-  return v < 0 ? `${LRI}−${arNumber(Math.abs(v))}${NBSP}ج${PDI}` : money(v);
+  const cur = code === 'en' ? 'EGP' : 'ج';
+  if (code === 'en') {
+    const num = v < 0 ? `−${Math.abs(v).toLocaleString('en-US')}` : v.toLocaleString('en-US');
+    return `${num} ${cur}`;
+  }
+  return v < 0 ? `${LRI}−${arNumber(Math.abs(v))}${NBSP}${cur}${PDI}` : money(v, cur);
 };
 
 /**

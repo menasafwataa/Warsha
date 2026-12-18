@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v409 · 2026-12-19';
+const APP_VERSION = 'v410 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -366,12 +366,27 @@ const BUNDLED_PROFILES = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.profileSyste
 
 // اسم نوع الشغل للعرض: القاموس الأول (بيتغير مع اللغة)، وبعده الاسم اللي في الإعدادات،
 // وبعده المفتاح نفسه. مفيش اسم نوع بيتطبع بالمفتاح الإنجليزي على الشاشة أو الورقة.
-function systemName(key) {
+function systemName(key, code = null) {
   if (!key) return '';
   const k = String(key);
   const dk = 'sys.' + k;
+  if (code) return hasKey(dk, code) ? t(dk, null, code) : (((state.settings.systems || {})[k] || {}).name || k);
   if (hasKey(dk)) return t(dk);
   return ((state.settings.systems || {})[k] || {}).name || k;
+}
+
+/** اسم البند في ورقة العميل: الاسم اللي الورشة كتبته بيفضل زي ما هو،
+ *  والاسم المتولّد تلقائيًا (نوع الشغل + عدد الدرف) بيتترجم مع لغة المستند. */
+function docItemName(u, code) {
+  const raw = (u && u.name) || systemName(u && u.system, code);
+  if (code !== 'en' || !u) return raw;
+  const sysAr = systemName(u.system, 'ar');
+  if (sysAr && raw.startsWith(sysAr)) {
+    const rest = raw.slice(sysAr.length).trim();
+    const m = rest.match(/^(\d+)\s*درفة$/);
+    return systemName(u.system, 'en') + (m ? ` · ${m[1]} doors` : (rest ? ' ' + rest : ''));
+  }
+  return raw;
 }
 function esc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16021,21 +16036,21 @@ function viewPrintDoc(orderId, kind) {
       head: [tl('doc.item'), tl('doc.size'), tl('common.count'), tl('doc.pricePerM2'), tl('common.total')],
       rows: items.map((it) => ({
         cells: [
-          it.colour ? `${it.name || ''} · ${it.colour}` : (it.name || ''),
+          it.colour ? `${docItemName(it, docLang) || ''} · ${it.colour}` : (docItemName(it, docLang) || ''),
           it.size || (it.wCm ? `${it.wCm}×${it.hCm}` : ''),
           it.qty || 1,
-          it.pricePerM2 != null ? egp(it.pricePerM2) : '',
-          it.total != null ? egp(it.total) : ''
+          it.pricePerM2 != null ? egp(it.pricePerM2, docLang) : '',
+          it.total != null ? egp(it.total, docLang) : ''
         ]
       })),
       // مفيش إجمالي لو أي بند سعره مش متسجل — ورقة العميل ما تطلعش بأرقام متضاربة
       totals: quotePricesUnknown ? [] : [
-        { label: 'سعر المتر', value: src && src.perM2 != null ? egp(src.perM2) : (order.pricePerM2 ? egp(order.pricePerM2) : '') },
-        { label: tl('inv.discount'), value: Number(order.discountAmount) > 0 ? `− ${egp(order.discountAmount)}` : '' },
-        { label: 'الإجمالي', value: sheet ? egp(sheet.total) : (src && src.total != null ? egp(src.total) : (order.total ? egp(order.total) : 'مش متسجل')) },
+        { label: tl('doc.pricePerM2'), value: src && src.perM2 != null ? egp(src.perM2, docLang) : (order.pricePerM2 ? egp(order.pricePerM2, docLang) : '') },
+        { label: tl('inv.discount'), value: Number(order.discountAmount) > 0 ? `− ${egp(order.discountAmount, docLang)}` : '' },
+        { label: tl('common.total'), value: sheet ? egp(sheet.total, docLang) : (src && src.total != null ? egp(src.total, docLang) : (order.total ? egp(order.total, docLang) : tl('common.notRecorded'))) },
         ...(((order.instalments || {}).lines || []).map((l) => ({
           label: `${docLang === 'en' ? 'Instalment' : 'قسط'} ${l.no} — ${l.due}`,
-          value: egp(l.amount)
+          value: egp(l.amount, docLang)
         })))
       ].filter((r) => r.value !== '' && r.value != null),
       note: [
@@ -16048,8 +16063,8 @@ function viewPrintDoc(orderId, kind) {
             const st = taxApplies({ customer: cust, settings: S });
             if (!(Number.isFinite(rate) && rate > 0)) return '';
             if (!st.applies) return st.reason === 'no-workshop-number'
-              ? t('tax.noWorkshop') : (st.reason === 'customer-not-registered' ? t('tax.noCustomer') : '');
-            return t('tax.notIncluded', { rate: arDigits(rate) });
+              ? tl('tax.noWorkshop') : (st.reason === 'customer-not-registered' ? tl('tax.noCustomer') : '');
+            return t('tax.notIncluded', { rate: arDigits(rate) }, docLang);
           } catch (e) { return ''; }
         })()
       ].filter(Boolean).join(' · ')

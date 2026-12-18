@@ -34,11 +34,12 @@ export function checkLogoFile(file = {}, opts = {}) {
 }
 
 /** ترويسة المستند من إعدادات الورشة. */
-export function brandHeader(settings = {}) {
+export function brandHeader(settings = {}, lang = 'ar') {
   const w = settings.workshop || {};
   const b = settings.branding || {};
   return {
-    name: String(w.name || 'الورشة'),
+    // الاسم الناقص بيتكتب بلغة المستند — ورقة إنجليزي مش فيها كلمة عربي
+    name: String(w.name || (lang === 'en' ? 'Workshop' : 'الورشة')),
     phone: String(w.phone || ''),
     address: String(w.address || b.address || ''),
     logo: b.logo || null,
@@ -59,7 +60,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': 
  * rows: [{ cells: [...] }] وأعمدة head: [..]
  */
 export function printDocument({ kind = 'quote', settings = {}, title, meta = [], head = [], rows = [], totals = [], note = '', images = [], lang = 'ar' } = {}) {
-  const h = brandHeader(settings);
+  const h = brandHeader(settings, lang);
   const tpl = templateFor(settings, kind);
   const big = tpl.key === 'classic';
   const kindName = (DOC_KINDS.find((d) => d.key === kind) || {}).name || '';
