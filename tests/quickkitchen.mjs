@@ -112,8 +112,8 @@ const eq = (a, b, n) => ok(Math.abs(Number(a) - Number(b)) < 0.001, n, `متوق
   eq(ps.rules.kitchen['1'].glassW.offset, -0.5, 'الزجاج = الضلفة − ٠٫٥');
   ok(!ps.rules.kitchen['1'].sashW.estimated, 'مش معلّم تقديري');
   ok(ps.source === 'workshop', 'مصدره الورشة');
-  eq(DEFAULT_SETTINGS.pricing.kitchenPerM2, 5500, 'سعر متر المطبخ ٥٥٠٠');
-  eq(DEFAULT_KITCHEN_PER_M2, 5500, 'الافتراضي في المحرك ٥٥٠٠');
+  eq(DEFAULT_SETTINGS.pricing.kitchenPerM2, null, 'سعر متر المطبخ مش متسجل (مفيش رقم متألّف)');
+  eq(DEFAULT_KITCHEN_PER_M2, null, 'المحرك مالوش سعر افتراضي');
 }
 
 

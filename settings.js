@@ -706,7 +706,10 @@ export const DEFAULT_SETTINGS = {
   // salePerM2 هنا هو سعر الورشة العام (آخر حل)، وpricePerM2 جوه كل نوع هو سعره الافتراضي.
   // marginMode: 'pct' نسبة من التكلفة، 'amount' مبلغ ثابت على الأمر
   // autoPrice: لو مفيش سعر متر متسجل، البرنامج يحسب سعر العميل = التكلفة + الهامش
-  pricing: { mode: 'per_m2', salePerM2: 0, suggestedMarginPct: 30, marginMode: 'pct', marginPct: 30, marginAmount: 0, autoPrice: false, wastePct: 10, kitchenPerM2: 5500 },
+  pricing: { mode: 'per_m2', salePerM2: 0, suggestedMarginPct: 30, marginMode: 'pct', marginPct: 30, marginAmount: 0, autoPrice: false, wastePct: 10, kitchenPerM2: null },
+  // مواصفات الرخامة: الارتفاع والسُمك والحرف. القيم دي مبدئية والورشة تعدّلها من الإعدادات —
+  // مفيش رقم مخفي في الكود بيمسّك السعر. backsplashCm = ارتفاع الظهر (٠ = مفيش ظهر).
+  marbleSpec: { thicknessCm: 4, edge: 'straight', backsplashCm: 10, splashDepthCm: 2 },
   // سماحية القص لكل طرف بالمليمتر. الصفر هو الصح: جداول التخصيم بتدي مقاس القطعة النهائي،
   // وسماكة المنشار وقص الأطراف بيتحسبوا لوحدهم في التقطيع (bar.kerfMm و bar.endTrimMm).
   // النطاق المنشور ٠–٥ مم، والورشة تعدّله.

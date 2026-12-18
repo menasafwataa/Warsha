@@ -10,7 +10,7 @@
 // مفيش تخمين: اللي مش مسجّل بيرجع null أو صفر مع سبب في notes.
 
 import { materialsReport } from './matreport.js';
-import { marbleMetres } from './marble.js';
+import { marbleTakeoff } from './marble.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -48,7 +48,7 @@ export function orderTakeoff(order = {}, settings = {}) {
   }
 
   // الرخامة من نفس الدالة اللي التقرير بيستخدمها — مفيش حسابين لنفس الرقم
-  marbleM = marbleMetres(units, systems);
+  marbleM = marbleTakeoff(units, settings).totalM;
   const report = materialsReport({ ...order, units }, settings);
   const bars = (report.groups || []).map((g) => ({
     profileSystem: g.profileSystem || g.psId,
