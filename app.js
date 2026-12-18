@@ -22,7 +22,7 @@ import { wageAmount, workerStatement, workersSummary, wageSplit } from './worker
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit, prefillRecurring } from './overheads.js';
 import { drawUnit, drawOrder, orderImage, drawDesign, designYaw } from './scene3d.js';
-import { newDesign, syncDesignUnits, mergeOpeningUnits, ensureDesignRoom, wizardOrderRecord, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
+import { newDesign, syncDesignUnits, mergeOpeningUnits, ensureDesignRoom, wizardOrderRecord, longestWall, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
 import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, applyRoomFinish, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v404 · 2026-12-18';
+const APP_VERSION = 'v405 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -8573,7 +8573,14 @@ async function viewDesignWizard(orderId) {
       typeBar: false,
       settings: state.settings,
       labelOf: (u) => ((state.settings.systems || {})[u.system] || {}).name || u.system,
-      onChange: async (design) => { order.design = design; try { await db.put('orders', order); } catch (e) { void e; } },
+      // وحدة 3D بتبعت نسختها من التصميم ({room, savedAt}) من غير الأوضة اللي المعالج عملها
+      // ومن غير المطبخ — بندمجها بدل ما نستبدل، والأوضة بتاعت المعالج ما تتمسحش.
+      onChange: async (design) => {
+        const mine = (order.design && order.design.room && (order.design.room.walls || []).length) ? order.design.room : null;
+        const incomingWalls = (design && design.room && design.room.walls) || [];
+        order.design = { ...order.design, ...design, room: mine && !incomingWalls.length ? mine : ((design && design.room) || (order.design || {}).room) };
+        try { await db.put('orders', order); } catch (e) { void e; }
+      },
       onUnitsChange: async () => { try { await db.put('orders', order); } catch (e) { void e; } }
     });
     disposeDesign = () => api.destroy();
@@ -14898,9 +14905,11 @@ function addDesignUnitSheet(design, after, save) {
     const w = Number(sheet.querySelector('#duW').value) || 0;
     const h = Number(sheet.querySelector('#duH').value) || 0;
     if (!(w > 0) || !(h > 0)) { toast(t('du.badSize')); return; }
-    const wall = walls[0];
+    // أطول حيطة: الفتحة بتتحط على اللي فيها مكان، مش على أول حيطة بالضرورة
+    const wall = longestWall(design.room) || walls[0];
     const res = addOpening(wall, { kind, widthCm: w, heightCm: h });
-    if (!res.ok) { toast(t('du.clash')); return; }
+    // سبب الرفض الحقيقي (الحيطة أقصر من الفتحة / زحمة فتحة تانية) بدل رسالة عامة
+    if (!res.ok) { toast(res.error || t('du.clash')); return; }
     design.room = { ...design.room, walls: walls.map((x) => (x.id === wall.id ? res.wall : x)) };
     design.units = syncDesignUnits(design, state.settings || {});
     design.updatedAt = new Date().toISOString();

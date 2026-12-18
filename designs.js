@@ -14,6 +14,19 @@ const nowIso = () => new Date().toISOString();
  *  القاعدة دي بتتطبق وقت إنشاء الوحدة بس — الوحدات المحفوظة بتفضل بعدد درفها المسجل. */
 export const leavesForWidth = (widthCm) => (Number(widthCm) >= 75 ? 2 : 1);
 
+/** أطول حيطة في الأوضة — الفتحة بتتحط عليها، عشان أوضة ضيقة ما ترفضش الفتحة
+ *  وحيطة تانية فاضية جنبها. */
+export function longestWall(room) {
+  const walls = (room && room.walls) || [];
+  let best = null;
+  let bestLen = -1;
+  for (const w of walls) {
+    const len = wallLengthCm(w);
+    if (len > bestLen) { best = w; bestLen = len; }
+  }
+  return best;
+}
+
 /** أمر المعالج عند الحفظ: الوحدة اللي اتضافت بتدخل العدد والسعر والتكلفة والمساحة مع بعض.
  *  من غير إعادة الحساب دي، الأمر كان بيتحفظ بوحدات جديدة وأرقام قديمة (total/costTotal/areaM2). */
 export function wizardOrderRecord(order, settings) {
@@ -29,10 +42,12 @@ export function ensureDesignRoom(design, style = {}, roomName = '') {
   const walls = (d.room && d.room.walls) || [];
   const used = walls.some((w) => (w.openings || []).length || (w.placed || []).length);
   if (walls.length && used) return { design: d, room: d.room };
+  // الحيطة لازم تستقبل الفتحة الافتراضية (١٢٠ سم) — أوضة أصغر من كده معناها إن
+  // «+ وحدة» بترجع «مش فاضي في الحيطة» على أوضة لسه فاضية.
   const room = newRoom({
     shape: 'rect',
-    widthCm: Number(style.lengthCm) || 300,
-    depthCm: Number(style.secondCm) || 220,
+    widthCm: Math.max(Number(style.lengthCm) || 0, 300),
+    depthCm: Math.max(Number(style.secondCm) || 0, 220),
     heightCm: 260,
     name: roomName || ''
   });
