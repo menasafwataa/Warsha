@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v369 · 2026-12-18';
+const APP_VERSION = 'v370 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -13294,9 +13294,15 @@ function workshopFacts() {
   }
   return {
     stockBars: { value: barsLeft, source: 'شاشة المخزون والمشتريات — من التوريد والصرف والتسويات' },
-    cash: { value: led.cash, source: 'شاشة الخزنة والبنك — من المستندات' },
     openOrders: { value: openOrders, source: 'شاشة أوامر الشغل' },
-    receivables: { value: Math.round(receivables * 100) / 100, source: 'شاشة العملاء وأعمار الديون — من الفواتير والمدفوعات' }
+    receivables: { value: Math.round(receivables * 100) / 100, source: 'شاشة العملاء وأعمار الديون — من الفواتير والمدفوعات' },
+    // المستحق للموردين كان ناقص، فالسؤال «عليا كام للموردين» كان بيرد «مش لاقي»
+    payables: {
+      value: Math.round((state.suppliers || []).reduce((a, x) => a + Math.max(0, Number(supplierBalanceOf(x)) || 0), 0) * 100) / 100,
+      source: 'شاشة الموردين — من المشتريات والمدفوعات والمرتجعات'
+    },
+    // رصيد الخزنة في المساعد لازم يشمل البنك زي اسم المصدر
+    cash: { value: Math.round(((Number(led.cash) || 0) + (Number(led.bank) || 0)) * 100) / 100, source: 'شاشة الخزنة والبنك — من المستندات' },
   };
 }
 
