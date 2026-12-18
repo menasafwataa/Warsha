@@ -9,7 +9,7 @@ import { isApplianceGap } from './designparts.js';
 
 import { buildAny } from './cost.js';
 import { marbleMetres, marblePrice, marbleKeyOf } from './marble.js';
-import { nest, totalWaste } from './nesting.js';
+import { nest, nestMixed, totalWaste } from './nesting.js';
 import { cutLengthMm } from './miter.js';
 import { profileWidth, profileBar, profileCost, profileLabel, materialName, weightPerM, num } from './profiles.js';
 import { isShaped, adjustPiecesForShape, shapeAreaCm2, glassScaleOf } from './shapeadjust.js';
@@ -241,12 +241,20 @@ export function materialsReport(draft = {}, settings = {}) {
   for (const g of groupMap.values()) {
     let res;
     try {
-      res = nest(g.pieces.map((p) => ({ lengthMm: p.cutMm, count: p.count, angleDeg: p.angleDeg, netMm: p.netMm, role: g.role })), {
+      const barBase = {
         lengthMm: g.barLengthMm,
         kerfMm: num((settings.bar || {}).kerfMm) != null ? num(settings.bar.kerfMm) : 4,
         endTrimMm: num((settings.bar || {}).endTrimMm) != null ? num(settings.bar.endTrimMm) : 10,
         minOffcutMm: num((settings.bar || {}).minOffcutMm) != null ? num(settings.bar.minOffcutMm) : 300
-      });
+      };
+      const cutCfg = settings.cut || {};
+      const extraBars = (cutCfg.tryShortBar === false ? [] : [num(cutCfg.shortBarMm, 3000)])
+        .map((n) => Number(n)).filter((n) => n > 0 && n < barBase.lengthMm);
+      const piecesForNest = g.pieces.map((p) => ({ lengthMm: p.cutMm, count: p.count, angleDeg: p.angleDeg, netMm: p.netMm, role: g.role }));
+      // عود ٣ متر كمان: المحرك بيجرّب الطولين وياخد أقل خامة مشتراة (نفس التكلفة أقل أمتار)
+      res = extraBars.length
+        ? nestMixed(piecesForNest, barBase, [barBase.lengthMm, ...extraBars])
+        : nest(piecesForNest, barBase);
     } catch (e) {
       warnings.push(`${g.label} — ${g.roleName}: ${e.message}`);
       res = { barCount: 0, wastePct: 0, wasteMm: 0, usedMm: 0, cutMm: 0, reusableMm: 0, offcutsMm: [], plans: [] };
