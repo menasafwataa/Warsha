@@ -10202,14 +10202,30 @@ const UNIT_TYPES = [
 ];
 
 function unitDraftOf() {
-  if (!state.unitDraft) state.unitDraft = { type: 'base', w: 60, h: 85, d: 60, shelves: 1 };
+  if (!state.unitDraft) state.unitDraft = { type: 'base', w: 60, h: 85, d: 60, shelves: 1, fixed: { on: false, side: 'top', sizeCm: 5 } };
   if (!Array.isArray(state.unitList)) state.unitList = [];
   return state.unitDraft;
 }
 
 function unitAreaCm2(u) {
   const w = Number(u.w) || 0; const h = Number(u.h) || 0;
-  return Math.round(w * h * 10) / 10;
+  const f = u.fixed && u.fixed.on ? Math.max(0, Number(u.fixed.sizeCm) || 0) : 0;
+  // الإضافة الثابتة بتاكل من الضلع اللي فيه: أعلى/أسفل بيقصّوا من الارتفاع، يمين/يسار من العرض
+  const vertical = !u.fixed || u.fixed.side === 'top' || u.fixed.side === 'bottom';
+  const ww = vertical ? w : Math.max(0, w - f);
+  const hh = vertical ? Math.max(0, h - f) : h;
+  return Math.round(ww * hh * 10) / 10;
+}
+
+/** قطع الإضافة الثابتة: بتضيف قطعة بمقاسها على الضلع المختار. */
+function unitFixedPiece(u) {
+  if (!u.fixed || !u.fixed.on) return null;
+  const f = Math.max(0, Number(u.fixed.sizeCm) || 0);
+  if (!(f > 0)) return null;
+  const w = Number(u.w) || 0; const h = Number(u.h) || 0;
+  const vertical = u.fixed.side === 'top' || u.fixed.side === 'bottom';
+  const label = { top: 'ثابت أعلى', bottom: 'ثابت أسفل', right: 'ثابت يمين', left: 'ثابت يسار' }[u.fixed.side] || 'ثابت';
+  return { label, wCm: vertical ? w : f, hCm: vertical ? f : h, count: 1 };
 }
 
 function viewUnitEntry() {
@@ -10227,12 +10243,28 @@ function viewUnitEntry() {
     <div class="card">
       <div style="background:#f6f4ee;border:1px solid var(--line);border-radius:10px;padding:14px;text-align:center">
         <div style="font-size:22px;font-weight:700">${arDigits(u.w)} × ${arDigits(u.h)} × ${arDigits(u.d)}</div>
+        ${u.fixed.on ? `<div style="margin:8px auto 0;width:120px;height:80px;border:2px solid #6b6455;position:relative;border-radius:4px">
+          ${(() => {
+            const th = '10px'; const side = u.fixed.side;
+            const pos = side === 'top' ? `left:0;right:0;top:0;height:${th}` : side === 'bottom' ? `left:0;right:0;bottom:0;height:${th}` : side === 'right' ? `top:0;bottom:0;right:0;width:${th}` : `top:0;bottom:0;left:0;width:${th}`;
+            return `<div style="position:absolute;${pos};background:#c9b98f"></div>`;
+          })()}
+        </div>` : ''}
         <div class="muted" style="font-size:12px">${esc(t('uent.cm'))} · ${esc((UNIT_TYPES.find((x) => x.key === u.type) || UNIT_TYPES[0]).name)}</div>
       </div>
       <div class="row" style="gap:6px;margin-top:10px">
         <div style="flex:1"><label>${esc(t('uent.w'))}</label><input data-uf="w" type="text" inputmode="numeric" value="${esc(u.w)}"></div>
         <div style="flex:1"><label>${esc(t('uent.h'))}</label><input data-uf="h" type="text" inputmode="numeric" value="${esc(u.h)}"></div>
         <div style="flex:1"><label>${esc(t('uent.d'))}</label><input data-uf="d" type="text" inputmode="numeric" value="${esc(u.d)}"></div>
+      </div>
+      <div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px">
+        <label class="row" style="align-items:center;gap:8px"><input id="uFixedOn" type="checkbox" ${u.fixed.on ? 'checked' : ''} style="width:auto"> <span><b>${esc(t('uent.fixed'))}</b></span></label>
+        ${u.fixed.on ? `<div class="row" style="gap:6px;margin-top:8px">
+          ${[['top', t('uent.sideTop')], ['bottom', t('uent.sideBottom')], ['right', t('uent.sideRight')], ['left', t('uent.sideLeft')]].map(([k, nm]) => `<button class="btn${u.fixed.side === k ? ' primary' : ''}" type="button" data-ufix="${k}" style="flex:1">${esc(nm)}</button>`).join('')}
+        </div>
+        <div class="row" style="gap:6px;margin-top:8px">
+          <div style="flex:1"><label>${esc(t('uent.fixedSize'))}</label><input id="uFixedSize" type="text" inputmode="decimal" value="${esc(u.fixed.sizeCm)}"></div>
+        </div>` : ''}
       </div>
       <div class="row" style="gap:8px;align-items:center;margin-top:10px;justify-content:space-between">
         <span>${esc(t('uent.shelves'))}</span>
@@ -10252,7 +10284,7 @@ function viewUnitEntry() {
     ${state.unitList.length ? `<div class="card" style="margin-top:12px">
       <h2>${esc(t('uent.added'))}</h2>
       ${state.unitList.map((x, i) => `<div class="item"><div class="grow"><div class="name">${esc((UNIT_TYPES.find((ty) => ty.key === x.type) || UNIT_TYPES[0]).name)} ${arDigits(x.w)}×${arDigits(x.h)}×${arDigits(x.d)}</div>
-        <div class="sub">${esc(t('uent.shelves'))}: ${arDigits(x.shelves)}</div></div>
+        <div class="sub">${esc(t('uent.shelves'))}: ${arDigits(x.shelves)}${x.fixed && x.fixed.on ? ' · ' + esc(unitFixedPiece(x) ? unitFixedPiece(x).label + ' ' + arDigits(x.fixed.sizeCm) : '') : ''}</div></div>
         <button class="x" type="button" data-udel="${i}" aria-label="${esc(t('common.delete'))}">✕</button></div>`).join('')}
       <div class="sum"><span>${esc(t('uent.total'))}</span><b>${arDigits(Math.round(totalCm2 / 100) / 10)} ${esc(t('uent.m2'))}</b></div>
     </div>` : ''}
@@ -10276,6 +10308,11 @@ function viewUnitEntry() {
   root.querySelectorAll('[data-utype]').forEach((b) => {
     b.onclick = () => { u.type = b.dataset.utype; viewUnitEntry(); };
   });
+  const fx = $('#uFixedOn', root);
+  if (fx) fx.onchange = () => { u.fixed.on = fx.checked; viewUnitEntry(); };
+  root.querySelectorAll('[data-ufix]').forEach((b) => { b.onclick = () => { u.fixed.side = b.dataset.ufix; viewUnitEntry(); }; });
+  const fsz = $('#uFixedSize', root);
+  if (fsz) fsz.oninput = () => { u.fixed.sizeCm = fsz.value === '' ? '' : Number(fsz.value); const card = root.querySelectorAll('.card')[2]; const a = unitAreaCm2(u); if (card) { const first = card.querySelector('.sum b'); if (first) first.textContent = arDigits(Math.round(a / 100) / 10) + ' ' + t('uent.m2'); } };
   const minus = $('#uMinus', root); const plus = $('#uPlus', root);
   if (minus) minus.onclick = () => { u.shelves = Math.max(0, (Number(u.shelves) || 0) - 1); viewUnitEntry(); };
   if (plus) plus.onclick = () => { u.shelves = (Number(u.shelves) || 0) + 1; viewUnitEntry(); };
@@ -10678,6 +10715,8 @@ function viewKitchenSettings() {
         ${['side', 'shelf', 'floor', 'back', 'door'].map((part) => `<div style="flex:1"><label>${esc(t('kit.th.' + part))}</label><input data-th="${part}" type="text" inputmode="decimal" value="${esc(k.thicknessMm[part])}"></div>`).join('')}
       </div>` : `<div class="sum"><span>${esc(t('kit.th.shelf'))}</span><b>${arDigits(partThicknessMm('shelf', state.settings))} ${esc(t('kit.mm'))}</b></div>`}
       <div class="field" style="margin-top:8px"><label>${esc(t('kitset.filler'))}</label><input id="kFiller" type="text" inputmode="decimal" value="${esc(k.fillerGapCm)}"></div>
+      <div class="field"><label>${esc(t('kitset.sashSize'))}</label><input id="kSashSize" type="text" inputmode="decimal" value="${esc(k.sashSizeCm)}"></div>
+      <label class="row" style="align-items:center;gap:8px;margin-top:8px"><input id="kBarInCut" type="checkbox" ${k.barInCut ? 'checked' : ''} style="width:auto"> <span>${esc(t('kitset.barInCut'))}</span></label>
       <label class="row" style="align-items:center;gap:8px;margin-top:8px"><input id="kHandle" type="checkbox" ${k.integratedHandle ? 'checked' : ''} style="width:auto"> <span>${esc(t('kit.handle'))}</span></label>
       <label class="row" style="align-items:center;gap:8px;margin-top:8px"><input id="kLow" type="checkbox" ${k.lowClearance ? 'checked' : ''} style="width:auto"> <span>${esc(t('kit.lowClearance'))}</span></label>
     </div>
@@ -10709,6 +10748,8 @@ function viewKitchenSettings() {
       trimMm: Number(val('kTrim')) || 0, doorWidthTrimMm: Number(val('kTrimW')) || 0, doorHeightTrimMm: Number(val('kTrimH')) || 0,
       diffThickness: chk('kDiff'), thicknessMm: th,
       fillerGapCm: Number(val('kFiller')) || 0,
+      sashSizeCm: Number(val('kSashSize')) || 0,
+      barInCut: chk('kBarInCut'),
       integratedHandle: chk('kHandle'), lowClearance: chk('kLow'),
       corner: { lengthCm: Number(val('kcL')) || 0, widthCm: Number(val('kcW')) || 0, heightCm: Number(val('kcH')) || 0, wallAngleDeg: Number(val('kcAngle')) || 90 }
     };
