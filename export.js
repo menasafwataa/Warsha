@@ -8,6 +8,7 @@
 // واحد، فمفيش تقرير «ناسيينه».
 
 import { roleAr } from './stock.js';
+import { paidFromDocs } from './invoice.js';
 
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -57,14 +58,26 @@ export function datasets(state = {}, helpers = {}) {
     [{ key: 'id', name: 'رقم الأمر' }, { key: 'date', name: 'التاريخ' }, { key: 'customer', name: 'العميل' }, { key: 'areaM2', name: 'المساحة' }, { key: 'sale', name: 'سعر العميل' }, { key: 'status', name: 'الحالة' }],
     (state.orders || []).map((o) => ({
       id: o.id, date: iso(o.date), customer: (o.customer && o.customer.name) || o.customerName || '',
-      areaM2: num(o.areaM2), sale: o.sale != null ? num(o.sale) : null, status: o.status || ''
+      areaM2: num(o.areaM2),
+      // الإجمالي اللي على الشاشة هو total (بعد الخصم). sale مش موجود في سجلات الأوامر،
+      // فكان العمود بيطلع فاضي في كل أمر حقيقي.
+      sale: o.total != null ? num(o.total) : (o.sale != null ? num(o.sale) : null),
+      status: o.status || ''
     })));
 
   push('invoices', 'الفواتير',
     [{ key: 'id', name: 'رقم الفاتورة' }, { key: 'date', name: 'التاريخ' }, { key: 'customer', name: 'العميل' }, { key: 'total', name: 'الإجمالي' }, { key: 'paid', name: 'المدفوع' }, { key: 'remaining', name: 'الباقي' }],
     (state.invoices || []).map((i) => ({
       id: i.id, date: iso(i.date), customer: (i.customer && i.customer.name) || i.customerName || '',
-      total: num(i.total), paid: num(i.paid), remaining: r2(Math.max(0, num(i.total) - num(i.paid)))
+      // المدفوع من مستندات الدفع (زي الشاشة بالظبط)، مش من رقم مخزّن على الفاتورة:
+      // العربون مستند دفعة، ولو قرينا i.paid بس بيطلع صفر والملف بيناقض الشاشة.
+      total: num(i.total),
+      paid: (() => { const docs = paidFromDocs(i.id, state.payments || []); return r2(docs > 0 ? docs : num(i.paid)); })(),
+      remaining: (() => {
+        const docs = paidFromDocs(i.id, state.payments || []);
+        const paid = r2(docs > 0 ? docs : num(i.paid));
+        return r2(Math.max(0, num(i.total) - paid));
+      })()
     })));
 
   push('payments', 'الدفعات',

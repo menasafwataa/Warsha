@@ -13284,7 +13284,12 @@ function viewPrintDoc(orderId, kind) {
         { label: docLang === 'en' ? 'Order' : 'الأمر', value: order.label || order.id },
         { label: tl('common.customer'), value: customer.name || '' },
         { label: tl('common.date'), value: order.date || '' },
-        { label: docLang === 'en' ? 'Due' : 'الوعد', value: (order.production || {}).dueDate || '' }
+        { label: docLang === 'en' ? 'Due' : 'الوعد', value: (order.production || {}).dueDate || '' },
+        // مقاسات الوحدات على أمر الشغل: الصنايعي محتاج مقاس الفتحة، مش أطوال القص بس
+        ...(units.length ? [{
+          label: tl('doc.sizes'),
+          value: units.map((u) => `${u.widthCm != null ? u.widthCm : '—'}×${u.heightCm != null ? u.heightCm : '—'}${Number(u.count) > 1 ? ` ×${u.count}` : ''}`).join('  ·  ')
+        }] : [])
       ],
       head: WORK_ORDER_HEAD,
       rows: workOrderRows(cut.rows),

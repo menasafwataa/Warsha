@@ -175,7 +175,8 @@ export async function printThermal(inv, settings, opts = {}) {
  */
 export function workOrderRows(order = {}, settings = {}) {
   const ws = settings.workshop || {};
-  const egpNum = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `${Math.round(Number(n)).toLocaleString('en-US')} ج`);
+  // بالقرش زي الشاشة والفاتورة — التقريب للجنيه كان بيخلي الحرارية أقل من الورقة بـ25 قرش
+  const egpNum = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج`);
   const rows = [];
   rows.push({ text: ws.name || 'الورشة', size: 24, bold: true, align: 'right' });
   if (ws.phone) rows.push({ text: ws.phone, size: 15 });
