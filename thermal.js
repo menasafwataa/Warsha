@@ -17,7 +17,7 @@ export function receiptCanvas(inv, settings, dots = 576) {
   const pad = Math.round(dots * 0.04);
   const font = (px, bold) => `${bold ? '700 ' : ''}${px}px "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif`;
   const rows = (inv.lines || []).length + (inv.extras || []).length;
-  const h = 60 + rows * 26 + 190 + (Number(inv.returned) > 0 ? 44 : 0);
+  const h = 60 + rows * 26 + 190 + (Number(inv.returned) > 0 ? 44 : 0) + (Number(inv.discountAmount) > 0 ? 44 : 0);
   const cv = document.createElement('canvas');
   cv.width = dots; cv.height = h;
   const ctx = digitsOn(cv.getContext('2d'));
@@ -49,6 +49,13 @@ export function receiptCanvas(inv, settings, dots = 576) {
     ctx.font = font(17);
     ctx.fillText(`ضريبة ${inv.taxRate}٪`, dots - pad, y);
     money(egp(inv.taxAmount), y); y += 22;
+  }
+  // الخصم سطر ظاهر: قبل كده العميل كان بيجمع البنود ويطلع له فرق مش مكتوب على الورقة
+  const discount = Number(inv.discountAmount) > 0 ? Number(inv.discountAmount) : 0;
+  if (discount > 0) {
+    ctx.font = font(16);
+    ctx.fillText('قبل الخصم', dots - pad, y); money(egp(Number(inv.total) + discount), y); y += 22;
+    ctx.fillText('الخصم', dots - pad, y); money(egpMinus(discount), y); y += 22;
   }
   ctx.font = font(22, true);
   ctx.fillText(Number(inv.taxAmount) > 0 ? 'الإجمالي شامل الضريبة' : 'الإجمالي', dots - pad, y);
@@ -202,7 +209,12 @@ export function workOrderRows(order = {}, settings = {}) {
   }
   rows.push({ rule: true });
   rows.push({ text: 'الإجمالي', size: 20, bold: true, amount: egpNum(order.total) });
-  if (order.deposit != null && order.deposit !== '') rows.push({ text: 'المقدم', size: 15, amount: egpNum(order.deposit) });
+  if (order.deposit != null && order.deposit !== '') {
+    rows.push({ text: 'المقدم', size: 15, amount: egpNum(order.deposit) });
+    // الباقي أهم رقم عند التسليم — الورشة على الورق مش شايفاه
+    const left = Number(order.total) - Number(order.deposit);
+    if (Number.isFinite(left)) rows.push({ text: 'الباقي', size: 17, bold: true, amount: egpNum(left) });
+  }
   if (order.deliveryDate) rows.push({ text: `التسليم: ${order.deliveryDate}${order.deliveryTime ? ' ' + order.deliveryTime : ''}`, size: 14 });
   if (order.note) rows.push({ text: `ملاحظة: ${order.note}`, size: 14 });
   return rows;

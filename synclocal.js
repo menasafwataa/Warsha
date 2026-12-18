@@ -25,7 +25,34 @@ export const SYNC_STORES = {
   purchases: 'purchase',
   expenses: 'expense',
   suppliers: 'supplier',
-  deliveries: 'delivery'
+  deliveries: 'delivery',
+  // المخزون: من غيرهم الجهاز التاني بيشوف التوريد من غير أي صرف
+  issues: 'stockMove',
+  offcuts: 'stockMove',
+  counts: 'stockMove',
+  adjustments: 'stockMove',
+  stockTransfers: 'stockMove',
+  warehouses: 'warehouse',
+  // الموردين والفلوس
+  supplierMoves: 'supplierMove',
+  transfers: 'treasury',
+  reconciliations: 'treasury',
+  supplierPrices: 'supplierPrice',
+  purchaseRequests: 'purchaseRequest',
+  // الصنايعية والمرتبات
+  workers: 'worker',
+  wages: 'payroll',
+  attendance: 'attendance',
+  // الإكسسوار والدهان والتصميمات
+  accessoryDeliveries: 'accessoryMove',
+  accessoryIssues: 'accessoryMove',
+  accessoryAdjustments: 'accessoryMove',
+  paintings: 'painting',
+  paintingReturns: 'paintingReturn',
+  designs: 'design',
+  rooms: 'room',
+  measurements: 'measurement',
+  quotes: 'quote'
 };
 
 const META = 'syncmeta';
