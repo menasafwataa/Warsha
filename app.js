@@ -2798,6 +2798,15 @@ function viewKitchenSimple() {
     e.preventDefault();
     const cur = collect();
     state.kitchenForm = cur;
+    // مفيش قيم افتراضية: الصف الفاضي بيتشال، والصف الناقص بيقول للمستخدم صراحةً
+    let partial = false; let ready = 0;
+    cur.runs.forEach((run) => ['upper', 'lower'].forEach((band) => (run[band] || []).forEach((r) => {
+      const w = String(r.w || '').trim(), h = String(r.h || '').trim();
+      if (!w && !h) return;
+      if (!w || !h) { partial = true; return; }
+      ready += 1;
+    })));
+    if (partial || !ready) { toast(t('ks.needSize')); return; }
     try {
       const S = state.settings || {};
       state.kitchenResult = quickUnits({
