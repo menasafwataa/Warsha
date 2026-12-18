@@ -28,7 +28,7 @@ import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUni
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
 import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, transferProblems, transferBars, MAIN_WAREHOUSE_ID } from './warehouses.js';
-import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE, WORKSHOP_CURRENCIES, DEFAULT_WORKSHOP_CURRENCY, workshopCurrency } from './currencies.js';
+import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE, WORKSHOP_CURRENCIES, DEFAULT_WORKSHOP_CURRENCY, workshopCurrency, rebaseCurrencies } from './currencies.js';
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { marbleList, addMarble, removeMarble, setMarblePrice, marbleSpec, MARBLE_EDGES, marbleTakeoff } from './marble.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v412 · 2026-12-19';
+const APP_VERSION = 'v413 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -4129,8 +4129,14 @@ function viewSettings() {
     const f=new FormData(settingsForm);
     s.workshop.name = f.get('wname') || 'الورشة';
     s.workshop.phone = f.get('wphone') || '';
-    // عملة الورشة: اختيار بس — مفيش تحويل، والأرقام المحفوظة ما بتتغيّرش
-    s.currency = String(f.get('wcurrency') || DEFAULT_WORKSHOP_CURRENCY).toUpperCase();
+    // عملة الورشة: اختيار بس — مفيش تحويل، والأرقام المحفوظة ما بتتغيّرش.
+    // لكن أسعار تحويل المستندات كانت بالنسبة للعملة القديمة، فبتتفضى لحد ما تتكتب من جديد.
+    const newCur = String(f.get('wcurrency') || DEFAULT_WORKSHOP_CURRENCY).toUpperCase();
+    if (newCur !== String(s.currency || DEFAULT_WORKSHOP_CURRENCY).toUpperCase()) {
+      s.currencies = rebaseCurrencies(s, newCur);
+      s.currencyBase = newCur;
+    }
+    s.currency = newCur;
     setMoneyCurrency(workshopCurrency(s.currency));
     {
       // كل تغيير سعر بيتسجل بالقديم والجديد والتاريخ والمصدر — مفيش تغيير صامت

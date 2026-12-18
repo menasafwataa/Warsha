@@ -46,6 +46,10 @@ const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 export const BASE_CODE = 'EGP';
 
+/** عملة الحساب = عملة الورشة. الورشة اللي بالريال دفاترها بالريال،
+ *  وأي عملة تانية على مستند بتتحول من الريال — مش من الجنيه. */
+export const baseCodeOf = (settings = {}) => String(settings.currency || DEFAULT_WORKSHOP_CURRENCY).toUpperCase();
+
 /** العملات الافتراضية: الجنيه أساس، والدولار واليورو بسعر بيتعدّل من الإعدادات. */
 export const DEFAULT_CURRENCIES = [
   { code: 'EGP', name: 'جنيه مصري', symbol: 'ج', rate: 1, base: true },
@@ -53,8 +57,23 @@ export const DEFAULT_CURRENCIES = [
   { code: 'EUR', name: 'يورو', symbol: '€', rate: 54 }
 ];
 
+/** تغيير عملة الورشة: أسعار التحويل القديمة كانت بالنسبة للعملة القديمة،
+ *  فمينفعش تفضل زي ما هي. بنسيب العملة الجديدة أساس بسعر ١، وأسعار الباقي بتتفضى
+ *  (مش بنخترع سعر) لحد ما الورشة تكتبها من جديد. */
+export function rebaseCurrencies(settings = {}, newBase) {
+  const base = String(newBase || '').toUpperCase();
+  const old = currenciesOf(settings);
+  if (baseCodeOf(settings) === base) return old;
+  const others = old
+    .filter((c) => c.code !== base)
+    .map((c) => ({ code: c.code, name: c.name, symbol: c.symbol, rate: null }));
+  const w = workshopCurrency(base);
+  return [{ code: w.code, name: w.nameAr, symbol: w.ar, rate: 1, base: true }, ...others];
+}
+
 /** قايمة العملات من الإعدادات، والجنيه دايمًا موجود وأساسي. */
 export function currenciesOf(settings = {}) {
+  const base = baseCodeOf(settings);
   const list = Array.isArray(settings.currencies) && settings.currencies.length ? settings.currencies : DEFAULT_CURRENCIES;
   const cleaned = list
     .filter((c) => c && c.code)
@@ -62,20 +81,24 @@ export function currenciesOf(settings = {}) {
       code: String(c.code).toUpperCase().slice(0, 4),
       name: String(c.name || c.code),
       symbol: String(c.symbol || ''),
-      rate: c.code === BASE_CODE ? 1 : r2(c.rate),
-      base: c.code === BASE_CODE
+      rate: String(c.code).toUpperCase() === base ? 1 : r2(c.rate),
+      base: String(c.code).toUpperCase() === base
     }));
-  if (!cleaned.some((c) => c.code === BASE_CODE)) cleaned.unshift({ ...DEFAULT_CURRENCIES[0] });
+  if (!cleaned.some((c) => c.base)) {
+    const w = workshopCurrency(base);
+    cleaned.unshift({ code: w.code, name: w.nameAr, symbol: w.ar, rate: 1, base: true });
+  }
   return cleaned;
 }
 
-export function currencyOf(settings = {}, code = BASE_CODE) {
+export function currencyOf(settings = {}, code = null) {
+  const want = String(code || baseCodeOf(settings)).toUpperCase();
   const list = currenciesOf(settings);
-  return list.find((c) => c.code === String(code || '').toUpperCase()) || list[0];
+  return list.find((c) => c.code === want) || list[0];
 }
 
 /** سعر التحويل: كام جنيه للوحدة الواحدة من العملة. */
-export function rateOf(settings = {}, code = BASE_CODE) {
+export function rateOf(settings = {}, code = null) {
   return currencyOf(settings, code).rate || 0;
 }
 
@@ -97,7 +120,7 @@ export function fromBase(amountBase, code, settings = {}) {
  * سطر سعر بعملة أجنبية: بيرجّع الجنيه اللي بيتخزّن + بيانات العملة للمراجعة.
  * @returns {{base: number|null, code, rate, foreign: number, problems: string[]}}
  */
-export function fxLine({ amount = 0, code = BASE_CODE, settings = {} } = {}) {
+export function fxLine({ amount = 0, code = null, settings = {} } = {}) {
   const cur = currencyOf(settings, code);
   const foreign = r2(amount);
   const problems = [];
