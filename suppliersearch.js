@@ -25,10 +25,12 @@ export function filterSuppliers(suppliers = [], movesOf = () => ({ balance: 0 })
   const q = norm(opts.q);
   const category = opts.category || '';
   const balance = opts.balance || '';
+  const governorate = opts.governorate || '';
   const rows = [];
   for (const s of suppliers) {
     if (category && String(s.category || '') !== category) continue;
-    const hay = norm([s.name, s.phone, s.address, s.category, s.notes].join(' '));
+    if (governorate && String(s.governorate || '') !== governorate) continue;
+    const hay = norm([s.name, s.phone, s.address, s.category, s.notes, s.governorate, s.city].join(' '));
     if (q && !q.split(' ').every((part) => hay.includes(part))) continue;
     const t = movesOf(s) || {};
     const bal = Number(t.balance) || 0;
