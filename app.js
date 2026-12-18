@@ -8640,7 +8640,12 @@ async function viewDesign(orderId, guided = false) {
     // صورة الرسم من الكانفس الظاهر (3D أو 2D) — العميل بيشوف اللي على الشاشة
     let shot = '';
     try {
-      const cv = (api.scene3dCanvas || null) || $('#designCanvas', root);
+      // نرسم المشهد قبل التصوير، ونصوّر الكانفس الظاهر فعلًا
+      try { api.render(); } catch (e) { /* بنكمل */ }
+      const c2 = $('#designCanvas', root);
+      const c3 = api.scene3dCanvas || null;
+      const vis = (cv) => cv && cv.offsetParent !== null && cv.width > 0;
+      const cv = vis(c3) ? c3 : (vis(c2) ? c2 : (c3 || c2));
       if (cv && cv.toDataURL) shot = cv.toDataURL('image/png');
     } catch (e) { shot = ''; }
     const doc = printDocument({
