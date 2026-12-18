@@ -32,16 +32,31 @@ export function pricePerBarOf(delivery = {}) {
  * طبقات التكلفة لكل قطاع/جزء/لون، مرتّبة بالتاريخ.
  * @returns {Array<{key, profileSystem, role, color, layers: Array<{bars, pricePerBar, date, sourceId}>}>}
  */
-export function costLayers({ deliveries = [] } = {}) {
+export function costLayers({ deliveries = [], returns = [] } = {}) {
   const map = new Map();
   const rows = [...deliveries]
     .filter((d) => (!d.kind || d.kind === 'delivery') && Number(d.bars) > 0)
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  for (const d of rows) {
-    const k = keyOf(d);
-    if (!map.has(k)) map.set(k, { key: k, profileSystem: d.profileSystem || '', role: d.role || 'frame', color: d.color || '', layers: [] });
-    map.get(k).layers.push({ bars: Number(d.bars) || 0, pricePerBar: pricePerBarOf(d), date: d.date, sourceId: d.id || null });
+  const push = (g, bars, price, date, id, extra) => {
+    const k = keyOf(g);
+    if (!map.has(k)) map.set(k, { key: k, profileSystem: g.profileSystem || '', role: g.role || 'frame', color: g.color || '', layers: [] });
+    map.get(k).layers.push({ bars, pricePerBar: price, date, sourceId: id || null, ...(extra || {}) });
+  };
+  for (const d of rows) push(d, Number(d.bars) || 0, pricePerBarOf(d), d.date, d.id);
+  // مرتجع بيع بيرجّع أعواد للعهد: بيدخل طبقة زي التوريد. سعره مش متسجل (المرتجع مش بيقول
+  // تكلفة العود)، فبياخد آخر سعر معروف في نفس المجموعة — ولو مفيش، «سعر مش متسجل».
+  // من غير كده الأرصدة كانت ٨ والتقييم ٦ (٦٠٠ ج مختفية من قيمة المخزون).
+  for (const ret of returns) {
+    if (ret.kind !== 'sale') continue;
+    for (const l of ret.restock || []) {
+      if (!(Number(l.bars) > 0)) continue;
+      const k = keyOf(l);
+      const g = map.get(k);
+      const priced = g ? [...g.layers].reverse().find((x) => x.pricePerBar != null) : null;
+      push(l, Number(l.bars), priced ? priced.pricePerBar : null, ret.date, ret.id, { fromSaleReturn: true });
+    }
   }
+  for (const g of map.values()) g.layers.sort((a, b) => String(a.date).localeCompare(String(b.date)));
   return [...map.values()];
 }
 
