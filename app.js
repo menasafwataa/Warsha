@@ -3603,13 +3603,13 @@ function viewSettings() {
   view().innerHTML = `
     <form id="sf">
       <div class="card">
-        <h2>الورشة</h2>
-        <div class="field"><label>اسم الورشة</label><input name="wname" value="${esc(s.workshop.name)}"></div>
-        <div class="field"><label>التليفون</label><input name="wphone" inputmode="tel" value="${esc(s.workshop.phone || '')}"></div>
+        <h2>${t('set.l33')}</h2>
+        <div class="field"><label>${t('set.l17')}</label><input name="wname" value="${esc(s.workshop.name)}"></div>
+        <div class="field"><label>${t('set.l21')}</label><input name="wphone" inputmode="tel" value="${esc(s.workshop.phone || '')}"></div>
       </div>
       <div class="card">
-        <h2>سعر المتر</h2>
-        <div class="field"><label>سعر الورشة العام للمتر</label><input name="salePerM2" type="text" inputmode="decimal" value="${esc(s.pricing.salePerM2)}">
+        <h2>${t('set.l43')}</h2>
+        <div class="field"><label>${t('set.l45')}</label><input name="salePerM2" type="text" inputmode="decimal" value="${esc(s.pricing.salePerM2)}">
           ${(() => {
             const meta = priceMetaOf(s, 'pricing.salePerM2');
             const age = priceAge(meta, todayISO());
@@ -3633,83 +3633,83 @@ function viewSettings() {
         ${Object.entries(s.systems).map(([k, d]) => `<div class="field"><label>${esc(d.name)}</label>
           <input name="type_${esc(k)}" type="text" inputmode="decimal" placeholder="${t('price.notSet')}" value="${esc(priceFieldValue(d.pricePerM2))}"></div>`).join('')}
         <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="text" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
-        <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="text" inputmode="decimal" min="0" value="${esc((s.pricing || {}).wastePct != null ? s.pricing.wastePct : 10)}"></div>
+        <div class="field"><label>${t('set.l48')}</label><input name="wastePct" type="text" inputmode="decimal" min="0" value="${esc((s.pricing || {}).wastePct != null ? s.pricing.wastePct : 10)}"></div>
         <div class="row">
           <div style="flex:1"><label>${t('settings.kerfMm')}</label><input name="kerfMm" type="text" inputmode="decimal" min="0" step="0.5" value="${(s.bar || {}).kerfMm != null && (s.bar || {}).kerfMm !== '' ? esc(s.bar.kerfMm) : ''}" placeholder="—"></div>
           <div style="flex:1"><label>${t('settings.endTrimMm')}</label><input name="endTrimMm" type="text" inputmode="decimal" min="0" step="1" value="${(s.bar || {}).endTrimMm != null && (s.bar || {}).endTrimMm !== '' ? esc(s.bar.endTrimMm) : ''}" placeholder="—"></div>
         </div>
         <div class="field"><label>${t('settings.trimPerSideMm')}</label><input name="trimMm" type="text" inputmode="decimal" min="0" max="5" step="0.5" value="${(s.cut || {}).trimPerSideMm != null ? esc(s.cut.trimPerSideMm) : ''}" placeholder="—"></div>
         ${cutMigratedNote(s)}
-        <div class="field"><label>أقل طول باقة يتسجل (سم)</label><input name="minOffcutCm" type="text" inputmode="decimal" value="${esc(Math.round(minOffcutMm(s) / 10))}"></div>
+        <div class="field"><label>${t('set.l4')}</label><input name="minOffcutCm" type="text" inputmode="decimal" value="${esc(Math.round(minOffcutMm(s) / 10))}"></div>
         <div class="field"><label>وحدة العرض</label><select name="unitDisplay">
           ${UNITS.map((u) => `<option value="${esc(u.key)}" ${unitOf(s).key === u.key ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
         </select></div>
         <div class="row">
-          <div style="flex:1"><label>أقل عرض درفة (مم)</label><input name="limMinSashW" type="text" inputmode="decimal" value="${esc(((s.limits || {}).minSashWidthMm) || '')}"></div>
-          <div style="flex:1"><label>أكبر عرض درفة (مم)</label><input name="limMaxSashW" type="text" inputmode="decimal" value="${esc(((s.limits || {}).maxSashWidthMm) || '')}"></div>
+          <div style="flex:1"><label>${t('set.l6')}</label><input name="limMinSashW" type="text" inputmode="decimal" value="${esc(((s.limits || {}).minSashWidthMm) || '')}"></div>
+          <div style="flex:1"><label>${t('set.l8')}</label><input name="limMaxSashW" type="text" inputmode="decimal" value="${esc(((s.limits || {}).maxSashWidthMm) || '')}"></div>
         </div>
         <div class="row">
-          <div style="flex:1"><label>أقل ارتفاع درفة (مم)</label><input name="limMinSashH" type="text" inputmode="decimal" value="${esc(((s.limits || {}).minSashHeightMm) || '')}"></div>
-          <div style="flex:1"><label>أكبر ارتفاع درفة (مم)</label><input name="limMaxSashH" type="text" inputmode="decimal" value="${esc(((s.limits || {}).maxSashHeightMm) || '')}"></div>
+          <div style="flex:1"><label>${t('set.l3')}</label><input name="limMinSashH" type="text" inputmode="decimal" value="${esc(((s.limits || {}).minSashHeightMm) || '')}"></div>
+          <div style="flex:1"><label>${t('set.l7')}</label><input name="limMaxSashH" type="text" inputmode="decimal" value="${esc(((s.limits || {}).maxSashHeightMm) || '')}"></div>
         </div>
         <div class="row">
-          <div style="flex:1"><label>أقصى عدد درف</label><input name="limMaxLeaves" type="text" inputmode="decimal" inputmode="numeric" value="${esc(((s.limits || {}).maxLeaves) || '')}"></div>
-          <div style="flex:1"><label>أقل عرض حلق (مم)</label><input name="limMinFrame" type="text" inputmode="decimal" value="${esc(((s.limits || {}).minFrameMm) || '')}"></div>
+          <div style="flex:1"><label>${t('set.l2')}</label><input name="limMaxLeaves" type="text" inputmode="decimal" inputmode="numeric" value="${esc(((s.limits || {}).maxLeaves) || '')}"></div>
+          <div style="flex:1"><label>${t('set.l5')}</label><input name="limMinFrame" type="text" inputmode="decimal" value="${esc(((s.limits || {}).minFrameMm) || '')}"></div>
         </div>
-        <p class="muted" style="margin:0 4px">الحدود دي بتحذّر قبل القص على مقاس مش منطقي. سيبها فاضية لو مش عايز تحذير.</p>
-        <p class="muted" style="margin:0 4px">طول القص = الطول الصافي + بدل الزاويه + سماحية القص اللي فوق. جداول التخصيم بتدي مقاس القطعة النهائي، فالسماحية فاضية أو صفر معناها مفيش زيادة.</p>
-        <p class="muted" style="margin:0 4px">الهالك بيتحسب على كمية القطاعات في التكلفة (الكمية + النسبة). مش بيتحسب على الزجاج ولا الإكسسوار.</p>
+        <p class="muted" style="margin:0 4px">${t('set.l22')}</p>
+        <p class="muted" style="margin:0 4px">${t('set.l44')}</p>
+        <p class="muted" style="margin:0 4px">${t('set.l29')}</p>
       </div>
       <div class="card">
-        <h2>الهامش وسعر العميل</h2>
+        <h2>${t('set.l30')}</h2>
         <div class="row">
-          <div style="flex:1"><label>الهامش ٪ من التكلفة</label><input name="marginPct" type="text" inputmode="decimal" value="${esc(s.pricing.marginPct != null ? s.pricing.marginPct : s.pricing.suggestedMarginPct)}"></div>
-          <div style="flex:1"><label>أو مبلغ ثابت للأمر</label><input name="marginAmount" type="text" inputmode="decimal" value="${esc(s.pricing.marginAmount || 0)}"></div>
+          <div style="flex:1"><label>${t('set.l31')}</label><input name="marginPct" type="text" inputmode="decimal" value="${esc(s.pricing.marginPct != null ? s.pricing.marginPct : s.pricing.suggestedMarginPct)}"></div>
+          <div style="flex:1"><label>${t('set.l11')}</label><input name="marginAmount" type="text" inputmode="decimal" value="${esc(s.pricing.marginAmount || 0)}"></div>
         </div>
         <label style="display:flex;gap:8px;align-items:center;margin-top:10px">
           <input type="checkbox" name="autoPrice" ${s.pricing.autoPrice ? 'checked' : ''} style="width:auto">
-          <span>احسب سعر العميل من التكلفة + الهامش لما مفيش سعر متر متسجل</span>
+          <span>${t('set.l13')}</span>
         </label>
-        <p class="muted">التكلفة بتيجي من أسعارك إنت (قطاعات وزجاج وإكسسوار ومصنعية)، والهامش رقمك إنت. الفاتورة للعميل مابتعرضش غير سعره.</p>
+        <p class="muted">${t('set.l20')}</p>
       </div>
       <div class="card">
-        <h2>بنود المصاريف الإضافية</h2>
+        <h2>${t('set.l34')}</h2>
         ${(s.extras || []).map((e, i) => `<div class="row" style="margin-bottom:8px">
           <div style="flex:2"><label>${esc(e.name)}</label></div>
           <div><input name="ex_${i}" type="text" inputmode="decimal" value="${esc(e.amount || 0)}" aria-label="${esc(e.name)}"></div>
         </div>`).join('')}
-        <p class="muted">المبلغ ٠ معناه البند مش بيتحسب.</p>
+        <p class="muted">${t('set.l27')}</p>
       </div>
       <div class="card" id="accCard">
-        <h2>الإكسسوارات</h2>
-        <p class="muted">سعر الوحدة لكل صنف. صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر ولا كمية: الكمية بتتحدد في أمر الشغل، والصنف اللي من غير كمية ميدخلش في التكلفة.</p>
+        <h2>${t('set.l18')}</h2>
+        <p class="muted">${t('set.l41')}</p>
         ${Object.entries(s.accessories || {}).map(([k, a], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-accrow="${esc(k)}">
-          <div style="flex:2"><label${i ? ' class="sr"' : ''}>الصنف</label><input data-acc="${esc(k)}" data-af="name" value="${esc(a.name)}"></div>
-          <div style="width:86px"><label${i ? ' class="sr"' : ''}>الوحدة</label><input data-acc="${esc(k)}" data-af="unit" value="${esc(a.unit || '')}"></div>
-          <div style="width:96px"><label${i ? ' class="sr"' : ''}>السعر</label><input data-acc="${esc(k)}" data-af="price" type="text" inputmode="decimal" value="${Number(a.price) > 0 ? esc(a.price) : ''}"></div>
+          <div style="flex:2"><label${i ? ' class="sr"' : ''}>${t('set.l26')}</label><input data-acc="${esc(k)}" data-af="name" value="${esc(a.name)}"></div>
+          <div style="width:86px"><label${i ? ' class="sr"' : ''}>${t('set.l32')}</label><input data-acc="${esc(k)}" data-af="unit" value="${esc(a.unit || '')}"></div>
+          <div style="width:96px"><label${i ? ' class="sr"' : ''}>${t('set.l25')}</label><input data-acc="${esc(k)}" data-af="price" type="text" inputmode="decimal" value="${Number(a.price) > 0 ? esc(a.price) : ''}"></div>
           <button type="button" class="x" data-accDel="${esc(k)}" aria-label="مسح">✕</button>
         </div>`).join('')}
         <div class="row" style="margin-top:10px;align-items:flex-end">
-          <div style="flex:2"><label>صنف جديد</label><input id="accNew" placeholder="مثال: كليبس"></div>
-          <div style="width:86px"><label>الوحدة</label><input id="accNewUnit" placeholder="قطعة"></div>
-          <div style="width:96px"><label>السعر</label><input id="accNewPrice" type="text" inputmode="decimal"></div>
-          <button type="button" class="btn" id="accAdd">إضافة</button>
+          <div style="flex:2"><label>${t('set.l46')}</label><input id="accNew" placeholder="مثال: كليبس"></div>
+          <div style="width:86px"><label>${t('set.l32')}</label><input id="accNewUnit" placeholder="قطعة"></div>
+          <div style="width:96px"><label>${t('set.l25')}</label><input id="accNewPrice" type="text" inputmode="decimal"></div>
+          <button type="button" class="btn" id="accAdd">${t('set.l12')}</button>
         </div>
       </div>
       <div class="card" id="glassCard">
-        <h2>الزجاج</h2>
-        <p class="muted">سعر المتر المربع لكل نوع زجاج. صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.</p>
+        <h2>${t('set.l24')}</h2>
+        <p class="muted">${t('set.l39')}</p>
         ${Object.entries(s.glass || {}).map(([k, g], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-glassrow="${esc(k)}">
-          <div style="flex:2"><label${i ? ' class="sr"' : ''}>النوع</label><input data-glass="${esc(k)}" data-gf="name" value="${esc(g.name)}"></div>
-          <div style="width:110px"><label${i ? ' class="sr"' : ''}>سعر المتر م²</label><input data-glass="${esc(k)}" data-gf="pricePerM2" type="text" inputmode="decimal" value="${Number(g.pricePerM2) > 0 ? esc(g.pricePerM2) : ''}"></div>
+          <div style="flex:2"><label${i ? ' class="sr"' : ''}>${t('set.l28')}</label><input data-glass="${esc(k)}" data-gf="name" value="${esc(g.name)}"></div>
+          <div style="width:110px"><label${i ? ' class="sr"' : ''}>${t('set.l44')}</label><input data-glass="${esc(k)}" data-gf="pricePerM2" type="text" inputmode="decimal" value="${Number(g.pricePerM2) > 0 ? esc(g.pricePerM2) : ''}"></div>
           <div style="width:92px"><label${i ? ' class="sr"' : ''}>${t('glass.thickness')}</label><input data-glass="${esc(k)}" data-gf="thicknessMm" type="text" inputmode="decimal" value="${g.thicknessMm == null ? '' : esc(g.thicknessMm)}" placeholder="مم"></div>
           <button type="button" class="x" data-glassDel="${esc(k)}" aria-label="مسح">✕</button>
         </div>`).join('')}
         <div class="row" style="margin-top:10px;align-items:flex-end">
           <div style="flex:2"><label>نوع جديد</label><input id="glassNew" placeholder="مثال: زجاج حليبي ٦ مم"></div>
-          <div style="width:110px"><label>سعر المتر م²</label><input id="glassNewPrice" type="text" inputmode="decimal"></div>
+          <div style="width:110px"><label>${t('set.l44')}</label><input id="glassNewPrice" type="text" inputmode="decimal"></div>
           <div style="width:92px"><label>${t('glass.thickness')}</label><input id="glassNewThickness" type="text" inputmode="decimal" placeholder="مم"></div>
-          <button type="button" class="btn" id="glassAdd">إضافة</button>
+          <button type="button" class="btn" id="glassAdd">${t('set.l12')}</button>
         </div>
       </div>
       <div class="card">
@@ -3723,18 +3723,18 @@ function viewSettings() {
       </div>
       <div class="card">
         <h2>${t('home.backupTitle')}</h2>
-        <p class="muted">البرنامج بيحفظ نسخة كل يوم لوحده جوه الجهاز (آخر ٧ نسخ)، وبتنزّل ملف لما تحب. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين.</p>
-        <div class="sum"><span>آخر نسخة</span><span id="snapLast">—</span></div>
+        <p class="muted">${t('set.l19')}</p>
+        <div class="sum"><span>${t('set.l1')}</span><span id="snapLast">—</span></div>
         <div class="row" style="margin-top:8px">
           <button class="btn" type="button" id="snapNow" style="flex:1">نسخة دلوقتي</button>
-          <button class="btn" type="button" id="snapShare" style="flex:1">مشاركة الملف</button>
+          <button class="btn" type="button" id="snapShare" style="flex:1">${t('set.l47')}</button>
         </div>
         <button class="btn primary block" type="button" id="secureBackupOpen" style="margin-top:8px">${t('backup.secureOpen')}</button>
-        <button class="btn block" type="button" id="backupBtn" style="margin-top:8px">تنزيل نسخة احتياطية</button>
+        <button class="btn block" type="button" id="backupBtn" style="margin-top:8px">${t('set.l41')}</button>
         <p class="note" style="margin:6px 2px 0">${t('backup.localOnly')}</p>
         <div id="snapList" class="list" style="margin-top:10px"></div>
-        <a class="btn block" href="#/settings/import" style="margin-top:8px">استيراد من Excel (عملاء/أصناف)</a>
-        <a class="btn block" href="#/settings/danger" style="margin-top:8px">تصفير الدفتر والبدء من جديد</a>
+        <a class="btn block" href="#/settings/import" style="margin-top:8px">${t('set.l16')}</a>
+        <a class="btn block" href="#/settings/danger" style="margin-top:8px">${t('set.l35')}</a>
         <label class="btn block" style="margin-top:8px;text-align:center">استرجاع من ملف
           <input type="file" id="restoreFile" accept="application/json,.json,.warsha" style="display:none">
         </label>
@@ -3762,14 +3762,14 @@ function viewSettings() {
         </div>`;
       })()}
       <div class="card">
-        <h2>أنواع الشغل والخامات</h2>
-        <a class="btn block" href="#/settings/types">أنواع الشغل</a>
-        <a class="btn block" href="#/settings/materials" style="margin-top:8px">الخامات وقطاعاتها</a>
+        <h2>${t('set.l10')}</h2>
+        <a class="btn block" href="#/settings/types">${t('set.l9')}</a>
+        <a class="btn block" href="#/settings/materials" style="margin-top:8px">${t('set.l23')}</a>
         <a class="btn block" href="#/settings/marble" style="margin-top:8px">${t('marble.open')}</a>
       </div>
-      <button class="btn primary block" type="submit">حفظ الإعدادات</button>
+      <button class="btn primary block" type="submit">${t('set.l42')}</button>
     </form>
-    <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>
+    <p class="muted" style="margin-top:14px;text-align:center">${t('set.l45')}</p>
     <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">الإصدار ${esc(APP_VERSION)}</p>`;
   // الزجاج: سعر المتر لكل نوع، بيتحفظ أول ما تخرج من الخانة
   const saveGlass = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
@@ -3851,9 +3851,9 @@ function viewSettings() {
           ? all.map((s) => `<div class="item">
               <div class="grow"><div class="name">${esc(s.at.slice(0, 16).replace('T', ' '))}</div>
                 <div class="sub">${esc(s.records)} سجل · ${s.kind === 'auto' ? 'تلقائية' : 'يدوية'}</div></div>
-              <button class="btn" type="button" data-snaprestore="${esc(s.id)}">استرجاع</button>
+              <button class="btn" type="button" data-snaprestore="${esc(s.id)}">${t('set.l14')}</button>
             </div>`).join('')
-          : '<p class="muted">مفيش نسخ محفوظة لسه.</p>';
+          : '<p class="muted">${t('set.l48')}</p>';
         for (const b of box.querySelectorAll('[data-snaprestore]')) {
           b.onclick = async () => {
             const obj = await getSnapshot(b.dataset.snaprestore);
