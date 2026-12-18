@@ -8663,7 +8663,7 @@ async function viewDesign(orderId, guided = false) {
         { label: t('d3.handleLine'), value: handleName || t('d3.handleIntegrated') },
         { label: t('d3.marbleLine'), value: take ? `${arDigits(take.totalM)} ${t('d3.metre')} · ${arDigits(spec.thicknessCm)} ${t('d3.cm')}` : '—' },
         { label: t('d3.cutouts'), value: take ? arDigits(take.cutoutCount) : '0' },
-        { label: t('d3.price'), value: order.total ? egp(order.total) : t('d3.priceUnset') }
+        ...(order.total ? [{ label: t('d3.price'), value: egp(order.total) }] : [])
       ],
       note: t('d3.sheetNote'),
       images: shot ? [shot] : []
@@ -15028,7 +15028,11 @@ function openPrintDoc(doc, extra = null) {
   document.body.appendChild(root);
   const style = document.createElement('style');
   style.id = 'printStyle';
-  style.textContent = '@media print{body>*{display:none!important}#printHost{display:block!important}@page{size:A4;margin:12mm}}';
+  // الورقة بتاخد الشاشة كلها — شريط التصميم وشريط التنقل بيتخفوا في المعاينة والطباعة
+  style.textContent = '@media print{body>*{display:none!important}#printHost{display:block!important}@page{size:A4;margin:12mm}}'
+    + '#printHost{position:fixed;inset:0;z-index:9999;overflow:auto;background:#fff;padding:12px}'
+    + '#printHost ~ *{display:none!important}'
+    + '.d3bar,.tabs,#tabs,#adSlot,header,.topbar{display:none!important}';
   document.head.appendChild(style);
   // الصور (المسقط والمجسم) data URL جوه الصفحة: بنستنى تتحمّل قبل ما نطبع
   const imgs = [...root.querySelectorAll('img')];
