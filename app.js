@@ -12529,6 +12529,7 @@ function viewQuote(orderId) {
   const isDesign = !!order.isDesignQuote;
   const versions = versionsOf(orderId, state.quotes || []);
   const st = quoteStatus(versions);
+  const qCustomer = (state.customers || []).find((c) => c.id === order.customerId) || order.customer || {};
   const diff = st.approved && st.latest && st.stale ? diffVersions(st.approved, st.latest) : null;
   setHeader('عرض السعر', isDesign ? `#/design/${esc(order.designId)}` : `#/order/${orderId}`);
   view().innerHTML = `
@@ -12556,6 +12557,12 @@ function viewQuote(orderId) {
       <div class="sum"><span>أحدث نسخة</span><span>${st.latest ? `نسخة ${esc(st.latest.version)} · ${esc(st.latest.date)}${st.latest.total != null ? ' · ' + egp(st.latest.total) : ''}` : 'مفيش'}</span></div>
       <div class="sum"><span>النسخة المعتمدة</span><b>${st.approved ? `نسخة ${esc(st.approved.version)} · ${esc(st.approved.approved.by)} · ${esc(st.approved.approved.at)}` : 'لسه مفيش موافقة'}</b></div>
       ${st.stale ? '<p class="muted" style="color:var(--accent)">فيه تعديل بعد الموافقة — محتاج موافقة جديدة من العميل.</p>' : ''}
+      <div class="row" style="gap:8px;margin-top:8px">
+        <a class="btn" id="qPrint" href="#/order/${esc(orderId)}/print/quote" style="flex:1;text-align:center">${esc(t('q.print'))}</a>
+        <a class="btn" id="qWa" href="#" target="_blank" rel="noopener" style="flex:1;text-align:center">${esc(t('q.whatsapp'))}</a>
+      </div>
+      <div class="field" style="margin-top:8px"><label>${esc(t('q.deliveryDays'))}</label>
+        <input id="qDelivery" type="text" inputmode="numeric" value="${order.deliveryDays ? arDigits(order.deliveryDays) : ''}" placeholder="${t('q.deliveryDaysPh')}"></div>
       <button class="btn primary block" id="qNew" style="margin-top:8px">اعمل نسخة عرض من الحساب الحالي</button>
       ${st.approved && !quoteUsedInOrder(st.approved, state.orders || []) ? '<button class="btn block" id="qToOrder" style="margin-top:8px">اعمل أمر شغل من العرض المعتمد</button>' : ''}
       ${st.approved && quoteUsedInOrder(st.approved, state.orders || []) ? '<p class="muted" style="font-size:12px">العرض ده اتعمل منه أمر شغل خلاص.</p>' : ''}
@@ -12579,6 +12586,28 @@ function viewQuote(orderId) {
     </div>
     <div style="height:12px"></div>`;
   const root = view();
+  // deliveryDays: saved on the order, printed on the quote
+  const delInp = root.querySelector('#qDelivery');
+  if (delInp) delInp.onchange = async () => {
+    const raw = String(delInp.value).replace(/[^0-9\u0660-\u0669]/g, '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+    const n = Number(raw);
+    order.deliveryDays = Number.isFinite(n) && n > 0 ? n : null;
+    try { await db.put('orders', order); } catch (e) { void e; }
+    toast(t('q.deliverySaved'));
+  };
+  // whatsapp: short message with the quote number and total; the sheet goes via print
+  const waLink = root.querySelector('#qWa');
+  if (waLink) {
+    const num = waNumber(qCustomer.whatsapp || qCustomer.phone || '');
+    const total = (st.latest && st.latest.total) || order.total || null;
+    const msg = t('q.waMsg', {
+      n: (state.settings.workshop || {}).name || '',
+      v: st.latest ? st.latest.version : 1,
+      t: total ? egp(total) : ''
+    });
+    waLink.href = num ? `https://wa.me/${num}?text=${encodeURIComponent(msg)}` : '#';
+    if (!num) { waLink.style.opacity = '.5'; waLink.onclick = (e) => { e.preventDefault(); toast(t('q.noPhone')); }; }
+  }
   root.querySelector('#qNew').onclick = async () => {
     let computed = {};
     try { computed = computeOrder(applyColourPrices(draftFromOrder(order), state.settings), state.settings); } catch (e) { void e; }
@@ -15110,7 +15139,8 @@ function viewPrintDoc(orderId, kind) {
       meta: [
         { label: tl('common.customer'), value: customer.name || '' },
         { label: tl('common.phone'), value: customer.phone || '' },
-        { label: tl('common.date'), value: (src && src.date) || order.date || '' }
+        { label: tl('common.date'), value: (src && src.date) || order.date || '' },
+        ...(Number(order.deliveryDays) > 0 ? [{ label: docLang === 'en' ? 'Delivery' : 'مدة التنفيذ', value: `${arDigits(Number(order.deliveryDays))} ${docLang === 'en' ? 'days' : 'يوم'}` }] : [])
       ],
       head: [tl('doc.item'), tl('doc.size'), tl('common.count'), tl('doc.pricePerM2'), tl('common.total')],
       rows: items.map((it) => ({
@@ -15118,8 +15148,8 @@ function viewPrintDoc(orderId, kind) {
           it.name || '',
           it.size || (it.wCm ? `${it.wCm}×${it.hCm}` : ''),
           it.qty || 1,
-          it.pricePerM2 != null ? egp(it.pricePerM2) : 'مش متسجل',
-          it.total != null ? egp(it.total) : 'مش متسجل'
+          it.pricePerM2 != null ? egp(it.pricePerM2) : '',
+          it.total != null ? egp(it.total) : ''
         ]
       })),
       // مفيش إجمالي لو أي بند سعره مش متسجل — ورقة العميل ما تطلعش بأرقام متضاربة
@@ -15132,7 +15162,7 @@ function viewPrintDoc(orderId, kind) {
           value: egp(l.amount)
         })))
       ].filter((r) => r.value !== '' && r.value != null),
-      note: [quotePricesUnknown ? tl('doc.pricesUnknown') : '', (src && src.terms) || ''].filter(Boolean).join(' · ')
+      note: (src && src.terms) || ''
     });
   }
   // ورقة صورة التصميم: مسقط بمقاسات + شكل التصميم — بتطلع مع عرض سعر التصميم دايمًا
