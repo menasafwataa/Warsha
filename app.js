@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v364 · 2026-12-18';
+const APP_VERSION = 'v365 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -401,11 +401,14 @@ async function boot() {
   if (state.settings.license && state.settings.license.code) {
     try {
       const chk = await verifyCode(state.settings.license.code, state.fingerprint);
-      if (!chk.ok) {
+      // بصمة الجهاز اتغيّرت مع تحديث البرنامج (كانت فيها نسخة المتصفح): التوقيع سليم
+      // والبصمة مختلفة = كود اتدفع فعلًا على نفس الجهاز، ما نطفيش الباقة في وشه.
+      const sigOk = chk.ok || chk.why === 'device';
+      if (!sigOk) {
         state.settings.license = { ...state.settings.license, verified: false, why: chk.why };
         try { await saveWorkshop(); } catch (err) { void err; }
       } else if (state.settings.license.verified !== true) {
-        state.settings.license = { ...state.settings.license, verified: true, payload: chk.payload, why: null };
+        state.settings.license = { ...state.settings.license, verified: true, payload: chk.payload || state.settings.license.payload, why: null, fpMismatch: chk.why === 'device' };
         try { await saveWorkshop(); } catch (err) { void err; }
       }
     } catch (err) { void err; }
