@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v378 · 2026-12-18';
+const APP_VERSION = 'v379 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1297,28 +1297,93 @@ function route() {
   location.hash = '#/orders';
 }
 
+// ===== البحث في القوايم: مستمع واحد على المستند =====
+// الشاشة بتترسم أكتر من مرة (هيكل تحميل وبعدين المحتوى)، فأي مستمع بيتربط بالحقل جوه رندر
+// بيضيع مع الرندر اللي بعده — والنتيجة إن الكتابة كانت بتاكل حروف والقايمة ما تتفلترش.
+// الحل: مستمع واحد على المستند بيتعامل مع الحقل وقت الحدث، مش وقت الرسم.
+let listSearchBound = false;
+function bindListSearch() {
+  if (listSearchBound) return;
+  listSearchBound = true;
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    const id = el && el.id;
+    if (id === 'custSearch') {
+      state.custQuery = el.value;
+      const box = document.querySelector('#custList');
+      if (box) box.innerHTML = customersListHTML(el.value);
+    } else if (id === 'ordSearch') {
+      state.orderQuery = el.value;
+      const box = document.querySelector('#ordList');
+      if (box) box.innerHTML = ordersListHTML(el.value);
+    }
+  }, true);
+}
+
+const digitsOf = (v) => String(v || '').replace(/\D/g, '');
+
+/** صفوف قايمة الأوامر بعد الفلتر والبحث. */
+function ordersListRows(query, filter = state.orderFilter || 'all') {
+  const q = String(query || '').trim();
+  return ordersSummary(state.orders).filter((r) => {
+    if (filter !== 'all' && filter !== 'late') {
+      const o = state.orders.find((x) => x.id === r.id);
+      if (!o || stageOf(o) !== filter) return false;
+    } else if (filter === 'late' && deliveryState(r).key !== 'late') return false;
+    if (!q) return true;
+    const o = state.orders.find((x) => x.id === r.id) || {};
+    const phone = (o.customer && o.customer.phone) || '';
+    return String(r.customerName || '').includes(q)
+      || String(r.id).toLowerCase().includes(q.toLowerCase())
+      || (phone && (String(phone).includes(q) || (digitsOf(q).length >= 3 && digitsOf(phone).includes(digitsOf(q)))));
+  });
+}
+
+/** HTML قايمة الأوامر — بيتستخدم في الرسم وفي البحث (نفس الكود، مش نسختين). */
+function ordersListHTML(query) {
+  const rows = ordersListRows(query);
+  if (!rows.length) return `<div class="empty">${t('ord.empty')}</div>`;
+  return rows.map((r) => {
+    const o = state.orders.find((x) => x.id === r.id);
+    const inv = state.invoices.find((i) => i.orderId === r.id);
+    const w = warrantyState(o || {}, state.settings);
+    const ds = deliveryState(r);
+    return `<a class="item" href="#/order/${esc(r.id)}">
+          <div class="grow">
+            <div class="name">${esc(r.customerName)}</div>
+            <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${t('ord.units', { n: r.units })} · ${r.areaM2} ${t('common.m2')} ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : '')}</div>
+          </div>
+          <div class="amt">${egp(r.total)}${ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''}</div>
+        </a>`;
+  }).join('');
+}
+
+/** HTML قايمة العملاء بعد البحث (اسم أو تليفون). */
+function customersListHTML(query) {
+  const q = String(query || '').trim();
+  const rows = [...(state.customers || [])]
+    .filter((c) => !q || String(c.name || '').includes(q)
+      || [c.phone, c.phone2, c.whatsapp].some((p) => p && (String(p).includes(q) || digitsOf(p).includes(digitsOf(q)))))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+  if (!rows.length) return `<div class="empty">${q ? t('cust.emptySearch') : t('cust.empty')}</div>`;
+  const docs = billingDocs();
+  return rows.map((c) => {
+    const acc = customerAccount(c.id, state.orders || [], docs.invoices, c.openingBalance, docs.payments);
+    const accNet = customerNet(c);
+    return `<a class="item" href="#/customer/${esc(c.id)}">
+          <div class="grow">
+            <div class="name">${esc(c.name)}</div>
+            <div class="sub">${esc(c.phone || t('cust.noPhone'))} · ${t('cust.orders', { n: acc.orders.length })}${acc.outstanding ? t('cust.owed', { amt: egp(accNet.outstanding) }) : ''}</div>
+          </div>
+        </a>`;
+  }).join('');
+}
+
 // ===== قايمة الأوامر =====
 function viewOrders() {
   setHeader(t('ord.title'), null);
   const filter = state.orderFilter || 'all';
   const q = String(state.orderQuery || '').trim();
-  const digits = (v) => String(v || '').replace(/\D/g, '');
-  // البحث بيفلتر القايمة في مكانها — مفيش إعادة رسم للشاشة كلها،
-  // عشان الحقل ما يفقدش التركيز وما يبلعش حروف وإنت بتكتب (كان بيحصل)
-  const computeRows = (query) => ordersSummary(state.orders).filter((r) => {
-    if (filter !== 'all' && filter !== 'late') {
-      const o = state.orders.find((x) => x.id === r.id);
-      if (!o || stageOf(o) !== filter) return false;
-    } else if (filter === 'late' && deliveryState(r).key !== 'late') return false;
-    if (!query) return true;
-    const o = state.orders.find((x) => x.id === r.id) || {};
-    const phone = (o.customer && o.customer.phone) || '';
-    return String(r.customerName || '').includes(query)
-      || String(r.id).toLowerCase().includes(query.toLowerCase())
-      || (phone && (String(phone).includes(query) || (digits(query).length >= 3 && digits(phone).includes(digits(query)))));
-  });
-  const rows = computeRows(q);
-  const total = rows.reduce((a, r) => a + (Number(r.total) || 0), 0);
   view().innerHTML = `
     <div class="card">
       <div class="row">
@@ -1333,89 +1398,28 @@ function viewOrders() {
       </div>
     </div>
     <div class="list" id="ordList">
-      ${rows.length ? rows.map((r) => {
-        const o = state.orders.find((x) => x.id === r.id);
-        const inv = state.invoices.find((i) => i.orderId === r.id);
-        return `<a class="item" href="#/order/${esc(r.id)}">
-          <div class="grow">
-            <div class="name">${esc(r.customerName)}</div>
-            <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${t('ord.units', { n: r.units })} · ${r.areaM2} م² ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${(() => { const w = warrantyState(o || {}, state.settings); return w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : ''); })()}</div>
-          </div>
-          <div class="amt">${egp(r.total)}${(() => { const ds = deliveryState(r); return ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''; })()}</div>
-        </a>`;
-      }).join('') : `<div class="empty">${t('ord.empty')}</div>`}
+      ${ordersListHTML(q)}
     </div>`;
   view().querySelectorAll('[data-filter]').forEach((b) => {
     b.onclick = () => { state.orderFilter = b.dataset.filter; viewOrders(); };
   });
-  const os = $('#ordSearch');
-  if (os) os.addEventListener('input', () => {
-    state.orderQuery = os.value;
-    const box = $('#ordList');
-    if (!box) return;
-    const rs = computeRows(String(os.value || '').trim());
-    box.innerHTML = rs.length ? rs.map((r) => {
-      const o = state.orders.find((x) => x.id === r.id);
-      const inv = state.invoices.find((i) => i.orderId === r.id);
-      return `<a class="item" href="#/order/${esc(r.id)}">
-        <div class="grow">
-          <div class="name">${esc(r.customerName)}</div>
-          <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${t('ord.units', { n: r.units })} · ${r.areaM2} ${t('common.m2')} ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}</div>
-        </div>
-        <div class="amt">${egp(r.total)}</div>
-      </a>`;
-    }).join('') : `<div class="empty">${t('ord.empty')}</div>`;
-  });
+  bindListSearch();
 }
+
 
 // ===== العملاء =====
 function viewCustomers() {
   setHeader(t('nav.customers'), null);
   const q = (state.custQuery || '').trim();
-  const digits = (v) => String(v || '').replace(/\D/g, '');
-  const list = [...state.customers]
-    .filter((c) => !q || String(c.name || '').includes(q)
-      || [c.phone, c.phone2, c.whatsapp].some((p) => p && (String(p).includes(q) || digits(p).includes(digits(q)))))
-    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || String(b.name || '').localeCompare(String(a.name || ''), 'ar'));
   view().innerHTML = `
     <div class="card">
       <input id="custSearch" placeholder="${t('cust.search')}" value="${esc(q)}" style="margin-bottom:8px">
       <a class="btn primary block" href="#/customer/new">${t('cust.new')}</a>
     </div>
     <div class="list" id="custList">
-      ${list.length ? list.map((c) => {
-        const acc = customerAccount(c.id, state.orders || [], billingDocs().invoices, c.openingBalance, billingDocs().payments);
-        const accNet = customerNet(c);
-        return `<a class="item" href="#/customer/${esc(c.id)}">
-          <div class="grow">
-            <div class="name">${esc(c.name)}</div>
-            <div class="sub">${esc(c.phone || t('cust.noPhone'))} · ${t('cust.orders', { n: acc.orders.length })}${acc.outstanding ? t('cust.owed', { amt: egp(accNet.outstanding) }) : ''}</div>
-          </div>
-        </a>`;
-      }).join('') : `<div class="empty">${q ? t('cust.emptySearch') : t('cust.empty')}</div>`}
+      ${customersListHTML(q)}
     </div>`;
-  const si = $('#custSearch');
-  if (si) {
-    // فلترة في مكانها: الحقل ما يفقدش التركيز وما يبلعش حروف (كان بيعيد رسم الشاشة كل ضغطة)
-    si.addEventListener('input', () => {
-      state.custQuery = si.value;
-      const box = $('#custList');
-      if (!box) return;
-      const q2 = String(si.value || '').trim();
-      const rows2 = [...state.customers].filter((c) => !q2 || String(c.name || '').includes(q2)
-        || [c.phone, c.phone2, c.whatsapp].some((ph) => ph && (String(ph).includes(q2) || digits(ph).includes(digits(q2)))));
-      box.innerHTML = rows2.length ? rows2.map((c) => {
-        const acc2 = customerAccount(c.id, state.orders || [], billingDocs().invoices, c.openingBalance, billingDocs().payments);
-        const accNet2 = customerNet(c);
-        return `<a class="item" href="#/customer/${esc(c.id)}">
-          <div class="grow">
-            <div class="name">${esc(c.name)}</div>
-            <div class="sub">${esc(c.phone || t('cust.noPhone'))} · ${t('cust.orders', { n: acc2.orders.length })}${acc2.outstanding ? t('cust.owed', { amt: egp(accNet2.outstanding) }) : ''}</div>
-          </div>
-        </a>`;
-      }).join('') : `<div class="empty">${q2 ? t('cust.emptySearch') : t('cust.empty')}</div>`;
-    });
-  }
+  bindListSearch();
 }
 
 function viewCustomerNew() {
