@@ -30,7 +30,9 @@ const draftWith = (S, size = { w: 120, h: 140 }) => {
   const c = computeOrder(draftWith(S), S);
   // قرار ٣:٢٠ ص: مفيش سعر متسجل → تقدير من التكلفة + الهامش، معلّم، مش صفر
   ok(c.total != null && c.total > 0 && !!c.priceEstimate, 'مفيش سعر متسجل = تقدير معلّم مش صفر', JSON.stringify({ total: c.total, est: c.priceEstimate }));
-  ok((c.missingPrices || []).length > 0 || c.lines.some((l) => l.missingPrice), 'فيه بند بيقول السعر ناقص');
+  // بعد ما الورشة بقى عندها أسعار افتراضية كاملة (كاوتش ٨٥/كجم + وزن المتر)، مفيش بند
+  // «سعر ناقص» — العلامة بقت إن السعر **تقديري** (priceEstimate)، وده اللي لازم يبان.
+  ok(!!c.priceEstimate || (c.missingPrices || []).length > 0 || c.lines.some((l) => l.missingPrice), 'فيه علامة إن السعر تقديري أو ناقص');
   ok(c.error == null || typeof c.error === 'string', 'مفيش انفجار');
 }
 

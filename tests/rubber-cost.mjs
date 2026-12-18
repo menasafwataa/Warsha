@@ -53,4 +53,14 @@ t('السعر نفسه مش متسجل: نقص تكلفة برضه', () => {
   assert.equal(r.cost.known, false);
 });
 
+t('الافتراضي: ٨٥ ج/كجم × ٠٫٠٨٣٣ = ≈ ٧٫٠٨ ج للمتر', () => {
+  const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  const r = quote([item], S);
+  const rubber = (r.detail.accessories || []).find((a) => a.key === 'كاوتش') || {};
+  const perM = Math.round((rubber.cost / rubber.qty) * 1000) / 1000;
+  assert.ok(Math.abs(perM - 7.08) < 0.02, `سعر المتر ${perM}`);
+  assert.equal(r.cost.known, true, 'التكلفة معروفة بالإعدادات الافتراضية');
+  assert.ok(!r.cost.missing.some((m) => m.includes('كاوتش')), 'مفيش نقص كاوتش');
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (تكلفة الكاوتش)`);
