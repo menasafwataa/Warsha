@@ -756,6 +756,8 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     };
     // بناخد أول ضربة **على وحدة**، مش أول ضربة على أي حاجة: الأرضية والحيطان
     // بتتقابل قبل الوحدة في بعض الزوايا، وكانت بتمنع اختيار الوحدة باللمس.
+    const rectHit = pickRect(clientX, clientY);
+    if (rectHit) return rectHit;
     const firstUnit = (list) => list.find((h) => h.object.userData.unitId);
     const hit = firstUnit(hitsAt(0, 0));
     if (hit) return { id: hit.object.userData.unitId };
@@ -811,6 +813,44 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     for (const surf of surfaces) surf.visible = true;
     return dist;
   }
+  // مستطيل كل وحدة على الشاشة: بنسقط الـ٨ زوايا بتاعة صندوقها بالكاميرا الحالية.
+  // ده مش معتمد على raycast ولا على شكل الوحدة — بيشتغل مع أي حيطة وأي لفّة.
+  function screenRects() {
+    if (!lastCamera) return [];
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return [];
+    const out = [];
+    for (const [id, nodes] of unitMeshes) {
+      const box = new THREE.Box3();
+      for (const n of nodes) { if (n) box.expandByObject(n); }
+      if (box.isEmpty()) continue;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, depth = 0, k = 0;
+      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+        const v = new THREE.Vector3(x, y, z).project(lastCamera);
+        const px = r.left + ((v.x + 1) / 2) * r.width;
+        const py = r.top + ((1 - v.y) / 2) * r.height;
+        if (px < minX) minX = px; if (px > maxX) maxX = px;
+        if (py < minY) minY = py; if (py > maxY) maxY = py;
+        depth += v.z; k++;
+      }
+      out.push({ id, x: minX, y: minY, w: maxX - minX, h: maxY - minY, depth: depth / Math.max(1, k) });
+    }
+    return out;
+  }
+
+  /** اختيار الوحدة من نقطة: أقرب وحدة للكاميرا اللي النقطة جواها. */
+  function pickRect(clientX, clientY) {
+    const rects = screenRects();
+    let best = null;
+    for (const rc of rects) {
+      const pad = 6;
+      if (clientX < rc.x - pad || clientX > rc.x + rc.w + pad) continue;
+      if (clientY < rc.y - pad || clientY > rc.y + rc.h + pad) continue;
+      if (!best || rc.depth < best.depth) best = rc;
+    }
+    return best ? { id: best.id } : null;
+  }
+
   // إسقاط نقطة (سم) على الشاشة: بيستخدم في اختيار الوحدة باللمس لما الـraycast يفشل
   function project(xCm, yCm, zCm) {
     if (!lastCamera) return null;
@@ -821,7 +861,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   }
 
   return {
-    supported: true, render, pick, project, scene, camera: () => lastCamera,
+    supported: true, render, pick, pickRect, screenRects, project, scene, camera: () => lastCamera,
     dispose() {
       const geometry = new Set(), materials = new Set();
       scene.traverse(o => {
