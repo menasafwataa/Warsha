@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v377 · 2026-12-18';
+const APP_VERSION = 'v378 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -1303,18 +1303,21 @@ function viewOrders() {
   const filter = state.orderFilter || 'all';
   const q = String(state.orderQuery || '').trim();
   const digits = (v) => String(v || '').replace(/\D/g, '');
-  const rows = ordersSummary(state.orders).filter((r) => {
+  // البحث بيفلتر القايمة في مكانها — مفيش إعادة رسم للشاشة كلها،
+  // عشان الحقل ما يفقدش التركيز وما يبلعش حروف وإنت بتكتب (كان بيحصل)
+  const computeRows = (query) => ordersSummary(state.orders).filter((r) => {
     if (filter !== 'all' && filter !== 'late') {
       const o = state.orders.find((x) => x.id === r.id);
       if (!o || stageOf(o) !== filter) return false;
     } else if (filter === 'late' && deliveryState(r).key !== 'late') return false;
-    if (!q) return true;
+    if (!query) return true;
     const o = state.orders.find((x) => x.id === r.id) || {};
     const phone = (o.customer && o.customer.phone) || '';
-    return String(r.customerName || '').includes(q)
-      || String(r.id).toLowerCase().includes(q.toLowerCase())
-      || (phone && (String(phone).includes(q) || (digits(q).length >= 3 && digits(phone).includes(digits(q)))));
+    return String(r.customerName || '').includes(query)
+      || String(r.id).toLowerCase().includes(query.toLowerCase())
+      || (phone && (String(phone).includes(query) || (digits(query).length >= 3 && digits(phone).includes(digits(query)))));
   });
+  const rows = computeRows(q);
   const total = rows.reduce((a, r) => a + (Number(r.total) || 0), 0);
   view().innerHTML = `
     <div class="card">
@@ -1329,7 +1332,7 @@ function viewOrders() {
         ${ORDER_STATUS.map((s) => `<button class="btn" data-filter="${s.key}" aria-pressed="${filter === s.key}">${s.name}</button>`).join('')}
       </div>
     </div>
-    <div class="list">
+    <div class="list" id="ordList">
       ${rows.length ? rows.map((r) => {
         const o = state.orders.find((x) => x.id === r.id);
         const inv = state.invoices.find((i) => i.orderId === r.id);
@@ -1348,10 +1351,20 @@ function viewOrders() {
   const os = $('#ordSearch');
   if (os) os.addEventListener('input', () => {
     state.orderQuery = os.value;
-    const pos = os.selectionStart;
-    viewOrders();
-    const n = $('#ordSearch');
-    if (n) { n.focus(); n.setSelectionRange(pos, pos); }
+    const box = $('#ordList');
+    if (!box) return;
+    const rs = computeRows(String(os.value || '').trim());
+    box.innerHTML = rs.length ? rs.map((r) => {
+      const o = state.orders.find((x) => x.id === r.id);
+      const inv = state.invoices.find((i) => i.orderId === r.id);
+      return `<a class="item" href="#/order/${esc(r.id)}">
+        <div class="grow">
+          <div class="name">${esc(r.customerName)}</div>
+          <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${t('ord.units', { n: r.units })} · ${r.areaM2} ${t('common.m2')} ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}</div>
+        </div>
+        <div class="amt">${egp(r.total)}</div>
+      </a>`;
+    }).join('') : `<div class="empty">${t('ord.empty')}</div>`;
   });
 }
 
@@ -1369,7 +1382,7 @@ function viewCustomers() {
       <input id="custSearch" placeholder="${t('cust.search')}" value="${esc(q)}" style="margin-bottom:8px">
       <a class="btn primary block" href="#/customer/new">${t('cust.new')}</a>
     </div>
-    <div class="list">
+    <div class="list" id="custList">
       ${list.length ? list.map((c) => {
         const acc = customerAccount(c.id, state.orders || [], billingDocs().invoices, c.openingBalance, billingDocs().payments);
         const accNet = customerNet(c);
@@ -1383,7 +1396,25 @@ function viewCustomers() {
     </div>`;
   const si = $('#custSearch');
   if (si) {
-    si.addEventListener('input', () => { state.custQuery = si.value; const p = si.selectionStart; viewCustomers(); const n = $('#custSearch'); if (n) { n.focus(); n.setSelectionRange(p, p); } });
+    // فلترة في مكانها: الحقل ما يفقدش التركيز وما يبلعش حروف (كان بيعيد رسم الشاشة كل ضغطة)
+    si.addEventListener('input', () => {
+      state.custQuery = si.value;
+      const box = $('#custList');
+      if (!box) return;
+      const q2 = String(si.value || '').trim();
+      const rows2 = [...state.customers].filter((c) => !q2 || String(c.name || '').includes(q2)
+        || [c.phone, c.phone2, c.whatsapp].some((ph) => ph && (String(ph).includes(q2) || digits(ph).includes(digits(q2)))));
+      box.innerHTML = rows2.length ? rows2.map((c) => {
+        const acc2 = customerAccount(c.id, state.orders || [], billingDocs().invoices, c.openingBalance, billingDocs().payments);
+        const accNet2 = customerNet(c);
+        return `<a class="item" href="#/customer/${esc(c.id)}">
+          <div class="grow">
+            <div class="name">${esc(c.name)}</div>
+            <div class="sub">${esc(c.phone || t('cust.noPhone'))} · ${t('cust.orders', { n: acc2.orders.length })}${acc2.outstanding ? t('cust.owed', { amt: egp(accNet2.outstanding) }) : ''}</div>
+          </div>
+        </a>`;
+      }).join('') : `<div class="empty">${q2 ? t('cust.emptySearch') : t('cust.empty')}</div>`;
+    });
   }
 }
 
