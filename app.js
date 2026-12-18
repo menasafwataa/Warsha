@@ -8487,12 +8487,31 @@ async function viewDesign(orderId, guided = false) {
     sheetIn.querySelectorAll('[data-mspl]').forEach((b) => { b.onclick = () => save({ backsplashCm: Number(b.dataset.mspl) }); });
   };
 
+  // اللون لكل جزء: سفلي · علوي · أبواب · رخامة — أي اختيار بيغيّر المجسم فورًا
   $('#dColour', root).onclick = () => {
+    let target = 'base';
+    const K = () => (state.settings.kitchen = state.settings.kitchen || {});
+    const applyTo = async (name) => {
+      if (target === 'base') {
+        order.units = order.units.map((u) => ((u.tier || 'base') === 'base' ? { ...u, color: name } : u));
+      } else if (target === 'wall') {
+        order.units = order.units.map((u) => ((u.tier === 'wall_low' || u.tier === 'wall_high' || u.tier === 'tall') ? { ...u, color: name } : u));
+      } else if (target === 'doors') {
+        const fins = finishesOf(state.settings, (order.units[0] || {}).profileSystem || '');
+        const f = fins.find((x) => x.name === name);
+        K().panelColor = (f && f.hex) || K().panelColor;
+      }
+      try { api.render(); } catch (e) { void e; }
+      try { await storeDesign(); } catch (e) { void e; }
+    };
     const current = (order.units[0] || {}).color || '';
     const renderList = () => {
       const fins = finishesOf(state.settings, (order.units[0] || {}).profileSystem || '');
       openSheet(`
         <div class="sheethead"><b>${esc(t('d3.colour'))}</b><button class="x" type="button" id="dColClose" aria-label="${esc(t('common.close'))}">✕</button></div>
+        <div class="coltargets">
+          ${[['base', t('d3.tBase')], ['wall', t('d3.tWall')], ['doors', t('d3.tDoors')]].map(([k, lbl]) => `<button class="dpreset${target === k ? ' on' : ''}" type="button" data-ctarget="${k}">${esc(lbl)}</button>`).join('')}
+        </div>
         <div class="colgrid">
           ${fins.map((f) => {
             const on = String(f.name) === String((order.units[0] || {}).color || '');
@@ -8505,14 +8524,19 @@ async function viewDesign(orderId, guided = false) {
         </div>`);
       const cl = $('#dColClose', sheetIn);
       if (cl) cl.onclick = () => closeSheet();
+      // اختيار الجزء: بيغيّر اللي اللون بيتطبق عليه
+      sheetIn.querySelectorAll('[data-ctarget]').forEach((b) => {
+        b.onclick = () => { target = b.dataset.ctarget; renderList(); };
+      });
+      const head = $('.coltargets', sheetIn);
+      if (head) head.querySelectorAll('[data-ctarget]').forEach((b) => b.classList.toggle('on', b.dataset.ctarget === target));
       sheetIn.querySelectorAll('[data-col]').forEach((b) => {
         b.onclick = async () => {
           const name = b.dataset.col;
           order.units = order.units.map((u) => ({ ...u, color: name }));
           // الرسم فورًا — والحفظ في الخلفية
-          try { api.render(); } catch (e) { void e; }
-          renderList();          // القايمة تفضل مفتوحة والمختار معلّم
-          try { await storeDesign(); } catch (e) { void e; }
+          await applyTo(name);    // الرسم يتغيّر فورًا
+          renderList();           // القايمة تفضل مفتوحة والمختار معلّم
         };
       });
     };

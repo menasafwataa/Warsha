@@ -126,6 +126,10 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
   const marbleHex = marbleKey ? ((((settings || {}).marble || {})[marbleKey] || {}).hex || '') : '';
   const topHexUse = /^#[0-9a-f]{6}$/i.test(marbleHex) ? marbleHex : topHex;
   const glassHex = K.glassColor || '#cfe3ea';
+  // لون الأبواب منفصل عن لون الهيكل: لو محدد في الإعدادات بيلبس الأبواب كلها
+  const frontHex = K.panelColor || null;
+  // لون الوحدات العلوية منفصل عن السفلية
+  const wallHex = K.wallColor || null;
 
   // صورة اللون (لو الورشة حطتها) بتبقى خامة على الضلفة، ولون الـhex بيفضل احتياطي
   const texCache = new Map();
@@ -256,7 +260,8 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
       const isCorner = /زاوي|corner/i.test(kind);
       const isCupboard = /دولاب|cupboard|wardrobe/i.test(kind);
       const isSink = /حوض|sink/i.test(kind);
-      const color = unitHex(u, panelHex);
+      const tierIsWall = u.tier === 'wall_low' || u.tier === 'wall_high';
+      const color = (tierIsWall && wallHex) ? wallHex : unitHex(u, panelHex);
       const bodyMat = isAppliance ? appMat : surfMat(u.color, color, materialLook(u.material));
       const y0 = T.y0;
 
@@ -395,7 +400,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
         const faceZ = depth + 0.6;
         const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
         const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
-        doorFront(cx * M, (y0 + h / 2) * M, cz * M, (w - 2) * M, (h - 1) * M, u.color, false, dz !== 0, color, u);
+        doorFront(cx * M, (y0 + h / 2) * M, cz * M, (w - 2) * M, (h - 1) * M, frontHex || u.color, false, dz !== 0, color, u);
       } else if (isCupboard) {
         const leaves = Math.max(1, Math.min(4, num(u.leaves) || 2));
         const lw = (w - 0.3 * (leaves + 1)) / leaves;
@@ -403,7 +408,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
           const a = along + 0.3 + lw / 2 + k * (lw + 0.3);
           const cx = origin.x + dx * a + nx * (depth + 0.6);
           const cz = origin.z + dz * a + nz * (depth + 0.6);
-          doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, u.color, false, dz !== 0, color, u);
+          doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, frontHex || u.color, false, dz !== 0, color, u);
         }
       } else if (isTrolley) {
         // ترولي: وحدة متحركة بعجل
@@ -421,7 +426,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
         const dh = (h - 0.6 * (drawers + 1)) / drawers;
         for (let k = 0; k < drawers; k++) {
           const cy = y0 + 8 + 0.3 + dh / 2 + k * (dh + 0.3);
-          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, u.color, false, dz !== 0, color, u);
+          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, frontHex || u.color, false, dz !== 0, color, u);
         }
       } else if (isNiche) {
         // نيش: فتحة من غير ضلف، وبيرفوف لو مطلوب
@@ -446,7 +451,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
         for (let k = 0; k < 2; k++) {
           const cy = y0 + h * (0.12 + k * 0.14);
           const dh = h * 0.11;
-          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, u.color, false, dz !== 0, color, u);
+          doorFront(cx * M, cy * M, cz * M, (w - 2) * M, dh * M, frontHex || u.color, false, dz !== 0, color, u);
         }
         for (let k = 0; k < 2; k++) place(along + w / 2, depth / 2 + 1, y0 + h * (0.34 + k * 0.1), w - 1, 1.6, depth - 2, panelMat);
       } else if (isRack) {
@@ -466,7 +471,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
             const cy = y0 + 0.3 + dh / 2 + k * (dh + 0.3);
             const cx = origin.x + dx * (along + w / 2) + nx * faceZ;
             const cz = origin.z + dz * (along + w / 2) + nz * faceZ;
-            doorFront(cx * M, cy * M, cz * M, (w - 0.6) * M, dh * M, u.color, false, dz !== 0, color, u);
+            doorFront(cx * M, cy * M, cz * M, (w - 0.6) * M, dh * M, frontHex || u.color, false, dz !== 0, color, u);
           }
         } else {
           const lw = (w - 0.3 * (leaves + 1)) / leaves;
@@ -474,7 +479,7 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
             const a = along + 0.3 + lw / 2 + k * (lw + 0.3);
             const cx = origin.x + dx * a + nx * faceZ;
             const cz = origin.z + dz * a + nz * faceZ;
-            doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, u.color, glass, dz !== 0, color, u);
+            doorFront(cx * M, (y0 + h / 2) * M, cz * M, lw * M, (h - 0.6) * M, frontHex || u.color, glass, dz !== 0, color, u);
           }
         }
         if (isHob) {

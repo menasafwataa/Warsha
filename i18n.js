@@ -1627,6 +1627,9 @@ const DICT = {
     'set.l27': 'المبلغ ٠ معناه البند مش بيتحسب.',
     'set.l29': 'الهالك بيتحسب على كمية القطاعات في التكلفة (الكمية + النسبة). مش بيتحسب على الزجاج ولا الإكسسوار.',
     'set.l19': 'البرنامج بيحفظ نسخة كل يوم لوحده جوه الجهاز (آخر ٧ نسخ)، وبتنزّل ملف لما تحب. نزّله قبل ما تغيّر الموبايل أو تمسح التخزين.',
+    'd3.tBase': 'الوحدات السفلية',
+    'd3.tWall': 'الوحدات العلوية',
+    'd3.tDoors': 'الأبواب',
   },
   en: {
     'app.name': 'Sanaie',
@@ -3235,6 +3238,9 @@ const DICT = {
     'set.l27': 'An amount of 0 means the item is not counted.',
     'set.l29': 'Waste is applied to profile quantities in the cost (quantity + percentage). It is not applied to glass or accessories.',
     'set.l19': 'The app saves one backup a day on this device (last 7). Download a file any time. Do it before changing phones or clearing storage.',
+    'd3.tBase': 'Base units',
+    'd3.tWall': 'Wall units',
+    'd3.tDoors': 'Doors',
   }
 };
 
