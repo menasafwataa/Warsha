@@ -8486,19 +8486,29 @@ async function viewDesign(orderId, guided = false) {
   surface.addEventListener('pointercancel', lift);
 
   // ٨) الوحدة المختارة: عرض · ارتفاع · أدراج · باب/درج · حذف
+  // الكارت بيتفتح من غير إعادة رسم للشاشة: أي route() هنا بيمسح الكارت من الـDOM
+  // قبل ما يبان. الرسم بيتحدّث بس، والحفظ لما المستخدم يعدّل خانة.
   const syncSel = () => {
-    const sel = api.selection;
     const card = $('#selCard', root);
+    if (!card) return;
+    const sel = api.selection;
     const u = sel ? (order.units || []).find((x) => x.id === sel.unitId) : null;
-    if (!u) { card.hidden = true; stage.style.height = ''; api.render(); return; }
-    // لما تختار وحدة الكادر بيصغر شوية عشان كارت الوحدة يبان تحت من غير سكرول
+    if (!u) {
+      card.hidden = true;
+      stage.style.height = '';
+      try { api.render(); } catch (e) { /* الرسم مش حرج هنا */ }
+      return;
+    }
     stage.style.height = 'clamp(200px, 32dvh, 320px)';
     card.hidden = false;
-    api.render();
-    $('#selW', root).value = Math.round(u.widthCm);
-    $('#selH', root).value = Math.round(u.heightCm);
-    $('#selDrawers', root).value = Number(u.drawers) || 0;
-    $('#selFront', root).value = u.kind === 'drawers' ? 'drawers' : 'door';
+    try { api.render(); } catch (e) { /* الرسم مش حرج هنا */ }
+    const w = $('#selW', root); const h = $('#selH', root);
+    const dr = $('#selDrawers', root); const fr = $('#selFront', root);
+    if (w) w.value = Math.round(u.widthCm);
+    if (h) h.value = Math.round(u.heightCm);
+    if (dr) dr.value = Number(u.drawers) || 0;
+    if (fr) fr.value = u.kind === 'drawers' ? 'drawers' : 'door';
+    try { card.scrollIntoView({ block: 'nearest' }); } catch (e) { /* مش حرج */ }
   };
   $('#selW', root).onchange = () => { api.resize(Number(String($('#selW', root).value).replace(',', '.')) || 0, 0); syncSel(); };
   $('#selH', root).onchange = () => { api.resize(0, Number(String($('#selH', root).value).replace(',', '.')) || 0); syncSel(); };
