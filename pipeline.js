@@ -69,6 +69,10 @@ export function canConvert(lead) {
 export function leadsByStage(leads = []) {
   const out = Object.fromEntries(STAGES.map((s) => [s.key, []]));
   for (const l of leads) (out[l.stage] || out.lead).push(l);
+  // الأحدث فوق جوه كل مرحلة — الفرصة اللي اتضافت آخر مرة تظهر الأول
+  for (const k of Object.keys(out)) {
+    out[k].sort((a, b) => String(b.createdAt || b.at || '').localeCompare(String(a.createdAt || a.at || '')));
+  }
   return out;
 }
 

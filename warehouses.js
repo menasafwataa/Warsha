@@ -14,8 +14,10 @@ export const MAIN_WAREHOUSE_ID = 'wh-main';
 /** مستودعات فرع واحد، ومعاها الرئيسي لو لسه ما اتسجلش. */
 export function warehousesOf(list = [], workshopId = '') {
   const mine = (list || []).filter((w) => (w.workshopId || '') === (workshopId || ''));
-  if (mine.some((w) => w.id === MAIN_WAREHOUSE_ID)) return mine;
-  return [{ id: MAIN_WAREHOUSE_ID, name: 'المستودع الرئيسي', workshopId, main: true }, ...mine];
+  // الأحدث فوق: المستودعات اللي المستخدم ضافها بترتيب إضافتها، والرئيسي ثابت فوقه
+  const newest = (list2) => [...list2].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  if (mine.some((w) => w.id === MAIN_WAREHOUSE_ID)) return newest(mine);
+  return [{ id: MAIN_WAREHOUSE_ID, name: 'المستودع الرئيسي', workshopId, main: true }, ...newest(mine)];
 }
 
 export function warehouseName(list = [], id = '') {

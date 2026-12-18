@@ -99,7 +99,9 @@ export function workerStatement(worker, entries = []) {
 
 /** كل الصنايعية مرة واحدة: ليه كام وعليه كام. */
 export function workersSummary(workers = [], entries = []) {
-  const rows = workers.map((w) => ({ ...workerStatement(w, entries) }));
+  // الأحدث فوق: آخر صنايعي اتضاف يظهر الأول
+  const ordered = [...workers].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  const rows = ordered.map((w) => ({ ...workerStatement(w, entries) }));
   return {
     workers: rows,
     totalDue: r2(rows.reduce((a, r) => a + r.due, 0)),

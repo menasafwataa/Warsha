@@ -52,7 +52,9 @@ export function monthlyReport(expenses = [], month) {
   const byType = [...map.values()]
     .map((t) => ({ ...t, pct: total ? r2((t.amount / total) * 100) : 0 }))
     .sort((a, b) => b.amount - a.amount);
-  return { month, total, count: rows.length, byType, expenses: rows };
+  // الأحدث فوق في قايمة مصاريف الشهر (التجميع بالنوع فوق ليه ترتيبه بالقيمة)
+  const newest = [...rows].sort((a, b) => String(b.date || b.createdAt || '').localeCompare(String(a.date || a.createdAt || '')));
+  return { month, total, count: rows.length, byType, expenses: newest };
 }
 
 /** مصاريف الشهر اللي بتتحملها الورشة: المصاريف المسجلة + الأجور اللي مش مربوطة بأمر شغل. */
