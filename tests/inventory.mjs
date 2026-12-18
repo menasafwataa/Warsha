@@ -66,6 +66,20 @@ const bal = stockBalances({ deliveries: dlv, issues: iss });
   ok(lastCount([c1, c2]).date === '2026-12-11', 'آخر جرد هو الأحدث');
 }
 
+
+// الخانة الفاضية = «مش في الجرد» مش صفر: جرد سطر واحد مايصفّرش الباقي
+{
+  const c = countRecord({ date: '2026-12-18', lines: [
+    { profileSystem: 'mac_jumbo100', role: 'frame', color: 'أبيض', counted: '18' },
+    { profileSystem: 'mac_jumbo100', role: 'sash', color: 'أبيض', counted: '' },
+    { profileSystem: 'ref', role: 'frame', color: 'رمادي', counted: null }
+  ] });
+  ok(c.lines.length === 1, 'السطور الفاضية مش داخلة الجرد', String(c.lines.length));
+  ok(c.lines[0].counted === 18, 'السطر اللي اتعد صح', String(c.lines[0].counted));
+  const zero = countRecord({ lines: [{ profileSystem: 'ref', role: 'frame', color: '', counted: '0' }] });
+  ok(zero.lines.length === 1 && zero.lines[0].counted === 0, '«عدّيت صفر» لسه بيتسجل لما حد يكتبه');
+}
+
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
   for (const f of fails) console.error('  - ' + f);

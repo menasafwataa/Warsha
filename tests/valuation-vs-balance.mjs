@@ -44,3 +44,21 @@ if (fails.length) {
   process.exit(1);
 }
 console.log(`✓ ${pass} اختبار ناجح (التقييم = رصيد المخزون)`);
+
+// مرتجع بيع رجّع أعواد: كان الجدول بيزوّده والتقييم لأ (٦٠٠ ج مختفية)
+const withSaleReturn = {
+  ...withIssue,
+  returns: [{ id: 'r1', kind: 'sale', date: '2026-12-15', restock: [{ ...K, bars: 2 }] }]
+};
+const bal4 = stockBalances(withSaleReturn).reduce((a, r) => a + r.barsLeft, 0);
+const val4 = stockValuation(withSaleReturn, 'fifo');
+ok(bal4 === 72, 'مرتجع بيع: الجدول 72', String(bal4));
+ok(val4.totals.barsLeft === bal4, 'مرتجع بيع: التقييم = الجدول', `${val4.totals.barsLeft} vs ${bal4}`);
+ok(val4.totals.remainingValue === 21600, 'مرتجع بيع: القيمة 21,600 ج (72 × 300)', String(val4.totals.remainingValue));
+
+if (fails.length) {
+  console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
+  for (const f of fails) console.error('  - ' + f);
+  process.exit(1);
+}
+console.log(`✓ ${pass} اختبار ناجح (التقييم = رصيد المخزون)`);

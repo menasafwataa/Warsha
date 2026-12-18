@@ -39,7 +39,7 @@ const orderOf = (S) => ({
   const q = computeOrder(orderOf(S), S);
   ok(q.cost.accessories >= 0, 'الإكسسوار بند في التكلفة');
   ok(typeof q.cost.total === 'number', 'إجمالي التكلفة رقم');
-  const sum = q.cost.aluminium + q.cost.sheets + q.cost.glass + q.cost.accessories + q.cost.labour + q.cost.wages + q.cost.extras;
+  const sum = q.cost.aluminium + q.cost.waste.amount + q.cost.sheets + q.cost.glass + q.cost.accessories + q.cost.labour + q.cost.wages + q.cost.extras;
   ok(Math.abs(sum - q.cost.core) < 1.5, 'التكلفة الأساسية = مجموع بنودها', `${sum} vs ${q.cost.core}`);
 }
 

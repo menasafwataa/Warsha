@@ -14,7 +14,7 @@ const entries = catalogueEntries();
 
 // ===== ١) الأنواع التلاتة والقوايم موجودة =====
 {
-  eq(COLOUR_TYPES.map((x) => x.label).join(' / '), 'قطاع / حلو / كلادينج', 'التلات أنواع');
+  eq(COLOUR_TYPES.map((x) => x.label).join(' / '), 'قطاع / حلو / كلادينج / قماش', 'أنواع الألوان');
   ok(CATALOGUE_CHECKED === '2026-12-12', 'تاريخ التأكد', CATALOGUE_CHECKED);
   ok(CATALOGUE_NOTE.includes('منقولة'), 'ملاحظة المصدر موجودة');
   ok(makersOf('profile').length >= 4, 'ماركات القطاع', makersOf('profile').length);

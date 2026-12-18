@@ -22,7 +22,8 @@ const fridge = { id: 'u3', system: 'fridge_base', widthCm: 70, heightCm: 220, co
   const t = orderTakeoff({ units: [kitchen] }, S());
   ok(t.leaves === 6, 'مطبخ ٢ درفة × ٣ = ٦ ضلف', String(t.leaves));
   ok(t.drawers === 12, 'الأدراج = ٤ × ٣ = ١٢', String(t.drawers));
-  ok(Math.abs(t.marbleM - 2.7) < 0.01, 'الرخامة = ٠٫٩٠ × ٣ = ٢٫٧ م', String(t.marbleM));
+  // الرخامة = السطح + الظهر بالمساحة (ظهر ١٠ سم افتراضي من الإعدادات): ٢٫٧ + ٣ م × ٠٫١٠
+  ok(Math.abs(t.marbleM - 2.97) < 0.01, 'الرخامة = سطح ٢٫٧ + ظهر ٠٫٢٧ = ٢٫٩٧', String(t.marbleM));
   ok(t.appliances === 0, 'وحدة مطبخ عادية مش جهاز');
 }
 

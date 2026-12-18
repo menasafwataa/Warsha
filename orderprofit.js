@@ -3,6 +3,7 @@
 import { computeOrder } from './model.js';
 import { batchCost, batchProgress } from './painting.js';
 import { accessoryIssueCost } from './accessories.js';
+import { wageSplit } from './workers.js';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -30,11 +31,26 @@ export function paintingCostOfBatch(batch = {}, returns = []) {
   return null;
 }
 
+/**
+ * أجور الأمر: الحركات المربوطة بأمر شغل في سجل الأجور (state.wages) هي المصدر،
+ * وأي أجور محفوظة على الأمر نفسه بتتضاف من غير تكرار. قبل كده wageSplit كانت
+ * مستوردة ومش بتتنادى، فأجور الأمر ماكانتش بتدخل التكلفة والربح يطلع أعلى من الحقيقة.
+ */
+export function orderWagesOf(order = {}, wageEntries = [], settings = {}) {
+  const own = Array.isArray(order.wages) ? order.wages : [];
+  if (!order.id) return own;
+  const split = wageSplit(wageEntries, settings);
+  const linked = split.byOrder[order.id] || [];
+  const seen = new Set(own.map((w) => w && w.id).filter(Boolean));
+  return [...own, ...linked.filter((w) => !w.id || !seen.has(w.id))];
+}
+
 export function orderProfit({
   order = {}, settings = {}, returns = [], paintingBatches = [], paintingReturns = [],
-  accessoryIssues = [], accessoryDeliveries = [], accessoryNeeds = []
+  accessoryIssues = [], accessoryDeliveries = [], accessoryNeeds = [], wageEntries = []
 } = {}) {
-  const c = computeOrder(order, settings);
+  const wages = orderWagesOf(order, wageEntries, settings);
+  const c = computeOrder(wages.length ? { ...order, wages } : order, settings);
   const cost = (c && c.cost) || null;
   const parts = (cost && cost.labourParts) || { fabrication: 0, install: 0, paint: 0 };
   // الإكسسوار بيتكلف بمتوسط التوريد الفعلي (قرار مينا) — مش سعر الكتالوج.
