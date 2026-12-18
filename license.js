@@ -31,18 +31,13 @@ const b64uDecode = (s) => {
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-/** بصمة الجهاز: خصائص المتصفح + معرّف التثبيت المحفوظ. */
+/**
+ * بصمة الجهاز = معرّف التثبيت المحفوظ بس.
+ * قبل كده كانت داخلة فيها نسخة المتصفح واللغة والتوقيت والشاشة — فتحديث Chrome
+ * على نفس الموبايل بيغيّر البصمة ويرفض الكود المدفوع («معمول لجهاز تاني»).
+ */
 export function deviceParts(installId = '') {
-  const nav = globalThis.navigator || {};
-  const scr = globalThis.screen || {};
-  return [
-    String(installId || ''),
-    String(nav.userAgent || ''),
-    String(nav.platform || ''),
-    String(nav.language || ''),
-    `${scr.width || 0}x${scr.height || 0}`,
-    String((globalThis.Intl && Intl.DateTimeFormat && Intl.DateTimeFormat().resolvedOptions().timeZone) || '')
-  ].join('|');
+  return String(installId || '');
 }
 
 export async function deviceFingerprint(installId = '') {
@@ -94,6 +89,9 @@ export async function verifyCode(code, fingerprint, now = new Date(), spki = PUB
 export function licenseState(settings = {}, now = new Date()) {
   const lic = settings.license || null;
   if (!lic || !lic.payload) return { pro: false, plan: 'free', exp: null, features: [] };
+  // الباقة المدفوعة لازم تكون متحقق منها بالتوقيع والبصمة (verified) وقت التفعيل أو الفتح.
+  // قبل كده كانت بتتقرا من الـpayload زي ما هو، فأي نسخة احتياطية معدّلة تفتح المدفوع.
+  if (lic.verified !== true) return { pro: false, plan: 'free', exp: null, features: [], unverified: true };
   if (lic.payload.exp && String(now.toISOString().slice(0, 10)) > String(lic.payload.exp)) {
     return { pro: false, plan: 'free', exp: lic.payload.exp, expired: true, features: [] };
   }

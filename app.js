@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v363 · 2026-12-18';
+const APP_VERSION = 'v364 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -396,6 +396,20 @@ async function boot() {
   syncAdSlot();
   window.addEventListener('online', syncAdSlot);
   window.addEventListener('offline', syncAdSlot);
+  // تحقق من الترخيص عند كل فتح: التوقيع + بصمة الجهاز. لو فشل، الباقة ترجع مجانية
+  // (من غير ما نمسح الكود — الورشة تقدر تعيد التفعيل).
+  if (state.settings.license && state.settings.license.code) {
+    try {
+      const chk = await verifyCode(state.settings.license.code, state.fingerprint);
+      if (!chk.ok) {
+        state.settings.license = { ...state.settings.license, verified: false, why: chk.why };
+        try { await saveWorkshop(); } catch (err) { void err; }
+      } else if (state.settings.license.verified !== true) {
+        state.settings.license = { ...state.settings.license, verified: true, payload: chk.payload, why: null };
+        try { await saveWorkshop(); } catch (err) { void err; }
+      }
+    } catch (err) { void err; }
+  }
   state.license = licenseState(state.settings);
   // الورشة اللي استخدمت البرنامج قبل ما نضيف قطاعات/أنواع جديدة لازم تشوفها من غير ما تعدّل حاجة عندها
   const originsChanged = markOrigins(state.settings, BUNDLED_PROFILES, 1);
