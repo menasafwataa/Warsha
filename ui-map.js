@@ -107,6 +107,7 @@ export const UI_MAP = {
   "الارتفاع": "Height",
   "العدد": "Count",
   "ملاحظات": "Notes",
+  "مساحة إعلانية": "Ad space",
 };
 
 const SKIP = 'table, thead, tbody, tr, td, th, select, option, textarea, input, [data-nodict], [data-bind], [contenteditable]';
