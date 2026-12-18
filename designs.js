@@ -33,12 +33,18 @@ export function newDesign({ name = '', customerId = null, customer = null, shape
 
 /** الوحدة اللي في المكتبة بتبقى بند في التصميم بنفس شكل بند أمر الشغل. */
 function unitFromPlaced(placed, wall, index, profileSystem) {
+  // الوحدة الضيقة بدرفة واحدة: درفتين على ٣٠ سم = ١٥ سم للدرفة، وده بيطلع
+  // «الدرفة أضيق من ٢٠ سم» ويمنع سعر التصميم. القاعدة هنا مش في الشاشة،
+  // عشان أي resync (touchDesign) ما يرجّعهاش لدرفتين.
+  const wCm = Number(placed.widthCm) || 0;
+  const wanted = Number(placed.leaves) || (placed.kind === 'appliance' ? 1 : 2);
+  const leaves = wCm > 0 && wCm < 45 ? 1 : wanted;
   return {
     id: placed.unitId || uid('u'),
     system: 'kitchen',
     widthCm: placed.widthCm,
     heightCm: placed.heightCm,
-    leaves: Math.max(1, Math.min(6, Number(placed.leaves) || (placed.kind === 'appliance' ? 1 : 2))),
+    leaves: Math.max(1, Math.min(6, leaves)),
     leafWidthsCm: Array.isArray(placed.leafWidthsCm) ? [...placed.leafWidthsCm] : [],
     openDir: placed.openDir || 'right',
     hinge: placed.hinge || 'right',
