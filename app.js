@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v385 · 2026-12-18';
+const APP_VERSION = 'v386 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -5877,9 +5877,25 @@ function viewAttendance() {
 
 // ===== المصاريف والتقارير =====
 function workshopMonthProfit(month) {
+  // ربح الشهر — أساس واحد: تاريخ الفاتورة (زي التقارير).
+  // قبل كده كان بياخد أوامر الشغل بتاريخ الأمر، والتقارير بتاخد الفواتير بتاريخ الفاتورة،
+  // فأمر اتفرّط في نوفمبر وفاتورته في ديسمبر كان يطلع ٠ في اللوحة و١٥٬٧٠٠ في التقارير.
+  const docs = billingDocs();
+  const invs = (docs.invoices || []).filter((i) => String(i.date || '').slice(0, 7) === month);
+  const rows = invs.map((i) => {
+    const o = (state.orders || []).find((x) => x.id === i.orderId) || {};
+    const rets = (docs.returns || []).filter((r) => r && r.kind === 'sale' && r.invoiceId === i.id)
+      .reduce((a, r) => a + (Number(r.amount) || 0), 0);
+    return {
+      name: (i.customer && i.customer.name) || (o.customer && o.customer.name) || '',
+      date: i.date,
+      sale: Math.round(((Number(i.total) || 0) - rets) * 100) / 100,
+      directCost: Number(o.costTotal) || 0,
+      m2: Number(o.areaM2) || 0
+    };
+  });
   return monthlyProfit({
-    orders: state.orders.map((o) => ({ name: o.customer && o.customer.name, date: o.date, sale: o.total || o.sale || 0, directCost: o.costTotal || 0, m2: o.areaM2 })),
-    expenses: payrollDocs().expenses, wageEntries: payrollDocs().wages, month
+    orders: rows, expenses: payrollDocs().expenses, wageEntries: payrollDocs().wages, month
   });
 }
 function viewExpenses() {
@@ -5930,7 +5946,7 @@ function viewExpenses() {
       <div class="sum"><span>− تكلفة مباشرة</span><span>${egp(profit.directCost)}</span></div>
       <div class="sum"><span>= ربح قبل المصاريف</span><b>${egp(profit.grossProfit)}</b></div>
       <div class="sum"><span>− مصاريف الورشة</span><span>${egp(profit.overhead.total)}</span></div>
-      <div class="sum" style="font-size:18px;font-weight:700"><span>صافي الربح</span><span style="color:${profit.netProfit >= 0 ? 'var(--ok)' : 'var(--accent)'}">${egp(profit.netProfit)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>صافي الربح <span class="muted" style="font-size:11px;font-weight:400">(${esc(t('profit.basisInvoice'))})</span></span><span style="color:${profit.netProfit >= 0 ? 'var(--ok)' : 'var(--accent)'}">${egp(profit.netProfit)}</span></div>
       <p class="muted">${profit.m2 ? `${profit.m2} م² · على المتر: ${egp(profit.perM2.revenue)} بيع − ${egp(profit.perM2.directCost)} تكلفة − ${egp(profit.perM2.overhead)} مصاريف (استرشادي)` : 'مفيش شغل في الشهر ده'}</p>
       ${profit.warnings.length ? `<p class="note">${profit.warnings.map(esc).join(' · ')}</p>` : ''}
     </div>`;

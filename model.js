@@ -36,8 +36,11 @@ export function moneyNum(v) {
        .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
        .replace(/[٬،,]/g, '')
        .replace(/٫/g, '.')
-       .replace(/[\sج‏‎]/g, '')
-       .replace(/(?:جنيه|EGP|LE|L\.E)/gi, '');
+       .replace(/[\s\u200e\u200f]/g, '')
+       // العملة **كاملة** الأول (ج.م / جنيه / EGP / LE)، وبعدين حرف الجيم لوحده.
+       // قبل كده «ج» كانت بتتشال الأول، فـ«500 ج.م» تفضل «.م» والرقم يطلع NaN → صفر.
+       .replace(/(?:ج\.?\s*م|جنيه|EGP|LE|L\.E\.?)/gi, '')
+       .replace(/ج/g, '');
   const n = Number(s);
   return Number.isFinite(n) ? n : NaN;
 }
