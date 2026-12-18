@@ -975,11 +975,10 @@ async function askPersistentStorage() {
 // مكان الإعلان: بيظهر بس لما يكون فيه نت، وبيختفي (ومساحته ترجع) لما النت يقطع.
 // مفيش أي شبكة إعلانات متوصّلة — الشريط محجوز ونصّه ثابت، ومش بيحمّل أي حاجة تقدر تعلّق الشاشة.
 function syncAdSlot() {
+  // مكان الإعلان اتشال بقرار صاحب البرنامج (١٨ ديسمبر): مفيش شبكة إعلانات ولا شريط فاضي.
   const slot = document.getElementById('adSlot');
-  if (!slot) return;
-  const show = !!navigator.onLine;
-  slot.hidden = !show;
-  document.body.classList.toggle('has-ad', show);
+  if (slot) slot.remove();
+  document.body.classList.remove('has-ad');
 }
 
 function netDot() {
@@ -8492,7 +8491,9 @@ async function viewDesign(orderId, guided = false) {
     const list = [];
     try {
       const types = ((DESIGN_CATALOGUE.lists || {}).handles || {}).types || [];
-      for (const h of types) list.push({ id: h.code || h.nameAr, name: h.nameAr, note: h.detailAr || '', code: h.code || '' });
+      // اسم مختصر: كلمة واحدة تدخل في الزرار — التفاصيل تظهر تحت اللوحة
+      const SHORT = { 'مقبض شباك أو باب': 'شباك', 'مقبض سحاب': 'سحاب', 'مقبض باب طويل': 'طويل', 'مقبض غائر (Flush pull)': 'غائر', 'مقبض مخفي في الشباك': 'مخفي', 'مقبض من القطاع نفسه': 'مدمج', 'مقبض كالون': 'كالون' };
+      for (const h of types) list.push({ id: h.code || h.nameAr, name: SHORT[h.nameAr] || String(h.nameAr).split(' ')[0], full: h.nameAr, note: h.detailAr || '', code: h.code || '' });
     } catch (e) { /* كتالوج مش متاح */ }
     const current = (order.units[0] || {}).handleChoice || '';
     openSheet(`
@@ -8501,14 +8502,18 @@ async function viewDesign(orderId, guided = false) {
         <button class="colchip${current === INTEGRATED_HANDLE ? ' on' : ''}" type="button" data-hnd="${esc(INTEGRATED_HANDLE)}">
           <span class="colname">${esc(t('d3.handleIntegrated'))}</span><span class="colcode">${esc(t('d3.handleIntegratedNote'))}</span>
         </button>
-        ${list.map((h) => `<button class="colchip${current === h.id ? ' on' : ''}" type="button" data-hnd="${esc(h.id)}" title="${esc(h.note)}">
+        ${list.map((h) => `<button class="colchip${current === h.id ? ' on' : ''}" type="button" data-hnd="${esc(h.id)}" data-full="${esc(h.full || h.name)}" data-note="${esc(h.note || '')}">
           <span class="colname">${esc(h.name)}</span><span class="colcode">${esc(h.code || '')}</span>
         </button>`).join('')}
-      </div>`);
+      </div>
+      <div class="muted" id="dHndInfo" style="font-size:11.5px;margin-top:8px;min-height:16px"></div>`);
     const cl = $('#dHndClose', sheetIn); if (cl) cl.onclick = () => closeSheet();
+    const info = $('#dHndInfo', sheetIn);
+    const showInfo = (b) => { if (info) info.textContent = [b.dataset.full, b.dataset.note].filter(Boolean).join(' — '); };
     sheetIn.querySelectorAll('[data-hnd]').forEach((b) => {
       b.onclick = async () => {
         const id = b.dataset.hnd;
+        showInfo(b);
         order.units = order.units.map((u) => ({ ...u, handleChoice: id }));
         closeSheet();
         try { api.render(); } catch (e) { void e; }
@@ -8620,6 +8625,14 @@ async function viewDesign(orderId, guided = false) {
       if (!byKind) return k;
       return byKind.name.replace(/\s*[٠-٩0-9]+\s*$/, '').trim() || byKind.name;
     };
+    // ألوان الأجزاء والمقبض في الورقة
+    const baseColour = ((units.find((u) => (u.tier || 'base') === 'base') || {}).color) || '';
+    const wallColour = ((units.find((u) => u.tier === 'wall_low' || u.tier === 'wall_high') || {}).color) || '';
+    const panelHex = ((state.settings.kitchen || {}).panelColor) || '';
+    const fins = finishesOf(state.settings, (units[0] || {}).profileSystem || '');
+    const doorColour = panelHex ? ((fins.find((f) => f.hex === panelHex) || {}).name || '') : baseColour;
+    const hChoice = (units[0] || {}).handleChoice || '';
+    const handleName = hChoice && hChoice !== INTEGRATED_HANDLE ? hChoice : '';
     const rows = units.map((u, i) => [
       String(i + 1), kindName(u.kind || u.type || '', u.widthCm), `${Math.round(u.widthCm)} × ${Math.round(u.heightCm)}`,
       u.color || '—', u.kind === 'drawers' ? String(Number(u.drawers) || 3) : '—'
@@ -8644,6 +8657,10 @@ async function viewDesign(orderId, guided = false) {
       rows,
       totals: [
         { label: t('d3.unitsCount'), value: arDigits(units.length) },
+        { label: t('d3.colourBase'), value: baseColour || '—' },
+        { label: t('d3.colourWall'), value: wallColour || '—' },
+        { label: t('d3.colourDoors'), value: doorColour || '—' },
+        { label: t('d3.handleLine'), value: handleName || t('d3.handleIntegrated') },
         { label: t('d3.marbleLine'), value: take ? `${arDigits(take.totalM)} ${t('d3.metre')} · ${arDigits(spec.thicknessCm)} ${t('d3.cm')}` : '—' },
         { label: t('d3.cutouts'), value: take ? arDigits(take.cutoutCount) : '0' },
         { label: t('d3.price'), value: order.total ? egp(order.total) : t('d3.priceUnset') }
