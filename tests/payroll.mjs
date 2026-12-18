@@ -67,8 +67,43 @@ t('الشهر اللي فات مايدخلش في حساب الشهر', () => {
 
 t('الرصيد الكلي من أول الشغل مش من الشهر', () => {
   const p = monthPayroll([ali], entries, att, settings, '2026-12');
-  // استحقاق ٣٠٠ (نوفمبر) + ٧٥٠ (ديسمبر) − ٥٠٠ − ٤٠٠
-  assert.equal(p.rows[0].balance, 150);
+  // استحقاق ٣٠٠ (نوفمبر) + حضور نوفمبر ٣٠٠ (ما اترحّلش) + حضور ديسمبر ٧٥٠ − ٥٠٠ − ٤٠٠
+  assert.equal(p.rows[0].balance, 450);
+});
+
+t('نفس الرصيد في أي شهر مختار (حضور الشهور القديمة مايتنسيش)', () => {
+  const dec = monthPayroll([ali], entries, att, settings, '2026-12');
+  const nov = monthPayroll([ali], entries, att, settings, '2026-11');
+  assert.equal(dec.rows[0].balance, nov.rows[0].balance);
+  // مستحق الشهر نفسه بيتغير (ديسمبر ٧٥٠ حضور · نوفمبر ٣٠٠ حضور + ٣٠٠ حركة استحقاق)
+  assert.equal(dec.rows[0].dueTotal, 750);
+  assert.equal(nov.rows[0].dueTotal, 600);
+});
+
+t('مثال المراجعة: ٢٠ يوم نوفمبر + ١٠ ديسمبر بدون ترحيل = ٦٬٠٠٠', () => {
+  const w = { id: 'w9', name: 'سيد', wageType: 'daily', rate: 200 };
+  const rows = [];
+  for (let d = 1; d <= 20; d++) rows.push({ id: 'n' + d, workerId: 'w9', date: `2026-11-${String(d).padStart(2, '0')}`, status: 'present', hours: 8 });
+  for (let d = 1; d <= 10; d++) rows.push({ id: 'd' + d, workerId: 'w9', date: `2026-12-${String(d).padStart(2, '0')}`, status: 'present', hours: 8 });
+  const nov = monthPayroll([w], [], rows, settings, '2026-11');
+  const dec = monthPayroll([w], [], rows, settings, '2026-12');
+  assert.equal(nov.rows[0].dueTotal, 4000);
+  assert.equal(dec.rows[0].dueTotal, 2000);
+  assert.equal(nov.rows[0].balance, 6000);
+  assert.equal(dec.rows[0].balance, 6000);
+});
+
+t('الحضور المرحّل مايتحسبش مرتين + الأرقام القديمة بتتعلم', () => {
+  const posted = [{ id: 'wage-w1-2026-12-o1-1', workerId: 'w1', date: '2026-12-03', kind: 'due', amount: 750, orderId: null }];
+  const p = monthPayroll([ali], posted, att, settings, '2026-12');
+  assert.equal(p.rows[0].dueTotal, 750);      // الحضور من السجلات، مش ٧٥٠ + ٧٥٠
+  assert.equal(p.rows[0].balance, 1050);      // ٧٥٠ مرحّل + ٣٠٠ حضور نوفمبر غير مرحّل
+  assert.equal(p.rows[0].staleAttendance, false);
+  // الحضور اتعدّل بعد الترحيل (بقى ٣٠٠) → الحركة القديمة ٧٥٠ بتتعلم كقديمة
+  const edited = att.filter((r) => r.date !== '2026-12-02' && r.date !== '2026-12-03');
+  const p2 = monthPayroll([ali], posted, edited, settings, '2026-12');
+  assert.equal(p2.rows[0].dueTotal, 300);
+  assert.equal(p2.rows[0].staleAttendance, true);
 });
 
 t('الصنايعي بالقطعة مستحقه من الأوامر مش من الحضور', () => {

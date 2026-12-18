@@ -71,7 +71,8 @@ t('صفوف أمر التشغيل', () => {
   assert.equal(rows.length, 1);
   assert.equal(rows[0].cells[3], 500);
   assert.equal(rows[0].cells[5], '45°');
-  assert.equal(WORK_ORDER_HEAD.length, 6);
+  assert.equal(WORK_ORDER_HEAD.length, 7); // زاد عمود اللون
+  assert.equal(rows[0].cells[6], ''); // قطعة من غير لون
 });
 
 t('أمر تشغيل من غير زاوية بياخد ٩٠', () => {

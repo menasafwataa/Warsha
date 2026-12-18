@@ -27,16 +27,25 @@ export function monthPayroll(workers = [], entries = [], attendance = [], settin
     const type = wageTypeOf(settings, w.wageType);
     const isDaily = att.applies;
     const attendanceAmount = isDaily ? num(att.amount) : 0;
-    const entriesDue = r2(mine.filter((e) => e.kind === 'due').reduce((a, e) => a + num(e.amount), 0));
-    // حركات الاستحقاق اللي جاية من الحضور (attendanceToWageEntries) بتبدأ بـ wage- —
-    // بنخصمها من حضور الشهر عشان الحضور مايتحسبش مرتين: مرة من السجل ومرة من الحركة.
-    const attendancePosted = r2(mine.filter((e) => e.kind === 'due' && String(e.id).startsWith('wage-'))
-      .reduce((a, e) => a + num(e.amount), 0));
+    // حركات الاستحقاق اللي جاية من الحضور (attendanceToWageEntries) بتبدأ بـ wage-:
+    // دي صورة مرحّلة من الحضور، فمش بتتضاف فوق حضور الشهر — الحضور من السجلات هو الصح.
+    const isPosted = (e) => e.kind === 'due' && String(e.id).startsWith('wage-');
+    const entriesDue = r2(mine.filter((e) => e.kind === 'due' && !isPosted(e)).reduce((a, e) => a + num(e.amount), 0));
+    const attendancePosted = r2(mine.filter(isPosted).reduce((a, e) => a + num(e.amount), 0));
+    // الحضور اللي لسه ما اترحّلش: الفرق الموجب بس (المرحّل الأكبر معناه أرقام قديمة — تحت)
     const attendanceUnposted = r2(Math.max(0, attendanceAmount - attendancePosted));
+    // الأرقام اتغيرت بعد الترحيل؟ (حضور اتعدّل أو اتشال بعد ما الحركة اتولدت)
+    const staleAttendance = attendancePosted > 0 && Math.abs(attendancePosted - attendanceAmount) >= 0.01;
     const advances = r2(mine.filter((e) => e.kind === 'advance').reduce((a, e) => a + num(e.amount), 0));
     const paid = r2(mine.filter((e) => e.kind !== 'due' && e.kind !== 'advance').reduce((a, e) => a + num(e.amount), 0));
-    const dueTotal = r2(attendanceUnposted + entriesDue);
+    // المستحق = حضور الشهر من السجلات + حركات الاستحقاق المكتوبة بإيد الورشة (مش المرحّلة)
+    const dueTotal = r2(attendanceAmount + entriesDue);
     const allTime = workerBalance(entries.filter((e) => e.workerId === w.id));
+    // الرصيد = الحركات + كل الحضور اللي ما اترحّلش في كل الشهور (مش الشهر المختار بس).
+    // قبل كده كان بياخد حضور الشهر المختار بس، فرصيد الصنايعي كان بيتغير حسب الشهر.
+    const allAttendance = allAttendanceAmount(w, attendance, settings);
+    const allPosted = r2(entries.filter((e) => e.workerId === w.id && isPosted(e)).reduce((a, e) => a + num(e.amount), 0));
+    const unpostedAll = r2(Math.max(0, allAttendance - allPosted));
     return {
       workerId: w.id,
       name: w.name || '',
@@ -50,13 +59,14 @@ export function monthPayroll(workers = [], entries = [], attendance = [], settin
       attendanceAmount: r2(attendanceAmount),
       attendancePosted,
       attendanceUnposted,
+      staleAttendance,
       entriesDue,
       dueTotal,
       advances,
       paid,
       net: r2(dueTotal - advances - paid),
-      // الرصيد الشامل = اللي في المستندات + حضور الشهر اللي لسه ما اترحّلش لحركة
-      balance: r2(allTime.balance + attendanceUnposted),
+      // الرصيد الشامل = اللي في المستندات + كل الحضور اللي لسه ما اترحّلش لحركة
+      balance: r2(allTime.balance + unpostedAll),
       note: isDaily ? '' : 'أجره مش يومية — مستحقه من أوامر الشغل، والحضور للعلم',
       warnings: att.warnings || []
     };
@@ -68,6 +78,7 @@ export function monthPayroll(workers = [], entries = [], attendance = [], settin
       dueTotal: r2(rows.reduce((a, r) => a + r.dueTotal, 0)),
       attendance: r2(rows.reduce((a, r) => a + r.attendanceAmount, 0)),
       attendanceUnposted: r2(rows.reduce((a, r) => a + r.attendanceUnposted, 0)),
+      stale: rows.filter((r) => r.staleAttendance).length,
       entriesDue: r2(rows.reduce((a, r) => a + r.entriesDue, 0)),
       advances: r2(rows.reduce((a, r) => a + r.advances, 0)),
       paid: r2(rows.reduce((a, r) => a + r.paid, 0)),
@@ -76,6 +87,18 @@ export function monthPayroll(workers = [], entries = [], attendance = [], settin
       workers: rows.length
     }
   };
+}
+
+/** مجموع مستحق الحضور لكل شهور الصنايعي — الأساس اللي الرصيد بيتحسب منه. */
+function allAttendanceAmount(worker, attendance = [], settings = {}) {
+  const months = new Set();
+  for (const r of attendance) if (r && r.workerId === worker.id && r.date) months.add(monthOf(r.date));
+  let sum = 0;
+  for (const m of months) {
+    const p = attendancePay(worker, attendance, settings, m);
+    if (p.applies) sum += num(p.amount);
+  }
+  return r2(sum);
 }
 
 /** الشهور اللي فيها أي حركة — عشان اختيار الشهر يبدأ من اللي فيه شغل. */
