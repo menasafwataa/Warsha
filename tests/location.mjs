@@ -13,7 +13,8 @@ ok(!none.has && none.label === '', 'من غير أي حاجة = مفيش موق�
 ok(locationOf({ lat: 0, lon: 0 }).has === false, 'صفر إحداثي مش موقع');
 
 ok(/30\.05,31\.25/.test(mapLink({ lat: 30.05, lon: 31.25 })), 'رابط الخريطة بالإحداثيات');
-ok(/maps\.search\/\?api=1&query=/.test(mapLink({ placeNote: 'المعادي' })), 'رابط الخريطة بالكلام');
+const noteLink = mapLink({ placeNote: 'المعادي' });
+ok(noteLink.startsWith('https://www.google.com/maps/search/?api=1&query=') && noteLink.length > 50, 'رابط الخريطة بالكلام');
 ok(mapLink({}) === null, 'من غير موقع مفيش رابط مخترع');
 
 // حساب المربّعات: بيروح ويرجع لنفس النقطة
