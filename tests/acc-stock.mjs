@@ -1,5 +1,5 @@
 // مخزون الإكسسوار: الرصيد من المستندات، صرف واحد لكل أمر، وسجل حركة بسلسلة.
-import { accessoryBalances, accessoryLeft, upsertAccessoryIssue, accessoryMoves, accessoryAvgCost, accessoryValuation, accessoryIssueCost, openingAdjustments } from '../accessories.js';
+import { accessoryBalances, accessoryLeft, appendAccessoryIssue, accessoryIssueRecord, accessoryIssuedQty, accessoryMoves, accessoryAvgCost, accessoryValuation, accessoryIssueCost, openingAdjustments } from '../accessories.js';
 
 let pass = 0;
 const fails = [];
@@ -15,10 +15,12 @@ ok(accessoryLeft(docs, 'nope') === 0, 'صنف مش موجود: صفر');
 const b = accessoryBalances(docs)[0];
 ok(b.in === 100 && b.out === 35 && b.left === 65, 'وارد/صادر/باقي', `${b.in}/${b.out}/${b.left}`);
 
-// صرف واحد لكل أمر
-let list = upsertAccessoryIssue([], { id: 'i1', orderId: 'o1', lines: [{ itemId: 'ac1', qty: 30 }] });
-list = upsertAccessoryIssue(list, { id: 'i2', orderId: 'o1', lines: [{ itemId: 'ac1', qty: 40 }] });
-ok(list.length === 1 && list[0].lines[0].qty === 40, 'صرف واحد لكل أمر بالكمية الجديدة', String(list.length));
+// بند ٩٧: كل صرف مستند جديد بمعرّف فريد، والكمية بتتجمع (مش بتستبدل)
+let list = appendAccessoryIssue([], accessoryIssueRecord({ orderId: 'o1', lines: [{ itemId: 'ac1', qty: 30 }] }));
+list = appendAccessoryIssue(list, accessoryIssueRecord({ orderId: 'o1', lines: [{ itemId: 'ac1', qty: 40 }] }));
+ok(list.length === 2, 'صرفين = مستندين', String(list.length));
+ok(list[0].id !== list[1].id, 'معرّف فريد لكل صرف', list.map((x) => x.id).join(' / '));
+ok(accessoryIssuedQty(list, 'o1', 'ac1') === 70, 'المصروف الكلي 30 + 40 = 70', String(accessoryIssuedQty(list, 'o1', 'ac1')));
 
 // سجل الحركة: سلسلة مقفولة
 const mv = accessoryMoves(docs, 'ac1');
