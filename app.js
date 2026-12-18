@@ -8512,7 +8512,14 @@ async function viewDesign(orderId, guided = false) {
     const units = order.units || [];
     const spec = marbleSpec(state.settings);
     const take = (() => { try { return marbleTakeoff(units, { ...state.settings, systems: (state.settings || {}).systems || {} }); } catch (e) { return null; } })();
-    const kindName = (k) => ((state.settings.kitchen && (state.settings.kitchen.unitTypes || []).find((x) => x.key === k)) || {}).name || k;
+    // اسم النوع بالعربي من مكتبة الوحدات نفسها (مش المفتاح الإنجليزي)
+    const lib = api.types ? api.types() : [];
+    const kindName = (k) => {
+      const byKey = lib.find((x) => x.key === k);
+      if (byKey) return byKey.name;
+      const byKind = lib.find((x) => x.kind === k);
+      return byKind ? byKind.name : k;
+    };
     const rows = units.map((u, i) => [
       String(i + 1), kindName(u.kind || u.type || ''), `${Math.round(u.widthCm)} × ${Math.round(u.heightCm)}`,
       u.color || '—', u.kind === 'drawers' ? String(Number(u.drawers) || 3) : '—'
