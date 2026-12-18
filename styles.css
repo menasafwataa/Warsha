@@ -533,8 +533,9 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .dsz { width: 58px; height: 58px; border-radius: 50%; border: 1px solid #d7dfdd; background: #fff; font-size: 26px; line-height: 1; }
 .d3bar { position: fixed; z-index: 26; inset-inline: 0;
   bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + var(--ad-h, 0px));
-  display: flex; gap: 6px; padding: 8px 10px; background: var(--card); border-top: 1px solid var(--line); }
-.d3bar { overflow-x: auto; scrollbar-width: none; }
+  display: flex; gap: 6px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
+.d3bar { overflow-x: auto; scrollbar-width: none; padding-inline: 12px; scroll-padding-inline: 12px; scroll-snap-type: x proximity; }
+.d3bar .dbar { scroll-snap-align: start; }
 .d3bar::-webkit-scrollbar { display: none; }
 /* الشريط بيمتد أفقيًا بدل ما يقصّ النص: كل زرار بياخد عرضه الطبيعي */
 .d3bar .dbar { flex: 0 0 auto; min-width: 76px; height: 54px; border-radius: 14px; border: 1px solid #d7dfdd; background: #fff; font-size: 13px; padding: 0 10px; overflow: visible; white-space: nowrap; text-overflow: clip; letter-spacing: 0; }
@@ -603,7 +604,8 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 /* لوحة اللون: شريط رفيع تحت — الرسم هو البطل */
 /* اللوحة بتقعد فوق شريط التصميم وشريط التنقل — مش تحتهم */
 .d3sheet { bottom: calc(var(--tab-h) + var(--ad-h, 0px) + 70px); max-height: 42dvh; overflow-y: auto; border-radius: 18px; }
-.colrow { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: none; }
+.colrow { display: flex; gap: 8px; overflow-x: auto; padding: 2px 12px 8px; scrollbar-width: none; scroll-padding-inline: 12px; scroll-snap-type: x proximity; }
+.colrow .colchip { scroll-snap-align: start; }
 .colrow::-webkit-scrollbar { display: none; }
 .colchip { flex: 0 0 auto; width: 74px; display: flex; flex-direction: column; gap: 3px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 5px; }
 .colchip.on { border: 2px solid #0f3d3e; box-shadow: 0 0 0 2px #0f3d3e22; }
