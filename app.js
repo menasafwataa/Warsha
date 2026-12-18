@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v402 · 2026-12-18';
+const APP_VERSION = 'v403 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -8602,7 +8602,17 @@ async function viewDesignWizard(orderId) {
     try {
       fromRoom = syncDesignUnits({ room: order.design.room, units: order.units || [] }, state.settings || {});
     } catch (e) { void e; }
+    const unitsBefore = (order.units || []).length;
     order.units = mergeOpeningUnits(fromLayout, fromRoom);
+    // العدد المعروض واللي في الداتابيز = نفس اللي اتحسب هنا. من غير كده الشاشة كانت
+    // بتفضل على عدد الوحدات القديم، والسجل كان بيتحفظ ناقص (وحدات الفتحة بس).
+    const hintEl = root.querySelector('#dwUnitHint');
+    if (hintEl) hintEl.textContent = t('dw.unitsHint', { n: arDigits(order.units.length) });
+    if (order.units.length !== unitsBefore) {
+      const i = state.orders.findIndex((x) => x.id === order.id);
+      if (i >= 0) state.orders[i] = order;
+      db.put('orders', order).catch(() => {});
+    }
     if (api) {
       const depth = style.shape === 'line' ? Math.max(120, Math.min(240, style.lengthCm / 2)) : Math.max(160, Math.min(260, style.secondCm || 200));
       try { api.setRoom({ widthCm: style.lengthCm, depthCm: depth, heightCm: 260 }); api.render(); } catch (e) { void e; }
@@ -8694,7 +8704,7 @@ function dwControlsHTML(step, style, order) {
   }
   if (key === 'dw.s4') {
     const n = (order.units || []).length;
-    return `<p class="muted" style="font-size:12px;margin:0">${esc(t('dw.unitsHint', { n: arDigits(n) }))}</p>
+    return `<p class="muted" id="dwUnitHint" style="font-size:12px;margin:0">${esc(t('dw.unitsHint', { n: arDigits(n) }))}</p>
       <div class="d3presets">
         <button type="button" class="dpreset" data-dw="length" data-dwv="${Math.round(style.lengthCm)}">${esc(t('dw.auto'))}</button>
         <button type="button" class="dpreset" data-dwadd="1">+ ${esc(t('d3.unit'))}</button>
