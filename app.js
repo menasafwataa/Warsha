@@ -22,7 +22,7 @@ import { wageAmount, workerStatement, workersSummary, wageSplit } from './worker
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit, prefillRecurring } from './overheads.js';
 import { drawUnit, drawOrder, orderImage, drawDesign, designYaw } from './scene3d.js';
-import { newDesign, syncDesignUnits, mergeOpeningUnits, ensureDesignRoom, wizardOrderRecord, longestWall, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
+import { newDesign, syncDesignUnits, mergeOpeningUnits, ensureDesignRoom, wizardOrderRecord, longestWall, widestRunCm, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
 import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, applyRoomFinish, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v405 · 2026-12-19';
+const APP_VERSION = 'v406 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -8587,19 +8587,25 @@ async function viewDesignWizard(orderId) {
     api.setMode('3d');
   } catch (e) { void e; }
 
+  // أوسع حيطة محتاجة من الـlayout — بيتحسب في rebuild وبيستخدمه زر «+ وحدة»
+  let needCm = 0;
   const rebuild = () => {
     order.design.kitchen = style;
-    // أوضة افتراضية بمقاسات الستايل: من غير حيطان، «+ وحدة» مالهاش مكان تحط فيه الفتحة.
-    // القاعدة نفسها بتتنادى وقت الضغط على «+ وحدة» كمان — لأن اللي بيوصل الزرار
-    // ممكن يكون تصميم من غير الأوضة اللي اتعملت هنا.
-    const ensured = ensureDesignRoom(order.design, style, t('q3.room'));
-    order.design = ensured.design;
     const ks = kitchenSettings(state.settings);
     const layout = layoutKitchen({
       shape: style.shape, lengthCm: style.lengthCm, secondCm: style.secondCm, thirdCm: style.thirdCm,
       baseHCm: style.baseHCm, wallHCm: style.wallHCm, marbleHCm: style.marbleHCm,
       fillerGapCm: ks.fillerGapCm, corner: ks.corner
     });
+    // أوضة افتراضية بمقاسات الستايل: من غير حيطان، «+ وحدة» مالهاش مكان تحط فيه الفتحة.
+    // عرض الأوضة = الأكبر بين طول المطبخ ومجموع عرض الوحدات على أطول حيطة — وإلا الأوضة
+    // بتطلع أضيق من الشغل نفسه («الأرضية ٤٠٠ والحيطة ٣٠٠»).
+    needCm = widestRunCm(layout.units);
+    const roomStyle = { ...style, lengthCm: Math.max(Number(style.lengthCm) || 0, needCm) };
+    // القاعدة نفسها بتتنادى وقت الضغط على «+ وحدة» كمان — لأن اللي بيوصل الزرار
+    // ممكن يكون تصميم من غير الأوضة اللي اتعملت هنا.
+    const ensured = ensureDesignRoom(order.design, roomStyle, t('q3.room'));
+    order.design = ensured.design;
     // وحدات الـlayout + أي وحدة مصدرها فتحة في الحيطة (اللي «+ وحدة» بتضيفها).
     // من غير الدمج ده، الفتحة كانت بتتسجل والوحدة تختفي من العدد والسعر.
     const fromLayout = d3Units(layout, state.settings, order.units || [], {
@@ -8645,7 +8651,7 @@ async function viewDesignWizard(orderId) {
     });
     root.querySelectorAll('[data-dwadd]').forEach((b) => {
       b.onclick = () => {
-        const ok = ensureDesignRoom(order.design, style, t('q3.room'));
+        const ok = ensureDesignRoom(order.design, { ...style, lengthCm: Math.max(Number(style.lengthCm) || 0, needCm) }, t('q3.room'));
         order.design = ok.design;
         return addDesignUnitSheet(
         { id: order.id, room: ok.room, units: order.units || [] },
