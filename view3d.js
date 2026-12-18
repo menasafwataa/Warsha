@@ -319,7 +319,7 @@ export function render3d(ctx, scene, opts = {}) {
       const inset = Math.min(3, Math.max(1.5, span.w * 0.04));
       const panel = shade(tint, 0.97);
       const panelEdge = shade(tint, 0.72);
-      const doorTop = zb + hgt - inset, doorBottom = wallUnit ? zb + inset : zb + 10 + inset;
+      const doorTop = zb + hgt - inset, doorBottom = wallUnit ? zb + inset : zb + 12 + inset;
       // باب/درف: مستطيل مسطّح بلون مختلف شوية عن الجسم، بارز ٠٫٤ سم
       const leaves = Math.max(1, Math.min(4, Math.round(num(item.leaves) || 1)));
       const lw = (span.w - inset * 2 - (leaves - 1) * 0.6) / leaves;
@@ -349,10 +349,10 @@ export function render3d(ctx, scene, opts = {}) {
         }
       }
       if (!wallUnit) {
-        // قاعدة غامقة ١٠ سم تحت الوحدة
-        push([[x, y - 2, zb], [x + span.w, y - 2, zb], [x + span.w, y - 2, zb + 10], [x, y - 2, zb + 10]], [38, 40, 42], 1, [0, -1, 0]);
+        // قاعدة غامقة ١٢ سم تحت الوحدة — بارزة ٢ سم وبلون غامق واضح
+        push([[x, y - 2, zb], [x + span.w, y - 2, zb], [x + span.w, y - 2, zb + 12], [x, y - 2, zb + 12]], [24, 26, 28], 1, [0, -1, 0]);
         // وش القاعدة البارز (باين من فوقها)
-        push([[x, y - 2, zb + 10], [x + span.w, y - 2, zb + 10], [x + span.w, y, zb + 10], [x, y, zb + 10]], [58, 61, 64], 1, [0, 0, 1]);
+        push([[x, y - 2, zb + 12], [x + span.w, y - 2, zb + 12], [x + span.w, y, zb + 12], [x, y, zb + 12]], [70, 74, 78], 1, [0, 0, 1]);
         // الرخام: بيتجمع هنا ويتترسم بلاطة واحدة على طول الصف بعد اللوب
         slabs.push({ x0: x, x1: x + span.w, y0: y, y1: y + dep, top: zb + hgt });
       }
@@ -409,6 +409,9 @@ export function render3d(ctx, scene, opts = {}) {
     push([[mx1, my0, mTop - 4], [mx1, my1, mTop - 4], [mx1, my1, mTop], [mx1, my0, mTop]], [202, 197, 186], 1, [1, 0, 0]);
   }
 
+  // الكادر = المطبخ: بنرجّع ارتفاع المحتوى الفعلي عشان الشاشة تقص الكانفس عليه
+  const contentH = framed ? Math.round(bh * scale + pad * 2) : Math.round(h);
+  const contentBox = { h: contentH };
   faces.sort((a, b) => b.z - a.z);
   for (const f of faces) {
     ctx.beginPath();
@@ -450,8 +453,8 @@ export function render3d(ctx, scene, opts = {}) {
     });
   }
   ctx.restore();
+  return contentBox;
 }
-
 /** مقاس الوحدة على الأرض بعد الدوران. */
 export function unitSpanOf(u, rotationDeg) {
   const w = num(u.widthCm), h = num(u.heightCm);
