@@ -110,7 +110,14 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
     const f = (options.length ? options : BUNDLED_FINISHES).find(f => f.name === u.color);
     return /^#[0-9a-f]{6}$/i.test(f?.hex || '') ? f.hex : hexOf(u.color, fallback);
   };
-  const tiers = { ...TIERS, ...(K.tiers || {}) };
+  // ارتفاع القاعدة (البليتة) من إعدادات الورشة — الوحدات الأرضية بتقف عليها
+  const plinthCm = num(((settings || {}).kitchen || {}).plinthCm, 0) || 10;
+  const tiers = {
+    ...TIERS,
+    base: { ...TIERS.base, y0: plinthCm },
+    tall: { ...TIERS.tall, y0: plinthCm },
+    ...(K.tiers || {})
+  };
   const profileHex = K.profileColor || K.frameColor || null;
   const panelHex = K.panelColor || '#e8e3d9';
   const topHex = K.topColor || '#26282b';
