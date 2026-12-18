@@ -53,13 +53,15 @@ export function collectionsByMethod(payments = [], settings = {}, filter = 'all'
 }
 
 /** سند التحصيل: مبلغ + طريقة + تاريخ، وبيتجمّع على الفاتورة. */
-export function collectionRecord({ amount, method, date, invoiceId, customerId, orderId, note, workshopId }) {
+export function collectionRecord({ amount, method, date, invoiceId, customerId, orderId, note, workshopId, accountId }) {
   return {
     id: `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     date: date || todayISO(),
     amount: r2(amount), method: method || 'cash',
     invoiceId: invoiceId || null, customerId: customerId || null, orderId: orderId || null,
-    note: note || '', workshopId: workshopId || null
+    note: note || '', workshopId: workshopId || null,
+    // الحساب اللي الفلوس دخلته — من غيره الخزنة والبنك بيتلخبطوا
+    accountId: accountId || null
   };
 }
 

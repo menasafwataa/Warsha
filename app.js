@@ -132,7 +132,7 @@ import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
-import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, ACCOUNT_KINDS } from './treasury.js';
+import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, ACCOUNT_KINDS } from './treasury.js';
 import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v368 · 2026-12-18';
+const APP_VERSION = 'v369 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -4223,6 +4223,8 @@ async function saveCollection({ amount, method, invoice, note }) {
     amount, method, invoiceId: invoice ? invoice.id : null,
     customerId: invoice ? invoice.customerId : null,
     orderId: invoice ? invoice.orderId : null,
+    // الحساب من طريقة الدفع: نقدي → الخزنة، إنستاباي/تحويل/شيك → البنك
+    accountId: accountForMethod(state.settings, method),
     note, workshopId: wid()
   });
   await db.put('payments', rec);
@@ -4638,6 +4640,7 @@ function openMoveSheet(supplier, kind) {
       items: kind === 'purchase' ? clean : undefined,
       date: todayISO(),
       method: kind === 'payment' ? getMethod() : null,
+      accountId: kind === 'payment' ? accountForMethod(state.settings, getMethod()) : null,
       note: note || (clean.length ? purchaseSummary(clean) : ''),
       workshopId: wid()
     };
@@ -5823,7 +5826,9 @@ function viewExpenses() {
     const type = state.settings.expenseTypes.find((t) => t.key === $('#exType').value) || { key: 'other', name: 'أخرى' };
     const list = addExpense(payrollDocs().expenses, {
       date: $('#exDate').value || todayISO(), typeKey: type.key, typeName: type.name,
-      amount, note: $('#exNote').value, recurring: $('#exRec').checked, id: uid('exp'), workshopId: wid()
+      amount, note: $('#exNote').value, recurring: $('#exRec').checked, id: uid('exp'), workshopId: wid(),
+      // المصروف افتراضيًا نقدي من الخزنة — البنك له الحساب البنكي
+      method: 'نقدي', accountId: accountForMethod(state.settings, 'نقدي')
     });
     const rec = list[list.length - 1];
     await db.put('expenses', rec);
