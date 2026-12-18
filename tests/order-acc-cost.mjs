@@ -43,6 +43,7 @@ ok(other.accessories === null, 'صرف أمر تاني ما يتحسبش');
 // ===== أمر حقيقي بتكلفة معروفة + إكسسوار مش معروف: الربح ما يطلعش = البيع كله =====
 {
   const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  S.accessories['كاوتش'].kgPerM = 0.15; // ورشة مضبوطة: وزن المتر متسجل
   const unit = { ...defaultUnit(S, 'sliding'), widthCm: 150, heightCm: 100, count: 1, leaves: 2, profileSystem: 'mac_jumbo100' };
   const real = { ...emptyDraft(null, 'aluminium'), id: 'o9', customer: { name: 'عميل' }, units: [unit], total: 9000 };
   const knownCost = orderProfit({ order: real, settings: S, accessoryNeeds: [] });

@@ -14,6 +14,7 @@ const t = (name, fn) => { fn(); pass++; console.log('  ✓', name); };
 
 const S = {
   ...DEFAULT_SETTINGS,
+  accessories: { ...(DEFAULT_SETTINGS.accessories || {}), 'كاوتش': { ...((DEFAULT_SETTINGS.accessories || {})['كاوتش'] || {}), kgPerM: 0.15 } },
   profileSystems: { p1: { name: 'قطاع', pricePerM: 100, widthMm: 60, frameMm: 60, sashMm: 45, depthMm: 60, weights: { frame: 1, sash: 0.8, interlock: 0.8 }, barLengthMm: 6000 } },
   pricing: { ...(DEFAULT_SETTINGS.pricing || {}), wastePct: 0 },
   labour: { fabricationPerM2: 100, installPerM2: 50, paintPerM2: 10 },

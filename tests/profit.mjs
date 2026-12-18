@@ -10,6 +10,7 @@ const eq = (a, b, n) => ok(String(a) === String(b), n, `متوقع ${b}، طلع
 
 const base = () => {
   const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  S.accessories['كاوتش'].kgPerM = 0.15; // ورشة مضبوطة: وزن المتر متسجل
   S.profileSystems.mac_jumbo100.pricePerM = 500;         // سعر شراء القطاع
   S.pricing = { ...(S.pricing || {}), salePerM2: 900 };  // سعر البيع
   S.labour = { fabricationPerM2: 50, installPerM2: 40, paintPerM2: 0 };

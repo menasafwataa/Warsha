@@ -409,7 +409,18 @@ export function computeOrder(draft, settings) {
     discount: { type: dType, value: dValue, amount: discountAmount },
     discountAmount,
     discountTooBig,
-    areaM2: q.billableM2, cost: q.cost, profit: q.profit || null, warnings: q.warnings || [],
+    areaM2: q.billableM2, cost: q.cost,
+    // الربح = الصافي بعد الخصم − التكلفة. قبل كده كان q.profit (بيع قبل الخصم − تكلفة)،
+    // فأمر عليه خصم ١٠٪ كان بيتسجل ربحه ٣٬٦٢٣ بدل ٢٬٠٥٣ (٧٦٪ زيادة) — والرقم بيتحفظ ويتصدّر.
+    profit: q.profit
+      ? {
+        ...q.profit,
+        amount: (q.profit.known && !priceLocked && !discountTooBig && q.cost)
+          ? Math.round((netTotal - (Number(q.cost.total) || 0)) * 100) / 100
+          : q.profit.amount
+      }
+      : null,
+    warnings: q.warnings || [],
     problems, error: null, suggested: q.price.suggested,
     priceLocked, missingPrices, cut: q.cut || null,
     // السعر ده تقديري (محسوب من التكلفة + الهامش) لأن سعر المتر مش متسجل — الوسم بيمشي مع الأمر والفاتورة

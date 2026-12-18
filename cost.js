@@ -293,9 +293,15 @@ export function quote(items, settings, ctx = {}) {
   // الكاوتش بيتسجل بالكيلو، والمحرك بيقيسه بالمتر — من غير وزن الكيلو للمتر مفيش سعر بيتحسب
   const rubberDef = S.accessories.كاوتش || {};
   const rubberByMetre = rubberDef.unit === 'متر';
-  if (rubberTotalM > 0 && rubberByMetre && !(rubberDef.price > 0)) missCost('كاوتش زجاج: السعر مش متسجل');
-  if (rubberTotalM > 0 && !rubberByMetre) miss('كاوتش: محتاج وزن الكيلو للمتر عشان يتحسب');
-  const rubberCost = rubberTotalM > 0 && rubberByMetre ? rubberTotalM * (rubberDef.price || 0) : 0;
+  // وزن المتر (كجم/متر) بيتسجل في كتالوج الإكسسوار — من غيره الكاوتش بيتحسب صفر
+  // والتكلفة تطلع «معروفة» وهي ناقصة (كان بيقول الربح مؤكد وشاشة العرض تقول ناقص).
+  const rubberKgPerM = Number(rubberDef.kgPerM) > 0 ? Number(rubberDef.kgPerM) : null;
+  if (rubberTotalM > 0 && !(rubberDef.price > 0)) missCost('كاوتش زجاج: السعر مش متسجل');
+  if (rubberTotalM > 0 && !rubberByMetre && !rubberKgPerM) missCost('كاوتش زجاج: محتاج وزن المتر (كجم/متر) عشان يتحسب');
+  const rubberCost = rubberTotalM > 0
+    ? (rubberByMetre ? rubberTotalM * (rubberDef.price || 0)
+      : (rubberKgPerM ? rubberTotalM * rubberKgPerM * (rubberDef.price || 0) : 0))
+    : 0;
   accessories += rubberCost;
   if (rubberTotalM > 0) {
     accLines.push({ key: 'كاوتش', name: 'كاوتش زجاج', unit: 'متر', qty: r2(rubberTotalM), cost: r2(rubberCost) });
