@@ -1219,8 +1219,17 @@ export function mountDesign(root, opts) {
     selectAt(clientX, clientY) {
       const k = kitchenOf();
       let id = null;
-      try { const picked = k.pick ? k.pick(clientX, clientY) : null; id = picked && picked.id ? picked.id : null; } catch (e) { id = null; }
-      if (!id) id = nearestUnitAt(clientX, clientY);
+      if (k && k.supported) {
+        // 3D متاح: raycast، وبعده إسقاط المراكز
+        try { const picked = k.pick ? k.pick(clientX, clientY) : null; id = picked && picked.id ? picked.id : null; } catch (e) { id = null; }
+        if (!id) id = nearestUnitAt(clientX, clientY);
+      } else {
+        // مفيش WebGL (أو المتصفح مش داعم): بنختار من الرسمة الثنائية نفسها —
+        // نفس المستطيلات اللي بترسم، من غير أي raycast.
+        const r = canvas.getBoundingClientRect();
+        const u = hit(clientX - r.left, clientY - r.top);
+        id = u ? u.id : null;
+      }
       try {
         const kk = kitchenOf();
         window.__pickDbg = {
