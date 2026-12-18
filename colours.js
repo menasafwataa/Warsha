@@ -60,7 +60,11 @@ export function colourPrice(settings = {}, profileSystem, colour, basePrice) {
  * البند اللي عليه سعر مكتوب بإيد الورشة ما بيتلمسش.
  */
 export function applyColourPrices(draft = {}, settings = {}) {
-  const items = Array.isArray(draft.items) ? draft.items : [];
+  // المسودة بتحفظ الوحدات في units — كان بيقرا items فبيرجع زي ما هو
+  // وزيادة اللون ما كانتش بتوصل لا لسعر العميل ولا للتكلفة
+  const items = Array.isArray(draft.units) && draft.units.length
+    ? draft.units
+    : (Array.isArray(draft.items) ? draft.items : []);
   if (!items.length) return draft;
   const next = items.map((it) => {
     const colour = colourKey(it.color || it.colour || it.finish || '');
@@ -72,7 +76,7 @@ export function applyColourPrices(draft = {}, settings = {}) {
     if (p.pricePerM2 == null) return it;
     return { ...it, finishPricePerM2: p.pricePerM2, finishSource: p.source };
   });
-  return { ...draft, items: next };
+  return { ...draft, ...(Array.isArray(draft.units) ? { units: next } : { items: next }) };
 }
 
 /** مخزون كل لون لوحده: صف لكل قطاع/جزء/لون. */
