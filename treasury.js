@@ -110,8 +110,12 @@ export function treasuryLedger(settings = {}, documents = {}) {
     const r = row(id);
     if (!r) return;
     const v = r2(amount);
-    if (!(v > 0)) return;
-    if (dir === 'in') r.in = r2(r.in + v); else r.out = r2(r.out + v);
+    if (!v) return;
+    // المبلغ السالب = عكس الاتجاه (سند عكسي لدفعة: دخل سالب = خروج فعلي).
+    // قبل كده كان `if (!(v > 0)) return;` فالسند العكسي كان بيتشال خالص
+    // والفلوس المسحوبة تفضل في رصيد الخزنة للأبد — والفاتورة تقول صفر.
+    const eff = dir === 'in' ? v : -v;
+    if (eff > 0) r.in = r2(r.in + eff); else r.out = r2(r.out + Math.abs(eff));
     r.moves += 1;
     void doc;
   };
@@ -155,10 +159,12 @@ export function treasuryMoves(settings = {}, documents = {}, accountId = '') {
   const rows = [];
   const add = (date, kind, ref, dir, amount, doc = {}) => {
     const v = r2(amount);
-    if (!(v > 0)) return;
+    if (!v) return;
+    // نفس قاعدة الرصيد: السالب بيعكس الاتجاه، عشان سطر الحركة يطابق الرصيد
+    const eff = dir === 'in' ? v : -v;
     // الوقت بيفرّق بين حركتين في نفس اليوم: الترتيب الحقيقي مش ترتيب النوع
     const ts = String(doc.savedAt || doc.createdAt || doc.at || '');
-    rows.push({ date: date || '', ts, kind, ref: ref || '', in: dir === 'in' ? v : 0, out: dir === 'out' ? v : 0 });
+    rows.push({ date: date || '', ts, kind, ref: ref || '', in: eff > 0 ? eff : 0, out: eff < 0 ? Math.abs(eff) : 0 });
   };
   const mine = (x) => (x.accountId || defaultAccountId(settings)) === acc.id;
   for (const p of payments) if (mine(p)) add(p.date, 'دفعة من عميل', p.customerName || p.ref || '', 'in', p.amount, p);
