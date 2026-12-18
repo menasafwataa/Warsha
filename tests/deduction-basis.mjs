@@ -28,7 +28,12 @@ assert.equal(b.leaves[0].wCm*10,607);assert.equal(b.leaves[0].hCm*10,1128);
 assert(b.pieces.filter(p=>p.role==='frame').every(p=>p.lengthMm===1316));
 const door={system:'door',widthCm:120,heightCm:120,leaves:1,profileSystem:'mac_sonata45'};
 assert.throws(()=>buildItem(door,S),/مش متسجل/);
-assert.throws(()=>buildItem({...door,system:'kitchen',profileSystem:'ps_kitchen18'},S),/مش متسجل/);
+// المطبخ مالوش جدول منشور: المقاسات التقديرية بتتحسب وبتطلع بوسم «تقديري»، مش صفر
+{
+  const kb = buildItem({ ...door, system: 'kitchen', profileSystem: 'ps_kitchen18' }, S);
+  assert(kb && kb.leaves && kb.leaves.length, 'المطبخ بيتحسب بالمقاسات التقديرية');
+  assert(kb.leaves[0].wCm > 0 && kb.leaves[0].hCm > 0, 'الدرفة ليها عرض وارتفاع');
+}
 assert.throws(()=>buildItem({...input,system:'sliding_door',profileSystem:'mena_custom'},S),/مش متسجل/);
 assert.throws(()=>buildItem({...input,profileSystem:'ps_large'},S),/مش متسجل/);
 console.log('Catalogue rows, formula positions, distinct frame/opening bases, no unknown production cuts')
