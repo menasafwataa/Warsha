@@ -1227,6 +1227,9 @@ export function mountDesign(root, opts) {
         } catch (e) { return null; }
       };
       if (k && k.supported) {
+        // بنضمن إن المشهد مرسوم على نفس النسخة اللي بنختار منها — من غير كده
+        // الكاميرا بتاعة الرسم ممكن تكون لنسخة تانية، والمستطيلات تطلع فاضية
+        try { k.render(yawDeg, { pitch: 4, selectedId: sel && sel.unitId, showRoomPhoto: true, fit: 1.15 }); } catch (e) { /* بنكمل بالـpick */ }
         // 3D متاح: raycast، وبعده إسقاط المراكز
         try { const picked = k.pick ? k.pick(clientX, clientY) : null; id = picked && picked.id ? picked.id : null; } catch (e) { id = null; }
         if (!id) id = nearestUnitAt(clientX, clientY);
