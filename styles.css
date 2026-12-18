@@ -541,3 +541,15 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .d3row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-size: 16px; }
 .d3row span { flex: 1; }
 .colbtn { width: 92px; height: 64px; border-radius: 14px; border: 1px solid #d7dfdd; font-size: 12px; }
+
+/* شبكة أيقونات الرئيسية: مربعات متساوية، أيقونة فوق واسم تحتها */
+.homegrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.hometile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 6px;
+  color: var(--teal); text-decoration: none; font-size: 11.5px; text-align: center; line-height: 1.25;
+  min-height: 84px;
+}
+.hometile span { color: var(--ink); }
+.hometile:active { background: #f3f1ea; }
+@media (max-width: 340px) { .homegrid { grid-template-columns: repeat(3, 1fr); } }
