@@ -2576,7 +2576,9 @@ function viewOrder(id) {
     catch (e) { toast(e.message || 'التسجيل مش متاح'); }
     vb.disabled = false; vb.textContent = 'فيديو للوحدة (٦ ثواني)';
   };
-  $('#delOrder').onclick = async () => {
+  // الزرار مش موجود لكل الأدوار (صاحب الورشة بس) — الشاشة ما تقعش لو مفيش
+  const delBtn = $('#delOrder');
+  if (delBtn) delBtn.onclick = async () => {
     if (!await confirmSheet('تحذف أمر الشغل ده؟', { okText: 'احذف الأمر' })) return;
     await db.del('orders', o.id);
     state.orders = state.orders.filter((x) => x.id !== o.id);
