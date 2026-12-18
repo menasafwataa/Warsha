@@ -126,7 +126,9 @@ export function marbleCutouts(units = []) {
 export function marbleTakeoff(units = [], settings = {}) {
   const spec = marbleSpec(settings);
   const topM = marbleMetres(units, (settings || {}).systems || {});
-  const baseUnits = (units || []).filter((u) => isBaseTier(u));
+  // الظهر بيتحسب لوحدات المطبخ بس — الدولاب مش بياخد ظهر رخامة
+  const baseUnits = (units || []).filter((u) => isBaseTier(u)
+    && /kitchen|fridge_base|washer_base|stove_base|dispenser_base/.test(String(u.system || 'kitchen')));
   const runCm = baseUnits.reduce((a, u) => a + (n(u.widthCm) * (Number(u.count) || 1)), 0);
   const splashM = spec.backsplashCm > 0 ? Math.round((runCm / 100) * 100) / 100 : 0;
   const totalM = Math.round((topM + splashM) * 100) / 100;

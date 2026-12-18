@@ -21,10 +21,14 @@ export function wasteFromCut(cut = {}) {
   let reusableMm = 0;
   let scrapMm = 0;
   for (const b of bars) {
-    usedMm += num(b.usableMm, num(b.barLengthMm));
-    cutMm += num(b.cutMm);
-    if (num(b.offcutUsableMm) > 0) reusableMm += num(b.offcutUsableMm);
-    else scrapMm += num(b.offcutUsableMm);
+    const bar = num(b.usableMm, num(b.barLengthMm));
+    const cut = num(b.cutMm);
+    usedMm += bar;
+    cutMm += cut;
+    const usableOff = num(b.offcutUsableMm);
+    if (usableOff > 0) reusableMm += usableOff;
+    // الباقي اللي مش صالح = طول العود − اللي اتقص − البواقي الصالحة
+    else scrapMm += Math.max(0, bar - cut);
   }
   // الهالك الحقيقي = اللي مش قابل لإعادة الاستخدام (قصاصات + باقي صغير)
   const wasteMm = Math.max(0, r2(usedMm - cutMm - reusableMm));
