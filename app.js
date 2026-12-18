@@ -8444,7 +8444,14 @@ async function viewDesign(orderId, guided = false) {
   const cv = $('#designCanvas', root);
   let yaw = -48, pinch = 1, pts = new Map(), lastX = null;
   const applyZoom = () => { stage.style.transform = pinch === 1 ? '' : `scale(${pinch})`; stage.style.transformOrigin = '50% 50%'; };
-  cv.addEventListener('pointerdown', (e) => { pts.set(e.pointerId, e); lastX = e.clientX; cv.setPointerCapture(e.pointerId); });
+  // لمسة = كارت الوحدة · سحب = لف · إصبعين = تكبير
+  let tapAt = null;
+  cv.addEventListener('pointerdown', (e) => {
+    pts.set(e.pointerId, e);
+    lastX = e.clientX;
+    tapAt = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
+    cv.setPointerCapture(e.pointerId);
+  });
   cv.addEventListener('pointermove', (e) => {
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, e);
@@ -8458,7 +8465,20 @@ async function viewDesign(orderId, guided = false) {
       applyZoom();
     }
   });
-  const lift = (e) => { pts.delete(e.pointerId); lastX = null; if (pts.size < 2) { cv.dataset.p0 = ''; } };
+  const lift = (e) => {
+    const wasSingle = pts.size === 1;
+    pts.delete(e.pointerId);
+    lastX = null;
+    if (pts.size < 2) { cv.dataset.p0 = ''; }
+    // لمسة قصيرة من غير سحب: بنختار الوحدة اللي تحت الصباع
+    if (tapAt && wasSingle && e.pointerId === tapAt.id && Date.now() - tapAt.t < 700
+        && Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 12) {
+      const id = api.selectAt(e.clientX, e.clientY);
+      syncSel();
+      if (!id) toast(t('d3.tapNothing'));
+    }
+    tapAt = null;
+  };
   cv.addEventListener('pointerup', lift);
   cv.addEventListener('pointercancel', lift);
 

@@ -1022,7 +1022,7 @@ export function mountDesign(root, opts) {
       const d = Math.hypot(proj.x - px, proj.y - py);
       if (!best || d < best.d) best = { id: u.id, d };
     }
-    return best && best.d < 90 ? best.id : null;
+    return best && best.d < 140 ? best.id : null;
   }
 
   const hit = (px, py) => {
@@ -1215,6 +1215,17 @@ export function mountDesign(root, opts) {
     render,
     persist,
     get selection() { return sel; },
+    /** اختيار وحدة من نقطة على الشاشة — بيتنادى من برّه (لمسة على الكانفس). */
+    selectAt(clientX, clientY) {
+      const k = kitchenOf();
+      let id = null;
+      try { const picked = k.pick ? k.pick(clientX, clientY) : null; id = picked && picked.id ? picked.id : null; } catch (e) { id = null; }
+      if (!id) id = nearestUnitAt(clientX, clientY);
+      sel = id ? { unitId: id } : null;
+      render();
+      opts.onSelect?.(id);
+      return id;
+    },
     setMode(m) { mode = m; render(); },
     unitTypes,
     addAt(type, spot = {}) {
