@@ -754,16 +754,20 @@ export function createKitchen3D(canvas, { units = [], settings = {}, order = {},
       ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), lastCamera);
       return ray.intersectObjects([...hitMeshes, ...surfaces], false);
     };
-    const hit = hitsAt(0, 0)[0];
-    if (hit?.object.userData.unitId) return { id: hit.object.userData.unitId };
-    for (const radius of [5, 10]) for (const [x, y] of [[1,0],[-1,0],[0,1],[0,-1],[.7,.7],[-.7,.7],[.7,-.7],[-.7,-.7]]) {
-      const near = hitsAt(x * radius, y * radius)[0];
-      if (near?.object.userData.unitId) return { id: near.object.userData.unitId };
+    // بناخد أول ضربة **على وحدة**، مش أول ضربة على أي حاجة: الأرضية والحيطان
+    // بتتقابل قبل الوحدة في بعض الزوايا، وكانت بتمنع اختيار الوحدة باللمس.
+    const firstUnit = (list) => list.find((h) => h.object.userData.unitId);
+    const hit = firstUnit(hitsAt(0, 0));
+    if (hit) return { id: hit.object.userData.unitId };
+    for (const radius of [4, 8, 14, 22]) for (const [x, y] of [[1,0],[-1,0],[0,1],[0,-1],[.7,.7],[-.7,.7],[.7,-.7],[-.7,-.7]]) {
+      const near = firstUnit(hitsAt(x * radius, y * radius));
+      if (near) return { id: near.object.userData.unitId };
     }
-    if (!hit) return {};
-    const { x, z } = hit.point;
+    const hitAny = hitsAt(0, 0)[0];
+    if (!hitAny) return {};
+    const { x, z } = hitAny.point;
     const xx = x / M, zz = z / M;
-    const wall = hit.object.userData.wallIndex ?? [zz, RW - xx, RD - zz, xx].indexOf(Math.min(zz, RW - xx, RD - zz, xx));
+    const wall = hitAny.object.userData.wallIndex ?? [zz, RW - xx, RD - zz, xx].indexOf(Math.min(zz, RW - xx, RD - zz, xx));
     return { wall, along: Math.max(0, [xx, zz, RW - xx, RD - zz][wall]) };
   }
 
