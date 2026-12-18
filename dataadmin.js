@@ -24,18 +24,34 @@ export function customerCascade(customerId, data = {}) {
   const quotes = (data.quotes || []).filter((q) => orderIds.has(q.orderId));
   const issues = (data.issues || []).filter((i) => orderIds.has(i.orderId));
   const offcuts = (data.offcuts || []).filter((o) => orderIds.has(o.orderId) && !o.usedBy);
+  // مستندات بتشاور على الأمر/العميل وكانت بتفضل يتيمة بعد الحذف:
+  // صرف الإكسسوار بيرجّع رصيد وهمي، ودفعات الدهان بتفضل في تكاليف التقارير، والصيانة والتصميمات كمان.
+  const orphans = {
+    accessoryIssues: (data.accessoryIssues || []).filter((x) => orderIds.has(x.orderId) || x.customerId === customerId),
+    paintings: (data.paintings || []).filter((x) => orderIds.has(x.orderId) || x.customerId === customerId),
+    paintingReturns: (data.paintingReturns || []).filter((x) => orderIds.has(x.orderId)),
+    designs: (data.designs || []).filter((x) => orderIds.has(x.orderId) || x.customerId === customerId),
+    rooms: (data.rooms || []).filter((x) => orderIds.has(x.orderId) || x.customerId === customerId),
+    measurements: (data.measurements || []).filter((x) => orderIds.has(x.orderId) || x.customerId === customerId),
+    maintenance: (data.maintenance || []).filter((x) => orderIds.has(x.orderId) || x.customerId === customerId),
+    remakes: (data.remakes || []).filter((x) => orderIds.has(x.orderId) || x.customerId === customerId),
+    scans: (data.scans || []).filter((x) => orderIds.has(x.orderId) || x.customerId === customerId)
+  };
   return {
     customerId,
     customer: (data.customers || []).find((c) => c.id === customerId) || null,
     counts: {
       orders: orders.length, invoices: invoices.length, payments: payments.length,
-      returns: returns.length, quotes: quotes.length, issues: issues.length, offcuts: offcuts.length
+      returns: returns.length, quotes: quotes.length, issues: issues.length, offcuts: offcuts.length,
+      ...Object.fromEntries(Object.entries(orphans).map(([k, v]) => [k, v.length]))
     },
     ids: {
       orders: [...orderIds], invoices: [...invoiceIds],
       payments: payments.map((p) => p.id), returns: returns.map((r) => r.id),
-      quotes: quotes.map((q) => q.id), issues: issues.map((i) => i.id), offcuts: offcuts.map((o) => o.id)
-    }
+      quotes: quotes.map((q) => q.id), issues: issues.map((i) => i.id), offcuts: offcuts.map((o) => o.id),
+      ...Object.fromEntries(Object.entries(orphans).map(([k, v]) => [k, v.map((x) => x.id)]))
+    },
+    stores: Object.fromEntries(Object.entries(orphans).map(([k, v]) => [k, v.map((x) => x.id)]))
   };
 }
 
