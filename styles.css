@@ -18,7 +18,7 @@
 }
 
 :root {
-  --ad-h: 32px;
+  --ad-h: 34px;
   --ink: #16302f;
   --ink-soft: #5b6f6e;
   --teal: #0f3d3e;
@@ -132,7 +132,8 @@ summary { font-size: 13px; color: var(--teal-2); cursor: pointer; padding: 6px 0
   position: fixed; left: 0; right: 0; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom));
   z-index: 24; display: flex; align-items: center; justify-content: center;
   height: var(--ad-h); background: #f3f1ea; border-top: 1px solid var(--line);
-  font-size: 11px; color: #8a8577; letter-spacing: 0.3px;
+  font-size: 10.5px; line-height: 1.1; color: #8a8577; letter-spacing: 0.2px;
+  padding: 0 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #adSlot[hidden] { display: none; }
 body.has-ad main { padding-bottom: calc(24px + var(--ad-h)); }
