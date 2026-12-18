@@ -1,0 +1,56 @@
+// الكاوتش: من غير وزن المتر التكلفة ناقصة (مش صفر ومش «معروفة»)
+import assert from 'node:assert/strict';
+import { quote } from '../cost.js';
+import { DEFAULT_SETTINGS } from '../settings.js';
+
+let pass = 0;
+const t = (name, fn) => { try { fn(); pass++; console.log('  ✓', name); } catch (e) { console.log('  ✗', name, e.message); throw e; } };
+
+// أمر بسيط: شباك سحّاب ١٢٠×١٢٠ بإعدادات الورشة الافتراضية
+const base = () => JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+const item = { system: 'sliding', widthCm: 120, heightCm: 120, leaves: 2, profileSystem: 'mac_jumbo100', glass: 'سنجل 6', color: 'أبيض' };
+
+const run = (kgPerM) => {
+  const S = base();
+  S.accessories['كاوتش'] = { name: 'كاوتش زجاج', unit: 'كجم', price: 76 };
+  if (kgPerM != null) S.accessories['كاوتش'].kgPerM = kgPerM;
+  const r = quote([item], S);
+  const rubber = (r.detail.accessories || []).find((a) => a.key === 'كاوتش') || {};
+  return { r, rubber };
+};
+
+t('من غير وزن المتر: التكلفة مش معروفة (مش صفر مؤكد)', () => {
+  const { r, rubber } = run(null);
+  assert.ok(rubber.qty > 0, 'فيه أمتار كاوتش');
+  assert.equal(rubber.cost, 0);
+  assert.equal(r.cost.known, false, 'التكلفة لازم تكون ناقصة');
+  assert.ok(r.cost.missing.some((m) => m.includes('كاوتش')), 'سبب النقص مكتوب: ' + r.cost.missing.join(' · '));
+  assert.equal(r.profit.known, false, 'الربح مش معروف');
+  assert.equal(r.profit.amount, null);
+});
+
+t('بوزن المتر: الكاوتش بيتحسب فعلًا', () => {
+  const { r, rubber } = run(0.15);
+  assert.ok(rubber.cost > 0, 'الكاوتش ليه تكلفة');
+  const expected = Math.round(rubber.qty * 0.15 * 76 * 100) / 100;
+  assert.equal(rubber.cost, expected);
+  assert.ok(!r.cost.missing.some((m) => m.includes('كاوتش')), 'مفيش نقص كاوتش');
+});
+
+t('لو الوحدة بالمتر: السعر × الأمتار زي الأول', () => {
+  const S = base();
+  S.accessories['كاوتش'] = { name: 'كاوتش زجاج', unit: 'متر', price: 20 };
+  const r = quote([item], S);
+  const rubber = (r.detail.accessories || []).find((a) => a.key === 'كاوتش') || {};
+  assert.ok(rubber.cost > 0);
+  assert.equal(rubber.cost, Math.round(rubber.qty * 20 * 100) / 100);
+});
+
+t('السعر نفسه مش متسجل: نقص تكلفة برضه', () => {
+  const S = base();
+  S.accessories['كاوتش'] = { name: 'كاوتش زجاج', unit: 'كجم', price: null, kgPerM: 0.15 };
+  const r = quote([item], S);
+  assert.equal(r.cost.known, false);
+});
+
+console.log(`\n✓ ${pass} اختبار ناجح (تكلفة الكاوتش)`);

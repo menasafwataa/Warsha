@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v381 · 2026-12-18';
+const APP_VERSION = 'v382 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1376,7 +1376,7 @@ function customersListHTML(query) {
     return `<a class="item" href="#/customer/${esc(c.id)}">
           <div class="grow">
             <div class="name">${esc(c.name)}</div>
-            <div class="sub">${esc(c.phone || t('cust.noPhone'))} · ${t('cust.orders', { n: acc.orders.length })}${acc.outstanding ? t('cust.owed', { amt: egp(accNet.outstanding) }) : ''}</div>
+            <div class="sub">${esc(c.phone || t('cust.noPhone'))} · ${t('cust.orders', { n: acc.orders.length })}${accNet.outstanding ? t('cust.owed', { amt: egp(accNet.outstanding) }) : ''}</div>
           </div>
         </a>`;
   }).join('');
@@ -3639,7 +3639,7 @@ function viewCustomer(id) {
       <div class="sum"><span>إجمالي الفواتير</span><span>${egp(acc.billed)}</span></div>
       <div class="sum"><span>المدفوع</span><span>${egp(acc.paid)}</span></div>
       ${acc.opening ? `<div class="sum"><span>رصيد افتتاحي</span><span>${egp(acc.opening)}</span></div>` : ''}
-      <div class="sum"><span>الباقي عليه</span><b>${egp(acc.outstanding)}</b></div>
+      <div class="sum"><span>الباقي عليه</span><b>${egp(accNet.outstanding)}</b></div>
     </div>
     <div class="card">
       <h2>الفواتير</h2>
@@ -3784,6 +3784,7 @@ function viewSettings() {
           <div style="flex:2"><label${i ? ' class="sr"' : ''}>الصنف</label><input data-acc="${esc(k)}" data-af="name" value="${esc(a.name)}"></div>
           <div style="width:86px"><label${i ? ' class="sr"' : ''}>الوحدة</label><input data-acc="${esc(k)}" data-af="unit" value="${esc(a.unit || '')}"></div>
           <div style="width:96px"><label${i ? ' class="sr"' : ''}>السعر</label><input data-acc="${esc(k)}" data-af="price" type="text" inputmode="decimal" value="${Number(a.price) > 0 ? esc(a.price) : ''}"></div>
+          <div style="width:86px"><label${i ? ' class="sr"' : ''}>${esc(t('acc.kgPerM'))}</label><input data-acc="${esc(k)}" data-af="kgPerM" type="text" inputmode="decimal" value="${Number(a.kgPerM) > 0 ? esc(a.kgPerM) : ''}" title="${esc(t('acc.kgPerMHint'))}"></div>
           <button type="button" class="x" data-accDel="${esc(k)}" aria-label="مسح">✕</button>
         </div>`).join('')}
         <div class="row" style="margin-top:10px;align-items:flex-end">
@@ -3905,6 +3906,7 @@ function viewSettings() {
       if (!state.settings.accessories[k]) return;
       if (el.dataset.af === 'price') state.settings.accessories[k].price = num(el.value) > 0 ? num(el.value) : null;
       else if (el.dataset.af === 'unit') state.settings.accessories[k].unit = el.value.trim();
+      else if (el.dataset.af === 'kgPerM') state.settings.accessories[k].kgPerM = num(el.value) > 0 ? num(el.value) : null;
       else state.settings.accessories[k].name = el.value.trim() || state.settings.accessories[k].name;
       await saveGlass();
       toast('اتحفظ');
