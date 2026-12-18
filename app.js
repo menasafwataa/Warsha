@@ -116,6 +116,7 @@ import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEA
 import { translateDom } from './en-extra.js';
 import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
 import { miterAllowanceMm } from './miter.js';
+import { SHUTTER_TYPES, SLAT_TYPES, shutterSettings, slatCount, shutterReport } from './shutter.js';
 import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2, PART_ROLES, unitTemplate, templateAreaCm2, templateSummary } from './kitchens.js';
 import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
@@ -1027,6 +1028,7 @@ const routes = [
   [/^\/unit$/, () => viewUnitEntry()],
   [/^\/unit\/templates$/, () => viewUnitTemplates()],
   [/^\/angles$/, () => viewAngles()],
+  [/^\/shutter$/, () => viewShutter()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
@@ -5324,6 +5326,8 @@ function viewShop() {
       <div class="sub">مصاريف ${monthLabel(month)}: ${egp(rep.total)}</div></div></a>
     <a class="item" href="#/unit"><div class="grow"><div class="name">${esc(t('uent.title'))}</div>
       <div class="sub">${esc(t('uent.add'))} · ${esc(t('uent.door'))} · ${esc(t('uent.area'))}</div></div></a>
+    <a class="item" href="#/shutter"><div class="grow"><div class="name">${esc(t('sh.title'))}</div>
+      <div class="sub">${esc(t('sh.report'))} · ${esc(t('sh.slats'))}</div></div></a>
     <a class="item" href="#/angles"><div class="grow"><div class="name">${esc(t('ang.title'))}</div>
       <div class="sub">${esc(t('ang.subtitle'))}</div></div></a>
     <a class="item" href="#/unit/templates"><div class="grow"><div class="name">${esc(t('tpl.title'))}</div>
@@ -10235,6 +10239,72 @@ function viewUnitEntry() {
   root.querySelectorAll('[data-udel]').forEach((b) => {
     b.onclick = () => { state.unitList.splice(Number(b.dataset.udel), 1); viewUnitEntry(); };
   });
+}
+
+// ===== الشيش الحصيرة =====
+// نوع الشيشة + نوع الشريحة + المقاس، وتقرير إكسسوارات لكل مقاس (سدة الشريحة من الارتفاع).
+function shutterDraftOf() {
+  if (!state.shutterDraft) state.shutterDraft = { type: 'hinged', slat: 'std', w: 50, h: 90 };
+  if (!Array.isArray(state.shutterList)) state.shutterList = [];
+  return state.shutterDraft;
+}
+
+function viewShutter() {
+  setHeader(t('sh.title'), '#/shop');
+  const d = shutterDraftOf();
+  const rep = shutterReport({ widthCm: d.w, heightCm: d.h }, state.settings);
+  const totalSlats = state.shutterList.reduce((a, x) => a + slatCount(x.h, state.settings), 0);
+  view().innerHTML = `
+    <div class="card">
+      <div class="row" style="gap:6px">
+        ${SHUTTER_TYPES.map((ty) => `<button class="btn${d.type === ty.key ? ' primary' : ''}" type="button" data-shtype="${esc(ty.key)}" style="flex:1">${esc(ty.name)}</button>`).join('')}
+      </div>
+      <div class="field" style="margin-top:8px"><label>${esc(t('sh.slat'))}</label><select id="shSlat">${SLAT_TYPES.map((sl) => `<option value="${esc(sl.key)}" ${d.slat === sl.key ? 'selected' : ''}>${esc(sl.name)}</option>`).join('')}</select></div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        <div style="flex:1"><label>${esc(t('uent.w'))}</label><input data-shf="w" type="text" inputmode="decimal" value="${esc(d.w)}"></div>
+        <div style="flex:1"><label>${esc(t('uent.h'))}</label><input data-shf="h" type="text" inputmode="decimal" value="${esc(d.h)}"></div>
+      </div>
+      <div class="sum"><span>${esc(t('sh.slats'))}</span><b>${arDigits(rep.slats)}</b></div>
+      <div class="sum"><span>${esc(t('sh.pitch'))}</span><b>${arDigits(shutterSettings(state.settings).pitchCm)} ${esc(t('uent.cm'))}</b></div>
+    </div>
+    <div class="card">
+      <h2>${esc(t('sh.report'))}</h2>
+      ${rep.rows.map((r) => `<div class="sum"><span>${esc(r.name)}</span><b>${arDigits(r.qty)}</b></div>`).join('')}
+      <div class="sum big"><span>${esc(t('sh.total'))}</span><b>${arDigits(rep.total)}</b></div>
+    </div>
+    <button class="btn primary block" type="button" id="shAdd">${esc(t('sh.add'))}</button>
+    ${state.shutterList.length ? `<div class="card" style="margin-top:12px">
+      <h2>${esc(t('sh.added'))}</h2>
+      ${state.shutterList.map((x, i) => `<div class="item"><div class="grow"><div class="name">${esc((SHUTTER_TYPES.find((ty) => ty.key === x.type) || SHUTTER_TYPES[0]).name)} ${arDigits(x.w)}×${arDigits(x.h)}</div>
+        <div class="sub">${esc(t('sh.slats'))}: ${arDigits(slatCount(x.h, state.settings))}</div></div>
+        <button class="x" type="button" data-shdel="${i}" aria-label="${esc(t('common.delete'))}">✕</button></div>`).join('')}
+      <div class="sum"><span>${esc(t('sh.totalSlats'))}</span><b>${arDigits(totalSlats)}</b></div>
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  const live = () => {
+    root.querySelectorAll('[data-shf]').forEach((el) => { d[el.dataset.shf] = el.value === '' ? '' : Number(el.value); });
+    viewShutter();
+  };
+  root.querySelectorAll('[data-shf]').forEach((el) => { el.oninput = () => {
+    d[el.dataset.shf] = el.value === '' ? '' : Number(el.value);
+    const rep2 = shutterReport({ widthCm: d.w, heightCm: d.h }, state.settings);
+    const sums = root.querySelectorAll('.card .sum');
+    // أول تاب: الشرائح — بنحدّثها بس من غير ما نعيد رسم الخانة اللي بيكتب فيها
+    const rowsBox = root.querySelectorAll('.card')[1];
+    if (rowsBox) {
+      rowsBox.innerHTML = `<h2>${esc(t('sh.report'))}</h2>` +
+        rep2.rows.map((r) => `<div class="sum"><span>${esc(r.name)}</span><b>${arDigits(r.qty)}</b></div>`).join('') +
+        `<div class="sum big"><span>${esc(t('sh.total'))}</span><b>${arDigits(rep2.total)}</b></div>`;
+    }
+    if (sums[0]) sums[0].innerHTML = `<span>${esc(t('sh.slats'))}</span><b>${arDigits(rep2.slats)}</b>`;
+  }; });
+  root.querySelectorAll('[data-shtype]').forEach((b) => { b.onclick = () => { d.type = b.dataset.shtype; viewShutter(); }; });
+  const sl = $('#shSlat', root);
+  if (sl) sl.onchange = () => { d.slat = sl.value; viewShutter(); };
+  const add = $('#shAdd', root);
+  if (add) add.onclick = () => { state.shutterList.push({ ...d }); toast(t('sh.addedToast')); viewShutter(); };
+  root.querySelectorAll('[data-shdel]').forEach((b) => { b.onclick = () => { state.shutterList.splice(Number(b.dataset.shdel), 1); viewShutter(); }; });
 }
 
 // ===== حاسبات الزوايا: الركنة · الدورانات · الشطرات · المنشار =====
