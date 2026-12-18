@@ -1221,6 +1221,20 @@ export function mountDesign(root, opts) {
       let id = null;
       try { const picked = k.pick ? k.pick(clientX, clientY) : null; id = picked && picked.id ? picked.id : null; } catch (e) { id = null; }
       if (!id) id = nearestUnitAt(clientX, clientY);
+      try {
+        const kk = kitchenOf();
+        window.__pickDbg = {
+          mode, hasProject: !!(kk && kk.project), supported: !!(kk && kk.supported),
+          units: units().length,
+          sample: units().slice(0, 2).map((u) => ({ id: u.id, w: u.widthCm, h: u.heightCm, p: u.placement })),
+          proj: units().slice(0, 2).map((u) => {
+            const pl = u.placement || {};
+            const pr = kk && kk.project ? kk.project((Number(pl.xCm) || 0) + (Number(u.widthCm) || 0) / 2, (Number(pl.yCm) || 0) + (Number(u.heightCm) || 0) / 2, (Number(pl.zCm) || 0) + 2) : null;
+            return pr ? { x: Math.round(pr.x), y: Math.round(pr.y) } : null;
+          }),
+          tap: { x: Math.round(clientX), y: Math.round(clientY) }, id
+        };
+      } catch (e) { window.__pickDbg = { err: String(e).slice(0, 120) }; }
       sel = id ? { unitId: id } : null;
       render();
       opts.onSelect?.(id);
