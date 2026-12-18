@@ -10449,7 +10449,7 @@ function viewCustomerLocation(id) {
         <button class="btn" type="button" id="locPlus">+</button>
         <button class="btn" type="button" id="locHere" style="flex:1">${esc(t('loc.myPlace'))}</button>
       </div>
-      <div class="sum"><span>${esc(t('loc.coords'))}</span><b>${arDigits(d.lat.toFixed(5))} , ${arDigits(d.lon.toFixed(5))}</b></div>
+      <div class="sum"><span>${esc(t('loc.coords'))}</span><b><bdi dir="ltr" data-latin>${d.lat.toFixed(5)} , ${d.lon.toFixed(5)}</bdi></b></div>
       <div class="field"><label>${esc(t('loc.note'))}</label><input id="locNote" value="${esc(d.note)}" placeholder="${esc(t('loc.notePh'))}"></div>
       <p class="muted" style="font-size:12px">${esc(t('loc.hint'))}</p>
       <button class="btn primary block" type="button" id="locSave">${esc(t('loc.save'))}</button>
@@ -10491,13 +10491,21 @@ function viewCustomerLocation(id) {
   const noteEl = $('#locNote', root);
   if (noteEl) noteEl.onchange = () => { d.note = noteEl.value; };
   $('#locSave', root).onclick = async () => {
-    const idx = (state.customers || []).findIndex((x) => x.id === id);
-    if (idx < 0) return;
-    const note = ($('#locNote', root) || {}).value || '';
-    state.customers[idx] = { ...state.customers[idx], lat: d.lat, lon: d.lon, placeNote: note };
-    await saveWorkshop();
-    toast(t('loc.saved'));
-    location.hash = '#/customer/' + id;
+    try {
+      const idx = (state.customers || []).findIndex((x) => x.id === id);
+      if (idx < 0) { toast(t('cust.notFound')); return; }
+      const note = ($('#locNote', root) || {}).value || '';
+      const updated = { ...state.customers[idx], lat: d.lat, lon: d.lon, placeNote: note };
+      state.customers[idx] = updated;
+      if (typeof db !== 'undefined' && db.put) await db.put('customers', updated);
+      if (typeof saveWorkshop === 'function') await saveWorkshop();
+      toast(t('loc.saved'));
+      state.locDraft = null;
+      location.hash = '#/customer/' + id;
+      route();
+    } catch (e) {
+      toast(String(e && e.message ? e.message : e));
+    }
   };
 }
 
