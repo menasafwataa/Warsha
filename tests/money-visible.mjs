@@ -42,4 +42,11 @@ ok('إجمالي الأمر في القايمة ورا moneyVisible');
 assert.ok(/moneyVisible\(\) && canAccess\(session\.role, '\/reports'\)/.test(app), 'كارت الربح مش محمي بالدور المالي');
 ok('كارت الربح ورا moneyVisible');
 
+// شاشة الصنايعية: الأجر والرصيد والإجماليات ورا moneyVisible
+const workers = app.slice(app.indexOf('function viewWorkers('), app.indexOf('function viewWorkerNew('));
+assert.ok(/moneyVisible\(\) \? ` · \$\{esc\(r\.worker\.rate\)\}/.test(workers), 'أجر الصنايعي لسه بيظهر لكل الأدوار');
+assert.ok(/moneyVisible\(\) \? `<div class="amt"/.test(workers), 'رصيد الصنايعي لسه بيظهر لكل الأدوار');
+assert.ok(/state\.workers\.length && moneyVisible\(\)/.test(workers), 'كارت إجماليات الصنايعية مش محمي');
+ok('شاشة الصنايعية: الأجر والرصيد والإجماليات ورا moneyVisible');
+
 console.log(`\n✓ ${n} اختبار ناجح (الفلوس مش بتظهر لكل دور)`);
