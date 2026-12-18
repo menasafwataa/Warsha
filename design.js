@@ -922,6 +922,14 @@ export function mountDesign(root, opts) {
     // كادر الـ٣D أوسع من شريط الـ٢D عشان الواجهة تبان كاملة
     glCanvas.style.height = wide + 'px';
     k.render(yawDeg, { pitch: 4, selectedId: sel?.unitId, showRoomPhoto: true, fit: 1.15 });
+    // تشخيص: مستطيلات الوحدات على الشاشة بعد كل رسم
+    try {
+      const cvRect = glCanvas.getBoundingClientRect();
+      window.__rects = {
+        canvas: { x: Math.round(cvRect.left), y: Math.round(cvRect.top), w: Math.round(cvRect.width), h: Math.round(cvRect.height) },
+        units: (k.screenRects ? k.screenRects() : []).map((r) => ({ id: r.id, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) }))
+      };
+    } catch (e) { /* مش مؤثر */ }
     return true;
   };
   let mode = '2d';
