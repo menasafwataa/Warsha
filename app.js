@@ -7,7 +7,7 @@ import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogu
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag, priceEstimateShort } from './steps.js';
-import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
+import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -28,7 +28,7 @@ import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUni
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
 import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, transferProblems, transferBars, MAIN_WAREHOUSE_ID } from './warehouses.js';
-import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE } from './currencies.js';
+import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE, WORKSHOP_CURRENCIES, DEFAULT_WORKSHOP_CURRENCY, workshopCurrency } from './currencies.js';
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { marbleList, addMarble, removeMarble, setMarblePrice, marbleSpec, MARBLE_EDGES, marbleTakeoff } from './marble.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v411 · 2026-12-19';
+const APP_VERSION = 'v412 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -535,6 +535,8 @@ async function boot() {
   }
   // اللغة: بتتقرا من إعدادات الورشة، وبتتطبق على الصفحة (اتجاه + تسميات)
   setLang((state.settings && state.settings.lang) || 'ar');
+  // عملة الورشة: بتتقرا من إعداداتها مرة عند الفتح، وكل الأرقام بتطلع بيها
+  setMoneyCurrency(workshopCurrency(state.settings && state.settings.currency));
   installArabicInputs();
   db.onWriteError((store, err) => storageErrorBar(err));
   askPersistentStorage();
@@ -3123,7 +3125,7 @@ function viewKitchenSimple() {
 /** نص جاهز للواتساب من الشاشة البسيطة. */
 function kitchenSimpleText(r) {
   if (!r) return '';
-  const egpNum = (n) => `${Math.round(Number(n) || 0).toLocaleString('en-US')} ج`;
+  const egpNum = (n) => `${Math.round(Number(n) || 0).toLocaleString('en-US')} ${moneyCurrency().ar}`;
   const lines = ['مطبخ سريع — قايمة القطع', ''];
   lines.push(`شكل المطبخ: ${r.shapeLabel}`);
   for (const run of r.runs) {
@@ -3752,6 +3754,12 @@ function viewSettings() {
         <h2>الورشة</h2>
         <div class="field"><label>اسم الورشة</label><input name="wname" value="${esc(s.workshop.name)}"></div>
         <div class="field"><label>التليفون</label><input name="wphone" inputmode="tel" value="${esc(s.workshop.phone || '')}"></div>
+        <div class="field"><label>${esc(t('cur.workshop'))}</label>
+          <select name="wcurrency">
+            ${WORKSHOP_CURRENCIES.map((c) => `<option value="${esc(c.code)}" ${c.code === (s.currency || DEFAULT_WORKSHOP_CURRENCY) ? 'selected' : ''}>${esc((getLang() === 'en' ? c.nameEn : c.nameAr) + ' — ' + (getLang() === 'en' ? c.en : c.ar))}</option>`).join('')}
+          </select>
+          <p class="note" style="margin:4px 0 0">${esc(t('cur.workshopNote'))}</p>
+        </div>
       </div>
       <div class="card">
         <h2>سعر المتر</h2>
@@ -4121,6 +4129,9 @@ function viewSettings() {
     const f=new FormData(settingsForm);
     s.workshop.name = f.get('wname') || 'الورشة';
     s.workshop.phone = f.get('wphone') || '';
+    // عملة الورشة: اختيار بس — مفيش تحويل، والأرقام المحفوظة ما بتتغيّرش
+    s.currency = String(f.get('wcurrency') || DEFAULT_WORKSHOP_CURRENCY).toUpperCase();
+    setMoneyCurrency(workshopCurrency(s.currency));
     {
       // كل تغيير سعر بيتسجل بالقديم والجديد والتاريخ والمصدر — مفيش تغيير صامت
       const next = num(f.get('salePerM2')) || 0;
@@ -4720,7 +4731,7 @@ function openMoveSheet(supplier, kind) {
       <div class="field"><label>بنود المشتريات (الكمية × سعر الوحدة)</label></div>
       <div id="mvItems"></div>
       <button class="btn block" id="mvAddItem" style="margin:2px 0 10px">+ بند</button>
-      <div class="sum" style="margin-bottom:10px"><span>إجمالي البنود</span><span id="mvTotal">٠ ج</span></div>
+      <div class="sum" style="margin-bottom:10px"><span>إجمالي البنود</span><span id="mvTotal">٠ ${esc(moneyCurrency().ar)}</span></div>
       <div class="field"><label>أو اكتب المبلغ على طول (من غير بنود)</label><input id="mvAmount" type="text" inputmode="decimal"></div>
     ` : `
       <div class="field"><label>المبلغ</label><input id="mvAmount" type="text" inputmode="decimal"></div>
@@ -5726,7 +5737,7 @@ function viewWorkers() {
     <div class="list">
       ${state.workers.length ? sum.workers.map((r) => `<a class="item" href="#/worker/${esc(r.worker.id)}">
         <div class="grow"><div class="name">${esc(r.worker.name)}</div>
-          <div class="sub">${esc((state.settings.wageTypes.find((t) => t.key === r.worker.wageType) || {}).name || '')}${moneyVisible() ? ` · ${esc(r.worker.rate)}${r.worker.wageType === 'percent' ? '٪' : ' ج'}` : ''}</div></div>
+          <div class="sub">${esc((state.settings.wageTypes.find((t) => t.key === r.worker.wageType) || {}).name || '')}${moneyVisible() ? ` · ${esc(r.worker.rate)}${r.worker.wageType === 'percent' ? '٪' : ' ' + moneyCurrency().ar}` : ''}</div></div>
         ${moneyVisible() ? `<div class="amt" style="color:${r.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(r.balance)}</div>` : ''}</a>`).join('')
         : '<div class="empty">مفيش صنايعية لسه.</div>'}
     </div>
@@ -5767,7 +5778,7 @@ function viewWorker(id) {
   const typeName = (state.settings.wageTypes.find((t) => t.key === w.wageType) || {}).name || '';
   view().innerHTML = `
     <div class="card">
-      <div class="muted">${esc(typeName)} · ${esc(w.rate)}${w.wageType === 'percent' ? '٪' : ' ج'} ${esc(w.phone || '')}</div>
+      <div class="muted">${esc(typeName)} · ${esc(w.rate)}${w.wageType === 'percent' ? '٪' : ' ' + moneyCurrency().ar} ${esc(w.phone || '')}</div>
       <div class="sum" style="margin-top:10px"><span>مستحق</span><span>${egp(st.due)}</span></div>
       <div class="sum"><span>دفعات</span><span>${egp(st.paid)}</span></div>
       <div class="sum"><span>سلف</span><span>${egp(st.advances)}</span></div>

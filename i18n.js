@@ -203,6 +203,8 @@ const DICT = {
     'field.typeHint': 'اضغط واكتب المقاس',
     // التقسيمات الحرة
     'cur.doc': 'عملة الفاتورة',
+    'cur.workshop': 'عملة الورشة',
+    'cur.workshopNote': 'اختيار العملة بس — مفيش تحويل. الأرقام اللي بتكتبها هي اللي بتتحفظ وبتطبع بيها.',
     'cur.docNote': 'السعر بالعملة المختارة، والحساب بالجنيه بسعر التحويل',
     'cur.title': 'العملات',
     'cur.sub': 'الجنيه المصري هو عملة الحساب: كل الفلوس بتتخزن بالجنيه. العملة التانية بتتسجل على المستند بسعر تحويلها للمراجعة، والرقم اللي بيدخل الخزنة والحسابات هو الجنيه.',
@@ -3179,6 +3181,8 @@ const DICT = {
     'field.unit': 'Opening {n}',
     'field.typeHint': 'Tap and type the size',
     'cur.doc': 'Document currency',
+    'cur.workshop': 'Workshop currency',
+    'cur.workshopNote': 'Currency choice only — no conversion. The numbers you type are what is saved and printed.',
     'cur.docNote': 'Prices are entered in the chosen currency; the books stay in EGP at the recorded rate',
     'cur.title': 'Currencies',
     'cur.sub': 'EGP is the accounting currency: every amount is stored in EGP. Another currency is recorded on the document with its rate for reference; the number that reaches the treasury and the books is EGP.',

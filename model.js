@@ -151,13 +151,21 @@ const money = (n, cur = 'ج') => `${LRI}${arNumber(n)}${NBSP}${cur}${PDI}`;
 
 // السالب: علامة الطرح الحقيقية ملزوقة في الرقم (مفيش مسافة) جوّه نفس العزل الاتجاهي.
 // الأقواس عُرف محاسبين ومينا مش محاسب، والمسافة بين العلامة والرقم بتخليها تقرا شرطة.
+// عملة الورشة: بتتحط مرة عند فتح البرنامج من إعداداتها، وكل الأرقام بتطلع بيها.
+// مفيش تحويل — اللي بتختاره الورشة هو اللي بيتكتب وبيتحفظ.
+let MONEY_CUR = { code: 'EGP', ar: 'ج', en: 'EGP' };
+export function setMoneyCurrency(c) {
+  if (c && c.code) MONEY_CUR = { code: c.code, ar: c.ar || c.code, en: c.en || c.code };
+}
+export const moneyCurrency = () => MONEY_CUR;
+
 // العملة بتبدّل مع لغة المستند: الورقة اللي بتتطبع بالإنجليزي بتطلع EGP مش «ج»
 export const egp = (n, code = 'ar') => {
   // قيمة مش موجودة = «—» مش صفر. صفر مكان رقم حقيقي بيدّي إحساس غلط إن الحساب خلص.
   if (n == null || n === '') return '—';
   const v = Number(n);
   if (!Number.isFinite(v)) return '—';
-  const cur = code === 'en' ? 'EGP' : 'ج';
+  const cur = code === 'en' ? MONEY_CUR.en : MONEY_CUR.ar;
   if (code === 'en') {
     const num = v < 0 ? `−${Math.abs(v).toLocaleString('en-US')}` : v.toLocaleString('en-US');
     return `${num} ${cur}`;
