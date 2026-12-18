@@ -24,8 +24,9 @@ export function num(v) {
   if (!s) return null;
   s = s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)))
        .replace(/[۰-۹]/g, (d) => String(FA_DIGITS.indexOf(d)))
-       .replace(/[٫،]/g, '.')
-       .replace(/[,\s]/g, '')
+       .replace(/[٬،,]/g, '')   // فاصل الآلاف (عربي أو لاتيني) بيتشال
+       .replace(/٫/g, '.')      // الفاصلة العشرية العربية
+       .replace(/\s/g, '')
        .replace(/(ج\.?م|جنيه|EGP|LE|L\.E)/gi, '');
   if (!/^-?\d*\.?\d+$/.test(s)) return null;
   const n = Number(s);

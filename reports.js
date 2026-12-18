@@ -54,8 +54,14 @@ export function rangeReport({ from, to } = {}, docs = {}) {
   const supplierPaid = r2(supplierMoves.filter((m) => m.kind === 'payment' && inRange(m.date, from, to))
     .reduce((a, m) => a + (Number(m.amount) || 0), 0));
   const expensesTotal = r2(exps.reduce((a, e) => a + (Number(e.amount) || 0), 0));
-  // التكلفة: من الأمر نفسه (costTotal محفوظ وقت البيع)
-  const cost = r2(ords.reduce((a, o) => a + (Number(o.costTotal) || 0), 0));
+  // التكلفة بتتنسب لنفس الفاتورة: أمر اتقري في نوفمبر واتفوتر في ديسمبر،
+  // تكلفته تتحسب في ديسمبر مع بيعه — مش شهر لوحده وشهر تاني.
+  const invoicedOrderIds = new Set(invs.map((i) => i.orderId).filter(Boolean));
+  // لو الفواتير مربوطة بأوامر: التكلفة تتنسب لشهر الفاتورة. لو مفيش ربط (بيانات قديمة): بالأمر.
+  // «مربوط» يعني الفواتير بقت بتحمل رقم الأمر — مش إن الشهر ده فيه فواتير
+  const anyLinked = invoices.some((i) => i.orderId);   // الفواتير بقت بتحمل رقم الأمر
+  const costOrders = anyLinked ? orders.filter((o) => invoicedOrderIds.has(o.id)) : ords;
+  const cost = r2(costOrders.reduce((a, o) => a + (Number(o.costTotal) || 0), 0));
   const gross = r2(netSales - cost);
   const net = r2(gross - expensesTotal);
   return {

@@ -317,9 +317,10 @@ export function consumeOffcuts(pieces, offcuts, { kerfMm = 4 } = {}) {
  * الأعواد المطلوبة، اللي بيتغطى من المخزون، والناقص اللي بيتشرى.
  * report = نتيجة materialsReport (بتشيل اللون في مجموعاتها).
  */
-export function planOrder(report, { deliveries = [], issues = [], offcuts = [], kerfMm = 4, endTrimMm = 10 } = {}) {
+export function planOrder(report, { deliveries = [], issues = [], offcuts = [], returns = [], adjustments = [], stockTransfers = [], kerfMm = 4, endTrimMm = 10 } = {}) {
   const groups = (report && report.groups) || [];
-  const stock = new Map(stockBalances({ deliveries, issues, offcuts }).map((r) => [keyOf(r), r]));
+  // نفس مصدر شاشة المخزون بالظبط: الجرد ومرتجع الشراء والتحويلات بتقلّل المتاح
+  const stock = new Map(stockBalances({ deliveries, issues, offcuts, returns, adjustments, stockTransfers }).map((r) => [keyOf(r), r]));
   const rows = [];
   for (const g of groups) {
     const key = keyOf(g);

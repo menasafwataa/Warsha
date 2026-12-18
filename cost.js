@@ -328,10 +328,14 @@ export function quote(items, settings, ctx = {}) {
   const nestTotals = totalWaste(nesting);
   const settingPct = Number((S.pricing || {}).wastePct != null ? S.pricing.wastePct : 0);
   const wastePct = Math.max(settingPct, nestTotals.scrapPct);
-  const waste = wastePct > 0 ? r2(aluminium * wastePct / 100) : 0;
-  aluminium = r2(aluminium + waste);
+  // لما القطاعات بتتحسب بأعواد كاملة، الباقي اتدفع خلاص جوه تمن العود —
+  // فمفيش هالك يتحسب فوقه (وإلا الهالك يتحسب مرتين). الهالك بيظهر كسطر
+  // بيقول إنه داخل في تمن الأعواد، مش كرقم مضاف.
+  const barsBasis = profilesCost.some((p) => (Number(p.bars) || 0) > 0);
+  const waste = barsBasis || !(wastePct > 0) ? 0 : r2(aluminium * wastePct / 100);
+  const wasteBasis = barsBasis ? 'bars' : (waste > 0 ? 'meters' : 'none');
 
-  const coreCost = r2(aluminium + sheetsCost + glass + accessories + labourTotal + wagesTotal);
+  const coreCost = r2(aluminium + waste + sheetsCost + glass + accessories + labourTotal + wagesTotal);
 
   // ===== مصاريف إضافية (تحميل، نقل، تركيب، عمالة يومية...) =====
   // بتتحسب على أمر الشغل، وبتتضاف على التكلفة وعلى سعر العميل، ومش بتدخل في سعر المتر.
@@ -432,7 +436,7 @@ export function quote(items, settings, ctx = {}) {
     cost: {
       aluminium: r2(aluminium),
       waste: {
-        pct: wastePct, amount: waste, settingPct, nestPct: nestTotals.scrapPct,
+        pct: wastePct, amount: waste, basis: wasteBasis, settingPct, nestPct: nestTotals.scrapPct,
         wastePctAll: nestTotals.wastePct,
         source: nestTotals.scrapPct > settingPct ? 'تقطيع' : 'إعداد',
         wasteMm: nestTotals.wasteMm, reusableMm: nestTotals.reusableMm
@@ -475,7 +479,7 @@ export function quote(items, settings, ctx = {}) {
     perM2: billableM2 ? { cost: r2(coreCost / billableM2), sale: r2(pricePerM2) } : null,
     detail: {
       profiles: profilesCost, sheets: sheetLines, glass: glassLines, accessories: accLines, designParts: partLines,
-      waste: { pct: wastePct, amount: waste },
+      waste: { pct: wastePct, amount: waste, basis: wasteBasis },
       labour: { fabrication: r2(labour.fabrication), install: r2(labour.install), paint: r2(labour.paint) },
       wages: wages.map((w) => ({ name: w.workerName || w.name || 'صنايعي', amount: r2(Number(w.amount) || 0), note: w.note || '' }))
     },

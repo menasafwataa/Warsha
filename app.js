@@ -13759,7 +13759,8 @@ function viewDashboard() {
     salesReport: () => {
       try {
         const r = rangeReport({ from: `${month}-01`, to: todayISO() }, reportDocs());
-        return { profit: r.profit != null ? r.profit : (r.revenue != null && r.cost != null ? r.revenue - r.cost : null) };
+        // الدالة بترجع net (بعد المصاريف) مش profit — ده اللي كان بيخلّي الكارت صفر
+        return { profit: r.net != null ? r.net : (r.gross != null ? r.gross : null) };
       } catch (e) { return null; }
     },
     benchBoard: () => benchBoard(openForProduction(state.orders || []), state.scans || [], { today: todayISO() }),
