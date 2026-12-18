@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v390 · 2026-12-18';
+const APP_VERSION = 'v391 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1125,6 +1125,7 @@ const routes = [
   [/^\/order\/([^/]+)\/divisions$/, (m) => viewOrderDivisions(m[1])],
   [/^\/order\/([^/]+)\/instalments$/, (m) => viewOrderInstalments(m[1])],
   [/^\/order\/([^/]+)\/materials$/, (m) => viewMaterialsReport(m[1])],
+  [/^\/order\/([^/]+)\/design\/wizard$/, (m) => viewDesignWizard(m[1])],
   [/^\/order\/([^/]+)\/design\/guide$/, (m) => viewDesign(m[1], true)],
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
@@ -2505,6 +2506,7 @@ function viewOrder(id) {
       <div class="muted" style="font-size:12px;margin-top:6px">${t('ord.snapshot')}</div>
     </div>
     ${readinessCardHtml((() => { try { return orderReadiness(o, { requests: state.purchaseRequests || [], deliveries: state.deliveries || [], settings: state.settings || {} }); } catch (e) { void e; return null; } })())}
+    <a class="btn primary block" id="dwStart" href="#/order/${esc(o.id)}/design/wizard" style="margin-bottom:8px;text-align:center">${esc(t('dw.designBtn'))}</a>
     <div class="row" style="margin-bottom:8px">
       <a class="btn" href="#/order/${esc(o.id)}/agreement" style="flex:1">${t('ord.agreement')}${o.agreement && o.agreement.status === 'agreed' ? ' ✓' : ''}</a>
       <a class="btn" href="#/order/${esc(o.id)}/warranty" style="flex:1">${t('ord.warrantyCard')}</a>
@@ -8507,6 +8509,174 @@ function d3Units(layout, settings, prev = [], style = {}) {
       }
     };
   });
+}
+
+// ===== معالج تصميم 3D — ٧ خطوات =====
+// الشاشة القديمة (viewDesign) كل حاجة فيها مرة واحدة. المعالج ده بيمشي خطوة خطوة،
+// وكل خطوة ليها قيمة افتراضية، فالمستخدم اللي ما يعرفش يعدّل بيطلع بتصميم شغال.
+const DW_STEPS = ['dw.s1', 'dw.s2', 'dw.s3', 'dw.s4', 'dw.s5', 'dw.s6', 'dw.s7'];
+
+function dwStyleOf(order) {
+  if (!order.design || !order.design.room) {
+    order.design = { ...(order.design || {}), room: newRoom({ name: 'المطبخ', widthCm: 300, depthCm: 220, heightCm: 260 }), units: [] };
+  }
+  if (!order.design.kitchen) {
+    order.design.kitchen = { shape: 'line', lengthCm: 300, secondCm: 200, thirdCm: 150, baseHCm: 85, wallHCm: 70, marbleHCm: 4 };
+  }
+  return order.design.kitchen;
+}
+
+async function viewDesignWizard(orderId) {
+  const order = (state.orders || []).find((o) => o.id === orderId);
+  if (!order) { location.hash = '#/orders'; return; }
+  const style = dwStyleOf(order);
+  if (!state.dw || state.dw.orderId !== orderId) state.dw = { orderId, step: 0 };
+  const step = Math.max(0, Math.min(DW_STEPS.length - 1, state.dw.step || 0));
+  setHeader(t('dw.title'), `#/order/${orderId}`);
+  if (disposeDesign) { try { disposeDesign(); } catch (e) { void e; } disposeDesign = null; }
+
+  const pct = Math.round(((step + 1) / DW_STEPS.length) * 100);
+  view().innerHTML = `
+    <div class="card">
+      <div class="row" style="align-items:center;gap:8px">
+        <div class="grow"><b>${esc(t(DW_STEPS[step]))}</b>
+          <div class="muted" style="font-size:12px">${esc(t('dw.of', { n: arDigits(step + 1), m: arDigits(DW_STEPS.length) }))}</div></div>
+        <a class="btn" href="#/order/${esc(orderId)}/design">${esc(t('dw.advanced'))}</a>
+      </div>
+      <div style="height:6px;background:var(--line);border-radius:3px;margin-top:8px"><div style="height:6px;width:${pct}%;background:var(--accent);border-radius:3px"></div></div>
+    </div>
+    <div class="card" id="dwControls">${dwControlsHTML(step, style, order)}</div>
+    <div id="designStage" class="d3stage"><canvas id="designCanvas" style="width:100%;display:block;border-radius:16px;touch-action:none"></canvas></div>
+    <div class="muted" style="font-size:12px;text-align:center;margin:6px 0">${esc(t('dw.preview'))}</div>
+    <div class="row" style="gap:8px">
+      ${step > 0 ? `<button class="btn" id="dwBack" style="flex:1">${esc(t('dw.back'))}</button>` : ''}
+      <button class="btn primary" id="dwNext" style="flex:2">${esc(step === DW_STEPS.length - 1 ? t('dw.save') : t('dw.next'))}</button>
+    </div>
+    <div style="height:12px"></div>`;
+
+  const root = view();
+  const stage = $('#designStage', root);
+  let api = null;
+  try {
+    const { mountDesign } = await loadDesignModule();
+    if (!stage.isConnected) return;
+    api = mountDesign(root, {
+      order,
+      typeBar: false,
+      settings: state.settings,
+      labelOf: (u) => ((state.settings.systems || {})[u.system] || {}).name || u.system,
+      onChange: async (design) => { order.design = design; try { await db.put('orders', order); } catch (e) { void e; } },
+      onUnitsChange: async () => { try { await db.put('orders', order); } catch (e) { void e; } }
+    });
+    disposeDesign = () => api.destroy();
+    api.setMode('3d');
+  } catch (e) { void e; }
+
+  const rebuild = () => {
+    order.design.kitchen = style;
+    const ks = kitchenSettings(state.settings);
+    const layout = layoutKitchen({
+      shape: style.shape, lengthCm: style.lengthCm, secondCm: style.secondCm, thirdCm: style.thirdCm,
+      baseHCm: style.baseHCm, wallHCm: style.wallHCm, marbleHCm: style.marbleHCm,
+      fillerGapCm: ks.fillerGapCm, corner: ks.corner
+    });
+    order.units = d3Units(layout, state.settings, order.units || [], {
+      color: (order.units && order.units[0] && order.units[0].color) || '', baseHCm: style.baseHCm, wallHCm: style.wallHCm
+    });
+    if (api) {
+      const depth = style.shape === 'line' ? Math.max(120, Math.min(240, style.lengthCm / 2)) : Math.max(160, Math.min(260, style.secondCm || 200));
+      try { api.setRoom({ widthCm: style.lengthCm, depthCm: depth, heightCm: 260 }); api.render(); } catch (e) { void e; }
+    }
+  };
+  rebuild();
+
+  // أزرار الخطوة: بتعدّل الستايل وتعيد الرسم فورًا
+  const wire = () => {
+    root.querySelectorAll('[data-dw]').forEach((b) => {
+      b.onclick = () => {
+        const [k, v] = [b.dataset.dw, b.dataset.dwv];
+        if (k === 'shape') style.shape = v;
+        else if (k === 'length') style.lengthCm = Number(v) || style.lengthCm;
+        else if (k === 'len') style.lengthCm = Math.max(120, (Number(style.lengthCm) || 300) + Number(v));
+        else if (k === 'baseH') style.baseHCm = Number(v) || style.baseHCm;
+        else if (k === 'wallH') style.wallHCm = Number(v) || style.wallHCm;
+        else if (k === 'colour') order.units = (order.units || []).map((u) => ({ ...u, color: v }));
+        else if (k === 'marble') style.marbleKey = v;
+        rebuild();
+        render();
+      };
+    });
+    root.querySelectorAll('[data-dwnav]').forEach((b) => {
+      b.onclick = () => { state.dw.step = Number(b.dataset.dwnav); render(); };
+    });
+  };
+  const render = () => viewDesignWizard(orderId);
+  wire();
+
+  const next = $('#dwNext', root);
+  if (next) next.onclick = async () => {
+    if (step < DW_STEPS.length - 1) { state.dw.step = step + 1; render(); return; }
+    rebuild();
+    order.design.kitchen = style;
+    await db.put('orders', order);
+    const i = state.orders.findIndex((o) => o.id === order.id);
+    if (i >= 0) state.orders[i] = order;
+    toast(t('dw.saved'));
+    location.hash = `#/order/${orderId}`;
+  };
+  const back = $('#dwBack', root);
+  if (back) back.onclick = () => { state.dw.step = Math.max(0, step - 1); render(); };
+}
+
+/** حقول كل خطوة. كل خطوة ليها افتراضي، فـ«التالي» بيطلع تصميم شغال. */
+function dwControlsHTML(step, style, order) {
+  const key = DW_STEPS[step];
+  const chip = (on, attrs, label) => `<button type="button" class="dpreset${on ? ' on' : ''}" ${attrs}>${esc(label)}</button>`;
+  if (key === 'dw.s1') {
+    return `<div class="d3presets">
+      ${chip(style.shape === 'line', 'data-dw="shape" data-dwv="line"', t('dw.shapeLine'))}
+      ${chip(style.shape === 'l', 'data-dw="shape" data-dwv="l"', t('dw.shapeL'))}
+      ${chip(style.shape === 'u', 'data-dw="shape" data-dwv="u"', t('dw.shapeU'))}
+    </div>`;
+  }
+  if (key === 'dw.s2') {
+    return `<div class="d3presets">
+      ${[200, 300, 400].map((n) => chip(Math.round(style.lengthCm) === n, `data-dw="length" data-dwv="${n}"`, `${arDigits(n)} ${t('dw.cm')}`)).join('')}
+      <button type="button" class="dpreset" data-dw="len" data-dwv="-20">−</button>
+      <b style="align-self:center">${esc(arDigits(Math.round(style.lengthCm)))} ${esc(t('dw.cm'))}</b>
+      <button type="button" class="dpreset" data-dw="len" data-dwv="20">+</button>
+    </div>`;
+  }
+  if (key === 'dw.s3') {
+    return `<div class="d3presets">
+      ${[80, 85, 90].map((n) => chip(Math.round(style.baseHCm) === n, `data-dw="baseH" data-dwv="${n}"`, `${esc(t('dw.baseH'))} ${arDigits(n)}`)).join('')}
+    </div>
+    <div class="d3presets">
+      ${[60, 70, 80].map((n) => chip(Math.round(style.wallHCm) === n, `data-dw="wallH" data-dwv="${n}"`, `${esc(t('dw.wallH'))} ${arDigits(n)}`)).join('')}
+    </div>`;
+  }
+  if (key === 'dw.s4') {
+    const n = (order.units || []).length;
+    return `<p class="muted" style="font-size:12px;margin:0">${esc(t('dw.unitsHint', { n: arDigits(n) }))}</p>
+      <div class="d3presets"><button type="button" class="dpreset" data-dw="length" data-dwv="${Math.round(style.lengthCm)}">${esc(t('dw.auto'))}</button></div>`;
+  }
+  if (key === 'dw.s5') {
+    const fins = finishesOf(state.settings, ((order.units || [])[0] || {}).profileSystem || '');
+    const cur = ((order.units || [])[0] || {}).color || '';
+    return `<div class="colrow">${fins.map((f) => `<button type="button" class="colchip${String(f.name) === String(cur) ? ' on' : ''}" data-dw="colour" data-dwv="${esc(f.name)}">
+      <span class="colsw" style="background:${esc(f.hex || '#f2f2f2')}"></span><span class="colname">${esc(f.name)}</span></button>`).join('')}</div>`;
+  }
+  if (key === 'dw.s6') {
+    const opts = [{ key: '', name: t('dw.marbleNone') }].concat(((state.settings || {}).marbles || []).map((m) => ({ key: m.key || m.name, name: m.name })));
+    return `<div class="d3presets">${opts.map((o) => chip(String(style.marbleKey || '') === String(o.key), `data-dw="marble" data-dwv="${esc(o.key)}"`, o.name)).join('')}</div>`;
+  }
+  // مراجعة
+  const units = (order.units || []).length;
+  return `<div class="sum"><span>${esc(t('dw.shape'))}</span><b>${esc(style.shape === 'line' ? t('dw.shapeLine') : style.shape === 'l' ? t('dw.shapeL') : t('dw.shapeU'))}</b></div>
+    <div class="sum"><span>${esc(t('dw.length'))}</span><b>${esc(arDigits(Math.round(style.lengthCm)))} ${esc(t('dw.cm'))}</b></div>
+    <div class="sum"><span>${esc(t('dw.baseH'))}</span><b>${esc(arDigits(Math.round(style.baseHCm)))} ${esc(t('dw.cm'))}</b></div>
+    <div class="sum"><span>${esc(t('dw.units'))}</span><b>${esc(arDigits(units))}</b></div>
+    <div class="sum"><span>${esc(t('dw.colour'))}</span><b>${esc(((order.units || [])[0] || {}).color || '—')}</b></div>`;
 }
 
 async function viewDesign(orderId, guided = false) {
