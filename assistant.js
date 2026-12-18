@@ -99,11 +99,15 @@ export function dataAnswer(question, facts = {}, opts = {}) {
   // سؤال «إزاي/فين» ده سؤال شرح مش سؤال رقم — يروح للمساعدة
   if (HOWTO.test(normalizeAr(question))) return null;
   const fmt = opts.format || ((n) => String(n));
+  // التعادل بيتحسم بأطول كلمة متطابقة (الأخص)، مش بترتيب القايمة —
+  // «كام رصيد الخزنة» كانت بترد برصيد المخزون لأن stockBars أول نية في القايمة
   let best = null;
   for (const intent of DATA_INTENTS) {
-    const hit = intent.words.filter((w) => words.includes(normalizeAr(w).replace(/^ال/, ''))).length;
-    if (!hit) continue;
-    if (!best || hit > best.hit) best = { intent, hit };
+    const matched = intent.words.filter((w) => words.includes(normalizeAr(w).replace(/^ال/, '')));
+    if (!matched.length) continue;
+    const weight = matched.reduce((a, w) => a + normalizeAr(w).replace(/^ال/, '').length, 0);
+    const cand = { intent, hit: matched.length, weight };
+    if (!best || cand.hit > best.hit || (cand.hit === best.hit && cand.weight > best.weight)) best = cand;
   }
   if (!best) return null;
   const fact = facts[best.intent.key];
