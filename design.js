@@ -968,7 +968,7 @@ export function mountDesign(root, opts) {
         canvas.width = vp.w * dpr;
         canvas.height = vp.h * dpr;
         canvas.style.height = vp.h + 'px';
-        if (canvas.parentElement) canvas.parentElement.style.height = vp.h + 'px';
+        if (canvas.parentElement) { canvas.parentElement.style.height = vp.h + 'px'; canvas.parentElement.style.minHeight = '0'; }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         info = draw3d(ctx, vp, room, units(), sel, opts.settings);
       }
