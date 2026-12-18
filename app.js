@@ -8330,6 +8330,8 @@ async function viewDesign(orderId, guided = false) {
         <button class="dbar" type="button" id="dColour">${t('d3.colour')}</button>
         <button class="dbar ic" type="button" id="dMore" aria-label="${esc(t('d3.more'))}">⋯</button>
       </div>
+      <button hidden type="button" id="dHeight"></button>
+      <button hidden type="button" id="dDepth"></button>
       <button class="dbar primary" type="button" id="dSave">${t('d3.save')}</button>
       <button hidden type="button" id="dMarble"></button>
       <button hidden type="button" id="dPrint"></button>
@@ -8468,11 +8470,17 @@ async function viewDesign(orderId, guided = false) {
     openSheet(`
       <div class="sheethead"><b>${esc(t('d3.more'))}</b><button class="x" type="button" id="dMoreClose" aria-label="${esc(t('common.close'))}">✕</button></div>
       <div class="row" style="gap:8px">
+        <button class="dpreset" type="button" id="dHeightFromMore" style="flex:1">${esc(t('d3.height'))}</button>
+        <button class="dpreset" type="button" id="dDepthFromMore" style="flex:1">${esc(t('d3.depth'))}</button>
+      </div>
+      <div class="row" style="gap:8px;margin-top:8px">
         <button class="dpreset" type="button" id="dMarbleFromMore" style="flex:1">${esc(t('d3.marble'))}</button>
         <button class="dpreset" type="button" id="dPrintFromMore" style="flex:1">${esc(t('d3.customerSheet'))}</button>
       </div>`);
     const cl = $('#dMoreClose', sheetIn); if (cl) cl.onclick = () => closeSheet();
     const m = $('#dMarbleFromMore', sheetIn); if (m) m.onclick = () => $('#dMarble', root).click();
+    const hg = $('#dHeightFromMore', sheetIn); if (hg) hg.onclick = () => $('#dHeight', root).click();
+    const dp = $('#dDepthFromMore', sheetIn); if (dp) dp.onclick = () => $('#dDepth', root).click();
     const pr = $('#dPrintFromMore', sheetIn); if (pr) pr.onclick = () => { closeSheet(); $('#dPrint', root).click(); };
   };
 
