@@ -1,3 +1,5 @@
+import { moneyNum } from './model.js';
+
 // استيراد من Excel/CSV + تقرير مطابقة.
 //
 // البرنامج بيقرا ملف CSV اللي Excel بيصدّره (UTF-8 أو بترميز الويندوز، بفاصلة أو فاصلة منقوطة)،
@@ -89,7 +91,8 @@ export function importCustomers(preview, existing = [], opts = {}) {
     if (!name) { errors.push(`سطر ${i + 2}: من غير اسم`); continue; }
     const phone = cols.phone != null ? String(row[cols.phone] || '').trim() : '';
     const address = cols.address != null ? String(row[cols.address] || '').trim() : '';
-    const balance = cols.balance != null ? num(String(row[cols.balance] || '').replace(/[^\d.\-]/g, '')) : 0;
+    // الأرقام العربية كانت بتتحول صفر («١٥٠٠» → ٠) — قارئ الفلوس الموحّد بيفهم العربي والفواصل
+    const balance = cols.balance != null ? (Number.isFinite(moneyNum(row[cols.balance])) ? moneyNum(row[cols.balance]) : 0) : 0;
     const hit = existing.find((c) => norm(c.name) === norm(name) && (!phone || !c.phone || norm(c.phone) === norm(phone)));
     if (hit) {
       if (opts.updateExisting) {
