@@ -1639,6 +1639,7 @@ const DICT = {
     'd3.colourWall': 'لون العلوي',
     'd3.colourDoors': 'لون الأبواب',
     'd3.handleLine': 'المقبض',
+    'd3.handleInline': 'مدمج',
   },
   en: {
     'app.name': 'Sanaie',
@@ -3259,6 +3260,7 @@ const DICT = {
     'd3.colourWall': 'Wall colour',
     'd3.colourDoors': 'Door colour',
     'd3.handleLine': 'Handle',
+    'd3.handleInline': 'Integrated',
   }
 };
 
