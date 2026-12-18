@@ -13298,7 +13298,7 @@ function viewPrintDoc(orderId, kind) {
     // عرض سعر التصميم من غير نسخة محفوظة: البنود بأسعارها من نفس حساب التصميم
     const designLines = order.isDesignQuote && !src ? (order.lines || []) : [];
     // الأمر العادي: البنود بتقرا السعر المحفوظ على الأمر (إجمالي البند ← سعر المتر × المساحة ← مش متسجل)
-    const sheet = !src && !order.isDesignQuote ? quoteSheet(order) : null;
+    const sheet = !src && !order.isDesignQuote ? quoteSheet(order, { nameOf: (u) => u.name || systemName(u.system) }) : null;
     const items = (src && src.items) || (designLines.length
       ? designLines.map((l) => ({ name: l.name || systemName(l.system), size: l.size, qty: l.count, pricePerM2: l.missingPrice ? null : l.pricePerM2, total: l.missingPrice ? null : l.total }))
       : (sheet ? sheet.rows : units.map((u) => ({ name: u.name || systemName(u.system), wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null }))));

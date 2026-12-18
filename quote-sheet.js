@@ -8,7 +8,9 @@ const num = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 
-export function quoteSheet(order = {}) {
+export function quoteSheet(order = {}, opts = {}) {
+  // اسم البند لازم يظهر في الورقة في كل الحالات — السعر هو اللي بيغيب مش الاسم
+  const nameOf = typeof opts.nameOf === 'function' ? opts.nameOf : (u) => (u && u.name) || '';
   const units = Array.isArray(order.units) ? order.units : [];
   const saved = Array.isArray(order.lines) && order.lines.length ? order.lines : null;
   const rows = saved
@@ -26,7 +28,7 @@ export function quoteSheet(order = {}) {
       const perM2 = num(u.pricePerM2);
       const total = savedTotal != null ? savedTotal : (perM2 != null && area > 0 ? r2(perM2 * area) : null);
       return {
-        name: u.name || '',
+        name: nameOf(u) || '',
         size: u.widthCm && u.heightCm ? `${u.widthCm} × ${u.heightCm}` : '',
         qty: count,
         pricePerM2: perM2,
