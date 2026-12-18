@@ -502,7 +502,8 @@ export function mountDesign(root, opts) {
       xCm: Math.round(it.xCm * 10) / 10,
       yCm: Math.round(it.yCm * 10) / 10,
       rotationDeg: it.wallIndex === 1 || it.wallIndex === 3 ? 90 : 0,
-      zCm: it.tier === 'wall_low' || it.tier === 'wall_high' ? baseTopOf(it.wallIndex) + 4 : 0,
+      // فراغ ٥٥ سم بين الرخام والوحدات العلوية (البازار) — من غيره الشكل دولاب مش مطبخ.
+      zCm: it.tier === 'wall_low' || it.tier === 'wall_high' ? baseTopOf(it.wallIndex) + 4 + 55 : 0,
       mount: it.opening || it.tier === 'wall_low' || it.tier === 'wall_high' ? 'wall' : 'floor'
     }));
     roomWarnings = warnings;

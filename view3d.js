@@ -138,9 +138,9 @@ export function render3d(ctx, scene, opts = {}) {
   // هامش أمان ١٢٪ عشان الحواف والظل ميتقطعوش
   // المطبخ نفسه بيكبر شوية وينزل للنص، عشان ياخد أغلب الكادر وميسيبش فراغ تحته.
   const framed = kitchenPoints.length > 0;
-  const scale = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh) * (framed ? 0.95 : 0.88);
+  const scale = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh) * (framed ? 0.9 : 0.88);
   const cx = w / 2 - ((Math.max(...xs) + Math.min(...xs)) / 2) * scale;
-  const cy = h / 2 - ((Math.max(...ys) + Math.min(...ys)) / 2) * scale + h * (framed ? 0.06 : 0.02);
+  const cy = h / 2 - ((Math.max(...ys) + Math.min(...ys)) / 2) * scale + h * (framed ? 0.02 : 0.02);
   const P = (p) => { const c = cam(p); return [cx + c.x * scale, cy + c.y * scale, c.z]; };
 
   const light = norm([-0.45, -0.7, 0.85]);
@@ -278,7 +278,10 @@ export function render3d(ctx, scene, opts = {}) {
       } else {
         for (let i = 0; i < leaves; i++) {
           const lx = x + inset + i * (lw + 0.6);
-          push([[lx, y - 0.4, doorBottom], [lx + lw, y - 0.4, doorBottom], [lx + lw, y - 0.4, doorTop], [lx, y - 0.4, doorTop]], panel, 1, [0, -1, 0]);
+          push([[lx, y - 1.2, doorBottom], [lx + lw, y - 1.2, doorBottom], [lx + lw, y - 1.2, doorTop], [lx, y - 1.2, doorTop]], panel, 1, [0, -1, 0]);
+          // حرف الباب: جنبه الظاهر عشان العمق يبان
+          push([[lx, y - 1.2, doorBottom], [lx, y, doorBottom], [lx, y, doorTop], [lx, y - 1.2, doorTop]], shade(panel, 0.82), 1, [-1, 0, 0]);
+          push([[lx + lw, y - 1.2, doorBottom], [lx + lw, y, doorBottom], [lx + lw, y, doorTop], [lx + lw, y - 1.2, doorTop]], shade(panel, 0.78), 1, [1, 0, 0]);
           // خط فاصل رفيع بين الأبواب
           push([[lx + lw, y - 0.5, doorBottom], [lx + lw + 0.6, y - 0.5, doorBottom], [lx + lw + 0.6, y - 0.5, doorTop], [lx + lw, y - 0.5, doorTop]], panelEdge, 1, [0, -1, 0]);
           // مقبض: خط صغير جنب حرف الباب
@@ -289,7 +292,9 @@ export function render3d(ctx, scene, opts = {}) {
       }
       if (!wallUnit) {
         // قاعدة غامقة ١٠ سم تحت الوحدة
-        push([[x, y - 0.3, zb], [x + span.w, y - 0.3, zb], [x + span.w, y - 0.3, zb + 10], [x, y - 0.3, zb + 10]], [42, 44, 46], 1, [0, -1, 0]);
+        push([[x, y - 2, zb], [x + span.w, y - 2, zb], [x + span.w, y - 2, zb + 10], [x, y - 2, zb + 10]], [38, 40, 42], 1, [0, -1, 0]);
+        // وش القاعدة البارز (باين من فوقها)
+        push([[x, y - 2, zb + 10], [x + span.w, y - 2, zb + 10], [x + span.w, y, zb + 10], [x, y, zb + 10]], [58, 61, 64], 1, [0, 0, 1]);
         // رخام: بلاطة أفتح بارزة ٢ سم لبرّه
         push([[x - 0.4, y - 2, zb + hgt], [x + span.w + 0.4, y - 2, zb + hgt], [x + span.w + 0.4, y + dep, zb + hgt], [x - 0.4, y + dep, zb + hgt]], [233, 228, 217], 1, [0, 0, 1]);
         push([[x - 0.4, y - 2, zb + hgt - 3], [x + span.w + 0.4, y - 2, zb + hgt - 3], [x + span.w + 0.4, y - 2, zb + hgt], [x - 0.4, y - 2, zb + hgt]], [206, 200, 189], 1, [0, -1, 0]);
