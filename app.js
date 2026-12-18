@@ -376,6 +376,9 @@ async function boot() {
     try { await saveWorkshop(); } catch (err) { void err; }
   }
   try { state.fingerprint = await deviceFingerprint(state.settings.installId); } catch (err) { state.fingerprint = ''; void err; }
+  syncAdSlot();
+  window.addEventListener('online', syncAdSlot);
+  window.addEventListener('offline', syncAdSlot);
   state.license = licenseState(state.settings);
   // الورشة اللي استخدمت البرنامج قبل ما نضيف قطاعات/أنواع جديدة لازم تشوفها من غير ما تعدّل حاجة عندها
   const originsChanged = markOrigins(state.settings, BUNDLED_PROFILES, 1);
@@ -953,6 +956,16 @@ async function askPersistentStorage() {
       if (!(await navigator.storage.persisted())) await navigator.storage.persist();
     }
   } catch (e) { void e; }
+}
+
+// مكان الإعلان: بيظهر بس لما يكون فيه نت، وبيختفي (ومساحته ترجع) لما النت يقطع.
+// مفيش أي شبكة إعلانات متوصّلة — الشريط محجوز ونصّه ثابت، ومش بيحمّل أي حاجة تقدر تعلّق الشاشة.
+function syncAdSlot() {
+  const slot = document.getElementById('adSlot');
+  if (!slot) return;
+  const show = !!navigator.onLine;
+  slot.hidden = !show;
+  document.body.classList.toggle('has-ad', show);
 }
 
 function netDot() {

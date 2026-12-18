@@ -16,7 +16,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="الورشة">
-<link rel="modulepreload" href="./app.js?v=219">
+<link rel="modulepreload" href="./app.js?v=220">
 <link rel="stylesheet" href="styles.css?v=125">
 </head>
 <body>
@@ -50,6 +50,8 @@
   <div class="skel-card"><span class="skel-line w60"></span><span class="skel-line w90"></span><span class="skel-line w50"></span></div>
 </div></main>
 
+<div id="adSlot" hidden aria-label="مساحة إعلانية"><span>مساحة إعلانية</span></div>
+
 <nav id="tabs">
   <a href="#/" data-tab="home">الرئيسية</a>
   <a href="#/orders" data-tab="orders">الأوامر</a>
@@ -65,7 +67,7 @@
 // السبب: ملفات الموديولات مالهاش رقم نسخة في اسمها، فالمتصفح ممكن يلقط نسخة قديمة
 // من كاشه في أول دقايق بعد أي رفعة، وساعتها الموديول بيفشل والتطبيق يطلع شاشة بيضا.
 // هنا بنجيب ملفات الكود من الشبكة بالإجبار ونجرب تاني مرة واحدة قبل ما نستسلم.
-const V = '219';
+const V = '220';
 const start = (q) => import('./app.js?v=' + V + q);
 start('').catch(async () => {
   try {
