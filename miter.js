@@ -57,6 +57,8 @@ export function cutList(rows, settings) {
     const cut = cutLengthMm(settings, net, width, angle);
     out.push({
       label: row.label || '', role: row.role || '', profileSystem: row.profileSystem || '',
+      // اللون جزء من هوية القطعة: من غيره البواكي والأعواد بتتجمّع مع بعضها والألوان بتختلط
+      color: row.color || '',
       psId: row.psId || '', netMm: r2(net), angleDeg: Number(angle), profileWidthMm: r2(width),
       allowanceMm: r2(cut - net), trimMm: trimAllowanceMm(settings), cutMm: cut,
       count: Number(row.count) || 1

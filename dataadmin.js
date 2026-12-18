@@ -82,17 +82,35 @@ export const RESET_STORES = [
   'transfers', 'reconciliations', 'gallery',
   // ناقصة وكانت بتخلي المخزون سالب بعد التصفير (تحويل ٥ أعواد → الرئيسي −٥)
   'stockTransfers', 'accessoryIssues', 'accessoryDeliveries', 'accessoryAdjustments',
-  'scans', 'remakes', 'supplierPrices', 'purchases', 'workers'
+  'scans', 'remakes', 'supplierPrices', 'purchases'
+  // الصنايعية مش مستندات — القايمة اللي بتتعرض للمستخدم بتقول إنهم بيتحفظوا،
+  // وكانوا بيتصفّروا فعليًا. (اتشالوا من القايمة دي عشان الكلام والكود يبقوا حاجة واحدة.)
+];
+
+/** كل مخازن الورشة — نفس قايمة النسخة الاحتياطية، عشان «اللي بيتحفظ» يتحسب منها مش بإيد. */
+export const ALL_STORES = [
+  'customers', 'orders', 'invoices', 'settings', 'workers', 'wages',
+  'attendance', 'expenses', 'workshops', 'maintenance', 'payments', 'suppliers', 'supplierMoves',
+  'deliveries', 'issues', 'offcuts', 'supplierPrices', 'returns', 'purchases', 'transfers',
+  'reconciliations', 'counts', 'adjustments', 'purchaseRequests', 'paintings', 'paintingReturns',
+  'quotes', 'measurements', 'rooms', 'designs', 'scans', 'remakes', 'media', 'gallery',
+  'warehouses', 'stockTransfers',
+  'accessoryDeliveries', 'accessoryIssues', 'accessoryAdjustments'
 ];
 
 /** خطة التصفير: كل متجر وكام سجل فيه. */
 export function resetPlan(data = {}) {
   const rows = RESET_STORES.map((store) => ({ store, count: Array.isArray(data[store]) ? data[store].length : 0 }))
     .filter((r) => r.count > 0);
+  // المخازن اللي بتفضل زي ما هي: كل اللي مش في RESET_STORES (مش قايمة مكتوبة بإيد
+  // بتقول «الصنايعية» بينما الكود كان بيمسحهم).
+  const keptStores = ALL_STORES.filter((s) => !RESET_STORES.includes(s));
   return {
     rows,
     total: rows.reduce((a, r) => a + r.count, 0),
-    kept: ['الإعدادات', 'الأسعار', 'القطاعات والألوان', 'الصنايعية', 'الموردين', 'المستخدمين']
+    kept: ['الإعدادات', 'الأسعار', 'القطاعات والألوان', 'الموردين', 'المستخدمين'],
+    keptStores,
+    wipedStores: [...RESET_STORES]
   };
 }
 

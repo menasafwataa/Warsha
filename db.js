@@ -54,7 +54,9 @@ export function openDB() {
     };
     req.onerror = () => reject(req.error);
     req.onblocked = () => reject(new Error('blocked'));
-  }), 2500, 'open').catch((e) => { failReason = (e && (e.name || e.message)) || 'unknown'; mem(); return null; });
+  // ٢٫٥ ثانية كانت قصيرة على موبايل بطيء أو قاعدة كبيرة: التطبيق كان بيقع في وضع الذاكرة
+  // (مش بيحفظ) من غير سبب مفهوم. المهلة أطول، والسبب المسجل رسالة الخطأ مش اسمه.
+  }), 8000, 'open').catch((e) => { failReason = (e && (e.message || e.name)) || 'unknown'; mem(); return null; });
   return dbPromise;
 }
 
@@ -159,9 +161,16 @@ export async function readBackupData(){
     tx.onabort=()=>reject(tx.error || new Error('backup-aborted'));
   });
 }
-export async function mergeBackupData(stores){
+/**
+ * كتابة نسخة احتياطية كاملة في معاملة واحدة.
+ * replace: تفضّي المخزن قبل الكتابة (استرجاع = استبدال مش دمج — قبل كده السجلات
+ * القديمة اللي مش في الملف كانت بتفضل موجودة جنب الجديدة).
+ * skip: مخازن مش موجودة في الملف — بتتخطى زي ما هي بدل ما تتفضّي.
+ */
+export async function mergeBackupData(stores, { replace = true, skip = [] } = {}){
   const db=await openDB();
   if(!db)throw new Error('persistent-storage-required');
+  const skipped=new Set(skip||[]);
   await new Promise((resolve,reject)=>{
     const tx=db.transaction(BACKUP_DATA_STORES,'readwrite');
     let failure;
@@ -169,11 +178,17 @@ export async function mergeBackupData(stores){
     tx.onabort=()=>reject(failure || tx.error || new Error('restore-aborted'));
     try {
       for(const name of BACKUP_DATA_STORES){
-        for(const item of (stores[name]||[])) tx.objectStore(name).put(item);
+        if(skipped.has(name))continue;
+        const st=tx.objectStore(name);
+        if(replace)st.clear();
+        for(const item of (stores[name]||[])) st.put(item);
       }
     }catch(e){failure=e;tx.abort();}
   });
 }
+
+/** استرجاع كامل: معاملة واحدة، والمخازن الناقصة في الملف بتفضل زي ما هي. */
+export const replaceBackupData = (stores, opts = {}) => mergeBackupData(stores, { replace: true, ...opts });
 
 /** Recheck prior credits under the same transaction that records the new credit. */
 export async function commitSaleReturn(id, build){

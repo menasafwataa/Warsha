@@ -105,9 +105,10 @@ export function workOrderRows(cutRows = [], opts = {}) {
       r.barGroup || opts.group || '',
       r.lengthCm != null ? r.lengthCm : '',
       r.cutCm != null ? r.cutCm : '',
-      r.angle != null ? `${r.angle}°` : (opts.angle || '٩٠°')
+      r.angle != null ? `${r.angle}°` : (opts.angle || '٩٠°'),
+      r.color || ''
     ]
   }));
 }
 
-export const WORK_ORDER_HEAD = ['#', 'عود', 'القطاع', 'الصافي سم', 'القص سم', 'الزاوية'];
+export const WORK_ORDER_HEAD = ['#', 'عود', 'القطاع', 'الصافي سم', 'القص سم', 'الزاوية', 'اللون'];

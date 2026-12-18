@@ -102,7 +102,8 @@ export function orderLabels(order = {}, settings = {}) {
     : (Array.isArray(order.units) ? order.units : []);
   const out = [];
   items.forEach((it, i) => {
-    const qty = Math.max(1, num(it.qty, 1));
+    // الوحدة بتخزّن كميتها في count — كان بيقرا qty، فكان بيطبع ملصق واحد بدل ٥
+    const qty = Math.max(1, num(it.count != null ? it.count : it.qty, 1));
     for (let k = 0; k < qty; k++) {
       out.push(unitLabel(order, {
         name: it.name || it.systemName || `وحدة ${i + 1}`,
@@ -114,7 +115,11 @@ export function orderLabels(order = {}, settings = {}) {
       }, out.length, settings));
     }
   });
-  return out;
+  // ترتيب ثابت: بترتيب الوحدات في الأمر، وبعدد الملصقات في كل وحدة — مش بترتيب الإدخال
+  return out
+    .map((l, i) => ({ ...l, _seq: i }))
+    .sort((a, b) => String(a.code).localeCompare(String(b.code)) || a._seq - b._seq)
+    .map(({ _seq, ...l }) => l);
 }
 
 /**

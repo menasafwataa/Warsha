@@ -50,7 +50,16 @@ export function orderProfit({
   accessoryIssues = [], accessoryDeliveries = [], accessoryNeeds = [], wageEntries = []
 } = {}) {
   const wages = orderWagesOf(order, wageEntries, settings);
-  const c = computeOrder(wages.length ? { ...order, wages } : order, settings);
+  // الأمر المحفوظ بيخزّن الخصم في discount/discountAmount، وcomputeOrder بيقرا
+  // discountType/discountValue — فكان الخصم بيتلغى والربح يطلع أعلى بقيمته.
+  const draft = { ...order };
+  const disc = order && order.discount && typeof order.discount === 'object' ? order.discount : null;
+  if (disc && draft.discountType == null && draft.discountValue == null) {
+    draft.discountType = disc.type === 'pct' ? 'pct' : 'amount';
+    draft.discountValue = disc.type === 'pct' ? disc.value : (order.discountAmount != null ? order.discountAmount : disc.value);
+  }
+  if (wages.length) draft.wages = wages;
+  const c = computeOrder(draft, settings);
   const cost = (c && c.cost) || null;
   const parts = (cost && cost.labourParts) || { fabrication: 0, install: 0, paint: 0 };
   // الإكسسوار بيتكلف بمتوسط التوريد الفعلي (قرار مينا) — مش سعر الكتالوج.
@@ -93,8 +102,12 @@ export function orderProfit({
   if (!accKnown) missing.push('إكسسوار');
   // cost.total من computeOrder فيه الإكسسوار بسعر الكتالوج — بنشيله ونحط التكلفة الحقيقية
   const catalogAcc = cost ? num(cost.accessories) : 0;
+  // الدهان بيتحسب مرة واحدة: لو الأمر عليه دفعة دهان مسجلة بفاتورتها، بند الدهان
+  // بالمتر اللي جوه التكلفة بيتشال — وإلا الدهان يتضاعف (٢٠ + ١٦٠ = ١٨٠ بدل ١٦٠).
+  const paintInCost = num(parts.paint);
+  const paintByBatch = myBatches.length > 0 && paintingKnown;
   const costTotal = cost && paintingKnown && accKnown
-    ? r2(num(cost.total) - catalogAcc + num(accessories) + painting)
+    ? r2(num(cost.total) - catalogAcc + num(accessories) + painting - (paintByBatch ? paintInCost : 0))
     : null;
   // التكلفة أو الربح ما يطلعوش رقم وهو مش معروف: بند ناقص (دهان/إكسسوار) = «مش معروف»،
   // مش صفر — وإلا الربح بيطلع = البيع كله بهامش ١٠٠٪.
@@ -116,6 +129,11 @@ export function orderProfit({
     costTotal,
     paintingBatches: paintingValue,
     paintingCount: myBatches.length,
+    // الدهان: بند الإعدادات اللي اتشال لأن الدفعة بتحل مكانه، وتحذير للورشة
+    paintLabourDropped: paintByBatch ? r2(paintInCost) : 0,
+    paintNote: paintByBatch && paintInCost > 0
+      ? `الدهان محسوب بفاتورة الدفعة، وبند الدهان في الإعدادات (${r2(paintInCost)} ج) اتشال عشان مايتحسبش مرتين`
+      : '',
     returns: ret.total, returnsCount: ret.count, returnsKnown: ret.known,
     profit: known ? r2(netSale - costTotal) : null,
     marginPct: known && netSale > 0 ? Math.round(((netSale - costTotal) / netSale) * 1000) / 10 : null,

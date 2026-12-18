@@ -26,6 +26,14 @@ export const PROD_STAGES = [
 ];
 export const stageName = (k) => (PROD_STAGES.find((s) => s.key === k) || {}).name || k;
 
+/** الأمر خلص فعلًا؟ مرحلته «تم»، أو أمر قديم مالوش مرحلة ومراحل إنتاجه كلها مخلصة. */
+function orderDone(order = {}, stages = {}) {
+  const key = String(order.stage || order.status || '');
+  if (key === 'done') return true;
+  if (key) return false;
+  return PROD_STAGES.every((s) => !!stages[s.key]);
+}
+
 export function productionOf(order = {}) {
   const p = order.production || {};
   const stages = {};
@@ -36,8 +44,10 @@ export function productionOf(order = {}) {
     dueDate: p.dueDate || order.deliveryDate || null,
     bench: p.bench || null,
     stages,
-    // أمر «تم» خلص خلاص — مايدخلش بنش الإنتاج ولا خطة النهاردة
-    done: (order.stage === 'done' || order.status === 'done') || PROD_STAGES.every((s) => !!stages[s.key]),
+    // الأمر «خلص» لما مرحلته تبقى «تم». مراحل الإنتاج لوحدها مش كفاية:
+    // أمر خلّص قص ودهان وفحص ولسه «تركيب» كان بيتحسب خلص، فيغيب عن المتأخر
+    // وعن «أوامر مفتوحة» — وهو لسه ما اتركبش.
+    done: orderDone(order, stages),
     doneCount: PROD_STAGES.filter((s) => !!stages[s.key]).length,
     nextStage: (PROD_STAGES.find((s) => !stages[s.key]) || {}).key || null
   };
@@ -133,8 +143,9 @@ export function deliveryRisk(orders = [], plan = null, opts = {}) {
     let daysLeft = null;
     if (p.dueDate) {
       daysLeft = Math.round((parse(p.dueDate) - parse(today)) / dayMs);
-      if (p.done) state = 'done';
-      else if (daysLeft < 0) state = 'late';
+      // المتأخر الأول: أمر عدّى وعده ومرحلته لسه مش «تم» يبان متأخر حتى لو مراحل الإنتاج خلصت
+      if (!p.done && daysLeft < 0) state = 'late';
+      else if (p.done) state = 'done';
       else if (plannedDate && parse(plannedDate) > parse(p.dueDate)) state = 'at-risk';
       else if (daysLeft <= 2 && p.doneCount < PROD_STAGES.length) state = 'at-risk';
       else state = 'on-track';

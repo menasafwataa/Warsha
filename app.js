@@ -20,7 +20,7 @@ import { printThermal, printWorkOrderThermal, printerError, paperMmOf, PAPER_WID
 import { shareUnitVideo, videoSupported } from './video.js';
 import { wageAmount, workerStatement, workersSummary, wageSplit } from './workers.js';
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
-import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit } from './overheads.js';
+import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit, prefillRecurring } from './overheads.js';
 import { drawUnit, drawOrder, orderImage, drawDesign, designYaw } from './scene3d.js';
 import { newDesign, syncDesignUnits, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
 import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, applyRoomFinish, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v371 · 2026-12-18';
+const APP_VERSION = 'v372 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -693,8 +693,10 @@ async function autoSnapshot() {
 /** استرجاع نسخة بعد فحصها (نفس المسار للملف وللنسخة المحلية). */
 /** عدد اللي عندي دلوقتي في المخازن اللي بتفرق — للعرض قبل الاسترجاع. */
 async function localCounts() {
+  // كل مخازن الورشة — كان بيعرض ٥ أسماء ثابتة والاسترجاع بيمسح ٣٩،
+  // فالتصميمات والمساقط والمقايسات والصور كانت بتتمسح وهي مش ظاهرة في العدّ.
   const out = {};
-  for (const name of ['invoices', 'customers', 'orders', 'payments', 'returns']) {
+  for (const name of BACKUP_STORES) {
     try { out[name] = (await db.getAll(name)).length; } catch (e) { out[name] = 0; }
   }
   return out;
@@ -711,7 +713,9 @@ async function restorePayload(obj) {
   // الاسترجاع بيستبدل، مش بيضيف: لازم المستخدم يشوف بالأرقام إيه اللي رايح وإيه اللي جاي
   const have = await localCounts();
   const line = (k) => `${BACKUP_STORE_NAMES[k] || k}: عندك ${arDigits(have[k] || 0)} → الملف فيه ${arDigits((c.counts || {})[k] || 0)}`;
-  const shown = ['invoices', 'customers', 'orders', 'payments', 'returns'].map(line).join('\n');
+  // كل مخزن فيه سجلات عند الطرفين بيتعرض — مش ٥ سطور والمخفي ٣٩٤ سجل
+  const shown = BACKUP_STORES.filter((k) => (have[k] || 0) > 0 || ((c.counts || {})[k] || 0) > 0)
+    .map(line).join('\n');
   if (!await confirmSheet('استرجاع من ملف — استبدال كامل، مش دمج.\n\n' + shown + warn +
     '\n\nكل اللي عندك هيتمسح ويحل محله اللي في الملف (هتتحفظ نسخة أمان قبل الاسترجاع). نكمل؟')) return { ok: false, canceled: true };
   const data = decodeBackupPayload(obj);
@@ -728,13 +732,12 @@ async function restorePayload(obj) {
   }
   // نسخة أمان من الوضع الحالي قبل المسح — ترجع من النسخ اليومية لو حصل غلط
   try { await takeSnapshot('before-restore'); } catch (e) { void e; }
-  for (const name of BACKUP_STORES) {
-    try { await db.clearStore(name); } catch (err) { void err; }
-  }
-  for (const name of BACKUP_STORES) {
-    for (const rec of data.stores[name] || []) {
-      try { await db.put(name, rec); } catch (err) { void err; }
-    }
+  // معاملة واحدة: يا الاسترجاع كله يتم يا مايحصلش حاجة. قبل كده كان مسح وبعدين كتابة
+  // بـtry/catch فاضي — لو الكتابة وقفت في النص، الشغل يضيع والنص يقول «تم».
+  try {
+    await db.replaceBackupData(data.stores, { skip: missing });
+  } catch (err) {
+    return { ok: false, error: 'الاسترجاع وقف في النص: ' + ((err && err.message) || 'خطأ غير معروف') + ' — نسخة الأمان موجودة.' };
   }
   // إعدادات الورشة بتيجي من مستند الورشة اللي في الملف نفسه.
   // قبل كده كان بيخلط إعدادات الجهاز الحالي (الفاضية) مع الملف، فتضيع أسعار الورشة
@@ -3627,8 +3630,9 @@ function viewCustomer(id) {
   }
   // كارت المقاسات المحفوظة
   if (!view().querySelector('#msrCard')) view().insertAdjacentHTML('beforeend', customerMeasurementsCard(c));
-  // كارت حذف العميل في آخر الشاشة (بنسخة احتياطية إجبارية وتأكيد)
-  if (!view().querySelector('#delCustBtn')) {
+  // كارت حذف العميل في آخر الشاشة (بنسخة احتياطية إجبارية وتأكيد) — للمالك بس.
+  // كان بيترسم لأي حد يفتح شاشة العميل، والمحاسب والفني عندهم المسار ده.
+  if (session.role === 'owner' && !view().querySelector('#delCustBtn')) {
     view().insertAdjacentHTML('beforeend', customerDeleteCard(c));
     bindCustomerDelete(c, () => viewCustomers());
   }
@@ -5787,6 +5791,10 @@ function viewExpenses() {
   const rep = expensesOf(month);
   const oh = overheadOf(month);
   const profit = workshopMonthProfit(month);
+  // المصاريف المتكررة: بتقترح لشهرها، ومابتتحسبش لوحدها — الورشة تدوس تسجيل
+  const recurringDues = prefillRecurring(state.expenses || [], month).filter((r) => !(state.expenses || []).some(
+    (e) => e.recurring && String(e.date || '').slice(0, 7) === month && (e.typeKey || e.typeName) === (r.typeKey || r.typeName)
+  ));
   setHeader('المصاريف والتقارير', '#/shop');
   view().innerHTML = `
     <div class="card">
@@ -5805,6 +5813,12 @@ function viewExpenses() {
       <label style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)"><input type="checkbox" id="exRec" style="width:auto;min-height:auto"> متكرر كل شهر</label>
       <button class="btn primary block" id="addEx" style="margin-top:10px">إضافة المصروف</button>
     </div>
+    ${recurringDues.length ? `<div class="card">
+      <h2>${esc(t('exp.recurringTitle'))}</h2>
+      <p class="muted">${esc(t('exp.recurringNote'))}</p>
+      ${recurringDues.map((r) => `<div class="sum"><span>${esc(r.typeName || r.typeKey)}${r.note ? ' · ' + esc(r.note) : ''}</span><span>${egp(r.amount)}</span></div>`).join('')}
+      <button class="btn block" id="addRec" style="margin-top:8px">${esc(t('exp.recurringAdd'))}</button>
+    </div>` : ''}
     <div class="card">
       <h2>مصاريف ${esc(monthLabel(month))}</h2>
       ${rep.byType.length ? rep.byType.map((t) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
@@ -5824,6 +5838,21 @@ function viewExpenses() {
       ${profit.warnings.length ? `<p class="note">${profit.warnings.map(esc).join(' · ')}</p>` : ''}
     </div>`;
   $('#month').onchange = (e) => { state.expMonth = e.target.value || month; viewExpenses(); };
+  const addRec = $('#addRec');
+  if (addRec) addRec.onclick = async () => {
+    for (const r of recurringDues) {
+      const rec = {
+        ...addExpense(payrollDocs().expenses, {
+          date: r.date, typeKey: r.typeKey, typeName: r.typeName, amount: r.amount, note: r.note,
+          recurring: true, id: uid('exp'), workshopId: wid(), method: 'cash', accountId: accountForMethod(state.settings, 'cash')
+        }).slice(-1)[0]
+      };
+      await db.put('expenses', rec);
+      state.expenses.push(rec);
+    }
+    toast(t('exp.recurringSaved', { n: arDigits(recurringDues.length) }));
+    viewExpenses();
+  };
   $('#addEx').onclick = async () => {
     const amount = num($('#exAmount').value);
     if (!(amount > 0)) { toast('اكتب المبلغ'); return; }
@@ -9811,7 +9840,7 @@ function viewBuy(orderId) {
     if (shortBars > 0 && !window.confirm(`المخزون مش كفاية: ناقص ${shortBars} ${arPlural(shortBars, ['عود', 'عودين', 'أعواد', 'عود'])}. الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل. متأكد؟`)) return;
     const rec = issueRecord({
       orderId, orderLabel: `${order.customer && order.customer.name ? order.customer.name + ' · ' : ''}${order.date || ''}`,
-      date: todayISO(), lines: issueLinesFromPlan(plan)
+      date: todayISO(), lines: issueLinesFromPlan(plan), warehouseId: MAIN_WAREHOUSE_ID
     });
     rec.workshopId = wid();
     await db.put('issues', rec);
@@ -9908,7 +9937,7 @@ function viewBuy(orderId) {
   $('#offcutBtn', root).onclick = async () => {
     const drafts = offcutsToRecord(cm.bars, report.groups, S, { orderId, date: todayISO() });
     const made = drafts.map((d) => {
-      const rec = offcutRecord({ profileSystem: d.profileSystem, role: d.role, color: d.color, lengthMm: d.lengthMm, orderId, date: todayISO() });
+      const rec = offcutRecord({ profileSystem: d.profileSystem, role: d.role, color: d.color, lengthMm: d.lengthMm, orderId, date: todayISO(), warehouseId: MAIN_WAREHOUSE_ID });
       rec.barLengthMm = d.barLengthMm;
       rec.workshopId = wid();
       return rec;
@@ -11907,6 +11936,7 @@ function viewPayroll() {
       <div class="sum"><span>عدد الصنايعية</span><span>${esc(p.totals.workers)}</span></div>
       <div class="sum"><span>مستحق الشهر</span><b>${egp(p.totals.dueTotal)}</b></div>
       <div class="sum"><span>منهم حضور لسه ما اترحّلش</span><span>${egp(p.totals.attendanceUnposted)}</span></div>
+      ${p.totals.stale ? `<p class="note" style="color:#b45309">${esc(t('pay.staleNote'))}</p>` : ''}
       <div class="sum"><span>سلف</span><span>${egp(p.totals.advances)}</span></div>
       <div class="sum"><span>مدفوع</span><span>${egp(p.totals.paid)}</span></div>
       <div class="sum" style="font-size:18px;font-weight:700"><span>صافي الشهر</span>
@@ -12899,11 +12929,18 @@ function customerDeleteCard(customer) {
 function bindCustomerDelete(customer, rerender) {
   const root = view();
   const btn = root.querySelector('#delCustBtn');
-  if (!btn) return;
+  if (!btn || session.role !== 'owner') return;
   btn.onclick = async () => {
+    if (session.role !== 'owner') { toast('الحذف لصاحب الورشة بس'); return; }
+    // نفس قايمة المستندات اللي الكارت بيعرضها — قبل كده الحذف كان بيمسح ٧ مخازن
+    // وصرف الإكسسوار ودفعات الدهان والتصميمات كانت بتفضل يتيمة على أمر مش موجود.
     const cascade = customerCascade(customer.id, {
       customers: state.customers, orders: state.orders, invoices: state.invoices, payments: state.payments,
-      returns: state.returns, quotes: state.quotes, issues: state.issues, offcuts: state.offcuts
+      returns: state.returns, quotes: state.quotes, issues: state.issues, offcuts: state.offcuts,
+      accessoryIssues: state.accessoryIssues || [], paintings: state.paintings || [],
+      paintingReturns: state.paintingReturns || [], designs: state.designs || [],
+      rooms: state.rooms || [], measurements: state.measurements || [],
+      maintenance: state.maintenance || [], remakes: state.remakes || [], scans: state.scans || []
     });
     if (!await confirmSheet(`هيتشال: ${cascadeSummary(cascade)}\n\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
     await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
@@ -12924,6 +12961,10 @@ function bindCustomerDelete(customer, rerender) {
     for (const id of cascade.ids.offcuts) await db.del('offcuts', id);
     for (const id of cascade.ids.invoices) await db.del('invoices', id);
     for (const id of cascade.ids.orders) await db.del('orders', id);
+    // المستندات اليتيمة (إكسسوار · دهان · تصميمات · مساقط · مقاسات · صيانة · إعادة · مسحات)
+    for (const [store, ids] of Object.entries(cascade.stores || {})) {
+      for (const id of ids) await db.del(store, id);
+    }
     await db.del('customers', customer.id);
     state.payments = (state.payments || []).filter((x) => !cascade.ids.payments.includes(x.id));
     state.returns = (state.returns || []).filter((x) => !cascade.ids.returns.includes(x.id));
@@ -12932,6 +12973,9 @@ function bindCustomerDelete(customer, rerender) {
     state.offcuts = (state.offcuts || []).filter((x) => !cascade.ids.offcuts.includes(x.id));
     state.invoices = (state.invoices || []).filter((x) => !cascade.ids.invoices.includes(x.id));
     state.orders = (state.orders || []).filter((x) => !cascade.ids.orders.includes(x.id));
+    for (const [store, ids] of Object.entries(cascade.stores || {})) {
+      state[store] = (state[store] || []).filter((x) => !ids.includes(x.id));
+    }
     state.customers = (state.customers || []).filter((x) => x.id !== customer.id);
     toast('العميل ومستنداته اتشالوا');
     location.hash = '#/customers';

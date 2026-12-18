@@ -63,12 +63,15 @@ export function deliveryRecord({
 }
 
 /** صرف لأمر شغل: بنود بالقطاع والجزء واللون وعدد الأعواد. */
-export function issueRecord({ orderId, orderLabel, date, lines, note } = {}) {
+export function issueRecord({ orderId, orderLabel, date, lines, note, warehouseId } = {}) {
   return {
     id: `iss-${orderId || uid('o')}`,
     kind: 'issue',
     orderId: orderId || null,
     orderLabel: orderLabel || '',
+    // المستودع اللي اتصرف منه: من غيره الصرف بيتحسب على الرئيسي دايمًا،
+    // فمستودع تاني بيبان فيه رصيد مش حقيقي.
+    warehouseId: warehouseId || MAIN_WAREHOUSE_ID,
     date: date || new Date().toISOString().slice(0, 10),
     lines: (lines || []).map((l) => ({
       profileSystem: l.profileSystem, role: l.role || 'frame', color: l.color || '',
@@ -81,9 +84,10 @@ export function issueRecord({ orderId, orderLabel, date, lines, note } = {}) {
 }
 
 /** باقة قص صالحة: بتتسجل بأمرها، وبتتحسب مستهلكة لما أمر تاني ياخدها. */
-export function offcutRecord({ profileSystem, role, color, lengthMm, orderId, date } = {}) {
+export function offcutRecord({ profileSystem, role, color, lengthMm, orderId, date, warehouseId } = {}) {
   return {
     id: uid('off'),
+    warehouseId: warehouseId || MAIN_WAREHOUSE_ID,
     kind: 'offcut',
     profileSystem, role: role || 'frame', color: color || '',
     lengthMm: Math.round(Number(lengthMm) || 0),

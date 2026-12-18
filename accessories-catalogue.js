@@ -35,12 +35,12 @@ export const ACCESSORY_CATALOGUE = [
   { key: 'lock_double', name: 'كالون دبل', category: 'locks', unit: 'قطعة', code: '', price: null, linkKey: 'كالون' },
   { key: 'lock_key', name: 'كالون بمفتاح', category: 'locks', unit: 'قطعة', code: '', price: null, linkKey: 'كالون' },
   // عجل
-  { key: 'wheel_single', name: 'عجلة سنجل', category: 'wheels', unit: 'قطعة', code: '', price: null },
-  { key: 'wheel_double', name: 'عجلة دبل', category: 'wheels', unit: 'قطعة', code: '', price: null },
+  { key: 'wheel_single', name: 'عجلة سنجل', category: 'wheels', unit: 'قطعة', code: '', price: null, linkKey: 'عجل' },
+  { key: 'wheel_double', name: 'عجلة دبل', category: 'wheels', unit: 'قطعة', code: '', price: null, linkKey: 'عجل' },
   // شبك
   { key: 'mesh_std', name: 'شبك عادي', category: 'mesh', unit: 'م²', code: '', price: null, linkKey: 'شبك_سقف' },
-  { key: 'mesh_steel', name: 'شبك استانلس', category: 'mesh', unit: 'م²', code: '', price: null },
-  { key: 'mesh_alu', name: 'شبك ألومنيوم', category: 'mesh', unit: 'م²', code: '', price: null },
+  { key: 'mesh_steel', name: 'شبك استانلس', category: 'mesh', unit: 'م²', code: '', price: null, linkKey: 'شبك' },
+  { key: 'mesh_alu', name: 'شبك ألومنيوم', category: 'mesh', unit: 'م²', code: '', price: null, linkKey: 'شبك' },
   // سيلكون وكاوتش
   { key: 'silicone', name: 'سيلكون', category: 'silicone', unit: 'أنبوبة', code: '', price: null, linkKey: 'سيلكون' },
   { key: 'rubber', name: 'كاوتش زجاج', category: 'silicone', unit: 'م', code: '', price: null, linkKey: 'كاوتش' },

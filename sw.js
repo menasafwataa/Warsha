@@ -6,7 +6,7 @@
 // cache-first، لأنها نادرًا ما تتغير وأول تحميل لها هو اللي بيهم.
 //
 // ولما الشبكة تفشل (ورشة من غير نت)، بنرجع للكاش — فالتطبيق يفضل شغال أوف لاين زي الأول.
-const CACHE = 'sanaie-v371';
+const CACHE = 'sanaie-v372';
 const CODE_RE = /\.(?:js|mjs|css|html|webmanifest|json)$/i;
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
@@ -56,7 +56,9 @@ self.addEventListener('install', (e) => {
   // بملفات قديمة من كاش الـHTTP وتفضل على الموبايل أسبوع.
   e.waitUntil(
     caches.open(CACHE)
-      .then((c) => Promise.all(ASSETS.map((u) => fetch(new Request(u, { cache: 'reload' }))
+      // كل ملف لوحده: ملف واحد فشل (صورة ناقصة مثلًا) مايوقفش تركيب النسخة كلها،
+      // والتركيب بيكمّل باللي نجح — والباقي بيتجاب أول ما الشبكة ترجع.
+      .then((c) => Promise.allSettled(ASSETS.map((u) => fetch(new Request(u, { cache: 'reload' }))
         .then((res) => { if (!res.ok) throw new Error(u); return c.put(new Request(u), res); }))))
       .then(() => self.skipWaiting())
   );
