@@ -121,6 +121,7 @@ import { PLEAT_DIRECTIONS, pleatSettings, pleatReport, awningSettings, awningRep
 import { bestHeights } from './heights.js';
 import { HOME_ART } from './homesvg.js';
 import { KING_TYPES, kingEntry, filterKings, kingOptions, distanceKm } from './kings.js';
+import { storeProduct, storeOrder, paymentMethods } from './store.js';
 import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2, PART_ROLES, unitTemplate, templateAreaCm2, templateSummary } from './kitchens.js';
 import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
@@ -1036,6 +1037,8 @@ const routes = [
   [/^\/shading$/, () => viewShading()],
   [/^\/heights$/, () => viewHeights()],
   [/^\/kings$/, () => viewKings()],
+  [/^\/store$/, () => viewStore()],
+  [/^\/store\/admin$/, () => viewStoreAdmin()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
@@ -5360,6 +5363,7 @@ function homeGrid() {
       <span class="kbtext"><b>${esc(t('kg.title'))}</b><span>${esc(t('kg.banner'))}</span></span>
     </a>
     <div class="sechead"><h2>${esc(t('home.secServices'))}</h2></div>
+    <div class="artgrid big">${artCard('#/store', t('store.title'), t('store.hint'), 'sheets', 'wide')}</div>
     <div class="artgrid small">
       ${artCard('#/customers', t('nav.customers'), '', 'door')}
       ${artCard('#/gallery', t('home.gallery'), '', 'shutter')}
@@ -10370,7 +10374,144 @@ function viewUnitEntry() {
   });
 }
 
-// ===== ملتقى ملوك الألوميتال =====
+// ===== متجر الورشة =====
+// منتجات صاحب الورشة بيبيعها بنفسه. مفيش بوابة دفع ولا عمولة — ورقة طلب بتتطبع وتتبعت.
+function storeProductsOf() { return Array.isArray(state.settings.storeProducts) ? state.settings.storeProducts : []; }
+function storeOrdersOf() { return Array.isArray(state.storeOrders) ? state.storeOrders : []; }
+
+function storeOrderPrint(order) {
+  const pays = paymentMethods(state.settings);
+  const doc = printDocument({
+    kind: 'quote',
+    settings: state.settings,
+    lang: state.docLang || getLang(),
+    title: t('store.orderTitle'),
+    meta: [
+      { label: t('store.customer'), value: order.customer || t('store.noCustomer') },
+      { label: t('store.date'), value: String(order.date || '').slice(0, 10) }
+    ],
+    head: [t('store.product'), t('store.qty'), t('store.price'), t('store.total')],
+    rows: [[order.name, String(order.qty), egp(order.price), egp(order.total)]],
+    totals: [{ label: t('store.total'), value: egp(order.total) }],
+    note: pays.length ? `${t('store.payments')}: ${pays.join(' · ')}` : t('store.noPayments')
+  });
+  openPrintDoc(doc);
+}
+
+function viewStore() {
+  setHeader(t('store.title'), '#/shop');
+  const list = storeProductsOf();
+  view().innerHTML = `
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h2 style="margin:0">${esc(t('store.title'))}</h2>
+        <a class="btn" href="#/store/admin">${esc(t('store.manage'))}</a>
+      </div>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">${esc(t('store.hint'))}</p>
+    </div>
+    ${list.length ? `<div class="card">
+      ${list.map((p) => `<div class="item" style="align-items:flex-start">
+        <div class="grow">
+          <div class="name">${esc(p.name)}</div>
+          ${p.desc ? `<div class="sub">${esc(p.desc)}</div>` : ''}
+          <div class="sum" style="margin-top:6px"><span>${esc(t('store.price'))}</span><b>${egp(p.price)}</b></div>
+          <button class="btn primary" type="button" data-buy="${esc(p.id)}" style="margin-top:6px">${esc(t('store.order'))}</button>
+        </div>
+      </div>`).join('')}
+    </div>` : `<div class="card"><div class="empty">${esc(t('store.none'))}</div></div>`}
+    ${storeOrdersOf().length ? `<div class="card">
+      <h2>${esc(t('store.myOrders'))}</h2>
+      ${storeOrdersOf().slice().reverse().map((o) => `<div class="item">
+        <div class="grow"><div class="name">${esc(o.name)} × ${arDigits(o.qty)}</div>
+          <div class="sub">${esc(String(o.date || '').slice(0, 10))}${o.customer ? ' · ' + esc(o.customer) : ''}</div></div>
+        <b>${egp(o.total)}</b>
+        <button class="btn" type="button" data-oreprint="${esc(o.id)}">${esc(t('store.print'))}</button>
+      </div>`).join('')}
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelectorAll('[data-buy]').forEach((b) => {
+    b.onclick = async () => {
+      const p = storeProductsOf().find((x) => x.id === b.dataset.buy);
+      if (!p) return;
+      const made = storeOrder(p, { qty: 1, customer: '' });
+      if (!made.ok) { toast(made.reason); return; }
+      state.storeOrders = [...storeOrdersOf(), made.order];
+      await saveWorkshop();
+      toast(t('store.ordered'));
+      storeOrderPrint(made.order);
+      viewStore();
+    };
+  });
+  root.querySelectorAll('[data-oreprint]').forEach((b) => {
+    b.onclick = () => {
+      const o = storeOrdersOf().find((x) => x.id === b.dataset.oreprint);
+      if (o) storeOrderPrint(o);
+    };
+  });
+}
+
+function viewStoreAdmin() {
+  setHeader(t('store.manage'), '#/store');
+  if (!state.storeDraft) state.storeDraft = { name: '', desc: '', price: '' };
+  const d = state.storeDraft;
+  const list = storeProductsOf();
+  view().innerHTML = `
+    <div class="card">
+      <h2>${esc(t('store.addProduct'))}</h2>
+      <div class="field"><label>${esc(t('store.product'))}</label><input id="stName" value="${esc(d.name)}"></div>
+      <div class="field"><label>${esc(t('store.desc'))}</label><input id="stDesc" value="${esc(d.desc)}"></div>
+      <div class="field"><label>${esc(t('store.price'))}</label><input id="stPrice" type="text" inputmode="decimal" value="${esc(d.price)}"></div>
+      <button class="btn primary block" type="button" id="stAdd">${esc(t('store.addProduct'))}</button>
+    </div>
+    <div class="card">
+      <h2>${esc(t('store.payments'))}</h2>
+      <div class="field"><label>${esc(t('store.paymentsHint'))}</label><textarea id="stPay" rows="2" style="width:100%">${esc(((state.settings.store || {}).payments) || '')}</textarea></div>
+      <button class="btn block" type="button" id="stPaySave">${esc(t('common.save'))}</button>
+    </div>
+    <div class="card">
+      <h2>${esc(t('store.products'))}</h2>
+      ${list.length ? list.map((p) => `<div class="item">
+        <div class="grow"><div class="name">${esc(p.name)}</div><div class="sub">${egp(p.price)}${p.desc ? ' · ' + esc(p.desc) : ''}</div></div>
+        <button class="x" type="button" data-pdel="${esc(p.id)}" aria-label="${esc(t('common.delete'))}">✕</button>
+      </div>`).join('') : `<div class="empty">${esc(t('store.none'))}</div>`}
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  const read = () => {
+    d.name = ($('#stName', root) || {}).value || '';
+    d.desc = ($('#stDesc', root) || {}).value || '';
+    d.price = ($('#stPrice', root) || {}).value || '';
+  };
+  const add = $('#stAdd', root);
+  if (add) add.onclick = async () => {
+    read();
+    const made = storeProduct(d);
+    if (!made.ok) { toast(made.reason); return; }
+    state.settings.storeProducts = [...storeProductsOf(), made.product];
+    await saveWorkshop();
+    state.storeDraft = { name: '', desc: '', price: '' };
+    toast(t('store.added'));
+    route();
+  };
+  const paySave = $('#stPaySave', root);
+  if (paySave) paySave.onclick = async () => {
+    const v = ($('#stPay', root) || {}).value || '';
+    state.settings.store = { ...(state.settings.store || {}), payments: v };
+    await saveWorkshop();
+    toast(t('common.save'));
+  };
+  root.querySelectorAll('[data-pdel]').forEach((b) => {
+    b.onclick = async () => {
+      state.settings.storeProducts = storeProductsOf().filter((x) => x.id !== b.dataset.pdel);
+      await saveWorkshop();
+      toast(t('common.delete'));
+      route();
+    };
+  });
+}
+
+// ===== ملتقى ملوك الألوميتال ====
 // دليل فنيين وتجار وموردين، على الجهاز، بيشتغل أوفلاين. كل واحد بيضيف نفسه بنفسه.
 function kingsListOf() {
   return Array.isArray(state.settings.kings) ? state.settings.kings : [];
