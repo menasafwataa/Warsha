@@ -11,7 +11,7 @@ import { buildAny } from './cost.js';
 import { marbleMetres, marblePrice, marbleKeyOf } from './marble.js';
 import { nest, totalWaste } from './nesting.js';
 import { cutLengthMm } from './miter.js';
-import { profileWidth, profileBar, profileCost, profileLabel, materialName, num } from './profiles.js';
+import { profileWidth, profileBar, profileCost, profileLabel, materialName, weightPerM, num } from './profiles.js';
 import { isShaped, adjustPiecesForShape, shapeAreaCm2, glassScaleOf } from './shapeadjust.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -57,6 +57,31 @@ function methodOf(list) {
  * التقرير كامل من مسودة أمر شغل + إعدادات الورشة (الخامة متطبقة بالفعل).
  * @returns {{units:Array, groups:Array, glass:Array, accessories:Array, totals:Object, warnings:Array, missing:Array}}
  */
+/**
+ * وزن الوحدة بالكيلوجرام: طول كل قطعة × وزن المتر بتاع قطاعها + وزن الزجاج.
+ * لو وزن متر أي قطاع مش مسجل، بيرجع null (مش محسوب) — الوزن الناقص أخطر من «مش معروف».
+ */
+export function unitWeightKg({ groups = [], glassPanels = [], count = 1 } = {}, settings = {}) {
+  const profiles = settings.profiles || [];
+  const byId = new Map(profiles.map((p) => [p.id, p]));
+  const systems = settings.profileSystems || {};
+  let kg = 0;
+  let unknown = false;
+  for (const g of groups) {
+    const prof = byId.get(g.psId) || systems[g.psId] || {};
+    const kgm = weightPerM(prof, g.role);
+    if (kgm == null) { unknown = true; continue; }
+    for (const p of g.pieces || []) kg += ((p.cutMm || p.netMm || 0) / 1000) * (p.count || 1) * kgm;
+  }
+  for (const gp of glassPanels) {
+    const th = num(((settings.glass || {})[gp.glassKey] || {}).thicknessMm, 0);
+    if (!(th > 0)) { if (gp.count) unknown = true; continue; }
+    kg += ((num(gp.wCm) * num(gp.hCm)) / 10000) * (gp.count || 1) * th * 2.5;
+  }
+  const n = Math.max(1, Math.round(num(count, 1)));
+  return unknown ? null : r2(kg * n);
+}
+
 export function materialsReport(draft = {}, settings = {}) {
   const unitsIn = (draft.units || []).filter((u) => Number(u.widthCm) > 0 && Number(u.heightCm) > 0);
   const warnings = [];
@@ -164,9 +189,12 @@ export function materialsReport(draft = {}, settings = {}) {
       }
     }
 
+    const unitWeight = unitWeightKg({ groups: unitGroups, glassPanels: built.glassPanels || [], count: built.count }, settings);
+    const weightUnknown = unitWeight == null;
     units.push({
       id: u.id, name: built.name, size: `${built.widthCm} × ${built.heightCm}`, count: built.count,
       areaM2: r2(built.areaM2), kind: 'pieces', bars: unitBars,
+      weightKg: unitWeight, weightUnknown,
       groups: unitGroups.map((g) => ({
         psId: g.psId, psName: g.psName, code: g.code, color: g.color, role: g.role, roleName: g.roleName,
         method: g.method, count: g.count, bars: g.bars, barLengthMm: g.barLengthMm,
