@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v392 · 2026-12-18';
+const APP_VERSION = 'v394 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1103,6 +1103,7 @@ const routes = [
   [/^\/prices$/, () => viewPrices()],
   [/^\/accessories$/, () => viewAccessories()],
   [/^\/rooms$/, () => viewRooms()],
+  [/^\/design-3d$/, () => viewQuick3D()],
   [/^\/designs$/, () => viewDesigns()],
   [/^\/design\/([^/]+)\/3d$/, (m) => viewDesign3D(m[1])],
   [/^\/design\/([^/]+)\/compare$/, (m) => viewDesignCompare(m[1])],
@@ -5561,6 +5562,7 @@ function homeGrid() {
       ${artCard('#/designs', t('tile.design'), t('home.d3sub'), 'cube', 'wide')}
       ${artCard('#/sheets', t('sheet.title'), t('home.sheetsSub'), 'sheets', 'wide')}
     </div>
+    <a class="btn primary block" href="#/design-3d" style="margin-bottom:10px;text-align:center;font-size:16px">${esc(t('q3.title'))}</a>
     <a class="kingsbanner" href="#/kings">
       <span class="kbicon">${HOME_ART.angles()}</span>
       <span class="kbtext"><b>${esc(t('kg.title'))}</b><span>${esc(t('kg.banner'))}</span></span>
@@ -8606,6 +8608,19 @@ async function viewDesignWizard(orderId) {
         render();
       };
     });
+    root.querySelectorAll('[data-dwadd]').forEach((b) => {
+      b.onclick = () => addDesignUnitSheet(
+        { id: order.id, room: order.design.room, units: order.units || [] },
+        () => render(),
+        async (d) => {
+          order.design = { ...(order.design || {}), room: d.room };
+          order.units = d.units || [];
+          await db.put('orders', order);
+          const i = state.orders.findIndex((x) => x.id === order.id);
+          if (i >= 0) state.orders[i] = order;
+        }
+      );
+    });
     root.querySelectorAll('[data-dwnav]').forEach((b) => {
       b.onclick = () => { state.dw.step = Number(b.dataset.dwnav); render(); };
     });
@@ -8658,7 +8673,10 @@ function dwControlsHTML(step, style, order) {
   if (key === 'dw.s4') {
     const n = (order.units || []).length;
     return `<p class="muted" style="font-size:12px;margin:0">${esc(t('dw.unitsHint', { n: arDigits(n) }))}</p>
-      <div class="d3presets"><button type="button" class="dpreset" data-dw="length" data-dwv="${Math.round(style.lengthCm)}">${esc(t('dw.auto'))}</button></div>`;
+      <div class="d3presets">
+        <button type="button" class="dpreset" data-dw="length" data-dwv="${Math.round(style.lengthCm)}">${esc(t('dw.auto'))}</button>
+        <button type="button" class="dpreset" data-dwadd="1">+ ${esc(t('d3.unit'))}</button>
+      </div>`;
   }
   if (key === 'dw.s5') {
     const fins = finishesOf(state.settings, ((order.units || [])[0] || {}).profileSystem || '');
@@ -14597,26 +14615,28 @@ function viewDesignRecord(id) {
   };
   const priceCard = () => {
   const tot = designTotals(design, state.settings || {});
+  const noUnits = !(tot.units || []).length;
   return `<div class="card" id="designPrice">
       <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('design.price')}</h2>
         <span class="muted" style="font-size:12px">${design.orderId ? t('design.hasOrder') : t('design.noOrder')}</span></div>
       <div class="sum"><span>${t('design.roomArea')}</span><b>${arDigits(roomAreaM2(design.room))} ${t('unit.m2')}</b></div>
       ${(tot.units || []).length ? `<div class="sum"><span>${t('design.unitsArea')}</span><b>${arDigits(tot.areaM2 || 0)} ${t('unit.m2')}</b></div>` : ''}
       <div class="sum"><span>${t('design.unitsCount')}</span><b>${arDigits((tot.units || []).length)}</b></div>
-      <div class="sum" style="font-size:18px;font-weight:700"><span>${t('design.total')}</span><span>${designPriceText(tot)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>${t('design.total')}</span><span>${noUnits ? esc(t('design.startWithUnit')) : designPriceText(tot)}</span></div>
       ${tot.missingPrices && tot.missingPrices.length ? `<p class="muted" style="font-size:12px">${t('design.missingPrices', { list: tot.missingPrices.join(' · ') })}</p>` : ''}
       ${tot.error ? `<p class="muted" style="font-size:12px">${esc(tot.error)}</p>` : ''}
       <div class="field" style="margin-top:8px"><label>${t('design.pricePerM2')}</label>
         <input id="designPricePerM2" type="text" inputmode="decimal" value="${design.pricing && design.pricing.pricePerM2 != null ? esc(design.pricing.pricePerM2) : ''}" placeholder="${t('design.priceFromSettings')}">
       </div>
+      <a class="btn primary block" href="#/design/${esc(design.id)}/3d" style="margin-top:10px;text-align:center;font-size:16px">${esc(t('design.threeDBig'))}</a>
       <div class="row" style="gap:6px;margin-top:8px">
         <a class="btn" style="flex:1" href="#/design/${esc(design.id)}/quote">${t('design.quote')}</a>
         <a class="btn" style="flex:1" href="#/design/${esc(design.id)}/print/quote">${t('ord.printedQuote')}</a>
-        <a class="btn" style="flex:1" href="#/design/${esc(design.id)}/3d">${t('design.threeD')}</a>
       </div>
       <div class="row" style="gap:6px;margin-top:8px">
-        <button class="btn primary block" type="button" id="designToOrder" ${design.orderId ? 'disabled' : ''}>${design.orderId ? t('design.orderDone') : t('design.makeOrder')}</button>
+        <button class="btn ${noUnits ? '' : 'primary'} block" type="button" id="designToOrder" ${design.orderId ? 'disabled' : ''}>${design.orderId ? t('design.orderDone') : t('design.makeOrder')}</button>
       </div>
+      ${!design.orderId && noUnits ? `<p class="muted" style="font-size:12px;margin:6px 4px 0">${esc(t('design.needUnitsFirst'))}</p>` : ''}
       <div class="row" style="gap:6px;margin-top:8px">
         <button class="btn" type="button" id="designAltNew" style="flex:1">${t('design.altNew')}</button>
         ${altSiblings(state.designs || [], design).length > 1 ? `<a class="btn" style="flex:1;text-align:center" href="#/design/${esc(design.id)}/compare">${t('design.compareCount', { n: arDigits(altSiblings(state.designs || [], design).length) })}</a>` : ''}
@@ -14675,6 +14695,13 @@ function viewDesignRecord(id) {
       toOrder.disabled = true; // ضغطة واحدة = أمر واحد، مهما اتكررت
       const draft = designDraftForOrder(design, state.settings || {});
       const c = computeOrder(draft, state.settings || {});
+      if (!(draft.units || []).length) {
+        // الرسالة القديمة «كمّل المقاسات» كانت مضلّلة: المشكلة مفيش وحدات أصلًا
+        toOrder.disabled = false;
+        toast(t('design.noUnitsYet'));
+        location.hash = `#/design/${design.id}/3d`;
+        return;
+      }
       if (c.error || !(c.lines || []).length) { toOrder.disabled = false; toast(c.error || t('design.notReady')); return; }
       const rec = orderRecord({ ...draft, id: uid('o'), status: 'new' }, c);
       rec.workshopId = wid();
@@ -14805,6 +14832,130 @@ function viewDesignCompare(id) {
 
 // ===== مجسم التصميم 3D =====
 // التصميم نفسه هو المصدر: الوحدات بمقاساتها ومكانها على الحيطة، وكل وحدة وحدة واحدة.
+/**
+ * «+ وحدة» من جوه المجسم: بتضيف فتحة (شباك/باب) على الحيطة الأولى وتحدّث الرسم فورًا.
+ * قبل كده كان مفيش أي طريقة تضيف وحدة من شاشة المجسم — المستخدم كان بيتنقل بين ٤ شاشات.
+ */
+function addDesignUnitSheet(design, after, save) {
+  const walls = (design.room && design.room.walls) || [];
+  if (!walls.length) { toast(t('du.noRoom')); return; }
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.innerHTML = `<div class="sheetbox">
+    <h2 style="margin:0 0 10px">${esc(t('du.title'))}</h2>
+    <div class="field"><label>${esc(t('du.kind'))}</label>
+      <select id="duKind">
+        <option value="window">${esc(t('du.window'))}</option>
+        <option value="door">${esc(t('du.door'))}</option>
+      </select></div>
+    <div class="row" style="gap:6px">
+      <div style="flex:1"><label>${esc(t('du.w'))}</label><input id="duW" inputmode="decimal" value="120"></div>
+      <div style="flex:1"><label>${esc(t('du.h'))}</label><input id="duH" inputmode="decimal" value="140"></div>
+    </div>
+    <button class="btn primary block" id="duSave" style="margin-top:10px">${esc(t('common.add'))}</button>
+    <button class="btn block" id="duCancel" style="margin-top:8px">${esc(t('common.cancel'))}</button>
+  </div>`;
+  document.body.appendChild(sheet);
+  const close = () => sheet.remove();
+  sheet.querySelector('#duCancel').onclick = close;
+  sheet.querySelector('#duSave').onclick = async () => {
+    const kind = sheet.querySelector('#duKind').value;
+    const w = Number(sheet.querySelector('#duW').value) || 0;
+    const h = Number(sheet.querySelector('#duH').value) || 0;
+    if (!(w > 0) || !(h > 0)) { toast(t('du.badSize')); return; }
+    const wall = walls[0];
+    const res = addOpening(wall, { kind, widthCm: w, heightCm: h });
+    if (!res.ok) { toast(t('du.clash')); return; }
+    design.room = { ...design.room, walls: walls.map((x) => (x.id === wall.id ? res.wall : x)) };
+    design.units = syncDesignUnits(design, state.settings || {});
+    design.updatedAt = new Date().toISOString();
+    if (typeof save === 'function') { try { await save(design); } catch (e) { void e; } }
+    else {
+      try { await db.put('designs', design); } catch (e) { void e; }
+      state.designs = (state.designs || []).map((x) => (x.id === design.id ? design : x));
+    }
+    close();
+    toast(t('du.added'));
+    if (after) after();
+  };
+}
+
+/**
+ * «تصميم 3D» من الرئيسية: شاشة واحدة — شكل + مقاسات + لون، والمجسم بيطلع جاهز فورًا
+ * بوحدات متولّدة تلقائيًا من المقاسات. مفيش خطوات ولا قفز بين شاشات.
+ */
+function viewQuick3D() {
+  setHeader(t('q3.title'), '#/');
+  if (!state.q3) state.q3 = { shape: 'line', lengthCm: 300, depthCm: 220, heightCm: 260, colour: '', name: '' };
+  const q = state.q3;
+  const build = () => {
+    const room = newRoom({ shape: 'rect', widthCm: q.lengthCm, depthCm: q.depthCm, heightCm: q.heightCm, name: t('q3.room') });
+    const layout = layoutKitchen({
+      shape: q.shape, lengthCm: q.lengthCm, secondCm: q.depthCm, thirdCm: q.depthCm,
+      baseHCm: 85, wallHCm: 70, marbleHCm: 4,
+      fillerGapCm: kitchenSettings(state.settings).fillerGapCm, corner: kitchenSettings(state.settings).corner
+    });
+    const units = d3Units(layout, state.settings, [], { color: q.colour, baseHCm: 85, wallHCm: 70 });
+    return { id: 'q3', name: q.name || t('q3.name'), room, units };
+  };
+  const design = build();
+  view().innerHTML = `
+    <div class="card">
+      <h2>${esc(t('q3.title'))}</h2>
+      <div class="d3presets">
+        ${[['line', t('dw.shapeLine')], ['l', t('dw.shapeL')], ['u', t('dw.shapeU')]].map(([k, n]) => `<button type="button" class="dpreset${q.shape === k ? ' on' : ''}" data-q3="shape" data-q3v="${k}">${esc(n)}</button>`).join('')}
+      </div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        <div style="flex:1"><label>${esc(t('q3.length'))}</label><input id="q3Len" inputmode="decimal" value="${esc(q.lengthCm)}"></div>
+        <div style="flex:1"><label>${esc(t('q3.depth'))}</label><input id="q3Dep" inputmode="decimal" value="${esc(q.depthCm)}"></div>
+        <div style="flex:1"><label>${esc(t('q3.height'))}</label><input id="q3Hgt" inputmode="decimal" value="${esc(q.heightCm)}"></div>
+      </div>
+      <div class="field" style="margin-top:8px"><label>${esc(t('dw.colour'))}</label>
+        <div class="colrow">${finishesOf(state.settings, '').map((f) => `<button type="button" class="colchip${String(f.name) === String(q.colour) ? ' on' : ''}" data-q3="colour" data-q3v="${esc(f.name)}">
+          <span class="colsw" style="background:${esc(f.hex || '#f2f2f2')}"></span><span class="colname">${esc(f.name)}</span></button>`).join('')}</div>
+      </div>
+    </div>
+    <div id="q3box"></div>
+    <div class="card">
+      <div class="sum"><span>${esc(t('design.unitsCount'))}</span><b>${esc(arDigits((design.units || []).length))}</b></div>
+      <div class="field"><label>${esc(t('q3.nameLabel'))}</label><input id="q3Name" value="${esc(q.name)}" placeholder="${esc(t('q3.name'))}"></div>
+      <button class="btn primary block" type="button" id="q3Save" style="margin-top:8px">${esc(t('q3.save'))}</button>
+    </div>
+    <div style="height:12px"></div>`;
+  drawDesignScene($('#q3box'), design, state.settings || {});
+
+  const redraw = () => viewQuick3D();
+  view().querySelectorAll('[data-q3]').forEach((b) => {
+    b.onclick = () => { state.q3[b.dataset.q3] = b.dataset.q3v; redraw(); };
+  });
+  ['#q3Len', '#q3Dep', '#q3Hgt'].forEach((sel, i) => {
+    const el = $(sel);
+    if (!el) return;
+    el.addEventListener('change', () => {
+      const key = ['lengthCm', 'depthCm', 'heightCm'][i];
+      const v = Number(el.value) || 0;
+      if (v > 0) { state.q3[key] = v; redraw(); }
+    });
+  });
+  const nameEl = $('#q3Name');
+  if (nameEl) nameEl.addEventListener('change', () => { state.q3.name = nameEl.value.trim(); });
+  const saveBtn = $('#q3Save');
+  if (saveBtn) saveBtn.onclick = async () => {
+    if (saveBtn.disabled) return;
+    saveBtn.disabled = true;
+    const d = newDesign({ name: state.q3.name || t('q3.name'), shape: 'rect' });
+    d.room = design.room;
+    d.units = design.units;
+    d.workshopId = wid();
+    const ready = touchDesign(d, state.settings || {});
+    await db.put('designs', ready);
+    state.designs = [...(state.designs || []), ready];
+    state.q3 = null;
+    toast(t('dw.saved'));
+    location.hash = `#/design/${ready.id}`;
+  };
+}
+
 function viewDesign3D(id) {
   const design = (state.designs || []).find((d) => d.id === id);
   if (!design) { location.hash = '#/designs'; return; }
@@ -14816,9 +14967,12 @@ function viewDesign3D(id) {
       <p class="muted" style="font-size:12px;margin:0 0 8px">${t('design.threeDNote')}</p>
       <div id="d3box"></div>
       <div class="sum" style="margin-top:8px"><span>${t('design.unitsCount')}</span><b>${arDigits(units.length)}</b></div>
+      <button class="btn primary block" type="button" id="d3AddUnit" style="margin-top:8px">+ ${esc(t('d3.unit'))}</button>
       <a class="btn block" href="#/design/${esc(id)}" style="margin-top:8px">${t('design.backToDesign')}</a>
     </div>`;
   drawDesignScene($('#d3box'), design, state.settings || {});
+  const addBtn = $('#d3AddUnit');
+  if (addBtn) addBtn.onclick = () => addDesignUnitSheet(design, () => viewDesign3D(id));
 }
 
 function drawDesignScene(box, design, settings) {
