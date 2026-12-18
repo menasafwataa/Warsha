@@ -601,7 +601,8 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .colcard .colcode { font-size: 10.5px; color: var(--muted); }
 
 /* لوحة اللون: شريط رفيع تحت — الرسم هو البطل */
-.d3sheet { max-height: 40dvh; overflow-y: auto; }
+/* اللوحة بتقعد فوق شريط التصميم وشريط التنقل — مش تحتهم */
+.d3sheet { bottom: calc(var(--tab-h) + var(--ad-h, 0px) + 70px); max-height: 42dvh; overflow-y: auto; border-radius: 18px; }
 .colrow { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: none; }
 .colrow::-webkit-scrollbar { display: none; }
 .colchip { flex: 0 0 auto; width: 74px; display: flex; flex-direction: column; gap: 3px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 5px; }
