@@ -32,7 +32,10 @@ export function offcutsToRecord(bars = [], groups = [], settings = {}, ctx = {})
   for (const b of bars) {
     const len = num(b.offcutUsableMm);
     if (len < min) continue;
-    const g = groups.find((x) => `${x.label} · ${x.roleName}${x.color ? ' · ' + x.color : ''}` === b.group);
+    // المطابقة بمفتاح المجموعة اللي cutMap نفسه بيستخدمه (psName)، مش بـ label:
+    // كان label بيختلف عن psName (فيها الكود) فالبواكي ما كانتش بتتطابق أبدًا — ٤,٥٥٥ ج بواقي ضايعة.
+    const g = groups.find((x) => `${x.psName || x.label} · ${x.roleName}${x.color ? ' · ' + x.color : ''}` === b.group
+      || `${x.label} · ${x.roleName}${x.color ? ' · ' + x.color : ''}` === b.group);
     if (!g) continue;
     out.push({
       profileSystem: g.profileSystem || g.psId || '',
