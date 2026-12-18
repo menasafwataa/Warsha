@@ -6,8 +6,15 @@
 export const CATEGORIES = [
   { key: 'hinges', name: 'مفصلات' },
   { key: 'handles', name: 'مقابض' },
+  { key: 'locks', name: 'كالون' },
+  { key: 'wheels', name: 'عجل' },
+  { key: 'mesh', name: 'شبك' },
+  { key: 'clips', name: 'كلبسات' },
+  { key: 'track', name: 'مجاري' },
+  { key: 'pumps', name: 'طرمبات' },
   { key: 'glass', name: 'زجاج' },
   { key: 'silicon', name: 'سيليكون' },
+  { key: 'silicone', name: 'سيلكون وكاوتش' },
   { key: 'screws', name: 'مسامير' },
   { key: 'other', name: 'أخرى' }
 ];

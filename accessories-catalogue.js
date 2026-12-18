@@ -11,6 +11,9 @@ export const ACC_CATEGORIES = [
   { key: 'wheels', label: 'عجل' },
   { key: 'mesh', label: 'شبك' },
   { key: 'silicone', label: 'سيلكون وكاوتش' },
+  { key: 'clips', label: 'كلبسات' },
+  { key: 'track', label: 'مجاري' },
+  { key: 'pumps', label: 'طرمبات' },
   { key: 'other', label: 'متنوع' }
 ];
 
@@ -43,16 +46,22 @@ export const ACCESSORY_CATALOGUE = [
   { key: 'rubber', name: 'كاوتش زجاج', category: 'silicone', unit: 'م', code: '', price: null },
   { key: 'brush', name: 'شريط شعر (بريش)', category: 'silicone', unit: 'م', code: '', price: null },
   // متنوع
-  { key: 'clip', name: 'كليبس', category: 'other', unit: 'قطعة', code: '', price: null },
-  { key: 'track', name: 'مجري', category: 'other', unit: 'م', code: '', price: null },
-  { key: 'pump', name: 'طرمبة (ماكينة سحاب)', category: 'other', unit: 'قطعة', code: '', price: null }
+  { key: 'clip', name: 'كليبس', category: 'clips', unit: 'قطعة', code: '', price: null },
+  { key: 'track', name: 'مجري', category: 'track', unit: 'م', code: '', price: null },
+  { key: 'pump', name: 'طرمبة (ماكينة سحاب)', category: 'pumps', unit: 'قطعة', code: '', price: null }
 ];
 
-/** سطور إعدادات أولية من الكتالوج — الأسعار فاضية والورشة تحطها. */
+/**
+ * سطور إعدادات أولية من الكتالوج — الأسعار فاضية والورشة تحطها.
+ * المعرّف مشتق من الكود (ac-<key>) وثابت: تحميل الكتالوج مرتين ما بيعملش صنفين،
+ * وكل صنف له معرّف لوحده عشان المخزون ما يختلطش (ده كان بيخلي ٢٣ صنف بمعرّف واحد).
+ */
 export function accCatalogueSeeds() {
   return ACCESSORY_CATALOGUE.map((a) => ({
+    id: `ac-${a.key}`,
     key: a.key, name: a.name, category: a.category, unit: a.unit, code: a.code || '',
-    price: a.price, stock: 0, photo: '', bundled: true
+    price: a.price == null ? 0 : a.price, pricePublished: a.price != null,
+    stock: 0, photo: '', bundled: true
   }));
 }
 
