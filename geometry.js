@@ -66,6 +66,23 @@ export function rulesFor(typeDef, ps, type, leaves) {
   const strict = ps.basis==='opening' || ps.strictDeductions || type==='kitchen' || type==='sliding_door' || (type==='door' && ps.id==='mac_sonata45') || ps.id==='ps_large';
   if(strict){
     const measured = field=>own?.[field] && !own[field].estimated ? own[field] : null;
+    // المطبخ مالوش جدول منشور، فكل مقاساته تقديرية. قبل كده كان بيرفضها ويرمي الأمر بإجمالي صفر،
+    // فالمطبخ ما كانش بيتحسب ولا بيتحوّل فاتورة — بينما نفس النوع التقديري في السحاب بيتحسب عادي.
+    // دلوقتي التقديري بيتحسب، وبيطلع معاه وسم «تقديري» عشان الشاشة تحذّر.
+    if (type === 'kitchen' && own) {
+      const anyOf = (field) => own[field] || null;
+      const rules = {
+        ...typeDef.leaves,
+        sashW: anyOf('sashW'), sashH: anyOf('sashH'),
+        glass: { ...(typeDef.leaves?.glass || {}), w: anyOf('glassW'), h: anyOf('glassH') }
+      };
+      const allEstimated = ['sashW', 'sashH', 'glassW', 'glassH'].every((f) => !own[f] || own[f].estimated);
+      return {
+        rules, strict, source: own.source, sourceLabel: own.sourceLabel,
+        estimated: allEstimated,
+        glassNote: allEstimated ? 'مقاسات المطبخ تقديرية — مفيش جدول منشور، راجعها قبل القص' : ''
+      };
+    }
     return {rules:{...typeDef.leaves,sashW:measured('sashW'),sashH:measured('sashH'),glass:{...(typeDef.leaves?.glass||{}),w:measured('glassW'),h:measured('glassH')}},strict,source:own?.source,sourceLabel:own?.sourceLabel};
   }
   const base = typeDef.leaves || {};
