@@ -14,7 +14,10 @@ import { createClock, compareHlc, hlcToString, parseHlc } from './hlc.js';
 /** أنواع المستندات اللي بيتعامل معاها النظام كوثائق فلوس (مفيش دمج). */
 export const MONEY_KINDS = new Set([
   'quote', 'order', 'invoice', 'receipt', 'purchase', 'purchaseOrder',
-  'payment', 'treasury', 'stockMove', 'return', 'payroll', 'statement'
+  'payment', 'treasury', 'stockMove', 'return', 'payroll', 'statement',
+  // العميل والمورد كمان: الرصيد الافتتاحي وحد الائتمان فلوس، وتعديلهم على جهازين
+  // كان بيتحل بصمت (٥,٠٠٠ على جهاز بقت ٣,٠٠٠ من غير أي تعارض).
+  'customer', 'supplier'
 ]);
 
 export function isMoneyKind(kind) {
