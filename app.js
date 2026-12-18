@@ -120,6 +120,7 @@ import { SHUTTER_TYPES, SLAT_TYPES, shutterSettings, slatCount, shutterReport } 
 import { PLEAT_DIRECTIONS, pleatSettings, pleatReport, awningSettings, awningReport } from './shading.js';
 import { bestHeights } from './heights.js';
 import { HOME_ART } from './homesvg.js';
+import { KING_TYPES, kingEntry, filterKings, kingOptions, distanceKm } from './kings.js';
 import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2, PART_ROLES, unitTemplate, templateAreaCm2, templateSummary } from './kitchens.js';
 import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
@@ -1034,6 +1035,7 @@ const routes = [
   [/^\/shutter$/, () => viewShutter()],
   [/^\/shading$/, () => viewShading()],
   [/^\/heights$/, () => viewHeights()],
+  [/^\/kings$/, () => viewKings()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
@@ -5353,6 +5355,10 @@ function homeGrid() {
       ${artCard('#/designs', t('tile.design'), t('home.d3sub'), 'cube', 'wide')}
       ${artCard('#/sheets', t('sheet.title'), t('home.sheetsSub'), 'sheets', 'wide')}
     </div>
+    <a class="kingsbanner" href="#/kings">
+      <span class="kbicon">${HOME_ART.angles()}</span>
+      <span class="kbtext"><b>${esc(t('kg.title'))}</b><span>${esc(t('kg.banner'))}</span></span>
+    </a>
     <div class="sechead"><h2>${esc(t('home.secServices'))}</h2></div>
     <div class="artgrid small">
       ${artCard('#/customers', t('nav.customers'), '', 'door')}
@@ -10364,7 +10370,114 @@ function viewUnitEntry() {
   });
 }
 
-// ===== الارتفاع الأنسب =====
+// ===== ملتقى ملوك الألوميتال =====
+// دليل فنيين وتجار وموردين، على الجهاز، بيشتغل أوفلاين. كل واحد بيضيف نفسه بنفسه.
+function kingsListOf() {
+  return Array.isArray(state.settings.kings) ? state.settings.kings : [];
+}
+
+function viewKings() {
+  setHeader(t('kg.title'), '#/shop');
+  if (!state.kingTab) state.kingTab = 'list';
+  if (!state.kingFilter) state.kingFilter = { type: '', specialty: '', region: '' };
+  if (!state.kingDraft) state.kingDraft = { name: '', workshop: '', phone: '', type: 'tech', specialty: '', region: '', note: '' };
+  const list = kingsListOf();
+  const f = state.kingFilter;
+  const d = state.kingDraft;
+  const opts = kingOptions(list);
+  const here = state.lastFix && state.lastFix.lat ? { lat: state.lastFix.lat, lon: state.lastFix.lon } : null;
+  const rows = filterKings(list, { ...f, from: here });
+  const sel = (v, cur) => (String(cur) === String(v) ? 'selected' : '');
+  const listBody = `
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+      <button class="btn${f.type === '' ? ' primary' : ''}" type="button" data-ktype="" style="flex:1">${esc(t('kg.all'))}</button>
+      ${KING_TYPES.map((ty) => `<button class="btn${f.type === ty.key ? ' primary' : ''}" type="button" data-ktype="${esc(ty.key)}" style="flex:1">${esc(ty.name)}</button>`).join('')}
+    </div>
+    <div class="row" style="gap:6px">
+      <div style="flex:1"><label>${esc(t('kg.specialty'))}</label><select id="kSpec"><option value="">${esc(t('kg.all'))}</option>${opts.specialties.map((x) => `<option value="${esc(x)}" ${sel(x, f.specialty)}>${esc(x)}</option>`).join('')}</select></div>
+      <div style="flex:1"><label>${esc(t('kg.region'))}</label><select id="kReg"><option value="">${esc(t('kg.all'))}</option>${opts.regions.map((x) => `<option value="${esc(x)}" ${sel(x, f.region)}>${esc(x)}</option>`).join('')}</select></div>
+    </div>
+    ${rows.length ? rows.map((k) => {
+      const typeName = (KING_TYPES.find((ty) => ty.key === k.type) || {}).name || '';
+      const wa = waNumber(k.phone);
+      return `<div class="item" style="align-items:flex-start">
+        <div class="grow">
+          <div class="name">${esc(k.name)}${k.workshop ? ` · ${esc(k.workshop)}` : ''} <span class="badge">${esc(typeName)}</span></div>
+          <div class="sub">${esc([k.specialty, k.region].filter(Boolean).join(' · '))}${k.distanceKm != null ? ` · ${arDigits(k.distanceKm)} ${esc(t('kg.km'))}` : ''}</div>
+          ${k.note ? `<div class="sub">${esc(k.note)}</div>` : ''}
+          <div class="row" style="gap:6px;margin-top:6px">
+            <a class="btn" href="tel:${esc(k.phone)}">${esc(t('kg.call'))}</a>
+            ${wa ? `<a class="btn" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">${esc(t('kg.whatsapp'))}</a>` : ''}
+            ${k.lat != null && k.lon != null ? `<a class="btn" href="https://maps.google.com/?q=${esc(String(k.lat))},${esc(String(k.lon))}" target="_blank" rel="noopener">${esc(t('kg.map'))}</a>` : ''}
+          </div>
+        </div>
+        <button class="x" type="button" data-kdel="${esc(k.id)}" aria-label="${esc(t('common.delete'))}">✕</button>
+      </div>`;
+    }).join('') : `<div class="empty">${esc(t('kg.none'))}</div>`}
+    <p class="muted" style="font-size:12px">${esc(t('kg.offlineNote'))}</p>`;
+
+  const joinBody = `
+    <div class="field"><label>${esc(t('kg.name'))} *</label><input id="kgName" value="${esc(d.name)}" placeholder="${esc(t('kg.namePh'))}"></div>
+    <div class="field"><label>${esc(t('kg.workshop'))}</label><input id="kgShop" value="${esc(d.workshop)}"></div>
+    <div class="field"><label>${esc(t('kg.phone'))} *</label><input id="kgPhone" type="text" inputmode="tel" value="${esc(d.phone)}"></div>
+    <div class="row" style="gap:6px">
+      ${KING_TYPES.map((ty) => `<button class="btn${d.type === ty.key ? ' primary' : ''}" type="button" data-kjtype="${esc(ty.key)}" style="flex:1">${esc(ty.name)}</button>`).join('')}
+    </div>
+    <div class="row" style="gap:6px;margin-top:8px">
+      <div style="flex:1"><label>${esc(t('kg.specialty'))}</label><input id="kgSpec" value="${esc(d.specialty)}" placeholder="${esc(t('kg.specialtyPh'))}"></div>
+      <div style="flex:1"><label>${esc(t('kg.region'))}</label><input id="kgRegion" value="${esc(d.region)}" placeholder="${esc(t('kg.regionPh'))}"></div>
+    </div>
+    <div class="field"><label>${esc(t('kg.note'))}</label><input id="kgNote" value="${esc(d.note)}"></div>
+    <div class="card" style="background:#fdf6e3;border-color:#e6d9a8;margin-top:10px">
+      <p style="margin:0;font-size:12.5px"><b>${esc(t('kg.consentTitle'))}</b><br>${esc(t('kg.consent'))}</p>
+    </div>
+    <button class="btn primary block" type="button" id="kgSave" style="margin-top:10px">${esc(t('kg.save'))}</button>`;
+
+  view().innerHTML = `
+    <div class="card">
+      <div class="row" style="gap:6px">
+        <button class="btn${state.kingTab === 'list' ? ' primary' : ''}" type="button" data-ktab="list" style="flex:1">${esc(t('kg.tabList'))}</button>
+        <button class="btn${state.kingTab === 'join' ? ' primary' : ''}" type="button" data-ktab="join" style="flex:1">${esc(t('kg.tabJoin'))}</button>
+      </div>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">${esc(t('kg.subtitle'))}</p>
+    </div>
+    <div class="card">${state.kingTab === 'list' ? listBody : joinBody}</div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelectorAll('[data-ktab]').forEach((b) => { b.onclick = () => { state.kingTab = b.dataset.ktab; viewKings(); }; });
+  root.querySelectorAll('[data-ktype]').forEach((b) => { b.onclick = () => { f.type = b.dataset.ktype; viewKings(); }; });
+  const sp = $('#kSpec', root); if (sp) sp.onchange = () => { f.specialty = sp.value; viewKings(); };
+  const rg = $('#kReg', root); if (rg) rg.onchange = () => { f.region = rg.value; viewKings(); };
+  root.querySelectorAll('[data-kdel]').forEach((b) => {
+    b.onclick = async () => {
+      state.settings.kings = kingsListOf().filter((x) => x.id !== b.dataset.kdel);
+      await saveWorkshop();
+      toast(t('kg.deleted'));
+      viewKings();
+    };
+  });
+  root.querySelectorAll('[data-kjtype]').forEach((b) => { b.onclick = () => { d.type = b.dataset.kjtype; viewKings(); }; });
+  const read = () => {
+    const g = (id) => { const el = $('#' + id, root); return el ? el.value : ''; };
+    d.name = g('kgName'); d.workshop = g('kgShop'); d.phone = g('kgPhone');
+    d.specialty = g('kgSpec'); d.region = g('kgRegion'); d.note = g('kgNote');
+  };
+  root.querySelectorAll('input').forEach((el) => { el.onchange = read; });
+  const save = $('#kgSave', root);
+  if (save) save.onclick = async () => {
+    read();
+    const made = kingEntry(d);
+    if (!made.ok) { toast(made.reason); return; }
+    state.settings.kings = [...kingsListOf(), made.entry];
+    await saveWorkshop();
+    state.kingDraft = { name: '', workshop: '', phone: '', type: 'tech', specialty: '', region: '', note: '' };
+    state.kingTab = 'list';
+    toast(t('kg.joined'));
+    viewKings();
+  };
+}
+
+// ===== الارتفاع الأنسب ====
 // بتدخل ارتفاع السقف، وبيطلعلك ارتفاع الوحدة الأرضية والعلوية والمسافة بينهم.
 function viewHeights() {
   setHeader(t('ht.title'), '#/shop');
