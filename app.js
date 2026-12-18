@@ -22,7 +22,7 @@ import { wageAmount, workerStatement, workersSummary, wageSplit } from './worker
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit, prefillRecurring } from './overheads.js';
 import { drawUnit, drawOrder, orderImage, drawDesign, designYaw } from './scene3d.js';
-import { newDesign, syncDesignUnits, mergeOpeningUnits, ensureDesignRoom, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
+import { newDesign, syncDesignUnits, mergeOpeningUnits, ensureDesignRoom, wizardOrderRecord, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
 import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, applyRoomFinish, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v403 · 2026-12-18';
+const APP_VERSION = 'v404 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -8665,9 +8665,12 @@ async function viewDesignWizard(orderId) {
     if (step < DW_STEPS.length - 1) { state.dw.step = step + 1; render(); return; }
     rebuild();
     order.design.kitchen = style;
-    await db.put('orders', order);
+    // الحفظ من نفس دالة الأمر: الوحدة اللي اتضافت بتدخل العدد والإجمالي والتكلفة والمساحة.
+    // من غير كده الأمر كان بيتحفظ بوحدات جديدة وأرقام قديمة.
+    const rec = wizardOrderRecord(order, state.settings).record;
+    await db.put('orders', rec);
     const i = state.orders.findIndex((o) => o.id === order.id);
-    if (i >= 0) state.orders[i] = order;
+    if (i >= 0) state.orders[i] = rec;
     toast(t('dw.saved'));
     location.hash = `#/order/${orderId}`;
   };

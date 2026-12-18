@@ -6,13 +6,20 @@
 // على التصميم بتظهر كتنبيه، مش بتغيّر الأمر لوحدها.
 
 import { newRoom, wallLengthCm, openingsToUnits, allPlaced, addOpening, placeUnit, resizePlaced, removePlaced } from './rooms.js';
-import { computeOrder, uid } from './model.js';
+import { computeOrder, orderRecord, uid } from './model.js';
 
 const nowIso = () => new Date().toISOString();
 
 /** عدد درف الوحدة الجديدة حسب عرضها: ٧٥ سم وأكثر = درفتين، وأقل من ٧٥ = درفة واحدة.
  *  القاعدة دي بتتطبق وقت إنشاء الوحدة بس — الوحدات المحفوظة بتفضل بعدد درفها المسجل. */
 export const leavesForWidth = (widthCm) => (Number(widthCm) >= 75 ? 2 : 1);
+
+/** أمر المعالج عند الحفظ: الوحدة اللي اتضافت بتدخل العدد والسعر والتكلفة والمساحة مع بعض.
+ *  من غير إعادة الحساب دي، الأمر كان بيتحفظ بوحدات جديدة وأرقام قديمة (total/costTotal/areaM2). */
+export function wizardOrderRecord(order, settings) {
+  const comp = computeOrder(order, settings);
+  return { comp, record: { ...order, ...orderRecord(order, comp) } };
+}
 
 /** أوضة المعالج: بترجّع أوضة فيها حيطان. لو التصميم مفيهوش حيطان (أو الحيطة
  *  اتمسحت)، بتتعمل أوضة بمقاسات الستايل — عشان «+ وحدة» تلاقي حيطة تحط فيها الفتحة.
