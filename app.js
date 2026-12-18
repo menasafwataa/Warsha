@@ -5948,6 +5948,12 @@ function viewMaterialsReport(orderId) {
     <div class="sum"><span>الهالك</span><span>${report.totals.wastePct}٪</span></div>
     <div class="sum"><span>الأمتار</span><span>${report.totals.meters} م</span></div>
     <div class="sum"><span>الكيلو</span><span>${report.totals.kg}</span></div>
+    <div class="sum"><span>${esc(t('rep.unitWeight'))}</span><b>${(() => {
+      const known = report.units.filter((u) => u.weightKg != null);
+      if (!known.length) return t('rep.weightUnknown');
+      const sum = known.reduce((a, u) => a + u.weightKg, 0);
+      return arDigits(Math.round(sum * 10) / 10) + ' ' + t('rep.kg');
+    })()}</b></div>
     ${(report.totals.marbleMetres || 0) > 0 ? `<div class="sum"><span>الرخامة</span><span>${report.totals.marbleMetres} م · ${(report.marble || []).map((m) => esc(m.name) + (m.pricePerM != null ? ' ' + egp(m.pricePerM) + '/م' : ' — سعر المتر مش متسجل')).join(' · ')}</span></div>
     <div class="sum"><span>تكلفة الرخامة</span><b>${report.totals.marbleCost != null ? egp(report.totals.marbleCost) : 'السعر مش متسجل'}</b></div>` : ''}
     <div class="sum"><span>تكلفة المواد</span><b>${report.totals.materialsCost != null ? egp(report.totals.materialsCost) : 'مش متسجل'}</b></div>
@@ -5965,7 +5971,7 @@ function viewMaterialsReport(orderId) {
     body = report.units.map((u) => `<div class="card">
       <div class="prow">
         <div class="pinfo"><div class="pname">${esc(u.name)}</div>
-        <div class="muted">${esc(u.size)} سم × ${u.count} · ${u.areaM2} م²</div></div>
+        <div class="muted">${esc(u.size)} سم × ${u.count} · ${u.areaM2} م²${u.kind === 'sheets' ? '' : ` · <b>${u.weightKg != null ? arDigits(u.weightKg) + ' كجم' : t('rep.weightUnknown')}</b>`}</div></div>
         <div class="pamt">${u.kind === 'sheets' ? u.sheets.sheets + ' لوح' : u.bars + ' عود'}</div>
       </div>
       ${u.kind === 'sheets'
