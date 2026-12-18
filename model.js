@@ -342,13 +342,20 @@ export function computeOrder(draft, settings) {
   if (!usable.length) return empty;
 
   let q;
+  // وحدة واحدة بتفشل في القص (قطاع مفيهوش تخصيم للنوع/الدرف) مش بتصفّر الأمر كله:
+  // بتتشال من الحساب، بتتسجل في «الناقص» مع سببها، والباقي بيتسعر عادي.
+  // قبل كده كانت بترمي استثناء، والأمر كله كان بيرجع إجمالي ومساحة صفر.
+  const skipped = [];
+  let workUnits = usable.slice();
   try {
-    const withFinish = usable.map((u) => {
+    for (let guard = 0; ; guard++) {
+    const withFinish = workUnits.map((u) => {
       const inp = unitInput(u);
       const fp = finishPrice(S, u.profileSystem, u.color);
       if (fp) inp.finishPricePerM2 = fp;
       return inp;
     });
+    try {
     q = quote(withFinish, S, {
       customer: draft.customer || {},
       order: {
@@ -364,13 +371,26 @@ export function computeOrder(draft, settings) {
         }))
       }
     });
+    } catch (e) {
+      const ded = e && e.missingDeduction;
+      const idx = ded ? workUnits.findIndex((u) => (u.profileSystem || '') === (ded.systemKey || '')) : -1;
+      if (!ded || idx < 0 || guard > 20) throw e;
+      const bad = workUnits[idx];
+      skipped.push({ unitId: bad.id, reason: e.message, widthCm: bad.widthCm, heightCm: bad.heightCm, system: bad.system });
+      workUnits = workUnits.filter((_, i) => i !== idx);
+      if (!workUnits.length) throw e;
+      continue;
+    }
+    break;
+    }
   } catch (e) {
     // سبب ناقص منظم (زي التخصيم مش متسجل) بيروح للشاشة عشان تقول إيه الناقص وتوديه مكانه
     return { ...empty, error: e.message, missingDeduction: e.missingDeduction || null };
   }
+  const priced = workUnits;
 
   const lines = q.price.lines.map((l, i) => {
-    const u = usable[i];
+    const u = priced[i];
     return {
       unitId: u.id, system: u.system, name: l.name, source: l.source,
       size: `${u.widthCm} × ${u.heightCm}`,
@@ -388,8 +408,9 @@ export function computeOrder(draft, settings) {
     .map((e) => ({ name: e.name, qty: e.qty, unit: e.unit, amount: e.sale, note: e.note }));
   const extrasTotal = extras.reduce((a, e) => a + e.amount, 0);
   const itemsTotal = lines.reduce((a, l) => a + (l.total || 0), 0);
-  const priceLocked = !!q.price.locked;
-  const missingPrices = q.price.missing || [];
+  // أي وحدة اتشالت = الأمر مش مقفول السعر، وبتظهر في الناقص بسببها
+  const priceLocked = !!q.price.locked || skipped.length > 0;
+  const missingPrices = (q.price.missing || []).concat(skipped);
 
   // الخصم: مبلغ أو نسبة، بيتخصم من (البنود + الإضافات). صفر = مفيش خصم، والأرقام زي ما هي.
   const baseTotal = Math.round((itemsTotal + extrasTotal) * 100) / 100;
@@ -413,7 +434,11 @@ export function computeOrder(draft, settings) {
     discount: { type: dType, value: dValue, amount: discountAmount },
     discountAmount,
     discountTooBig,
-    areaM2: q.billableM2, cost: q.cost,
+    areaM2: q.billableM2,
+    // التكلفة بتخص الوحدات اللي دخلت الحساب بس — فلو فيه وحدة اتشالت، التكلفة ناقصة والربح مش معروف
+    cost: skipped.length
+      ? { ...q.cost, known: false, missing: [...(q.cost.missing || []), ...skipped.map((u) => ({ unitId: u.unitId, reason: 'وحدة مش داخلة الحساب: ' + u.reason }))] }
+      : q.cost,
     // الربح = الصافي بعد الخصم − التكلفة. قبل كده كان q.profit (بيع قبل الخصم − تكلفة)،
     // فأمر عليه خصم ١٠٪ كان بيتسجل ربحه ٣٬٦٢٣ بدل ٢٬٠٥٣ (٧٦٪ زيادة) — والرقم بيتحفظ ويتصدّر.
     profit: q.profit

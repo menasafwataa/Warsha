@@ -41,4 +41,20 @@ t('تصميم null ما يكسرش', () => {
   assert.ok(r.design.room === r.room);
 });
 
+
+// ===== الحيطة الافتراضية والأوضة اللي وحدة 3D بتبعت نسختها =====
+import { longestWall } from '../designs.js';
+t('أوضة المعالج الافتراضية بتستقبل فتحة ١٢٠ سم على أطول حيطة', () => {
+  const r = ensureDesignRoom({}, { lengthCm: 80, secondCm: 60 }, '');
+  const w = longestWall(r.room);
+  assert.ok(w, 'فيه حيطة');
+  const res = addOpening(w, { kind: 'door', widthCm: 120, heightCm: 210 });
+  assert.ok(res.ok, res.error);
+});
+t('أطول حيطة بتتختار من الأوضة نفسها', () => {
+  const room = newRoom({ shape: 'rect', widthCm: 400, depthCm: 200, heightCm: 260 });
+  const w = longestWall(room);
+  assert.equal(Math.round(Math.hypot(w.bx - w.ax, w.by - w.ay)), 400);
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (أوضة المعالج قبل «+ وحدة»)`);
