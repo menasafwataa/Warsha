@@ -35,7 +35,7 @@ import { marbleList, addMarble, removeMarble, setMarblePrice, marbleSpec, MARBLE
 import { translateUi, watchUi } from './ui-map.js';
 import { BUNDLED_FINISHES, finishesOf, finishOptions, finishPriceNote, resolveColourName, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
-import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement } from './payments.js';
+import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement, reversalRecord, reversalOf } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v375 · 2026-12-18';
+const APP_VERSION = 'v376 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -4249,6 +4249,40 @@ async function saveCollection({ amount, method, invoice, note }) {
   return rec;
 }
 
+/**
+ * بند ١٤: عكس دفعة بمستند عكسي، مش مسح صامت.
+ * الأصل بيفضل في السجل، والعكس بيمشي في نفس الحساب والفاتورة، والسبب بيتسجل.
+ */
+async function reverseCollection(paymentId) {
+  const p = (state.payments || []).find((x) => x.id === paymentId);
+  if (!p) return;
+  const inv = p.invoiceId ? state.invoices.find((i) => i.id === p.invoiceId) : null;
+  const reason = await new Promise((resolve) => {
+    askSheet({
+      title: t('common.reversal'),
+      label: `سبب عكس ${egp(p.amount)}${inv ? ` من فاتورة ${inv.number}` : ''}`,
+      value: '',
+      placeholder: 'مثال: الدفعة اتسجلت مرتين',
+      okText: 'اعمل السند العكسي',
+      validate: (v) => (String(v || '').trim() ? null : 'اكتب سبب العكس'),
+      onSave: (v) => resolve(String(v || '').trim()),
+      onCancel: () => resolve(null)
+    });
+  });
+  if (!reason) return;
+  const rev = reversalRecord(p, { reason, workshopId: wid() });
+  await db.put('payments', rev);
+  state.payments = [...(state.payments || []), rev];
+  if (inv) {
+    const next = applyDocumentedPaid(inv, state.payments, state.returns || []);
+    await db.put('invoices', next);
+    const i = state.invoices.findIndex((x) => x.id === inv.id);
+    if (i >= 0) state.invoices[i] = next;
+  }
+  toast('اتعمل سند عكسي — الأصل لسه في السجل');
+  viewCollections();
+}
+
 function viewCollections() {
   setHeader('التحصيل والفلوس', '#/');
   const filter = state.payFilter || 'all';
@@ -4267,10 +4301,13 @@ function viewCollections() {
     <div class="list">
       ${all.length ? [...all].sort((a, b) => String(b.date).localeCompare(String(a.date))).map((p) => {
         const inv = state.invoices.find((i) => i.id === p.invoiceId);
+        const isRev = p.kind === 'reversal';
+        const undone = isRev ? null : reversalOf(state.payments || [], p.id);
         return `<div class="item">
-          <div class="grow"><div class="name">${esc(methodName(state.settings, p.method))}${inv ? ` · فاتورة ${esc(String(inv.number))}` : ''}</div>
-          <div class="sub">${esc(arDate(p.date))}${inv ? ' · ' + esc((inv.customer || {}).name || '') : ''}</div></div>
-          <div class="amt">${egp(p.amount)}</div></div>`;
+          <div class="grow"><div class="name">${isRev ? t('common.reversal') + ' · ' : ''}${esc(methodName(state.settings, p.method))}${inv ? ` · فاتورة ${esc(String(inv.number))}` : ''}</div>
+          <div class="sub">${esc(arDate(p.date))}${inv ? ' · ' + esc((inv.customer || {}).name || '') : ''}${p.note ? ' · ' + esc(p.note) : ''}${undone ? ' · <b>' + esc(t('common.reversed')) + '</b>' : ''}</div></div>
+          <div class="amt"${isRev ? ' style="color:#b3261e"' : ''}>${egp(p.amount)}</div>
+          ${isRev || undone ? '' : `<button class="btn" data-reverse="${esc(p.id)}" title="${esc(t('common.reversal'))}">${esc(t('common.reverse'))}</button>`}</div>`;
       }).join('') : '<div class="muted">مفيش حركات</div>'}
     </div>
     <div class="muted" style="text-align:center;margin:10px 0">المجموع المعروض: ${egp(shown.total)}</div>
@@ -4279,7 +4316,12 @@ function viewCollections() {
   root.querySelectorAll('[data-pfilter]').forEach((b) => {
     b.onclick = () => { state.payFilter = b.dataset.pfilter; viewCollections(); };
   });
+  root.querySelectorAll('[data-reverse]').forEach((b) => {
+    b.onclick = () => reverseCollection(b.dataset.reverse);
+  });
 }
+
+
 
 // ===== الموردين: حساب لكل مورد وكشف حركة =====
 // ===== مقارنة أسعار الموردين: نفس القطاع عند كل مورد، والأرخص والفرق =====
