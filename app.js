@@ -4941,10 +4941,11 @@ function viewCut(orderId) {
       <div class="sum"><span>صافي</span><span>${cut.totalNetM} م</span></div>
       <div class="sum"><span>بدلات الزاويه</span><span>${cut.allowanceM} م</span></div>
       <div class="sum"><span>أعواد</span><span>${cut.bars} عود</span></div>
-      <div class="sum"><span>الهالك</span><b>${cut.wastePct}٪</b></div>
-      <div class="sum"><span>بواقي تنفع تاني</span><span>${cmOf(cut.reusableMm)} سم</span></div>
+      <div class="sum"><span>${esc(t('waste.total'))}</span><b>${arDigits(cut.wastePct)}٪</b></div>
+      <div class="sum"><span>${esc(t('waste.reusable'))}</span><span>${arDigits(cut.scrapPct != null ? Math.round((cut.wastePct - cut.scrapPct) * 10) / 10 : 0)}٪ · ${arDigits(cmOf(cut.reusableMm))} ${esc(t('waste.cm'))}</span></div>
+      <div class="sum"><span>${esc(t('waste.scrap'))}</span><b>${arDigits(cut.scrapPct != null ? cut.scrapPct : cut.wastePct)}٪</b></div>
       ${sheetsSummary}
-      <p class="muted">الهالك = قص الأطراف + سماكة المنشار + البواقي اللي مش بتنفع. البواقي اللي بتنفع بتتسجل في المخزون وتنفع أمر تاني.</p>
+      <p class="muted">${esc(t('waste.note'))}</p>
     </div>` : `<div class="card">${sheetsSummary}</div>`}
     ${cut ? cut.packs.filter((pk) => pk.barCount > 0).map((pk) => `<div class="card">
       <h2>${esc(pk.psName || '')} — ${esc(roleAr(pk.role))}${pk.color ? ' · ' + esc(pk.color) : ''}</h2>

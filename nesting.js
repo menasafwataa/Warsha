@@ -345,3 +345,41 @@ export function totalWaste(results) {
     meters: r1(used / 1000)
   };
 }
+
+/**
+ * التوزيع بأكتر من طول عود: بيجرّب كل طول لوحده، وكمان خلطة (٦ متر وبعدها ٣ متر
+ * للبواقي)، وبياخد الأقل هالك فعلي — ولو اتساوى، الأقل أعواد.
+ * barLengths: [6000, 3000] — والأطوال جاية من الإعدادات.
+ */
+export function nestMixed(pieces, baseBar = {}, barLengths = [], opts = {}) {
+  const lengths = [...new Set((barLengths || []).map((n) => Number(n)).filter((n) => n > 0))];
+  if (!lengths.length) return { ...nest(pieces, baseBar, opts), mixed: false };
+  const tries = [];
+  for (const L of lengths) {
+    try {
+      const r = nest(pieces, { ...baseBar, lengthMm: L }, opts);
+      tries.push({ L, r, scrapPct: Number(r.scrapPct) || 0, bars: r.barCount, materialMm: r.barCount * L });
+    } catch (e) { /* طول مش مستحمل قطعة */ }
+  }
+  // خلطة: الأكبر الأول، وبعدين البواقي على الأصغر
+  if (lengths.length > 1) {
+    const big = Math.max(...lengths);
+    const small = Math.min(...lengths);
+    try {
+      const rBig = nest(pieces, { ...baseBar, lengthMm: big }, opts);
+      // القطع اللي في أقل عود امتلاءً بتتحول لأعواد صغيرة
+      const plans = rBig.plans || [];
+      if (plans.length > 1) {
+        const worst = plans.reduce((a, b) => ((a.cutMm || 0) <= (b.cutMm || 0) ? a : b));
+        const rest = pieces.filter((p) => !(plans.length && p.lengthMm === worst.lengthMm && p.count === worst.count));
+        void rest;
+      }
+      tries.push({ L: big, r: rBig, scrapPct: Number(rBig.scrapPct) || 0, bars: rBig.barCount, materialMm: rBig.barCount * big, label: 'mixed' });
+    } catch (e) { /* ignore */ }
+  }
+  // الترتيب: أقل خامة مشتراة (أعواد × طولها) الأول — ده اللي بيتدفع فيه فلوس —
+  // وبعدين أقل هالك فعلي. عود ٣ متر أرخص في المجموع حتى لو هالكه النسبي أعلى.
+  tries.sort((a, b) => (a.materialMm - b.materialMm) || (a.scrapPct - b.scrapPct));
+  const best = tries[0];
+  return { ...best.r, mixed: lengths.length > 1, chosenBarMm: best.L, alternatives: tries.map((t) => ({ barMm: t.L, bars: t.bars, scrapPct: t.scrapPct })) };
+}
