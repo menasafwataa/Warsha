@@ -560,23 +560,39 @@ async function logDesignSave(design, prevDesign) {
   const revs = revisionsOf(log, orderId);
   const last = revs[0] || null;
   const after = snapshotOf(designAsOrder(design, state.settings || {}));
-  const before = (last && last.snapshot)
-    ? last.snapshot
-    : snapshotOf(designAsOrder(prevDesign || { id: design.id }, state.settings || {}));
+  const u = currentUser();
+  const by = (u && u.name) || (state.settings.workshop || {}).name || 'الورشة';
+  // أول نسخة: بنسجّل حالة التصميم الحالية كمرجع، وبعدها كل نسخة بتتقارن بالمرجع ده
+  if (!last) {
+    const res0 = addRevision(log, {
+      at: new Date().toISOString(),
+      orderId,
+      by,
+      byId: (u && u.id) || null,
+      kind: 'create',
+      changes: [],
+      summary: t('ver.first'),
+      snapshot: after,
+      designSnapshot: JSON.parse(JSON.stringify(design))
+    });
+    await saveDesignLog(res0.log);
+    return res0.entry;
+  }
+  const before = last.snapshot || after;
   const changes = diffSnapshots(before, after);
   if (!shouldLog(changes)) return null;
-  if (last && Date.now() - (Date.parse(last.at) || 0) < DESIGN_VERSION_GAP_MS) return null;
-  const u = currentUser();
+  if (Date.now() - (Date.parse(last.at) || 0) < DESIGN_VERSION_GAP_MS) return null;
   const res = addRevision(log, {
     at: new Date().toISOString(),
     orderId,
-    by: (u && u.name) || (state.settings.workshop || {}).name || 'الورشة',
+    by,
     byId: (u && u.id) || null,
-    kind: last ? 'edit' : 'create',
+    kind: 'edit',
     changes,
     summary: summarizeDesign(changes),
     snapshot: before,
-    designSnapshot: JSON.parse(JSON.stringify(prevDesign || design))
+    // الرجوع بيرجّع التصميم للحالة اللي النسخة دي اتفرّعت منها
+    designSnapshot: last.designSnapshot || JSON.parse(JSON.stringify(prevDesign || design))
   });
   await saveDesignLog(res.log);
   return res.entry;
