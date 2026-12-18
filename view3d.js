@@ -197,7 +197,7 @@ export function render3d(ctx, scene, opts = {}) {
   const eye = cam.eye;
   const backY = hasKitchen ? kYWall : (eye[1] < D / 2 ? D : 0); // حيطة الخلف — ملزوقة في ظهر المطبخ
   // حيطة المطبخ أطول من الكادر عشان حرفها العلوي يطلع بره الصورة (مش سقف)
-  const wallH = hasKitchen ? Math.max(H, kZ1 * 1.9) : H;
+  const wallH = hasKitchen ? Math.max(H, kZ1 * 3.2) : H;
   const sideX = eye[0] < W / 2 ? W : 0;          // حيطة اليمين/الشمال
   const wallN = eye[1] < backY ? [0, -1, 0] : [0, 1, 0];
   const sideN = sideX === W ? [-1, 0, 0] : [1, 0, 0];
