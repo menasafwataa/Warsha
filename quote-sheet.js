@@ -68,7 +68,10 @@ export function quoteSheet(order = {}, opts = {}) {
   const rateCfg = Number(S2.tax && S2.tax.rate != null ? S2.tax.rate : (S2.invoice || {}).taxRate);
   const configuredRate = Number.isFinite(rateCfg) ? rateCfg : (Number(order.taxRate) || 0);
   let taxState = { applies: false, reason: '' };
-  try { taxState = taxApplies({ customer: opts.customer || order.customer || {}, settings: S2 }); } catch (e) { void e; }
+  // العميل لازم يكون **السجل الكامل** (فيه taxRegistered/taxId) — النسخة المختصرة
+  // على الأمر فيها اسم وتليفون وعنوان بس، فكانت بتقول «العميل مش مسجل» لعميل مسجل.
+  const custForTax = opts.customer || (typeof opts.customerOf === 'function' ? opts.customerOf(order.customerId) : null) || order.customer || {};
+  try { taxState = taxApplies({ customer: custForTax, settings: S2 }); } catch (e) { void e; }
   const taxRate = taxState.applies ? configuredRate : 0;
   const taxNote = taxState.applies && taxRate > 0
     ? `غير شامل ضريبة القيمة المضافة ${taxRate}٪ تُضاف على الفاتورة`
