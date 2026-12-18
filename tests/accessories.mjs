@@ -24,7 +24,7 @@ const S = () => JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
   eq(newCatalogItem({ name: 'صنف' }).unit, 'قطعة', 'الوحدة الافتراضية قطعة');
   eq(newCatalogItem({ name: 'صنف', price: -5 }).price, 0, 'السعر السالب = مش متسجل');
   eq(categoryName('hinges'), 'مفصلات', 'اسم التصنيف بالعربي');
-  eq(CATEGORIES.length, 6, 'ست تصنيفات');
+  eq(CATEGORIES.length, 13, 'تصنيفات الإكسسوار (بعد ما اتضافت الكالون/العجل/الشبك/الكلبسات/المجاري/الطرمبات)');
 }
 
 {
