@@ -2110,7 +2110,7 @@ function viewEditor(orderId) {
     document.body.append(dialog);
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     const ref = unit.colourRef || {};
-    const fabricUnit = isFabricUnit(unit, MS());
+    const fabricUnit = isFabricUnit(unit, state.settings);
     let type = COLOUR_TYPES.some((x) => x.key === ref.type) ? ref.type : (fabricUnit ? 'fabric' : 'profile');
     let maker = ref.maker || '';
     let query = '';
