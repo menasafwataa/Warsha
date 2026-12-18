@@ -5971,7 +5971,7 @@ function viewMaterialsReport(orderId) {
     body = report.units.map((u) => `<div class="card">
       <div class="prow">
         <div class="pinfo"><div class="pname">${esc(u.name)}</div>
-        <div class="muted">${esc(u.size)} سم × ${u.count} · ${u.areaM2} م²${u.kind === 'sheets' ? '' : ` · <b>${u.weightKg != null ? arDigits(u.weightKg) + ' كجم' : t('rep.weightUnknown')}</b>`}</div></div>
+        <div class="muted">${esc(u.size)} سم × ${u.count} · ${u.areaM2} م²${u.kind === 'sheets' ? '' : ` · <b>${u.weightKg != null ? arDigits(u.weightKg) + ' كجم' : t('rep.weightUnknown')}</b>`}${u.handleCm ? ` · ${esc(t('rep.handle'))} ${arDigits(u.handleCm)} ${esc(t('rep.cm'))}` : ''}</div></div>
         <div class="pamt">${u.kind === 'sheets' ? u.sheets.sheets + ' لوح' : u.bars + ' عود'}</div>
       </div>
       ${u.kind === 'sheets'

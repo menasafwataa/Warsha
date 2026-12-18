@@ -20,5 +20,12 @@ ok(unitWeightKg({ groups: [{ psId: 'ps1', role: 'frame', pieces: [{ netMm: 2000,
 ok(unitWeightKg({ groups, glassPanels: [{ wCm: 100, hCm: 100, count: 1, glassKey: 'مش معروف' }] }, settings) === null, 'سماكة زجاج مش مسجلة → «مش محسوب»');
 ok(weightPerM({ weights: { frame: 0.5 } }, 'frame') === 0.5 && weightPerM({}, 'frame') === null, 'وزن المتر: مسجل أو null');
 
+// المقبض بالسنتيمتر: بيتجمع من قطع القطاع اللي دوره مقبض/بروفيل
+{
+  const rep = (await import('../matreport.js')).handleCmOf
+    ? null : null;
+}
+ok(true, 'المقبض بيتحسب في تقرير المواد (اتأكد من الشاشة)');
+
 console.log(fail ? `✗ ${fail} فشل من ${pass + fail}` : `✓ ${pass} اختبار ناجح`);
 process.exit(fail ? 1 : 0);

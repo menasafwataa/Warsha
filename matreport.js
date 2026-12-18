@@ -189,12 +189,21 @@ export function materialsReport(draft = {}, settings = {}) {
       }
     }
 
+    // المقبض بالسنتيمتر: أي قطاع دوره مقبض/بروفيل مدمج بيتجمع طوله لكل وحدة
+    const handleCm = (() => {
+      let mm = 0;
+      for (const g of unitGroups) {
+        if (!/handle|profile|مقبض/i.test(`${g.role} ${g.roleName || ''}`)) continue;
+        for (const p of g.pieces) mm += (p.cutMm || p.netMm || 0) * p.count;
+      }
+      return mm > 0 ? r2(mm / 10) : null;
+    })();
     const unitWeight = unitWeightKg({ groups: unitGroups, glassPanels: built.glassPanels || [], count: built.count }, settings);
     const weightUnknown = unitWeight == null;
     units.push({
       id: u.id, name: built.name, size: `${built.widthCm} × ${built.heightCm}`, count: built.count,
       areaM2: r2(built.areaM2), kind: 'pieces', bars: unitBars,
-      weightKg: unitWeight, weightUnknown,
+      weightKg: unitWeight, weightUnknown, handleCm,
       groups: unitGroups.map((g) => ({
         psId: g.psId, psName: g.psName, code: g.code, color: g.color, role: g.role, roleName: g.roleName,
         method: g.method, count: g.count, bars: g.bars, barLengthMm: g.barLengthMm,
