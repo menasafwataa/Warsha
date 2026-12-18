@@ -117,6 +117,7 @@ import { translateDom } from './en-extra.js';
 import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
 import { miterAllowanceMm } from './miter.js';
 import { SHUTTER_TYPES, SLAT_TYPES, shutterSettings, slatCount, shutterReport } from './shutter.js';
+import { PLEAT_DIRECTIONS, pleatSettings, pleatReport, awningSettings, awningReport } from './shading.js';
 import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2, PART_ROLES, unitTemplate, templateAreaCm2, templateSummary } from './kitchens.js';
 import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
@@ -1029,6 +1030,7 @@ const routes = [
   [/^\/unit\/templates$/, () => viewUnitTemplates()],
   [/^\/angles$/, () => viewAngles()],
   [/^\/shutter$/, () => viewShutter()],
+  [/^\/shading$/, () => viewShading()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
@@ -5302,6 +5304,7 @@ const HOME_TILES = [
   { href: '#/unit/templates', key: 'tpl.title', icon: 'blocks' },
   { href: '#/sheets', key: 'sheet.title', icon: 'sheet' },
   { href: '#/shutter', key: 'sh.title', icon: 'shutter' },
+  { href: '#/shading', key: 'shd.title', icon: 'sheet' },
   { href: '#/angles', key: 'ang.title', icon: 'angle' },
   { href: '#/designs', key: 'tile.design', icon: 'cube' },
   { href: '#/customers', key: 'nav.customers', icon: 'users' }
@@ -5359,6 +5362,8 @@ function viewShop() {
       <div class="sub">مصاريف ${monthLabel(month)}: ${egp(rep.total)}</div></div></a>
     <a class="item" href="#/unit"><div class="grow"><div class="name">${esc(t('uent.title'))}</div>
       <div class="sub">${esc(t('uent.add'))} · ${esc(t('uent.door'))} · ${esc(t('uent.area'))}</div></div></a>
+    <a class="item" href="#/shading"><div class="grow"><div class="name">${esc(t('shd.title'))}</div>
+      <div class="sub">${esc(t('shd.pleat'))} · ${esc(t('shd.awning'))} · ${esc(t('shd.cutReport'))}</div></div></a>
     <a class="item" href="#/shutter"><div class="grow"><div class="name">${esc(t('sh.title'))}</div>
       <div class="sub">${esc(t('sh.report'))} · ${esc(t('sh.slats'))}</div></div></a>
     <a class="item" href="#/angles"><div class="grow"><div class="name">${esc(t('ang.title'))}</div>
@@ -10271,6 +10276,132 @@ function viewUnitEntry() {
   };
   root.querySelectorAll('[data-udel]').forEach((b) => {
     b.onclick = () => { state.unitList.splice(Number(b.dataset.udel), 1); viewUnitEntry(); };
+  });
+}
+
+// ===== السلك البليسيه والتند الإيطالي =====
+// الرسم بيتحدّث في نفس اللحظة مع أي تغيير: المقاس، اتجاه الفتح، عدد الدرف، واللون.
+const SHADE_COLOURS = ['#c0392b', '#e8dcc0', '#2f6f6b', '#4a6fa5'];
+
+function shadingDraftOf() {
+  if (!state.shadingDraft) {
+    state.shadingDraft = {
+      tab: 'pleat', colour: SHADE_COLOURS[0],
+      pleat: { w: 50, h: 90, direction: 'h', leaves: 1 },
+      awning: { w: 120, h: 90, count: 4 }
+    };
+  }
+  return state.shadingDraft;
+}
+
+function pleatSvg(w, h, direction, leaves, colour) {
+  const W = 120; const H = 150;
+  const gap = leaves > 1 ? 2 : 0;
+  const leafW = (W - gap * (leaves - 1)) / leaves;
+  let out = '';
+  for (let i = 0; i < leaves; i++) {
+    const x = i * (leafW + gap);
+    out += `<rect x="${x.toFixed(1)}" y="0" width="${leafW.toFixed(1)}" height="${H}" fill="#fff" stroke="#c9c4b6"/>`;
+    // خطوط السلك حسب الاتجاه
+    const step = 8;
+    if (direction === 'h') {
+      for (let y = step; y < H; y += step) out += `<line x1="${x.toFixed(1)}" y1="${y}" x2="${(x + leafW).toFixed(1)}" y2="${y}" stroke="${colour}" stroke-width="1.2" opacity="0.55"/>`;
+    } else {
+      for (let xx = x + step; xx < x + leafW; xx += step) out += `<line x1="${xx.toFixed(1)}" y1="0" x2="${xx.toFixed(1)}" y2="${H}" stroke="${colour}" stroke-width="1.2" opacity="0.55"/>`;
+    }
+  }
+  return `<svg viewBox="0 0 120 150" width="100%" style="background:#f6f4ee;border:1px solid var(--line);border-radius:8px">${out}</svg>`;
+}
+
+function awningSvg(w, h, bays, colour) {
+  const W = 160; const H = 110;
+  let out = `<rect x="0" y="0" width="${W}" height="${H}" fill="#fff" stroke="#c9c4b6"/>`;
+  const bw = W / bays;
+  for (let i = 0; i < bays; i++) {
+    out += `<rect x="${(i * bw).toFixed(1)}" y="0" width="${(bw * 0.5).toFixed(1)}" height="${H}" fill="${colour}" opacity="0.75"/>`;
+  }
+  // خطوط القماش
+  for (let y = 12; y < H; y += 18) out += `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#000" stroke-width="0.5" opacity="0.15"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="background:#f6f4ee;border:1px solid var(--line);border-radius:8px">${out}</svg>`;
+}
+
+function viewShading() {
+  setHeader(t('shd.title'), '#/shop');
+  const d = shadingDraftOf();
+  const tab = d.tab;
+  const body = tab === 'pleat' ? (() => {
+    const rep = pleatReport({ widthCm: d.pleat.w, heightCm: d.pleat.h, direction: d.pleat.direction, leaves: d.pleat.leaves }, state.settings);
+    return `<div class="row" style="gap:6px">
+        ${PLEAT_DIRECTIONS.map((x) => `<button class="btn${d.pleat.direction === x.key ? ' primary' : ''}" type="button" data-pldir="${esc(x.key)}" style="flex:1">${esc(x.name)}</button>`).join('')}
+      </div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        <button class="btn${d.pleat.leaves === 1 ? ' primary' : ''}" type="button" data-plleaves="1" style="flex:1">${esc(t('shd.oneLeaf'))}</button>
+        <button class="btn${d.pleat.leaves === 2 ? ' primary' : ''}" type="button" data-plleaves="2" style="flex:1">${esc(t('shd.twoLeaves'))}</button>
+      </div>
+      <div class="row" style="gap:6px;margin-top:8px">
+        <div style="flex:1"><label>${esc(t('uent.w'))}</label><input data-pl="w" type="text" inputmode="decimal" value="${esc(d.pleat.w)}"></div>
+        <div style="flex:1"><label>${esc(t('uent.h'))}</label><input data-pl="h" type="text" inputmode="decimal" value="${esc(d.pleat.h)}"></div>
+      </div>
+      <div style="margin-top:10px">${pleatSvg(d.pleat.w, d.pleat.h, d.pleat.direction, d.pleat.leaves, d.colour)}</div>
+      <div class="sum"><span>${esc(t('shd.lines'))}</span><b>${arDigits(rep.lines)}</b></div>
+      <div class="sum"><span>${esc(t('shd.leafWidth'))}</span><b>${arDigits(rep.leafWidthCm)} ${esc(t('uent.cm'))}</b></div>
+      <div class="sum"><span>${esc(t('shd.cords'))}</span><b>${arDigits(rep.cords)} · ${arDigits(rep.cordLengthCm)} ${esc(t('uent.cm'))}</b></div>
+      <div class="sum"><span>${esc(t('shd.frame'))}</span><b>${arDigits(rep.frameLengthCm)} ${esc(t('uent.cm'))}</b></div>`;
+  })() : (() => {
+    const rep = awningReport({ widthCm: d.awning.w, heightCm: d.awning.h, count: d.awning.count }, state.settings);
+    return `<div class="row" style="gap:6px">
+        <div style="flex:1"><label>${esc(t('uent.w'))}</label><input data-aw="w" type="text" inputmode="decimal" value="${esc(d.awning.w)}"></div>
+        <div style="flex:1"><label>${esc(t('uent.h'))}</label><input data-aw="h" type="text" inputmode="decimal" value="${esc(d.awning.h)}"></div>
+        <div style="width:80px"><label>${esc(t('shd.count'))}</label><input data-aw="count" type="text" inputmode="numeric" value="${esc(d.awning.count)}"></div>
+      </div>
+      <div style="margin-top:10px">${awningSvg(d.awning.w, d.awning.h, rep.bays, d.colour)}</div>
+      <div class="sum"><span>${esc(t('shd.bay'))}</span><b>${arDigits(rep.leatherPerBayCm)} ${esc(t('uent.cm'))}</b></div>
+      <div class="sum"><span>${esc(t('shd.leather'))}</span><b>${arDigits(rep.leatherMetres)} ${esc(t('shd.m'))}</b></div>
+      <div class="sum"><span>${esc(t('shd.bars'))}</span><b>${arDigits(rep.bars)} ${esc(t('shd.bar'))}</b></div>
+      <h2 style="margin-top:12px">${esc(t('shd.cutReport'))}</h2>
+      ${rep.cuts.map((c) => `<div class="sum"><span>${esc(c.label)}</span><b>${arDigits(c.lengthCm)} × ${arDigits(c.count)}</b></div>`).join('')}`;
+  })();
+  view().innerHTML = `
+    <div class="card">
+      <div class="row" style="gap:6px">
+        <button class="btn${tab === 'pleat' ? ' primary' : ''}" type="button" data-shtab="pleat" style="flex:1">${esc(t('shd.pleat'))}</button>
+        <button class="btn${tab === 'awning' ? ' primary' : ''}" type="button" data-shtab="awning" style="flex:1">${esc(t('shd.awning'))}</button>
+      </div>
+    </div>
+    <div class="card">
+      ${body}
+      <div class="row" style="gap:8px;margin-top:12px">
+        ${SHADE_COLOURS.map((c) => `<button class="btn" type="button" data-shcolour="${esc(c)}" style="flex:1;background:${esc(c)};color:#fff;border:${d.colour === c ? '3px solid #111' : '1px solid var(--line)'}">${d.colour === c ? '✓' : ''}</button>`).join('')}
+      </div>
+      <p class="muted" style="font-size:12px">${esc(t('shd.liveNote'))}</p>
+    </div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelectorAll('[data-shtab]').forEach((b) => { b.onclick = () => { d.tab = b.dataset.shtab; viewShading(); }; });
+  root.querySelectorAll('[data-pldir]').forEach((b) => { b.onclick = () => { d.pleat.direction = b.dataset.pldir; viewShading(); }; });
+  root.querySelectorAll('[data-plleaves]').forEach((b) => { b.onclick = () => { d.pleat.leaves = Number(b.dataset.plleaves); viewShading(); }; });
+  root.querySelectorAll('[data-shcolour]').forEach((b) => { b.onclick = () => { d.colour = b.dataset.shcolour; viewShading(); }; });
+  // كل خانة: الرسم والنتيجة بيتحدّثوا وانت بتكتب (مفيش زرار تحديث)
+  root.querySelectorAll('[data-pl],[data-aw]').forEach((el) => {
+    el.oninput = () => {
+      if (el.dataset.pl) d.pleat[el.dataset.pl] = el.value === '' ? '' : Number(el.value);
+      if (el.dataset.aw) d.awning[el.dataset.aw] = el.value === '' ? '' : Number(el.value);
+      const svgBox = root.querySelector('.card svg');
+      const rep = d.tab === 'pleat'
+        ? pleatReport({ widthCm: d.pleat.w, heightCm: d.pleat.h, direction: d.pleat.direction, leaves: d.pleat.leaves }, state.settings)
+        : awningReport({ widthCm: d.awning.w, heightCm: d.awning.h, count: d.awning.count }, state.settings);
+      if (svgBox) svgBox.outerHTML = d.tab === 'pleat'
+        ? pleatSvg(d.pleat.w, d.pleat.h, d.pleat.direction, d.pleat.leaves, d.colour)
+        : awningSvg(d.awning.w, d.awning.h, rep.bays, d.colour);
+      const sums = root.querySelectorAll('.card .sum');
+      if (d.tab === 'pleat') {
+        if (sums[0]) sums[0].innerHTML = `<span>${esc(t('shd.lines'))}</span><b>${arDigits(rep.lines)}</b>`;
+        if (sums[1]) sums[1].innerHTML = `<span>${esc(t('shd.leafWidth'))}</span><b>${arDigits(rep.leafWidthCm)} ${esc(t('uent.cm'))}</b>`;
+      } else {
+        if (sums[0]) sums[0].innerHTML = `<span>${esc(t('shd.bay'))}</span><b>${arDigits(rep.leatherPerBayCm)} ${esc(t('uent.cm'))}</b>`;
+        if (sums[1]) sums[1].innerHTML = `<span>${esc(t('shd.leather'))}</span><b>${arDigits(rep.leatherMetres)} ${esc(t('shd.m'))}</b>`;
+      }
+    };
   });
 }
 
