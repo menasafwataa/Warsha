@@ -96,9 +96,11 @@ export function needsFollowUp(leads = [], { today = new Date(), days = 7 } = {})
   const now = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   return leads.filter((l) => {
     if (!OPEN_STAGES.includes(l.stage)) return false;
+    // لو فيه ميعاد متابعة، الميعاد هو الحكم: المستقبلي مش محتاج متابعة النهاردة
+    // (قبل كده أي فرصة عدّى عليها ٧ أيام كانت تفضل في القايمة للأبد)
     if (l.followUpAt) {
       const d = new Date(l.followUpAt);
-      if (!Number.isNaN(d.getTime()) && d.getTime() <= now) return true;
+      if (!Number.isNaN(d.getTime())) return d.getTime() <= now;
     }
     const created = new Date(l.createdAt || 0).getTime();
     return Number.isFinite(created) && (now - created) >= days * day;
