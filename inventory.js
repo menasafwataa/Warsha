@@ -13,11 +13,16 @@ export const keyOf = (g) => `${g.profileSystem}|${g.role || 'frame'}|${g.color |
 
 /** مستند جرد: كل سطر عدّ فعلي. */
 export function countRecord({ date, lines, note, warehouseId } = {}) {
+  // الخانة الفاضية = «السطر مش في الجرد»، مش صفر. قبل كده الفاضي كان بيتحول ٠
+  // وبيتعمل تسوية بالسالب على كل سطر ما اتلمسش (٧٧ عود بقوا ٣٨ في جرد واحد).
+  // «عدّيت صفر» لسه ممكن — بس لما حد يكتب ٠ بنفسه.
   const rows = (lines || [])
-    .map((l) => ({
-      profileSystem: l.profileSystem, role: l.role || 'frame', color: l.color || '',
-      counted: Number(l.counted) || 0
-    }))
+    .filter((l) => l && l.counted != null && String(l.counted).trim() !== '')
+    .map((l) => {
+      const n = Number(String(l.counted).trim());
+      if (!Number.isFinite(n) || n < 0) throw new Error('الجرد لازم رقم ٠ أو أكتر');
+      return { profileSystem: l.profileSystem, role: l.role || 'frame', color: l.color || '', counted: n };
+    })
     .filter((l) => l.profileSystem);
   return {
     id: uid('cnt'),
