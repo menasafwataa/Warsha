@@ -1,8 +1,8 @@
 {
-  "version_name": "1.7.9",
-  "version_code": 119,
-  "sha256": "6de343d3df419b392c7eb9b930b7b7845ee16a521334c9ae0439330015f87dd1",
+  "version_name": "1.8.0",
+  "version_code": 120,
+  "sha256": "573a4c60c9fc51c8c1773059c4c828f9760d9c28b63eb06bfa952ae7f66a7755",
   "size": 10705750,
-  "published_at": "2026-12-18T08:47:00Z",
+  "published_at": "2026-12-18T08:58:00Z",
   "url": "apk/latest.apk"
 }
