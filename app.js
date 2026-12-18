@@ -8514,14 +8514,18 @@ async function viewDesign(orderId, guided = false) {
     const take = (() => { try { return marbleTakeoff(units, { ...state.settings, systems: (state.settings || {}).systems || {} }); } catch (e) { return null; } })();
     // اسم النوع بالعربي من مكتبة الوحدات نفسها (مش المفتاح الإنجليزي)
     const lib = api.types ? api.types() : [];
-    const kindName = (k) => {
+    const kindName = (k, w) => {
       const byKey = lib.find((x) => x.key === k);
       if (byKey) return byKey.name;
+      // نفس النوع بنفس العرض الأول، وبعده أول نوع من نفس العائلة
+      const same = lib.find((x) => x.kind === k && Number(x.widthCm) === Number(w));
+      if (same) return same.name;
       const byKind = lib.find((x) => x.kind === k);
-      return byKind ? byKind.name : k;
+      if (!byKind) return k;
+      return byKind.name.replace(/\s*[٠-٩0-9]+\s*$/, '').trim() || byKind.name;
     };
     const rows = units.map((u, i) => [
-      String(i + 1), kindName(u.kind || u.type || ''), `${Math.round(u.widthCm)} × ${Math.round(u.heightCm)}`,
+      String(i + 1), kindName(u.kind || u.type || '', u.widthCm), `${Math.round(u.widthCm)} × ${Math.round(u.heightCm)}`,
       u.color || '—', u.kind === 'drawers' ? String(Number(u.drawers) || 3) : '—'
     ]);
     // صورة الرسم من الكانفس الظاهر (3D أو 2D) — العميل بيشوف اللي على الشاشة
