@@ -27,26 +27,26 @@ export const SYNC_STORES = {
   suppliers: 'supplier',
   deliveries: 'delivery',
   // المخزون: من غيرهم الجهاز التاني بيشوف التوريد من غير أي صرف
-  issues: 'stockMove',
-  offcuts: 'stockMove',
-  counts: 'stockMove',
-  adjustments: 'stockMove',
-  stockTransfers: 'stockMove',
+  issues: 'issue',
+  offcuts: 'offcut',
+  counts: 'count',
+  adjustments: 'adjustment',
+  stockTransfers: 'stockTransfer',
   warehouses: 'warehouse',
   // الموردين والفلوس
   supplierMoves: 'supplierMove',
-  transfers: 'treasury',
-  reconciliations: 'treasury',
+  transfers: 'transfer',
+  reconciliations: 'reconciliation',
   supplierPrices: 'supplierPrice',
   purchaseRequests: 'purchaseRequest',
   // الصنايعية والمرتبات
   workers: 'worker',
-  wages: 'payroll',
+  wages: 'wage',
   attendance: 'attendance',
   // الإكسسوار والدهان والتصميمات
-  accessoryDeliveries: 'accessoryMove',
-  accessoryIssues: 'accessoryMove',
-  accessoryAdjustments: 'accessoryMove',
+  accessoryDeliveries: 'accessoryDelivery',
+  accessoryIssues: 'accessoryIssue',
+  accessoryAdjustments: 'accessoryAdjustment',
   paintings: 'painting',
   paintingReturns: 'paintingReturn',
   designs: 'design',
@@ -56,6 +56,14 @@ export const SYNC_STORES = {
 };
 
 const META = 'syncmeta';
+// كل نوع لازم يقابل مخزن واحد: التكرار بيكتب المستند الجاي في مخزن غلط (الصرف مكان التحويل).
+{
+  const seen = new Map();
+  for (const [store, kind] of Object.entries(SYNC_STORES)) {
+    if (seen.has(kind)) throw new Error(`نوع مزامنة مكرر: ${kind} (${seen.get(kind)} / ${store})`);
+    seen.set(kind, store);
+  }
+}
 const STORE_OF = Object.fromEntries(Object.entries(SYNC_STORES).map(([store, kind]) => [kind, store]));
 // لما بنطبّق مستند جاي من السحابة على مخزن التطبيق، مينفعش يتسجل كتعديل محلي جديد
 // وإلا هيرجع يترفع تاني في حلقة مالهاش آخر.

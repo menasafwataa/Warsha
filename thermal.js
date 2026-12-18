@@ -205,15 +205,25 @@ export function workOrderRows(order = {}, settings = {}) {
   }
   if ((order.extraLines || []).length) {
     rows.push({ rule: true });
-    for (const e of order.extraLines) rows.push({ text: `${e.name || ''}${e.qty > 1 ? ' ×' + e.qty : ''}`, size: 14 });
+    // البنود الإضافية بمبالغها: العميل كان بيجمع الورقة ويطلع له فرق مش مكتوب
+    for (const e of order.extraLines) {
+      rows.push({ text: `${e.name || ''}${e.qty > 1 ? ' ×' + e.qty : ''}`, size: 14, amount: egpNum(e.amount != null ? e.amount : e.sale) });
+    }
   }
   rows.push({ rule: true });
+  // الخصم سطر ظاهر — نفس قاعدة الإيصال الحراري
+  const disc = Number(order.discountAmount) > 0 ? Number(order.discountAmount) : 0;
+  if (disc > 0) {
+    rows.push({ text: 'قبل الخصم', size: 15, amount: egpNum(Number(order.total) + disc) });
+    rows.push({ text: 'الخصم', size: 15, amount: egpNum(-disc) });
+  }
   rows.push({ text: 'الإجمالي', size: 20, bold: true, amount: egpNum(order.total) });
   if (order.deposit != null && order.deposit !== '') {
     rows.push({ text: 'المقدم', size: 15, amount: egpNum(order.deposit) });
     // الباقي أهم رقم عند التسليم — الورشة على الورق مش شايفاه
+    // الباقي بس لما الإجمالي محسوب فعلًا — وإلا بيطبع «—» أو سالب
     const left = Number(order.total) - Number(order.deposit);
-    if (Number.isFinite(left)) rows.push({ text: 'الباقي', size: 17, bold: true, amount: egpNum(left) });
+    if (Number(order.total) > 0 && Number.isFinite(left)) rows.push({ text: 'الباقي', size: 17, bold: true, amount: egpNum(left) });
   }
   if (order.deliveryDate) rows.push({ text: `التسليم: ${order.deliveryDate}${order.deliveryTime ? ' ' + order.deliveryTime : ''}`, size: 14 });
   if (order.note) rows.push({ text: `ملاحظة: ${order.note}`, size: 14 });
