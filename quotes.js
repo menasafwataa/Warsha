@@ -1,3 +1,5 @@
+import { todayISO } from './model.js';
+
 // عرض السعر: نسخة محفوظة، موافقة العميل، وتاريخ إصدارات.
 //
 // المشكلة: سعر العرض بيتغير (العميل طلب زيادة، القطاع غلي، المقاس اتغير)، وبعدين حد يسأل
@@ -37,7 +39,7 @@ export function quoteVersion(order = {}, computed = {}, opts = {}) {
     kind: 'quoteVersion',
     orderId: order.id || null,
     version: num(opts.version, 1),
-    date: opts.date || new Date().toISOString().slice(0, 10),
+    date: opts.date || todayISO(),
     total: computed.sale != null ? r2(num(computed.sale)) : (computed.total != null ? r2(num(computed.total)) : null),
     perM2: computed.perM2 && computed.perM2.sale != null ? r2(num(computed.perM2.sale)) : null,
     items,
@@ -57,7 +59,7 @@ export function approveQuote(version = {}, { by, channel, date, note } = {}) {
   return {
     ...version,
     approved: {
-      at: date || new Date().toISOString().slice(0, 10),
+      at: date || todayISO(),
       by: String(by || 'العميل'),
       channel: String(channel || ''),
       note: String(note || '')
@@ -139,7 +141,7 @@ export function draftFromQuote(quote = {}, settings = {}, opts = {}) {
   });
   return {
     id: null,
-    date: opts.date || new Date().toISOString().slice(0, 10),
+    date: opts.date || todayISO(),
     customerId: quote.customerId || opts.customerId || null,
     customer: {},
     units,

@@ -1,3 +1,5 @@
+import { todayISO } from './model.js';
+
 // طرق الدفع والحسابات: نفس أسامي وأسلوب المندوب، عشان البرنامجين يبقوا عيلة واحدة.
 // الطريقة بيانات في الإعدادات (paymentMethods)، والافتراضي نقدي، ومش إجبارية.
 
@@ -54,7 +56,7 @@ export function collectionsByMethod(payments = [], settings = {}, filter = 'all'
 export function collectionRecord({ amount, method, date, invoiceId, customerId, orderId, note, workshopId }) {
   return {
     id: `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || todayISO(),
     amount: r2(amount), method: method || 'cash',
     invoiceId: invoiceId || null, customerId: customerId || null, orderId: orderId || null,
     note: note || '', workshopId: workshopId || null
