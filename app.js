@@ -115,6 +115,7 @@ import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
 import { translateDom } from './en-extra.js';
 import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
+import { miterAllowanceMm } from './miter.js';
 import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2, PART_ROLES, unitTemplate, templateAreaCm2, templateSummary } from './kitchens.js';
 import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
@@ -1025,6 +1026,7 @@ const routes = [
   [/^\/settings\/kitchen$/, () => viewKitchenSettings()],
   [/^\/unit$/, () => viewUnitEntry()],
   [/^\/unit\/templates$/, () => viewUnitTemplates()],
+  [/^\/angles$/, () => viewAngles()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
@@ -5322,6 +5324,8 @@ function viewShop() {
       <div class="sub">مصاريف ${monthLabel(month)}: ${egp(rep.total)}</div></div></a>
     <a class="item" href="#/unit"><div class="grow"><div class="name">${esc(t('uent.title'))}</div>
       <div class="sub">${esc(t('uent.add'))} · ${esc(t('uent.door'))} · ${esc(t('uent.area'))}</div></div></a>
+    <a class="item" href="#/angles"><div class="grow"><div class="name">${esc(t('ang.title'))}</div>
+      <div class="sub">${esc(t('ang.subtitle'))}</div></div></a>
     <a class="item" href="#/unit/templates"><div class="grow"><div class="name">${esc(t('tpl.title'))}</div>
       <div class="sub">${esc(t('tpl.hint')).slice(0, 60)}…</div></div></a>
     <a class="item" href="#/sheets"><div class="grow"><div class="name">${esc(t('sheet.title'))}</div>
@@ -10230,6 +10234,86 @@ function viewUnitEntry() {
   };
   root.querySelectorAll('[data-udel]').forEach((b) => {
     b.onclick = () => { state.unitList.splice(Number(b.dataset.udel), 1); viewUnitEntry(); };
+  });
+}
+
+// ===== حاسبات الزوايا: الركنة · الدورانات · الشطرات · المنشار =====
+// الأرقام كلها من معادلات مكتوبة على الشاشة، مش من تقدير: الفني بيقص عليها.
+const ANGLE_TABS = [
+  { key: 'arc', name: 'زاوية الدورانات' },
+  { key: 'corner', name: 'زاوية الركنة' },
+  { key: 'bevel', name: 'زاوية الشطرات' },
+  { key: 'saw', name: 'زاوية المنشار' }
+];
+
+function angleDraftOf() {
+  if (!state.angleDraft) state.angleDraft = { tab: 'arc', chordCm: 50, riseCm: 8, wallAngle: 90, profileMm: 45, pieces: 1 };
+  return state.angleDraft;
+}
+
+function viewAngles() {
+  setHeader(t('ang.title'), '#/shop');
+  const d = angleDraftOf();
+  const tab = d.tab;
+  let out = '';
+  if (tab === 'arc') {
+    const c = Number(d.chordCm) || 0;
+    const h = Number(d.riseCm) || 0;
+    const r = c > 0 && h > 0 ? (c * c / 4 + h * h) / (2 * h) : 0;          // نصف القطر بالسنتيمتر
+    const theta = r > 0 ? 2 * Math.asin(Math.min(1, c / (2 * r))) : 0;      // بالراديان
+    const thetaDeg = theta * 180 / Math.PI;
+    const arcCm = r * theta;
+    const cutDeg = thetaDeg > 0 ? 180 - thetaDeg : 0;
+    out = `
+      <div class="row"><div style="flex:1"><label>${esc(t('ang.chord'))}</label><input data-af="chordCm" type="text" inputmode="decimal" value="${esc(d.chordCm)}"></div>
+        <div style="flex:1"><label>${esc(t('ang.rise'))}</label><input data-af="riseCm" type="text" inputmode="decimal" value="${esc(d.riseCm)}"></div></div>
+      <div class="sum"><span>${esc(t('ang.radius'))}</span><b>${arDigits(Math.round(r * 100) / 100)} ${esc(t('uent.cm'))}</b></div>
+      <div class="sum"><span>${esc(t('ang.arcAngle'))}</span><b>${arDigits(Math.round(thetaDeg * 10) / 10)}°</b></div>
+      <div class="sum"><span>${esc(t('ang.arcLen'))}</span><b>${arDigits(Math.round(arcCm * 10) / 10)} ${esc(t('uent.cm'))}</b></div>
+      <div class="sum"><span>${esc(t('ang.cutAngle'))}</span><b>${arDigits(Math.round(cutDeg * 10) / 10)}°</b></div>
+      <div class="card" style="margin-top:10px;background:#f6f4ee">
+        <div class="muted" style="font-size:12px">${esc(t('ang.formula'))}</div>
+        <div class="muted" style="font-size:12px;margin-top:6px"><bdi dir="ltr" data-latin>R = (c² + 4h²) / (8h) · θ = 2·arcsin(c / 2R) · L = R × θ · cut = 180° − θ</bdi></div>
+      </div>
+      <p class="note" style="margin-top:8px">${esc(t('ang.rollNote'))}</p>`;
+  } else if (tab === 'corner') {
+    const wall = Number(d.wallAngle) || 90;
+    const cut = wall / 2;
+    out = `
+      <div class="field"><label>${esc(t('ang.wallAngle'))}</label><input data-af="wallAngle" type="text" inputmode="decimal" value="${esc(d.wallAngle)}"></div>
+      <div class="sum"><span>${esc(t('ang.cutEach'))}</span><b>${arDigits(Math.round(cut * 10) / 10)}°</b></div>
+      <div class="sum"><span>${esc(t('ang.cornerArea'))}</span><b>${arDigits(cornerAreaCm2(state.settings))} ${esc(t('kit.cm2'))}</b></div>
+      <p class="muted" style="font-size:12px">${esc(t('ang.cornerNote'))}</p>`;
+  } else if (tab === 'bevel') {
+    const angle = Number(d.wallAngle) || 90;
+    const w = Number(d.profileMm) || 0;
+    let allow = null; let err = '';
+    try { allow = miterAllowanceMm(state.settings, w, angle); } catch (e) { err = e.message; }
+    out = `
+      <div class="row"><div style="flex:1"><label>${esc(t('ang.wallAngle'))}</label><input data-af="wallAngle" type="text" inputmode="decimal" value="${esc(d.wallAngle)}"></div>
+        <div style="flex:1"><label>${esc(t('ang.profile'))}</label><input data-af="profileMm" type="text" inputmode="decimal" value="${esc(d.profileMm)}"></div></div>
+      ${allow != null ? `<div class="sum"><span>${esc(t('ang.allowance'))}</span><b>${arDigits(allow)} ${esc(t('kit.mm'))}</b></div>` : `<p class="muted" style="color:#b03030">${esc(err)}</p>`}
+      <p class="muted" style="font-size:12px">${esc(t('ang.bevelNote'))}</p>`;
+  } else {
+    const angle = Number(d.wallAngle) || 90;
+    const saw = 90 - angle / 2;
+    out = `
+      <div class="field"><label>${esc(t('ang.wallAngle'))}</label><input data-af="wallAngle" type="text" inputmode="decimal" value="${esc(d.wallAngle)}"></div>
+      <div class="sum"><span>${esc(t('ang.sawAngle'))}</span><b>${arDigits(Math.round(saw * 10) / 10)}°</b></div>
+      <p class="muted" style="font-size:12px">${esc(t('ang.sawNote'))}</p>`;
+  }
+  view().innerHTML = `
+    <div class="card">
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        ${ANGLE_TABS.map((x) => `<button class="btn${tab === x.key ? ' primary' : ''}" type="button" data-atab="${esc(x.key)}" style="flex:1;min-width:110px">${esc(x.name)}</button>`).join('')}
+      </div>
+    </div>
+    <div class="card">${out}</div>
+    <div style="height:12px"></div>`;
+  const root = view();
+  root.querySelectorAll('[data-atab]').forEach((b) => { b.onclick = () => { d.tab = b.dataset.atab; viewAngles(); }; });
+  root.querySelectorAll('[data-af]').forEach((el) => {
+    el.oninput = () => { d[el.dataset.af] = el.value === '' ? '' : Number(el.value); viewAngles(); };
   });
 }
 
