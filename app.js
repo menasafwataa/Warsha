@@ -5300,7 +5300,7 @@ function drawScenes(box, units, settings, opts = {}) {
   // سحب بالإصبع/الماوس للتحريك
   let dragging = false, lastX = 0, lastY = 0;
   cv.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; cv.setPointerCapture(e.pointerId); });
-  cv.addEventListener('pointermove', (e) => {
+  surface.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     panX += e.clientX - lastX; panY += e.clientY - lastY;
     lastX = e.clientX; lastY = e.clientY;
@@ -8446,11 +8446,14 @@ async function viewDesign(orderId, guided = false) {
   const applyZoom = () => { stage.style.transform = pinch === 1 ? '' : `scale(${pinch})`; stage.style.transformOrigin = '50% 50%'; };
   // لمسة = كارت الوحدة · سحب = لف · إصبعين = تكبير
   let tapAt = null;
-  cv.addEventListener('pointerdown', (e) => {
+  // الأحداث بتتربط على الكادر نفسه مش على كانفس معيّن: لما WebGL شغال بيظهر
+  // كانفس 3D والتاني بيتخفي — والكادر بيفضل ثابت في الحالتين.
+  const surface = stage || cv;
+  surface.addEventListener('pointerdown', (e) => {
     pts.set(e.pointerId, e);
     lastX = e.clientX;
     tapAt = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
-    cv.setPointerCapture(e.pointerId);
+    try { surface.setPointerCapture(e.pointerId); } catch (err) { /* مش كل المتصفحات */ }
   });
   cv.addEventListener('pointermove', (e) => {
     if (!pts.has(e.pointerId)) return;
@@ -8479,8 +8482,8 @@ async function viewDesign(orderId, guided = false) {
     }
     tapAt = null;
   };
-  cv.addEventListener('pointerup', lift);
-  cv.addEventListener('pointercancel', lift);
+  surface.addEventListener('pointerup', lift);
+  surface.addEventListener('pointercancel', lift);
 
   // ٨) الوحدة المختارة: عرض · ارتفاع · أدراج · باب/درج · حذف
   const syncSel = () => {
