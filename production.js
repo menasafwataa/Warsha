@@ -31,10 +31,13 @@ export function productionOf(order = {}) {
   const stages = {};
   for (const s of PROD_STAGES) stages[s.key] = p.stages && p.stages[s.key] ? p.stages[s.key] : null;
   return {
-    dueDate: p.dueDate || null,
+    // الوعد محفوظ على الأمر في deliveryDate — قبل كده كان بيقرا production.dueDate
+    // فكل الأوامر بتطلع «من غير وعد» وعدّادات التأخير على الرئيسية بتقول صفر
+    dueDate: p.dueDate || order.deliveryDate || null,
     bench: p.bench || null,
     stages,
-    done: PROD_STAGES.every((s) => !!stages[s.key]),
+    // أمر «تم» خلص خلاص — مايدخلش بنش الإنتاج ولا خطة النهاردة
+    done: (order.stage === 'done' || order.status === 'done') || PROD_STAGES.every((s) => !!stages[s.key]),
     doneCount: PROD_STAGES.filter((s) => !!stages[s.key]).length,
     nextStage: (PROD_STAGES.find((s) => !stages[s.key]) || {}).key || null
   };

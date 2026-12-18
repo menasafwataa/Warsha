@@ -15,9 +15,12 @@ const monthOf = (d) => String(d || '').slice(0, 7);
 
 export const overheadNote = 'توزيع استرشادي لمصاريف الورشة على الشغل، مش تكلفة مباشرة على الأمر.';
 
-const directOf = (o) => num(o && o.cost ? o.cost.total : o && o.directCost);
-const saleOf = (o) => num(o && o.sale);
-const m2Of = (o) => num(o && o.billableM2 != null ? o.billableM2 : o && o.m2);
+// أسماء الحقول زي ما الأمر المحفوظ بيحفظها فعلًا: costTotal و total و areaM2.
+// قبل كده كان بيدوّر على cost.total و sale و billableM2 — فالإيراد والتكلفة والأمتار كلهم
+// بيطلعوا صفر، وربح الشهر بيطلع «خسارة الإيجار» دايمًا (٣٦,٩٩٥٫٧٦ إيراد → ٠).
+const directOf = (o) => num(o && o.costTotal != null ? o.costTotal : (o && o.cost ? o.cost.total : o && o.directCost));
+const saleOf = (o) => num(o && o.total != null ? o.total : o && o.sale);
+const m2Of = (o) => num(o && o.areaM2 != null ? o.areaM2 : (o && o.billableM2 != null ? o.billableM2 : o && o.m2));
 
 export function addExpense(expenses = [], exp = {}) {
   if (!(num(exp.amount) > 0)) throw new Error('المصروف لازم يكون بمبلغ أكبر من صفر');
