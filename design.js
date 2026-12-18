@@ -1229,6 +1229,19 @@ export function mountDesign(root, opts) {
         const r = canvas.getBoundingClientRect();
         const u = hit(clientX - r.left, clientY - r.top);
         id = u ? u.id : null;
+        try {
+          const vp = canvas._vp || {};
+          window.__pick2d = {
+            vp, canvasRect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) },
+            local: { x: Math.round(clientX - r.left), y: Math.round(clientY - r.top) },
+            sample: units().slice(0, 3).map((uu) => {
+              const sp = unitSpan(uu, uu.placement);
+              const a = toPx(vp, uu.placement.xCm, uu.placement.yCm);
+              const b = toPx(vp, uu.placement.xCm + sp.w, uu.placement.yCm + sp.d);
+              return { id: uu.id, a: a.map((n) => Math.round(n)), b: b.map((n) => Math.round(n)) };
+            })
+          };
+        } catch (e) { window.__pick2d = { err: String(e).slice(0, 100) }; }
       }
       try {
         const kk = kitchenOf();
