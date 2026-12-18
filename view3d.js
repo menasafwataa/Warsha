@@ -108,6 +108,39 @@ export function render3d(ctx, scene, opts = {}) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
+  /**
+   * حدود المطبخ في السنتميتر + مستوى الحيطة اللي وراه.
+   * مينا (١٨ ديسمبر): «المطبخ واقف في نص الأرض والحيطة بعيدة والعلوية طايرة».
+   * الحل: الحيطة بتتحط على **ظهر** الوحدات بالظبط، والوحدات العلوية عمقها ٣٥ سم
+   * فبترجع لورا لحد الحيطة بدل ما تفضل في نص الأوضة.
+   */
+  const wallDep = 35;
+  const isWallTier = (it) => it.tier === 'wall_low' || it.tier === 'wall_high';
+  let kX0 = Infinity, kX1 = -Infinity, kY0 = Infinity, kBack = -Infinity, kZ1 = 0;
+  for (const item of units) {
+    if (isWallTier(item)) continue;
+    const pl = item.placement || {};
+    const x0 = num(pl.xCm), y0 = num(pl.yCm);
+    if (!Number.isFinite(x0) || !Number.isFinite(y0)) continue;
+    const span = unitSpanOf(item, pl.rotationDeg);
+    const uw = span.w > 0 ? span.w : num(item.widthCm) || 60;
+    const dep = depthOf(item, settings);
+    kX0 = Math.min(kX0, x0); kX1 = Math.max(kX1, x0 + uw);
+    kY0 = Math.min(kY0, y0); kBack = Math.max(kBack, y0 + dep);
+    kZ1 = Math.max(kZ1, Math.max(0, num(pl.zCm)) + (num(item.heightCm) || 85));
+  }
+  for (const item of units) {
+    if (!isWallTier(item)) continue;
+    const pl = item.placement || {};
+    const x0 = num(pl.xCm);
+    if (!Number.isFinite(x0)) continue;
+    const span = unitSpanOf(item, pl.rotationDeg);
+    const uw = span.w > 0 ? span.w : num(item.widthCm) || 60;
+    kX0 = Math.min(kX0, x0); kX1 = Math.max(kX1, x0 + uw);
+    kZ1 = Math.max(kZ1, Math.max(0, num(pl.zCm)) + (num(item.heightCm) || 85));
+  }
+  const hasKitchen = Number.isFinite(kBack) && kX1 > kX0;
+  const kYWall = hasKitchen ? kBack : 0; // ظهر الوحدات = مستوى الحيطة
   const cam = makeCamera(room, w, h, opts);
   const pad = Math.min(w, h) * 0.06;
   /**
@@ -122,12 +155,13 @@ export function render3d(ctx, scene, opts = {}) {
     const pl = item.placement || {};
     const x0 = num(pl.xCm), y0 = num(pl.yCm);
     const span = unitSpanOf(item, pl.rotationDeg);
-    const dep = depthOf(item, settings);
+    const dep = isWallTier(item) ? Math.min(wallDep, depthOf(item, settings)) : depthOf(item, settings);
     const uw = span.w > 0 ? span.w : num(item.widthCm) || 60;
+    const yWall = isWallTier(item) && hasKitchen ? Math.max(0, kYWall - dep) : num(pl.yCm);
     const z0 = num(pl.zCm);
     const z1 = z0 + (num(item.heightCm) || 85);
     if (!Number.isFinite(x0) || !Number.isFinite(y0)) continue;
-    for (const x of [x0, x0 + uw]) for (const y of [y0, y0 + dep]) for (const z of [z0, z1]) kitchenPoints.push(cam([x, y, z]));
+    for (const x of [x0, x0 + uw]) for (const y of [yWall, yWall + dep]) for (const z of [z0, z1]) kitchenPoints.push(cam([x, y, z]));
   }
   const corners = [];
   if (kitchenPoints.length) corners.push(...kitchenPoints);
@@ -138,7 +172,7 @@ export function render3d(ctx, scene, opts = {}) {
   // هامش أمان ١٢٪ عشان الحواف والظل ميتقطعوش
   // المطبخ نفسه بيكبر شوية وينزل للنص، عشان ياخد أغلب الكادر وميسيبش فراغ تحته.
   const framed = kitchenPoints.length > 0;
-  const scale = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh) * (framed ? 0.9 : 0.88);
+  const scale = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh) * (framed ? 0.94 : 0.88);
   const cx = w / 2 - ((Math.max(...xs) + Math.min(...xs)) / 2) * scale;
   const cy = h / 2 - ((Math.max(...ys) + Math.min(...ys)) / 2) * scale + h * (framed ? 0.02 : 0.02);
   const P = (p) => { const c = cam(p); return [cx + c.x * scale, cy + c.y * scale, c.z]; };
@@ -161,9 +195,9 @@ export function render3d(ctx, scene, opts = {}) {
   // حيطان بعيدة بس — بنختار الحيطين اللي على الناحية التانية من الكاميرا
   // (نفس المنطق بيشتغل في الصورة الثابتة وفي الفيديو اللي بيلف حوالين الغرفة)
   const eye = cam.eye;
-  const backY = eye[1] < D / 2 ? D : 0;          // حيطة الخلف/القدام
+  const backY = hasKitchen ? kYWall : (eye[1] < D / 2 ? D : 0); // حيطة الخلف — ملزوقة في ظهر المطبخ
   const sideX = eye[0] < W / 2 ? W : 0;          // حيطة اليمين/الشمال
-  const wallN = backY === D ? [0, -1, 0] : [0, 1, 0];
+  const wallN = eye[1] < backY ? [0, -1, 0] : [0, 1, 0];
   const sideN = sideX === W ? [-1, 0, 0] : [1, 0, 0];
   push([[0, backY, 0], [W, backY, 0], [W, backY, H], [0, backY, H]], hexToRgb('#f7f5f1'), 1, wallN, { layer: 'base' });
   push([[sideX, 0, 0], [sideX, D, 0], [sideX, D, H], [sideX, 0, H]], hexToRgb('#f1eee8'), 1, sideN, { layer: 'base' });
@@ -234,10 +268,12 @@ export function render3d(ctx, scene, opts = {}) {
   for (const item of units) {
     const p = item.placement || {};
     const span = unitSpanOf(item, p.rotationDeg);
-    const dep = depthOf(item, settings);
+    const dep = isWallTier(item) ? Math.min(wallDep, depthOf(item, settings)) : depthOf(item, settings);
     const hgt = Math.min(num(item.heightCm) || 100, H);
     const zb = Math.max(0, num(p.zCm)); // الوحدة العلوية بتبدأ فوق الرخام مش من الأرض
-    const x = num(p.xCm), y = num(p.yCm);
+    const x = num(p.xCm);
+    // العلوية ٣٥ سم: بترجع لورا لحد الحيطة عشان ظهرها يبقى ملزوق فيها
+    const y = isWallTier(item) && hasKitchen ? Math.max(0, kYWall - dep) : num(p.yCm);
     const base = profileColor(settings, item.profileSystem);
     const sel = selectedId && selectedId === item.id;
     const tint = sel ? [Math.min(255, base[0] * 0.92 + 30), base[1] * 0.8, base[2] * 0.7] : base;
@@ -295,9 +331,13 @@ export function render3d(ctx, scene, opts = {}) {
         push([[x, y - 2, zb], [x + span.w, y - 2, zb], [x + span.w, y - 2, zb + 10], [x, y - 2, zb + 10]], [38, 40, 42], 1, [0, -1, 0]);
         // وش القاعدة البارز (باين من فوقها)
         push([[x, y - 2, zb + 10], [x + span.w, y - 2, zb + 10], [x + span.w, y, zb + 10], [x, y, zb + 10]], [58, 61, 64], 1, [0, 0, 1]);
-        // رخام: بلاطة أفتح بارزة ٢ سم لبرّه
-        push([[x - 0.4, y - 2, zb + hgt], [x + span.w + 0.4, y - 2, zb + hgt], [x + span.w + 0.4, y + dep, zb + hgt], [x - 0.4, y + dep, zb + hgt]], [233, 228, 217], 1, [0, 0, 1]);
-        push([[x - 0.4, y - 2, zb + hgt - 3], [x + span.w + 0.4, y - 2, zb + hgt - 3], [x + span.w + 0.4, y - 2, zb + hgt], [x - 0.4, y - 2, zb + hgt]], [206, 200, 189], 1, [0, -1, 0]);
+        // رخام: بلاطة ٤ سم، بارزة ٢ سم لبرّه من الواجهة ومن الجناب
+        const mTop = zb + hgt + 4;
+        const mx0 = x - 2, mx1 = x + span.w + 2, my0 = y - 2, my1 = y + dep;
+        push([[mx0, my0, mTop], [mx1, my0, mTop], [mx1, my1, mTop], [mx0, my1, mTop]], [237, 233, 223], 1, [0, 0, 1]);
+        push([[mx0, my0, mTop - 4], [mx1, my0, mTop - 4], [mx1, my0, mTop], [mx0, my0, mTop]], [216, 211, 200], 1, [0, -1, 0]);
+        push([[mx0, my0, mTop - 4], [mx0, my1, mTop - 4], [mx0, my1, mTop], [mx0, my0, mTop]], [208, 203, 192], 1, [-1, 0, 0]);
+        push([[mx1, my0, mTop - 4], [mx1, my1, mTop - 4], [mx1, my1, mTop], [mx1, my0, mTop]], [202, 197, 186], 1, [1, 0, 0]);
       }
       continue;
     }
