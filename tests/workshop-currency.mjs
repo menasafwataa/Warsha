@@ -54,3 +54,41 @@ ok('مفيش «ج» ثابتة في الكود', () => {
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (عملة الورشة)`);
+
+// ===== عملة الورشة = أساس التحويل للمستندات =====
+import { baseCodeOf, currenciesOf, rateOf, toBase, fxLine, rebaseCurrencies } from '../currencies.js';
+const SAR = { currency: 'SAR', currencies: [{ code: 'EGP', name: 'جنيه', symbol: 'ج', rate: 1 }, { code: 'USD', name: 'دولار', symbol: '$', rate: 3.75 }] };
+
+ok('أساس الحساب = عملة الورشة', () => {
+  assert.equal(baseCodeOf({ currency: 'SAR' }), 'SAR');
+  assert.equal(baseCodeOf({}), 'EGP');
+  assert.equal(baseCodeOf(SAR), 'SAR');
+  const list = currenciesOf(SAR);
+  assert.equal(list.find((c) => c.code === 'SAR').base, true);
+  assert.equal(list.find((c) => c.code === 'SAR').rate, 1);
+  assert.equal(list.find((c) => c.code === 'EGP').base, false);
+});
+
+ok('مستند بالدولار بيتحول من الريال مش من الجنيه', () => {
+  // 100 دولار × 3.75 = 375 ريال (مش 375 جنيه)
+  assert.equal(rateOf(SAR, 'USD'), 3.75);
+  assert.equal(toBase(100, 'USD', SAR), 375);
+  const fx = fxLine({ amount: 100, code: 'USD', settings: SAR });
+  assert.equal(fx.base, 375);
+  assert.equal(fx.rate, 3.75);
+});
+
+ok('تغيير العملة بيفضّي أسعار التحويل القديمة (مفيش سعر مخترع)', () => {
+  const out = rebaseCurrencies({ currency: 'EGP' }, 'SAR');
+  assert.equal(out.find((c) => c.code === 'SAR').rate, 1);
+  assert.equal(out.find((c) => c.code === 'SAR').base, true);
+  assert.equal(out.find((c) => c.code === 'USD').rate, null);
+  // ومفيش تحويل بيحصل بسعر مش متسجل
+  const S2 = { currency: 'SAR', currencies: out };
+  assert.equal(toBase(100, 'USD', S2), null);
+});
+
+ok('نفس العملة = مفيش تغيير في الأسعار', () => {
+  const same = rebaseCurrencies(SAR, 'SAR');
+  assert.equal(same.find((c) => c.code === 'USD').rate, 3.75);
+});
