@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v394 · 2026-12-18';
+const APP_VERSION = 'v395 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -14889,14 +14889,28 @@ function viewQuick3D() {
   if (!state.q3) state.q3 = { shape: 'line', lengthCm: 300, depthCm: 220, heightCm: 260, colour: '', name: '' };
   const q = state.q3;
   const build = () => {
+    const ks = kitchenSettings(state.settings);
     const room = newRoom({ shape: 'rect', widthCm: q.lengthCm, depthCm: q.depthCm, heightCm: q.heightCm, name: t('q3.room') });
     const layout = layoutKitchen({
       shape: q.shape, lengthCm: q.lengthCm, secondCm: q.depthCm, thirdCm: q.depthCm,
-      baseHCm: 85, wallHCm: 70, marbleHCm: 4,
-      fillerGapCm: kitchenSettings(state.settings).fillerGapCm, corner: kitchenSettings(state.settings).corner
+      baseHCm: 85, wallHCm: 70, marbleHCm: 4, fillerGapCm: ks.fillerGapCm, corner: ks.corner
     });
-    const units = d3Units(layout, state.settings, [], { color: q.colour, baseHCm: 85, wallHCm: 70 });
-    return { id: 'q3', name: q.name || t('q3.name'), room, units };
+    // الوحدات بتتحط على الحيطة فعليًا — الرسم بيقرا «المحطوط» مش قايمة الوحدات،
+    // فبدون كده كان المجسم بيطلع أوضة فاضية وعدد الوحدات ٨.
+    let wall = (room.walls || [])[0];
+    for (const lu of (layout.units || [])) {
+      if (!wall) break;
+      const res = placeUnit(wall, {
+        kind: lu.tier === 'wall' ? 'wall' : 'base',
+        widthCm: lu.widthCm, heightCm: lu.heightCm, depthCm: lu.depthCm || 60
+      });
+      if (res && res.ok) wall = res.wall;
+    }
+    room.walls = (room.walls || []).map((w, i) => (i === 0 ? wall : w));
+    const design = { id: 'q3', name: q.name || t('q3.name'), room, units: [] };
+    design.units = syncDesignUnits(design, state.settings || {});
+    if (q.colour) design.units = design.units.map((u) => ({ ...u, color: q.colour }));
+    return design;
   };
   const design = build();
   view().innerHTML = `
@@ -14911,7 +14925,7 @@ function viewQuick3D() {
         <div style="flex:1"><label>${esc(t('q3.height'))}</label><input id="q3Hgt" inputmode="decimal" value="${esc(q.heightCm)}"></div>
       </div>
       <div class="field" style="margin-top:8px"><label>${esc(t('dw.colour'))}</label>
-        <div class="colrow">${finishesOf(state.settings, '').map((f) => `<button type="button" class="colchip${String(f.name) === String(q.colour) ? ' on' : ''}" data-q3="colour" data-q3v="${esc(f.name)}">
+        <div class="colrow">${finishesOf(state.settings, ((design.units || [])[0] || {}).profileSystem || '').map((f) => `<button type="button" class="colchip${String(f.name) === String(q.colour) ? ' on' : ''}" data-q3="colour" data-q3v="${esc(f.name)}">
           <span class="colsw" style="background:${esc(f.hex || '#f2f2f2')}"></span><span class="colname">${esc(f.name)}</span></button>`).join('')}</div>
       </div>
     </div>
