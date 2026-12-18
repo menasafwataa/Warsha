@@ -5,6 +5,8 @@
 // يستحملها، بالطول أو بالعرض، والفراغ الباقي بيتقسم لاتنين (قص مستقيم). الباقي اللي ميفيدش
 // هو الهالك، وبيتحسب لكل لوح وللأمر كله.
 
+import { colourExtra } from './colours.js';
+
 const r2 = (n) => Math.round(n * 100) / 100;
 const EPS = 1e-6;
 
@@ -240,8 +242,13 @@ export function buildSheetItem(input, settings) {
 
   const sheetAreaM2 = (mat.sheetWCm * mat.sheetHCm) / 10000;
   const sheetAreaM2b = sheetAreaM2;
+  // سعر المتر باللون: سعر المادة + زيادة اللون (زيادة لكل مادة/لون في settings.colorPrices،
+  // وإلا زيادة اللون العامة). القماش مش قطاع، فمفتاح الزيادة هنا هو مفتاح المادة.
+  const colourName = input.color || 'أبيض';
+  const colourEx = colourExtra(S, materialKey, colourName);
+  const matPerM2 = mat.pricePerM2 != null ? Number(mat.pricePerM2) + colourEx.extraPerM2 : null;
   const pricePerSheet = mat.pricePerSheet != null ? mat.pricePerSheet
-    : (mat.pricePerM2 != null ? mat.pricePerM2 * sheetAreaM2b : null);
+    : (matPerM2 != null ? matPerM2 * sheetAreaM2b : null);
   const priceMissing = !(pricePerSheet > 0);
 
   // الإكسسوار: بالمتر المربع، أو باللوح، أو بمتر المحيط
@@ -279,7 +286,10 @@ export function buildSheetItem(input, settings) {
     kind: 'sheets',
     system: input.system,
     name: def.name,
-    color: input.color || 'أبيض',
+    color: colourName,
+    colourExtraPerM2: colourEx.extraPerM2,
+    colourExtraSource: colourEx.source,
+    pricePerM2Colour: matPerM2 != null ? r2(matPerM2) : null,
     widthCm: W,
     heightCm: H,
     count,

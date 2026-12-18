@@ -70,7 +70,7 @@ import { purchaseRequest, purchaseFromOrder, purchaseLinesFromOrder, poProgress,
 import { orderReadiness } from './readiness.js';
 import { orderProfit } from './orderprofit.js';
 import { todaySummary } from './today.js';
-import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, searchMakers, colourChoiceLabel, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
+import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, searchMakers, colourChoiceLabel, isFabricUnit, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
 import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
 import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
@@ -2110,7 +2110,8 @@ function viewEditor(orderId) {
     document.body.append(dialog);
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     const ref = unit.colourRef || {};
-    let type = COLOUR_TYPES.some((x) => x.key === ref.type) ? ref.type : 'profile';
+    const fabricUnit = isFabricUnit(unit, MS());
+    let type = COLOUR_TYPES.some((x) => x.key === ref.type) ? ref.type : (fabricUnit ? 'fabric' : 'profile');
     let maker = ref.maker || '';
     let query = '';
 
@@ -2343,7 +2344,7 @@ function cloudPasswordSheet({ title, confirmLabel, onSubmit }) {
 }
 
 // ===== عرض أمر الشغل =====
-const colourTypeLabel = (key) => t(key === 'panel' ? 'colour.typePanel' : (key === 'cladding' ? 'colour.typeCladding' : 'colour.typeProfile'));
+const colourTypeLabel = (key) => t(key === 'panel' ? 'colour.typePanel' : (key === 'cladding' ? 'colour.typeCladding' : (key === 'fabric' ? 'colour.typeFabric' : 'colour.typeProfile')));
 
 // كارت جاهزية التنفيذ: كل بند من بيانات الأمر نفسه، والرابط بيفتح نفس الأمر على الخطوة اللي بتقفل البند
 function readinessCardHtml(r) {
@@ -15247,7 +15248,7 @@ function viewPrintDoc(orderId, kind) {
       head: [tl('doc.item'), tl('doc.size'), tl('common.count'), tl('doc.pricePerM2'), tl('common.total')],
       rows: items.map((it) => ({
         cells: [
-          it.name || '',
+          it.colour ? `${it.name || ''} · ${it.colour}` : (it.name || ''),
           it.size || (it.wCm ? `${it.wCm}×${it.hCm}` : ''),
           it.qty || 1,
           it.pricePerM2 != null ? egp(it.pricePerM2) : '',

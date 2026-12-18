@@ -146,6 +146,26 @@ export function setColourExtra(settings = {}, colour, extraPerM2, profileSystem 
 import { CATALOGUE, COLOUR_TYPES, CATALOGUE_CHECKED, CATALOGUE_NOTE, catalogueEntries } from './colour-catalogue.js';
 export { CATALOGUE, COLOUR_TYPES, CATALOGUE_CHECKED, CATALOGUE_NOTE, catalogueEntries };
 
+/** القماش مش قطاع: نوع لون لوحده، ومادته في sheetMaterials. */
+export const FABRIC_MATERIAL = 'قماش تندة';
+
+/** الوحدة مادتها قماش؟ (النوع بيقول، أو المادة اللي على الوحدة، أو خامة الورشة). */
+export function isFabricUnit(unit = {}, settings = {}) {
+  const isFabricMat = (key) => {
+    if (!key) return false;
+    if (key === FABRIC_MATERIAL) return true;
+    return String((((settings.sheetMaterials || {})[key]) || {}).name || '').includes('قماش');
+  };
+  if (isFabricMat(String(unit.material || ''))) return true;
+  const sys = (settings.systems || {})[unit.system];
+  if (sys) return isFabricMat(String(sys.material || ''));
+  for (const m of Object.values(settings.materials || {})) {
+    const s2 = (m.systems || {})[unit.system];
+    if (s2 && isFabricMat(String(s2.material || ''))) return true;
+  }
+  return false;
+}
+
 /** الألوان الخمسة القديمة — لازم تفضل شغالة لكل اللي محفوظ قبل الكتالوج. */
 export const LEGACY_COLOUR_NAMES = ['أبيض', 'رصاصي', 'أسود', 'خشبي', 'ذهبي'];
 export const isLegacyColour = (name) => LEGACY_COLOUR_NAMES.includes(colourKey(name));
