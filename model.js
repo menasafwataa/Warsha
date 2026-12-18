@@ -196,6 +196,8 @@ export function emptyDraft(customer = null, material = 'aluminium') {
     customer: customer ? { name: customer.name, phone: customer.phone, address: customer.address } : { name: '', phone: '', address: '' },
     units: [], extras: [],
     pricePerM2: '', priceByType: {}, deposit: '', note: '',
+    // الخصم: صفر افتراضي — لو المستخدم ما دخلش حاجة الأرقام زي ما هي بالحرف
+    discountType: 'amount', discountValue: '',
     deliveryDate: '', deliveryTime: ''
   };
 }
@@ -366,12 +368,28 @@ export function computeOrder(draft, settings) {
   const priceLocked = !!q.price.locked;
   const missingPrices = q.price.missing || [];
 
+  // الخصم: مبلغ أو نسبة، بيتخصم من (البنود + الإضافات). صفر = مفيش خصم، والأرقام زي ما هي.
+  const baseTotal = Math.round((itemsTotal + extrasTotal) * 100) / 100;
+  const dType = draft.discountType === 'pct' ? 'pct' : 'amount';
+  const dRaw = Number(String(draft.discountValue == null ? '' : draft.discountValue).trim() || 0);
+  const dValue = Number.isFinite(dRaw) && dRaw > 0 ? dRaw : 0;
+  const discountAmount = dValue > 0
+    ? (dType === 'pct' ? Math.round(baseTotal * Math.min(100, dValue) / 100 * 100) / 100 : Math.round(dValue * 100) / 100)
+    : 0;
+  const discountTooBig = discountAmount > baseTotal;
+  if (discountTooBig) problems.push({ reason: 'الخصم أكبر من إجمالي الأمر — قلّل الخصم أو شيله.' });
+  const netTotal = Math.round((baseTotal - discountAmount) * 100) / 100;
+
   return {
     material, settings: S, items: q.items,
     lines, itemsTotal: Math.round(itemsTotal * 100) / 100,
     extras, extrasTotal: Math.round(extrasTotal * 100) / 100,
     // مفيش سعر نهائي طالما فيه بند سعره مش متسجل
-    total: priceLocked ? null : Math.round((itemsTotal + extrasTotal) * 100) / 100,
+    total: priceLocked || discountTooBig ? null : netTotal,
+    baseTotal,
+    discount: { type: dType, value: dValue, amount: discountAmount },
+    discountAmount,
+    discountTooBig,
     areaM2: q.billableM2, cost: q.cost, profit: q.profit || null, warnings: q.warnings || [],
     problems, error: null, suggested: q.price.suggested,
     priceLocked, missingPrices, cut: q.cut || null,
@@ -400,6 +418,9 @@ export function orderRecord(draft, computed) {
     pricePerM2: draft.pricePerM2 === '' ? null : draft.pricePerM2,
     priceByType: { ...(draft.priceByType || {}) },
     deposit: draft.deposit === '' ? null : Number(draft.deposit),
+    // الخصم بيتحفظ مع الأمر: تعديل سعر أو نسبة بعدين ما بيغيّرش أمر متفق عليه
+    discount: computed.discount || { type: 'amount', value: 0, amount: 0 },
+    discountAmount: Number(computed.discountAmount) || 0,
     note: draft.note || '',
     deliveryDate: draft.deliveryDate || '',
     deliveryTime: draft.deliveryTime || '',

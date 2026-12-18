@@ -1310,6 +1310,8 @@ function draftFromOrder(o) {
     units: o.units.map((u) => ({ ...u })), extras: (o.extras || []).map((e) => ({ ...e })),
     pricePerM2: o.pricePerM2 == null ? '' : o.pricePerM2, priceByType: { ...(o.priceByType || {}) },
     deposit: o.deposit == null ? '' : o.deposit, note: o.note || '',
+    discountType: (o.discount && o.discount.type) || 'amount',
+    discountValue: (o.discount && o.discount.value) || '',
     deliveryDate: o.deliveryDate || '', deliveryTime: o.deliveryTime || '',
     // نوع الرخامة بييجي من تصميم الغرفة — من غيره الرخامة بتطلع «السعر مش متسجل»
     marble: (o.design && o.design.room && o.design.room.finish && o.design.room.finish.marble) || o.marble || '',
@@ -1377,6 +1379,15 @@ function viewEditor(orderId) {
         <input data-draft="pricePerM2" type="text" inputmode="decimal" value="${esc(draft.pricePerM2)}">
       </div>
       <div class="field"><label>العربون</label><input data-draft="deposit" type="text" inputmode="decimal" value="${esc(draft.deposit)}"></div>
+      <div class="field"><label>${t('inv.discount')}</label>
+        <div class="row" style="gap:6px">
+          <input data-draft="discountValue" type="text" inputmode="decimal" value="${esc(draft.discountValue)}" style="flex:2">
+          <select data-draft="discountType" style="flex:1">
+            <option value="amount" ${draft.discountType === 'pct' ? '' : 'selected'}>${t('disc.amount')}</option>
+            <option value="pct" ${draft.discountType === 'pct' ? 'selected' : ''}>${t('disc.pct')}</option>
+          </select>
+        </div>
+      </div>
       <div class="field"><label>ملاحظة</label><input data-draft="note" value="${esc(draft.note)}"></div>
       <div class="row">
         <div style="flex:2"><label>ميعاد التسليم</label>${dmyField('dmydeliveryDate1', esc(draft.deliveryDate || ''), { target: '#dmydeliveryDate1' })}<input id="dmydeliveryDate1" type="hidden" data-draft="deliveryDate" value="${esc(draft.deliveryDate || '')}"></div>
@@ -13303,6 +13314,7 @@ function viewPrintDoc(orderId, kind) {
       totals: quotePricesUnknown ? [] : [
         { label: 'الإجمالي', value: sheet ? egp(sheet.total) : (src && src.total != null ? egp(src.total) : (order.total ? egp(order.total) : 'مش متسجل')) },
         { label: 'سعر المتر', value: src && src.perM2 != null ? egp(src.perM2) : (order.pricePerM2 ? egp(order.pricePerM2) : '') },
+        { label: tl('inv.discount'), value: Number(order.discountAmount) > 0 ? `− ${egp(order.discountAmount)}` : '' },
         ...(((order.instalments || {}).lines || []).map((l) => ({
           label: `${docLang === 'en' ? 'Instalment' : 'قسط'} ${l.no} — ${l.due}`,
           value: egp(l.amount)

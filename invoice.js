@@ -61,6 +61,9 @@ export function invoiceFromOrder(order, number, opts = {}) {
     extras: (order.extraLines || []).map((e) => ({ ...e })),
     itemsTotal: r2(order.itemsTotal || 0),
     extrasTotal: r2(order.extrasTotal || 0),
+    // الخصم بيتنقل للفاتورة زي ما اتحفظ على الأمر
+    discount: order.discount || null,
+    discountAmount: r2(order.discountAmount || 0),
     total,
     paid,
     remaining: r2(total - paid),
