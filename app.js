@@ -8213,7 +8213,7 @@ async function viewDesign(orderId, guided = false) {
   // نصّ شغل) ما يفتحش على أوضة شبه فاضية — مينا (١٨ ديسمبر): «أول ما تفتح يلاقي مطبخ كامل».
   // تصميم فيه وحدتين أو أكتر بيتحترم زي ما هو.
   if (!Array.isArray(order.units) || order.units.length < 2) {
-    order.units = d3Units(layoutKitchen({ shape: style.shape, lengthCm: style.lengthCm, secondCm: style.secondCm, thirdCm: style.thirdCm, baseHCm: style.baseHCm, wallHCm: style.wallHCm, marbleHCm: style.marbleHCm }), state.settings, []);
+    order.units = d3Units(layoutKitchen({ shape: style.shape, lengthCm: style.lengthCm, secondCm: style.secondCm, thirdCm: style.thirdCm, baseHCm: style.baseHCm, wallHCm: style.wallHCm, marbleHCm: style.marbleHCm, fillerGapCm: kitchenSettings(state.settings).fillerGapCm, corner: kitchenSettings(state.settings).corner }), state.settings, []);
   }
 
   view().innerHTML = `
@@ -8232,6 +8232,7 @@ async function viewDesign(orderId, guided = false) {
     <div id="designStage" class="d3stage">
       <canvas id="designCanvas" style="width:100%;display:block;border-radius:16px;touch-action:none"></canvas>
     </div>
+    <div id="dKitInfo" class="muted" style="font-size:12px;text-align:center;margin:6px 0"></div>
     <div class="d3bar">
       <button class="dbar" type="button" id="dHeight">${t('d3.height')} ٨٥</button>
       <button class="dbar" type="button" id="dDepth">${t('d3.depth')} ٦٠</button>
@@ -8279,7 +8280,7 @@ async function viewDesign(orderId, guided = false) {
   const rebuild = async (patch = {}, keepUnits = false) => {
     Object.assign(style, patch);
     order.design.kitchen = style;
-    const layout = layoutKitchen({ shape: style.shape, lengthCm: style.lengthCm, secondCm: style.secondCm, thirdCm: style.thirdCm, baseHCm: style.baseHCm, wallHCm: style.wallHCm, marbleHCm: style.marbleHCm });
+    const layout = layoutKitchen({ shape: style.shape, lengthCm: style.lengthCm, secondCm: style.secondCm, thirdCm: style.thirdCm, baseHCm: style.baseHCm, wallHCm: style.wallHCm, marbleHCm: style.marbleHCm, fillerGapCm: kitchenSettings(state.settings).fillerGapCm, corner: kitchenSettings(state.settings).corner });
     const prev = keepUnits ? order.units : [];
     order.units = d3Units(layout, state.settings, prev, { color: (order.units[0] || {}).color, baseHCm: style.baseHCm, wallHCm: style.wallHCm });
     const depth = style.shape === 'line' ? Math.max(120, Math.min(240, style.lengthCm / 2)) : Math.max(160, Math.min(260, style.secondCm || 200));
@@ -8287,6 +8288,15 @@ async function viewDesign(orderId, guided = false) {
     api.render();
     const lenEl = $('#dLen', root);
     if (lenEl) lenEl.textContent = String(Math.round(style.lengthCm));
+    // خلوص الحشو وزاوية الركنة: بنعرضهم لأنهم بقوا داخلين في الحساب فعلًا
+    const infoEl = $('#dKitInfo', root);
+    if (infoEl) {
+      const parts = [];
+      const filler = layout.totals.fillerCm || 0;
+      if (filler > 0) parts.push(`${t('d3.fillers')} ${arDigits(layout.totals.fillerCount)} × ${arDigits(Math.round((filler / Math.max(1, layout.totals.fillerCount)) * 10) / 10)} ${t('d3.cm')}`);
+      if (layout.corner) parts.push(`${t('d3.corner')} ${arDigits(layout.corner.lengthCm)}×${arDigits(layout.corner.widthCm)} · ${arDigits(layout.corner.wallAngleDeg)}° · ${t('d3.overlap')} ${arDigits(layout.corner.overlapCm)} ${t('d3.cm')}`);
+      infoEl.textContent = parts.join('  ·  ');
+    }
     try { await storeDesign(); } catch (e) { void e; }
   };
 
