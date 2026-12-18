@@ -8,7 +8,7 @@ import { isApplianceGap } from './designparts.js';
 // مفيش سعر بيتخترع هنا: اللي مش متسجل بيطلع «مش متسجل» وبيتقال في آخر التقرير.
 
 import { buildAny } from './cost.js';
-import { marbleMetres, marblePrice, marbleKeyOf } from './marble.js';
+import { marbleMetres, marblePrice, marbleKeyOf, marbleTakeoff } from './marble.js';
 import { nest, nestMixed, totalWaste } from './nesting.js';
 import { cutLengthMm } from './miter.js';
 import { profileWidth, profileBar, profileCost, profileLabel, materialName, weightPerM, num } from './profiles.js';
@@ -307,7 +307,9 @@ export function materialsReport(draft = {}, settings = {}) {
   }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
 
   // الرخامة: أمتار × سعر المتر المسجّل لنوعها. من غير سعر = «مش متسجل»، مش صفر.
-  const marbleM = marbleMetres(unitsIn, settings.systems || {});
+  // حصر الرخامة: السطح + الظهر (لو مفعّل) + فتحات الحوض والبوتاجاز — كله بيتحسب
+  const marbleTake = marbleTakeoff(unitsIn, { ...settings, systems: settings.systems || {} });
+  const marbleM = marbleTake.totalM;
   const marbleTypeKey = (() => {
     const raw = (draft.design && draft.design.room && draft.design.room.finish && draft.design.room.finish.marble) || draft.marble || '';
     if (!raw) return '';
@@ -345,6 +347,10 @@ export function materialsReport(draft = {}, settings = {}) {
     accessoriesCost: accessories.every((g) => g.cost != null) ? r2(accessories.reduce((a, g) => a + (g.cost || 0), 0)) : null,
     glassAreaM2: r2(glass.reduce((a, g) => a + g.areaM2, 0)),
     marbleMetres: marbleM,
+    marbleTopM: marbleTake.topM,
+    marbleSplashM: marbleTake.splashM,
+    marbleCutouts: marbleTake.cutoutCount,
+    marbleSpec: marbleTake.spec,
     marbleCost: marble.length ? (marble.every((m) => m.cost != null) ? r2(marble.reduce((a, m) => a + (m.cost || 0), 0)) : null) : 0
   };
   totals.materialsCost = (totals.profilesCost != null && totals.glassCost != null && totals.accessoriesCost != null && totals.marbleCost != null)

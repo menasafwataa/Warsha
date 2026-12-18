@@ -77,3 +77,64 @@ export function setMarblePrice(settings, key, price) {
   next.marble = map;
   return next;
 }
+
+// ===== مواصفات الرخامة: السمك والحرف والظهر وفتحات الحوض والبوتاجاز =====
+// كلها بتتحسب في الحصر والتكلفة — مش شكل على الشاشة.
+
+export const MARBLE_DEFAULTS = {
+  thicknessCm: 4,      // سمك الرخامة
+  edge: 'straight',    // straight مستقيم · bevel مشطوف · bullnose مدوّر
+  backsplashCm: 0,     // ارتفاع الظهر (٠ = مفيش)
+  splashDepthCm: 2     // سمك الظهر
+};
+
+export const MARBLE_EDGES = [
+  { key: 'straight', name: 'مستقيم' },
+  { key: 'bevel', name: 'مشطوف' },
+  { key: 'bullnose', name: 'مدوّر' }
+];
+
+const n = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+
+/** مواصفات الرخامة من إعدادات الورشة مع الافتراضيات. */
+export function marbleSpec(settings = {}) {
+  const m = (settings && settings.marbleSpec) || {};
+  return {
+    thicknessCm: n(m.thicknessCm, MARBLE_DEFAULTS.thicknessCm) || MARBLE_DEFAULTS.thicknessCm,
+    edge: MARBLE_EDGES.some((e) => e.key === m.edge) ? m.edge : MARBLE_DEFAULTS.edge,
+    backsplashCm: Math.max(0, n(m.backsplashCm, MARBLE_DEFAULTS.backsplashCm)),
+    splashDepthCm: n(m.splashDepthCm, MARBLE_DEFAULTS.splashDepthCm) || MARBLE_DEFAULTS.splashDepthCm
+  };
+}
+
+/** الوحدات اللي بتاخد فتحة في الرخامة: حوض أو بوتاجاز. */
+export function marbleCutouts(units = []) {
+  const out = [];
+  for (const u of units || []) {
+    const kind = String(u.kind || u.system || '');
+    const count = Number(u.count) || 1;
+    if (/sink|حوض/i.test(kind)) out.push({ type: 'sink', unitId: u.id, widthCm: n(u.widthCm), count });
+    if (/hob|stove|بوتاجاز|مسطح/i.test(kind)) out.push({ type: 'hob', unitId: u.id, widthCm: n(u.widthCm), count });
+  }
+  return out;
+}
+
+/**
+ * حصر الرخامة كامل: الأمتار (سطح + ظهر) والفتحات.
+ * بيستخدم نفس قاعدة marbleMetres للسطح، وبيزوّد الظهر لو مفعّل.
+ */
+export function marbleTakeoff(units = [], settings = {}) {
+  const spec = marbleSpec(settings);
+  const topM = marbleMetres(units, (settings || {}).systems || {});
+  const baseUnits = (units || []).filter((u) => isBaseTier(u));
+  const runCm = baseUnits.reduce((a, u) => a + (n(u.widthCm) * (Number(u.count) || 1)), 0);
+  const splashM = spec.backsplashCm > 0 ? Math.round((runCm / 100) * 100) / 100 : 0;
+  const totalM = Math.round((topM + splashM) * 100) / 100;
+  const cutouts = marbleCutouts(units);
+  return {
+    spec, topM, splashM, totalM, cutouts,
+    cutoutCount: cutouts.reduce((a, c) => a + c.count, 0),
+    // مساحة السطح بالمتر المربع (للتقدير) — العرض × العمق القياسي
+    areaM2: Math.round((topM * 0.6) * 100) / 100
+  };
+}
