@@ -8642,11 +8642,12 @@ async function viewDesign(orderId, guided = false) {
     try {
       // نرسم المشهد قبل التصوير، ونصوّر الكانفس الظاهر فعلًا
       try { api.render(); } catch (e) { /* بنكمل */ }
-      const c2 = $('#designCanvas', root);
-      const c3 = api.scene3dCanvas || null;
-      const vis = (cv) => cv && cv.offsetParent !== null && cv.width > 0;
-      const cv = vis(c3) ? c3 : (vis(c2) ? c2 : (c3 || c2));
-      if (cv && cv.toDataURL) shot = cv.toDataURL('image/png');
+      // بنصوّر الاتنين ونختار اللي فيه صورة حقيقية — الكانفس الفاضي بيرجع ~٢٠٠٠ حرف بس
+      const grab = (cv) => { try { return cv && cv.toDataURL ? cv.toDataURL('image/png') : ''; } catch (e) { return ''; } };
+      const a = grab(api.scene3dCanvas || null);
+      const b = grab($('#designCanvas', root));
+      shot = (a.length >= b.length ? a : b) || '';
+      if (shot.length < 5000) shot = '';   // صورة فاضية = مفيش صورة
     } catch (e) { shot = ''; }
     const doc = printDocument({
       kind: 'quote',
