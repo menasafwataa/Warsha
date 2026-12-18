@@ -8330,7 +8330,8 @@ function invPaid(inv) {
 /** أعمار الديون: نفس المدخلات في كل مكان. */
 function agingOf() {
   const d = billingDocs();
-  return agingReport(d.invoices, d.payments, todayISO(), d.returns);
+  // المدفوع بيتحسب من مستندات الدفع (زي العربون) — الفاتورة المحفوظة paid = 0 لحد ما تتحدّث
+  return agingReport((d.invoices || []).map((i) => invPaid(i)), d.payments, todayISO(), d.returns);
 }
 /** حساب العميل بالصافي (بعد المرتجعات) — مفيش مكان بيحسبه لوحده. */
 function customerNet(c) {
