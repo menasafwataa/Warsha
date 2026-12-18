@@ -10124,7 +10124,7 @@ function kitchenPieces(wCm, hCm, dCm) {
     { name: t('sheet.piece.side'), wCm: dCm, hCm, count: 2 },
     { name: t('sheet.piece.shelf'), wCm: dCm - t2 * 2, hCm: wCm - t2 * 2, count: shelf },
     { name: t('sheet.piece.back'), wCm, hCm, count: 1 },
-    { name: t('sheet.piece.door'), wCm: Math.round(hCm / 2), count: 2 }
+    { name: t('sheet.piece.door'), wCm: Math.round(wCm / 2), hCm: Math.round(hCm / 2), count: 2 }
   ];
 }
 
