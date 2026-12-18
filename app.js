@@ -112,6 +112,7 @@ import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } fro
 import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD } from './branding.js';
 import { quoteSheet } from './quote-sheet.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
+import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
@@ -369,6 +370,13 @@ async function boot() {
   state.current = (cur && cur.value && state.workshops.some((w) => w.id === cur.value.workshopId))
     ? cur.value.workshopId : state.workshops[0].id;
   state.settings = state.workshops.find((w) => w.id === state.current).settings;
+  // معرّف التثبيت: أساس بصمة الجهاز اللي كود التنشيط مربوط بيها — بيتولد مرة ويفضل مع الورشة
+  if (!state.settings.installId) {
+    state.settings.installId = `inst-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    try { await saveWorkshop(); } catch (err) { void err; }
+  }
+  try { state.fingerprint = await deviceFingerprint(state.settings.installId); } catch (err) { state.fingerprint = ''; void err; }
+  state.license = licenseState(state.settings);
   // الورشة اللي استخدمت البرنامج قبل ما نضيف قطاعات/أنواع جديدة لازم تشوفها من غير ما تعدّل حاجة عندها
   const originsChanged = markOrigins(state.settings, BUNDLED_PROFILES, 1);
   // كل قطاع لازم يبقى له قايمة ألوان محفوظة (ألوان بس، من غير أسعار)
@@ -995,6 +1003,7 @@ function setHeader(title, back) {
 
 const routes = [
   [/^\/$/, () => viewHome()],
+  [/^\/subscribe$/, () => viewSubscribe()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
@@ -2410,7 +2419,7 @@ function viewOrder(id) {
     })()}
     ${(() => {
       // أرباح الأمر للمحاسب وصاحب الورشة بس — الفني وأمين المخزن دورهم «من غير فلوس»
-      if (!canAccess(session.role, '/reports')) return '';
+      if (!canAccess(session.role, '/reports') || !hasPro(state.settings, 'profits')) return '';
       let p = null;
       try { p = orderCostOf(o); } catch (e) { void e; return ''; }
       if (!p) return '';
@@ -2489,7 +2498,7 @@ function viewOrder(id) {
         <a class="btn block" href="#/reservations" style="margin-top:8px">${t('res.open')}</a>
       </div>`;
     })()}
-    ${canAccess(session.role, '/reports') ? profitCard(o) : ''}
+    ${canAccess(session.role, '/reports') && hasPro(state.settings, 'profits') ? profitCard(o) : ''}
     <div class="row" style="margin-bottom:8px">
       <a class="btn" href="#/sheet/${esc(o.id)}">ورقة العميل</a>
       <a class="btn" href="#/order/${esc(o.id)}/field">${t('field.title')}</a>
@@ -2622,7 +2631,10 @@ function viewOrder(id) {
     } catch (err) { toast(err.message); toInv.disabled = false; }
   };
   const vb = $('#videoBtn');
-  if (vb) vb.onclick = async () => {
+  if (vb && !hasPro(state.settings, 'video')) {
+    vb.onclick = () => { toast(t('pro.videoToast')); location.hash = '#/subscribe'; };
+  }
+  if (vb && hasPro(state.settings, 'video')) vb.onclick = async () => {
     vb.disabled = true; vb.textContent = 'بيسجل…';
     try { await shareUnitVideo(o.units[0], state.settings, { seconds: 6 }); toast('تم'); }
     catch (e) { toast(e.message || 'التسجيل مش متاح'); }
@@ -5305,6 +5317,8 @@ function viewShop() {
       <div class="sub">الأرخص لكل قطاع والفرق بالنسبة</div></div></a>
     <a class="item" href="#/suppliers"><div class="grow"><div class="name">الموردين</div>
       <div class="sub">${(state.suppliers || []).length} مورد · أرصدة وكشوف</div></div></a>
+    <a class="item" href="#/subscribe"><div class="grow"><div class="name">${esc(t('pro.current'))}</div>
+      <div class="sub">${licenseState(state.settings).pro ? esc(t('pro.paid')) : esc(t('pro.free'))} · ${esc(t('pro.activateShort'))}</div></div></a>
     <a class="item" href="#/settings/users"><div class="grow"><div class="name">المستخدمين والصلاحيات</div>
       <div class="sub">${lockEnabled(state.settings) ? `قفل مفعّل · ${esc(roleName(session.role))}` : 'قفل الشاشة وأدوار الشغل'}</div></div></a>
     <a class="item" href="#/settings"><div class="grow"><div class="name">الإعدادات</div>
@@ -5593,7 +5607,8 @@ function viewWorkshops() {
         <button class="btn primary block" type="submit" style="margin-top:10px">حفظ بيانات الورشة</button>
       </form>
     </div>
-    <div class="card">
+    ${hasPro(state.settings, 'branches') ? '' : proGate('branches', { hint: t('pro.hint.branches') })}
+    <div class="card" ${hasPro(state.settings, 'branches') ? '' : 'hidden'}>
       <h2>ورشة جديدة</h2>
       <form id="nf">
         <div class="field"><label>الاسم</label><input name="name" required></div>
@@ -9873,6 +9888,7 @@ function viewCustomerStatement(id) {
 // ===== التقارير: فترة مخصصة · ضريبة · مخزون دوري =====
 function viewReports() {
   setHeader('التقارير', '#/shop');
+  if (!hasPro(state.settings, 'profits')) { view().innerHTML = proGate('profits', { hint: t('pro.hint.profits') }); return; }
   const S = state.settings;
   const month = todayISO().slice(0, 7);
   const from = state.reportFrom || `${month}-01`;
@@ -10046,6 +10062,70 @@ function viewDenied(path) {
 }
 
 // ===== المستخدمين والصلاحيات =====
+// بوابة الباقة المدفوعة: البند بيفضل ظاهر ومكتوب إنه مدفوع، ومفيش رسالة خطأ ولا شاشة فاضية.
+function proGate(featureKey, { title = '', hint = '' } = {}) {
+  const name = PRO_FEATURES[featureKey] || '';
+  return `<div class="card" id="proGate">
+      <h2>${esc(title || name || t('pro.features'))}</h2>
+      <p class="muted">${esc(t('pro.gateBody'))}</p>
+      ${hint ? `<p class="muted" style="font-size:12px">${esc(hint)}</p>` : ''}
+      <a class="btn primary block" href="#/subscribe" style="text-align:center">${esc(t('pro.gateCta'))}</a>
+    </div>`;
+}
+
+function viewSubscribe() {
+  setHeader(t('pro.current'), '#/settings');
+  const st = licenseState(state.settings);
+  const fp = state.fingerprint || '';
+  view().innerHTML = `
+    <div class="card">
+      <div class="sum"><span>${esc(t('pro.current'))}</span><b>${st.pro ? esc(t('pro.paid')) : esc(t('pro.free'))}</b></div>
+      ${st.pro ? `<div class="sum"><span>${esc(t('pro.plan'))}</span><b>${esc(st.plan)}</b></div>
+        <div class="sum"><span>${esc(st.exp ? t('pro.expires') : t('pro.duration'))}</span><b>${st.exp ? `<bdi dir="ltr" data-latin>${esc(st.exp)}</bdi>` : esc(t('pro.open'))}</b></div>` : ''}
+      ${st.expired ? `<p class="muted" style="color:#b45309">${esc(t('pro.expired'))}</p>` : ''}
+      <p class="muted" style="font-size:12px">${esc(t('pro.freeIncludes'))}</p>
+    </div>
+    <div class="card">
+      <h2>${esc(t('pro.deviceCode'))}</h2>
+      <p class="muted">${esc(t('pro.deviceHint'))}</p>
+      <div class="sum"><span>${esc(t('pro.deviceCode'))}</span><b><bdi dir="ltr" data-latin>${esc(shortCode(fp) || '—')}</bdi></b></div>
+      <button class="btn block" id="copyFp" type="button" style="margin-top:8px">${esc(t('pro.copy'))}</button>
+    </div>
+    <div class="card">
+      <h2>${esc(t('pro.activateTitle'))}</h2>
+      <p class="muted" style="font-size:12px">${esc(t('pro.activateHint'))}</p>
+      <div class="field"><label>${esc(t('pro.codeLabel'))}</label>
+        <textarea id="licCode" rows="3" style="width:100%;font-family:monospace" placeholder="WSH1...."></textarea></div>
+      <button class="btn primary block" id="licGo" type="button">${esc(t('pro.activate'))}</button>
+      <p class="muted" id="licOut" style="margin-top:8px"></p>
+    </div>
+    <div class="card">
+      <h2>${esc(t('pro.features'))}</h2>
+      <ul style="margin:0;padding-inline-start:18px">
+        ${Object.values(PRO_FEATURES).map((n) => `<li>${esc(n)}</li>`).join('')}
+      </ul>
+    </div>`;
+  const root = view();
+  $('#copyFp', root).onclick = async () => {
+    try { await navigator.clipboard.writeText(fp); toast(t('pro.copied')); } catch (err) { void err; toast(shortCode(fp)); }
+  };
+  $('#licGo', root).onclick = async () => {
+    const out = $('#licOut', root);
+    const code = ($('#licCode', root).value || '').trim();
+    out.textContent = t('pro.checking');
+    const res = await verifyCode(code, state.fingerprint);
+    if (!res.ok) {
+      out.textContent = t(`pro.why.${res.why}`);
+      return;
+    }
+    state.settings.license = { code, payload: res.payload, at: new Date().toISOString() };
+    await saveWorkshop();
+    state.license = licenseState(state.settings);
+    toast(t('pro.ok'));
+    route();
+  };
+}
+
 function viewUsers() {
   setHeader('المستخدمين والصلاحيات', '#/shop');
   const users = usersOf(state.settings);
@@ -10064,7 +10144,8 @@ function viewUsers() {
         ${canRemoveUser(state.settings, u.id) ? `<button class="btn" data-del="${esc(u.id)}">حذف</button>` : '<span class="muted">مقفّل</span>'}
       </div>`).join('') : '<div class="empty">مفيش مستخدمين لسه. البرنامج بيفتح على صلاحية صاحب الورشة.</div>'}
     </div>
-    <div class="card">
+    ${hasPro(state.settings, 'users') ? '' : proGate('users', { hint: t('pro.hint.users') })}
+    <div class="card" ${hasPro(state.settings, 'users') ? '' : 'hidden'}>
       <h2>مستخدم جديد</h2>
       <div class="field"><label>الاسم *</label><input id="uName" placeholder="مثال: محمود المحاسب"></div>
       <div class="field"><label>الصلاحية</label><select id="uRole">
@@ -11148,6 +11229,7 @@ function customerMeasurementsCard(customer) {
 // ===== تصدير Excel لكل تقرير =====
 function viewExport() {
   setHeader('تصدير Excel', '#/reports');
+  if (!hasPro(state.settings, 'excel')) { view().innerHTML = proGate('excel', { hint: t('pro.hint.excel') }); return; }
   const S = state.settings;
   const bal = stockBalances(stockDocs());
   const month = todayISO().slice(0, 7);
