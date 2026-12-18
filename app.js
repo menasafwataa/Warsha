@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v382 · 2026-12-18';
+const APP_VERSION = 'v383 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1188,6 +1188,16 @@ const routes = [
 // المستخدم اللي فاتح البرنامج دلوقتي. الجلسة في الذاكرة بس: أي إعادة تحميل بترجّع القفل.
 var session = { userId: null, role: 'owner', name: '' };
 
+/**
+ * هل الدور ده يشوف **مبالغ**؟
+ * مسموح إنه يفتح الشاشة ≠ مسموح إنه يشوف الفلوس اللي جواها: الفني بيفتح أمر الشغل
+ * والمقاسات والمرحلة، بس مش تكلفة ولا ربح ولا رصيد عميل ولا أجر ولا مصروف.
+ * أي عنصر بيعرض مبلغ لازم يعدّي من هنا.
+ */
+function moneyVisible(role = session.role) {
+  return role === 'owner' || canAccess(role, '/collections');
+}
+
 function currentUser() {
   return usersOf(state.settings).find((u) => u.id === session.userId) || null;
 }
@@ -1356,7 +1366,7 @@ function ordersListHTML(query) {
             <div class="name">${esc(r.customerName)}</div>
             <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${t('ord.units', { n: r.units })} · ${r.areaM2} ${t('common.m2')} ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : '')}</div>
           </div>
-          <div class="amt">${egp(r.total)}${ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''}</div>
+          <div class="amt">${moneyVisible() ? egp(r.total) : ''}${ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''}</div>
         </a>`;
   }).join('');
 }
@@ -1376,7 +1386,7 @@ function customersListHTML(query) {
     return `<a class="item" href="#/customer/${esc(c.id)}">
           <div class="grow">
             <div class="name">${esc(c.name)}</div>
-            <div class="sub">${esc(c.phone || t('cust.noPhone'))} · ${t('cust.orders', { n: acc.orders.length })}${accNet.outstanding ? t('cust.owed', { amt: egp(accNet.outstanding) }) : ''}</div>
+            <div class="sub">${esc(c.phone || t('cust.noPhone'))} · ${t('cust.orders', { n: acc.orders.length })}${moneyVisible() && accNet.outstanding ? t('cust.owed', { amt: egp(accNet.outstanding) }) : ''}</div>
           </div>
         </a>`;
   }).join('');
@@ -2629,7 +2639,7 @@ function viewOrder(id) {
         <a class="btn block" href="#/reservations" style="margin-top:8px">${t('res.open')}</a>
       </div>`;
     })()}
-    ${canAccess(session.role, '/reports') && hasPro(state.settings, 'profits') ? profitCard(o) : ''}
+    ${moneyVisible() && canAccess(session.role, '/reports') && hasPro(state.settings, 'profits') ? profitCard(o) : ''}
     <div class="row" style="margin-bottom:8px">
       <a class="btn" href="#/sheet/${esc(o.id)}">ورقة العميل</a>
       <a class="btn" href="#/order/${esc(o.id)}/field">${t('field.title')}</a>
@@ -3634,13 +3644,13 @@ function viewCustomer(id) {
         ? (c.taxId ? t('tax.numberIs', { n: esc(c.taxId) }) : `<span style="color:#b45309">${t('tax.noNumber')}</span>`)
         : t('tax.offNote')}</div>
     </div>
-    <div class="card">
+    ${moneyVisible() ? `<div class="card">
       <h2>الحساب</h2>
       <div class="sum"><span>إجمالي الفواتير</span><span>${egp(acc.billed)}</span></div>
       <div class="sum"><span>المدفوع</span><span>${egp(acc.paid)}</span></div>
       ${acc.opening ? `<div class="sum"><span>رصيد افتتاحي</span><span>${egp(acc.opening)}</span></div>` : ''}
       <div class="sum"><span>الباقي عليه</span><b>${egp(accNet.outstanding)}</b></div>
-    </div>
+    </div>` : ''}
     <div class="card">
       <h2>الفواتير</h2>
       ${acc.invoices.length ? acc.invoices.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}" style="margin-bottom:6px">
@@ -5585,13 +5595,13 @@ function viewShop() {
     <a class="item" href="#/payroll"><div class="grow"><div class="name">شهريات الصنايعية</div>
       <div class="sub">مستحق الشهر · سلف · مدفوع · صافي</div></div></a>
     <a class="item" href="#/workers"><div class="grow"><div class="name">الصنايعية</div>
-      <div class="sub">${state.workers.length} صنايعي · ليهم ${egp(wsum.totalBalance)}</div></div></a>
+      <div class="sub">${state.workers.length} صنايعي${moneyVisible() ? ` · ليهم ${egp(wsum.totalBalance)}` : ''}</div></div></a>
     <a class="item" href="#/attendance"><div class="grow"><div class="name">الحضور والغياب</div>
       <div class="sub">${todayRec ? `متسجل النهاردة: ${todayRec}` : 'لسه مفيش تسجيل النهاردة'}</div></div></a>
     <a class="item" href="#/maintenance"><div class="grow"><div class="name">الصيانة</div>
       <div class="sub">${(state.maintenance || []).filter((m) => m.status !== 'done').length} طلب مفتوح</div></div></a>
     <a class="item" href="#/expenses"><div class="grow"><div class="name">المصاريف والتقارير</div>
-      <div class="sub">مصاريف ${monthLabel(month)}: ${egp(rep.total)}</div></div></a>
+      <div class="sub">${moneyVisible() ? `مصاريف ${monthLabel(month)}: ${egp(rep.total)}` : 'المصاريف والتقارير'}</div></div></a>
     <a class="item" href="#/unit"><div class="grow"><div class="name">${esc(t('uent.title'))}</div>
       <div class="sub">${esc(t('uent.add'))} · ${esc(t('uent.door'))} · ${esc(t('uent.area'))}</div></div></a>
     <a class="item" href="#/shading"><div class="grow"><div class="name">${esc(t('shd.title'))}</div>
@@ -6224,7 +6234,7 @@ function viewMaterialsReport(orderId) {
     })()}</b></div>
     ${(report.totals.marbleMetres || 0) > 0 ? `<div class="sum"><span>الرخامة</span><span>${report.totals.marbleMetres} م · ${(report.marble || []).map((m) => esc(m.name) + (m.pricePerM != null ? ' ' + egp(m.pricePerM) + '/م' : ' — سعر المتر مش متسجل')).join(' · ')}</span></div>
     <div class="sum"><span>تكلفة الرخامة</span><b>${report.totals.marbleCost != null ? egp(report.totals.marbleCost) : 'السعر مش متسجل'}</b></div>` : ''}
-    <div class="sum"><span>تكلفة المواد</span><b>${report.totals.materialsCost != null ? egp(report.totals.materialsCost) : 'مش متسجل'}</b></div>
+    ${moneyVisible() ? `<div class="sum"><span>تكلفة المواد</span><b>${report.totals.materialsCost != null ? egp(report.totals.materialsCost) : 'مش متسجل'}</b></div>` : ''}
   </div>`;
 
   const pieceRows = (pieces) => pieces.map((p) => `<div class="item" style="margin-bottom:6px">
