@@ -1286,6 +1286,10 @@ function viewCustomerNew() {
     });
     const err = $('#err');
     if (!v.ok) { err.hidden = false; err.textContent = v.errors.join(' — '); return false; }
+    // عميل له رقم ضريبي وعلامة «مسجل ضريبيًا» مش متعلّمة = الضريبة هتتحسب صفر. تحذير، مش تغيير حساب.
+    if (String(v.value.taxId || '').trim() && v.value.taxRegistered !== true) {
+      if (!await confirmSheet(t('tax.numberNoFlagAsk', { name: v.value.name || '' }), { okText: t('tax.continueNoTax'), cancelText: t('common.back') })) return false;
+    }
     const c = { id: uid('c'), ...v.value, workshopId: wid(), createdAt: new Date().toISOString() };
     await db.put('customers', c);
     state.customers.push(c);
@@ -13256,6 +13260,7 @@ function viewPrintDoc(orderId, kind) {
   const tl = (k) => t(k, null, docLang);
   setHeader(kind === 'workorder' ? 'أمر تشغيل' : 'عرض سعر مطبوع', order.isDesignQuote ? `#/design/${esc(order.designId)}/quote` : `#/order/${orderId}`);
   let doc = null;
+  let quotePricesUnknown = false; // سعر بند مش متسجل → الورقة بتطلع من غير إجمالي
   if (kind === 'workorder') {
     let cut = { rows: [] };
     try {
@@ -13285,6 +13290,8 @@ function viewPrintDoc(orderId, kind) {
     const items = (src && src.items) || (designLines.length
       ? designLines.map((l) => ({ name: l.name || systemName(l.system), size: l.size, qty: l.count, pricePerM2: l.missingPrice ? null : l.pricePerM2, total: l.missingPrice ? null : l.total }))
       : units.map((u) => ({ name: u.name || systemName(u.system), wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null })));
+    // لو أي بند سعره مش معروف: مفيش إجمالي خالص، وسطر واحد واضح بدل الأرقام
+    quotePricesUnknown = items.some((it) => it.total == null || it.pricePerM2 == null);
     doc = printDocument({
       kind: 'quote',
       settings: S,
@@ -13305,7 +13312,8 @@ function viewPrintDoc(orderId, kind) {
           it.total != null ? egp(it.total) : 'مش متسجل'
         ]
       })),
-      totals: [
+      // مفيش إجمالي لو أي بند سعره مش متسجل — ورقة العميل ما تطلعش بأرقام متضاربة
+      totals: quotePricesUnknown ? [] : [
         { label: 'الإجمالي', value: src && src.total != null ? egp(src.total) : (order.total ? egp(order.total) : 'مش متسجل') },
         { label: 'سعر المتر', value: src && src.perM2 != null ? egp(src.perM2) : (order.pricePerM2 ? egp(order.pricePerM2) : '') },
         ...(((order.instalments || {}).lines || []).map((l) => ({
@@ -13313,7 +13321,7 @@ function viewPrintDoc(orderId, kind) {
           value: egp(l.amount)
         })))
       ].filter((r) => r.value !== '' && r.value != null),
-      note: (src && src.terms) || ''
+      note: [quotePricesUnknown ? tl('doc.pricesUnknown') : '', (src && src.terms) || ''].filter(Boolean).join(' · ')
     });
   }
   // ورقة صورة التصميم: مسقط بمقاسات + شكل التصميم — بتطلع مع عرض سعر التصميم دايمًا
@@ -13408,7 +13416,10 @@ function viewPrintDoc(orderId, kind) {
     ${altDoc ? `<div class="card" id="docPaper2" style="border-radius:8px;background:#fff;margin-top:10px">${altDoc.html}</div>` : ''}
     <button class="btn primary block no-print" id="doPrint">اطبع</button>
     <div class="no-print" style="height:12px"></div>`;
-  view().querySelector('#doPrint').onclick = () => openPrintDoc(doc, [photoDoc, glassDoc, altDoc].filter(Boolean));
+  view().querySelector('#doPrint').onclick = async () => {
+    if (quotePricesUnknown && !await confirmSheet(t('doc.printNoPricesAsk'), { okText: t('common.print'), cancelText: t('common.back'), danger: false })) return;
+    openPrintDoc(doc, [photoDoc, glassDoc, altDoc].filter(Boolean));
+  };
   view().querySelector('#docLangAr').onclick = () => { state.docLang = 'ar'; viewPrintDoc(orderId, kind); };
   view().querySelector('#docLangEn').onclick = () => { state.docLang = 'en'; viewPrintDoc(orderId, kind); };
 }
@@ -13553,7 +13564,9 @@ let divDraft = null;
 function viewOrderDivisions(id) {
   const order = state.orders.find((o) => o.id === id);
   if (!order) { location.hash = '#/orders'; return; }
-  if (!divDraft || divDraft.orderId !== id) {
+  // حارس: مسودة قديمة بعدد وحدات مختلف بتترمي وتتبني من جديد — الشاشة ما تقعش أبدًا
+  const unitCount = (order.units || []).length;
+  if (!divDraft || divDraft.orderId !== id || !Array.isArray(divDraft.units) || divDraft.units.length !== unitCount) {
     divDraft = { orderId: id, units: (order.units || []).map((u) => ({ id: u.id, rows: divisionRows(u) })) };
   }
   setHeader(t('div.title'), `#/order/${id}`);
@@ -13564,7 +13577,7 @@ function viewOrderDivisions(id) {
         <p class="muted" style="margin:0;font-size:12px">${t('div.sub')}</p>
       </div>
       ${units.map((u, i) => {
-        const d = divDraft.units[i];
+        const d = divDraft.units[i] || { rows: divisionRows(u) };
         const leaves = d.rows.filter((r) => !r.fixed).reduce((a, r) => a + (Number(r.leaves) || 0), 0);
         return `<div class="card">
           <h2>${esc(u.name || t('field.unit', { n: i + 1 }))}</h2>
