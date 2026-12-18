@@ -1780,7 +1780,7 @@ function viewEditor(orderId) {
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         ${sum.map((x, i) => `<button type="button" class="btn" data-step="${esc(x.key)}"
             style="flex:1 1 45%;min-width:0;padding:8px 6px;font-size:13px;${x.done ? 'background:#e8f3ef;border-color:#2f6f5f' : 'background:#fff6e6;border-color:#b06a00'}">
-            ${arDigits(i + 1)}. ${esc(x.label)} ${x.done && !x.warn.length ? '✓' : '!'}
+            ${arDigits(i + 1)}. ${esc(x.label)} ${x.done && !x.warn.length ? '✓' : `<span style="font-size:11px;font-weight:400">${esc(t('steps.needsConfirm'))}</span>`}
           </button>`).join('')}
       </div>
       ${(() => {
@@ -5312,6 +5312,26 @@ window.addEventListener('unhandledrejection', (e) => showFatal(e.reason));
 boot().catch(showFatal);
 
 // ===== الورشة: بوابة الصنايعية والحضور والمصاريف =====
+// خانة رقم: الرسم بيتحدّث فورًا، لكن الأرقام بتستنى لما المستخدم يخلّص كتابة
+// (٤٠٠ مللي بعد آخر حرف، أو خروج من الخانة، أو Enter). كده مايشوفش نتيجة لنص رقم.
+function numberField(el, onValue, { onDraft } = {}) {
+  if (!el) return;
+  let timer = null;
+  const commit = () => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    const raw = String(el.value || '').trim();
+    onValue(raw === '' ? '' : Number(raw));
+  };
+  el.addEventListener('input', () => {
+    if (onDraft) onDraft(el.value);
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(commit, 400);
+  });
+  el.addEventListener('blur', commit);
+  el.addEventListener('change', commit);
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
+}
+
 // شبكة الأيقونات في الرئيسية: كل زرار مربع بأيقونة واسم — زي شاشة البداية في برامج الورش
 const HOME_TILES = [
   { href: '#/order/new', key: 'tile.newOrder', icon: 'plus' },
@@ -8199,21 +8219,26 @@ const assistantDesignSteps=[
 const D3_LADDER = [90, 80, 60, 45, 30];
 
 function d3Units(layout, settings, prev = [], style = {}) {
+  // أول وحدة أرضية في المطبخ الافتراضي بتبقى أدراج — عشان يبان مطبخ من أول لمسة
   const systems = Object.entries(settings.profileSystems || {});
   const kitchenProfile = (systems.find(([, p]) => p && p.rules && p.rules.kitchen && !p.referenceOnly) || systems[0] || [])[0] || '';
   const color = style.color || (prev[0] && prev[0].color) || 'أبيض';
+  // أول وحدة أرضية بتتعمل أدراج (٣ أدراج) — مطبخ حقيقي من أول لمسة مش كله أبواب
+  let drawerDone = false;
   return layout.units.map((u) => {
     const old = prev.find((p) => p && p.id === 'dk-' + u.key);
+    const makeDrawers = u.front === 'drawers' || (u.tier === 'base' && !drawerDone);
+    if (u.tier === 'base' && !drawerDone) drawerDone = true;
     return {
       id: 'dk-' + u.key,
       system: 'kitchen',
-      kind: u.front === 'drawers' ? 'drawers' : 'door',
+      kind: makeDrawers ? 'drawers' : 'door',
       widthCm: old ? old.widthCm : u.widthCm,
       heightCm: u.tier === 'base' ? (style.baseHCm || u.heightCm) : (style.wallHCm || u.heightCm),
       tier: u.tier === 'wall' ? 'wall_low' : 'base',
       wall: u.wallIndex + 1,
       leaves: u.widthCm >= 75 ? 2 : 1,
-      drawers: old ? old.drawers || 0 : u.drawers || 0,
+      drawers: old ? (old.drawers || 0) : (makeDrawers ? 3 : (u.drawers || 0)),
       color: (old && old.color) || color,
       profileSystem: (old && old.profileSystem) || kitchenProfile,
       openDir: 'right',
@@ -10352,7 +10377,7 @@ function viewUnitEntry() {
     const head = root.querySelector('.card div[style*="font-size:22px"]');
     if (head) head.textContent = `${u.w} × ${u.h} × ${u.d}`;
   };
-  root.querySelectorAll('[data-uf]').forEach((el) => { el.oninput = live; });
+  root.querySelectorAll('[data-uf]').forEach((el) => { numberField(el, () => live()); });
   root.querySelectorAll('[data-utype]').forEach((b) => {
     b.onclick = () => { u.type = b.dataset.utype; viewUnitEntry(); };
   });
@@ -10360,7 +10385,12 @@ function viewUnitEntry() {
   if (fx) fx.onchange = () => { u.fixed.on = fx.checked; viewUnitEntry(); };
   root.querySelectorAll('[data-ufix]').forEach((b) => { b.onclick = () => { u.fixed.side = b.dataset.ufix; viewUnitEntry(); }; });
   const fsz = $('#uFixedSize', root);
-  if (fsz) fsz.oninput = () => { u.fixed.sizeCm = fsz.value === '' ? '' : Number(fsz.value); const card = root.querySelectorAll('.card')[2]; const a = unitAreaCm2(u); if (card) { const first = card.querySelector('.sum b'); if (first) first.textContent = arDigits(Math.round(a / 100) / 10) + ' ' + t('uent.m2'); } };
+  if (fsz) numberField(fsz, (v) => {
+    u.fixed.sizeCm = v;
+    const card = root.querySelectorAll('.card')[2];
+    const a = unitAreaCm2(u);
+    if (card) { const first = card.querySelector('.sum b'); if (first) first.textContent = arDigits(Math.round(a / 100) / 10) + ' ' + t('uent.m2'); }
+  });
   const minus = $('#uMinus', root); const plus = $('#uPlus', root);
   if (minus) minus.onclick = () => { u.shelves = Math.max(0, (Number(u.shelves) || 0) - 1); viewUnitEntry(); };
   if (plus) plus.onclick = () => { u.shelves = (Number(u.shelves) || 0) + 1; viewUnitEntry(); };
@@ -10646,7 +10676,7 @@ function viewHeights() {
     <div style="height:12px"></div>`;
   const root = view();
   const el = $('#htCeil', root);
-  if (el) el.oninput = () => { d.ceiling = el.value === '' ? '' : Number(el.value); viewHeights(); };
+  if (el) numberField(el, (v) => { d.ceiling = v; viewHeights(); });
 }
 
 // ===== السلك البليسيه والتند الإيطالي =====
@@ -10753,7 +10783,7 @@ function viewShading() {
   root.querySelectorAll('[data-shcolour]').forEach((b) => { b.onclick = () => { d.colour = b.dataset.shcolour; viewShading(); }; });
   // كل خانة: الرسم والنتيجة بيتحدّثوا وانت بتكتب (مفيش زرار تحديث)
   root.querySelectorAll('[data-pl],[data-aw]').forEach((el) => {
-    el.oninput = () => {
+    numberField(el, () => {
       if (el.dataset.pl) d.pleat[el.dataset.pl] = el.value === '' ? '' : Number(el.value);
       if (el.dataset.aw) d.awning[el.dataset.aw] = el.value === '' ? '' : Number(el.value);
       const svgBox = root.querySelector('.card svg');
@@ -10771,7 +10801,15 @@ function viewShading() {
         if (sums[0]) sums[0].innerHTML = `<span>${esc(t('shd.bay'))}</span><b>${arDigits(rep.leatherPerBayCm)} ${esc(t('uent.cm'))}</b>`;
         if (sums[1]) sums[1].innerHTML = `<span>${esc(t('shd.leather'))}</span><b>${arDigits(rep.leatherMetres)} ${esc(t('shd.m'))}</b>`;
       }
-    };
+    }, { onDraft: () => {
+      // الرسم بيتحدّث مع كل حرف — الأرقام بس هي اللي بتستنى
+      if (el.dataset.pl) d.pleat[el.dataset.pl] = el.value === '' ? '' : Number(el.value);
+      if (el.dataset.aw) d.awning[el.dataset.aw] = el.value === '' ? '' : Number(el.value);
+      const svgBox = root.querySelector('.card svg');
+      if (svgBox) svgBox.outerHTML = d.tab === 'pleat'
+        ? pleatSvg(d.pleat.w, d.pleat.h, d.pleat.direction, d.pleat.leaves, d.colour)
+        : awningSvg(d.awning.w, d.awning.h, awningReport({ widthCm: d.awning.w, heightCm: d.awning.h, count: d.awning.count }, state.settings).bays, d.colour);
+    } });
   });
 }
 
@@ -10820,7 +10858,7 @@ function viewShutter() {
     root.querySelectorAll('[data-shf]').forEach((el) => { d[el.dataset.shf] = el.value === '' ? '' : Number(el.value); });
     viewShutter();
   };
-  root.querySelectorAll('[data-shf]').forEach((el) => { el.oninput = () => {
+  root.querySelectorAll('[data-shf]').forEach((el) => { numberField(el, () => {
     d[el.dataset.shf] = el.value === '' ? '' : Number(el.value);
     const rep2 = shutterReport({ widthCm: d.w, heightCm: d.h }, state.settings);
     const sums = root.querySelectorAll('.card .sum');
@@ -10832,7 +10870,7 @@ function viewShutter() {
         `<div class="sum big"><span>${esc(t('sh.total'))}</span><b>${arDigits(rep2.total)}</b></div>`;
     }
     if (sums[0]) sums[0].innerHTML = `<span>${esc(t('sh.slats'))}</span><b>${arDigits(rep2.slats)}</b>`;
-  }; });
+  }); });
   root.querySelectorAll('[data-shtype]').forEach((b) => { b.onclick = () => { d.type = b.dataset.shtype; viewShutter(); }; });
   const sl = $('#shSlat', root);
   if (sl) sl.onchange = () => { d.slat = sl.value; viewShutter(); };
@@ -10859,65 +10897,73 @@ function viewAngles() {
   setHeader(t('ang.title'), '#/shop');
   const d = angleDraftOf();
   const tab = d.tab;
-  let out = '';
-  if (tab === 'arc') {
-    const c = Number(d.chordCm) || 0;
-    const h = Number(d.riseCm) || 0;
-    const r = c > 0 && h > 0 ? (c * c / 4 + h * h) / (2 * h) : 0;          // نصف القطر بالسنتيمتر
-    const theta = r > 0 ? 2 * Math.asin(Math.min(1, c / (2 * r))) : 0;      // بالراديان
-    const thetaDeg = theta * 180 / Math.PI;
-    const arcCm = r * theta;
-    const cutDeg = thetaDeg > 0 ? 180 - thetaDeg : 0;
-    out = `
-      <div class="row"><div style="flex:1"><label>${esc(t('ang.chord'))}</label><input data-af="chordCm" type="text" inputmode="decimal" value="${esc(d.chordCm)}"></div>
-        <div style="flex:1"><label>${esc(t('ang.rise'))}</label><input data-af="riseCm" type="text" inputmode="decimal" value="${esc(d.riseCm)}"></div></div>
-      <div class="sum"><span>${esc(t('ang.radius'))}</span><b>${arDigits(Math.round(r * 100) / 100)} ${esc(t('uent.cm'))}</b></div>
-      <div class="sum"><span>${esc(t('ang.arcAngle'))}</span><b>${arDigits(Math.round(thetaDeg * 10) / 10)}°</b></div>
-      <div class="sum"><span>${esc(t('ang.arcLen'))}</span><b>${arDigits(Math.round(arcCm * 10) / 10)} ${esc(t('uent.cm'))}</b></div>
-      <div class="sum"><span>${esc(t('ang.cutAngle'))}</span><b>${arDigits(Math.round(cutDeg * 10) / 10)}°</b></div>
-      <div class="card" style="margin-top:10px;background:#f6f4ee">
-        <div class="muted" style="font-size:12px">${esc(t('ang.formula'))}</div>
-        <div class="muted" style="font-size:12px;margin-top:6px"><bdi dir="ltr" data-latin>R = (c² + 4h²) / (8h) · θ = 2·arcsin(c / 2R) · L = R × θ · cut = 180° − θ</bdi></div>
-      </div>
-      <p class="note" style="margin-top:8px">${esc(t('ang.rollNote'))}</p>`;
-  } else if (tab === 'corner') {
+  const needsNumber = (v) => v === '' || !Number.isFinite(Number(v));
+  const calc = () => {
+    if (tab === 'arc') {
+      if (needsNumber(d.chordCm) || needsNumber(d.riseCm)) return `<p class="note">${esc(t('calc.typeNumber'))}</p>`;
+      const c = Number(d.chordCm) || 0;
+      const h = Number(d.riseCm) || 0;
+      if (!(c > 0) || !(h > 0)) return `<p class="note">${esc(t('calc.typeNumber'))}</p>`;
+      const r = (c * c / 4 + h * h) / (2 * h);
+      const theta = 2 * Math.asin(Math.min(1, c / (2 * r)));
+      const thetaDeg = theta * 180 / Math.PI;
+      const arcCm = r * theta;
+      const cutDeg = 180 - thetaDeg;
+      return `
+        <div class="sum"><span>${esc(t('ang.radius'))}</span><b>${arDigits(Math.round(r * 100) / 100)} ${esc(t('uent.cm'))}</b></div>
+        <div class="sum"><span>${esc(t('ang.arcAngle'))}</span><b>${arDigits(Math.round(thetaDeg * 10) / 10)}°</b></div>
+        <div class="sum"><span>${esc(t('ang.arcLen'))}</span><b>${arDigits(Math.round(arcCm * 10) / 10)} ${esc(t('uent.cm'))}</b></div>
+        <div class="sum"><span>${esc(t('ang.cutAngle'))}</span><b>${arDigits(Math.round(cutDeg * 10) / 10)}°</b></div>
+        <div class="card" style="margin-top:10px;background:#f6f4ee">
+          <div class="muted" style="font-size:12px">${esc(t('ang.formula'))}</div>
+          <div class="muted" style="font-size:12px;margin-top:6px"><bdi dir="ltr" data-latin>R = (c² + 4h²) / (8h) · θ = 2·arcsin(c / 2R) · L = R × θ · cut = 180° − θ</bdi></div>
+        </div>
+        <p class="note" style="margin-top:8px">${esc(t('ang.rollNote'))}</p>`;
+    }
+    if (needsNumber(d.wallAngle)) return `<p class="note">${esc(t('calc.typeNumber'))}</p>`;
     const wall = Number(d.wallAngle) || 90;
-    const cut = wall / 2;
-    out = `
-      <div class="field"><label>${esc(t('ang.wallAngle'))}</label><input data-af="wallAngle" type="text" inputmode="decimal" value="${esc(d.wallAngle)}"></div>
-      <div class="sum"><span>${esc(t('ang.cutEach'))}</span><b>${arDigits(Math.round(cut * 10) / 10)}°</b></div>
-      <div class="sum"><span>${esc(t('ang.cornerArea'))}</span><b>${arDigits(cornerAreaCm2(state.settings))} ${esc(t('kit.cm2'))}</b></div>
-      <p class="muted" style="font-size:12px">${esc(t('ang.cornerNote'))}</p>`;
-  } else if (tab === 'bevel') {
-    const angle = Number(d.wallAngle) || 90;
-    const w = Number(d.profileMm) || 0;
-    let allow = null; let err = '';
-    try { allow = miterAllowanceMm(state.settings, w, angle); } catch (e) { err = e.message; }
-    out = `
-      <div class="row"><div style="flex:1"><label>${esc(t('ang.wallAngle'))}</label><input data-af="wallAngle" type="text" inputmode="decimal" value="${esc(d.wallAngle)}"></div>
-        <div style="flex:1"><label>${esc(t('ang.profile'))}</label><input data-af="profileMm" type="text" inputmode="decimal" value="${esc(d.profileMm)}"></div></div>
-      ${allow != null ? `<div class="sum"><span>${esc(t('ang.allowance'))}</span><b>${arDigits(allow)} ${esc(t('kit.mm'))}</b></div>` : `<p class="muted" style="color:#b03030">${esc(err)}</p>`}
-      <p class="muted" style="font-size:12px">${esc(t('ang.bevelNote'))}</p>`;
-  } else {
-    const angle = Number(d.wallAngle) || 90;
-    const saw = 90 - angle / 2;
-    out = `
-      <div class="field"><label>${esc(t('ang.wallAngle'))}</label><input data-af="wallAngle" type="text" inputmode="decimal" value="${esc(d.wallAngle)}"></div>
-      <div class="sum"><span>${esc(t('ang.sawAngle'))}</span><b>${arDigits(Math.round(saw * 10) / 10)}°</b></div>
+    if (tab === 'corner') {
+      const cut = wall / 2;
+      return `
+        <div class="sum"><span>${esc(t('ang.cutEach'))}</span><b>${arDigits(Math.round(cut * 10) / 10)}°</b></div>
+        <div class="sum"><span>${esc(t('ang.cornerArea'))}</span><b>${arDigits(cornerAreaCm2(state.settings))} ${esc(t('kit.cm2'))}</b></div>
+        <p class="muted" style="font-size:12px">${esc(t('ang.cornerNote'))}</p>`;
+    }
+    if (tab === 'bevel') {
+      const w = Number(d.profileMm) || 0;
+      if (!(w > 0)) return `<p class="note">${esc(t('calc.typeNumber'))}</p>`;
+      let allow = null; let err = '';
+      try { allow = miterAllowanceMm(state.settings, w, wall); } catch (e) { err = e.message; }
+      return `${allow != null ? `<div class="sum"><span>${esc(t('ang.allowance'))}</span><b>${arDigits(allow)} ${esc(t('kit.mm'))}</b></div>` : `<p class="muted" style="color:#b03030">${esc(err)}</p>`}
+        <p class="muted" style="font-size:12px">${esc(t('ang.bevelNote'))}</p>`;
+    }
+    const saw = 90 - wall / 2;
+    return `<div class="sum"><span>${esc(t('ang.sawAngle'))}</span><b>${arDigits(Math.round(saw * 10) / 10)}°</b></div>
       <p class="muted" style="font-size:12px">${esc(t('ang.sawNote'))}</p>`;
-  }
+  };
+  const inputs = tab === 'arc'
+    ? `<div class="row"><div style="flex:1"><label>${esc(t('ang.chord'))}</label><input data-af="chordCm" type="text" inputmode="decimal" value="${esc(d.chordCm)}"></div>
+        <div style="flex:1"><label>${esc(t('ang.rise'))}</label><input data-af="riseCm" type="text" inputmode="decimal" value="${esc(d.riseCm)}"></div></div>`
+    : tab === 'bevel'
+      ? `<div class="row"><div style="flex:1"><label>${esc(t('ang.wallAngle'))}</label><input data-af="wallAngle" type="text" inputmode="decimal" value="${esc(d.wallAngle)}"></div>
+          <div style="flex:1"><label>${esc(t('ang.profile'))}</label><input data-af="profileMm" type="text" inputmode="decimal" value="${esc(d.profileMm)}"></div></div>`
+      : `<div class="field"><label>${esc(t('ang.wallAngle'))}</label><input data-af="wallAngle" type="text" inputmode="decimal" value="${esc(d.wallAngle)}"></div>`;
   view().innerHTML = `
     <div class="card">
       <div class="row" style="gap:6px;flex-wrap:wrap">
         ${ANGLE_TABS.map((x) => `<button class="btn${tab === x.key ? ' primary' : ''}" type="button" data-atab="${esc(x.key)}" style="flex:1;min-width:110px">${esc(x.name)}</button>`).join('')}
       </div>
     </div>
-    <div class="card">${out}</div>
+    <div class="card">${inputs}<div id="angOut">${calc()}</div></div>
     <div style="height:12px"></div>`;
   const root = view();
   root.querySelectorAll('[data-atab]').forEach((b) => { b.onclick = () => { d.tab = b.dataset.atab; viewAngles(); }; });
   root.querySelectorAll('[data-af]').forEach((el) => {
-    el.oninput = () => { d[el.dataset.af] = el.value === '' ? '' : Number(el.value); viewAngles(); };
+    numberField(el, (v) => {
+      d[el.dataset.af] = v;
+      const out = $('#angOut', root);
+      if (out) out.innerHTML = calc();
+    });
   });
 }
 

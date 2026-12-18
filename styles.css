@@ -136,9 +136,7 @@ summary { font-size: 13px; color: var(--teal-2); cursor: pointer; padding: 6px 0
 }
 #adSlot[hidden] { display: none; }
 body.has-ad main { padding-bottom: calc(24px + var(--ad-h)); }
-/* شريط التصميم لازم يبان فوق شريط الإعلان مش تحته */
-body.has-ad .d3bar { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + var(--ad-h)); }
-body:not(.has-ad) .d3bar { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); }
+/* شريط التصميم بيقعد فوق شريط الإعلان (--ad-h = 0 لما مفيش إعلان) */
 body.has-ad #toast { bottom: calc(var(--tab-h) + var(--ad-h) + 24px); }
 
 #tabs {
