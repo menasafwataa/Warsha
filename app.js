@@ -5393,7 +5393,7 @@ function homeGrid() {
     <div class="artgrid small">
       ${artCard('#/angles', t('ang.title'), t('ang.subtitle'), 'angles')}
       ${artCard('#/unit', t('uent.title'), t('uent.add'), 'kitchen')}
-      ${artCard('#/order/new', t('tile.newOrder'), t('home.newOrderSub'), 'window')}
+      ${'' /* أمر جديد له زرار كبير فوق — مش كارت تاني */}
       ${artCard('#/shading', t('shd.awning'), t('shd.title'), 'awning')}
       ${artCard('#/shading', t('shd.pleat'), t('shd.liveNote'), 'pleat')}
       ${artCard('#/shutter', t('sh.title'), t('sh.report'), 'shutter')}
