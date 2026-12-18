@@ -114,6 +114,7 @@ import { quoteSheet } from './quote-sheet.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
 import { translateDom } from './en-extra.js';
+import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
 import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -4281,6 +4282,16 @@ function viewPrices() {
   };
 }
 
+// رقم واتساب دولي من رقم مكتوب محلي (01… ← 201…). بيرجع null لو الرقم مش صالح.
+function waNumber(phone) {
+  const d = String(phone || '').replace(/\D/g, '');
+  if (!d) return null;
+  if (d.startsWith('20')) return d;
+  if (d.startsWith('0')) return '20' + d.slice(1);
+  if (d.length === 10) return '20' + d;
+  return d;
+}
+
 function viewSuppliers() {
   setHeader('الموردين', '#/');
   const list = state.suppliers || [];
@@ -4294,6 +4305,10 @@ function viewSuppliers() {
     <div class="card">
       <div class="field"><label>بحث</label><input id="sq" value="${esc(f.q)}" placeholder="اسم، تليفون، عنوان، نشاط"></div>
       <div class="row">
+        <div style="flex:1"><label>${esc(t('sup.gov'))}</label><select id="sgov">
+          <option value="" ${sel('', f.governorate)}>${esc(t('sup.govAll'))}</option>
+          ${governoratesOf(list).map((g) => `<option value="${esc(g)}" ${sel(g, f.governorate)}>${esc(g)}</option>`).join('')}
+        </select></div>
         <div style="flex:1"><label>النشاط</label><select id="scat">
           <option value="" ${sel('', f.category)}>كل الأنشطة</option>
           ${cats.map((c) => `<option value="${esc(c)}" ${sel(c, f.category)}>${esc(c)}</option>`).join('')}
@@ -4319,7 +4334,7 @@ function viewSuppliers() {
     <div class="list">
       ${res.rows.length ? res.rows.map(({ supplier: s, balance }) => `<a class="item" href="#/supplier/${esc(s.id)}">
           <div class="grow"><div class="name">${esc(s.name)}${s.category ? ` <span class="muted" style="font-size:12px">· ${esc(s.category)}</span>` : ''}</div>
-          <div class="sub">${esc(s.phone || '')}${s.address ? ` · ${esc(s.address)}` : ''}</div></div>
+          <div class="sub">${esc(s.phone || '')}${s.city || s.governorate ? ` · ${esc([s.city, s.governorate].filter(Boolean).join(' · '))}` : ''}${s.address ? ` · ${esc(s.address)}` : ''}</div></div>
           <div class="amt" style="color:${balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(balance)}</div></a>`).join('')
         : `<div class="muted" style="padding:10px">${list.length ? 'مفيش مورد مطابق للفلتر' : 'مفيش موردين لسه'}</div>`}
     </div>`;
@@ -4335,6 +4350,8 @@ function viewSuppliers() {
   root.querySelector('#sq').oninput = (e) => apply('q', e.target.value);
   root.querySelector('#scat').onchange = (e) => apply('category', e.target.value);
   root.querySelector('#sbal').onchange = (e) => apply('balance', e.target.value);
+  const govSel = root.querySelector('#sgov');
+  if (govSel) govSel.onchange = (e) => apply('governorate', e.target.value);
 }
 
 function viewSupplierNew() {
@@ -4344,6 +4361,11 @@ function viewSupplierNew() {
       <div class="card">
         <div class="field"><label>الاسم</label><input name="name" required></div>
         <div class="field"><label>التليفون</label><input name="phone" inputmode="tel"></div>
+        <div class="row">
+          <div style="flex:1"><label>${esc(t('sup.gov'))}</label><input name="governorate" list="govList" placeholder="${esc(t('sup.govPh'))}">
+            <datalist id="govList">${EG_GOVERNORATES.map((g) => `<option value="${esc(g)}"></option>`).join('')}</datalist></div>
+          <div style="flex:1"><label>${esc(t('sup.city'))}</label><input name="city" placeholder="${esc(t('sup.cityPh'))}"></div>
+        </div>
         <div class="field"><label>العنوان</label><input name="address"></div>
         <div class="field"><label>النشاط</label><input name="category" list="supCats" placeholder="قطاعات، زجاج، إكسسوار...">
           <datalist id="supCats">${supplierCategories(state.suppliers || [], state.settings).map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist></div>
@@ -4360,6 +4382,7 @@ function viewSupplierNew() {
     const rec = {
       id: `sup-${Date.now().toString(36)}`, name,
       phone: String(f.get('phone') || '').trim(), address: String(f.get('address') || '').trim(),
+      governorate: String(f.get('governorate') || '').trim(), city: String(f.get('city') || '').trim(),
       notes: String(f.get('notes') || '').trim(),
       category: String(f.get('category') || '').trim(),
       openingBalance: num(f.get('openingBalance')) || 0,
@@ -4390,6 +4413,7 @@ function viewSupplier(id) {
       <div class="sum"><span>مدفوع</span><span>${egp(st.paid)}</span></div>
       ${st.opening ? `<div class="sum"><span>رصيد افتتاحي</span><span>${egp(st.opening)}</span></div>` : ''}
       ${s.phone ? `<a class="btn block" href="tel:${esc(s.phone)}" style="margin-top:8px">اتصال</a>` : ''}
+      ${s.phone && waNumber(s.phone) ? `<a class="btn block" id="supAskPrice" href="https://wa.me/${esc(waNumber(s.phone))}?text=${encodeURIComponent(t('sup.askPriceMsg', { n: (state.settings.workshop || {}).name || '' }))}" target="_blank" rel="noopener" style="margin-top:8px">${esc(t('sup.askPrice'))}</a>` : ''}
     </div>
     <div class="row" style="margin:0 4px 10px">
       <button class="btn primary" id="addPurchase" style="flex:1">+ مشتريات</button>
