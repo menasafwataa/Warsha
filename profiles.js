@@ -27,7 +27,8 @@ export function num(v) {
        .replace(/[٬،,]/g, '')   // فاصل الآلاف (عربي أو لاتيني) بيتشال
        .replace(/٫/g, '.')      // الفاصلة العشرية العربية
        .replace(/\s/g, '')
-       .replace(/(ج\.?م|جنيه|EGP|LE|L\.E)/gi, '');
+       .replace(/(ج\.?م|جنيه|EGP|LE|L\.E)/gi, '')
+       .replace(/ج/g, '');   // «1500 ج» كمان — نفس قارئ الفلوس في model.js
   if (!/^-?\d*\.?\d+$/.test(s)) return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
