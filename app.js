@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v391 · 2026-12-18';
+const APP_VERSION = 'v392 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -8541,12 +8541,12 @@ async function viewDesignWizard(orderId) {
       <div class="row" style="align-items:center;gap:8px">
         <div class="grow"><b>${esc(t(DW_STEPS[step]))}</b>
           <div class="muted" style="font-size:12px">${esc(t('dw.of', { n: arDigits(step + 1), m: arDigits(DW_STEPS.length) }))}</div></div>
-        <a class="btn" href="#/order/${esc(orderId)}/design">${esc(t('dw.advanced'))}</a>
+        <a class="note" href="#/order/${esc(orderId)}/design" style="white-space:nowrap">${esc(t('dw.advanced'))}</a>
       </div>
       <div style="height:6px;background:var(--line);border-radius:3px;margin-top:8px"><div style="height:6px;width:${pct}%;background:var(--accent);border-radius:3px"></div></div>
     </div>
     <div class="card" id="dwControls">${dwControlsHTML(step, style, order)}</div>
-    <div id="designStage" class="d3stage"><canvas id="designCanvas" style="width:100%;display:block;border-radius:16px;touch-action:none"></canvas></div>
+    <div id="designStage" class="d3stage" style="max-height:44vh;overflow:hidden"><canvas id="designCanvas" style="width:100%;display:block;border-radius:16px;touch-action:none"></canvas></div>
     <div class="muted" style="font-size:12px;text-align:center;margin:6px 0">${esc(t('dw.preview'))}</div>
     <div class="row" style="gap:8px">
       ${step > 0 ? `<button class="btn" id="dwBack" style="flex:1">${esc(t('dw.back'))}</button>` : ''}
@@ -14521,10 +14521,18 @@ function viewDesigns() {
         }
         const rowOf = (d, isAlt) => {
           const tot = designTotals(d, state.settings || {});
-          return `<a class="item${isAlt ? ' altrow' : ''}" href="#/design/${esc(d.id)}"${isAlt ? ' style="padding-right:26px;font-size:13px"' : ''}>
-          <div class="grow"><div class="name">${isAlt ? '↳ ' : ''}${esc(isAlt ? (altName(d) || t('design.untitled')) : (d.name || t('design.untitled')))}${d.approved ? ` <span class="badge">${t('design.altApproved')}</span>` : ''}</div>
-            <div class="sub">${esc((d.customer && d.customer.name) || t('design.noCustomer'))} · ${arDigits(roomAreaM2(d.room))} ${t('unit.m2')} · ${d.orderId ? t('design.hasOrder') : t('design.noOrder')}</div></div>
-          <div class="amt">${designPriceText(tot)}</div></a>`;
+          // التصميم الفاضي: بدل «السعر مش متسجل» (اللي بيقفل الشاشة) بنقول فاضي + زرار يكمّل
+          const empty = !(tot.units || []).length || tot.total == null;
+          const price = empty ? `<span class="badge">${esc(t('design.emptyPrice'))}</span>` : designPriceText(tot);
+          return `<div class="item${isAlt ? ' altrow' : ''}"${isAlt ? ' style="padding-right:26px;font-size:13px"' : ''}>
+          <a class="grow" href="#/design/${esc(d.id)}" style="text-decoration:none;color:inherit;display:block">
+            <div class="name">${isAlt ? '↳ ' : ''}${esc(isAlt ? (altName(d) || t('design.untitled')) : (d.name || t('design.untitled')))}${d.approved ? ` <span class="badge">${t('design.altApproved')}</span>` : ''}</div>
+            <div class="sub">${esc((d.customer && d.customer.name) || t('design.noCustomer'))} · ${arDigits(roomAreaM2(d.room))} ${t('unit.m2')} · ${d.orderId ? t('design.hasOrder') : t('design.noOrder')}</div>
+          </a>
+          <div class="amt">${price}</div>
+          <a class="btn" href="#/design/${esc(d.id)}" style="height:34px;white-space:nowrap">${esc(empty ? t('design.continue') : t('design.open'))}</a>
+          <button type="button" class="x" data-designdel="${esc(d.id)}" aria-label="${esc(t('common.delete'))}">✕</button>
+        </div>`;
         };
         return [...groups.values()].map((g) => {
           const base = g.find((d) => !d.altName) || g[0];
@@ -14536,15 +14544,38 @@ function viewDesigns() {
     </div>`;
   view().querySelectorAll('[data-newdesign]').forEach((b) => {
     b.onclick = async () => {
-      const name = (view().querySelector('#newDesignName') || {}).value || '';
+      // ضغطتين على شكل = تصميمين بنفس الاسم (اللي حصل عند مينا). قفل + فتح الموجود.
+      if (state.designCreating) return;
+      const name = String((view().querySelector('#newDesignName') || {}).value || '').trim();
       const custId = (view().querySelector('#newDesignCustomer') || {}).value || '';
-      const cust = (state.customers || []).find((c) => c.id === custId) || null;
-      const d = newDesign({ name: name.trim(), customerId: custId || null, customer: cust ? { name: cust.name, phone: cust.phone || '' } : null, shape: b.dataset.newdesign });
-      d.workshopId = wid();
-      const ready = touchDesign(d, state.settings || {});
-      await db.put('designs', ready);
-      state.designs = [...(state.designs || []), ready];
-      location.hash = `#/design/${ready.id}`;
+      const same = name
+        ? (state.designs || []).find((d) => !d.altName && String(d.name || '').trim() === name && (!custId || d.customerId === custId))
+        : null;
+      if (same) { toast(t('design.existsOpen')); location.hash = `#/design/${same.id}`; return; }
+      state.designCreating = true;
+      try {
+        const cust = (state.customers || []).find((c) => c.id === custId) || null;
+        const d = newDesign({ name, customerId: custId || null, customer: cust ? { name: cust.name, phone: cust.phone || '' } : null, shape: b.dataset.newdesign });
+        d.workshopId = wid();
+        const ready = touchDesign(d, state.settings || {});
+        await db.put('designs', ready);
+        state.designs = [...(state.designs || []), ready];
+        location.hash = `#/design/${ready.id}`;
+      } finally { state.designCreating = false; }
+    };
+  });
+  // مسح تصميم (بعد تأكيد) — التصميمات الفاضية كانت بتتراكم من غير طريقة تتشال
+  view().querySelectorAll('[data-designdel]').forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const d = (state.designs || []).find((x) => x.id === btn.dataset.designdel);
+      if (!d) return;
+      if (d.orderId) { toast(t('design.cantDelete')); return; }
+      if (!await confirmSheet(t('design.deleteAsk', { name: d.name || t('design.untitled') }), { okText: t('common.delete') })) return;
+      try { await db.del('designs', d.id); } catch (err) { void err; }
+      state.designs = (state.designs || []).filter((x) => x.id !== d.id);
+      viewDesigns();
     };
   });
 }
