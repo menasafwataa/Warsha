@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v410 · 2026-12-19';
+const APP_VERSION = 'v411 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -377,14 +377,20 @@ function systemName(key, code = null) {
 
 /** اسم البند في ورقة العميل: الاسم اللي الورشة كتبته بيفضل زي ما هو،
  *  والاسم المتولّد تلقائيًا (نوع الشغل + عدد الدرف) بيتترجم مع لغة المستند. */
-function docItemName(u, code) {
-  const raw = (u && u.name) || systemName(u && u.system, code);
-  if (code !== 'en' || !u) return raw;
-  const sysAr = systemName(u.system, 'ar');
-  if (sysAr && raw.startsWith(sysAr)) {
-    const rest = raw.slice(sysAr.length).trim();
-    const m = rest.match(/^(\d+)\s*درفة$/);
-    return systemName(u.system, 'en') + (m ? ` · ${m[1]} doors` : (rest ? ' ' + rest : ''));
+function docItemName(it, code) {
+  const raw = (it && (it.name || (it.system ? systemName(it.system, code) : ''))) || '';
+  if (code !== 'en' || !raw) return raw;
+  // اسم إنجليزي أصلًا؟ سيبها
+  if (!/[\u0600-\u06FF]/.test(raw)) return raw;
+  // الاسم المتولّد «وحدة مطبخ 2 درفة» بيتترجم؛ الاسم اللي الورشة كتبته بيفضل زي ما هو
+  const keys = Object.keys((state.settings && state.settings.systems) || {});
+  for (const k of keys) {
+    const sysAr = systemName(k, 'ar');
+    if (sysAr && raw.startsWith(sysAr)) {
+      const rest = raw.slice(sysAr.length).trim();
+      const m = rest.match(/^(\d+)\s*درفة$/);
+      return systemName(k, 'en') + (m ? ` · ${m[1]} doors` : (rest ? ' ' + rest : ''));
+    }
   }
   return raw;
 }
