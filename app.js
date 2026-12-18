@@ -8323,8 +8323,6 @@ async function viewDesign(orderId, guided = false) {
     </div>
     <div id="dKitInfo" class="muted" style="font-size:12px;text-align:center;margin:6px 0"></div>
     <div class="d3bar">
-      <button class="dbar" type="button" id="dHeight">${t('d3.height')} ٨٥</button>
-      <button class="dbar" type="button" id="dDepth">${t('d3.depth')} ٦٠</button>
       <div class="dbarscroll">
         <button class="dbar" type="button" id="dAddUnit">+ ${t('d3.unit')}</button>
         <button class="dbar" type="button" id="dColour">${t('d3.colour')}</button>
