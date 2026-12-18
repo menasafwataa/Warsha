@@ -113,6 +113,8 @@ import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDoc
 import { quoteSheet } from './quote-sheet.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
+import { translateDom } from './en-extra.js';
+import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
@@ -1017,6 +1019,7 @@ function setHeader(title, back) {
 const routes = [
   [/^\/$/, () => viewHome()],
   [/^\/subscribe$/, () => viewSubscribe()],
+  [/^\/sheets$/, () => viewSheets()],
   [/^\/collections$/, () => viewCollections()],
   [/^\/aging$/, () => viewAging()],
   [/^\/dashboard$/, () => viewDashboard()],
@@ -1217,7 +1220,14 @@ function route() {
   if (!canAccess(session.role, path)) { window.scrollTo(0, 0); return viewDenied(path); }
   for (const [re, fn] of routes) {
     const m = path.match(re);
-    if (m) { window.scrollTo(0, 0); const result=fn(m);baselines(view());return result; }
+    if (m) {
+      window.scrollTo(0, 0);
+      const result = fn(m);
+      baselines(view());
+      // الوضع الإنجليزي: النصوص اللي مكتوبة بالإيد جوه الشاشة بتترجم بعد الرسم
+      try { translateDom(view(), getLang()); } catch (err) { void err; }
+      return result;
+    }
   }
   location.hash = '#/orders';
 }
@@ -5282,6 +5292,8 @@ function viewShop() {
       <div class="sub">${(state.maintenance || []).filter((m) => m.status !== 'done').length} طلب مفتوح</div></div></a>
     <a class="item" href="#/expenses"><div class="grow"><div class="name">المصاريف والتقارير</div>
       <div class="sub">مصاريف ${monthLabel(month)}: ${egp(rep.total)}</div></div></a>
+    <a class="item" href="#/sheets"><div class="grow"><div class="name">${esc(t('sheet.title'))}</div>
+      <div class="sub">${esc(t('sheet.hint')).slice(0, 60)}…</div></div></a>
     <a class="item" href="#/reports"><div class="grow"><div class="name">التقارير</div>
       <div class="sub">مبيعات وأرباح بفترة · ضريبة · مخزون دوري</div></div></a>
     <a class="item" href="#/treasury"><div class="grow"><div class="name">الخزنة والبنك</div>
@@ -10084,6 +10096,122 @@ function proGate(featureKey, { title = '', hint = '' } = {}) {
       ${hint ? `<p class="muted" style="font-size:12px">${esc(hint)}</p>` : ''}
       <a class="btn primary block" href="#/subscribe" style="text-align:center">${esc(t('pro.gateCta'))}</a>
     </div>`;
+}
+
+// ===== تقسيم الألواح (٢D) =====
+// نفس محرك sheets.js اللي بيحسب تكلفة الشغل بالألواح — هنا بيتعرض على الشاشة:
+// كل لوح برسم ملون، والهالك بالسنتيمتر المربع، وقايمة القطع.
+const SHEET_COLORS = ['#1f6f6b', '#c98a2b', '#4a6fa5', '#8a5a9e', '#2f855a', '#b45309', '#7a6a58', '#a03b3b'];
+
+function sheetDraftOf() {
+  if (!state.sheetDraft) {
+    state.sheetDraft = {
+      sheet: { wCm: 244, hCm: 122, kerfMm: 4, grain: 'none' },
+      pieces: [
+        { name: t('sheet.piece.default'), wCm: 60, hCm: 72, count: 2 },
+        { name: t('sheet.piece.shelf'), wCm: 56, hCm: 30, count: 2 }
+      ]
+    };
+  }
+  return state.sheetDraft;
+}
+
+/** قطع مطبخ جاهزة من مقاس الوحدة: جنبين + أرفف + ظهرية + درف. */
+function kitchenPieces(wCm, hCm, dCm) {
+  const t2 = 1.8; // سماكة اللوح سم
+  const shelf = Math.max(1, Math.round(hCm / 40));
+  return [
+    { name: t('sheet.piece.side'), wCm: dCm, hCm, count: 2 },
+    { name: t('sheet.piece.shelf'), wCm: dCm - t2 * 2, hCm: wCm - t2 * 2, count: shelf },
+    { name: t('sheet.piece.back'), wCm, hCm, count: 1 },
+    { name: t('sheet.piece.door'), wCm: Math.round(hCm / 2), count: 2 }
+  ];
+}
+
+function viewSheets() {
+  setHeader(t('sheet.title'), '#/shop');
+  const d = sheetDraftOf();
+  const s = d.sheet;
+  let res = null; let err = '';
+  try {
+    const pieces = [];
+    for (const p of d.pieces) {
+      const n = Number(p.count) || 0;
+      for (let i = 0; i < n; i++) pieces.push({ wMm: Math.round((Number(p.wCm) || 0) * 10), hMm: Math.round((Number(p.hCm) || 0) * 10), label: p.name });
+    }
+    if (pieces.length) res = nestSheets(pieces, { wMm: Math.round(s.wCm * 10), hMm: Math.round(s.hCm * 10), kerfMm: Number(s.kerfMm) || 0, grain: s.grain });
+  } catch (e) { err = e.message; }
+  const sheetWmm = Math.round(s.wCm * 10); const sheetHmm = Math.round(s.hCm * 10);
+  const svgOf = (sheet) => {
+    const piecesSvg = (sheet.pieces || []).map((pc, i) => {
+      const x = (pc.x / sheetWmm) * 300;
+      const y = (pc.y / sheetHmm) * 150;
+      const w = (pc.wMm / sheetWmm) * 300;
+      const h = (pc.hMm / sheetHmm) * 150;
+      const colour = SHEET_COLORS[i % SHEET_COLORS.length];
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${colour}" stroke="#fff" stroke-width="0.7" opacity="0.9"><title>${esc(pc.label || '')} ${Math.round(pc.wMm / 10)}×${Math.round(pc.hMm / 10)}</title></rect>`;
+    }).join('');
+    return `<svg viewBox="0 0 300 150" width="100%" style="background:#f6f4ee;border:1px solid var(--line);border-radius:8px">${piecesSvg}</svg>`;
+  };
+  view().innerHTML = `
+    <div class="card">
+      <h2>${esc(t('sheet.title'))}</h2>
+      <p class="muted" style="font-size:12px">${esc(t('sheet.hint'))}</p>
+      <div class="row">
+        <div style="flex:1"><label>${esc(t('sheet.w'))}</label><input id="shW" type="text" inputmode="decimal" value="${esc(s.wCm)}"></div>
+        <div style="flex:1"><label>${esc(t('sheet.h'))}</label><input id="shH" type="text" inputmode="decimal" value="${esc(s.hCm)}"></div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <div style="flex:1"><label>${esc(t('sheet.kerf'))}</label><input id="shKerf" type="text" inputmode="decimal" value="${esc(s.kerfMm)}"></div>
+        <div style="flex:1"><label>${esc(t('sheet.grain'))}</label><select id="shGrain">
+          <option value="none" ${s.grain === 'none' ? 'selected' : ''}>${esc(t('sheet.grain.none'))}</option>
+          <option value="w" ${s.grain === 'w' ? 'selected' : ''}>${esc(t('sheet.grain.w'))}</option>
+          <option value="h" ${s.grain === 'h' ? 'selected' : ''}>${esc(t('sheet.grain.h'))}</option>
+        </select></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>${esc(t('sheet.pieces'))}</h2>
+      ${d.pieces.map((p, i) => `<div class="row" style="gap:6px;margin-bottom:6px" data-piece="${i}">
+        <input data-pf="name" data-i="${i}" value="${esc(p.name)}" style="flex:2" placeholder="${esc(t('sheet.piece.name'))}">
+        <input data-pf="wCm" data-i="${i}" type="text" inputmode="decimal" value="${esc(p.wCm)}" style="flex:1" placeholder="${esc(t('sheet.w'))}">
+        <input data-pf="hCm" data-i="${i}" type="text" inputmode="decimal" value="${esc(p.hCm)}" style="flex:1" placeholder="${esc(t('sheet.h'))}">
+        <input data-pf="count" data-i="${i}" type="text" inputmode="numeric" value="${esc(p.count)}" style="width:54px" placeholder="×">
+        <button class="x" type="button" data-pdel="${i}" aria-label="${esc(t('common.delete'))}">✕</button>
+      </div>`).join('')}
+      <button class="btn block" type="button" id="pAdd" style="margin-top:8px">${esc(t('sheet.piece.add'))}</button>
+      <button class="btn block" type="button" id="pKitchen" style="margin-top:8px">${esc(t('sheet.kitchen'))}</button>
+    </div>
+    ${err ? `<div class="card"><p class="muted" style="color:#b03030">${esc(err)}</p></div>` : ''}
+    ${res ? `<div class="card">
+      <h2>${esc(t('sheet.result'))}</h2>
+      <div class="sum"><span>${esc(t('sheet.count'))}</span><b>${arDigits(res.sheetCount)}</b></div>
+      <div class="sum"><span>${esc(t('sheet.waste'))}</span><b>${arDigits(res.wastePct)}٪</b></div>
+      <div class="sum"><span>${esc(t('sheet.wasteCm2'))}</span><b>${arDigits(Math.round((res.sheetAreaMm2 - res.usedAreaMm2) / 100))}</b></div>
+      ${res.sheets.map((sh, i) => `<div style="margin-top:10px">
+        <div class="muted" style="font-size:12px">${esc(t('sheet.sheetNo', { n: arDigits(i + 1) }))} · ${arDigits(Math.round((sh.wastePct || 0)))}٪ ${esc(t('sheet.wasteWord'))}</div>
+        ${svgOf(sh)}
+      </div>`).join('')}
+    </div>` : ''}
+    <div style="height:12px"></div>`;
+  const root = view();
+  const read = () => {
+    root.querySelectorAll('[data-pf]').forEach((el) => {
+      const i = Number(el.dataset.i); const f = el.dataset.pf;
+      d.pieces[i][f] = f === 'name' ? el.value : (el.value === '' ? '' : Number(el.value));
+    });
+    const w = $('#shW', root); const h = $('#shH', root); const k = $('#shKerf', root); const g = $('#shGrain', root);
+    if (w) d.sheet.wCm = Number(w.value) || 0;
+    if (h) d.sheet.hCm = Number(h.value) || 0;
+    if (k) d.sheet.kerfMm = Number(k.value) || 0;
+    if (g) d.sheet.grain = g.value;
+  };
+  root.querySelectorAll('input,select').forEach((el) => { el.onchange = () => { read(); viewSheets(); }; });
+  root.querySelectorAll('[data-pdel]').forEach((b) => { b.onclick = () => { read(); d.pieces.splice(Number(b.dataset.pdel), 1); viewSheets(); }; });
+  const add = $('#pAdd', root);
+  if (add) add.onclick = () => { read(); d.pieces.push({ name: '', wCm: '', hCm: '', count: 1 }); viewSheets(); };
+  const kit = $('#pKitchen', root);
+  if (kit) kit.onclick = () => { read(); d.pieces.push(...kitchenPieces(60, 72, 32)); viewSheets(); };
 }
 
 function viewSubscribe() {
