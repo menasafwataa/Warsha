@@ -10135,10 +10135,16 @@ function viewSheets() {
   let res = null; let err = '';
   try {
     const pieces = [];
+    let skipped = 0;
     for (const p of d.pieces) {
+      const wMm = Math.round((Number(p.wCm) || 0) * 10);
+      const hMm = Math.round((Number(p.hCm) || 0) * 10);
       const n = Number(p.count) || 0;
-      for (let i = 0; i < n; i++) pieces.push({ wMm: Math.round((Number(p.wCm) || 0) * 10), hMm: Math.round((Number(p.hCm) || 0) * 10), label: p.name });
+      // سطر لسه فاضي أو ناقص مقاس: بنسيبه بدل ما الشاشة كلها تقف
+      if (!(wMm > 0) || !(hMm > 0) || !(n > 0)) { skipped++; continue; }
+      for (let i = 0; i < n; i++) pieces.push({ wMm, hMm, label: p.name });
     }
+    d.skipped = skipped;
     if (pieces.length) res = nestSheets(pieces, { wMm: Math.round(s.wCm * 10), hMm: Math.round(s.hCm * 10), kerfMm: Number(s.kerfMm) || 0, grain: s.grain });
   } catch (e) { err = e.message; }
   const sheetWmm = Math.round(s.wCm * 10); const sheetHmm = Math.round(s.hCm * 10);
@@ -10188,6 +10194,7 @@ function viewSheets() {
       <div class="sum"><span>${esc(t('sheet.count'))}</span><b>${arDigits(res.sheetCount)}</b></div>
       <div class="sum"><span>${esc(t('sheet.waste'))}</span><b>${arDigits(res.wastePct)}٪</b></div>
       <div class="sum"><span>${esc(t('sheet.wasteCm2'))}</span><b>${arDigits(Math.round((res.sheetAreaMm2 - res.usedAreaMm2) / 100))}</b></div>
+      ${d.skipped ? `<p class="muted" style="font-size:12px">${esc(t('sheet.skipped', { n: arDigits(d.skipped) }))}</p>` : ''}
       ${res.sheets.map((sh, i) => `<div style="margin-top:10px">
         <div class="muted" style="font-size:12px">${esc(t('sheet.sheetNo', { n: arDigits(i + 1) }))} · ${arDigits(Math.round((sh.wastePct || 0)))}٪ ${esc(t('sheet.wasteWord'))}</div>
         ${svgOf(sh)}
