@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v343 · 2026-12-18';
+const APP_VERSION = 'v344 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -2829,10 +2829,11 @@ function kitchenForm() {
 
 function kitchenInfoLine() {
   const S = state.settings || {};
-  const price = Number((S.pricing || {}).kitchenPerM2) || 5500;
+  const price = Number((S.pricing || {}).kitchenPerM2) || 0;
   const profKey = (S.kitchen && S.kitchen.profile) || 'monia25';
   const prof = ((S.profileSystems || {})[profKey] || {}).name || 'مطابخ 2.5';
-  return `${prof} · ${egp(price)} للمتر`;
+  // مفيش سعر متألّف: ورشة لسه ما سجلتش سعر المتر تشوف «مش متسجل» مش ٥,٥٠٠ من الكود
+  return price > 0 ? `${prof} · ${egp(price)} للمتر` : `${prof} · ${t('price.notSet')}`;
 }
 
 const KS_BANDS = [
@@ -2952,7 +2953,7 @@ function viewKitchenSimple() {
           upper: run.upper,
           lower: run.lower
         })),
-        pricePerM2: (S.pricing || {}).kitchenPerM2 || 5500,
+        pricePerM2: Number((S.pricing || {}).kitchenPerM2) || null,
         fill: 'both'
       });
       viewKitchenSimple();
@@ -3187,7 +3188,7 @@ function viewQuickKitchen() {
   const saved = state.quickKitchen || {};
   const mode = saved.mode || 'kitchen';
   const shape = saved.shape || 'straight';
-  const price = Number((S.pricing || {}).kitchenPerM2) > 0 ? Number(S.pricing.kitchenPerM2) : 5500;
+  const price = Number((S.pricing || {}).kitchenPerM2) > 0 ? Number(S.pricing.kitchenPerM2) : 0;
   const result = state.quickResult || null;
   const shapes = KITCHEN_SHAPES.map((x) => `<option value="${x.key}" ${shape === x.key ? 'selected' : ''}>${x.label}</option>`).join('');
   view().innerHTML = `
