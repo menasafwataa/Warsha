@@ -252,6 +252,19 @@ export function designAsOrder(design, settings = {}) {
 }
 
 /** مسودة أمر من التصميم — بنبني البنود من الرسم الأول عشان ماتبقاش قديمة. */
+/**
+ * دمج وحدات الـlayout مع الوحدات اللي مصدرها فتحة في الحيطة.
+ * «+ وحدة» في المعالج بتضيف فتحة، و`d3Units(layout)` مش عارفة عنها حاجة —
+ * فكانت الفتحة تتسجل والوحدة تختفي من العدد والسعر.
+ */
+export function mergeOpeningUnits(layoutUnits = [], roomUnits = []) {
+  const base = Array.isArray(layoutUnits) ? layoutUnits : [];
+  const seen = new Set(base.map((u) => u && u.id).filter(Boolean));
+  const extra = (Array.isArray(roomUnits) ? roomUnits : [])
+    .filter((u) => u && u.openingId && !seen.has(u.id));
+  return [...base, ...extra];
+}
+
 export function designDraftForOrder(design, settings = {}) {
   const draft = orderDraftFromDesign({ ...design, units: syncDesignUnits(design, settings) });
   // عناصر المطبخ بسعرها من الكتالوج بتدخل بنود إضافية على الأمر — نفس سعر التصميم بالحرف
