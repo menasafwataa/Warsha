@@ -21,21 +21,21 @@ assert.match(equationFor('sashW',toRules('jumbo100',2).sashW).text,/\(العرض
 const S=structuredClone(DEFAULT_SETTINGS);
 const K=settingsForMaterial(S,'pvc'), input={system:'sliding',widthCm:120,heightCm:120,leaves:2,profileSystem:'katra_s120'};
 assert.throws(()=>buildItem(input,K),/بدل لحام/);
-assert.throws(()=>buildItem({...input,weldAllowanceMm:0},K),/مش متسجل/);
+assert.throws(()=>buildItem({...input,weldAllowanceMm:0},K),/ناقص مقاس/);
 const k=K.profileSystems.katra_s120.rules.sliding[2];k.glassW={base:'sashW',offset:-11};k.glassH={base:'sashH',offset:-11};
 const b=buildItem({...input,weldAllowanceMm:0},K);
 assert.equal(b.leaves[0].wCm*10,607);assert.equal(b.leaves[0].hCm*10,1128);
 assert(b.pieces.filter(p=>p.role==='frame').every(p=>p.lengthMm===1316));
 const door={system:'door',widthCm:120,heightCm:120,leaves:1,profileSystem:'mac_sonata45'};
-assert.throws(()=>buildItem(door,S),/مش متسجل/);
+assert.throws(()=>buildItem(door,S),/ناقص مقاس الزجاج/);
 // المطبخ مالوش جدول منشور: المقاسات التقديرية بتتحسب وبتطلع بوسم «تقديري»، مش صفر
 {
   const kb = buildItem({ ...door, system: 'kitchen', profileSystem: 'ps_kitchen18' }, S);
   assert(kb && kb.leaves && kb.leaves.length, 'المطبخ بيتحسب بالمقاسات التقديرية');
   assert(kb.leaves[0].wCm > 0 && kb.leaves[0].hCm > 0, 'الدرفة ليها عرض وارتفاع');
 }
-assert.throws(()=>buildItem({...input,system:'sliding_door',profileSystem:'mena_custom'},S),/مش متسجل/);
-assert.throws(()=>buildItem({...input,profileSystem:'ps_large'},S),/مش متسجل/);
+assert.throws(()=>buildItem({...input,system:"sliding_door",profileSystem:"mena_custom"},S),/ناقص مقاس/);
+assert.throws(()=>buildItem({...input,profileSystem:"ps_large"},S),/ناقص مقاس/);
 console.log('Catalogue rows, formula positions, distinct frame/opening bases, no unknown production cuts')
 
 // Fresh workspaces do not inherit a guessed default; restored historical records keep explicit profiles.

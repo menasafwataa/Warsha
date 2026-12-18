@@ -43,7 +43,7 @@ t('الـ٨ وحدات لسه في البنود، والباب في «الناق
   assert.equal(withDoor.lines.length, 8);
   assert.equal(withDoor.itemsTotal, withoutDoor.itemsTotal);
   assert.equal(withDoor.missingPrices.length, 1);
-  assert.match(withDoor.missingPrices[0].reason, /التخصيم|مش متسجل/);
+  assert.match(withDoor.missingPrices[0].reason, /ناقص مقاس|مش متسجل/);
 });
 
 t('مفيش خطأ بيوقف الشاشة', () => {
