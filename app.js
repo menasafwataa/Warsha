@@ -10791,7 +10791,7 @@ function viewQuote(orderId) {
     ${estimatedPriceNote(order, state.settings) ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">${estimatedPriceNote(order, state.settings)}</div>` : ''}
     <div class="card">
       <h2>العرض الحالي</h2>
-      ${order.isDesignQuote && (() => { const d = (state.designs || []).find((x) => x.id === order.designId); const line = d ? finishLine(d.room) : ''; return line ? `<div class="sum"><span>${t('rf.title')}</span><span>${esc(line)}</span></div>` : ''; })()}
+      ${order.isDesignQuote ? (() => { const d = (state.designs || []).find((x) => x.id === order.designId); const line = d ? finishLine(d.room) : ''; return line ? `<div class="sum"><span>${t('rf.title')}</span><span>${esc(line)}</span></div>` : ''; })() : ''}
       <div class="sum"><span>عدد النسخ</span><span>${esc(st.count)}</span></div>
       <div class="sum"><span>أحدث نسخة</span><span>${st.latest ? `نسخة ${esc(st.latest.version)} · ${esc(st.latest.date)}${st.latest.total != null ? ' · ' + egp(st.latest.total) : ''}` : 'مفيش'}</span></div>
       <div class="sum"><span>النسخة المعتمدة</span><b>${st.approved ? `نسخة ${esc(st.approved.version)} · ${esc(st.approved.approved.by)} · ${esc(st.approved.approved.at)}` : 'لسه مفيش موافقة'}</b></div>
