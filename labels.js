@@ -96,7 +96,10 @@ export function unitLabel(order = {}, unit = {}, index = 0, settings = {}) {
 
 /** ملصقات كل وحدات الأمر. */
 export function orderLabels(order = {}, settings = {}) {
-  const items = Array.isArray(order.items) ? order.items : [];
+  // الأمر المحفوظ فيه units (وlines) مش items — قبل كده كان بيطلع صفر ملصق لأي أمر حقيقي
+  const items = Array.isArray(order.items) && order.items.length
+    ? order.items
+    : (Array.isArray(order.units) ? order.units : []);
   const out = [];
   items.forEach((it, i) => {
     const qty = Math.max(1, num(it.qty, 1));
@@ -131,8 +134,11 @@ export function numberedCutList(bars = [], opts = {}) {
         bar: num(b.index),
         barGroup: b.group || '',
         piece: i + 1,
-        lengthCm: cm(len),
-        cutCm: cm(len + trimMm),
+        // بالمليمتر مش بتقريب للسم: ١٠٣٧ مم كانت بتطبع «١٠٤ سم» (الصنايعي يقص ٣ مم زيادة)
+        lengthMm: Math.round(num(len)),
+        cutMm: Math.round(num(len) + trimMm),
+        lengthCm: Math.round(num(len)) / 10,
+        cutCm: Math.round(num(len) + trimMm) / 10,
         angle: b.angles ? b.angles[i] : null
       });
     });
