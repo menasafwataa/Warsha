@@ -945,6 +945,9 @@ export function mountDesign(root, opts) {
       w: Number.isFinite(vp0.w) && vp0.w > 0 ? vp0.w : (canvas.clientWidth || 320),
       h: Number.isFinite(vp0.h) && vp0.h > 0 ? vp0.h : (boxH > 0 ? boxH : 320),
     };
+    // 3D: الكادر بياخد ارتفاع المسرح، والرسم بيتعمل بنفس الارتفاع بالظبط.
+    // قبل كده كان الرسم بارتفاع band 2D (٤٣٠) والـCSS بارتفاع المسرح (٩٥٠) → المطبخ بيتطوّل ويتقص.
+    if (mode === '3d') vp.h = Math.max(300, Math.min(620, boxH > 0 ? boxH : 460));
     paintWarnings();
     paintSelTools();
     const dpr = window.devicePixelRatio || 1;
@@ -957,8 +960,6 @@ export function mountDesign(root, opts) {
       canvas.style.display = '';
       glCanvas.style.display = '';
       // راسم الشاشة (view3d): ترتيبه سليم ومجرّب — والمطبخ (أبواب/رخام/قاعدة/علوي) مبني جواه.
-      const stageH = boxH > 0 ? boxH : vp.h;
-      canvas.style.height = stageH + 'px';
       draw3d(ctx, vp, room, units(), sel, opts.settings);
     } else {
       canvas.style.display = '';
