@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v383 · 2026-12-18';
+const APP_VERSION = 'v384 · 2026-12-18';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -5682,11 +5682,11 @@ function viewWorkers() {
     <div class="list">
       ${state.workers.length ? sum.workers.map((r) => `<a class="item" href="#/worker/${esc(r.worker.id)}">
         <div class="grow"><div class="name">${esc(r.worker.name)}</div>
-          <div class="sub">${esc((state.settings.wageTypes.find((t) => t.key === r.worker.wageType) || {}).name || '')} · ${esc(r.worker.rate)}${r.worker.wageType === 'percent' ? '٪' : ' ج'}</div></div>
-        <div class="amt" style="color:${r.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(r.balance)}</div></a>`).join('')
+          <div class="sub">${esc((state.settings.wageTypes.find((t) => t.key === r.worker.wageType) || {}).name || '')}${moneyVisible() ? ` · ${esc(r.worker.rate)}${r.worker.wageType === 'percent' ? '٪' : ' ج'}` : ''}</div></div>
+        ${moneyVisible() ? `<div class="amt" style="color:${r.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(r.balance)}</div>` : ''}</a>`).join('')
         : '<div class="empty">مفيش صنايعية لسه.</div>'}
     </div>
-    ${state.workers.length ? `<div class="card" style="margin-top:12px"><div class="sum"><span>إجمالي المستحق</span><b>${egp(sum.totalDue)}</b></div>
+    ${state.workers.length && moneyVisible() ? `<div class="card" style="margin-top:12px"><div class="sum"><span>إجمالي المستحق</span><b>${egp(sum.totalDue)}</b></div>
       <div class="sum"><span>إجمالي اللي خدوه</span><span>${egp(sum.totalPaid)}</span></div>
       <div class="sum"><span>الباقي ليهم</span><b>${egp(sum.totalBalance)}</b></div></div>` : ''}`;
 }
@@ -7933,11 +7933,14 @@ function profitCard(o) {
   let comp = null;
   try { comp = computeOrder(applyColourPrices(draftFromOrder(o), state.settings), state.settings); } catch (e) { comp = null; }
   const c = (comp && comp.cost) || null;
-  const costMissing = (Array.isArray(o.costMissing) && o.costMissing.length)
-    ? o.costMissing
-    : ((c && Array.isArray(c.missing)) ? c.missing : []);
+  // «إيه الناقص» حالة حالية، مش لقطة محفوظة: لو الورشة سجّلت السعر/الوزن بعد كده،
+  // الأمر المحفوظ ما يفضلش يقول «التكلفة ناقصة». الأرقام نفسها (costTotal/total) بتفضل
+  // من النسخة المحفوظة — النقص هو اللي بيتحدّث.
+  const costMissing = (c && Array.isArray(c.missing)) ? c.missing.filter(Boolean) : ((Array.isArray(o.costMissing) ? o.costMissing : []).filter(Boolean));
   const knownByRecord = typeof o.costKnown === 'boolean' ? o.costKnown : !!(c && c.known);
-  const costKnown = knownByRecord && Number(o.costTotal) > 0;
+  // لو الحساب الحالي بقى شايف نقص، الربح المحفوظ مش موثوق — نقوله «مش معروف» بدل رقم قديم
+  const liveComplete = !c || c.known !== false;
+  const costKnown = knownByRecord && liveComplete && Number(o.costTotal) > 0;
   const cost = costKnown ? Number(o.costTotal) : null;
   const sale = o.total == null || o.total === '' ? null : Number(o.total);
   const profitKnown = costKnown && sale != null;
@@ -12907,7 +12910,17 @@ function viewQuote(orderId) {
         <a class="btn block" href="#/order/${esc(orderId)}/instalments" style="margin-top:8px">${t('inst.edit')}</a>
       </div>`;
     })()}
-    ${(() => { const miss = (order.missingPrices || []).filter(Boolean); return miss.length ? costWarningBanner(miss, 'quote') : ''; })()}
+    ${(() => {
+      // «إيه الناقص» حالة لازم تتحدّث مع الإعدادات، مش لقطة محفوظة وقت الحساب.
+      // الأمر المحفوظ بيفضل يقول «التكلفة ناقصة» حتى بعد ما الورشة تسجّل السعر/الوزن.
+      // الأرقام المتفق عليها (السعر والتكلفة) بتفضل من النسخة المحفوظة — النقص بس هو اللي بيتحسب.
+      let miss = (order.missingPrices || []).filter(Boolean);
+      try {
+        const live = computeOrder(applyColourPrices(draftFromOrder(order), state.settings), state.settings);
+        if (live && live.cost) miss = (live.cost.missing || []).filter(Boolean);
+      } catch (e) { void e; }
+      return miss.length ? costWarningBanner(miss, 'quote') : '';
+    })()}
     ${estimatedPriceNote(order, state.settings) ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">${estimatedPriceNote(order, state.settings)}</div>` : ''}
     <div class="card">
       <h2>العرض الحالي</h2>
