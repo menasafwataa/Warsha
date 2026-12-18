@@ -466,7 +466,7 @@ function draw2d(ctx, vp, room, units, sel, measureLine, labelOf, settings) {
 
 /** ٣D: كاميرا بمنظور، إضاءة ناعمة، خامات حقيقية وظل — من app/view3d.js */
 function draw3d(ctx, vp, room, units, sel, settings) {
-  render3d(ctx, { room, units, settings: settings || {}, selectedId: sel && sel.unitId },
+  return render3d(ctx, { room, units, settings: settings || {}, selectedId: sel && sel.unitId },
     { w: vp.w, h: vp.h, shadow: true });
 }
 
@@ -959,8 +959,19 @@ export function mountDesign(root, opts) {
       // الرسم من راسم المطبخ، واللمس والتدوير على الطبقة اللي فوق (glCanvas) زي ما هو.
       canvas.style.display = '';
       glCanvas.style.display = '';
-      // راسم الشاشة (view3d): ترتيبه سليم ومجرّب — والمطبخ (أبواب/رخام/قاعدة/علوي) مبني جواه.
-      draw3d(ctx, vp, room, units(), sel, opts.settings);
+      // الكادر = المطبخ: بنرسم مرة، ونقرا ارتفاع المحتوى، ونقص الكانفس عليه بالظبط
+      // (الحيطة الفاضية فوق كانت بتخلّي المطبخ صغير في نص الشاشة).
+      let info = draw3d(ctx, vp, room, units(), sel, opts.settings);
+      const target = info && info.h > 0 ? Math.round(info.h) : 0;
+      if (target && Math.abs(target - vp.h) > 6) {
+        vp.h = target;
+        canvas.width = vp.w * dpr;
+        canvas.height = vp.h * dpr;
+        canvas.style.height = vp.h + 'px';
+        if (canvas.parentElement) canvas.parentElement.style.height = vp.h + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        info = draw3d(ctx, vp, room, units(), sel, opts.settings);
+      }
     } else {
       canvas.style.display = '';
       glCanvas.style.display = 'none';
