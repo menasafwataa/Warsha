@@ -1301,6 +1301,8 @@ export function mountDesign(root, opts) {
     },
     setMode(m) { mode = m; render(); },
     unitTypes,
+    /** قايمة أنواع الوحدات — بتتفتح من الشريط تحت في شاشة التصميم. */
+    types: () => unitTypes(),
     addAt(type, spot = {}) {
       if (Number.isInteger(spot.wall) && spot.wall >= 0 && spot.wall < 4) { curWall = spot.wall; paintTypes(); }
       addUnit(type, spot.along);
