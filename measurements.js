@@ -12,7 +12,10 @@ const r2 = (n) => Math.round(n * 100) / 100;
 
 /** مقاسات أمر واحد جاهزة للحفظ. */
 export function measurementsFromOrder(order = {}) {
-  const items = Array.isArray(order.items) ? order.items : [];
+  // الأمر المحفوظ فيه units مش items — الخانة الغلط كانت بتخلي المقاسات تتحفظ فاضية دايمًا
+  const items = Array.isArray(order.units) && order.units.length
+    ? order.units
+    : (Array.isArray(order.items) ? order.items : []);
   const openings = items.map((it, i) => ({
     name: it.name || it.systemName || `وحدة ${i + 1}`,
     wCm: it.widthCm != null ? num(it.widthCm) : (it.wCm != null ? num(it.wCm) : null),
