@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v374 · 2026-12-18';
+const APP_VERSION = 'v375 · 2026-12-18';
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 const $ = (s, r = document) => r.querySelector(s);
@@ -4935,10 +4935,15 @@ function viewConsumables() {
 // ===== الفواتير =====
 function viewInvoices() {
   setHeader(t('inv.title'), '#/');
-  const list = [...state.invoices].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  // الحالة والمدفوع من المستندات زي شاشة الفاتورة — كان بيقرا الحالة المخزّنة على الصف،
+  // ودفعة بعد الإنشاء أو مرتجع كانوا بيخلّوا القايمة تقول «عليها باقي» والشاشة تقول «مدفوعة».
+  const docs = billingDocs();
+  const list = [...state.invoices]
+    .map((i) => withDocumentedPaid(i, docs.payments, docs.returns))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   view().innerHTML = list.length ? `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
       <div class="grow"><div class="name">${t('inv.no', { n: esc(String(i.number)) })}</div>
-      <div class="sub">${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')} · ${esc(STATUS_LABEL[i.status] || '')}</div></div>
+      <div class="sub">${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')} · ${esc(STATUS_LABEL[i.status] || '')}${i.remaining ? ' · ' + egp(i.remaining) : ''}</div></div>
       <div class="amt">${i.total == null ? '—' : egp(i.total)}</div></a>`).join('')}</div>`
     : `<div class="card"><p class="muted">${t('inv.empty')}</p></div>`;
 }
@@ -14000,11 +14005,13 @@ function viewDashboard() {
     lowStock: (b) => lowStock(b, S),
     agingReport: () => agingOf(),
     monthlyReport: (exp) => monthlyReport(exp, month),
+    // ربح الشهر من **نفس** الدالة اللي شاشة المصاريف والمساعد بيستخدموها (monthlyProfit).
+    // قبل كده اللوحة كانت بتحسب من تقرير الفترة، فكانت تطلع −١٬٠٠٠ والمصاريف تقول ٦٬٥٠٠
+    // لنفس الشهر. رقم واحد في كل الشاشات.
     salesReport: () => {
       try {
-        const r = rangeReport({ from: `${month}-01`, to: todayISO() }, reportDocs());
-        // الدالة بترجع net (بعد المصاريف) مش profit — ده اللي كان بيخلّي الكارت صفر
-        return { profit: r.net != null ? r.net : (r.gross != null ? r.gross : null) };
+        const p = workshopMonthProfit(month);
+        return { profit: p && p.netProfit != null ? p.netProfit : null };
       } catch (e) { return null; }
     },
     benchBoard: () => benchBoard(openForProduction(state.orders || []), state.scans || [], { today: todayISO() }),

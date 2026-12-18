@@ -35,7 +35,11 @@ ok(/returns: state\.returns \|\| \[\]/.test(stock) && /returns: state\.returns \
 // الفواتير بتتجمع مرة واحدة
 ok((app.match(/invoices: state\.invoices \|\| \[\]/g) || []).length === 1, 'الفواتير بتتجمع في مكان واحد بس');
 ok(/function reportDocs\(\)/.test(app), 'فيه reportDocs() لمدخلات التقارير');
-ok((app.match(/reportDocs\(\)/g) || []).length >= 3, 'reportDocs مستخدمة في الشاشة والمساعد');
+ok((app.match(/reportDocs\(\)/g) || []).length >= 2, 'reportDocs مستخدمة في شاشة التقارير والمساعد');
+// بند ١٦: ربح واحد للشاشات التلاتة — اللوحة والمصاريف والمساعد من نفس الدالة
+ok(/salesReport: \(\) => \{[\s\S]{0,220}workshopMonthProfit\(month\)/.test(app), 'ربح اللوحة من workshopMonthProfit (نفس المصدر)');
+ok(/request\.kind==='profit'[\s\S]{0,1200}workshopMonthProfit/.test(app), 'ربح المساعد من workshopMonthProfit');
+ok(!/salesReport: \(\) => \{[\s\S]{0,220}rangeReport\(/.test(app), 'ربح اللوحة مش من تقرير الفترة (كان بيطلع رقم مختلف)');
 ok(/const docs = reportDocs\(\);/.test(app), 'شاشة التقارير بتاخد مدخلاتها من reportDocs');
 
 if (fails.length) {

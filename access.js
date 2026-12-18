@@ -26,9 +26,29 @@ export const roleName = (k) => (ROLES.find((r) => r.key === k) || ROLES[0]).name
 export const ROLE_ROUTES = {
   owner: ['*'],
   acc: ['/', '/orders', '/order', '/customers', '/customer', '/invoices', '/invoice', '/collections',
-    '/suppliers', '/supplier', '/return', '/purchases', '/purchase', '/treasury', '/reports', '/stock', '/shop'],
+    '/suppliers', '/supplier', '/return', '/purchases', '/purchase', '/treasury', '/reports', '/stock', '/shop',
+    // شغل المحاسب: أعمار الديون والمصاريف — كانوا مقفولين عليه وهو اللي بيسجلهم
+    '/aging', '/expenses'],
   tech: ['/', '/orders', '/order', '/customers', '/customer', '/shop', '/workers', '/attendance', '/maintenance', '/stock'],
   store: ['/', '/stock', '/purchases', '/purchase', '/suppliers', '/supplier', '/return', '/orders', '/order', '/shop']
+};
+
+/**
+ * شاشات الفلوس جوه المسارات المسموحة.
+ *
+ * المسار المسموح بيفتح شاشته، مش كل حاجة تحته: الفني بيدخل `/order` عشان يشوف الشغل،
+ * مش عشان يشوف `/order/o1/instalments` أو `/order/o1/quote` (سعر العميل) — و`/customer`
+ * عشان بيانات العميل، مش `/customer/c1/statement` (حسابه). وأمين المخزن زي كده في أسعار البيع.
+ */
+export const ROLE_DENY = {
+  tech: [
+    /^\/customer\/[^/]+\/statement/, /^\/order\/[^/]+\/instalments/, /^\/order\/[^/]+\/quote/,
+    /^\/invoice/, /^\/collections/, /^\/treasury/, /^\/aging/, /^\/expenses/, /^\/reports/
+  ],
+  store: [
+    /^\/order\/[^/]+\/quote/, /^\/order\/[^/]+\/instalments/, /^\/customer\/[^/]+\/statement/,
+    /^\/invoice/, /^\/collections/, /^\/treasury/, /^\/aging/, /^\/expenses/, /^\/reports/
+  ]
 };
 
 /** هل الدور ده يشوف المسار ده؟ */
@@ -36,7 +56,10 @@ export function canAccess(role, path) {
   const list = ROLE_ROUTES[role] || ROLE_ROUTES.owner;
   if (list.includes('*')) return true;
   const p = String(path || '/').replace(/^#/, '');
-  return list.some((allowed) => p === allowed || p.startsWith(allowed + '/') || (allowed !== '/' && p.startsWith(allowed)));
+  // مطابقة المسار نفسه أو مسار تحته بشرطة — مش «يبدأ بالنص» (كان `/customers` بيدخل على `/customer`)
+  const allowed = list.some((a) => p === a || (a !== '/' && p.startsWith(a + '/')));
+  if (!allowed) return false;
+  return !(ROLE_DENY[role] || []).some((re) => re.test(p));
 }
 
 /** هاش البين: SHA-256 مع ملح. مش تشفير — بس مفيش بين مخزّن كنص. */
