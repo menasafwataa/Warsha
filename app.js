@@ -8011,22 +8011,25 @@ async function viewDesign(orderId, guided = false) {
 
   view().innerHTML = `
     ${guided ? assistantDesignBanner : ''}
+    <div class="d3presets">
+      <button class="dpreset" type="button" data-preset="200">${t('d3.preset2')}</button>
+      <button class="dpreset" type="button" data-preset="300">${t('d3.preset3')}</button>
+      <button class="dpreset" type="button" data-preset="400">${t('d3.preset4')}</button>
+    </div>
+    <div class="d3size">
+      <span class="d3lab">${t('d3.length')}</span>
+      <button class="dsz" type="button" id="dMinus">−</button>
+      <b id="dLen">${esc(Math.round(style.lengthCm))}</b>
+      <button class="dsz" type="button" id="dPlus">+</button>
+    </div>
     <div id="designStage" class="d3stage">
       <canvas id="designCanvas" style="width:100%;display:block;border-radius:16px;touch-action:none"></canvas>
     </div>
-    <div class="d3size">
-      <button class="dsz" type="button" id="dPlus">+</button>
-      <b id="dLen">${esc(Math.round(style.lengthCm))}</b>
-      <button class="dsz" type="button" id="dMinus">−</button>
-    </div>
     <div class="d3bar">
-      <button class="dbar" type="button" id="dShape">${t('d3.shape')}</button>
-      <button class="dbar" type="button" id="dSize">${t('d3.size')}</button>
+      <button class="dbar" type="button" id="dHeight">${t('d3.height')} ٨٥</button>
+      <button class="dbar" type="button" id="dDepth">${t('d3.depth')} ٦٠</button>
       <button class="dbar" type="button" id="dColour">${t('d3.colour')}</button>
       <button class="dbar primary" type="button" id="dSave">${t('d3.save')}</button>
-      <button class="dbar ic" type="button" id="d2d" aria-label="2D"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 9h18M9 3v18" stroke="currentColor" stroke-width="2"/></svg></button>
-      <button class="dbar ic" type="button" id="dOpening">+${t('d3.opening')}</button>
-      <label class="dbar ic" style="margin:0" aria-label="${t('d3.photo')}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 8h3l2-2h6l2 2h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="2"/></svg><input type="file" id="dPhotoFile" accept="image/*" capture="environment" hidden></label>
     </div>
     <div class="d3sheet" id="dSheet" hidden><div class="d3sheetin" id="dSheetIn"></div></div>
     <div class="card" id="selCard" hidden style="margin-top:10px">
@@ -8096,22 +8099,29 @@ async function viewDesign(orderId, guided = false) {
   const openSheet = (html) => { sheetIn.innerHTML = html; sheet.hidden = false; };
   sheet.onclick = (e) => { if (e.target === sheet) closeSheet(); };
 
-  $('#dShape', root).onclick = () => {
-    openSheet(`<div class="row" style="gap:8px">
-      ${[['line', 'd3.shapeLine'], ['l', 'd3.shapeL'], ['u', 'd3.shapeU']].map(([k, key]) => `<button class="shapebtn ${style.shape === k ? 'on' : ''}" type="button" data-shape="${k}">${t(key)}</button>`).join('')}
-    </div>`);
-    sheetIn.querySelectorAll('[data-shape]').forEach((b) => {
-      b.onclick = async () => { closeSheet(); await rebuild({ shape: b.dataset.shape, lengthCm: b.dataset.shape === 'line' ? style.lengthCm : style.lengthCm }); viewDesign(orderId, guided); };
+  // ٣) أزرار جاهزة: ٢ و٣ و٤ متر — دوسة واحدة وتبدأ
+  root.querySelectorAll('[data-preset]').forEach((b) => {
+    b.onclick = () => { rebuild({ lengthCm: Number(b.dataset.preset) }).catch(() => {}); };
+  });
+
+  // ٤) الارتفاع والعمق: قيم جاهزة بضغطة، مفيش حقول كتابة
+  $('#dHeight', root).onclick = () => {
+    openSheet(`<div class="d3presets">${[85, 90, 100].map((v) => `<button class="dpreset" type="button" data-hgt="${v}">${arDigits(v)} سم</button>`).join('')}</div>`);
+    sheetIn.querySelectorAll('[data-hgt]').forEach((b) => {
+      b.onclick = () => { closeSheet(); rebuild({ baseHCm: Number(b.dataset.hgt) }, true).catch(() => {}); };
     });
   };
-
-  $('#dSize', root).onclick = () => {
-    openSheet(`<div class="d3row"><span>${t('d3.base')}</span><button class="dsz" data-h="-5">−</button><b>${esc(style.baseHCm)}</b><button class="dsz" data-h="5">+</button></div>
-      <div class="d3row"><span>${t('d3.wall')}</span><button class="dsz" data-wh="-5">−</button><b>${esc(style.wallHCm)}</b><button class="dsz" data-wh="5">+</button></div>
-      <div class="d3row"><span>${t('d3.marble')}</span><button class="dsz" data-mh="-1">−</button><b>${esc(style.marbleHCm)}</b><button class="dsz" data-mh="1">+</button></div>`);
-    sheetIn.querySelectorAll('[data-h]').forEach((b) => { b.onclick = () => { rebuild({ baseHCm: Math.max(60, Math.min(110, style.baseHCm + Number(b.dataset.h))) }, true).then(() => viewDesign(orderId, guided)); }; });
-    sheetIn.querySelectorAll('[data-wh]').forEach((b) => { b.onclick = () => { rebuild({ wallHCm: Math.max(40, Math.min(110, style.wallHCm + Number(b.dataset.wh))) }, true).then(() => viewDesign(orderId, guided)); }; });
-    sheetIn.querySelectorAll('[data-mh]').forEach((b) => { b.onclick = () => { rebuild({ marbleHCm: Math.max(2, Math.min(8, style.marbleHCm + Number(b.dataset.mh))) }, true).then(() => viewDesign(orderId, guided)); }; });
+  $('#dDepth', root).onclick = () => {
+    openSheet(`<div class="d3presets">${[60, 40, 35].map((v) => `<button class="dpreset" type="button" data-dpt="${v}">${arDigits(v)} سم</button>`).join('')}</div>`);
+    sheetIn.querySelectorAll('[data-dpt]').forEach((b) => {
+      b.onclick = async () => {
+        const d = Number(b.dataset.dpt);
+        order.units = order.units.map((u) => ({ ...u, depthCm: d }));
+        closeSheet();
+        api.render();
+        try { await storeDesign(); } catch (e) { void e; }
+      };
+    });
   };
 
   $('#dColour', root).onclick = () => {
@@ -8128,27 +8138,6 @@ async function viewDesign(orderId, guided = false) {
     });
   };
 
-  $('#dOpening', root).onclick = () => {
-    openSheet(`<div class="row" style="gap:8px">
-      <div style="flex:1"><label class="cl">${t('d3.wall')}</label><select id="opWall" class="big">${WALLS.map((w) => `<option value="${w.key}">${esc(w.name)}</option>`).join('')}</select></div>
-      <div style="flex:1"><label class="cl">${t('d3.kind')}</label><select id="opKind" class="big">${OPENING_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}</select></div>
-    </div>
-    <div class="row" style="gap:8px;margin-top:8px">
-      <div style="flex:1"><label class="cl">${t('d3.w')}</label><input id="opW" class="big" type="text" inputmode="decimal" value="120"></div>
-      <div style="flex:1"><label class="cl">${t('d3.h')}</label><input id="opH" class="big" type="text" inputmode="decimal" value="140"></div>
-    </div>
-    <button class="btn primary block big" type="button" id="opAdd" style="margin-top:10px">${t('d3.add')}</button>`);
-    $('#opAdd', sheetIn).onclick = async () => {
-      const wallKey = $('#opWall', sheetIn).value;
-      const kind = $('#opKind', sheetIn).value;
-      const w = Number(String($('#opW', sheetIn).value).replace(',', '.'));
-      const h = Number(String($('#opH', sheetIn).value).replace(',', '.'));
-      api.addOpening({ wall: wallKey, kind, offsetCm: 0, widthCm: w, heightCm: h });
-      closeSheet();
-      try { await storeDesign(); } catch (e) { void e; }
-    };
-  };
-
   // ٥) الحفظ
   $('#dSave', root).onclick = async () => {
     order.design.kitchen = style;
@@ -8158,20 +8147,6 @@ async function viewDesign(orderId, guided = false) {
     toast(t('d3.saved'));
     location.hash = `#/order/${orderId}`;
   };
-
-  // ٦) صورة المطبخ و2D
-  const photoInput = $('#dPhotoFile', root);
-  if (photoInput) photoInput.onchange = async (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file || !api.setRoomPhoto) return;
-    try {
-      const id = await savePhotoFile(file, { id: mediaId('design-room'), maxSide: 1440 });
-      await api.setRoomPhoto(id);
-      toast(t('d3.photo'));
-    } catch (err) { void err; }
-  };
-  let is2d = false;
-  $('#d2d', root).onclick = () => { is2d = !is2d; stage.style.height = is2d ? 'auto' : ''; api.setMode(is2d ? '2d' : '3d'); };
 
   // ٧) اللمس: إصبع يدوّر، إصبعين يكبّر
   const cv = $('#designCanvas', root);

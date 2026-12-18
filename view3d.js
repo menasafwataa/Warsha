@@ -1,6 +1,8 @@
 // عرض ٣D حقيقي بالكانفس: كاميرا بمنظور، إضاءة ناعمة، خامات بلون القطاع والزجاج،
 // أرضية وحيطة محايدة وظل تحت كل وحدة. كله محلي — مفيش مكتبات برة.
 
+import { finishesOf, resolveColourName } from './finishes.js';
+
 const num = (v) => {
   const n = typeof v === 'string' ? Number(v.trim()) : v;
   return Number.isFinite(n) ? n : 0;
@@ -33,6 +35,23 @@ export function profileColor(settings = {}, code) {
   const ps = (settings.profileSystems || {})[code];
   const mat = (ps && ps.material) || 'aluminium';
   return hexToRgb(MATERIAL_COLORS[mat] || MATERIAL_COLORS.aluminium);
+}
+
+/**
+ * لون الوحدة: اللون اللي المستخدم اختاره (**اللون** في شريط 3D) وإلا لون القطاع.
+ * مينا (١٨ ديسمبر): «اخترت لون أحمر ليه ما ظهرش» — الراسم كان بياخد لون القطاع دايمًا
+ * وبيتجاهل `unit.color`، فأي لون يختاره كان بيضيع.
+ */
+export function unitColorOf(item = {}, settings = {}) {
+  const hexOk = (v) => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(v || '').trim());
+  const own = (item && (item.colorHex || (item.colourRef && item.colourRef.hex))) || '';
+  if (hexOk(own)) return hexToRgb(own);
+  const name = resolveColourName((item && (item.color || (item.colourRef && item.colourRef.name))) || '');
+  if (name) {
+    const f = (finishesOf(settings, item.profileSystem) || []).find((x) => resolveColourName(x.name) === name);
+    if (f && hexOk(f.hex)) return hexToRgb(f.hex);
+  }
+  return profileColor(settings, item.profileSystem);
 }
 
 /** لون الزجاج من نوع الزجاج في الإعدادات. */
@@ -277,7 +296,7 @@ export function render3d(ctx, scene, opts = {}) {
     const x = num(p.xCm);
     // العلوية ٣٥ سم: بترجع لورا لحد الحيطة عشان ظهرها يبقى ملزوق فيها
     const y = isWallTier(item) && hasKitchen ? Math.max(0, kYWall - dep) : num(p.yCm);
-    const base = profileColor(settings, item.profileSystem);
+    const base = unitColorOf(item, settings);
     const sel = selectedId && selectedId === item.id;
     const tint = sel ? [Math.min(255, base[0] * 0.92 + 30), base[1] * 0.8, base[2] * 0.7] : base;
     const frame = shade(tint, 0.78);
