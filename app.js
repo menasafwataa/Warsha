@@ -110,6 +110,7 @@ import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUni
 import { wasteReport, wasteFromCut } from './waste.js';
 import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
 import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD } from './branding.js';
+import { quoteSheet } from './quote-sheet.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
@@ -13296,11 +13297,13 @@ function viewPrintDoc(orderId, kind) {
     const src = approved || st.latest;
     // عرض سعر التصميم من غير نسخة محفوظة: البنود بأسعارها من نفس حساب التصميم
     const designLines = order.isDesignQuote && !src ? (order.lines || []) : [];
+    // الأمر العادي: البنود بتقرا السعر المحفوظ على الأمر (إجمالي البند ← سعر المتر × المساحة ← مش متسجل)
+    const sheet = !src && !order.isDesignQuote ? quoteSheet(order) : null;
     const items = (src && src.items) || (designLines.length
       ? designLines.map((l) => ({ name: l.name || systemName(l.system), size: l.size, qty: l.count, pricePerM2: l.missingPrice ? null : l.pricePerM2, total: l.missingPrice ? null : l.total }))
-      : units.map((u) => ({ name: u.name || systemName(u.system), wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null })));
+      : (sheet ? sheet.rows : units.map((u) => ({ name: u.name || systemName(u.system), wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null }))));
     // لو أي بند سعره مش معروف: مفيش إجمالي خالص، وسطر واحد واضح بدل الأرقام
-    quotePricesUnknown = items.some((it) => it.total == null || it.pricePerM2 == null);
+    quotePricesUnknown = sheet ? sheet.total == null : items.some((it) => it.total == null || it.pricePerM2 == null);
     doc = printDocument({
       kind: 'quote',
       settings: S,
@@ -13323,7 +13326,7 @@ function viewPrintDoc(orderId, kind) {
       })),
       // مفيش إجمالي لو أي بند سعره مش متسجل — ورقة العميل ما تطلعش بأرقام متضاربة
       totals: quotePricesUnknown ? [] : [
-        { label: 'الإجمالي', value: src && src.total != null ? egp(src.total) : (order.total ? egp(order.total) : 'مش متسجل') },
+        { label: 'الإجمالي', value: sheet ? egp(sheet.total) : (src && src.total != null ? egp(src.total) : (order.total ? egp(order.total) : 'مش متسجل')) },
         { label: 'سعر المتر', value: src && src.perM2 != null ? egp(src.perM2) : (order.pricePerM2 ? egp(order.pricePerM2) : '') },
         ...(((order.instalments || {}).lines || []).map((l) => ({
           label: `${docLang === 'en' ? 'Instalment' : 'قسط'} ${l.no} — ${l.due}`,
