@@ -8666,7 +8666,7 @@ async function viewDesign(orderId, guided = false) {
         ...(order.total ? [{ label: t('d3.price'), value: egp(order.total) }] : [])
       ],
       note: t('d3.sheetNote'),
-      images: shot ? [shot] : []
+      images: shot ? [{ src: shot, caption: t('d3.sheetTitle') }] : []
     });
     openPrintDoc(doc);
   };
