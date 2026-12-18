@@ -219,7 +219,13 @@ export function buildSheetItem(input, settings) {
   // التقطيع الحقيقي: الوحدات بتترص على اللوح بأقل هالك، مش قسمة مسطرة
   const sheetMm = {
     wMm: Number(mat.sheetWCm) * 10, hMm: Number(mat.sheetHCm) * 10,
-    kerfMm: (S.cut && S.cut.kerfMm != null) ? Number(S.cut.kerfMm) : 4,
+    // سماكة المنشار من نفس المكان اللي شاشة الإعدادات بتكتب فيه (settings.bar.kerfMm).
+    // قبل كده كانت بتقرا settings.cut.kerfMm اللي مفيش شاشة بتكتب فيه، فالتخطيط دايمًا على ٤ مم
+    // بينما الورشة مسجلة ١٠ — فرق لوح كامل في التخطيط.
+    kerfMm: Number(
+      (S.cut && S.cut.kerfMm != null) ? S.cut.kerfMm
+        : (S.bar && S.bar.kerfMm != null ? S.bar.kerfMm : 4)
+    ),
     grain: def.grain || 'none'
   };
   const pieceList = [{ wMm: modW * 10, hMm: modH * 10, count: pieces, label: def.name }];
