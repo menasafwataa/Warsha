@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v502 · 2026-12-19';
+const APP_VERSION = 'v503 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -4270,6 +4270,9 @@ function viewInvoice(id, draft = null) {
     taxWorkshopNumber: inv.taxWorkshopNumber || '', taxCustomerNumber: inv.taxCustomerNumber || ''
   }, state.settings).catch((e) => toast(e.message || 'المشاركة مش متاحة'));
   $('#payBtn').onclick = () => {
+    // الشيت مفتوح؟ الدوسة التانية ما تعملش حاجة — دوسة مزدوجة على الموبايل
+    // كانت بتفتح شيتين فوق بعض والمستخدم يسجّل الدفعة مرتين.
+    if (document.querySelector('.sheet')) return;
     const sheet = document.createElement('div');
     sheet.className = 'sheet';
     sheet.innerHTML = `<div class="sheetbox">
@@ -4304,7 +4307,9 @@ function viewInvoice(id, draft = null) {
         chequeNo: isChq ? (sheet.querySelector('#payChequeNo') || {}).value : '',
         chequeDueDate: isChq ? (sheet.querySelector('#payChequeDue') || {}).value : ''
       });
-      sheet.remove();
+      // كل الشيتات تتقفل بعد الحفظ — الشيت اللي تحته كان بيفضل مفتوح،
+      // والمستخدم يفتكره لسه مسجلش ويحوّل تاني.
+      document.querySelectorAll('.sheet').forEach((el) => el.remove());
       toast(isChq ? t('chq.saved') : (next.status === 'paid' ? 'الفاتورة مدفوعة' : 'تم تسجيل الدفعة'));
       viewInvoice(next.id);
     };
