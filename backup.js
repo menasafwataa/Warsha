@@ -144,14 +144,21 @@ export function backupSummary(obj) {
   return `${parts.join(' · ')} — اتصدّرت ${c.exportedAt.slice(0, 10)}`;
 }
 
-/** اسم ملف النسخة. */
+/**
+ * اسم ملف النسخة — **لاتيني آمن دايمًا**.
+ * الاسم العربي كان بينزل من غير امتداد على بعض الأجهزة/المتصفحات (Chrome بيحوّل
+ * الاسم لـ`download`)، والملف اللي مالوش .json مش بيتشاف في مربع الاسترجاع.
+ * الاسم العربي بيفضل في الشاشة، والملف اللي بينزل بالإنجليزي.
+ */
 export function backupFileName(workshop, date = new Date()) {
   const p2 = (n) => String(n).padStart(2, '0');
   const d = `${date.getFullYear()}-${p2(date.getMonth() + 1)}-${p2(date.getDate())}`;
   // الوقت كمان: عشان يعرف يختار الملف الصح من بين كذا نسخة على الموبايل
   const hm = `${p2(date.getHours())}${p2(date.getMinutes())}`;
-  const w = String(workshop || 'الورشة').replace(/[\\/:*?"<>|]/g, '-').trim().slice(0, 30);
-  return `نسخة-${w}-${d}-${hm}.json`;
+  // جزء من اسم الورشة لو كان لاتيني؛ الاسم العربي ما يدخلش في اسم الملف خالص
+  const slug = String(workshop || '').normalize('NFKD').replace(/[^\x20-\x7E]/g, '').replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24).toLowerCase();
+  return `warsha-backup-${slug ? slug + '-' : ''}${d}-${hm}.json`;
 }
 
 const SECURE_VERSION=1;
