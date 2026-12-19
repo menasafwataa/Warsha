@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v474 · 2026-12-19';
+const APP_VERSION = 'v475 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -4946,7 +4946,13 @@ async function ensureChequeStatus() {
     p.chequeStatus = 'collected';
     try { await db.put('payments', p); } catch (e) { void e; }
   }
-  return list.length;
+  // ونفس الحكاية للشيكات الصادرة القديمة: كانت بتخصم البنك فورًا → «محصّل»
+  const outs = chequeMigration((state.supplierMoves || []).filter((m) => m && m.kind === 'payment'));
+  for (const m of outs) {
+    m.chequeStatus = 'collected';
+    try { await db.put('supplierMoves', m); } catch (e) { void e; }
+  }
+  return list.length + outs.length;
 }
 
 async function saveCollection({ amount, method, invoice, note, chequeNo, chequeDueDate }) {
@@ -5375,6 +5381,11 @@ function openMoveSheet(supplier, kind) {
     ` : `
       <div class="field"><label>المبلغ</label><input id="mvAmount" type="text" inputmode="decimal"></div>
       <div class="field"><label>طريقة الدفع</label>${methodChips(defaultMethod(state.settings), 'mvPm')}</div>
+      <div id="mvChequeBox" hidden>
+        <div class="field"><label>${t('chq.no')}</label><input id="mvChequeNo"></div>
+        <div class="field"><label>${t('chq.due')}</label>${dmyField('mvchq', todayISO(), { target: '#mvChequeDue' })}<input type="hidden" id="mvChequeDue" value="${esc(todayISO())}"></div>
+        <p class="muted" style="font-size:12px;margin:0 2px 6px">${t('chq.outPendingNote')}</p>
+      </div>
     `}
     <div class="field"><label>ملاحظة</label><input id="mvNote"></div>
     <button class="btn primary block" id="mvSave">حفظ</button>
@@ -5382,6 +5393,12 @@ function openMoveSheet(supplier, kind) {
   </div>`;
   document.body.appendChild(sheet);
   const getMethod = kind === 'payment' ? wireChips(sheet, 'mvPm') : () => null;
+  // الشيك الصادر زيه زي الوارد: معلّق لحد ما يتحصّل — ما يخصمش من البنك على طول
+  const mvChequeBox = sheet.querySelector('#mvChequeBox');
+  const syncMvCheque = () => { if (mvChequeBox) mvChequeBox.hidden = getMethod() !== 'cheque'; };
+  const mvPm = sheet.querySelector('#mvPm');
+  if (mvPm) mvPm.addEventListener('click', () => setTimeout(syncMvCheque, 0));
+  syncMvCheque();
   // بنود المشتريات: كل بند اسم وكمية وسعر وحدة، والإجمالي بيتحسب لوحده
   const items = [];
   const itemsBox = sheet.querySelector('#mvItems');
@@ -5434,10 +5451,16 @@ function openMoveSheet(supplier, kind) {
       note: note || (clean.length ? purchaseSummary(clean) : ''),
       workshopId: wid()
     };
+    if (kind === 'payment' && rec.method === 'cheque') {
+      rec.chequeStatus = 'pending';
+      rec.chequeNo = String((sheet.querySelector('#mvChequeNo') || {}).value || '').trim();
+      rec.chequeDueDate = (sheet.querySelector('#mvChequeDue') || {}).value || rec.date;
+    }
     await db.put('supplierMoves', rec);
     state.supplierMoves = [...(state.supplierMoves || []), rec];
     sheet.remove();
-    toast(kind === 'purchase' ? 'اتسجلت المشتريات' : 'اتسجل سند الدفع');
+    toast(kind === 'purchase' ? 'اتسجلت المشتريات'
+      : (rec.chequeStatus === 'pending' ? t('chq.outSaved') : 'اتسجل سند الدفع'));
     viewSupplier(supplier.id);
   };
 }
@@ -11478,12 +11501,18 @@ function viewTreasury() {
       })()}
     </div>
 
-    ${ledger.cheques && (ledger.cheques.pendingCount || (ledger.cheques.bounced || []).length) ? `<div class="card" id="chequeCard">
+    ${ledger.cheques && (ledger.cheques.pendingCount || (ledger.cheques.out || []).length || (ledger.cheques.bounced || []).length) ? `<div class="card" id="chequeCard">
       <h2>${t('chq.card', { n: ledger.cheques.pendingCount })}</h2>
       ${ledger.cheques.pendingCount ? `<div class="sum"><span>${t('chq.pendingTotal')}</span><b>${egp(ledger.cheques.pendingTotal)}</b></div>` : ''}
       ${ledger.cheques.list.map((p) => `<div class="sum"><span>${esc(p.chequeNo || t('chq.one'))} · ${esc(arDate(p.chequeDueDate || p.date))}${p.customerName ? ' · ' + esc(p.customerName) : ''}</span>
         <span style="white-space:nowrap">${egp(p.amount)}<button class="btn" data-cheque-ok="${esc(p.id)}" style="margin-inline-start:6px;padding:6px 10px;font-size:12px">${t('chq.collect')}</button><button class="btn" data-cheque-no="${esc(p.id)}" style="margin-inline-start:4px;padding:6px 10px;font-size:12px">${t('chq.bounce')}</button></span></div>`).join('')}
       <p class="muted" style="font-size:12px;margin:6px 2px 0">${t('chq.help')}</p>
+      ${(ledger.cheques.out || []).length ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
+        <div class="sum"><span>${t('chq.outCard', { n: ledger.cheques.out.length })}</span><b>${egp(ledger.cheques.out.reduce((a, m) => a + (Number(m.amount) || 0), 0))}</b></div>
+        ${ledger.cheques.out.map((m) => `<div class="sum" style="font-size:12px"><span>${esc(m.chequeNo || t('chq.one'))} · ${esc(arDate(m.chequeDueDate || m.date))}</span>
+          <span style="white-space:nowrap">${egp(m.amount)}<button class="btn" data-out-ok="${esc(m.id)}" style="margin-inline-start:6px;padding:6px 10px;font-size:12px">${t('chq.collect')}</button></span></div>`).join('')}
+        <p class="muted" style="font-size:12px;margin:4px 2px 0">${t('chq.outNote')}</p>
+      </div>` : ''}
       ${ledger.cheques.bounced && ledger.cheques.bounced.length ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
         <div class="sum"><span>${t('chq.bouncedCard', { n: ledger.cheques.bounced.length })}</span><b>${egp(ledger.cheques.bounced.reduce((a, p) => a + (Number(p.amount) || 0), 0))}</b></div>
         ${ledger.cheques.bounced.map((p) => `<div class="sum" style="font-size:12px"><span>${esc(p.chequeNo || t('chq.one'))} · ${esc(arDate(p.chequeDueDate || p.date))}${p.customerName ? ' · ' + esc(p.customerName) : ''}</span><span>${egp(p.amount)}</span></div>`).join('')}
@@ -11570,6 +11599,16 @@ function viewTreasury() {
     const a = ledger.accounts.find((x) => x.id === fromSel.value);
     box.textContent = a ? `المتاح في ${a.name}: ${moneySigned(a.balance)}` : '';
   };
+  root.querySelectorAll('[data-out-ok]').forEach((b) => {
+    b.onclick = async () => {
+      const m = (state.supplierMoves || []).find((x) => x.id === b.dataset.outOk);
+      if (!m) return;
+      m.chequeStatus = 'collected';
+      await db.put('supplierMoves', m);
+      toast(t('chq.outCollected'));
+      viewTreasury();
+    };
+  });
   root.querySelectorAll('[data-cheque-ok],[data-cheque-no]').forEach((b) => {
     b.onclick = async () => {
       const id = b.dataset.chequeOk || b.dataset.chequeNo;

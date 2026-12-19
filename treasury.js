@@ -66,6 +66,12 @@ export function pendingCheques(payments = []) {
     .sort((a, b) => String(a.chequeDueDate || a.date || '').localeCompare(String(b.chequeDueDate || b.date || '')));
 }
 
+/** الشيكات المعلّقة الصادرة (سندات دفع لموردين) — بتتخصم من البنك لما تتحصّل. */
+export function pendingOutCheques(supplierMoves = []) {
+  return (supplierMoves || []).filter((m) => m && m.kind === 'payment' && isCheque(m) && chequeStatus(m) === 'pending')
+    .sort((a, b) => String(a.chequeDueDate || a.date || '').localeCompare(String(b.chequeDueDate || b.date || '')));
+}
+
 /** الشيكات المرتجعة — بتفضل ظاهرة عشان اللي عليه فلوس ما يختفيش. */
 export function bouncedCheques(payments = []) {
   return (payments || []).filter((p) => isCheque(p) && chequeStatus(p) === 'bounced')
@@ -168,7 +174,8 @@ export function treasuryLedger(settings = {}, documents = {}) {
   };
   // الشيك المعلّق مش فلوس في البنك لسه — ما يزوّدش الرصيد
   for (const p of payments) if (countsInBank(p)) add(p.accountId || fallback, 'in', p.amount, p);
-  for (const m of supplierMoves) if (m.kind === 'payment') add(m.accountId || fallback, 'out', m.amount, m);
+  // الشيك الصادر المعلّق مش خارج من البنك لسه — يتخصم لما يتحصّل
+  for (const m of supplierMoves) if (m.kind === 'payment' && countsInBank(m)) add(m.accountId || fallback, 'out', m.amount, m);
   for (const e of expenses) add(e.accountId || fallback, 'out', e.amount, e);
   for (const r of returns) if (r.kind === 'purchase' && r.terms === 'cash') add(r.accountId || fallback, 'in', r.amount, r);
   // مرتجع بيع بكاش: الفلوس رجعت للعميل من الدرج. مرتجع بالحساب مابيمسّش الخزنة.
@@ -192,6 +199,7 @@ export function treasuryLedger(settings = {}, documents = {}) {
       pendingCount: pend.length,
       pendingTotal: r2(pend.reduce((a, p) => a + (Number(p.amount) || 0), 0)),
       list: pend,
+      out: pendingOutCheques(supplierMoves),
       bounced: bouncedCheques(payments)
     },
     total: r2(list.reduce((a, r) => a + r.balance, 0)),
@@ -223,7 +231,7 @@ export function treasuryMoves(settings = {}, documents = {}, accountId = '') {
   };
   const mine = (x) => (x.accountId || defaultAccountId(settings)) === acc.id;
   for (const p of payments) if (mine(p) && countsInBank(p)) add(p.date, 'دفعة من عميل', p.customerName || p.ref || '', 'in', p.amount, p);
-  for (const m of supplierMoves) if (m.kind === 'payment' && mine(m)) add(m.date, 'دفعة لمورد', m.supplierName || '', 'out', m.amount, m);
+  for (const m of supplierMoves) if (m.kind === 'payment' && mine(m) && countsInBank(m)) add(m.date, 'دفعة لمورد', m.supplierName || '', 'out', m.amount, m);
   for (const e of expenses) if (mine(e)) add(e.date, 'مصروف', e.note || e.category || '', 'out', e.amount, e);
   for (const r of returns) {
     if (!mine(r)) continue;
