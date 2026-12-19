@@ -5143,7 +5143,12 @@ function viewSettings() {
           from: nm(workshopCurrency(oldCur)),
           to: nm(workshopCurrency(newCur))
         }), { okText: t('cur.changeOk'), cancelText: t('common.cancel') });
-        if (!okCur) { if (curSel) curSel.value = oldCur; return false; }
+        if (!okCur) {
+          // مفيش تغيير صامت: لو اتقفل الكارت، العملة بتفضل زي ما هي والحفظ بيقف ويقول السبب
+          if (curSel) curSel.value = oldCur;
+          toast(t('cur.changeCancelled', { cur: nm(workshopCurrency(oldCur)) }));
+          return false;
+        }
         s.currencies = rebaseCurrencies(s, newCur);
         s.currencyBase = newCur;
         // أسعار التكلفة (شراء القطاع/الزجاج/الإكسسوار والأجرة) مش بتتحول مع العملة.
@@ -5170,6 +5175,10 @@ function viewSettings() {
     const trimIn = numOrNull(f.get('trimMm'));
     if (trimIn != null && trimIn > 5) toast('سماحية القص لكل طرف من ٠ لـ ٥ مم');
     s.cut = { ...(s.cut || {}), trimPerSideMm: trimIn == null ? 0 : Math.min(5, trimIn) };
+    // أقل طول باقة يتسجل: الخانة كانت بتتعرض وما بتتقريش — تتكتب وترجع فاضية بعد إعادة التحميل.
+    // فاضية = ترجع للافتراضي، مش صفر (صفر معناه «مفيش بواقي خالص»).
+    const offCm = numOrNull(f.get('minOffcutCm'));
+    s.cut.minOffcutMm = offCm != null && offCm > 0 ? Math.round(offCm * 10) : null;
     // وحدة العرض وحدود المقاسات — أرقام في الإعدادات، وفاضية = مش مسجلة
     s.units = { ...(s.units || {}), display: String(f.get('unitDisplay') || 'cm') };
     const limNum = (k) => { const v = f.get(k); return v === '' || v == null ? null : Number(v); };
