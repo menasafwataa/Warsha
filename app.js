@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v465 · 2026-12-19';
+const APP_VERSION = 'v466 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1688,7 +1688,7 @@ function ordersListHTML(query) {
     return `<a class="item" href="#/order/${esc(r.id)}">
           <div class="grow">
             <div class="name">${esc(r.customerName)}</div>
-            <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${t('ord.units', { n: r.units })} · ${r.areaM2} ${t('common.m2')} ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : '')}</div>
+            <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${Number(r.units) === 1 ? t('ord.unitOne') : t('ord.units', { n: r.units })} · ${r.areaM2} ${t('common.m2')} ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : '')}</div>
           </div>
           <div class="amt">${moneyVisible() ? egpIn(o || r, r.total) : ''}${ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''}</div>
         </a>`;
@@ -2227,8 +2227,10 @@ function viewEditor(orderId) {
     try { sum = stepsSummary(draft, state.settings || {}); } catch (e) { el.hidden = true; return; }
     const open = focusKey ? (sum.find((x) => x.key === focusKey) || sum.find((x) => !x.done)) : sum.find((x) => !x.done);
     const idx = open ? sum.findIndex((x) => x.key === open.key) : sum.length - 1;
-    // الخطوة واقفة على إعداد ناقص (تأكيد سلاسل الورشة): الزرار بيقول السبب وبيوّدي على الإصلاح
-    const needsSetup = !!(open && open.missing.some((m) => m.fix === 'profileSetup'));
+    // الإعداد الناقص ممكن يكون في الخطوة المفتوحة أو في تحذير على خطوة «تمام»
+    // (السلسلة تقديرية = تحذير blocking:false). الاتنين لازم الزرار يقولهم.
+    const setupItem = (open ? open.missing : sum.flatMap((x) => x.warn)).find((m) => m.fix === 'profileSetup');
+    const needsSetup = !!setupItem;
     const price = (() => { try { return stepPrice(draft, state.settings || {}, open ? open.key : 'finish'); } catch (e) { return { total: null, reason: '' }; } })();
     el.innerHTML = `
       <h2>${t('steps.title')}</h2>
@@ -2252,7 +2254,7 @@ function viewEditor(orderId) {
       <div class="sum" style="margin-top:6px"><span>${t('steps.priceSoFar')}</span><b>${price.total == null ? esc(price.reason || 'لسه مش محسوب') : egp(price.total)}</b></div>
       <div class="row" style="gap:6px;margin-top:8px">
         <button type="button" class="btn" data-stepnav="-1" ${idx === 0 ? 'disabled' : ''}>${t('steps.prev')}</button>
-        <button type="button" class="btn primary" data-stepnav="1" ${idx === ORDER_STEPS.length - 1 ? 'disabled' : ''}>${needsSetup ? t('steps.goSetup') : t('steps.next')}</button>
+        <button type="button" class="btn primary" data-stepnav="1" ${(!needsSetup && idx === ORDER_STEPS.length - 1) ? 'disabled' : ''}>${needsSetup ? t('steps.goSetup') : t('steps.next')}</button>
         <button type="button" class="btn" data-stepnav="all">${t('steps.showAll')}</button>
       </div>`;
     // وضع «خطوة واحدة في الشاشة»: الشاشة بتعرض كارت الخطوة الحالية بس، وأي حد يقدر يشوف الكل بزر واحد
@@ -2264,6 +2266,13 @@ function viewEditor(orderId) {
         if (d === 'all') { showAll = true; paintSteps(); return; }
         // «التالي» ما يبقاش زرار بيدوس وما بيحصلش حاجة: بيوّدي على تأكيد السلاسل
         if (d === '1' && needsSetup) { location.hash = '#/settings/profile-setup'; return; }
+        // الزرار ما ينفعش يدوس وما يحصلش حاجة: يا ننقل العين للخطوة الجديدة،
+        // يا نقول سبب الوقفة. (مينا ١٩ ديسمبر: «التالي» كان بيسكت)
+        if (d === '1' && open && !open.done && open.missing.length) {
+          const nxtKey = ORDER_STEPS[Math.min(ORDER_STEPS.length - 1, stepIndex(open.key) + 1)].key;
+          const hasCard = !!root.querySelector('[data-step-card~="' + nxtKey + '"]');
+          if (!hasCard) { blockSave(el, open.missing[0].why); return; }
+        }
         showAll = false;
         const next = Math.max(0, Math.min(ORDER_STEPS.length - 1, (open ? stepIndex(open.key) : ORDER_STEPS.length - 1) + Number(d)));
         focusKey = ORDER_STEPS[next].key;
