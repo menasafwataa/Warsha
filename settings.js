@@ -1003,3 +1003,20 @@ for (const mat of Object.values(DEFAULT_SETTINGS.materials || {})) {
 export function cloneSettings(s = DEFAULT_SETTINGS) {
   return JSON.parse(JSON.stringify(s));
 }
+
+/**
+ * دمج الإعدادات على مستوى الحقل.
+ * تاب A فتح الإعدادات، تاب B غيّر الاسم، A غيّر التليفون: قبل كده A كان بيكتب نسخته
+ * الكاملة من الذاكرة فيمسح تغيير B. دلوقتي بياخد من الذاكرة اللي اتغيّر عن وقت التحميل بس.
+ */
+export function mergeSettings(base, mine, theirs) {
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const walk = (b, m, t) => {
+    if (!isObj(m)) return JSON.stringify(m) === JSON.stringify(b) ? t : m;
+    const out = { ...(isObj(t) ? t : {}) };
+    for (const k of Object.keys(m)) out[k] = walk(isObj(b) ? b[k] : undefined, m[k], isObj(t) ? t[k] : undefined);
+    return out;
+  };
+  return walk(base || {}, mine || {}, theirs || {});
+}
+

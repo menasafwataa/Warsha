@@ -4,7 +4,7 @@ import DESIGN_CATALOGUE from './design-catalogue.js';
 import { GLASS_CATALOGUE, GLASS_USES, GLASS_NOTE, GLASS_CHECKED, glassSeeds, glassSeedExists } from './glass-catalogue.js';
 import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogueSeeds } from './accessories-catalogue.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
-import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight } from './settings.js';
+import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight, mergeSettings } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag, priceEstimateShort } from './steps.js';
 import { emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v420 · 2026-12-19';
+const APP_VERSION = 'v421 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -420,6 +420,8 @@ async function boot() {
   state.current = (cur && cur.value && state.workshops.some((w) => w.id === cur.value.workshopId))
     ? cur.value.workshopId : state.workshops[0].id;
   state.settings = state.workshops.find((w) => w.id === state.current).settings;
+  // خط الأساس للدمج: أي حقل يختلف عن النسخة دي بعد كده يبقى الشاشة هي اللي غيّرته
+  state.settingsBase = structuredClone(state.settings);
   // معرّف التثبيت: أساس بصمة الجهاز اللي كود التنشيط مربوط بيها — بيتولد مرة ويفضل مع الورشة
   if (!state.settings.installId) {
     state.settings.installId = `inst-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -934,8 +936,13 @@ async function saveWorkshop() {
   // كل حفظ بيعيد تعليم أصل القطاعات: كتالوج البرنامج ولا إضافة الورشة
   markOrigins(state.settings, BUNDLED_PROFILES, 1);
   const w = state.workshops.find((x) => x.id === wid());
-  w.settings = state.settings;
+  let stored = null;
+  try { stored = await db.get('workshops', w.id); } catch (e) { void e; }
+  const theirs = stored && stored.settings;
+  // نسخة التخزين ممكن تكون أحدث من ذاكرة الشاشة (تاب تاني حفظ) — الحقول اللي اتغيّرت هنا بس هي اللي بتتكتب
+  w.settings = (theirs && state.settingsBase) ? mergeSettings(state.settingsBase, state.settings, theirs) : state.settings;
   await db.put('workshops', w);
+  state.settingsBase = structuredClone(state.settings);
 }
 
 async function seedDemo() {
@@ -2380,6 +2387,34 @@ function viewEditor(orderId) {
     syncFromDom();await db.put('settings',{key:orderDraftKey,value:structuredClone(draft)});
     state.unfinishedOrders[orderDraftKey]=structuredClone(draft);state.draft=null;return true;
   },discard:()=>{state.draft=null;}});
+  // حفظ تلقائي: كل ٥ ثواني بعد آخر تغيير. قبل كده الكتابة كانت بتضيع لو الصفحة اتعملها
+  // إعادة تحميل أو التاب اتقفل — المسودة كانت بتتحفظ بس عند التنقل بين الشاشات.
+  startEditorAutoSave(root, draft, syncFromDom, orderDraftKey, initial);
+}
+
+// مؤقت الحفظ التلقائي لمسودة الأمر (واحد بس في أي وقت)
+let editorAutoTimer = null;
+function startEditorAutoSave(root, draft, syncFromDom, draftKey, initialJson) {
+  if (editorAutoTimer) { clearInterval(editorAutoTimer); editorAutoTimer = null; }
+  let saved = initialJson;
+  const tick = async () => {
+    // الشاشة اتغيّرت: المؤقت يقف بدل ما يفضل يكتب مسودة من شاشة مش موجودة
+    if (!root.isConnected) { clearInterval(editorAutoTimer); editorAutoTimer = null; return; }
+    try {
+      if (!db.isPersistent || !db.isPersistent()) return;
+      syncFromDom();
+      const now = JSON.stringify(draft);
+      if (now === saved) return;
+      await db.put('settings', { key: draftKey, value: structuredClone(draft) });
+      state.unfinishedOrders[draftKey] = structuredClone(draft);
+      saved = now;
+    } catch (e) { void e; }
+  };
+  editorAutoTimer = setInterval(tick, 5000);
+  // إعادة التحميل أو قفل التاب: نحفظ قبل الخروج كمان
+  const flush = () => { if (root.isConnected) tick(); };
+  window.addEventListener('beforeunload', flush);
+  document.addEventListener('visibilitychange', flush);
 }
 
 // قفل الحفظ: ضغطة واحدة = أمر واحد. من غير القفل ده، أي نداء تاني (زرار، إعادة رسم،
