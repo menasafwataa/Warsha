@@ -107,9 +107,14 @@ export function usersOf(settings = {}) {
   return (settings.access && settings.access.users) || [];
 }
 
-/** هل فيه قفل مفعّل؟ (مستخدم واحد على الأقل عنده بين) */
+/**
+ * هل فيه قفل مفعّل؟
+ * مستخدم واحد على الأقل عنده بين، أو بين صاحب الورشة — بين صاحب الورشة بيتحفظ
+ * في `access.owner` مش في قايمة المستخدمين، وكان بيتحفظ وخلاص من غير ما القفل
+ * يتفعّل، يعني الجهاز بيفضل مفتوح على الفلوس والمخزون رغم إن صاحبه حاطط بين.
+ */
 export function lockEnabled(settings = {}) {
-  return usersOf(settings).some((u) => !!u.pinHash);
+  return usersOf(settings).some((u) => !!u.pinHash) || !!ownerPin(settings);
 }
 
 /**
