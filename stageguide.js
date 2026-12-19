@@ -98,7 +98,10 @@ export function guideFor(stage, { guides = null, order = null, units = [] } = {}
     stage: key,
     stageName: STAGE_NAMES[key],
     title: `ورقة تعليمات — ${STAGE_NAMES[key]}`,
-    orderLabel: (order && (order.label || order.id)) || '',
+    // رقم الأمر المسلسل اللي الصنايعي بيتكلم بيه — مش معرّف قاعدة البيانات
+    orderLabel: (order && (order.number != null && String(order.number).trim() !== ''
+      ? '#' + order.number
+      : (order.label || order.id))) || '',
     customer: (order && order.customer && order.customer.name) || '',
     steps: clone(steps),
     checks: clone(checks),
