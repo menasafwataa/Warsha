@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v559 · 2026-12-19';
+const APP_VERSION = 'v560 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -5998,6 +5998,22 @@ function viewHome() {
   view().innerHTML = `
     ${snapBroken ? `<a class="stalebar" href="#/settings">${t('home.snapshotFailed')}</a>` : ''}
     ${stale.show ? `<a class="stalebar" href="#/settings">${t('home.backupStale')}</a>` : ''}
+    ${(() => {
+      // تشيك ليست التجهيز على الرئيسية: ورشة لسه بتظبط نفسها كانت بتشوف شبكة أدوات
+      // ومفيش حاجة تقولها «ابدأ منين». بنعرض أول ٣ نواقص بزرار يوصل مكانها.
+      let gaps = [];
+      try { gaps = setupGaps() || []; } catch (e) { return ''; }
+      if (!gaps.length) return '';
+      const first = gaps.slice(0, 3);
+      return `<div class="card" style="margin:0 4px 10px">
+        <h2>${t('setup.title')}</h2>
+        <p class="muted" style="margin:0 4px 8px;font-size:12px">${t('setup.note')}</p>
+        ${first.map((g) => `<a class="item" href="${esc(g.href)}" style="margin-bottom:6px">
+          <div class="grow"><div class="name">${esc(g.name)}</div><div class="sub">${esc(g.why || '')}</div></div>
+          <span class="muted">›</span></a>`).join('')}
+        ${gaps.length > first.length ? `<div class="muted" style="font-size:12px">${t('setup.more', { n: gaps.length - first.length })}</div>` : ''}
+      </div>`;
+    })()}
     ${homeGrid()}
     <div class="home3">
       ${big.map((b) => `<a class="h3" href="${b.href}"><span class="h3i">${icon(b.icon, 60)}</span><span class="h3n">${esc(b.label)}</span></a>`).join('')}
