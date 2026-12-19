@@ -7,6 +7,7 @@ export const MM_PER_CM = 10;
 const r1 = (n) => Math.round(n * 10) / 10;
 const toArabic = (n) => String(n).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
 const r2 = (n) => Math.round(n * 100) / 100;
+const r3 = (n) => Math.round(n * 1000) / 1000;
 const toMm = (v) => Math.round(v * MM_PER_CM);
 
 function num(v, label) {
@@ -331,7 +332,11 @@ export function buildItem(input, settings) {
     widthCm: r1(W),
     heightCm: r1(H),
     leaves: leavesOut,
-    areaM2: mul(areaM2),
+    // المساحة الخام (من غير تقريب) للفلوس: ٩٠×٨٥ = ٠٫٧٦٥ م²، والتقريب لرقمين كان
+    // بيحوّلها ٠٫٧٧ ويزوّد ١٥ ج على ٣٠٠٠/م². المعروض بقى ٣ خانات (٠٫٧٦٥) عشان
+    // الأمتار × السعر = الإجمالي اللي تحتيه بالظبط، والتقريب على المبلغ النهائي بس.
+    areaM2Raw: areaM2 * count,
+    areaM2: r3(areaM2 * count),
     pieces,
     glassPanels,
     glassAreaM2: mul(glassAreaM2),
