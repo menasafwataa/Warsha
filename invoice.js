@@ -29,13 +29,14 @@ export function uniqueDocNumber(rows = [], counter = 0) {
 export function invoiceStatus(inv) {
   const total = Number(inv.total) || 0;
   const paid = Number(inv.paid) || 0;
-  // فاتورة من غير بنود (إجمالي 0) مش «مدفوعة» — مفيش حاجة اتدفعت أصلاً
-  if (!(total > 0)) return 'unpaid';
+  // فاتورة من غير بنود (إجمالي 0) مش «مدفوعة» ومش «عليها باقي» — مفيش حاجة اتحسبت
+  // أصلاً، فالحالة اسمها «فاتورة بدون بنود» عشان ما تقرأش كأن العميل مدين.
+  if (!(total > 0)) return 'empty';
   if (paid >= total - 0.01) return 'paid';
   return paid > 0 ? 'partial' : 'unpaid';
 }
 
-export const STATUS_LABEL = { paid: 'مدفوعة', partial: 'مدفوعة جزئياً', unpaid: 'عليها باقي' };
+export const STATUS_LABEL = { paid: 'مدفوعة', partial: 'مدفوعة جزئياً', unpaid: 'عليها باقي', empty: 'فاتورة بدون بنود' };
 
 /**
  * هل الأمر جاهز يتحوّل لفاتورة؟ بيرجع سبب واضح + مكان الحل.

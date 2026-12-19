@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v540 · 2026-12-19';
+const APP_VERSION = 'v541 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -664,6 +664,7 @@ async function boot() {
   try { const ga = document.getElementById('globalAsst'); if (ga) ga.textContent = t('asst.label'); } catch (e) { void e; }
   window.addEventListener('hashchange', route);
   installUnsavedGuard();
+installFormMessages();
   if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
   netDot();
   registerSW();
@@ -1585,6 +1586,25 @@ function fieldsDirty(){
 }
 function dirtyScreen(){return !!readScreenDraft?.() || fieldsDirty();}
 function registerScreenDraft({dirty,save,discard}){readScreenDraft=dirty;saveScreenDraft=save;discardScreenDraft=discard;}
+// فقاعات التحقق: المتصفح بيكتب رسالته بلغة الويندو — «Please fill out this field.»
+// على واجهة عربية. بنستبدلها برسالة من القاموس قبل ما تتعرض، وب نصفّرها أول ما
+// المستخدم يكتب أو يغيّر، عشان الحفظ ما يفضلش مقفول برسالة قديمة.
+function installFormMessages(){
+  document.addEventListener('invalid', (e) => {
+    const el = e.target;
+    if (!el || typeof el.setCustomValidity !== 'function') return;
+    if (el.validity && el.validity.customError) return;
+    el.setCustomValidity(t(el.validity && el.validity.valueMissing ? 'form.required' : 'form.badValue'));
+  }, true);
+  const clear = (e) => {
+    const el = e.target;
+    if (!el || typeof el.setCustomValidity !== 'function') return;
+    if (el.validity && el.validity.customError) el.setCustomValidity('');
+  };
+  document.addEventListener('input', clear, true);
+  document.addEventListener('change', clear, true);
+}
+
 function installUnsavedGuard(){
   const seen=new MutationObserver(records=>{
     for(const r of records)for(const node of r.addedNodes){
