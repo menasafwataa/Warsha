@@ -129,7 +129,7 @@ import { storeProduct, storeOrder, paymentMethods } from './store.js';
 import { locationOf, mapLink, lonToTileX, latToTileY, tileToLon, tileToLat, tileUrl } from './geo.js';
 import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2, PART_ROLES, unitTemplate, templateAreaCm2, templateSummary } from './kitchens.js';
 import { nestSheets } from './sheets.js';
-import { customerStatement, statementText } from './statement.js';
+import { customerStatement, statementCurrencies, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
 import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, ACCOUNT_KINDS, isCheque, chequeStatus, countsInBank, pendingCheques, chequeMigration, chequeStatusName } from './treasury.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v538 · 2026-12-19';
+const APP_VERSION = 'v539 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -12027,38 +12027,52 @@ function viewCustomerStatement(id) {
   const returns = (state.returns || []).filter((r) => r.customerId === id);
   const orders = (state.orders || []).filter((o) => o.customerId === id);
   // الفواتير بتعرض المدفوع من مستندات الدفعات، مش من رقم مخزّن على الفاتورة
-  const st = customerStatement({ customer: c, invoices: invoices.map((i) => invPaid(i)), payments, returns, orders });
-  // كشف الحساب بيتعرض بعملة مستندات العميل — مش بعملة الورشة الحالية
-  const cCur = docsCurrency([...invoices, ...payments]);
-  const stMoney = groupMoney([...invoices, ...payments]);
+  const paid = invoices.map((i) => invPaid(i));
   setHeader(`كشف حساب — ${c.name}`, `#/customer/${id}`);
+  // كشف العميل: صف لكل عملة. قبل كده كان رقم واحد مجموع من عملتين ومكتوب جنبه «ج»
+  // و«(عملات مختلطة)» — وده ورق بيروح للعميل، فالرقم لازم يكون بعملته هو.
+  const base = moneyCurrency().code;
+  const blocks = statementCurrencies({ customer: c, invoices: paid, payments, returns, orders }, base);
+  const money = (code) => (n) => egpIn({ currency: code }, n);
+  const rowLine = (cur, r) => {
+    const m = money(cur);
+    return `<div class="sum" style="align-items:flex-start">
+        <span>${esc(arDate(r.date) || '—')} · ${esc(r.label)}</span>
+        <span>${r.debit ? m(r.debit) : m(-(r.credit || 0))} · <b>${m(r.balance)}</b></span>
+      </div>`;
+  };
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>${esc(c.name)}</span><b>${c.phone ? esc(c.phone) : ''}</b></div>
-      <div class="sum"><span>عدد الأوامر</span><span>${st.totals.orders}${st.totals.uninvoiced ? ` (${st.totals.uninvoiced} من غير فاتورة)` : ''}</span></div>
-      <div class="sum"><span>إجمالي الفواتير</span><span>${stMoney(st.totals.invoices)}</span></div>
-      <div class="sum"><span>مدفوع</span><span>${stMoney(st.totals.paid + st.totals.collections)}</span></div>
-      <div class="sum"><span>مرتجعات</span><span>${stMoney(-st.totals.returns)}</span></div>
-      <div class="sum"><span>${t('st.net')}</span><b>${stMoney(st.totals.net)}</b></div>
-      ${st.totals.refundsCash ? `<div class="sum"><span>${t('st.refundsCash')}</span><span>${stMoney(st.totals.refundsCash)}</span></div>` : ''}
-      <div class="sum"><span>المستحق</span><b>${stMoney(st.closing)}</b></div>
-      <div class="row" style="margin-top:10px">
-        <button class="btn" id="csPrint">طباعة / PDF</button>
-        <button class="btn primary" id="csWa">واتساب</button>
-      </div>
+      ${blocks.length > 1 ? `<p class="note" style="margin:6px 2px 0">${t('st.perCurrency')}</p>` : ''}
     </div>
-    <div class="card">
-      <h2>الحركة</h2>
-      ${st.rows.length ? st.rows.map((r) => `<div class="sum" style="align-items:flex-start">
-        <span>${esc(r.date || '—')} · ${esc(r.label)}</span>
-        <span>${r.debit ? stMoney(r.debit) : egpMinusIn({ currency: cCur }, r.credit)} · <b>${stMoney(r.balance)}</b></span>
-      </div>`).join('') : '<p class="muted">مفيش حركة على العميل ده.</p>'}
+    ${blocks.map((b) => {
+      const st = b.statement, cur = b.currency, m = money(cur);
+      return `<div class="card">
+        <h2>${esc(cur)}</h2>
+        ${st.totals.orders ? `<div class="sum"><span>عدد الأوامر</span><span>${st.totals.orders}${st.totals.uninvoiced ? ` (${st.totals.uninvoiced} من غير فاتورة)` : ''}</span></div>` : ''}
+        <div class="sum"><span>إجمالي الفواتير</span><span>${m(st.totals.invoices)}</span></div>
+        <div class="sum"><span>مدفوع</span><span>${m(st.totals.paid + st.totals.collections)}</span></div>
+        <div class="sum"><span>مرتجعات</span><span>${m(-st.totals.returns)}</span></div>
+        <div class="sum"><span>${t('st.net')}</span><b>${m(st.totals.net)}</b></div>
+        ${st.totals.refundsCash ? `<div class="sum"><span>${t('st.refundsCash')}</span><span>${m(st.totals.refundsCash)}</span></div>` : ''}
+        <div class="sum"><span>المستحق</span><b>${m(st.closing)}</b></div>
+      </div>
+      <div class="card">
+        <h2>${t('st.moves')} · ${esc(cur)}</h2>
+        ${st.rows.length ? st.rows.map((r) => rowLine(cur, r)).join('') : `<p class="muted">${t('st.noMoves')}</p>`}
+      </div>`;
+    }).join('')}
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="csPrint">طباعة / PDF</button>
+      <button class="btn primary" id="csWa">واتساب</button>
     </div>
     <div style="height:12px"></div>`;
   const root = view();
-  $('#csPrint', root).onclick = () => printReport(view());
+  $('#csPrint', root).onclick = () => printReport(view(), { title: `كشف حساب — ${c.name}` });
   $('#csWa', root).onclick = () => {
-    const txt = statementText(c, st, (state.settings.workshop || {}).name || '', docsCurrency([...invoices, ...payments]) || '');
+    const ws = (state.settings.workshop || {}).name || '';
+    const txt = blocks.map((b) => statementText(c, b.statement, ws, b.currency)).join('\n\n');
     shareText(`كشف حساب — ${c.name}`, txt);
   };
 }

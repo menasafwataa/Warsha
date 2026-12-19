@@ -62,6 +62,30 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
   return { rows, totals, opening, closing: balance };
 }
 
+/**
+ * الكشف مقسوم على العملات: صف لكل عملة، ومفيش جمع بين عملتين.
+ * الرصيد الافتتاحي وعدد الأوامر أرقام واحدة بعملة الورشة، فبيتحسبوا في بلوك العملة الأساسية بس.
+ */
+export function statementCurrencies({ customer = {}, invoices = [], payments = [], returns = [], orders = [] } = {}, fallback = 'EGP') {
+  const codeOf = (d) => String((d && d.currency) || fallback);
+  const codes = [...new Set([...invoices, ...payments, ...returns].map(codeOf))];
+  if (!codes.length) codes.push(fallback);
+  codes.sort((a, b) => (a === fallback ? -1 : b === fallback ? 1 : String(a).localeCompare(String(b))));
+  return codes.map((code) => {
+    const isBase = code === fallback;
+    return {
+      currency: code,
+      statement: customerStatement({
+        customer: isBase ? customer : { ...customer, openingBalance: 0 },
+        invoices: invoices.filter((i) => codeOf(i) === code),
+        payments: payments.filter((p) => codeOf(p) === code),
+        returns: returns.filter((r) => codeOf(r) === code),
+        orders: isBase ? orders : []
+      })
+    };
+  });
+}
+
 /** نص الكشف للواتساب: مختصر وواضح، من غير تفاصيل داخلية. */
 export function statementText(customer = {}, statement = {}, workshop = '', currency = '') {
   // عملة المستند: الكشف اللي بيتشير على واتساب لازم يقول نفس عملة الشاشة
