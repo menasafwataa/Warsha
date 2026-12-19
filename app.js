@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v482 · 2026-12-19';
+const APP_VERSION = 'v483 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2942,8 +2942,13 @@ async function saveDraftInner(existing) {
   const saveAnchor = $('#save');
   // تاريخ مستحيل (زي 2026-150-120) ما يعديش: الحفظ بيقول السبب بدل ما الحساب يفشل بسببه
   if (!isValidISODate(draft.date)) {
-    blockSave(saveAnchor, 'التاريخ غلط — اكتب اليوم والشهر والسنة صح');
+    // الرسالة في مكانين: جنب الزرار (زي أي منع حفظ) وفي توست — لأن شريط الحفظ
+    // تحت ممكن يكون ملزوق في الآخر والرسالة جنبه تطلع برّه نظر المستخدم.
+    blockSave(saveAnchor, t('dmy.badDate'));
+    toast(t('dmy.badDate'), TOAST_MS_BLOCK);
     saveMark('bad-date', { date: String(draft.date || '') });
+    const df = $('#dmydate0-d');
+    if (df) { df.scrollIntoView({ block: 'center' }); df.focus(); }
     return;
   }
   // تحذير التخزين بقى رسالة جنب الزرار + الحفظ بيكمّل. قبل كده كان شيت، ولو ما اتردش عليه
@@ -18014,6 +18019,21 @@ for (const ev of ['change', 'input']) {
       const bad = filled && !iso;
       span.style.outline = bad ? '1px solid var(--danger, #c00)' : '';
       span.setAttribute('aria-invalid', bad ? 'true' : 'false');
+      // رسالة جنب الخانة نفسها — مش سكوت لحد ما يدوس حفظ
+      let msgEl = span.nextElementSibling && span.nextElementSibling.classList && span.nextElementSibling.classList.contains('dmy-msg')
+        ? span.nextElementSibling : null;
+      if (bad) {
+        if (!msgEl) {
+          msgEl = document.createElement('div');
+          msgEl.className = 'dmy-msg';
+          msgEl.setAttribute('role', 'alert');
+          msgEl.style.cssText = 'font-size:12px;color:#a33;margin:2px 2px 4px';
+          span.parentNode.insertBefore(msgEl, span.nextSibling);
+        }
+        msgEl.textContent = t('dmy.badDate');
+      } else if (msgEl) {
+        msgEl.remove();
+      }
       if (hid && hid.value !== iso) {
         hid.value = iso;
         // أي كود مربوط بالخانة القديمة لازم يحس بالتغيير

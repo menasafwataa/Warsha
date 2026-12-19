@@ -29,7 +29,8 @@ ok('dmyISO بيرجع فاضي للتاريخ الغلط', () => {
 
 ok('الحفظ بيمنع تاريخ غلط ويقول السبب', () => {
   assert.ok(/if \(!isValidISODate\(draft\.date\)\) \{/.test(src), 'مفيش منع في الحفظ');
-  assert.ok(/التاريخ غلط — اكتب اليوم والشهر والسنة صح/.test(src), 'مفيش رسالة واضحة');
+  assert.ok(/t\('dmy\.badDate'\)/.test(src), 'مفيش رسالة واضحة');
+  assert.ok(/'dmy\.badDate': 'التاريخ غلط — اكتب اليوم والشهر والسنة صح'/.test(fs.readFileSync(new URL('../i18n.js', import.meta.url), 'utf8')), 'نص الرسالة مش في القاموس');
   assert.ok(/saveMark\('bad-date'/.test(src), 'التاريخ الغلط مش متسجل في التشخيص');
 });
 
