@@ -44,7 +44,7 @@ import { layoutKitchen } from './kitchenlayout.js';
 import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, applyImport, touchProfile } from './catalog.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
-import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES, BACKUP_STORE_NAMES, encryptBackup, decryptBackup, isEncryptedBackup, ENCRYPTED_BACKUP_LIMIT, backupRecordsWithMedia, validatedRestoreData, encodeBackupFile, decodeBackupPayload, backupMissingStores } from './backup.js';
+import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES, BACKUP_STORE_NAMES, encryptBackup, decryptBackup, isEncryptedBackup, ENCRYPTED_BACKUP_LIMIT, backupRecordsWithMedia, validatedRestoreData, backupErrorKind, encodeBackupFile, decodeBackupPayload, backupMissingStores } from './backup.js';
 import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapshot, daysSince, needsAutoSnapshot, backupWarning, storageFailed } from './snapshots.js';
 import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum, hasKey } from './i18n.js';
 let designModule;
@@ -91,7 +91,7 @@ import { countRefs, movedTotal, PROFILE_MERGES, findProfileKey } from './profile
 import * as COSTSET from './costsettings.js';
 import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf } from './costsettings.js';
 import { installArabicInputs } from './digits.js';
-import { DEFAULT_TAX_RATE, grossReturnTax, taxApplies } from './tax.js';
+import { DEFAULT_TAX_RATE, grossReturnTax, taxApplies, computeTax } from './tax.js';
 import { OFFLINE_ONLY, OFFLINE_NOTE } from './offline-mode.js';
 import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict, activateDevice, cloudSnapshotUpload, cloudSnapshotList, cloudSnapshotGet } from './synclocal.js';
 import { conflictRows, firstConflictIndex, conflictAt } from './syncconflicts.js';
@@ -115,7 +115,7 @@ import { wasteReport, wasteFromCut } from './waste.js';
 import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
 import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD } from './branding.js';
 import { quoteSheet } from './quote-sheet.js';
-import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser } from './access.js';
+import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins } from './access.js';
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
 import { translateDom } from './en-extra.js';
 import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v418 · 2026-12-19';
+const APP_VERSION = 'v419 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -848,7 +848,11 @@ function encryptedBackupSheet(raw = null) {
         file=new File([bytes],`Warsha-${todayISO()}.warsha`,{type:'application/octet-stream'});
         save.hidden=false;status.textContent=t('backup.ready');
       }
-    }catch{status.textContent=t(raw?'backup.badPassword':'backup.prepareFailed');}
+    }catch(err){
+      // كلمة سر غلط ≠ ملف تالف ≠ إصدار قديم: كل واحد له رسالة
+      if(raw){const kind=backupErrorKind(err);status.textContent=t(kind==='password'?'backup.badPassword':kind==='version'?'backup.oldVersion':'backup.badFile');}
+      else status.textContent=t('backup.prepareFailed');
+    }
     finally{prepare.disabled=pw.disabled=false;if(again)again.disabled=false;}
   };
   save.onclick=async()=>{
@@ -865,7 +869,10 @@ function encryptedBackupSheet(raw = null) {
     if(!plan||!active()||restore.disabled)return;
     if(syncConfigured()){status.textContent=t('backup.restoreUnlink');return;}
     restore.disabled=true;
-    try{await db.mergeBackupData(plan);}
+    // نسخة أمان قبل الاستبدال — نفس اللي المسار العادي بيعمله، عشان الغلط يترجع
+    try { await takeSnapshot('before-restore'); } catch (e) { void e; }
+    // الاسترجاع استبدال كامل بنفس معاملة المسار العادي (replace)، مش دمج
+    try{await db.replaceBackupData(plan, { skip: db.BACKUP_DATA_STORES.filter((n) => !(n in plan)) });}
     catch{status.textContent=t('backup.restoreFailed');restore.disabled=false;return;}
     try {
       state.workshops=await db.getAll('workshops');
@@ -1245,7 +1252,14 @@ function moneyVisible(role = session.role) {
   return role === 'owner' || canAccess(role, '/collections');
 }
 
+// صاحب الورشة مش مستخدم في القايمة: معرّفه ثابت 'owner' وبيدخل من شاشة القفل
+const OWNER_ID = 'owner';
+function ownerLabel() {
+  const w = (state.settings && state.settings.workshop) || {};
+  return String(w.name || '').trim() || 'صاحب الورشة';
+}
 function currentUser() {
+  if (session.userId === OWNER_ID) return { id: OWNER_ID, name: ownerLabel(), role: 'owner', pinHash: null };
   return usersOf(state.settings).find((u) => u.id === session.userId) || null;
 }
 function isLocked() {
@@ -1331,6 +1345,10 @@ function route() {
   if (assistantInvoiceDraft && location.hash!==`#/invoice/draft/${encodeURIComponent(assistantInvoiceDraft.invoice.orderId)}`) assistantInvoiceDraft=null;
   refreshEditor = null;
   const path = location.hash.replace(/^#/, '') || '/orders';
+  // الفني أول دخول كان بيقع على «تجهيز قطاع الورشة» (مسار مش من صلاحياته) → الرئيسية
+  if (!isLocked() && path.startsWith('/settings/profile-setup') && !canAccess(session.role, '/settings/profile-setup')) {
+    permitLeaving(); location.replace('#/'); return;
+  }
   if(path==='/'&&!isLocked()&&state.settings.profileChoicesConfirmed!==true&&state.settings.profileSetupDismissed!==true&&canAccess(session.role,'/settings/profile-setup')){
     if(!session.profileSetupSeen?.has(wid())){session.profileSetupSeen ||= new Set();session.profileSetupSeen.add(wid());permitLeaving();location.replace('#/settings/profile-setup');return;}
   }
@@ -2509,6 +2527,8 @@ function viewOrder(id) {
   if (!o) { location.hash = '#/orders'; return; }
   // المستند بيتعرض بعملته هو (المحفوظة وقت الإنشاء) — مش بعملة الورشة الحالية
   const egp = (n, c2) => egpIn(o, n, c2 === undefined ? getLang() : c2);
+  // الفني وأمين المخزن بيفتحوا الأمر: مقاسات ومراحل بس، من غير أسعار
+  const canSeeMoney = moneyVisible();
   const inv = state.invoices.find((i) => i.orderId === o.id);
   setHeader(t('ord.docTitle'), '#/orders');
   // سطر واحد، مش تنبيه كل مرة: التصميم اللي الأمر اتولد منه اتغيّر بعده.
@@ -2655,12 +2675,14 @@ function viewOrder(id) {
         // بند سعره مش مسجل ماينفعش يتعرض صفر — الصفر الكاذب عيب ثقة
         const pv = Number(String(l.pricePerM2 == null ? '' : l.pricePerM2).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/,/g, ''));
         const noPrice = !Number.isFinite(pv) || pv <= 0;
+        // الفني وأمين المخزن بيفتحوا الأمر، بس مش من حقهم يشوفوا سعر المتر ولا الإجمالي
+        const price = canSeeMoney ? ` × ${noPrice ? t('ord.priceUnknown') : egp(l.pricePerM2)}` : '';
         return `<div class="sum" style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
-        <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}<br><span class="muted">${l.areaM2} م² × ${noPrice ? t('ord.priceUnknown') : egp(l.pricePerM2)}</span></span>
-        <b>${noPrice ? t('ord.priceUnknown') : egp(l.total)}</b></div>`;
+        <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}<br><span class="muted">${l.areaM2} م²${price}</span></span>
+        ${canSeeMoney ? `<b>${noPrice ? t('ord.priceUnknown') : egp(l.total)}</b>` : ''}</div>`;
       }).join('')}
-      ${(o.extraLines || []).map((e) => `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(e.name)}</span><b>${egp(e.amount)}</b></div>`).join('')}
-      ${(() => {
+      ${canSeeMoney ? (o.extraLines || []).map((e) => `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(e.name)}</span><b>${egp(e.amount)}</b></div>`).join('') : ''}
+      ${!canSeeMoney ? `<p class="note" style="margin:8px 4px 0">${t('ord.moneyHidden')}</p>` : (() => {
         // المسودة: بنعرض المحسوب من بنودها مع وسم واضح، ومفيش صفر كاذب مكان رقم حقيقي
         const tv = orderDisplayTotal(o, () => computeOrder(draftFromOrder(o), state.settings));
         return `<div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:18px;font-weight:700"><span>الإجمالي</span><span>${tv.amount != null ? egp(tv.amount) : t('ord.notComputed')}</span></div>
@@ -2695,7 +2717,7 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/field">${t('field.title')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/divisions">${t('div.title')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/instalments">${t('inst.title')}</a>
-      <a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>
+      ${['owner', 'acc'].includes(session.role) ? `<a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>` : ''}
     </div>
     ${videoSupported() && (o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>` : ''}
     ${!canAccess(session.role, '/invoice') ? '' : inv
@@ -2854,6 +2876,14 @@ function viewOrder(id) {
   if (expImg) expImg.onclick = async () => {
     const url = orderImage(o.units || [], state.settings, 1400);
     if (!url) { toast(t('export.none')); return; }
+    // الصورة بتتحفظ على الأمر نفسه: كانت بتتنزّل وتضيع، فماكانتش تطلع في عرض السعر
+    try {
+      const saved = orderImage(o.units || [], state.settings, 900) || url;
+      const next = { ...o, design: { ...(o.design || {}), image: saved, imageAt: new Date().toISOString() } };
+      await db.put('orders', next);
+      state.orders = state.orders.map((x) => (x.id === o.id ? next : x));
+      toast(t('ord.designSaved'));
+    } catch (e) { void e; }
     const blob = await (await fetch(url)).blob();
     const name = `تصميم-${(o.customer && o.customer.name) || 'أمر'}-${o.id.split('-').pop()}.png`;
     const file = new File([blob], name, { type: 'image/png' });
@@ -2889,7 +2919,15 @@ function viewSheet(id) {
       </table>
       <div class="sum"><span>إجمالي الشغل</span><span>${egp(o.itemsTotal)}</span></div>
       ${o.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(o.extrasTotal)}</span></div>` : ''}
-      <div class="sum big"><span>الإجمالي</span><span>${egp(o.total)}</span></div>
+      ${Number(o.discountAmount) > 0 ? `<div class="sum"><span>${t('sheet.discount')}</span><span>− ${egp(o.discountAmount)}</span></div>` : ''}
+      ${(() => {
+        // الضريبة على العميل المسجل والورشة المسجلة بس — نفس قاعدة الفاتورة
+        const tx = computeTax({ base: o.total, customer: customerOf(o.customerId) || o.customer || {}, settings: state.settings });
+        return tx.applies
+          ? `<div class="sum"><span>${t('sheet.tax', { n: arDigits(tx.rate) })}</span><span>${egp(tx.amount)}</span></div>
+             <div class="sum big"><span>${t('sheet.totalWithTax')}</span><span>${egp(tx.total)}</span></div>`
+          : `<div class="sum big"><span>الإجمالي</span><span>${egp(o.total)}</span></div>`;
+      })()}
       ${o.deposit ? `<div class="sum"><span>العربون</span><span>${egp(o.deposit)}</span></div>
       <div class="sum"><span>الباقي</span><span>${egp(o.total - o.deposit)}</span></div>` : ''}
       ${o.deliveryDate ? `<div class="sum"><span>ميعاد التسليم</span><span>${esc(arDate(o.deliveryDate))}${o.deliveryTime ? ' · ' + esc(arTime(o.deliveryTime)) : ''}</span></div>` : ''}
@@ -11072,37 +11110,79 @@ function viewReports() {
 function viewLock() {
   setHeader(t('acc.lockTitle'), null);
   const pins = usersOf(state.settings).filter((u) => u.pinHash);
+  const op = ownerPin(state.settings);
+  const ownerName = ownerLabel();
   view().innerHTML = `
     <div class="card" style="margin-top:24px">
       <h2>${t('acc.lockH2')}</h2>
       <p class="note" style="margin:0 4px 10px">${t('acc.lockBody')}</p>
       <div class="field"><label>${t('acc.user')}</label><select id="lkUser">
+        <option value="${OWNER_ID}">${esc(ownerName)} · ${esc(roleName('owner'))}${op ? '' : ` — ${t('acc.ownerNoPin')}`}</option>
         ${pins.map((u) => `<option value="${esc(u.id)}">${esc(u.name)} · ${esc(roleName(u.role))}</option>`).join('')}
       </select></div>
-      <div class="field"><label>${t('acc.pin')}</label><input id="lkPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
+      <div class="field" id="lkPinWrap"><label>${t('acc.pin')}</label><input id="lkPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
       <div class="muted" id="lkErr" style="margin:0 4px 8px;color:var(--danger,#c00)"></div>
       <button class="btn primary block" id="lkGo">${t('acc.login')}</button>
+      <button class="btn block" id="lkForgot" style="margin-top:8px">${t('acc.forgotPin')}</button>
+      <p class="note" style="margin:8px 4px 0;font-size:12px">${t('acc.ownerHint')}</p>
     </div>`;
   const root = view();
-  const go = async () => {
+  const pinWrap = $('#lkPinWrap', root);
+  const pinInput = $('#lkPin', root);
+  // صاحب الورشة من غير بين: الخانة تتخفي والزرار يدخّل على طول
+  const syncPin = () => {
     const id = $('#lkUser', root).value;
-    const pin = $('#lkPin', root).value;
-    const user = pins.find((u) => u.id === id);
-    const ok = await verifyPin(user, pin);
-    if (!ok) {
-      $('#lkErr', root).textContent = t('acc.wrongPin');
-      $('#lkPin', root).value = '';
-      return;
-    }
+    const u = id === OWNER_ID ? { id: OWNER_ID, pinHash: op ? 'owner' : null } : pins.find((x) => x.id === id);
+    const need = !!(u && u.pinHash);
+    pinWrap.hidden = !need;
+    $('#lkGo', root).textContent = need ? t('acc.login') : t('acc.enterNoPin');
+    return { id, need };
+  };
+  $('#lkUser', root).onchange = () => { $('#lkErr', root).textContent = ''; if (pinInput) pinInput.value = ''; syncPin(); };
+  syncPin();
+  const enter = (user) => {
     session.userId = user.id;
     session.role = user.role;
     session.name = user.name;
     toast(t('acc.welcome', { n: user.name }));
     route();
   };
+  const go = async () => {
+    const { id, need } = syncPin();
+    if (id === OWNER_ID) {
+      const user = { id: OWNER_ID, name: ownerName, role: 'owner' };
+      if (!need) return enter(user);
+      if (!(await verifyPin(op, $('#lkPin', root).value))) {
+        $('#lkErr', root).textContent = t('acc.wrongPin');
+        $('#lkPin', root).value = '';
+        return;
+      }
+      return enter(user);
+    }
+    const user = pins.find((u) => u.id === id);
+    const ok = await verifyPin(user, $('#lkPin', root).value);
+    if (!ok) {
+      $('#lkErr', root).textContent = t('acc.wrongPin');
+      $('#lkPin', root).value = '';
+      return;
+    }
+    enter(user);
+  };
   $('#lkGo', root).onclick = go;
   $('#lkPin', root).onkeydown = (e) => { if (e.key === 'Enter') go(); };
-  setTimeout(() => { const i = $('#lkPin', root); if (i) i.focus(); }, 50);
+  $('#lkForgot', root).onclick = async () => {
+    const ok = await confirmSheet(t('acc.forgotAsk'), { okText: t('acc.forgotOk'), cancelText: t('common.cancel') });
+    if (!ok) return;
+    clearAllPins(state.settings);
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast(t('acc.forgotDone'));
+    session.userId = OWNER_ID;
+    session.role = 'owner';
+    session.name = ownerName;
+    route();
+  };
+  setTimeout(() => { if (pinInput && !pinWrap.hidden) pinInput.focus(); }, 50);
 }
 
 // ===== شاشة ممنوع =====
@@ -12171,8 +12251,8 @@ function viewSheets() {
       <h2>${esc(t('sheet.pieces'))}</h2>
       ${d.pieces.map((p, i) => `<div class="row" style="gap:6px;margin-bottom:6px" data-piece="${i}">
         <input data-pf="name" data-i="${i}" value="${esc(p.name)}" style="flex:2" placeholder="${esc(t('sheet.piece.name'))}">
-        <input data-pf="wCm" data-i="${i}" type="text" inputmode="decimal" value="${esc(p.wCm)}" style="flex:1" placeholder="${esc(t('sheet.w'))}">
-        <input data-pf="hCm" data-i="${i}" type="text" inputmode="decimal" value="${esc(p.hCm)}" style="flex:1" placeholder="${esc(t('sheet.h'))}">
+        <input data-pf="wCm" data-i="${i}" type="text" inputmode="decimal" value="${esc(p.wCm)}" style="flex:1" placeholder="${esc(t('sheet.pw'))}">
+        <input data-pf="hCm" data-i="${i}" type="text" inputmode="decimal" value="${esc(p.hCm)}" style="flex:1" placeholder="${esc(t('sheet.ph'))}">
         <input data-pf="count" data-i="${i}" type="text" inputmode="numeric" value="${esc(p.count)}" style="width:54px" placeholder="×">
         <button class="x" type="button" data-pdel="${i}" aria-label="${esc(t('common.delete'))}">✕</button>
       </div>`).join('')}
@@ -12339,6 +12419,15 @@ function viewUsers() {
       </div>`).join('') : '<div class="empty">مفيش مستخدمين لسه. البرنامج بيفتح على صلاحية صاحب الورشة.</div>'}
     </div>
     ${hasPro(state.settings, 'users') ? '' : proGate('users', { hint: t('pro.hint.users') })}
+    <div class="card">
+      <h2>${t('own.title')}</h2>
+      <div class="sum"><span>${t('own.owner')}</span><span>${esc(ownerLabel())}</span></div>
+      <div class="sum"><span>${t('own.status')}</span><b>${ownerPin(state.settings) ? t('own.hasPin') : t('own.noPin')}</b></div>
+      <div class="field"><label>${t('own.field')}</label>
+        <input id="ownPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
+      <button class="btn primary block" id="ownSave" style="margin-top:8px">${t('own.save')}</button>
+      <div class="muted" id="ownOut" style="margin-top:8px"></div>
+    </div>
     <div class="card" ${hasPro(state.settings, 'users') ? '' : 'hidden'}>
       <h2>مستخدم جديد</h2>
       <div class="field"><label>الاسم *</label><input id="uName" placeholder="مثال: محمود المحاسب"></div>
@@ -12370,6 +12459,15 @@ function viewUsers() {
       viewUsers();
     };
   });
+  $('#ownSave', root).onclick = async () => {
+    const pin = $('#ownPin', root).value.trim();
+    if (pin && pin.length < 4) { $('#ownOut', root).textContent = t('own.shortPin'); return; }
+    await setOwnerPin(state.settings, pin || '');
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+    toast(pin ? t('own.saved') : t('own.removed'));
+    viewUsers();
+  };
   $('#uAdd', root).onclick = async () => {
     const name = $('#uName', root).value.trim();
     const role = $('#uRole', root).value;
@@ -14441,8 +14539,8 @@ function viewImport() {
       <div class="sum"><span>اتحدّث</span><span>${esc(st.report.updated)}</span></div>
       <div class="sum"><span>اتخطى</span><span>${esc(st.report.skipped)}</span></div>
       <div class="sum"><span>العدد قبل → بعد</span><span>${esc(st.report.beforeCount)} → ${esc(st.report.afterCount)}</span></div>
-      <div class="sum"><span>إجمالي الأرصدة المستوردة</span><span>${egp(st.report.importedTotal)}</span></div>
-      ${(st.report.errors || []).length ? `<p class="muted">${esc(st.report.errors.slice(0, 6).join(' · '))}</p>` : ''}
+      ${st.kind === 'items' ? '' : `<div class="sum"><span>إجمالي الأرصدة المستوردة</span><span>${egp(st.report.importedTotal)}</span></div>`}
+      ${(st.report.errors || []).length ? `<p class="note" style="color:var(--accent,#b03030);margin:8px 4px 0">${esc(st.report.errors.slice(0, 8).join(' · '))}</p>` : ''}
     </div>` : ''}
     <div style="height:12px"></div>`;
   const root = view();
@@ -16112,6 +16210,8 @@ function viewPrintDoc(orderId, kind) {
         ...(Number(order.deliveryDays) > 0 ? [{ label: docLang === 'en' ? 'Delivery' : 'مدة التنفيذ', value: `${arDigits(Number(order.deliveryDays))} ${docLang === 'en' ? 'days' : 'يوم'}` }] : [])
       ],
       head: [tl('doc.item'), tl('doc.size'), tl('common.count'), tl('doc.pricePerM2'), tl('common.total')],
+      // صورة التصميم اللي اتحفظت على الأمر بتطلع في عرض السعر
+      images: (order.design && order.design.image) ? [{ src: order.design.image, caption: docLang === 'en' ? 'Design' : 'التصميم', maxHeightMm: 70 }] : [],
       rows: items.map((it) => ({
         cells: [
           it.colour ? `${docItemName(it, docLang) || ''} · ${it.colour}` : (docItemName(it, docLang) || ''),

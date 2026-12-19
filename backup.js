@@ -184,10 +184,25 @@ export async function encryptBackup(payload,password){
 }
 export async function decryptBackup(buffer,password){
   const bytes=asBytes(buffer),offset=HEADER.length,n=offset+28;
-  if (!prefix(bytes) || bytes.length<n+16 || bytes.length>ENCRYPTED_BACKUP_LIMIT || SECURE_VERSION!==1) throw new Error('backup-format');
+  // التفرقة بين «مش ملف نسخة» و«إصدار تاني» — قبل كده الاتنين كانوا بيطلعوا «كلمة السر غلط»
+  if (SECURE_VERSION!==1) throw new Error('backup-version');
+  if (!prefix(bytes)) throw new Error('backup-notfile');
+  if (bytes.length<n+16 || bytes.length>ENCRYPTED_BACKUP_LIMIT) throw new Error('backup-format');
   const iv=bytes.subarray(offset+16,n),key=await backupKey(password,bytes.subarray(offset,offset+16),'decrypt');
   const clear=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:HEADER},key,bytes.subarray(n)));
   try {return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(clear));} finally {clear.fill(0);}
+}
+
+/**
+ * نوع الخطأ: كلمة سر غلط / ملف تالف أو ناقص / إصدار مش متوافق.
+ * AES-GCM بترمي OperationError لما المفتاح يبقى غلط، والقراءة بتفشل لو الملف متلاعب فيه.
+ */
+export function backupErrorKind(err){
+  const code=String((err&&err.message)||'');
+  if(code==='backup-version')return 'version';
+  if(code==='backup-notfile'||code==='backup-format'||code==='backup-store'||code==='backup-row'||code==='backup-photo')return 'corrupt';
+  if(err&&(err.name==='OperationError'||err.name==='DataError'||err.name==='SyntaxError'))return 'password';
+  return 'corrupt';
 }
 
 export function allowedBackupSetting(k){
@@ -210,10 +225,15 @@ export async function backupRecordsWithMedia(stores){
   return {app:'sanaie-alumetal-complete',version:1,exportedAt:new Date().toISOString(),stores:encoded};
 }
 export function validatedRestoreData(obj,names){
-  if(obj?.app!=='sanaie-alumetal-complete' || obj.version!==1 || !obj.stores || !obj.stores.workshops?.length || Object.keys(obj.stores).length!==names.length) throw new Error('backup-format');
+  if(obj?.app!=='sanaie-alumetal-complete') throw new Error('backup-notfile');
+  if(obj.version!==1) throw new Error('backup-version');
+  if(!obj.stores || !obj.stores.workshops?.length) throw new Error('backup-format');
+  // نسخة أقدم بتنقص مخازن جديدة: بناخد اللي فيها، والمخزن الغايب بيفضل زي ما هو
+  for(const key of Object.keys(obj.stores)) if(!names.includes(key)) throw new Error('backup-store');
   const result={};
   for(const name of names){
     const rows=obj.stores[name];
+    if(rows===undefined) continue;
     if(!Array.isArray(rows)) throw new Error('backup-store');
     const ids=new Set();
     result[name]=rows.map(row=>{

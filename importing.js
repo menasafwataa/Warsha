@@ -93,7 +93,15 @@ export function importCustomers(preview, existing = [], opts = {}) {
     const address = cols.address != null ? String(row[cols.address] || '').trim() : '';
     // الأرقام العربية كانت بتتحول صفر («١٥٠٠» → ٠) — قارئ الفلوس الموحّد بيفهم العربي والفواصل
     const balance = cols.balance != null ? (Number.isFinite(moneyNum(row[cols.balance])) ? moneyNum(row[cols.balance]) : 0) : 0;
-    const hit = existing.find((c) => norm(c.name) === norm(name) && (!phone || !c.phone || norm(c.phone) === norm(phone)));
+    // المطابقة: التليفون هو اللي بيفرّق. لو الاتنين من غير تليفون، الاسم لوحده مش دليل —
+    // كان عميلين مختلفين بنفس الاسم بيتدمجوا في سجل واحد.
+    const sameName = existing.filter((c) => norm(c.name) === norm(name));
+    const hit = phone
+      ? (sameName.find((c) => c.phone && norm(c.phone) === norm(phone)) || sameName.find((c) => !c.phone))
+      : null;
+    if (!phone && sameName.length) {
+      errors.push(`سطر ${i + 2}: «${name}» موجود بنفس الاسم والتليفون فاضي في الملف والبرنامج — اتضاف كعميل جديد، راجع لو ده نفس العميل`);
+    }
     if (hit) {
       if (opts.updateExisting) {
         updated.push({ ...hit, phone: phone || hit.phone, address: address || hit.address, openingBalance: balance || hit.openingBalance || 0 });
@@ -119,7 +127,15 @@ export function importItems(preview, existing = []) {
     const code = cols.code != null ? String(row[cols.code] || '').trim() : '';
     const category = cols.category != null ? String(row[cols.category] || '').trim() : '';
     const unit = cols.unit != null ? String(row[cols.unit] || '').trim() : '';
-    const price = cols.price != null ? num(String(row[cols.price] || '').replace(/[^\d.\-]/g, '')) : null;
+    // السعر بيمر على moneyNum: بيفهم «١٥٠٠» العربي و«1,250.75»، مش بيشيل أي حاجة غير لاتيني.
+    // قبل كده «١٥٠٠» كانت بتطلع 0 وتتسجل من غير تحذير.
+    let price = null;
+    const rawPrice = cols.price != null ? String(row[cols.price] == null ? '' : row[cols.price]).trim() : '';
+    if (rawPrice) {
+      const pv = moneyNum(rawPrice);
+      if (Number.isFinite(pv)) price = r2(pv);
+      else errors.push(`سطر ${i + 2}: السعر «${rawPrice}» مش رقم مقروء — السعر اتساب فاضي`);
+    }
     const hit = existing.find((x) => (code && x.code && norm(x.code) === norm(code)) || norm(x.name) === norm(name));
     if (hit) { updated.push({ ...hit, name, code: code || hit.code, category: category || hit.category, unit: unit || hit.unit, price: price != null ? price : hit.price }); continue; }
     added.push({ code, name, category, unit, price });

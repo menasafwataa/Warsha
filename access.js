@@ -29,7 +29,8 @@ export const ROLE_ROUTES = {
     '/suppliers', '/supplier', '/return', '/purchases', '/purchase', '/treasury', '/reports', '/stock', '/shop',
     // شغل المحاسب: أعمار الديون والمصاريف — كانوا مقفولين عليه وهو اللي بيسجلهم
     '/aging', '/expenses'],
-  tech: ['/', '/orders', '/order', '/customers', '/customer', '/shop', '/workers', '/attendance', '/maintenance', '/stock'],
+  // الفني من غير /stock: شاشة المخزون بتسجّل توريد بسعر الكيلو وسعر العود، وده مش شغله
+  tech: ['/', '/orders', '/order', '/customers', '/customer', '/shop', '/workers', '/attendance', '/maintenance'],
   store: ['/', '/stock', '/purchases', '/purchase', '/suppliers', '/supplier', '/return', '/orders', '/order', '/shop']
 };
 
@@ -109,6 +110,32 @@ export function usersOf(settings = {}) {
 /** هل فيه قفل مفعّل؟ (مستخدم واحد على الأقل عنده بين) */
 export function lockEnabled(settings = {}) {
   return usersOf(settings).some((u) => !!u.pinHash);
+}
+
+/**
+ * بين صاحب الورشة (اختياري).
+ * صاحب الورشة مش مستخدم في قايمة المستخدمين، فبينه بيتحفظ لوحده.
+ * من غيره: شاشة القفل بتعرض المستخدمين بس، وصاحب الورشة بيتقفل برّه بياناته.
+ */
+export function ownerPin(settings = {}) {
+  const o = (settings.access && settings.access.owner) || null;
+  return o && o.pinHash ? o : null;
+}
+
+export async function setOwnerPin(settings, pin) {
+  settings.access = settings.access || {};
+  if (!pin) { settings.access.owner = null; return null; }
+  const salt = newSalt();
+  settings.access.owner = { salt, pinHash: await hashPin(String(pin), salt) };
+  return settings.access.owner;
+}
+
+/** «نسيت البين»: بيمسح كل الأبين ومش بيمسح أي بيانات. */
+export function clearAllPins(settings = {}) {
+  settings.access = settings.access || {};
+  settings.access.users = (settings.access.users || []).map((u) => ({ ...u, pinHash: null }));
+  settings.access.owner = null;
+  return settings.access;
 }
 
 export function addUser(settings, user) {
