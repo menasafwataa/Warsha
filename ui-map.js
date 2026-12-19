@@ -3,6 +3,30 @@
 // ممنوع نلمس: الجداول، القوايم المبنية من بيانات، خانات الإدخال، أو أي عنصر عليه data-nodict.
 
 export const UI_MAP = {
+  // لوحة القيادة والورشة
+  'أوامر مفتوحة': 'Open orders', 'أوامر متأخرة': 'Late orders', 'في الخطر': 'At risk',
+  'مفيش أوامر مفتوحة.': 'No open orders.', 'النهاردة': 'Today',
+  'الإنتاج والجدولة': 'Production and scheduling', 'الإنتاج والمتأخر والفلوس والمخزون في شاشة': 'Production, late orders, money and stock in one screen',
+  'مسحات النهاردة': 'Measurements today', 'مبيعات وأرباح': 'Sales and profit',
+  'تحصيل من العملاء': 'Collected from customers', 'تحصيل ومشتريات': 'Collections and purchases',
+  'مصاريف الورشة': 'Workshop expenses', 'المخزون الدوري': 'Stock movement',
+  'الربح الإجمالي': 'Gross profit', 'الربح الصافي': 'Net profit', 'صافي المبيعات': 'Net sales',
+  // الصيانة والصنايعية
+  '+ طلب صيانة': '+ Maintenance request', 'مفيش طلبات صيانة.': 'No maintenance requests.',
+  '+ صنايعي جديد': '+ New worker', '+ مورد جديد': '+ New supplier',
+  // المستخدمين
+  'الحالة': 'Status', 'الداخل دلوقتي': 'Signed in now', 'مستخدم جديد': 'New user',
+  'مفيش مستخدمين لسه. البرنامج بيفتح على صلاحية صاحب الورشة.': 'No users yet. The program opens with the workshop owner role.',
+  'كل دور بيشوف إيه': 'What each role sees', 'كل الشاشات': 'All screens',
+  // الخزنة والتقارير
+  'الخزنة والبنك': 'Cash box and bank', 'خزنة الورشة': 'Workshop cash box', 'الخزنة': 'Cash box', 'البنك': 'Bank',
+  'الشهر الحالي': 'This month', 'الشهر اللي فات': 'Last month', 'الفترة': 'Period',
+  'النشاط': 'Activity', 'كل الأنشطة': 'All activities', 'المورد': 'Supplier',
+  // المخزون
+  'توريد جديد': 'New supply', 'سجّل التوريد': 'Record the supply', 'عدد الأعواد': 'Number of bars',
+  'سعر الكيلو': 'Price per kg', 'الوزن الفعلي كجم': 'Actual weight (kg)',
+  'مفيش أصناف في المخزون لسه.': 'No items in stock yet.', 'مفيش توريدات مسجلة لسه.': 'No supplies recorded yet.',
+  'مفيش حركة مخزون في الفترة.': 'No stock movement in this period.', 'تحت الحد الأدنى': 'Below minimum',
   // عام
   'حفظ': 'Save', 'إلغاء': 'Cancel', 'حذف': 'Delete', 'تعديل': 'Edit', 'إضافة': 'Add',
   'رجوع': 'Back', 'التالي': 'Next', 'تم': 'Done', 'بحث': 'Search', 'الكل': 'All',
