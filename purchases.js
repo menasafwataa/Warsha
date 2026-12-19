@@ -69,7 +69,8 @@ export function purchasesSummary(invoices = []) {
   for (const i of known) {
     const code = String(i.currency || '').trim() || 'EGP';
     const row = byCode.get(code) || { code, total: 0, count: 0 };
-    row.total = r2(row.total + (Number(i.amount) || 0));
+    // مجموع كل عملة من مبلغها هي (amountIn) — مش من المعادل بالعملة الأساسية
+    row.total = r2(row.total + (Number(i.amountIn != null ? i.amountIn : i.amount) || 0));
     row.count += 1;
     byCode.set(code, row);
   }

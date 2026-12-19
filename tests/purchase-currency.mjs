@@ -54,4 +54,12 @@ ok('سعر الصرف ظاهر وقابل للتعديل، والمستخدم ا
   assert.ok(/id="dlvFxRate"/.test(src), 'مفيش خانة لسعر الصرف في الفورم');
 });
 
+ok('إجمالي كل عملة من مبلغها هي، مش من المعادل', () => {
+  const r = purchasesSummary([
+    { id: 'a', date: '2026-12-01', amount: 10000, amountIn: 200, currency: 'USD', fx: { code: 'USD', rate: 50 } },
+    { id: 'b', date: '2026-12-02', amount: 400, amountIn: 400, currency: 'USD' }
+  ]);
+  assert.equal(r.total, 600, 'الإجمالي بيجمع المعادل مش المبلغ الأصلي');
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (عملة المشتريات)`);
