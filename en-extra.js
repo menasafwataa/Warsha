@@ -772,6 +772,9 @@ export const AR_EN = {
   'عرف ورش': 'Workshop standard',
   'المصد: عرف ورش': 'Source: workshop standard',
   'المصدر: عرف ورش': 'Source: workshop standard',
+  'من': 'From',
+  'إلى': 'To',
+  'تقارير الأرباح': 'Profit reports',
 };
 
 /** النص الإنجليزي لنص عربي مكتوب بالإيد، أو نفس النص لو مش مترجَم. */

@@ -1,4 +1,33 @@
 import { handleAccessories } from './designparts.js';
+
+// رسائل القياس بلغة البرنامج. الملف ده بيتحسب في التقارير والاختبارات من غير DOM،
+// فمفيش استيراد لـi18n — قاموس صغير جوّه، واللغة بتيجي من app.js.
+let GLANG = 'ar';
+export function setGeometryLang(l) { GLANG = l === 'en' ? 'en' : 'ar'; }
+const GTX = {
+  ar: {
+    sashW: 'عرض الضلفة', sashH: 'ارتفاع الضلفة', glassW: 'عرض الزجاج', glassH: 'ارتفاع الزجاج',
+    sashSize: 'مقاس الضلفة (عرض × ارتفاع)', glassSize: 'مقاس الزجاج (عرض × ارتفاع)',
+    forDoor: 'للباب', forSliding: 'للشباك السحّاب', forType: 'للنوع ده',
+    leavesOne: 'درفة واحدة', leavesN: (n) => `${n} درفة`,
+    missing: (name, parts, what, leaves) => `${name}: ناقص ${parts} ${what} ${leaves}. سجّله في مقاسات القطاع.`,
+    h1: (name) => `${name}: سجّل H1 من الكتالوج قبل قص الزجاج.`,
+    tooBig: 'التخصيم أكبر من المقاس — راجع المقاس أو التخصيم',
+    narrow: 'الدرفة أضيق من ٢٠ سم — قلّل عدد الدرف أو راجع المقاس'
+  },
+  en: {
+    sashW: 'sash width', sashH: 'sash height', glassW: 'glass width', glassH: 'glass height',
+    sashSize: 'sash size (width × height)', glassSize: 'glass size (width × height)',
+    forDoor: 'for the door', forSliding: 'for the sliding window', forType: 'for this type',
+    leavesOne: 'one leaf', leavesN: (n) => `${n} leaves`,
+    missing: (name, parts, what, leaves) => `${name}: missing ${parts} ${what} ${leaves}. Record it in the profile deductions.`,
+    h1: (name) => `${name}: record H1 from the catalogue before cutting glass.`,
+    tooBig: 'The deduction is bigger than the size — check the size or the deduction',
+    narrow: 'The sash is narrower than 20 cm — reduce the leaf count or check the size'
+  }
+};
+const gtx = () => GTX[GLANG] || GTX.ar;
+
 // محرك عام: بيقرا نوع الشغل من الإعدادات ويطلع قائمة القص والزجاج.
 // مفيش أنواع مثبتة في الكود — أي نوع (درابزين، ساتر، كلادينج...) بيتوصف في settings.systems.
 // كل الحساب داخليًا بالمليمتر، والمدخلات والمخرجات بالسنتيمتر زي ما الصنايعي بيقيس.
@@ -249,30 +278,30 @@ export function buildItem(input, settings) {
       const need = [];
       const parts = [];
       if (!rules.sashW || !rules.sashH) {
-        if (!rules.sashW) need.push('عرض الضلفة');
-        if (!rules.sashH) need.push('ارتفاع الضلفة');
-        parts.push('مقاس الضلفة (عرض × ارتفاع)');
+        if (!rules.sashW) need.push(gtx().sashW);
+        if (!rules.sashH) need.push(gtx().sashH);
+        parts.push(gtx().sashSize);
       }
       if (!rules.glass?.w || !rules.glass?.h) {
-        if (!rules.glass?.w) need.push('عرض الزجاج');
-        if (!rules.glass?.h) need.push('ارتفاع الزجاج');
-        parts.push('مقاس الزجاج (عرض × ارتفاع)');
+        if (!rules.glass?.w) need.push(gtx().glassW);
+        if (!rules.glass?.h) need.push(gtx().glassH);
+        parts.push(gtx().glassSize);
       }
-      const what = type === 'door' ? 'للباب' : type === 'sliding' ? 'للشباك السحّاب' : 'للنوع ده';
+      const what = type === 'door' ? gtx().forDoor : type === 'sliding' ? gtx().forSliding : gtx().forType;
       const n = Number(leaves) || 1;
-      const leavesAr = n === 1 ? 'درفة واحدة' : `${n} درفة`;
-      const err = new Error(`${ps.name}: ناقص ${parts.join(' و')} ${what} ${leavesAr}. سجّله في مقاسات القطاع.`);
+      const leavesAr = n === 1 ? gtx().leavesOne : gtx().leavesN(n);
+      const err = new Error(gtx().missing(ps.name, parts.join(GLANG === 'en' ? ' and ' : ' و'), what, leavesAr));
       err.missingDeduction = {
         systemKey: ps.id || '', systemName: ps.name || '', type: type || '', leaves: Number(leaves) || 1,
         need
       };
       throw err;
     }
-    if(strict && rules.glass?.h?.base==='H1' && !Number.isFinite(vars.H1))throw new Error(`${ps.name}: سجّل H1 من الكتالوج قبل قص الزجاج.`);
+    if(strict && rules.glass?.h?.base==='H1' && !Number.isFinite(vars.H1))throw new Error(gtx().h1(ps.name));
     const sashW = evalLen(rules.sashW, vars, leaves);
     const sashH = evalLen(rules.sashH, vars, leaves);
-    if (sashW <= 0 || sashH <= 0) throw new Error('التخصيم أكبر من المقاس — راجع المقاس أو التخصيم');
-    if (sashW < 20) throw new Error('الدرفة أضيق من ٢٠ سم — قلّل عدد الدرف أو راجع المقاس');
+    if (sashW <= 0 || sashH <= 0) throw new Error(gtx().tooBig);
+    if (sashW < 20) throw new Error(gtx().narrow);
     vars.sashW = sashW;
     vars.sashH = sashH;
     if (estimated) warnings.push(glassNote
