@@ -44,4 +44,12 @@ ok('شاشة المشتريات بتعرض كل عملة لوحدها', () => {
   assert.ok(/egpIn\(/.test(body), 'الشاشة مش بتعرض عملة المستند');
 });
 
+ok('سعر الصرف ظاهر وقابل للتعديل، والمستخدم اللي بيحدده هو اللي بيتحسب', () => {
+  const i = src.indexOf("$('#dlvf', root).addEventListener('submit'");
+  const body = src.slice(i, i + 2500);
+  assert.ok(/const typedRate = pnum\(f\.get\('fxRate'\)\);/.test(body), 'السعر المكتوب مش بيتقرا');
+  assert.ok(/typedRate > 0 \? typedRate : rateOf/.test(body), 'السعر المكتوب مش هو اللي بيتحسب');
+  assert.ok(/id="dlvFxRate"/.test(src), 'مفيش خانة لسعر الصرف في الفورم');
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (عملة المشتريات)`);

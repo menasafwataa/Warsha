@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v454 · 2026-12-19';
+const APP_VERSION = 'v455 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -10092,6 +10092,8 @@ function viewStock() {
           <div style="flex:0 0 96px;min-width:96px"><label>${t('cur.doc')}</label><select name="currency" id="dlvCur">
             ${currenciesOf(S).map((c) => `<option value="${esc(c.code)}" ${c.base ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}
           </select></div>
+          <div style="flex:0 0 110px;min-width:110px" id="dlvFxRateWrap" hidden><label>${t('cur.rateUsed')}</label>
+            <input name="fxRate" id="dlvFxRate" type="text" inputmode="decimal" placeholder="—"></div>
           <div style="flex:1"><label>الدفع</label><select name="terms">
             ${TERMS.map((t) => `<option value="${t.key}"${t.key === 'credit' ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}
           </select>
@@ -10386,12 +10388,16 @@ function viewStock() {
   });
   const curSel = $('#dlvCur', root);
   const fxNote = $('#dlvFxNote', root);
+  const fxRateWrap = root.querySelector('#dlvFxRateWrap');
+  const fxRateIn = root.querySelector('#dlvFxRate');
   const showFx = () => {
     if (!curSel || !fxNote) return;
     const code = curSel.value;
+    // سعر الصرف مش سر: بيظهر للمستخدم وقابل للتعديل، وبيتحفظ على المستند نفسه
+    if (fxRateWrap) fxRateWrap.hidden = (code === BASE_CODE);
     if (code === BASE_CODE) { fxNote.textContent = ''; return; }
-    const c = currencyOf(S, code);
     const rate = rateOf(S, code);
+    if (fxRateIn && !pnum(fxRateIn.value)) fxRateIn.value = rate > 0 ? String(rate) : '';
     fxNote.textContent = rate > 0
       ? `${t('cur.docNote')}: ١ ${code} = ${egp(rate)}`
       : t('cur.noRate');
@@ -10463,7 +10469,9 @@ function viewStock() {
     try {
     const f = new FormData(e.target);
     const code = String(f.get('currency') || BASE_CODE);
-    const rate = rateOf(S, code);
+    // السعر اللي المستخدم شافه/عدّله هو اللي بيتحسب بيه — مش سعر الإعدادات في السكوت
+    const typedRate = pnum(f.get('fxRate'));
+    const rate = code === BASE_CODE ? 0 : (typedRate > 0 ? typedRate : rateOf(S, code));
     let perKg = f.get('pricePerKg');
     let perBar = f.get('pricePerBar');
     let fx = null;
@@ -11116,7 +11124,7 @@ function viewPurchases() {
           <div class="sub">${esc(arDate(i.date))} · ${t('pur.barsCount', { n: i.bars })} · ${i.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</div></div>
           <b>${i.amount == null ? t('common.notRecorded')
             : (i.amountIn != null && i.currency && i.currency !== moneyCurrency().code
-              ? egpIn({ currency: i.currency }, i.amountIn) + `<span class="muted" style="font-size:11px;display:block">${t('pur.equiv', { amt: egpIn({ currency: moneyCurrency().code }, i.amount) })}</span>`
+              ? egpIn({ currency: i.currency }, i.amountIn) + `<span class="muted" style="font-size:11px;display:block">${t('pur.rateNote', { code: i.currency, rate: egpIn({ currency: moneyCurrency().code }, (i.fx && i.fx.rate) || 0), amt: egpIn({ currency: moneyCurrency().code }, i.amount) })}</span>`
               : egpIn({ currency: i.currency || moneyCurrency().code }, i.amountIn != null ? i.amountIn : i.amount))}</b>
         </a>`;
       }).join('') : `<div class="empty">${t('pur.empty')}</div>`}
