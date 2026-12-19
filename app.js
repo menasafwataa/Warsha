@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v422 · 2026-12-19';
+const APP_VERSION = 'v423 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -13699,7 +13699,7 @@ function viewDanger() {
     <div class="card" style="border:1px solid #e0b4b4">
       <h2>تصفير الدفتر</h2>
       <p class="muted">بيشيل كل المستندات ويسيب الإعدادات (الأسعار والقطاعات والألوان والصنايعية والموردين والمستخدمين). قبل التنفيذ بتنزّل نسخة احتياطية إجبارية.</p>
-      ${plan.rows.map((r) => `<div class="sum"><span>${esc(r.store)}</span><span>${esc(r.count)}</span></div>`).join('') || '<p class="muted">مفيش مستندات أصلاً.</p>'}
+      ${plan.rows.map((r) => `<div class="sum"><span>${esc(BACKUP_STORE_NAMES[r.store] || r.store)}</span><span>${esc(r.count)}</span></div>`).join('') || '<p class="muted">مفيش مستندات أصلاً.</p>'}
       <div class="sum" style="font-weight:700"><span>الإجمالي</span><span>${esc(plan.total)} سجل</span></div>
       <p class="muted" style="font-size:12px">بيتبقى: ${esc(plan.kept.join(' · '))}</p>
       <button class="btn block" id="resetBtn" ${plan.total ? '' : 'disabled'}>نزّل نسخة احتياطية وابدأ من جديد</button>
@@ -13751,7 +13751,9 @@ function viewDanger() {
       const key = store;
       if (Array.isArray(state[key])) state[key] = [];
     }
+    // العدّاد كان بيتصفّر في الذاكرة بس، فالتخزين يفضل على ١ وأول فاتورة بعد التصفير تطلع ٢
     state.counters = { invoice: 0 };
+    try { await db.put('settings', { key: 'counters', value: state.counters }); } catch (e) { void e; }
     toast('الدفتر اتفضّى');
     location.hash = '#/';
   };
