@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v585 · 2026-12-19';
+const APP_VERSION = 'v586 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -444,7 +444,7 @@ try {
 // «الزرار بيسكت»: العملية بتترفض من غير ما السبب يفضل قصاد عين المستخدم.
 // blockSave بتكتب السبب تحت الزرار نفسه (يفضل لحد ما يغيّر أي خانة) وبتطلّع توست أطول.
 // anchor = الفورم أو الزرار نفسه.
-function blockSave(anchor, msg) {
+function blockSave(anchor, msg, fixHref = null) {
   const btn = anchor && anchor.tagName === 'FORM'
     ? (anchor.querySelector('button[type="submit"]') || anchor.querySelector('button'))
     : anchor;
@@ -457,6 +457,15 @@ function blockSave(anchor, msg) {
     btn.parentNode.insertBefore(box, btn);
   }
   box.textContent = msg;
+  // رسالة منع لازم معاها الطريق: لينك للإصلاح جوه الرسالة نفسها
+  if (fixHref) {
+    const a = document.createElement('a');
+    a.href = fixHref;
+    a.textContent = t('ord.fixHere');
+    a.style.cssText = 'margin-inline-start:8px;text-decoration:underline';
+    box.append(' ');
+    box.append(a);
+  }
   box.hidden = false;
   // ما نزوّمش الصفحة: scrollIntoView({block:'center'}) كان بيرجّع المستخدم لفوق
   // بعد ما يدوس تحت. بنزوّم بس لو الصندوق مش ظاهر أصلاً، وبأقل حركة.
@@ -3411,7 +3420,10 @@ async function saveDraftInner(existing) {
   }
   if (c.error || !c.lines.length) {
     const why = c.error || whyNoLines(c, saveDraftDoc);
-    blockSave(saveAnchor, why);
+    // رسالة التشخيص دي مش للمستخدم: «الحساب ما رجّعش سطور» و«missing sash size» إنجليزي
+    // تقني. المستخدم لازم يعرف يعمل إيه، وفيه زرار يوديه هناك.
+    const fixed = missingProfileSetup(saveDraftDoc);
+    blockSave(saveAnchor, fixed ? fixed.why : why, fixed ? fixed.fix : null);
     saveDiagPanel('الحساب ما رجّعش سطور: ' + why);
     saveMark('computed-empty', {
       why,
@@ -6077,6 +6089,21 @@ function viewSupplier(id) {
       ${retEff.credit ? `<div class="sum"><span>مرتجعات آجلة</span><span>${egpMinus(retEff.credit)}</span></div>` : ''}
       ${retEff.cash ? `<div class="sum"><span>مرتجعات نقدية (اتردّت)</span><span>${egp(retEff.cash)}</span></div>` : ''}
       <div class="sum"><span>مشتريات</span><span>${egp(st.purchases)}</span></div>
+      ${(() => {
+        // الرصيد ده بالجنيه (علينا للمورد بالجنيه)، فلو فيه فواتير بعملة تانية بنقول
+        // ده صريح جنبه — عشان اللي بيجمع بإيده ما يتلخبطش، من غير ما نخفي التحويل.
+        const fx = (state.purchases || []).filter((p) => p && p.supplierId === s.id && Number(p.fx && p.fx.rate) > 0 && Number(p.amountIn) > 0);
+        if (!fx.length) return '';
+        const byCode = {};
+        for (const p of fx) {
+          const code = String(p.currency || (p.fx && p.fx.code) || '').toUpperCase() || '?';
+          const row = byCode[code] || { amount: 0, rate: Number(p.fx.rate) };
+          row.amount = Math.round((row.amount + Number(p.amountIn)) * 100) / 100;
+          byCode[code] = row;
+        }
+        const list = Object.entries(byCode).map(([code, v]) => `${arDigits(v.amount)} ${code} × ${arDigits(v.rate)}`).join(' · ');
+        return `<p class="note" style="margin:4px 4px 0;font-size:12px">${esc(t('sup.fxNote', { list }))}</p>`;
+      })()}
       <div class="sum"><span>مدفوع</span><span>${egp(st.paid)}</span></div>
       ${st.opening ? `<div class="sum"><span>رصيد افتتاحي</span><span>${egp(st.opening)}</span></div>` : ''}
       ${s.phone ? `<a class="btn block" href="tel:${esc(s.phone)}" style="margin-top:8px">اتصال</a>` : ''}
@@ -10934,6 +10961,34 @@ function reportDocs() {
     deliveries: st.deliveries, issues: st.issues, offcuts: st.offcuts, adjustments: st.adjustments,
     baseCurrency: moneyCurrency().code
   };
+}
+
+/**
+ * ليه الحساب مرجّعش سطور — بكلام الورشة مش كلام التشخيص.
+ * أشهر حالة: القطاع الافتراضي متسجل من غير مقاسات ضلفة/زجاج، فأول أمر في ورشة
+ * جديدة مش بيتحفظ. الرسالة لازم تقول «اختار قطاع» وتوديه لمكان الاختيار.
+ */
+function missingProfileSetup(draftDoc) {
+  const S = state.settings || {};
+  const units = (draftDoc && draftDoc.units) || [];
+  for (const u of units) {
+    const psId = u.profileSystem;
+    if (!psId) return { why: t('ord.needProfile'), fix: '#/settings/profile-setup' };
+    const ps = (S.profileSystems || {})[psId] || {};
+    const system = u.system || 'sliding';
+    const rules = (ps.rules || {})[system];
+    const leaves = Number(u.leaves) || 1;
+    const row = rules && (rules[leaves] || rules[String(leaves)]);
+    const noSash = !row || row.sashW == null || row.sashH == null;
+    const noGlass = !row || row.glassW == null || row.glassH == null;
+    if (noSash || noGlass) {
+      return {
+        why: t('ord.profileNoSizes', { name: ps.name || psId }),
+        fix: '#/settings/profile-setup'
+      };
+    }
+  }
+  return null;
 }
 
 function orderCostOf(order) {

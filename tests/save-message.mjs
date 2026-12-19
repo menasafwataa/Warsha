@@ -29,9 +29,9 @@ ok('التوست الطويل ما يتقصّش', () => {
 });
 
 ok('blockSave بتكتب السبب جنب الزرار وتنادي توست طويل', () => {
-  assert.ok(/function blockSave\(anchor, msg\)/.test(src), 'مفيش دالة منع موحّدة');
-  const i = src.indexOf('function blockSave(anchor, msg)');
-  const body = src.slice(i, i + 1200);
+  assert.ok(/function blockSave\(anchor, msg/.test(src), 'مفيش دالة منع موحّدة');
+  const i = src.indexOf('function blockSave(anchor, msg');
+  const body = src.slice(i, i + 2400);
   assert.ok(/save-msg/.test(body), 'مفيش صندوق رسالة');
   assert.ok(/insertBefore\(box, btn\)/.test(body), 'الصندوق مش بيتحط جنب الزرار');
   assert.ok(/toast\(msg, TOAST_MS_BLOCK\)/.test(body), 'مش بينادي توست طويل');

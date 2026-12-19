@@ -33,7 +33,7 @@ ok('رفض التخزين وعدم اختيار العميل بيقولوا ال
 ok('خطأ الحساب بيظهر جنب الزرار', () => {
   // السبب بقى بالاسم (whyNoLines): أي وحدة وليه — مش «صفر سطور»
   assert.ok(/const why = c\.error \|\| whyNoLines\(c, saveDraftDoc\);/.test(src), 'خطأ الحساب لسه مش بيقول سببه بالاسم');
-  assert.ok(/blockSave\(saveAnchor, why\);/.test(src), 'خطأ الحساب لسه توست');
+  assert.ok(/blockSave\(saveAnchor,/.test(src), 'خطأ الحساب لسه توست');
 });
 
 ok('التشخيص بيتكتب وبيتنزّل لو الحفظ وقف', () => {
