@@ -7,7 +7,10 @@ let pass = 0;
 const ok = (n, f) => { f(); pass++; console.log('  ✓ ' + n); };
 
 const editor = app.slice(app.indexOf('function viewEditor(orderId)'), app.indexOf('function viewEditor(orderId)') + 4000);
-const save = app.slice(app.indexOf('async function saveDraftInner('), app.indexOf('async function saveDraftInner(') + 4000);
+const saveStart = app.indexOf('async function saveDraftInner(');
+// لحد أول دالة بعدها — مش طول ثابت، عشان أي إضافة في نص الحفظ ما تفصلش الاختبار عن مكانه
+const saveEnd = app.indexOf('\nfunction ', saveStart + 10);
+const save = app.slice(saveStart, saveEnd > saveStart ? saveEnd : saveStart + 12000);
 
 ok('شاشة «أمر جديد» بترمي معرّف أمر محفوظ من المسودة', () => {
   assert.ok(/if \(!existing && draft\.id && \(state\.orders \|\| \[\]\)\.some\(\(o\) => o\.id === draft\.id\)\) delete draft\.id;/.test(editor),

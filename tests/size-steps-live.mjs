@@ -12,7 +12,7 @@ ok('شريط الخطوات بيتحدّث بعد حساب الحفظ مش قب�
   const body = src.slice(i, i + 2000);
   assert.ok(/try \{ paintSteps\(\); \} catch \(e\) \{ void e; \}/.test(body), 'الشريط مش بيتحدّث جوه refresh');
   const pi = body.indexOf('paintSteps()');
-  const ti = body.indexOf("$('#total', root).textContent");
+  const ti = body.indexOf('totalEl.textContent');
   assert.ok(pi > 0 && ti > 0 && pi < ti, 'الترتيب غلط');
 });
 
