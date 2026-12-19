@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v477 · 2026-12-19';
+const APP_VERSION = 'v478 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2777,6 +2777,16 @@ async function putInvoiceWithNumber(build) {
 // من غير أي خطأ — فبنكتب كل خطوة بوقتها، ولو الحفظ ما خلصش في ٣ ثواني بنطلّع ملف
 // فيه آخر خطوة وصلها وقيم الحقول وقت الدوس، ينزّله ويبعته.
 let saveTrace = null;
+/** سجل حركات مختصر: أي زرار بيعمل مستند بيسجّل خطواته في نفس ملف التشخيص. */
+function actionDiag(action, data) {
+  try {
+    const cur = JSON.parse(localStorage.getItem('saveDiag') || '{}') || {};
+    cur.actions = Array.isArray(cur.actions) ? cur.actions : [];
+    cur.actions.push({ at: new Date().toISOString(), action, ...(data || {}) });
+    cur.actions = cur.actions.slice(-25);
+    localStorage.setItem('saveDiag', JSON.stringify(cur));
+  } catch (e) { void e; }
+}
 function saveMark(step, extra) {
   if (!saveTrace) saveTrace = { startedAt: new Date().toISOString(), steps: [] };
   saveTrace.steps.push({ t: Date.now() - saveTrace.started, step, ...(extra || {}) });
@@ -11560,12 +11570,12 @@ function viewTreasury() {
     <div class="card">
       <h2>${t('tr.reconcile')}</h2>
       <p class="muted">${t('tr.reconcileNote')}</p>
-      <form id="recf">
+      <form id="recf" novalidate>
         <div class="row">
           <div style="flex:1"><label>${t('tr.account')}</label><select name="accountId">
             ${ledger.accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${egp(a.balance)}</option>`).join('')}
           </select></div>
-          <div style="flex:1"><label>${t('tr.counted')}</label><input name="counted" type="text" inputmode="decimal" required></div>
+          <div style="flex:1"><label>${t('tr.counted')}</label><input name="counted" type="text" inputmode="decimal"></div>
           <div style="flex:1"><label>${t('common.date')}</label>
             ${dmyField('recdate', todayISO(), { target: '#recDateHidden' })}
             <input type="hidden" name="date" id="recDateHidden" value="${todayISO()}">
@@ -11639,7 +11649,7 @@ function viewTreasury() {
   if (toSel) toSel.addEventListener('change', checkTransferUi);
   paintAvail();
   checkTransferUi();
-  trf.addEventListener('submit', async (e) => {
+  if (trf) trf.onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const amount = num(fd.get('amount')) || 0;
@@ -11650,24 +11660,40 @@ function viewTreasury() {
     rec.workshopId = wid();
     await db.put('transfers', rec);
     state.transfers = [...(state.transfers || []), rec];
+    actionDiag('transfer-saved', { id: rec.id, amount: rec.amount });
     toast(t('tr.saved'));
     viewTreasury();
-  });
-  $('#recf', root).addEventListener('submit', async (e) => {
+  };
+  // تسوية الجرد: الهاندلر مربوط على الفورم نفسه، وكل رجوع بيقول سببه.
+  // قبل كده كان مستمع مضاف بعد ربط التحويل: لو أي سطر قبله وقع، الفورم كان
+  // بيعمل submit عادي (الصفحة تعيد تحميل) — من غير مستند ومن غير أي رسالة.
+  const recf = $('#recf', root);
+  if (!recf) actionDiag('reconcile-form-missing', { hash: location.hash });
+  else recf.onsubmit = async (e) => {
     e.preventDefault();
-    const fd = new FormData(e.target);
-    const accId = fd.get('accountId');
-    const acc = ledger.accounts.find((a) => a.id === accId);
-    const rec = reconcileRecord({
-      accountId: accId, date: fd.get('date'), counted: fd.get('counted'),
-      computed: acc ? acc.balance : 0, note: fd.get('note')
-    });
-    rec.workshopId = wid();
-    await db.put('reconciliations', rec);
-    state.reconciliations = [...(state.reconciliations || []), rec];
-    toast(rec.difference === 0 ? t('tr.matchToast') : t('tr.diffToast', { d: egp(rec.difference) }));
-    viewTreasury();
-  });
+    actionDiag('reconcile-submit', { hash: location.hash });
+    try {
+      const fd = new FormData(e.target);
+      const accId = String(fd.get('accountId') || '');
+      const acc = ledger.accounts.find((a) => a.id === accId);
+      if (!acc) { actionDiag('reconcile-no-account', { accId }); toast(t('tr.pickAccount')); return; }
+      const counted = num(fd.get('counted'));
+      if (!Number.isFinite(counted)) { actionDiag('reconcile-bad-count', { raw: String(fd.get('counted') || '') }); toast(t('tr.countedRequired')); return; }
+      const rec = reconcileRecord({
+        accountId: accId, date: fd.get('date'), counted,
+        computed: acc.balance, note: fd.get('note')
+      });
+      rec.workshopId = wid();
+      await db.put('reconciliations', rec);
+      state.reconciliations = [...(state.reconciliations || []), rec];
+      actionDiag('reconcile-saved', { id: rec.id, counted: rec.counted, computed: rec.computed, difference: rec.difference });
+      toast(rec.difference === 0 ? t('tr.matchToast') : t('tr.diffToast', { d: egp(rec.difference) }));
+      viewTreasury();
+    } catch (err) {
+      actionDiag('reconcile-error', { message: String((err && err.message) || err) });
+      toast(t('tr.saveFailed', { why: String((err && err.message) || err) }));
+    }
+  };
   $('#accf', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
