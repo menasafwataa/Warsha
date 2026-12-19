@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v581 · 2026-12-19';
+const APP_VERSION = 'v582 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -3813,12 +3813,31 @@ function viewOrder(id) {
       if (!rev || !rev.snapshot) { toast('الإصدار ده مش فيه نسخة محفوظة'); return; }
       if (!await confirmSheet(`رجوع لإصدار ${revDate(rev.at)}؟\nهيترجع الرسم (الوحدات والغرف) والفرق هيتسجل كإصدار جديد.`)) return;
       try {
-        await logDesignRevision(o, { ...o, units: rev.snapshot.units || [], rooms: rev.snapshot.rooms || [], layout: rev.snapshot.layout }, { kind: 'restore' });
         const next = { ...o, units: rev.snapshot.units || [], rooms: rev.snapshot.rooms || [], layout: rev.snapshot.layout };
+        // الرجوع لازم يرجّع الفلوس كمان مش الوحدات بس: بنعيد حساب البنود والإجمالي
+        // من الوحدات اللي رجعت. أمر ليه فاتورة سارية مايتغيّرش إجماليه في السكوت.
+        const liveInv = (state.invoices || []).find((i) => i.orderId === o.id && i.voided !== true);
+        let note = '';
+        try {
+          const comp = computeOrder(applyColourPrices(draftFromOrder(next), state.settings), state.settings);
+          if (liveInv) {
+            note = ' — الفاتورة ' + arDigits(liveInv.number) + ' سارية، فالإجمالي سايب زي ما هو (' + egp(liveInv.total) + ')';
+          } else if (comp && Array.isArray(comp.lines)) {
+            const before = Number(o.total);
+            next.lines = comp.lines;
+            next.total = comp.sale != null ? comp.sale : comp.total;
+            if (comp.totals && comp.totals.areaM2 != null) next.areaM2 = comp.totals.areaM2;
+            const after = Number(next.total);
+            if (Number.isFinite(before) && Number.isFinite(after) && Math.abs(before - after) > 0.01) {
+              note = ' — الإجمالي ' + egp(before) + ' ← ' + egp(after);
+            }
+          }
+        } catch (e) { void e; }
+        await logDesignRevision(o, next, { kind: 'restore' });
         await db.put('orders', next);
         const i = state.orders.findIndex((x) => x.id === o.id);
         if (i >= 0) state.orders[i] = next;
-        toast('رجعت للنسخة القديمة');
+        toast('رجعت لإصدار ' + revDate(rev.at) + note);
         viewOrder(o.id);
       } catch (err) { toast('الرجوع مش اتعمل: ' + err.message); }
     };
