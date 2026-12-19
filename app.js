@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v473 · 2026-12-19';
+const APP_VERSION = 'v474 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2543,13 +2543,20 @@ function viewEditor(orderId) {
     if (tot.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
     if (tot.dataset.del) { draft.units = draft.units.filter((u) => u.id !== tot.dataset.del); renderUnits(); refresh(); }
     if (tot.dataset.delx != null) { draft.extras.splice(Number(tot.dataset.delx), 1); renderExtras(); refresh(); }
-    if(tot.id==='save'){
-      if(draft.units.some(u=>!u.profileSystem)){
-        syncFromDom();const copy=structuredClone(draft);
-        db.openDB().then(h=>{if(!h)throw new Error('storage');return db.put('settings',{key:orderDraftKey,value:copy});}).then(()=>{state.unfinishedOrders[orderDraftKey]=copy;toast(t('ded.draftSaved'));}).catch(()=>toast(departureCopy.failure));
-      } else saveDraft(existing, tot);
-    }
   });
+  // «حفظ الأمر» مربوط على الزرار نفسه، مش على مستمع مفوّض على #view.
+  // لو الشاشة اتعاد رسمها والمستمع المفوّض ضاع، الزرار كان بيدوس وما بيحصلش حاجة.
+  const saveBtnEl = $('#save', root);
+  if (saveBtnEl) saveBtnEl.onclick = () => {
+    if (draft.units.some((u) => !u.profileSystem)) {
+      syncFromDom();
+      const copy = structuredClone(draft);
+      db.openDB()
+        .then((h) => { if (!h) throw new Error('storage'); return db.put('settings', { key: orderDraftKey, value: copy }); })
+        .then(() => { state.unfinishedOrders[orderDraftKey] = copy; toast(t('ded.draftSaved')); })
+        .catch(() => toast(departureCopy.failure));
+    } else saveDraft(existing, saveBtnEl);
+  };
 
   // كتالوج الألوان: نوع (قطاع/حلو/كلادينج) ← ماركة ← لون بالكود والاسم.
   // الاختيار بيتحفظ نسخة كاملة على البند (colourRef)، فتعديل الكتالوج بعدين مش بيغيّر أمر متفق عليه.
