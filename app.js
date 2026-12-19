@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v560 · 2026-12-19';
+const APP_VERSION = 'v561 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -5966,6 +5966,19 @@ function todayCardHtml() {
   </div>`;
 }
 
+// كود مدفوع كان شغال وبقى غير صالح (بصمة اتغيّرت أو الكود خلص): المستخدم لازم
+// يعرف إنه رجع للخطة المجانية، مش يكتشفها لوحده لما التقارير تتقفل.
+function licenseNotice() {
+  const lic = (state.settings || {}).license;
+  if (!lic || !lic.payload) return '';
+  let st = null;
+  try { st = licenseState(state.settings || {}); } catch (e) { return ''; }
+  if (!st || st.pro) return '';
+  const why = st.expired ? t('lic.expiredNote') : st.unverified ? t('lic.invalidNote') : '';
+  if (!why) return '';
+  return `<a class="stalebar" href="#/subscribe" style="display:block">${esc(why)}</a>`;
+}
+
 function viewHome() {
   setHeader(t('nav.home'), null);
   const items = homeItems();
@@ -5996,6 +6009,7 @@ function viewHome() {
   // تخزين النسخ فشل: الورشة لازم تعرف إن الحماية مش شغالة، مش تعتمد على نسخ مش موجودة
   const snapBroken = storageFailed() || !!state.snapshotError;
   view().innerHTML = `
+    ${licenseNotice()}
     ${snapBroken ? `<a class="stalebar" href="#/settings">${t('home.snapshotFailed')}</a>` : ''}
     ${stale.show ? `<a class="stalebar" href="#/settings">${t('home.backupStale')}</a>` : ''}
     ${(() => {
