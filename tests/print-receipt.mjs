@@ -11,7 +11,8 @@ assert.ok(/\$\('#printBtn'\)\.onclick = \(\) => printInvoiceChoice\(\);/.test(ap
 ok('زرار «طباعة / PDF» بيسأل: رول ٨٠ مللي ولا A4');
 
 // ٢) وضع الرول بيفعّل @page ٨٠ مللي + كلاس الجسم
-assert.ok(/size: 80mm auto; margin: 3mm/.test(app), 'مفيش @page بمقاس الرول');
+// كروم بيرفض `auto` كجزء تاني — المقاس لازم كامل (80mm 200mm)
+assert.ok(/size: 80mm 200mm; margin: 3mm/.test(app), 'مفيش @page بمقاس الرول');
 assert.ok(/document\.body\.classList\.add\('print-receipt'\)/.test(app), 'كلاس وضع الرول مش بيتضاف');
 assert.ok(/document\.body\.classList\.remove\('print-receipt'\)/.test(app), 'وضع الرول مش بيتنضّف بعد الطباعة');
 ok('الوضع بيتفعّل وينضّف لوحده');
@@ -25,7 +26,7 @@ ok('الرول: عمود واحد بأسماء الخانات، خط ٩٫٥، و
 
 // ٤) رول ٥٨ مللي: مقاس @page لوحده وعرض أضيق وخط أصغر، مش ٨٠ مصغّر
 assert.ok(/data-paper="receipt58"/.test(app), 'مفيش زرار رول ٥٨');
-assert.ok(/size: 58mm auto; margin: 2mm/.test(app), 'مفيش @page بمقاس ٥٨');
+assert.ok(/size: 58mm 200mm; margin: 2mm/.test(app), 'مفيش @page بمقاس ٥٨');
 assert.ok(/classList\.add\('print-receipt-58'\)/.test(app), 'كلاس رول ٥٨ مش بيتضاف');
 assert.ok(/classList\.remove\('print-receipt-58'\)/.test(app), 'كلاس رول ٥٨ مش بيتنضّف');
 assert.ok(/body\.print-receipt-58 \.paper[^}]*width: 54mm/.test(css), 'عرض ورق ٥٨ مش متظبط');
