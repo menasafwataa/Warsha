@@ -284,6 +284,7 @@ export function defaultUnit(settings, system = 'sliding') {
   };
   if (def.leavesCount != null) unit.leaves = def.leavesCount;
   else if (def.leaves) unit.leaves = system === 'door' ? 1 : 2;
+  unit.calc = def.calc || 'pieces';
   if (def.calc === 'sheets') unit.material = def.material;
   return unit;
 }
@@ -298,6 +299,9 @@ export function unitInput(u) {
     color: u.color || 'أبيض', glass: u.glass || 'سنجل 6',
     profileSystem: u.profileSystem
   };
+  // طريقة القياس وقت إنشاء الوحدة (بالقطعة/بالمساحة): بتتحفظ على الوحدة عشان
+  // تغيير الإعداد بعدين ما يغيّرش حساب أمر قديم ولا خطة القص بتاعته.
+  if (u.calc) out.calc = u.calc;
   if (u.weldAllowanceMm!=='' && u.weldAllowanceMm!=null)out.weldAllowanceMm=Number(u.weldAllowanceMm);
   if (Number(u.deductionH1Mm)>0) out.deductionH1Mm=Number(u.deductionH1Mm);
   if (u.profileFinishId) out.profileFinishId = String(u.profileFinishId);
@@ -341,7 +345,12 @@ export function orderChecklist(draft, computed) {
     out.push({ key: 'customer', label: 'العميل', fix: 'customer' });
   }
   const units = d.units || [];
-  if (!units.some(u => !isApplianceGap(u))) out.push({ key: 'units', label: 'مفيش وحدة', fix: 'addUnit' });
+  // الأمر اللي جاي من تصميم أو من بنود مسعّرة فيه شغل فعلي حتى لو units فاضية —
+  // «مفيش وحدة» كانت بتقفل طباعة أمر عنده رسمة وأرقام.
+  const hasWork = units.some((u) => !isApplianceGap(u))
+    || (Array.isArray(d.lines) && d.lines.length > 0)
+    || !!d.isDesignQuote;
+  if (!hasWork) out.push({ key: 'units', label: 'مفيش وحدة', fix: 'addUnit' });
   units.forEach((u, i) => {
     if (isApplianceGap(u)) return;
     if(!u.profileSystem)out.push({key:'profile:'+u.id,label:'القطاع مش متسجل',fix:'settingsProfile'});
@@ -511,7 +520,7 @@ export function computeOrder(draft, settings) {
 /** نسخة كاملة من بيانات عادية (وحدات، بنود، نسخة لون). */
 const deepCopy = (v) => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
 
-export function orderRecord(draft, computed) {
+export function orderRecord(draft, computed, settings = null) {
   return {
     id: draft.id || uid('o'),
     // عملة المستند بتتحفظ معاه وقت إنشائه — العرض بعدين بيعرض بعملته هو
@@ -522,7 +531,15 @@ export function orderRecord(draft, computed) {
     material: draft.material || 'aluminium',
     // نسخة كاملة (مش سطحية): اللون والقطع والأرقام بتاعت الأمر نفسه، فتعديل البند أو الكتالوج بعدين
     // مش بيغيّر أمر متفق عليه ولا ورقة مطبوعة.
-    units: draft.units.map((u) => deepCopy(u)),
+    units: draft.units.map((u) => {
+      const copy = deepCopy(u);
+      // لقطة طريقة القياس: الأمر بيحتفظ بالطريقة اللي اتحسب بيها
+      if (!copy.calc) {
+        const def = settings && settings.systems ? settings.systems[copy.system] : null;
+        copy.calc = (def && def.calc) || 'pieces';
+      }
+      return copy;
+    }),
     extras: (draft.extras || []).map((e) => deepCopy(e)),
     pricePerM2: draft.pricePerM2 === '' ? null : draft.pricePerM2,
     priceByType: { ...(draft.priceByType || {}) },

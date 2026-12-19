@@ -191,7 +191,11 @@ export function workOrderRows(order = {}, settings = {}) {
   const rows = [];
   rows.push({ text: ws.name || 'الورشة', size: 24, bold: true, align: 'right' });
   if (ws.phone) rows.push({ text: ws.phone, size: 15 });
-  rows.push({ text: `أمر شغل ${order.code || (order.id ? String(order.id).slice(-6) : '')} · ${arDate(order.date || '')}`, size: 15 });
+  // رقم الأمر زي الورقة بالظبط — مش آخر ٦ حروف من الـid («-vdnqo»)
+  const docNo = (order.number != null && String(order.number).trim() !== '')
+    ? String(order.number)
+    : (order.code || (order.id ? (String(order.id).includes('-') ? String(order.id).split('-').pop() : String(order.id)) : ''));
+  rows.push({ text: `أمر شغل ${docNo} · ${arDate(order.date || '')}`, size: 15 });
   const stage = String(order.stage || order.status || '');
   const STAGE_NAMES = { new: 'مقاس', making: 'تصنيع', installing: 'تركيب', done: 'تم', measure: 'مقاس', fabricate: 'تصنيع', install: 'تركيب' };
   if (stage) rows.push({ text: `المرحلة: ${STAGE_NAMES[stage] || stage}`, size: 15 });

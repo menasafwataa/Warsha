@@ -1,3 +1,4 @@
+import { arDigits } from './model.js';
 import { catalogueProfile } from './deductions.js';
 // إعدادات الورشة: القطاعات والتخصيمات والأسعار. كل ورشة تعدّل اللي عندها.
 //
@@ -1020,3 +1021,40 @@ export function mergeSettings(base, mine, theirs) {
   return walk(base || {}, mine || {}, theirs || {});
 }
 
+/**
+ * فحص خانات حدود المقاسات السبع (٦ حدود + أقل طول باقة).
+ * بترجع رسالة تقول الحد، أو null لو كله سليم. فاضية = مش مسجلة، وده مسموح.
+ */
+export function settingsLimitProblem(f) {
+  const get = (k) => {
+    const raw = f.get ? f.get(k) : f[k];
+    if (raw == null || String(raw).trim() === '') return null;
+    const v = Number(String(raw).replace(',', '.'));
+    return Number.isFinite(v) ? v : NaN;
+  };
+  const fields = [
+    ['limMinSashW', 'أقل عرض درفة', 1, 20000],
+    ['limMaxSashW', 'أكبر عرض درفة', 1, 20000],
+    ['limMinSashH', 'أقل ارتفاع درفة', 1, 20000],
+    ['limMaxSashH', 'أكبر ارتفاع درفة', 1, 20000],
+    ['limMinFrame', 'أقل عرض حلق', 1, 20000],
+    ['limMaxLeaves', 'أقصى عدد درف', 1, 24],
+    ['minOffcutCm', 'أقل طول باقة', 0, 2000]
+  ];
+  for (const [k, label, min, max] of fields) {
+    const v = get(k);
+    if (v == null) continue;
+    if (!Number.isFinite(v)) return `${label}: لازم رقم (فاضي = مش مسجل)`;
+    if (v < min || v > max) return `${label}: من ${arDigits(min)} لـ ${arDigits(max)}`;
+    if (k === 'limMaxLeaves' && !Number.isInteger(v)) return `${label}: لازم عدد صحيح`;
+  }
+  const pairs = [
+    ['limMinSashW', 'limMaxSashW', 'عرض الدرفة'],
+    ['limMinSashH', 'limMaxSashH', 'ارتفاع الدرفة']
+  ];
+  for (const [a, b, label] of pairs) {
+    const lo = get(a), hi = get(b);
+    if (lo != null && hi != null && lo > hi) return `${label}: الأقل أكبر من الأكبر`;
+  }
+  return null;
+}
