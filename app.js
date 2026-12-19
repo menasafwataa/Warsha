@@ -7,7 +7,7 @@ import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogu
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag, priceEstimateShort } from './steps.js';
-import { emptyDraft, defaultUnit, computeOrder, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
+import { emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
 import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v414 · 2026-12-19';
+const APP_VERSION = 'v415 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -431,6 +431,9 @@ async function boot() {
     if (migrateRubberWeight(state.settings)) changed = true;
     if (changed) await saveWorkshop();
   } catch (err) { void err; }
+  // ترحيل عملة المستندات القديمة: كل مستند اتكتب قبل ما العملة تبقى على المستند
+  // كان بالجنيه (العملة الوحيدة وقتها) — بنثبّتها عليه بدل ما يعرض بعملة الورشة الحالية
+  try { await migrateDocCurrency(); } catch (err) { void err; }
   try { state.fingerprint = await deviceFingerprint(state.settings.installId); } catch (err) { state.fingerprint = ''; void err; }
   syncAdSlot();
   window.addEventListener('online', syncAdSlot);
@@ -952,6 +955,7 @@ async function seedDemo() {
   await db.put('orders', rec);
   state.orders.push(rec);
   const inv = { ...invoiceFromOrder(rec, 1, { customer: customerOf(rec.customerId) || rec.customer, settings: state.settings }), id: 'demo-inv1', workshopId: wid() };
+  inv.currency = inv.currency || moneyCurrency().code;
   await db.put('invoices', inv);
   state.invoices.push(inv);
   rec.invoiceId = inv.id;
@@ -969,6 +973,7 @@ async function seedDemo() {
   }
   for (const r of att) { await db.put('attendance', r); state.attendance.push(r); }
   const ex = { id: 'demo-e1', workshopId: wid(), date: `${m}-01`, typeKey: 'rent', typeName: 'إيجار', amount: 5000, note: 'إيجار الورشة', recurring: true };
+  ex.currency = ex.currency || moneyCurrency().code;
   await db.put('expenses', ex); state.expenses.push(ex);
 }
 
@@ -2500,6 +2505,8 @@ function readinessCardHtml(r) {
 function viewOrder(id) {
   const o = state.orders.find((x) => x.id === id);
   if (!o) { location.hash = '#/orders'; return; }
+  // المستند بيتعرض بعملته هو (المحفوظة وقت الإنشاء) — مش بعملة الورشة الحالية
+  const egp = (n, c2) => egpIn(o, n, c2 === undefined ? getLang() : c2);
   const inv = state.invoices.find((i) => i.orderId === o.id);
   setHeader(t('ord.docTitle'), '#/orders');
   // سطر واحد، مش تنبيه كل مرة: التصميم اللي الأمر اتولد منه اتغيّر بعده.
@@ -2799,6 +2806,7 @@ function viewOrder(id) {
     try {
       const number = nextInvoiceNumber(state.invoices, state.counters.invoice);
       const invoice = { ...invoiceFromOrder(o, number, { customer: customerOf(o.customerId) || o.customer, settings: state.settings }), workshopId: wid() };
+      invoice.currency = invoice.currency || moneyCurrency().code;
       await db.put('invoices', invoice);
       state.invoices.push(invoice);
       // العربون مستند دفعة حقيقي: من غيره بيدخل كشف الحساب ويغيب عن الخزنة
@@ -3536,6 +3544,9 @@ function viewInvoiceDraft(id) {
   viewInvoice(d.invoice.id,d);
 }
 function viewInvoice(id, draft = null) {
+  // الفاتورة بعملتها المحفوظة
+  const invRec = (state.invoices || []).find((x) => x.id === id) || draft || {};
+  const egp = (n, c2) => egpIn(invRec, n, c2 === undefined ? getLang() : c2);
   const found = draft?.invoice || state.invoices.find((i) => i.id === id);
   if (!found) { location.hash = '#/orders'; return; }
   // «المدفوع» على الشاشة = مستندات الدفعات، مش رقم مخزّن على الفاتورة
@@ -4127,6 +4138,7 @@ function viewSettings() {
   const saveSettingsForm=async(leave=false)=>{
     if(!settingsForm.reportValidity())return false;
     const f=new FormData(settingsForm);
+    const curSel = settingsForm.querySelector('select[name=wcurrency]');
     s.workshop.name = f.get('wname') || 'الورشة';
     s.workshop.phone = f.get('wphone') || '';
     // عملة الورشة: اختيار بس — مفيش تحويل، والأرقام المحفوظة ما بتتغيّرش.
@@ -4135,7 +4147,14 @@ function viewSettings() {
     const curField = f.get('wcurrency');
     if (curField) {
       const newCur = String(curField).toUpperCase();
-      if (newCur !== String(s.currency || DEFAULT_WORKSHOP_CURRENCY).toUpperCase()) {
+      const oldCur = String(s.currency || DEFAULT_WORKSHOP_CURRENCY).toUpperCase();
+      if (newCur !== oldCur) {
+        // تنبيه صريح: الأرقام المحفوظة مش بتتحول، والمستندات القديمة بتفضل بعملتها
+        const okCur = await confirmSheet(t('cur.changeAsk', {
+          from: workshopCurrency(oldCur).nameAr + ' (' + workshopCurrency(oldCur).ar + ')',
+          to: workshopCurrency(newCur).nameAr + ' (' + workshopCurrency(newCur).ar + ')'
+        }), { okText: t('cur.changeOk'), cancelText: t('common.cancel') });
+        if (!okCur) { if (curSel) curSel.value = oldCur; return false; }
         s.currencies = rebaseCurrencies(s, newCur);
         s.currencyBase = newCur;
       }
@@ -4337,6 +4356,22 @@ function wireChips(root, idPrefix = 'pm') {
   };
 }
 
+/** المستندات القديمة اللي مفيهاش عملة: كانت بالجنيه (العملة الوحيدة قبل v412).
+ *  بنثبّت الجنيه عليها مرة واحدة — من غير ما نلمس أي رقم. */
+async function migrateDocCurrency() {
+  const stores = ['orders', 'invoices', 'payments', 'expenses', 'purchases'];
+  let changed = 0;
+  for (const store of stores) {
+    const rows = (state[store] || []);
+    const touched = [];
+    for (const r of rows) {
+      if (r && !r.currency) { r.currency = 'EGP'; touched.push(r); changed += 1; }
+    }
+    for (const r of touched) { try { await db.put(store, r); } catch (e) { void e; } }
+  }
+  return changed;
+}
+
 async function saveCollection({ amount, method, invoice, note }) {
   const rec = collectionRecord({
     amount, method, invoiceId: invoice ? invoice.id : null,
@@ -4346,12 +4381,14 @@ async function saveCollection({ amount, method, invoice, note }) {
     accountId: accountForMethod(state.settings, method),
     note, workshopId: wid()
   });
+  rec.currency = rec.currency || moneyCurrency().code;
   await db.put('payments', rec);
   state.payments = [...(state.payments || []), rec];
   if (invoice) {
     // مش بنزوّد «مدفوع» بإيدينا: بنعيد حسابها من المستندات بعد ما المستند اتسجل
     const next = applyDocumentedPaid(invoice, state.payments || [], state.returns || []);
     next.paymentMethod = method;
+    next.currency = next.currency || moneyCurrency().code;
     await db.put('invoices', next);
     const i = state.invoices.findIndex((x) => x.id === invoice.id);
     if (i >= 0) state.invoices[i] = next;
@@ -4386,6 +4423,7 @@ async function reverseCollection(paymentId) {
   state.payments = [...(state.payments || []), rev];
   if (inv) {
     const next = applyDocumentedPaid(inv, state.payments, state.returns || []);
+    next.currency = next.currency || moneyCurrency().code;
     await db.put('invoices', next);
     const i = state.invoices.findIndex((x) => x.id === inv.id);
     if (i >= 0) state.invoices[i] = next;
@@ -6025,7 +6063,9 @@ function viewExpenses() {
           recurring: true, id: uid('exp'), workshopId: wid(), method: 'cash', accountId: accountForMethod(state.settings, 'cash')
         }).slice(-1)[0]
       };
-      await db.put('expenses', rec);
+      rec.currency = rec.currency || moneyCurrency().code;
+      rec.currency = rec.currency || moneyCurrency().code;
+    await db.put('expenses', rec);
       state.expenses.push(rec);
     }
     toast(t('exp.recurringSaved', { n: arDigits(recurringDues.length) }));
@@ -6042,6 +6082,7 @@ function viewExpenses() {
       method: 'cash', accountId: accountForMethod(state.settings, 'cash')
     });
     const rec = list[list.length - 1];
+    rec.currency = rec.currency || moneyCurrency().code;
     await db.put('expenses', rec);
     state.expenses.push(rec);
     toast('تم'); viewExpenses();
@@ -6238,7 +6279,8 @@ function viewMaintenanceItem(id) {
         ...invoiceFromOrder(pseudo, number, { customer: customerOf(m.customerId) || m.customer, settings: state.settings }),
         workshopId: wid(), kind: 'maintenance', sourceId: m.id
       };
-      await db.put('invoices', inv); state.invoices.push(inv);
+      inv.currency = inv.currency || moneyCurrency().code;
+  await db.put('invoices', inv); state.invoices.push(inv);
       state.counters.invoice = number;
       await db.put('settings', { key: 'counters', value: state.counters });
       m.invoiceId = inv.id; await db.put('maintenance', m);
@@ -10638,6 +10680,7 @@ function viewPurchaseNew() {
       date: fd.get('date'), terms: fd.get('terms'), note: fd.get('note'), lines: rows
     });
     inv.workshopId = wid();
+    inv.currency = inv.currency || moneyCurrency().code;
     await db.put('purchases', inv);
     state.purchases = [...(state.purchases || []), inv];
     // كل سطر بيدخل المخزون
@@ -13526,7 +13569,8 @@ function viewDanger() {
         accountId: defaultAccountId(state.settings), workshopId: wid()
       });
       for (const rec of result.created) {
-        await db.put('payments', rec);
+        rec.currency = rec.currency || moneyCurrency().code;
+  await db.put('payments', rec);
         state.payments.push(rec);
       }
       state.settings.activity = addActivity(state.settings.activity || [], migrationLogEntry(result));
@@ -16003,6 +16047,8 @@ function viewPrintDoc(orderId, kind) {
   // لغة المستند: بتختار لكل مستند لوحده، وأول مرة بتاخد لغة البرنامج
   const docLang = state.docLang || getLang();
   const tl = (k) => t(k, null, docLang);
+  // المستند المطبوع بيتعرض بعملة الأمر نفسه — رقم قديم ما ياخدش عملة الورشة الحالية
+  const egp = (n, c2) => egpIn(order, n, c2 === undefined ? docLang : c2);
   setHeader(kind === 'workorder' ? 'أمر تشغيل' : 'عرض سعر مطبوع', order.isDesignQuote ? `#/design/${esc(order.designId)}/quote` : `#/order/${orderId}`);
   let doc = null;
   let quotePricesUnknown = false; // سعر بند مش متسجل → الورقة بتطلع من غير إجمالي

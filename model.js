@@ -1,4 +1,5 @@
 import { isApplianceGap } from './designparts.js';
+import { workshopCurrency } from './currencies.js';
 import { addMonthsISO } from './instalments.js';
 // طبقة المنطق: بتحوّل اللي الورشة بتدخله على الشاشة إلى حساب من غير أي DOM.
 // كل الحساب في src/، وهنا بس التجميع والتحقق — عشان الشاشات تبقى رقيقة وتتختبر لوحدها.
@@ -160,17 +161,31 @@ export function setMoneyCurrency(c) {
 export const moneyCurrency = () => MONEY_CUR;
 
 // العملة بتبدّل مع لغة المستند: الورقة اللي بتتطبع بالإنجليزي بتطلع EGP مش «ج»
+/** مبلغ بعملة مستند معيّن (أمر/فاتورة/سند/مصروف/شراء).
+ *  المستند بيتعرض بعملته هو — مش بعملة الورشة الحالية — عشان رقم قديم ما يتلبسش بعملة تانية. */
+export const egpIn = (doc, n, code = 'ar') => {
+  const c = workshopCurrency((doc && doc.currency) || MONEY_CUR.code);
+  return fmtMoneyIn(c, n, code);
+};
+
+const fmtMoneyIn = (c, n, code = 'ar') => {
+  if (n == null || n === '') return '—';
+  const v = Number(n);
+  if (!Number.isFinite(v)) return '—';
+  const cur = code === 'en' ? c.en : c.ar;
+  if (code === 'en') {
+    const num = v < 0 ? `−${Math.abs(v).toLocaleString('en-US')}` : v.toLocaleString('en-US');
+    return `${num} ${cur}`;
+  }
+  return v < 0 ? `${LRI}−${arNumber(Math.abs(v))}${NBSP}${cur}${PDI}` : `${LRI}${arNumber(v)}${NBSP}${cur}${PDI}`;
+};
+
 export const egp = (n, code = 'ar') => {
   // قيمة مش موجودة = «—» مش صفر. صفر مكان رقم حقيقي بيدّي إحساس غلط إن الحساب خلص.
   if (n == null || n === '') return '—';
   const v = Number(n);
   if (!Number.isFinite(v)) return '—';
-  const cur = code === 'en' ? MONEY_CUR.en : MONEY_CUR.ar;
-  if (code === 'en') {
-    const num = v < 0 ? `−${Math.abs(v).toLocaleString('en-US')}` : v.toLocaleString('en-US');
-    return `${num} ${cur}`;
-  }
-  return v < 0 ? `${LRI}−${arNumber(Math.abs(v))}${NBSP}${cur}${PDI}` : money(v, cur);
+  return fmtMoneyIn(MONEY_CUR, v, code);
 };
 
 /**
@@ -480,6 +495,8 @@ const deepCopy = (v) => (typeof structuredClone === 'function' ? structuredClone
 export function orderRecord(draft, computed) {
   return {
     id: draft.id || uid('o'),
+    // عملة المستند بتتحفظ معاه وقت إنشائه — العرض بعدين بيعرض بعملته هو
+    currency: draft.currency || MONEY_CUR.code,
     date: draft.date || todayISO(),
     customerId: draft.customerId,
     customer: { ...draft.customer },
