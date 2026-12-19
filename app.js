@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v573 · 2026-12-19';
+const APP_VERSION = 'v574 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1787,6 +1787,21 @@ function route() {
     return;
   }
   const path = location.hash.replace(/^#/, '') || '/orders';
+  // أول تحميل: مفيش إعدادات ولا صلاحيات لسه، فأي مسار كان بيقع على «مفيش صلاحية»
+  // وبيروح #/orders — يعني لينك الإعدادات ما كانش بيفتح بعد reload.
+  if (!state.loaded) {
+    const box = view();
+    if (box && !box.textContent.trim()) box.innerHTML = '<div class="skel" aria-hidden="true"><div class="skel-card"><span class="skel-line w60"></span><span class="skel-line w90"></span></div></div>';
+    return;
+  }
+  // اللغة المحفوظة هي اللي تتحكم: أي تحميل بيرجّع اختيار الورشة (كان بيفضل عربي بعد reload)
+  try {
+    const want = (state.settings && state.settings.lang) || 'ar';
+    if (getLang() !== want) {
+      setLang(want); setMoneyLang(want); applyDocumentLang(want);
+      try { applyNavLabels(); } catch (e) { void e; }
+    }
+  } catch (e) { void e; }
   // الفني أول دخول كان بيقع على «تجهيز قطاع الورشة» (مسار مش من صلاحياته) → الرئيسية
   if (!isLocked() && path.startsWith('/settings/profile-setup') && !canAccess(session.role, '/settings/profile-setup')) {
     permitLeaving(); location.replace('#/'); return;
@@ -2231,11 +2246,11 @@ function viewEditor(orderId) {
       <p class="note" id="shapeNote" hidden></p>
     </div>
     <div id="units" data-step-card="system size finish"></div>
-    <button class="btn block" data-step-card="system size finish" id="addUnit">+ إضافة وحدة</button>
+    <button type="button" class="btn block" data-step-card="system size finish" id="addUnit">+ إضافة وحدة</button>
     <div class="card" style="margin-top:12px" data-step-card="all">
       <h2>مصاريف إضافية</h2>
       <div id="extras"></div>
-      <button class="btn block" id="addExtra" style="margin-top:8px">+ بند (نقل، تحميل، عمالة...)</button>
+      <button type="button" class="btn block" id="addExtra" style="margin-top:8px">+ بند (نقل، تحميل، عمالة...)</button>
     </div>
     <details class="card" data-step-card="all">
       <summary>سعر المتر للأمر ده</summary>
@@ -5403,7 +5418,8 @@ function viewSettings() {
     toast(keepOldCurrency
       ? t('cur.changeCancelled', { cur: nm(workshopCurrency(s.currency || DEFAULT_WORKSHOP_CURRENCY)) })
       : t('settings.saved'));
-    if(!leave){permitLeaving();location.hash='#/orders';}
+    // لو العملة ما اتغيّرتش: نفضل على الإعدادات عشان الرسالة تتقرا (كانت بتختفي مع الانتقال)
+    if(!leave && !keepOldCurrency){permitLeaving();location.hash='#/orders';}
     return true;
   };
   settingsForm.addEventListener('submit',e=>{e.preventDefault();saveSettingsForm().catch(()=>toast(departureCopy.failure));});
