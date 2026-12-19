@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v523 · 2026-12-19';
+const APP_VERSION = 'v524 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -660,6 +660,8 @@ async function boot() {
   localizeDigits(view());
   localizeDateInputs(document.body);
   $('#globalAsst').onclick = openGlobalAssistant;
+  // زرار المساعد نصه في index.html — بنترجمه مع كل تغيير لغة زي باقي الشريط
+  try { const ga = document.getElementById('globalAsst'); if (ga) ga.textContent = t('asst.label'); } catch (e) { void e; }
   window.addEventListener('hashchange', route);
   installUnsavedGuard();
   if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
@@ -13480,7 +13482,7 @@ function viewUsers() {
       <div class="field"><label>الصلاحية</label><select id="uRole">
         ${ROLES.map((r) => `<option value="${esc(r.key)}">${esc(roleLabel(r.key))}</option>`).join('')}
       </select></div>
-      <div class="field"><label>بين (٤ أرقام أو أكتر — فاضي = بدون قفل)</label>
+      <div class="field"><label>${esc(t('users.pinLabel'))}</label>
         <input id="uPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
       <button class="btn primary block" id="uAdd" style="margin-top:8px">+ إضافة</button>
       <div class="muted" id="uOut" style="margin-top:8px"></div>
