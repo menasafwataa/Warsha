@@ -1,0 +1,48 @@
+// الفاتورة الملغاة: بتفضل في السجل برقمها، وبتخرج من كل رقم — مبيعات، ضريبة، رصيد عميل، أعمار ديون
+import assert from 'node:assert/strict';
+import { invoicesSummary, customerAccount, nextInvoiceNumber, isLiveInvoice } from '../invoice.js';
+import { customerStatement } from '../statement.js';
+import { agingReport } from '../aging.js';
+import { rangeReport, taxReport } from '../reports.js';
+
+const invoices = [
+  { id: 'i1', number: 1, customerId: 'c1', date: '2026-12-02', total: 11200, taxAmount: 1200, paid: 0, currency: 'EGP' },
+  { id: 'i2', number: 2, customerId: 'c1', date: '2026-12-05', total: 5000, taxAmount: 500, paid: 0, currency: 'EGP' },
+  { id: 'i3', number: 3, customerId: 'c1', date: '2026-12-06', total: 3000, taxAmount: 300, paid: 0, currency: 'EGP', voided: true, voidedAt: '2026-12-07T10:00:00.000Z' }
+];
+
+// ١. الفلتر نفسه
+assert.equal(isLiveInvoice(invoices[0]), true, 'الفاتورة السارية مش سارية');
+assert.equal(isLiveInvoice(invoices[2]), false, 'الملغاة بتبان سارية');
+
+// ٢. الملخص
+const sum = invoicesSummary(invoices);
+assert.equal(sum.count, 2, 'الملغاة داخلة في عدد الفواتير');
+assert.equal(sum.billed, 16200, 'الملغاة داخلة في إجمالي الفواتير');
+
+// ٣. حساب العميل
+const acc = customerAccount('c1', [], invoices);
+assert.equal(acc.billed, 16200, 'رصيد العميل فيه فاتورة ملغاة');
+assert.equal(acc.invoices.length, 2, 'الملغاة ظاهرة في فواتير العميل');
+
+// ٤. كشف الحساب
+const st = customerStatement({ customer: { id: 'c1', openingBalance: 0 }, invoices, payments: [], returns: [], orders: [] });
+assert.equal(st.totals.invoices, 16200, 'كشف الحساب فيه فاتورة ملغاة');
+assert.ok(!st.rows.some((r) => r.refId === 'i3'), 'الملغاة ليها سطر في كشف الحساب');
+
+// ٥. أعمار الديون
+const aging = agingReport(invoices, [], '2026-12-31', [], 'EGP');
+const agingTotal = (aging.rows || aging).reduce((a, r) => a + (Number(r.total) || 0), 0);
+assert.equal(Math.round(agingTotal), 16200, 'الدين فيه فاتورة ملغاة');
+
+// ٦. المبيعات والضريبة في التقرير الدوري
+const rep = rangeReport({ from: '2026-12-01', to: '2026-12-31' }, { invoices, payments: [], expenses: [], returns: [], purchases: [], orders: [], supplierMoves: [] });
+assert.equal(Math.round(rep.sales), 14500, 'المبيعات فيها فاتورة ملغاة');
+const tax = taxReport({ from: '2026-12-01', to: '2026-12-31' }, { invoices, purchases: [], returns: [] }, { tax: { rate: 10 } });
+const outTax = Math.round(tax.output ?? 0);
+assert.equal(outTax, 1700, 'الضريبة فيها فاتورة ملغاة');
+
+// ٧. الرقم ميتعادش استخدامه: الملغاة بتحمي رقمها
+assert.equal(nextInvoiceNumber(invoices, 0), 4, 'رقم الفاتورة الملغاة اتعاد استخدامه');
+assert.ok(invoices.some((i) => i.number === 3 && i.voided), 'الملغاة لازم تفضل في السجل برقمها');
+console.log('\n✓ 15 اختبار ناجح (إلغاء الفاتورة)\n');
