@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v494 · 2026-12-19';
+const APP_VERSION = 'v495 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -6956,19 +6956,30 @@ function viewMaintenanceItem(id) {
         <div><input data-p="${i}" data-f="price" type="text" inputmode="decimal" value="${esc(p.price || '')}" placeholder="سعر"></div>
         <button class="x" data-delp="${i}">✕</button></div>`).join('')}</div>
       <button class="btn block" id="addPart">+ قطعة</button>
-      <div class="sum" style="margin-top:10px"><span>القطع</span><span>${egp(tot.partsTotal)}</span></div>
-      <div class="sum"><span>أجرة اليد</span><span>${egp(tot.labor)}</span></div>
-      <div class="sum" style="font-size:18px;font-weight:700"><span>الإجمالي</span><span>${egp(tot.total)}</span></div>
+      <div class="sum" style="margin-top:10px"><span>القطع</span><span id="mSumParts">${egp(tot.partsTotal)}</span></div>
+      <div class="sum"><span>أجرة اليد</span><span id="mSumLabor">${egp(tot.labor)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>الإجمالي</span><span id="mSumTotal">${egp(tot.total)}</span></div>
     </div>
     <button class="btn primary block" id="saveM">${isNew ? 'حفظ الطلب' : 'حفظ التعديلات'}</button>
     ${isNew ? '' : `<button class="btn block" id="mToInvoice" style="margin-top:8px">تحويل لفاتورة</button>`}`;
 
   const root = view();
   const refresh = () => viewMaintenanceItem(isNew ? 'new' : m.id);
+  // الملخص بيتحدّث وانت بتكتب — مش لازم تحفظ عشان تشوف الإجمالي.
+  // قبل كده الصنايعي كان بيسعّر قدام العميل على «٠ ج» وهو كاتب ٥٠٠.
+  const paintTotals = () => {
+    const fresh = maintenanceTotals(m);
+    const put = (sel, v) => { const el = $(sel, root); if (el) el.textContent = egp(v); };
+    put('#mSumParts', fresh.partsTotal);
+    put('#mSumLabor', fresh.labor);
+    put('#mSumTotal', fresh.total);
+    return fresh;
+  };
   root.addEventListener('input', (e) => {
     const t2 = e.target;
     if (t2.dataset.m) { m[t2.dataset.m] = t2.value; if (t2.dataset.m === 'customerId') { const c = customerOf(t2.value); m.customer = c ? { ...c } : m.customer; m.address = (c && c.address) || m.address; } }
     else if (t2.dataset.p != null) { const i = Number(t2.dataset.p); m.parts[i] = { ...(m.parts[i] || {}), [t2.dataset.f]: t2.value }; }
+    paintTotals();
   });
   root.addEventListener('change', (e) => { if (e.target.dataset.m === 'customerId') refresh(); });
   root.addEventListener('click', async (e) => {
@@ -6985,7 +6996,11 @@ function viewMaintenanceItem(id) {
       await db.put('maintenance', rec);
       state.maintenance = [...(state.maintenance || []).filter((x) => x.id !== rec.id), rec];
       state.maintDraft = null;
-      toast('تم'); location.hash = `#/maintenance/${rec.id}`;
+      toast('تم');
+      // بننقل على الطلب المحفوظ. لو الهاش هو هو (حفظ من شاشة الطلب نفسه)
+      // بنعيد الرسم بالإيد — قبل كده كان بيسيب المستخدم على فورم جديد فيحفظ تاني.
+      const target = `#/maintenance/${rec.id}`;
+      if (location.hash === target) route(); else location.hash = target;
     }
     if (b.id === 'mToInvoice') {
       if (m.invoiceId) { toast('الطلب ده اتفوتر قبل كده'); return; }
@@ -17580,9 +17595,23 @@ function viewOrderField(id) {
       viewOrderField(id);
     });
   });
+  // اللي مكتوب على الشاشة هو الحقيقة: الحفظ بيحصل على `change` (بعد ما تسيب الخانة)،
+  // فدوسة «طبّق» على طول كانت بتقرا قيمة قديمة وتقول «مفيش فرق» — والقياس يضيع.
+  const flushFields = () => {
+    let next = state.orders.find((o) => o.id === id) || order;
+    root.querySelectorAll('[data-field-w],[data-field-h],[data-field-n]').forEach((el) => {
+      const key = el.dataset.fieldW || el.dataset.fieldH || el.dataset.fieldN;
+      const patch = el.dataset.fieldW ? { wCm: el.value }
+        : el.dataset.fieldH ? { hCm: el.value } : { note: el.value };
+      next = setField(next, key, patch);
+    });
+    const idx = state.orders.findIndex((o) => o.id === id);
+    if (idx >= 0) state.orders[idx] = next;
+    return next;
+  };
   const applyBtn = root.querySelector('#fieldApply');
   if (applyBtn) applyBtn.onclick = async () => {
-    const fresh = state.orders.find((o) => o.id === id) || order;
+    const fresh = flushFields();
     const applied = applyToUnits(fresh);
     if (!applied.changes.length) { toast(t('field.noChanges')); return; }
     // المقاس بيمس الأمتار والسعر: بنعيد الحساب من نفس دالة الأمر، مش بجمع بإيدينا
