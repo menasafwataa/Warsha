@@ -45,7 +45,7 @@ import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, appl
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
 import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES, BACKUP_STORE_NAMES, encryptBackup, decryptBackup, isEncryptedBackup, ENCRYPTED_BACKUP_LIMIT, backupRecordsWithMedia, validatedRestoreData, backupErrorKind, encodeBackupFile, decodeBackupPayload, backupMissingStores } from './backup.js';
-import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapshot, daysSince, needsAutoSnapshot, backupWarning, storageFailed } from './snapshots.js';
+import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapshot, daysSince, needsAutoSnapshot, backupWarning, storageFailed, autoSnapshotPlan, payloadTooSmall, payloadRecordCount, snapshotRecordCount } from './snapshots.js';
 import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum, hasKey } from './i18n.js';
 let designModule;
 let disposeDesign;
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v514 · 2026-12-19';
+const APP_VERSION = 'v515 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -817,7 +817,19 @@ async function buildBackupPayload() {
 async function takeSnapshot(kind = 'auto') {
   // الصور Blob، وJSON.stringify بيحوّلها {} — النسخة المحلية كانت بتتخزن بدون صور
   // والرجوع ليها كان بيمسح الصور الأصلية. encodeBackupFile بيحوّلها base64 الأول.
-  const payload = await encodeBackupFile(await buildBackupPayload());
+  const raw = await buildBackupPayload();
+  if (kind === 'auto') {
+    // نسخة فيها جزء صغير من اللي في الجهاز = قراءة لسه ما خلصتش. ما تتسجّلش خالص،
+    // والاسترجاع استبدال كامل — يعني نسخة فاضية = مسح الشغل.
+    const have = await localCounts();
+    const localTotal = Object.values(have).reduce((a, b) => a + (Number(b) || 0), 0);
+    if (payloadTooSmall(localTotal, payloadRecordCount(raw))) {
+      state.snapshotError = 'snapshot-skipped-small';
+      setTimeout(() => { autoSnapshot(); }, 4000);
+      return null;
+    }
+  }
+  const payload = await encodeBackupFile(raw);
   const rec = await saveSnapshot(payload, { kind });
   state.lastSnapshot = { at: rec.at, bytes: rec.bytes, id: rec.id };
   return rec;
@@ -828,7 +840,15 @@ async function autoSnapshot() {
   try {
     const latest = await latestSnapshot();
     state.lastSnapshot = latest || null;
-    if (needsAutoSnapshot(latest)) await takeSnapshot('auto');
+    const have = await localCounts();
+    const localTotal = Object.values(have).reduce((a, b) => a + (Number(b) || 0), 0);
+    const plan = autoSnapshotPlan({ loaded: state.loaded === true, localTotal, latest });
+    if (plan.action === 'wait') {
+      // استنى التحميل، بس من غير لفّ لا نهائي لو التحميل وقع لأي سبب
+      state.snapshotWaits = (state.snapshotWaits || 0) + 1;
+      if (state.snapshotWaits <= 8) { setTimeout(() => { autoSnapshot(); }, 1500); return; }
+    }
+    if (plan.action === 'take') await takeSnapshot('auto');
   } catch (err) { state.snapshotError = String((err && err.message) || err || ''); console.warn('snapshot', err); }
 }
 
@@ -1033,6 +1053,8 @@ async function ensureDocNumbers(store) {
 }
 
 async function loadAll() {
+  // علامة إن المخازن اتحمّلت — النسخة التلقائية بتستناها (كانت بتتحفظ فاضية)
+  state.loaded = false;
   // قايمة المخازن من db.js نفسها — مفيش قايمة تانية تتنسى فيها مخزن جديد
   const names = STORES.filter((n) => n !== 'settings' && n !== 'workshops' && n !== 'media' && !n.startsWith('sync'));
   const values=await Promise.all(names.map(name=>db.getAll(name)));
@@ -1041,6 +1063,7 @@ async function loadAll() {
   await ensureDocNumbers('payments');
   await ensureDocNumbers('returns');
   await syncBackupStamp();
+  state.loaded = true;
 }
 
 async function switchWorkshop(id) {
