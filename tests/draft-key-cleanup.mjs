@@ -11,7 +11,12 @@ ok('شاشة الأمر بتسجّل المفتاح اللي بتكتب تحته
 });
 
 ok('الحفظ بيمسح مفتاح المسودة الجديدة كمان، مش بس مفتاح الأمر', () => {
-  const block = app.slice(app.indexOf('async function saveDraftInner'), app.indexOf('async function saveDraftInner') + 9000);
+  // نافذة الدالة كلها: من بداية saveDraftInner لأول دالة تانية بعدها.
+  // كانت ٩٠٠٠ حرف، فأي إضافة في الدالة كانت بتطلّع الكود المطلوب برّه النافذة
+  // والتست كان بيفشل على كود سليم.
+  const from = app.indexOf('async function saveDraftInner');
+  const to = app.indexOf('\nasync function ', from + 10);
+  const block = app.slice(from, to > from ? to : from + 20000);
   assert.ok(/new Set\(\[draftKey, editorDraftKey, `unfinished-order:\$\{wid\(\)\}:new`\]\)/.test(block), 'مفتاح :new مش بيتمسح');
   assert.ok(/db\.del\('settings', k\)/.test(block), 'المفتاح مش بيتشال من التخزين');
   assert.ok(/delete state\.unfinishedOrders\?\.\[k\]/.test(block), 'المفتاح مش بيتشال من الذاكرة');

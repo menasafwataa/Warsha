@@ -148,10 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v591 · 2026-12-19';
+const APP_VERSION = 'v592 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
+// علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
+// وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
+try { window.__BUILD__ = APP_VERSION.split(' ')[0]; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2259,6 +2262,8 @@ function viewEditor(orderId) {
   }
   if(!existing&&configured)for(const unit of draft.units)if(!unit.profileSystem)unit.profileSystem=defaultUnit(MS(),unit.system).profileSystem;
   state.draft = draft;
+  // ختم وقت آخر حفظ للأمر وقت فتح الشاشة — بيتقارن بيه قبل كل حفظ (تعارض تابين)
+  try { state.orderBaseStamp = existing && existing.id ? { id: existing.id, stamp: existing.savedAt || existing.updatedAt || '' } : null; } catch (e) { void e; }
   // مفيش سعر متسجل للورشة ولا لنوع الشغل: الأمر هيتحسب بصفر. بنقولها فوق الشاشة
   // قبل ما يملأ عشرين خانة، بدل ما يكتشفها وقت الفاتورة. (مينا ١٩ ديسمبر)
   const noPrice = (() => {
@@ -3506,8 +3511,38 @@ async function saveDraftInner(existing) {
     });
     return;
   }
-  const rec = orderRecord({ ...saveDraftDoc, id: known ? known.id : draft.id, status: known ? known.status : 'new' }, c, state.settings);
+  // تعارض تابين: تاب تاني ممكن يكون حفظ نفس الأمر بعد ما الشاشة دي اتفتحت.
+  // قبل أي كتابة بنقرا المخزن ونقارن وقت آخر حفظ — التاب اللي شايف نسخة قديمة
+  // كان بيمسح شغل التاب التاني في السكوت ويقول «تم حفظ الأمر» في الحالتين.
+  const orderIdForSave = known ? known.id : draft.id;
+  if (known && known.id) {
+    let stored = null;
+    try { stored = await db.get('orders', known.id); } catch (e) { void e; }
+    const storedStamp = stored && (stored.savedAt || stored.updatedAt || '');
+    const baseStamp = state.orderBaseStamp && state.orderBaseStamp.id === known.id ? state.orderBaseStamp.stamp : '';
+    if (stored && storedStamp && baseStamp && storedStamp !== baseStamp) {
+      const keepMine = await confirmSheet(t('ord.tabConflictAsk', {
+        other: arDate(String(storedStamp).slice(0, 10)),
+        mine: arDate(draft.date || todayISO())
+      }), { okText: t('ord.tabConflictMine'), cancelText: t('ord.tabConflictTheirs') });
+      if (!keepMine) {
+        // المستخدم اختار نسخة المخزن: نعرضها بدل ما نكتب فوقها
+        try {
+          await loadAll();
+          const fresh = (state.orders || []).find((o) => o.id === known.id);
+          if (fresh) { state.draft = draftFromOrder(fresh); state.orderBaseStamp = { id: fresh.id, stamp: storedStamp }; }
+        } catch (e) { void e; }
+        toast(t('ord.tabConflictReloaded'));
+        bypassGuard = true; route();
+        return;
+      }
+      // بيحفظ نسخته: نسجّل نسخة المخزن في سجل الإصدارات قبل الكتابة — مفيش حاجة تختفي
+      try { await logDesignRevision(stored, saveDraftDoc, { kind: 'conflict' }); } catch (e) { void e; }
+    }
+  }
+  const rec = orderRecord({ ...saveDraftDoc, id: orderIdForSave, status: known ? known.status : 'new' }, c, state.settings);
   rec.workshopId = wid();
+  rec.savedAt = new Date().toISOString();
   // الأمر اللي بيتولد من تصميم بيفضل مربوط بيه بالبصمة، عشان نعرف بعدين لو التصميم اتغيّر.
   const srcDesign = state.designToConvert ? (state.designs || []).find((d) => d.id === state.designToConvert) : null;
   if (srcDesign && !known) {
@@ -3520,6 +3555,9 @@ async function saveDraftInner(existing) {
   saveMark('put-orders-start');
   await db.put('orders', rec);
   saveMark('put-orders-done');
+  // الختم بيتحدّث بعد الحفظ: من غير كده الحفظ التاني في نفس الشاشة بيقارن ختم قديم
+  // بالختم الجديد ويطلب تأكيد تعارض مع نفسه.
+  state.orderBaseStamp = { id: rec.id, stamp: rec.savedAt };
   stopEditorAutoSave();
   if (srcDesign && !known) {
     const linked = { ...srcDesign, orderId: rec.id, orderAt: rec.date || todayISO(), updatedAt: new Date().toISOString() };
