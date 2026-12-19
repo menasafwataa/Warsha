@@ -135,7 +135,7 @@ import { arPlural } from './model.js';
 import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, ACCOUNT_KINDS, isCheque, chequeStatus, countsInBank, pendingCheques, chequeMigration, chequeStatusName } from './treasury.js';
 import { invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
 import {
-  saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
+  saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice, cashRefundCap,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
 } from './returns.js';
 import { buildItem,evalLen } from './geometry.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v545 · 2026-12-19';
+const APP_VERSION = 'v546 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -11512,6 +11512,9 @@ function viewSaleReturn(invoiceId) {
   const left = returnableOfInvoice(inv, state.returns || []);
   const done = returnedOfInvoice(state.returns || [], invoiceId);
   const mine = (state.returns || []).filter((r) => r.kind === 'sale' && r.invoiceId === invoiceId);
+  // المدفوع فعليًا على الفاتورة (من مستندات الدفعات) — هو سقف الكاش اللي ينفع يطلع للعميل
+  const paidOnInv = paidFromDocs(inv.id, state.payments || []);
+  const cashCap = cashRefundCap({ ...inv, paid: paidOnInv }, mine);
   // لون الأعواد الراجعة: من لون الوحدة اللي في الأمر نفسه — مش «أبيض» على طول
   const orderOfInv = (state.orders || []).find((o) => o.id === inv.orderId);
   const unitColours = [...new Set(((orderOfInv && orderOfInv.units) || []).map((u) => String(u.color || '').trim()).filter(Boolean))];
@@ -11575,12 +11578,19 @@ function viewSaleReturn(invoiceId) {
     t('ret.splitVat',{v:egp(rt.amount)}),
     t('ret.splitGross',{v:egp(rt.gross)})
   ].join('\n');
+  const refundSel=f.elements.namedItem('refund');
   const paint=()=>{
     const rt=grossReturnTax(inv,amountField.value,mine);
     submit.disabled=!rt||!!rt.legacyMismatch;
-    preview.textContent=rt?.legacyMismatch?t('ret.reviewLegacy'):rt?totals(rt):'';
+    if(!rt||rt.legacyMismatch){preview.textContent=rt?.legacyMismatch?t('ret.reviewLegacy'):'';return;}
+    // المرتجع ممكن يبقى أكبر من المدفوع. اللي بيطلع كاش هو المدفوع بس،
+    // والباقي رصيد للعميل — بنقولها بالأرقام قبل الحفظ، مش بعد ما الفلوس تطلع.
+    const wantCash=String(refundSel.value)==='cash';
+    const cash=wantCash?Math.min(rt.gross,cashCap):0;
+    const credit=Math.round((rt.gross-cash)*100)/100;
+    preview.textContent=totals(rt)+(wantCash?`\n${t('ret.cashCapLine',{cash:egp(cash),credit:egp(credit)})}`:'');
   };
-  amountField.addEventListener('input',paint);paint();
+  amountField.addEventListener('input',paint);refundSel.addEventListener('change',paint);paint();
   f.addEventListener('submit', async (e) => {
     e.preventDefault();if(submit.disabled)return;
     const fd = new FormData(f), workshop=wid(), priorPath=location.hash;
@@ -11600,7 +11610,14 @@ function viewSaleReturn(invoiceId) {
           lines:[{name:`مرتجع فاتورة ${fresh.number}`,qty:1,amount:rt.gross}],
           restock:bars>0?[{profileSystem:fd.get('profileSystem'),role:fd.get('role'),color:String(fd.get('color')||'').trim()||'أبيض',bars}]:[]});
         row.workshopId=workshop;row.taxBase=rt.base;row.taxRate=rt.rate;row.taxAppliedFromInvoice=rt.applied;row.taxAmount=rt.amount;
-        if(row.refund==='cash')row.accountId=defaultAccountId(S);
+        // الكاش المسموح = المدفوع فعليًا (ناقص اللي اترد قبل كده). الباقي رصيد للعميل.
+        if(row.refund==='cash'){
+          const cashNow=Math.round(Math.min(rt.gross,cashRefundCap({...fresh,paid:paidFromDocs(fresh.id,state.payments||[])},prior.filter(inWs)))*100)/100;
+          row.cashAmount=cashNow;
+          row.creditAmount=Math.round((rt.gross-cashNow)*100)/100;
+          if(cashNow>0)row.accountId=defaultAccountId(S);
+          if(!(cashNow>0))row.refund='account';
+        }
         return row;
       });
       if(wid()!==workshop||location.hash!==priorPath)return;
