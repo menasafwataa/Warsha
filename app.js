@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v564 · 2026-12-19';
+const APP_VERSION = 'v565 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1816,7 +1816,7 @@ function ordersListHTML(query) {
   }
   return rows.map((r) => {
     const o = state.orders.find((x) => x.id === r.id);
-    const inv = state.invoices.find((i) => i.orderId === r.id);
+    const inv = state.invoices.find((i) => i.orderId === r.id && i.voided !== true);
     const w = warrantyState(o || {}, state.settings);
     const ds = deliveryState(r);
     return `<a class="item" href="#/order/${esc(r.id)}">
@@ -3361,7 +3361,8 @@ function viewOrder(id) {
   const egp = (n, c2) => egpIn(o, n, c2 === undefined ? getLang() : c2);
   // الفني وأمين المخزن بيفتحوا الأمر: مقاسات ومراحل بس، من غير أسعار
   const canSeeMoney = moneyVisible();
-  const inv = state.invoices.find((i) => i.orderId === o.id);
+  // أمر فاتورته اتلغت = أمر غير مفوتر: الملغاة مالهاش وجود هنا.
+  const inv = state.invoices.find((i) => i.orderId === o.id && i.voided !== true);
   setHeader(t('ord.docTitle'), '#/orders');
   // سطر واحد، مش تنبيه كل مرة: التصميم اللي الأمر اتولد منه اتغيّر بعده.
   const srcDesign = o.designRef ? (state.designs || []).find((d) => d.id === o.designRef.designId) : null;
@@ -3660,7 +3661,7 @@ function viewOrder(id) {
     if (toInv.disabled) return;
     toInv.disabled = true;
     // الأمر ممكن يكون اتحوّل في ضغطة سابقة — بنتأكد قبل ما نعمل فاتورة تانية
-    const already = state.invoices.find((i) => i.orderId === o.id);
+    const already = state.invoices.find((i) => i.orderId === o.id && i.voided !== true);
     if (already) { toast('الأمر ليه فاتورة بالفعل'); location.hash = `#/invoice/${already.id}`; return; }
     try {
       const invoice = await putInvoiceWithNumber((number) => {
@@ -4441,6 +4442,11 @@ function viewInvoice(id, draft = null) {
   const voided = inv.voided === true;
   const invPays = (state.payments || []).filter((p) => p && p.invoiceId === inv.id);
   const paidOnInvoice = Math.round(invPays.reduce((a, p) => a + (Number(p.amount) || 0), 0) * 100) / 100;
+  // الشيك اللي لسه ما اتحصّلش بيتقال لوحده: المستخدم شايفه على الشاشة مكتوب «شيك معلّق»،
+  // فرسالة المنع لازم تتكلم بنفس الأرقام اللي قدامه، مش بمجموع واحد.
+  const isPendingCheque = (p) => String(p.method || '') === 'cheque' && String(p.chequeStatus || '') === 'pending';
+  const pendingCheques = Math.round(invPays.filter(isPendingCheque).reduce((a, p) => a + (Number(p.amount) || 0), 0) * 100) / 100;
+  const paidCashOnly = Math.round((paidOnInvoice - pendingCheques) * 100) / 100;
   const invReturns = (state.returns || []).filter((r) => r && r.kind === 'sale' && r.invoiceId === inv.id);
   const returnedOnInvoice = Math.round(invReturns.reduce((a, r) => a + (Number(r.amount) || 0), 0) * 100) / 100;
   const canVoid = !draft && !voided && session.role === 'owner';
@@ -4531,7 +4537,15 @@ function viewInvoice(id, draft = null) {
   const voidBtnEl = $('#voidBtn');
   if (voidBtnEl) voidBtnEl.onclick = async () => {
     if (document.querySelector('.sheet') || document.getElementById('confirmAsk')) return;
-    if (paidOnInvoice > 0) { toast(t('inv.voidBlockPaid', { amount: egp(paidOnInvoice) })); return; }
+    if (paidOnInvoice > 0) {
+      const why = paidCashOnly > 0 && pendingCheques > 0
+        ? t('inv.voidBlockPaidAndCheque', { amount: egp(paidCashOnly), cheque: egp(pendingCheques) })
+        : (pendingCheques > 0 && !(paidCashOnly > 0)
+          ? t('inv.voidBlockCheque', { cheque: egp(pendingCheques) })
+          : t('inv.voidBlockPaid', { amount: egp(paidOnInvoice) }));
+      toast(why);
+      return;
+    }
     if (returnedOnInvoice > 0) { toast(t('inv.voidBlockReturn', { amount: egp(returnedOnInvoice) })); return; }
     const ok = await confirmSheet(t('inv.voidConfirm', { n: arDigits(inv.number) }), { okText: t('inv.voidBtn'), cancelText: 'رجوع' });
     if (!ok) return;
@@ -5132,6 +5146,7 @@ function viewSettings() {
     // عملة الورشة: اختيار بس — مفيش تحويل، والأرقام المحفوظة ما بتتغيّرش.
     // لكن أسعار تحويل المستندات كانت بالنسبة للعملة القديمة، فبتتفضى لحد ما تتكتب من جديد.
     // الخانة موجودة؟ بس ساعتها نغيّر العملة — أي حفظ تاني (لغة، سعر متر) ميمسّش العملة
+    let keepOldCurrency = false;
     const curField = f.get('wcurrency');
     if (curField) {
       const newCur = String(curField).toUpperCase();
@@ -5143,14 +5158,21 @@ function viewSettings() {
           from: nm(workshopCurrency(oldCur)),
           to: nm(workshopCurrency(newCur))
         }), { okText: t('cur.changeOk'), cancelText: t('common.cancel') });
-        if (!okCur) { if (curSel) curSel.value = oldCur; return false; }
+        if (!okCur) {
+          // العملة ما اتغيّرتش، وباقي الحقول بتتحفظ عادي. قبل كده كان `return false`
+          // بيوقف الحفظ كله في السكوت: اللي غيّر العملة مع نسبة الهالك كان بيخسر الاتنين.
+          if (curSel) curSel.value = oldCur;
+          toast(t('cur.changeCancelled', { cur: nm(workshopCurrency(oldCur)) }));
+          keepOldCurrency = true;
+        } else {
         s.currencies = rebaseCurrencies(s, newCur);
         s.currencyBase = newCur;
         // أسعار التكلفة (شراء القطاع/الزجاج/الإكسسوار والأجرة) مش بتتحول مع العملة.
         // بنعلّم ده عشان الشاشة ما تقولش «خسارة» على مقارنة رقمين من عملتين.
         s.costCurrencyNote = { from: oldCur, to: newCur, at: new Date().toISOString() };
+        }
       }
-      s.currency = newCur;
+      if (!keepOldCurrency) s.currency = newCur;
       setMoneyCurrency(workshopCurrency(s.currency));
     }
     {
@@ -5170,6 +5192,10 @@ function viewSettings() {
     const trimIn = numOrNull(f.get('trimMm'));
     if (trimIn != null && trimIn > 5) toast('سماحية القص لكل طرف من ٠ لـ ٥ مم');
     s.cut = { ...(s.cut || {}), trimPerSideMm: trimIn == null ? 0 : Math.min(5, trimIn) };
+    // أقل طول باقة يتسجل: الخانة كانت بتتعرض وما بتتقريش — تتكتب وترجع فاضية بعد إعادة التحميل.
+    // فاضية = ترجع للافتراضي، مش صفر (صفر معناه «مفيش بواقي خالص»).
+    const offCm = numOrNull(f.get('minOffcutCm'));
+    s.cut.minOffcutMm = offCm != null && offCm > 0 ? Math.round(offCm * 10) : null;
     // وحدة العرض وحدود المقاسات — أرقام في الإعدادات، وفاضية = مش مسجلة
     s.units = { ...(s.units || {}), display: String(f.get('unitDisplay') || 'cm') };
     const limNum = (k) => { const v = f.get(k); return v === '' || v == null ? null : Number(v); };
@@ -14857,7 +14883,7 @@ function viewQuote(orderId) {
     ${(() => {
       const plan = order.instalments;
       if (!plan || !(plan.lines || []).length) return '';
-      const inv = (state.invoices || []).find((i) => i.orderId === order.id);
+      const inv = (state.invoices || []).find((i) => i.orderId === order.id && i.voided !== true);
       const paid = inv ? paidFromDocs(inv.id, state.payments || []) : 0;
       const rows = instalmentStatus(plan, paid, todayISO());
       return `<div class="card">
@@ -18440,7 +18466,7 @@ function viewOrderInstalments(id) {
   const order = state.orders.find((o) => o.id === id);
   if (!order) { location.hash = '#/orders'; return; }
   setHeader(t('inst.title'), `#/order/${id}`);
-  const inv = (state.invoices || []).find((i) => i.orderId === order.id);
+  const inv = (state.invoices || []).find((i) => i.orderId === order.id && i.voided !== true);
   const paid = inv ? paidFromDocs(inv.id, state.payments || []) : 0;
   const saved = order.instalments || null;
   const total = Number(order.total) || 0;
