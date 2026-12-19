@@ -7,4 +7,11 @@ assert.ok(/setLang\(\(state\.settings && state\.settings\.lang\) \|\| 'ar'\)/.te
 assert.ok(/let current = 'ar';/.test(i18n), 'اللغة الافتراضية في القاموس مش عربي');
 assert.ok(!/lang: *'en'/.test(app), 'فيه مكان بيحط الإنجليزي كافتراضي');
 assert.ok(/if \(s == null\) s = \(DICT\.ar\[key\]/.test(i18n), 'النص الناقص مش بيرجع للعربي');
-console.log('\n✓ 4 اختبار ناجح (العربي الافتراضي)\n');
+// التغيير لازم يتحفظ فعلاً، وإلا الورشة تفتح إنجليزي كل مرة
+assert.ok(/state\.settings\.lang = el\.value;/.test(app), 'تغيير اللغة مش بيتكتب في إعدادات الورشة');
+const langHandler = app.slice(app.indexOf("state.settings.lang = el.value;"), app.indexOf("state.settings.lang = el.value;") + 400);
+assert.ok(/await saveGlass\(\);/.test(langHandler), 'تغيير اللغة مش بيتحفظ في التخزين');
+assert.ok(/await db\.saveSettings\(state\.settings\)/.test(app), 'الإعدادات مش بتتحفظ كاملة بعد تغيير اللغة');
+// البوت بيقرا نفس المفتاح اللي التغيير بيكتبه — نفس الاسم، مش مفتاحين
+assert.ok(/state\.settings\.lang/.test(app.slice(app.indexOf("setLang((state.settings"), app.indexOf("setLang((state.settings") + 60)), 'البوت مش بيقرا نفس مفتاح اللغة');
+console.log('\n✓ 8 اختبار ناجح (العربي الافتراضي والحفظ)\n');
