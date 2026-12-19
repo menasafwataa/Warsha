@@ -55,7 +55,10 @@ export function priceEstimateTag(computed) {
   const bits = [];
   if (pct > 0) bits.push(`${pct}٪`);
   if (amount > 0) bits.push(`${amount} ج`);
-  return `تقديري — محسوب من التكلفة + ${bits.join(' + ') || '٠'}`;
+  const base = `تقديري — محسوب من التكلفة + ${bits.join(' + ') || '٠'}`;
+  // تكلفة ناقصة = الرقم مبني على أسعار ناقصة، ولازم يتقال
+  if (e.costKnown === false && Number(e.costMissing) > 0) return `${base} · التكلفة ناقصة ${e.costMissing} سعر`;
+  return base;
 }
 
 /**
