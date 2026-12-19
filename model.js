@@ -611,7 +611,7 @@ export function stageOf(order = {}) {
   return STAGE_ALIASES[raw] || 'new';
 }
 
-export const stageNameOf = (key) => (ORDER_STAGES.find((s) => s.key === stageOf({ status: key })) || ORDER_STAGES[0]).name;
+export const stageNameOf = (key) => stageLabel(stageOf({ status: key }));
 
 export const stageIndex = (key) => ORDER_STAGES.findIndex((s) => s.key === stageOf({ status: key }));
 

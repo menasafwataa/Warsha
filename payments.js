@@ -43,8 +43,14 @@ export function nextDocNumber(records = []) {
 export function methods(settings = {}) {
   const list = (settings.paymentMethods || []).filter((m) => m && m.key);
   const src = list.length ? list : DEFAULT_METHODS;
-  // في الإنجليزي بنعرض الاسم الإنجليزي للطرق الافتراضية
-  return src.map((m) => ({ ...m, name: methodLabel(m) || m.key }));
+  // في الإنجليزي: الاسم الإنجليزي للطرق الافتراضية — ولو الورشة غيّرت الاسم بنحترمه.
+  // (القايمة اللي الورشة مسجلتها مالهاش nameEn، فالاسم العربي كان بيفضل في الإنجليزي.)
+  return src.map((m) => {
+    if (moneyLang() !== 'en') return { ...m, name: m.name || m.key };
+    const def = DEFAULT_METHODS.find((d) => d.key === m.key);
+    const renamed = m.name && def && m.name !== def.name;
+    return { ...m, name: renamed ? m.name : ((m.nameEn || (def && def.nameEn)) || m.name || m.key) };
+  });
 }
 
 export function defaultMethod(settings = {}) {

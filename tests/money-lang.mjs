@@ -2,7 +2,7 @@
 // الجذر: العملة والتاريخ وأسامي المراحل والدفع كانوا عرب ثابتين، مش بيتبعوا لغة البرنامج.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { egp, arDate, setMoneyLang, setMoneyCurrency, stageLabel } from '../model.js';
+import { egp, arDate, setMoneyLang, setMoneyCurrency, stageLabel, stageNameOf } from '../model.js';
 import { methods } from '../payments.js';
 
 let pass = 0;
@@ -43,6 +43,22 @@ ok('طرق الدفع بتتترجم', () => {
 ok('اللغة بتتظبط عند فتح البرنامج وعند تغييرها', () => {
   assert.ok(/setMoneyLang\(\(state\.settings && state\.settings\.lang\) \|\| 'ar'\)/.test(src), 'اللغة مش بتتظبط عند الفتح');
   assert.ok(/setMoneyLang\(el\.value\)/.test(src), 'تغيير اللغة من الإعدادات مش بيأثر على الأرقام');
+});
+
+ok('طرق الدفع المسجلة في الإعدادات بتتترجم لو الاسم ما اتغيّرش', () => {
+  setMoneyLang('en');
+  const listed = methods({ paymentMethods: [{ key: 'cash', name: 'نقدي' }, { key: 'cheque', name: 'شيك' }] });
+  assert.deepEqual(listed.map((m) => m.name), ['Cash', 'Cheque']);
+  // اسم الورشة الخاص بيبقى زي ما هو
+  const custom = methods({ paymentMethods: [{ key: 'cash', name: 'كاش' }] });
+  assert.equal(custom[0].name, 'كاش');
+});
+
+ok('اسم المرحلة في سطر الأمر بيتترجم كمان', () => {
+  setMoneyLang('en');
+  assert.equal(stageNameOf('installing'), 'Install');
+  setMoneyLang('ar');
+  assert.equal(stageNameOf('installing'), 'تركيب');
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (اللغة في الأرقام والتواريخ)`);
