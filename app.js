@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v433 · 2026-12-19';
+const APP_VERSION = 'v434 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -13239,9 +13239,8 @@ function viewOrderLabels(orderId) {
       <p class="muted">ملصق على كل وحدة: العميل، المقاس، اللون، القطاع، وباركود بيرجّع كود الوحدة.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         ${labels.length ? labels.map((l) => {
-          // تحت الباركود كود قصير مقروء، والقيمة الكاملة محفوظة جوه الباركود
-          const shortCode = '#' + String(l.code || '').replace(/[^0-9A-Za-z]/g, '').slice(-5).toLowerCase();
-          const bc = barcodeSvg(l.code, { narrow: 2, height: 44, label: shortCode });
+          // اللي بيتطبع تحت الباركود = محتوى الباركود بالظبط (رقم الأمر + رقم الوحدة)
+          const bc = barcodeSvg(l.code, { narrow: 2, height: 44, label: l.codeLabel || l.code });
           return `<div style="border:1px dashed #9bb;border-radius:8px;padding:8px;width:46%;min-width:150px;page-break-inside:avoid">
             <div style="font-weight:700;font-size:13px">${esc(l.customer || 'من غير عميل')}</div>
             <div style="font-size:12px">${esc(l.unitName)} ${l.wCm ? `· ${esc(l.wCm)}×${esc(l.hCm)} سم` : ''}</div>
@@ -16482,6 +16481,14 @@ function openPrintDoc(doc, extra = null) {
     }, 120));
 }
 
+// رقم الأمر اللي الورشة بتقوله للعميل: رقم المستند لو موجود، وإلا آخر جزء من المعرّف.
+// أمر التشغيل كان بيطبع المعرّف الداخلي كامل.
+function orderDocNo(order = {}) {
+  if (order.number != null && String(order.number).trim() !== '') return order.number;
+  const id = String(order.id || '');
+  return id.includes('-') ? id.split('-').pop() : id;
+}
+
 function viewPrintDoc(orderId, kind) {
   const order = orderForDoc(orderId);
   if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
@@ -16512,7 +16519,7 @@ function viewPrintDoc(orderId, kind) {
       lang: docLang,
       title: tl('doc.workOrder'),
       meta: [
-        { label: docLang === 'en' ? 'Order' : 'الأمر', value: order.label || order.id },
+        { label: docLang === 'en' ? 'Order' : 'الأمر', value: orderDocNo(order) },
         { label: tl('common.customer'), value: customer.name || '' },
         { label: tl('common.date'), value: order.date || '' },
         { label: docLang === 'en' ? 'Due' : 'الوعد', value: (order.production || {}).dueDate || '' },
@@ -16524,7 +16531,21 @@ function viewPrintDoc(orderId, kind) {
       ],
       head: WORK_ORDER_HEAD,
       rows: workOrderRows(cut.rows),
-      note: `عدد القطع: ${cut.rows.length}. اتبع الأرقام بالترتيب — كل رقم قطعة على العود المكتوب جانبها.`
+      note: [
+        // ملخص الأعواد: الصنايعي محتاج يعرف يجرّب كام عود من المخزن قبل ما يبدأ
+        (() => {
+          const bars = (cut.bars || []);
+          const total = bars.length;
+          const byGroup = [];
+          for (const b of bars) {
+            const g = byGroup.find((x) => x.group === (b.group || ''));
+            if (g) g.count += 1; else byGroup.push({ group: b.group || '', count: 1 });
+          }
+          const parts = byGroup.map((g) => `${g.group ? g.group + ': ' : ''}${arDigits(g.count)}`);
+          return `الأعواد: ${arDigits(total)}${parts.length ? ` (${parts.join(' · ')})` : ''}.`;
+        })(),
+        `عدد القطع: ${arDigits(cut.rows.length)}. اتبع الأرقام بالترتيب — كل رقم قطعة على العود المكتوب جانبها.`
+      ].join(' ')
     });
   } else {
     const src = approved || st.latest;

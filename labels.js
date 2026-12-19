@@ -68,9 +68,21 @@ export function barcodeSvg(value, opts = {}) {
   };
 }
 
-/** كود الوحدة: رقم الأمر + رقم الوحدة، بحروف يقبلها الباركود. */
-export function unitCode(orderId, index) {
-  return barcodeValue(`${String(orderId || '').replace(/^o-/, '').slice(-8)}-${String(index + 1).padStart(2, '0')}`);
+/** رقم الأمر اللي على الورق: رقم المستند لو موجود، وإلا آخر جزء من المعرّف. */
+export function orderNumber(order = {}) {
+  if (order && order.number != null && String(order.number).trim() !== '') return String(order.number).trim();
+  const id = String((order && order.id) || '');
+  return id.includes('-') ? id.split('-').pop() : id;
+}
+
+/**
+ * كود الوحدة: رقم الأمر + رقم الوحدة، بحروف يقبلها الباركود.
+ * ده اللي بيتطبع تحت الباركود **بالظبط** — اللي بيمسح الباركود لازم يلاقي نفس الرقم
+ * اللي على الورقة (قبل كده كان المطبوع آخر ٥ حروف والباركود شايل الكود كامل).
+ */
+export function unitCode(order, index) {
+  const no = orderNumber(typeof order === 'object' && order !== null ? order : { id: order });
+  return barcodeValue(`${no}-${String(index + 1).padStart(2, '0')}`);
 }
 
 /**
@@ -78,11 +90,13 @@ export function unitCode(orderId, index) {
  * unit = { name, wCm, hCm, colour, profileCode, qty }
  */
 export function unitLabel(order = {}, unit = {}, index = 0, settings = {}) {
-  const code = unitCode(order.id, index);
+  const code = unitCode(order, index);
   return {
     code,
+    // النص المطبوع تحت الباركود = نفس محتوى الباركود
+    codeLabel: code,
     orderId: order.id || '',
-    orderLabel: order.label || order.id || '',
+    orderLabel: orderNumber(order),
     date: order.date || '',
     customer: (order.customer && order.customer.name) || order.customerName || '',
     customerPhone: (order.customer && order.customer.phone) || '',
@@ -138,6 +152,8 @@ export function numberedCutList(bars = [], opts = {}) {
       seq += 1;
       rows.push({
         seq,
+        // اللون على كل قطعة: أمر التشغيل بيطبعه في عمود لوحده
+        color: b.color || '',
         // رقم العود المتسلسل على الأمر كله (barNo)، وبعدين رقم المجموعة كاحتياط
         bar: num(b.barNo != null ? b.barNo : b.index),
         barGroup: b.group || '',
