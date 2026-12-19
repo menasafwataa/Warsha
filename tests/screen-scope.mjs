@@ -18,7 +18,7 @@ function fnBody(name) {
 }
 
 const checks = [
-  ['viewCustomerStatement', ['cCur', 'stMoney']],
+  ['viewCustomerStatement', ['blocks', 'money', 'base']],
   ['viewCustomer', ['cCur', 'custMoney']],
   ['viewDashboard', ['dashMoney']]
 ];

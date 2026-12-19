@@ -32,13 +32,14 @@ ok('مستند من غير عملة مسجلة بياخد عملة الورشة'
 
 ok('صفحة العميل وكشف الحساب واللوحة بيعرضوا بعملة المستندات', () => {
   assert.ok(/const custMoney = \(n\) => \(cCur === 'mixed'/.test(src), 'كارت حساب العميل لسه بعملة الورشة');
-  assert.ok(/const stMoney = groupMoney\(\[\.\.\.invoices, \.\.\.payments\]\)/.test(src), 'كشف الحساب لسه بعملة الورشة');
+  // كشف الحساب بقى صف لكل عملة (مفيش جمع بين عملتين)، فالمتحان بيتأكد إن التقسيم موجود
+  assert.ok(/const blocks = statementCurrencies\(/.test(src), 'كشف الحساب لسه بيجمع عملات');
   assert.ok(/const dashMoney = groupMoney\(\[\.\.\.\(state\.orders \|\| \[\]\), \.\.\.\(state\.invoices \|\| \[\]\)\]\)/.test(src), 'لوحة القيادة لسه بعملة الورشة');
   assert.ok(/money\.mixed/.test(src), 'المجموع المختلط مش متعلّم');
 });
 
 ok('المرتجع في الكشف بيتعرض بعملة المستند', () => {
-  assert.ok(/egpMinusIn\(\{ currency: cCur \}, r\.credit\)/.test(src), 'المرتجع لسه بعملة الورشة');
+  assert.ok(/const money = \(code\) => \(n\) => egpIn\(\{ currency: code \}, n\)/.test(src), 'سطور الكشف لسه بعملة الورشة');
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (العملة في القوايم)`);
