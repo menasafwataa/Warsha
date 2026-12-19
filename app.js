@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v479 · 2026-12-19';
+const APP_VERSION = 'v480 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2112,8 +2112,8 @@ function viewEditor(orderId) {
       </div>
       <div class="row" data-shots="${esc(u.id)}" style="gap:6px;flex-wrap:wrap;margin-top:6px"></div>
       <div class="row">
-        <div><label>${t(isOpening?'ded.openingWidth':'ded.frameWidth')}</label><input data-unit="${esc(u.id)}" data-field="widthCm" type="text" inputmode="decimal" value="${esc(u.widthCm)}"></div>
-        <div><label>${t(isOpening?'ded.openingHeight':'ded.frameHeight')}</label><input data-unit="${esc(u.id)}" data-field="heightCm" type="text" inputmode="decimal" value="${esc(u.heightCm)}"></div>
+        <div><label>${t(isOpening?'ded.openingWidth':'ded.frameWidth')}</label><input data-unit="${esc(u.id)}" data-field="widthCm" name="widthCm" id="w-${esc(u.id)}" type="text" inputmode="decimal" value="${esc(u.widthCm)}"></div>
+        <div><label>${t(isOpening?'ded.openingHeight':'ded.frameHeight')}</label><input data-unit="${esc(u.id)}" data-field="heightCm" name="heightCm" id="h-${esc(u.id)}" type="text" inputmode="decimal" value="${esc(u.heightCm)}"></div>
         <div><label>العدد</label><input data-unit="${esc(u.id)}" data-field="count" type="text" inputmode="decimal" inputmode="numeric" value="${esc(u.count)}"></div>
       </div>
       ${isOpening&&/^katra/.test(u.profileSystem||'')?`<div class="field"><label>${t('ded.weld')}</label><input type="text" inputmode="decimal" data-unit="${esc(u.id)}" data-field="weldAllowanceMm" value="${esc(u.weldAllowanceMm??'')}"></div>`:''}
@@ -2940,6 +2940,12 @@ async function saveDraftInner(existing) {
   const known = existing || state.orders.find((o) => o.id === draft.id) || null;
   const draftKey=`unfinished-order:${wid()}:${known?.id||draft.id}`;
   const saveAnchor = $('#save');
+  // تاريخ مستحيل (زي 2026-150-120) ما يعديش: الحفظ بيقول السبب بدل ما الحساب يفشل بسببه
+  if (!isValidISODate(draft.date)) {
+    blockSave(saveAnchor, 'التاريخ غلط — اكتب اليوم والشهر والسنة صح');
+    saveMark('bad-date', { date: String(draft.date || '') });
+    return;
+  }
   // تحذير التخزين بقى رسالة جنب الزرار + الحفظ بيكمّل. قبل كده كان شيت، ولو ما اتردش عليه
   // (أو ما ظهرش أصلاً) الحفظ كان بيقف ساكت.
   if (!db.isPersistent()) toast(t('ord.noStorage'), TOAST_MS_BLOCK);
@@ -17890,9 +17896,9 @@ function dmyField(which, iso = '', opts = {}) {
   const mv = p.length === 3 ? p[1] : '';
   const yv = p.length === 3 ? p[0] : '';
   return `<span class="dmy" data-dmy="${which}"${opts.target ? ` data-target="${esc(opts.target)}"` : ''} style="display:flex;gap:3px;flex:1;min-width:0">
-    <input data-d inputmode="numeric" maxlength="2" placeholder="يوم" aria-label="يوم" value="${esc(dv)}" style="flex:1;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
-    <input data-m inputmode="numeric" maxlength="2" placeholder="شهر" aria-label="شهر" value="${esc(mv)}" style="flex:1;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
-    <input data-y inputmode="numeric" maxlength="4" placeholder="سنة" aria-label="سنة" value="${esc(yv)}" style="flex:1.4;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
+    <input data-d id="${esc(which)}-d" inputmode="numeric" maxlength="2" placeholder="يوم" aria-label="يوم" value="${esc(dv)}" style="flex:1;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
+    <input data-m id="${esc(which)}-m" inputmode="numeric" maxlength="2" placeholder="شهر" aria-label="شهر" value="${esc(mv)}" style="flex:1;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
+    <input data-y id="${esc(which)}-y" inputmode="numeric" maxlength="4" placeholder="سنة" aria-label="سنة" value="${esc(yv)}" style="flex:1.4;min-width:0;padding:5px 2px;text-align:center;font-size:13px">
   </span>`;
 }
 function timeISO(span) {
@@ -17913,13 +17919,26 @@ function monthISO(span) {
   return mo && yr ? `${yr}-${mo}` : '';
 }
 
+/** تاريخ ISO صالح فعلًا: يوم ١-٣١، شهر ١-١٢، وسنة فيها اليوم ده (مفيش ٣١ فبراير). */
+function isValidISODate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return false;
+  const y = Number(m[1]); const mo = Number(m[2]); const d = Number(m[3]);
+  if (y < 1900 || y > 2200) return false;
+  if (mo < 1 || mo > 12) return false;
+  if (d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+}
 function dmyISO(span) {
   if (!span) return '';
   const d = (span.querySelector('[data-d]') || {}).value || '';
   const m = (span.querySelector('[data-m]') || {}).value || '';
   const y = (span.querySelector('[data-y]') || {}).value || '';
   if (!d || !m || !y || y.length < 4) return '';
-  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  // تاريخ مستحيل (2026-150-120) ما يوصلش للحساب — بيرجع فاضي وشاشته بتقول السبب
+  return isValidISODate(iso) ? iso : '';
 }
 function applyMoveFilter(box) {
   if (!box) return;
@@ -17965,6 +17984,12 @@ for (const ev of ['change', 'input']) {
     if (span.dataset.target) {
       const hid = document.querySelector(span.dataset.target);
       const iso = dmyISO(span);
+      // تاريخ مستحيل بيتعلّم على الخانة نفسها (إطار أحمر) — مش ساكت لحد الحفظ
+      const filled = ['[data-d]', '[data-m]', '[data-y]']
+        .every((q) => String(((span.querySelector(q) || {}).value) || '').trim());
+      const bad = filled && !iso;
+      span.style.outline = bad ? '1px solid var(--danger, #c00)' : '';
+      span.setAttribute('aria-invalid', bad ? 'true' : 'false');
       if (hid && hid.value !== iso) {
         hid.value = iso;
         // أي كود مربوط بالخانة القديمة لازم يحس بالتغيير
