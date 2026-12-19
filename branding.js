@@ -47,6 +47,17 @@ export function brandHeader(settings = {}, lang = 'ar') {
   };
 }
 
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const arNum = (s) => String(s).replace(/[0-9]/g, (d) => AR_DIGITS[Number(d)]);
+/** تاريخ ISO في ترويسة المستند: 19/12/2026 إنجليزي · ١٩/١٢/٢٠٢٦ عربي. أي حاجة تانية زي ما هي. */
+export function docDate(value, lang = 'ar') {
+  const m = ISO_DATE.exec(String(value == null ? '' : value).trim());
+  if (!m) return String(value == null ? '' : value);
+  const out = `${Number(m[3])}/${Number(m[2])}/${m[1]}`;
+  return lang === 'en' ? out : arNum(out);
+}
+
 export function templateFor(settings = {}, kind = 'quote') {
   const t = (settings.branding || {}).templates || {};
   const key = t[kind] || 'classic';
@@ -65,7 +76,9 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
   const big = tpl.key === 'classic';
   const kindName = (DOC_KINDS.find((d) => d.key === kind) || {}).name || '';
   const logo = h.logo ? `<img src="${esc(h.logo)}" alt="logo" style="height:${big ? 64 : 40}px;object-fit:contain">` : '';
-  const metaHtml = meta.filter((m) => m && m.value != null && m.value !== '').map((m) => `<div style="font-size:12px">${esc(m.label)}: <b>${esc(m.value)}</b></div>`).join('');
+  // التاريخ في المستند بيتكتب بلغة المستند: كان بيفضل 2026-12-19 في الورقة الإنجليزية
+  // والفوتر جنبه 19/12/2026 — تاريخين بشكلين على ورقة واحدة.
+  const metaHtml = meta.filter((m) => m && m.value != null && m.value !== '').map((m) => `<div style="font-size:12px">${esc(m.label)}: <b>${esc(docDate(m.value, lang))}</b></div>`).join('');
   const headHtml = head.length ? `<tr>${head.map((c) => `<th style="text-align:right;padding:6px 4px;border-bottom:2px solid #333;font-size:12px">${esc(c)}</th>`).join('')}</tr>` : '';
   const rowsHtml = rows.map((r, i) => `<tr style="background:${i % 2 ? '#fafafa' : '#fff'}">${(r.cells || r).map((c, ci) => `<td class="c${ci}" data-label="${esc(head[ci] || '')}" style="padding:5px 4px;border-bottom:1px solid #ddd;font-size:12px">${esc(c)}</td>`).join('')}</tr>`).join('');
   const totalsHtml = totals.filter((t) => t && t.value != null).map((t) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid #ddd;font-size:13px"><span>${esc(t.label)}</span><b>${esc(t.value)}</b></div>`).join('');
