@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v517 · 2026-12-19';
+const APP_VERSION = 'v518 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -3557,7 +3557,7 @@ function viewSheet(id) {
       </table>
       <div class="sum"><span>إجمالي الشغل</span><span>${egp(o.itemsTotal)}</span></div>
       ${o.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(o.extrasTotal)}</span></div>` : ''}
-      ${Number(o.discountAmount) > 0 ? `<div class="sum"><span>${t('sheet.discount')}</span><span>− ${egp(o.discountAmount)}</span></div>` : ''}
+      ${Number(o.discountAmount) > 0 ? `<div class="sum"><span>${t('sheet.discount')}</span><span>${egpMinusIn(o, o.discountAmount)}</span></div>` : ''}
       ${(() => {
         // الضريبة على العميل المسجل والورشة المسجلة بس — نفس قاعدة الفاتورة
         const tx = computeTax({ base: o.total, customer: customerOf(o.customerId) || o.customer || {}, settings: state.settings });
@@ -4258,7 +4258,7 @@ function viewInvoice(id, draft = null) {
         if (plain) return '';
         return `<div class="sum"><span>إجمالي الشغل</span><span>${egp(inv.itemsTotal)}</span></div>`
           + (extras ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(extras)}</span></div>` : '')
-          + (discount ? `<div class="sum"><span>${t('inv.discount')}</span><span>− ${egp(discount)}</span></div>` : '')
+          + (discount ? `<div class="sum"><span>${t('inv.discount')}</span><span>${egpMinusIn(inv, discount)}</span></div>` : '')
           + (tax ? `<div class="sum"><span>${t('inv.taxLine', { r: arDigits(inv.taxRate) })}</span><span>${egp(tax)}</span></div>` : '');
       })()}
       <div class="sum big"><span>${inv.taxAmount ? t('inv.totalWithTax') : t('inv.total')}</span><span>${egp(inv.total)}</span></div>
@@ -6824,7 +6824,7 @@ function viewExpenses() {
       <div class="sum"><span>= ربح قبل المصاريف</span><b>${egp(profit.grossProfit)}</b></div>
       <div class="sum"><span>− مصاريف الورشة</span><span>${egp(profit.overhead.total)}</span></div>
       <div class="sum" style="font-size:18px;font-weight:700"><span>صافي الربح <span class="muted" style="font-size:11px;font-weight:400">(${esc(t('profit.basisInvoice'))})</span></span><span style="color:${profit.netProfit >= 0 ? 'var(--ok)' : 'var(--accent)'}">${egp(profit.netProfit)}</span></div>
-      <p class="muted">${profit.m2 ? `${profit.m2} م² · على المتر: ${egp(profit.perM2.revenue)} بيع − ${egp(profit.perM2.directCost)} تكلفة − ${egp(profit.perM2.overhead)} مصاريف (استرشادي)` : 'مفيش شغل في الشهر ده'}</p>
+      <p class="muted">${profit.m2 ? `${profit.m2} م² · على المتر: ${egp(profit.perM2.revenue)} بيع، ناقص ${egp(profit.perM2.directCost)} تكلفة، ناقص ${egp(profit.perM2.overhead)} مصاريف (استرشادي)` : 'مفيش شغل في الشهر ده'}</p>
       ${profit.warnings.length ? `<p class="note">${profit.warnings.map(esc).join(' · ')}</p>` : ''}
     </div>`;
   $('#month').onchange = (e) => { state.expMonth = e.target.value || month; viewExpenses(); };
@@ -11748,7 +11748,7 @@ function viewTreasury() {
         <div class="field"><label>${t('common.note')}</label><input name="note"></div>
         <button class="btn block" type="submit">${t('tr.saveReconcile')}</button>
       </form>
-      ${(state.reconciliations || []).slice(-5).reverse().map((r) => `<div class="sum"><span>${esc(moveDate(r.date))} · ${esc(r.note || t('tr.reconcileWord'))}</span><span>${r.difference === 0 ? t('tr.match') : (r.difference < 0 ? '− ' + egp(Math.abs(r.difference)) : egp(r.difference))}</span></div>`).join('')}
+      ${(state.reconciliations || []).slice(-5).reverse().map((r) => `<div class="sum"><span>${esc(moveDate(r.date))} · ${esc(r.note || t('tr.reconcileWord'))}</span><span>${r.difference === 0 ? t('tr.match') : (r.difference < 0 ? egpMinus(r.difference) : egp(r.difference))}</span></div>`).join('')}
     </div>
 
     <div class="card">
@@ -17431,7 +17431,7 @@ function viewPrintDoc(orderId, kind) {
       // مفيش إجمالي لو أي بند سعره مش متسجل — ورقة العميل ما تطلعش بأرقام متضاربة
       totals: quotePricesUnknown ? [] : [
         { label: tl('doc.pricePerM2'), value: src && src.perM2 != null ? egp(src.perM2, docLang) : (order.pricePerM2 ? egp(order.pricePerM2, docLang) : '') },
-        { label: tl('inv.discount'), value: Number(order.discountAmount) > 0 ? `− ${egp(order.discountAmount, docLang)}` : '' },
+        { label: tl('inv.discount'), value: Number(order.discountAmount) > 0 ? egpMinusIn(order, order.discountAmount, docLang) : '' },
         { label: tl('common.total'), value: sheet ? egp(sheet.total, docLang) : (src && src.total != null ? egp(src.total, docLang) : (order.total ? egp(order.total, docLang) : tl('common.notRecorded'))) },
         ...(((order.instalments || {}).lines || []).map((l) => ({
           label: `${docLang === 'en' ? 'Instalment' : 'قسط'} ${l.no} — ${l.due}`,
