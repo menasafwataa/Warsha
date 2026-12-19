@@ -12,7 +12,7 @@ assert.equal(bare.length, 0, 'لسه فيه confirm بتاع المتصفح: ' +
 ok('مفيش confirm بتاع المتصفح في app.js');
 
 // ٢) الشيت موجود وبيستخدم dialog في التطبيق
-const helper = app.slice(app.indexOf('function confirmSheet('), app.indexOf('function confirmSheet(') + 1200);
+const helper = app.slice(app.indexOf('function confirmSheet('), app.indexOf('function confirmSheet(') + 2000);
 assert.ok(/document\.createElement\('dialog'\)/.test(helper), 'التأكيد مش شيت في التطبيق');
 assert.ok(/showModal\(\)/.test(helper), 'الشيت مش بيتفتح');
 assert.ok(/finish\(false\)/.test(helper), 'الإلغاء مش بيرجّع لا');

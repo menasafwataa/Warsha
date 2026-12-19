@@ -25,7 +25,9 @@ for (const f of files) {
 // ٢) أمر فيه عربون: الفاتورة بتتولد بمدفوع صفر، والعربون مستند
 const order = { id: 'o1', customerId: 'c1', total: 10000, deposit: 3000, date: '2026-12-01', customer: { name: 'عميل' }, units: [] };
 const inv = { ...invoiceFromOrder(order, 1), id: 'inv1' };
-ok(Number(inv.paid) === 0, 'العربون مش مخبوز في الفاتورة', String(inv.paid));
+// قرار ١٩ ديسمبر: الحقل نفسه مبقاش موجود — مفيش رقم مخزّن يتعارض مع الدفعات
+ok(!('paid' in inv), 'الفاتورة الجديدة مفيهاش حقل paid خالص', Object.keys(inv).filter((k) => k === 'paid').join());
+ok(Number(withDocumentedPaid(inv, [], []).paid) === 0, 'العربون مش مخبوز في الفاتورة (المدفوع من المستندات = 0)');
 const dep = depositRecord(inv, { accountId: 'acc-cash', amount: order.deposit });
 ok(!!dep && Number(dep.amount) === 3000, 'العربون بقى مستند دفعة', JSON.stringify(dep && dep.amount));
 

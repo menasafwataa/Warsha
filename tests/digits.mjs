@@ -1,6 +1,7 @@
 // الأرقام في الخانات: لاتينية دايماً (عرض وقيمة). اللي بيتكتب عربي بيتحول لاتيني — مفيش رقم بيضيع.
 import { toLatinDigits, toArabicDigits, isNumericText, displayValue, keepsLatin, installArabicInputs } from '../digits.js';
 import { readFileSync } from 'node:fs';
+import { availableOffline } from './lib/offline.mjs';
 
 let pass = 0;
 const fails = [];
@@ -99,7 +100,7 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   ok(/import\s*\{[^}]*installArabicInputs[^}]*\}\s*from\s*'\.\/digits\.js'/.test(app), 'app.js بيستورد القاعدة');
   ok(/installArabicInputs\(/.test(app), 'app.js بيركّبها');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  ok(/\.\/digits\.js/.test(sw), 'digits.js في كاش الأوف لاين');
+  ok(availableOffline('digits.js'), 'digits.js متاح أوف لاين (جوه الحزمة أو في كاش الـsw)');
 }
 
 if (fails.length) {

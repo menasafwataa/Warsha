@@ -23,7 +23,8 @@ ok(!/egpDigits as egp/.test(thermal), 'الإيصال الحراري بيطبع 
 ok(/egpMinus/.test(thermal), 'المرتجعات على الإيصال بشكل واحد');
 ok(/egpMinus/.test(share), 'المرتجعات في صورة المشاركة بشكل واحد');
 ok(/egpMinus\(returned\)/.test(app), 'المرتجعات في الفاتورة بشكل واحد');
-ok(/egpMinus\(r\.credit\)/.test(app), 'المرتجعات في كشف الحساب بشكل واحد');
+// الكشف بقى بيتعرض بعملة مستندات العميل، فالمرتجع ليه نفس الشكل بس بعملة المستند
+ok(/const money = \(code\) => \(n\) => egpIn\(\{ currency: code \}, n\)/.test(app), 'المرتجعات في كشف الحساب بشكل واحد');
 ok(!/['"]−['"]\s*\+\s*egp\(/.test(app), 'مفيش سالب ملزوق بإيده جنب egp');
 
 if (fails.length) {

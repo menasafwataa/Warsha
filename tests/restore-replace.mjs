@@ -27,8 +27,12 @@ ok(/localCounts/.test(body), 'في عدّاد للبيانات الحالية');
 
 // ٢) اسم الملف فيه التاريخ والوقت
 const name = backupFileName('ورشتنا', new Date('2026-12-14T06:15:00'));
-ok(name === 'نسخة-ورشتنا-2026-12-14-0615.json', 'اسم الملف فيه التاريخ والوقت', name);
-ok(!/[\\/:*?"<>|]/.test(name.replace('نسخة-ورشتنا-', '')), 'مفيش حروف ممنوعة في الاسم');
+ok(name === 'warsha-backup-2026-12-14-0615.json', 'اسم الملف فيه التاريخ والوقت', name);
+// اسم لاتيني آمن دايمًا: الاسم العربي كان بينزل من غير امتداد على بعض الأجهزة
+ok(/^[A-Za-z0-9._-]+\.json$/.test(name), 'الاسم لازم يكون لاتيني وامتداده .json', name);
+ok(!/[\\/:*?"<>|]/.test(name), 'مفيش حروف ممنوعة في الاسم');
+const named = backupFileName('Warsha Cairo', new Date('2026-12-14T06:15:00'));
+ok(/^[A-Za-z0-9._-]+\.json$/.test(named), 'اسم الورشة اللاتيني يدخل الاسم برضه لاتيني', named);
 
 // ٣) نسخة احتياطية حقيقية بتتقرا
 const payload = await encodeBackupFile(makeBackup({ invoices: [{ id: 'i1', total: 100 }], customers: [{ id: 'c1', name: 'x' }] }, { workshop: 'ورشتنا' }));

@@ -20,8 +20,8 @@ ok('القاعدة: owner/acc يشوفوا · tech/store لأ');
 
 // كل مكان بيعرض مبلغ لازم يعدّي على moneyVisible
 const shop = app.slice(app.indexOf('function viewShop()'), app.indexOf('function viewWorkers'));
-assert.ok(/moneyVisible\(\) \? ` · ليهم/.test(shop), 'شاشة الورشة لسه بتعرض مستحق الصنايعية لكل الأدوار');
-assert.ok(/moneyVisible\(\) \? `مصاريف/.test(shop), 'شاشة الورشة لسه بتعرض مصاريف الشهر لكل الأدوار');
+assert.ok(/moneyVisible\(\) \? ` · \$\{esc\(t\('hub\.owed'/.test(shop), 'شاشة الورشة لسه بتعرض مستحق الصنايعية لكل الأدوار');
+assert.ok(/moneyVisible\(\) \? esc\(t\('hub\.expenses'/.test(shop), 'شاشة الورشة لسه بتعرض مصاريف الشهر لكل الأدوار');
 ok('شاشة الورشة: مستحق الصنايعية والمصاريف ورا moneyVisible');
 
 const mats = app.slice(app.indexOf('function viewMaterialsReport('), app.indexOf('function viewMaterialsReport(') + 3000);
@@ -29,14 +29,15 @@ assert.ok(/moneyVisible\(\) \? `<div class="sum"><span>تكلفة المواد/.
 ok('تكلفة المواد ورا moneyVisible');
 
 const custs = app.slice(app.indexOf('function customersListHTML('), app.indexOf('// ===== قايمة الأوامر ====='));
-assert.ok(/moneyVisible\(\) && accNet\.outstanding/.test(custs), 'قايمة العملاء لسه بتعرض الأرصدة لكل الأدوار');
+assert.ok(/const owedParts = !moneyVisible\(\) \? \[\] : codes\.map/.test(custs), 'قايمة العملاء لسه بتعرض الأرصدة لكل الأدوار');
 ok('أرصدة العملاء في القايمة ورا moneyVisible');
 
 const custView = app.slice(app.indexOf('function viewCustomer(id) {'), app.indexOf('function viewCustomer(id) {') + 6000);
-assert.ok(/moneyVisible\(\) \? `<div class="card">[\s\S]{0,200}الحساب/.test(custView), 'كارت حساب العميل مش محمي');
+assert.ok(/moneyVisible\(\) \? curBlocks\.map/.test(custView), 'كارت حساب العميل مش محمي');
 ok('كارت حساب العميل ورا moneyVisible');
 
-assert.ok(/moneyVisible\(\) \? egp\(r\.total\)/.test(app), 'إجمالي الأمر في القايمة مش محمي');
+// القايمة بتمرّر الأمر نفسه (عشان عملته) — الحماية بالدور لسه موجودة
+assert.ok(/moneyVisible\(\) \? egpIn\(o \|\| r, r\.total\)/.test(app), 'إجمالي الأمر في القايمة مش محمي');
 ok('إجمالي الأمر في القايمة ورا moneyVisible');
 
 assert.ok(/moneyVisible\(\) && canAccess\(session\.role, '\/reports'\)/.test(app), 'كارت الربح مش محمي بالدور المالي');

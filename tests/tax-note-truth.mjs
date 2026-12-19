@@ -21,9 +21,10 @@ t('عميل مش مسجل: مفيش وعد بضريبة', () => {
   assert.ok(/مفيش ضريبة/.test(sh.taxNote), sh.taxNote);
 });
 
-t('ورشة مش مسجلة: سبب مختلف', () => {
+t('ورشة مش مسجلة: مفيش أي سطر عن الضريبة على ورقة العميل', () => {
+  // مشكلة الورشة الضريبية داخلية (مكانها الإعدادات) — ورقة العميل بتتكلم عن العميل بس
   const sh = sheetFor({ name: 'بيت الرحمة', taxRegistered: true }, { tax: { rate: 14, number: '' } });
-  assert.ok(/الورشة مش مسجلة/.test(sh.taxNote), sh.taxNote);
+  assert.equal(sh.taxNote, '', `طلع: ${sh.taxNote}`);
 });
 
 t('نسخة العميل المختصرة على الأمر مش بتحكم — السجل الكامل هو المرجع', () => {
@@ -40,7 +41,7 @@ t('ونفس الأمر لعميل مش مسجل: مفيش ضريبة', () => {
   const full = { id: 'c2', name: 'أحمد كمال', phone: '0111', taxRegistered: false };
   const ord = { ...order, customerId: 'c2', customer: truncated };
   const sh = quoteSheet(ord, { settings, customerOf: (id) => (id === 'c2' ? full : null) });
-  assert.ok(/العميل مش مسجل/.test(sh.taxNote), `طلع: ${sh.taxNote}`);
+  assert.ok(/العميل غير مسجل في القيمة المضافة|العميل مش مسجل/.test(sh.taxNote), `طلع: ${sh.taxNote}`);
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (سطر الضريبة)`);

@@ -12,10 +12,13 @@ ok(priceEstimateShort(est) === 'تقديري', 'الورق: كلمة «تقدي�
 ok(priceEstimateTag(null) === null && priceEstimateShort(null) === null, 'من غير سعر تقديري مفيش وسم خالص');
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-ok(app.includes('<div class="muted no-print" style="font-size:12px;color:#8a4b00;margin:2px 0 6px">${esc(priceEstimateTag(inv))}'),
-  'الوسم الكامل متحوَّط بـ no-print (مش بيطلع على الورق)');
-ok(app.includes('class="muted print-only"') && app.includes('priceEstimateShort(inv)'),
-  'على الورق بيظهر «تقديري» بس');
+// قرار ١٩ ديسمبر: الوسم الكامل مكانه الشاشات الداخلية بس (شاشة الأمر).
+// شاشة الفاتورة ورقة بتتسلّم للعميل — ممنوع فيها تكلفة أو هامش، وكلمة «تقديري» بس.
+const invoiceStart = app.indexOf('function viewInvoice(');
+const invoiceEnd = app.indexOf('\nfunction viewInvoices(', invoiceStart);
+const invoiceView = app.slice(invoiceStart, invoiceEnd);
+ok(!invoiceView.includes('priceEstimateTag('), 'شاشة الفاتورة مفيش فيها الوسم الكامل (تكلفة/هامش)');
+ok(invoiceView.includes('priceEstimateShort(inv)'), 'شاشة الفاتورة بتعرض «تقديري» بس');
 
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 ok(css.includes('.print-only { display: none; }') && css.includes('@media print { .print-only { display: block !important; } }'),

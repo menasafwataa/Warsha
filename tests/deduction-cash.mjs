@@ -13,7 +13,7 @@ const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
 
 ok(plain(egpMinus(10000)) === '−10,000 ج', 'سطر الخصم بعلامة ناقص', plain(egpMinus(10000)));
 ok(/مرتجعات آجلة<\/span><span>\$\{egpMinus\(retEff\.credit\)\}/.test(app), 'مرتجعات المورد بشكل واحد');
-ok(/egpMinus\(tot\.returnsTax\)/.test(app), 'مرتجعات الضريبة بشكل واحد');
+ok(/egpMinus\(b\.returnsTax\)|egpMinus\(tot\.returnsTax\)/.test(app), 'مرتجعات الضريبة بشكل واحد');
 
 // الرصيد السالب بيتقال بالكلام («لينا عنده 300») مش رقم سالب تحت كلمة ثابتة
 ok(/supplierBalanceLabel\(b\)/.test(app) && !/egp\(-b\)/.test(app), 'الرصيد السالب بيتقال بالكلام');

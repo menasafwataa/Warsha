@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
 import { OFFLINE_ONLY, OFFLINE_NOTE } from '../offline-mode.js';
+import { availableOffline } from './lib/offline.mjs';
 
 let n = 0;
 const ok = (m) => { n += 1; console.log('✓ ' + m); };
@@ -41,8 +42,8 @@ assert.deepEqual(remote, [], 'index.html فيه روابط برّه: ' + remote.
 ok('index.html مفيهوش أي رابط برّه (خطوط ومكتبات محلية)');
 
 // ٦) كل ملفات الكود محفوظة في كاش الـservice worker، وإلا الأوفلاين هيكسر
-assert.ok(sw.includes("'./offline-mode.js'"), 'offline-mode.js مش في كاش الأوفلاين');
-ok('offline-mode.js داخل كاش الأوفلاين');
+assert.ok(availableOffline('offline-mode.js'), 'offline-mode.js مش متاح أوفلاين');
+ok('offline-mode.js متاح أوفلاين (جوه الحزمة أو في كاش الـsw)');
 
 // ٧) نص الشرح للمستخدم موجود
 assert.ok(OFFLINE_NOTE.includes('أوفلاين بالكامل') && OFFLINE_NOTE.includes('نسخة احتياطية'));

@@ -5,6 +5,7 @@ import { validateCustomer } from '../model.js';
 import { invoiceFromOrder } from '../invoice.js';
 import { taxReport as rangeTaxReport, rangeReport } from '../reports.js';
 import { readFileSync } from 'node:fs';
+import { availableOffline } from './lib/offline.mjs';
 
 let pass = 0;
 const fails = [];
@@ -92,7 +93,7 @@ const settingsWithNumber = { tax: { rate: 14, number: '300-123-456' } };
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   ok(/mergeMap\('tax', D\.tax\)/.test(app), 'الورش القديمة بتاخد إعدادات الضريبة');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  ok(/\.\/tax\.js/.test(sw), 'tax.js في كاش الأوف لاين');
+  ok(availableOffline('tax.js'), 'tax.js متاح أوف لاين (جوه الحزمة أو في كاش الـsw)');
 }
 
 // ٨) الفاتورة نفسها: الإجمالي شامل الضريبة، والقيمة قبلها محفوظة

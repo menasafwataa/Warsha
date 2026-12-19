@@ -1,6 +1,7 @@
 // وصل المزامنة بالتطبيق: مفيش مزامنة = التطبيق زي ما هو، ومفيش أي حاجة بتفشل.
 import { DEFAULT_SERVER, SYNC_STORES, syncConfigured, syncInfo, statusText, noteLocalWrite, enqueueEverything, conflictsList, syncNow } from '../synclocal.js';
 import { readFileSync } from 'node:fs';
+import { availableOffline } from './lib/offline.mjs';
 
 let pass = 0;
 const fails = [];
@@ -50,7 +51,7 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   ok(!/db\.put\(META, \{ key:/.test(sync), 'مفيش كتابة بمفتاح key في syncmeta');
   ok(/db\.put\(META, \{ id: 'config'/.test(sync) && /id: 'cursor'/.test(sync), 'المفاتيح مكتوبة بالشكل الصح');
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  ok(/\.\/synclocal\.js/.test(sw), 'ملف المزامنة في كاش الأوف لاين');
+  ok(availableOffline('synclocal.js'), 'ملف المزامنة متاح أوف لاين (جوه الحزمة أو في كاش الـsw)');
   const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
   ok(/'sync\.offNote'/.test(i18n) && /'sync\.pairNote'/.test(i18n), 'نصوص المزامنة في القاموس');
 }
