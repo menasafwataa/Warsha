@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v468 · 2026-12-19';
+const APP_VERSION = 'v469 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2764,13 +2764,18 @@ let savingOrder = false;
 // مفتاح المسودة اللي شاشة الأمر كتبت تحته فعلاً (للجديد: ...:new مش ...:<id>)
 let editorDraftKey = null;
 async function saveDraft(existing, btn = null) {
-  if (savingOrder) return;
+  const anchor = btn || $('#save');
+  // أي مسار بيرجع من غير ما يقول حاجة = «الزرار بيسكت». كل رجوع هنا بيقول سببه.
+  if (savingOrder) { blockSave(anchor, t('ord.savingBusy')); return; }
   const draft = state.draft;
-  if (!draft) return;
+  if (!draft) { blockSave(anchor, t('ord.noDraft')); return; }
   savingOrder = true;
   if (btn) btn.disabled = true;
   try {
     await saveDraftInner(existing);
+  } catch (err) {
+    // استثناء في الحفظ كان بيروح في الفراغ (unhandled) ويسيب الزرار ساكت
+    reportFailure(err);
   } finally {
     savingOrder = false;
     if (btn && btn.isConnected) btn.disabled = false;
@@ -2786,8 +2791,12 @@ async function saveDraftInner(existing) {
   if (!draft.id) draft.id = uid('o');
   const known = existing || state.orders.find((o) => o.id === draft.id) || null;
   const draftKey=`unfinished-order:${wid()}:${known?.id||draft.id}`;
-  if (!db.isPersistent() && !await confirmSheet('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) return;
-  if (!draft.customerId) { toast('اختار العميل الأول'); return; }
+  const saveAnchor = $('#save');
+  if (!db.isPersistent() && !await confirmSheet('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) {
+    blockSave(saveAnchor, t('ord.noStorage'));
+    return;
+  }
+  if (!draft.customerId) { blockSave(saveAnchor, t('ord.pickCustomer')); return; }
   if (refreshEditor) refreshEditor();
   // أجور الصنايعية المربوطة بالأمر بتدخل التكلفة المحفوظة — من غيرها تكلفة الأمر
   // (اللي التقارير وربح الشهر بيقروا منها) بتطلع أقل من الحقيقة والربح أعلى.
@@ -2797,7 +2806,7 @@ async function saveDraftInner(existing) {
   const saveDraftDoc = fullUnits.length === (draft.units || []).length ? draft : { ...draft, units: fullUnits };
   const wagesOfOrder = orderWagesOf({ id: known ? known.id : draft.id }, state.wages || [], state.settings);
   const c = computeOrder(wagesOfOrder.length ? { ...saveDraftDoc, wages: wagesOfOrder } : saveDraftDoc, state.settings);
-  if (c.error || !c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
+  if (c.error || !c.lines.length) { blockSave(saveAnchor, c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
   const rec = orderRecord({ ...saveDraftDoc, id: known ? known.id : draft.id, status: known ? known.status : 'new' }, c);
   rec.workshopId = wid();
   // الأمر اللي بيتولد من تصميم بيفضل مربوط بيه بالبصمة، عشان نعرف بعدين لو التصميم اتغيّر.
