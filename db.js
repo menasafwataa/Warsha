@@ -99,7 +99,25 @@ function notifyWriteError(store, err) {
 // كل كتابة بتعدي من هنا: التطبيق بيسجّلها في سجل المزامنة (لو المزامنة مفعّلة)
 let writeHook = null;
 export function onWrite(fn) { writeHook = fn; }
+// تاب تاني كتب في التخزين: التابات التانية بتعرف إن اللي في ذاكرتها بقى قديم.
+// من غير الإشعار ده، تاب استرجع نسخة احتياطية وتاب تاني لسه بيعرض العملاء القدام
+// وممكن يعمل أمر على عميل اتمسح.
+// القناة بتتعمل عند أول كتابة (مش عند التحميل)، وunref في Node عشان مايمنعش الاختبارات
+// من إنها تخلص — التخزين ده في المتصفح، والقناة وسيلة إشعار بس.
+let writeChannel;
+function writeChannelOf() {
+  if (writeChannel !== undefined) return writeChannel;
+  try {
+    writeChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('warsha-data') : null;
+    if (writeChannel && typeof writeChannel.unref === 'function') writeChannel.unref();
+  } catch (e) { writeChannel = null; }
+  return writeChannel;
+}
 function notifyWrite(store, value, deleted) {
+  const ch = writeChannelOf();
+  if (ch) {
+    try { ch.postMessage({ store, id: (value && (value.id || value.key)) || null, at: Date.now() }); } catch (e) { void e; }
+  }
   if (!writeHook) return;
   try { writeHook(store, value, deleted); } catch (e) { void e; }
 }

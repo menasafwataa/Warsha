@@ -113,7 +113,7 @@ import { dashboardData } from './dashboard.js';
 import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit } from './arcs.js';
 import { wasteReport, wasteFromCut } from './waste.js';
 import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
-import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD } from './branding.js';
+import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD, WORK_ORDER_HEAD_EN } from './branding.js';
 import { quoteSheet } from './quote-sheet.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins } from './access.js';
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v435 · 2026-12-19';
+const APP_VERSION = 'v436 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1440,6 +1440,27 @@ const MONEY_BUTTONS = ['#paySave', '#mvSave', '#addEx', '#acSave', '#asSave', '#
 function guardMoneyButtons() {
   for (const sel of MONEY_BUTTONS) { try { guardOnce($(sel)); } catch (e) { void e; } }
 }
+
+// ===== تابين مفتوحين: البيانات اللي في الذاكرة بقت قديمة =====
+// أي كتابة في تاب بتوصل للتابات التانية، وأول ما التاب يرجع للواجهة بيقرا من التخزين
+// من جديد ويقول للمستخدم إن حاجة اتغيّرت — بدل ما يشتغل على قايمة عملاء قديمة.
+let dataChannel = null;
+try { dataChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('warsha-data') : null; } catch (e) { dataChannel = null; }
+function markDataStale() { state.dataStale = true; }
+async function refreshIfStale() {
+  if (!state.dataStale) return false;
+  state.dataStale = false;
+  try {
+    await loadAll();
+    toast(t('data.changedElsewhere'));
+    return true;
+  } catch (e) { return false; }
+}
+if (dataChannel) dataChannel.onmessage = () => markDataStale();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  refreshIfStale().then((done) => { if (done) route(); }).catch(() => {});
+});
 
 function route() {
   const target=location.hash;
@@ -16561,23 +16582,24 @@ function viewPrintDoc(orderId, kind) {
           value: units.map((u) => `${u.widthCm != null ? u.widthCm : '—'}×${u.heightCm != null ? u.heightCm : '—'}${Number(u.count) > 1 ? ` ×${u.count}` : ''}`).join('  ·  ')
         }] : [])
       ],
-      head: WORK_ORDER_HEAD,
-      rows: workOrderRows(cut.rows),
-      note: [
+      head: docLang === 'en' ? WORK_ORDER_HEAD_EN : WORK_ORDER_HEAD,
+      rows: workOrderRows(cut.rows, docLang === 'en' ? { angle: '—' } : {}),
+      note: (() => {
         // ملخص الأعواد: الصنايعي محتاج يعرف يجرّب كام عود من المخزن قبل ما يبدأ
-        (() => {
-          const bars = (cut.bars || []);
-          const total = bars.length;
-          const byGroup = [];
-          for (const b of bars) {
-            const g = byGroup.find((x) => x.group === (b.group || ''));
-            if (g) g.count += 1; else byGroup.push({ group: b.group || '', count: 1 });
-          }
-          const parts = byGroup.map((g) => `${g.group ? g.group + ': ' : ''}${arDigits(g.count)}`);
-          return `الأعواد: ${arDigits(total)}${parts.length ? ` (${parts.join(' · ')})` : ''}.`;
-        })(),
-        `عدد القطع: ${arDigits(cut.rows.length)}. اتبع الأرقام بالترتيب — كل رقم قطعة على العود المكتوب جانبها.`
-      ].join(' ')
+        const bars = (cut.bars || []);
+        const total = bars.length;
+        const byGroup = [];
+        for (const b of bars) {
+          const g = byGroup.find((x) => x.group === (b.group || ''));
+          if (g) g.count += 1; else byGroup.push({ group: b.group || '', count: 1 });
+        }
+        const num = (n) => (docLang === 'en' ? String(n) : arDigits(n));
+        const parts = byGroup.map((g) => `${g.group ? g.group + ': ' : ''}${num(g.count)}`);
+        if (docLang === 'en') {
+          return `Bars: ${num(total)}${parts.length ? ` (${parts.join(' · ')})` : ''}. Pieces: ${num(cut.rows.length)}. Follow the numbers in order — each number is one piece on the bar written beside it.`;
+        }
+        return `الأعواد: ${num(total)}${parts.length ? ` (${parts.join(' · ')})` : ''}. عدد القطع: ${num(cut.rows.length)}. اتبع الأرقام بالترتيب — كل رقم قطعة على العود المكتوب جانبها.`;
+      })()
     });
   } else {
     const src = approved || st.latest;

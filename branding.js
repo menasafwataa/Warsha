@@ -114,3 +114,5 @@ export function workOrderRows(cutRows = [], opts = {}) {
 }
 
 export const WORK_ORDER_HEAD = ['#', 'عود', 'القطاع', 'الصافي سم', 'القص سم', 'الزاوية', 'اللون'];
+// نفس الأعمدة بالإنجليزي: أمر التشغيل كان بيطلع بعنوان إنجليزي وجدول عربي بالكامل
+export const WORK_ORDER_HEAD_EN = ['#', 'Bar', 'Profile', 'Net cm', 'Cut cm', 'Angle', 'Colour'];
