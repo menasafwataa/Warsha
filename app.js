@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v535 · 2026-12-19';
+const APP_VERSION = 'v536 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -10220,7 +10220,15 @@ async function shareText(title, text) {
 function printPaper(title, text) {
   const w = window.open('', '_blank');
   if (!w) { toast('المتصفح منع فتح نافذة الطبع'); return; }
-  w.document.write(`<pre style="font-family:monospace;direction:rtl;font-size:13px;white-space:pre-wrap">${esc(title)}\n\n${esc(arDigitsKeepingPhones(arDatesInText(text)))}</pre>`);
+  // ترويسة الورقة: اسم الورشة + عنوان الورقة + تاريخ الطبع. كانت بتطلع بعنوان
+  // بس من غير اسم ورشة ولا تاريخ، فالورقة اللي بتتسلّم للعميل مش معروف مين طبعها.
+  const wsName = ((state.settings || {}).workshop || {}).name || '';
+  const head = `<div style="font-family:system-ui,sans-serif;direction:rtl;margin-bottom:10px;border-bottom:1px solid #0f3d3a;padding-bottom:6px">
+    <div style="font-size:16px;font-weight:700">${esc(wsName)}</div>
+    <div style="font-size:13px;font-weight:700;margin-top:2px">${esc(title)}</div>
+    <div style="font-size:12px;color:#444">${esc(arDate(todayISO()))}</div>
+  </div>`;
+  w.document.write(`<div style="direction:rtl">${head}<pre style="font-family:monospace;direction:rtl;font-size:13px;white-space:pre-wrap;margin:0">${esc(arDigitsKeepingPhones(arDatesInText(text)))}</pre></div>`);
   w.document.close(); w.focus(); w.print();
 }
 // ===== المخزون والمشتريات: توريد، رصيد من المستندات، بواقي قص =====
@@ -14271,8 +14279,12 @@ function viewInstalls() {
       if (!o) return;
       const crewSel = root.querySelector(`[data-crew="${id}"]`);
       const next = setStage(o, stage, { date: todayISO(), crewId: crewSel ? crewSel.value || null : undefined });
-      await saveOrder(next);
-      toast(`الأمر بقى: ${stageName(stage)}`);
+      // مرحلة التركيب ومرحلة الأمر لازم يمشوا مع بعض: كان /installs يقول «اتركّب»
+      // و/order و/orders لسه «تصنيع»، فالصنايعي بيشوف حاجتين مختلفين لنفس الأمر.
+      const prod = PROD_STAGE_OF_INSTALL[stage];
+      const withProd = prod ? moveOrderStage(next, prod, todayISO()) : next;
+      await saveOrder(withProd);
+      toast(t('inst.moved', { a: stageName(stage), b: prod ? stageNameOf(prod) : '' }).replace(/ · $/, ''));
       viewInstalls();
     };
   });
@@ -14289,6 +14301,9 @@ function viewInstalls() {
     };
   });
 }
+/** مرحلة التركيب ← مرحلة الأمر. مرحلة واحدة في مكانين لازم يتفقوا. */
+const PROD_STAGE_OF_INSTALL = { made: 'making', ready: 'making', delivered: 'installing', installed: 'done' };
+
 // ===== الدهان =====
 function viewPainting() {
   setHeader('الدهان', '#/shop');
