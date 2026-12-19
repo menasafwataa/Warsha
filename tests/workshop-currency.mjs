@@ -92,3 +92,23 @@ ok('نفس العملة = مفيش تغيير في الأسعار', () => {
   const same = rebaseCurrencies(SAR, 'SAR');
   assert.equal(same.find((c) => c.code === 'USD').rate, 3.75);
 });
+
+// ===== كل مستند بيتعرض بعملته هو =====
+import { egpIn, orderRecord } from '../model.js';
+ok('أمر قديم بالجنيه بيفضل جنيه بعد ما الورشة تتحول لدولار', () => {
+  setMoneyCurrency(workshopCurrency('USD'));
+  assert.match(egpIn({ currency: 'EGP' }, 10902.93), /10,902\.93\s*ج/);
+  assert.ok(!/\$/.test(egpIn({ currency: 'EGP' }, 10902.93)));
+  assert.match(egpIn({ currency: 'USD' }, 10902.93), /\$/);
+  // ومستند من غير عملة بياخد عملة الورشة
+  assert.match(egpIn({}, 100), /\$/);
+  setMoneyCurrency(workshopCurrency('EGP'));
+});
+
+ok('الأمر الجديد بيتحفظ بعملة الورشة وقت إنشائه', () => {
+  setMoneyCurrency(workshopCurrency('SAR'));
+  const rec = orderRecord({ units: [], customer: {}, extras: [] }, { discount: null, discountAmount: 0, areaM2: 0, itemsTotal: 0, extrasTotal: 0, total: 0, priceLocked: false, missingPrices: [] });
+  assert.equal(rec.currency, 'SAR');
+  setMoneyCurrency(workshopCurrency('EGP'));
+  assert.equal(orderRecord({ units: [], customer: {}, extras: [] }, { discount: null, discountAmount: 0, areaM2: 0, itemsTotal: 0, extrasTotal: 0, total: 0, priceLocked: false, missingPrices: [] }).currency, 'EGP');
+});

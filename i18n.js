@@ -204,6 +204,8 @@ const DICT = {
     // التقسيمات الحرة
     'cur.doc': 'عملة الفاتورة',
     'cur.workshop': 'عملة الورشة',
+    'cur.changeAsk': 'هتغيّر عملة الورشة من {from} لـ{to}.\n\nالمستندات القديمة (أوامر · فواتير · سندات · مصروفات · مشتريات) هتفضل بعملتها القديمة، والأرقام مش هتتحول. الأرقام الجديدة بس هي اللي هتتكتب بالعملة الجديدة.',
+    'cur.changeOk': 'غيّر العملة',
     'cur.workshopNote': 'اختيار العملة بس — مفيش تحويل. الأرقام اللي بتكتبها هي اللي بتتحفظ وبتطبع بيها.',
     'cur.docNote': 'السعر بالعملة المختارة، والحساب بالجنيه بسعر التحويل',
     'cur.title': 'العملات',
@@ -3182,6 +3184,8 @@ const DICT = {
     'field.typeHint': 'Tap and type the size',
     'cur.doc': 'Document currency',
     'cur.workshop': 'Workshop currency',
+    'cur.changeAsk': 'You are changing the workshop currency from {from} to {to}.\n\nExisting documents (orders, invoices, vouchers, expenses, purchases) keep their old currency and their numbers are not converted. Only new numbers are written in the new currency.',
+    'cur.changeOk': 'Change currency',
     'cur.workshopNote': 'Currency choice only — no conversion. The numbers you type are what is saved and printed.',
     'cur.docNote': 'Prices are entered in the chosen currency; the books stay in EGP at the recorded rate',
     'cur.title': 'Currencies',
