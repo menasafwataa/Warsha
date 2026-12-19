@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v439 · 2026-12-19';
+const APP_VERSION = 'v440 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1986,7 +1986,7 @@ function viewEditor(orderId) {
         </div>
         <div class="field"><label>${t('unit.count')}</label>
           <div class="row" style="gap:6px;align-items:center">
-            <input data-unit="${esc(u.id)}" data-field="count" type="text" inputmode="decimal" inputmode="numeric" min="1" max="999" value="${esc(u.count == null ? 1 : u.count)}" style="flex:1">
+            <b style="flex:1">${arDigits(u.count == null ? 1 : u.count)}</b>
             <span class="muted" style="font-size:12px;flex:2">${t('unit.countNote')}</span>
           </div>
         </div>
@@ -2658,10 +2658,14 @@ async function saveDraftInner(existing) {
   if (refreshEditor) refreshEditor();
   // أجور الصنايعية المربوطة بالأمر بتدخل التكلفة المحفوظة — من غيرها تكلفة الأمر
   // (اللي التقارير وربح الشهر بيقروا منها) بتطلع أقل من الحقيقة والربح أعلى.
+  // الوحدة اللي اتضافت من «+ إضافة وحدة» ولسه من غير عرض وارتفاع مش بند:
+  // مش بتتحفظ مع الأمر، وإلا الأمر بيطلع وفيه سطر فاضي مش متسعّر.
+  const fullUnits = (draft.units || []).filter((u) => Number(u.widthCm) > 0 && Number(u.heightCm) > 0);
+  const saveDraftDoc = fullUnits.length === (draft.units || []).length ? draft : { ...draft, units: fullUnits };
   const wagesOfOrder = orderWagesOf({ id: known ? known.id : draft.id }, state.wages || [], state.settings);
-  const c = computeOrder(wagesOfOrder.length ? { ...draft, wages: wagesOfOrder } : draft, state.settings);
+  const c = computeOrder(wagesOfOrder.length ? { ...saveDraftDoc, wages: wagesOfOrder } : saveDraftDoc, state.settings);
   if (c.error || !c.lines.length) { toast(c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
-  const rec = orderRecord({ ...draft, id: known ? known.id : draft.id, status: known ? known.status : 'new' }, c);
+  const rec = orderRecord({ ...saveDraftDoc, id: known ? known.id : draft.id, status: known ? known.status : 'new' }, c);
   rec.workshopId = wid();
   // الأمر اللي بيتولد من تصميم بيفضل مربوط بيه بالبصمة، عشان نعرف بعدين لو التصميم اتغيّر.
   const srcDesign = state.designToConvert ? (state.designs || []).find((d) => d.id === state.designToConvert) : null;
