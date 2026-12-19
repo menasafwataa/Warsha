@@ -13,6 +13,11 @@ ok('إطار أحمر + aria-invalid على الخانة', () => {
   assert.ok(/span\.setAttribute\('aria-invalid', bad \? 'true' : 'false'\);/.test(src), 'مفيش aria-invalid');
 });
 
+ok('تاريخ ناقص أو غلط بيبان بمجرد الكتابة (مش لازم التلاتة يتملّوا)', () => {
+  assert.ok(/const touched = \['\[data-d\]', '\[data-m\]', '\[data-y\]'\]\s*\n\s*\.some\(/.test(src), 'الفحص لسه بيطلب التلات خانات');
+  assert.ok(/const bad = touched && !iso;/.test(src), 'الشرط لسه على filled');
+});
+
 ok('رسالة جنب الخانة نفسها', () => {
   assert.ok(/msgEl\.className = 'dmy-msg';/.test(src), 'مفيش عنصر رسالة');
   assert.ok(/msgEl\.textContent = t\('dmy\.badDate'\);/.test(src), 'الرسالة مش بتتكتب');
