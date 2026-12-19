@@ -665,3 +665,7 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .coltargets { display: flex; gap: 6px; margin-bottom: 10px; }
 .coltargets .dpreset { flex: 1 1 0; font-size: 12px; }
 .coltargets .dpreset.on { background: #0f3d3e; color: #fff; border-color: #0f3d3e; }
+
+/* زرار الطباعة في شاشات الورق: ثابت تحت عشان ما يغيبش لو الورقة طويلة */
+#doPrint, #doPrintGuide { position: sticky; bottom: 10px; z-index: 30; box-shadow: 0 -2px 12px rgba(0,0,0,.12); }
+@media print { #doPrint, #doPrintGuide { display: none !important; } }
