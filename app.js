@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v541 · 2026-12-19';
+const APP_VERSION = 'v542 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -14461,7 +14461,20 @@ function viewPainting() {
     // بند ٥٣: المرسل للدهان بيطلع من المخزون بمستند صرف — كان بيحفظ الدفعة بس والمخزون ما بيتحركش
     await savePaintingIssue(b);
     state.paintDraft = null;
-    toast('الدفعة اتحفظت وخرجت من المخزون');
+    // التوست بيقول الحقيقة بعد الحفظ: لو الصرف خلّى الرصيد سالب، الكلام ده لازم
+    // يتقال — مش «اتحفظت» وخلاص والرصيد نازل تحت الصفر في السكوت.
+    const afterBal = stockBalances(stockDocs({ warehouseId: MAIN_WAREHOUSE_ID }));
+    const wentNegative = (b.lines || []).map((l) => {
+      const row = afterBal.find((x) => x.profileSystem === l.profileSystem && (x.role || 'frame') === (l.role || 'frame') && (x.color || '') === (l.color || ''));
+      return { l, left: row ? Number(row.barsLeft) || 0 : 0 };
+    }).filter((x) => x.left < 0);
+    if (wentNegative.length) {
+      toast(t('paint.savedNegative', {
+        list: wentNegative.map((x) => `${(S.profileSystems[x.l.profileSystem] || {}).name || x.l.profileSystem} · ${roleAr(x.l.role)}${x.l.color ? ' · ' + x.l.color : ''}: ${arDigits(x.left)}`).join(' · ')
+      }));
+    } else {
+      toast('الدفعة اتحفظت وخرجت من المخزون');
+    }
     viewPainting();
     } catch (err) {
       // أي فشل في الحفظ لازم يتقال — مش يسكت
