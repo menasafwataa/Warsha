@@ -29,6 +29,8 @@ export function uniqueDocNumber(rows = [], counter = 0) {
 export function invoiceStatus(inv) {
   const total = Number(inv.total) || 0;
   const paid = Number(inv.paid) || 0;
+  // فاتورة من غير بنود (إجمالي 0) مش «مدفوعة» — مفيش حاجة اتدفعت أصلاً
+  if (!(total > 0)) return 'unpaid';
   if (paid >= total - 0.01) return 'paid';
   return paid > 0 ? 'partial' : 'unpaid';
 }
@@ -139,7 +141,9 @@ export function withDocumentedPaid(inv = {}, payments = [], returns = []) {
   const net = Math.max(0, r2(gross - returned));
   // الزيادة عن الصافي بتفضل سالبة (رصيد للعميل) — مش بتتصفّر، عشان الفرق ما يختفيش
   const next = { ...inv, paid, returned, net, remaining: r2(net - paid) };
-  next.status = invoiceStatus({ total: net, paid });
+  // فاتورة رجعت كلها (الصافي صفر وفيها إجمالي أصلي) = متسوّية، مش «عليها باقي».
+  // وفاتورة من غير بنود أصلاً (إجمالي 0) = مش مدفوعة، لأن مفيش حاجة اتدفعت.
+  next.status = (gross > 0 && net === 0) ? 'paid' : invoiceStatus({ total: net, paid });
   return next;
 }
 

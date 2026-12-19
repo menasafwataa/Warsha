@@ -178,8 +178,10 @@ export const egpIn = (doc, n, code = null) => {
 
 const fmtMoneyIn = (c, n, code = 'ar') => {
   if (n == null || n === '') return '—';
-  const v = Number(n);
-  if (!Number.isFinite(v)) return '—';
+  const raw = Number(n);
+  if (!Number.isFinite(raw)) return '—';
+  // سالب صفر: (-0).toLocaleString('en-US') بيرجّع «-0» — وده اللي كان بيطبع «-0 EGP»
+  const v = raw === 0 ? 0 : raw;
   const cur = code === 'en' ? c.en : c.ar;
   if (code === 'en') {
     const num = v < 0 ? `−${Math.abs(v).toLocaleString('en-US')}` : v.toLocaleString('en-US');
