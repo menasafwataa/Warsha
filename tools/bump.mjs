@@ -22,4 +22,5 @@ edit('version.json', /"version"\s*:\s*"\d+"/, `"version": "${v}"`, 'version.json
 edit('sw.js', /const CACHE = 'sanaie-v\d+'/, `const CACHE = 'sanaie-v${v}'`, 'sw.js CACHE');
 edit('app.js', /const APP_VERSION = 'v\d+ · [0-9-]+';/, `const APP_VERSION = 'v${v} · ${date}';`, 'APP_VERSION');
 edit('index.html', /const V = '\d+';/, `const V = '${v}';`, 'index.html const V');
+edit('app.js', /window\.__BUILD__ = 'v\d+';/, `window.__BUILD__ = 'v${v}';`, 'window.__BUILD__');
 console.log(`✓ v${v} في الأربع أماكن`);
