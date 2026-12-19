@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v550 · 2026-12-19';
+const APP_VERSION = 'v551 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2250,6 +2250,15 @@ function viewEditor(orderId) {
     </div>`;
   };
 
+  // أول قطاع مسجّل بينفع لنوع الوحدة ده. القطاع اللي مش تابع للنوع
+  // (جامبو ١٠٠ لباب على وحدة مطبخ) هو سبب رفض الحفظ برسالة عن مقاسات الضلفة.
+  const profileForType = (S2, system) => {
+    const ps = (S2 && S2.profileSystems) || {};
+    const fits = (p) => !!(p && p.rules && p.rules[system]);
+    const direct = Object.entries(ps).find(([, p]) => fits(p));
+    return direct ? direct[0] : '';
+  };
+
   const unitCard = (u) => {
     u.enteredDeductionBasis ||= MS().profileSystems[u.profileSystem]?.basis||'frame';
     const def = MS().systems[u.system] || {};
@@ -2640,10 +2649,10 @@ function viewEditor(orderId) {
       syncFromDom();
       const u = draft.units.find((x) => x.id === tot.dataset.unit);
       if (u) {
-        const wanted = defaultUnit(MS(), u.system).profileSystem || '';
+        const wanted = defaultUnit(MS(), u.system).profileSystem || profileForType(MS(), u.system);
         const cur = (MS().profileSystems || {})[u.profileSystem];
-        // بنغيّره لو القطاع الحالي مش تابع للنوع الجديد (أو مفيش قطاع أصلاً)
-        const belongs = cur && (cur.system ? cur.system === u.system : Array.isArray(cur.systems) ? cur.systems.includes(u.system) : false);
+        // القطاع تابع للنوع لو عنده قواعد للنوع ده — مش لو اسمه بس مسجل
+        const belongs = !!(cur && cur.rules && cur.rules[u.system]);
         if (wanted && !belongs) {
           u.profileSystem = wanted;
           u.deductionDetailsOpen = false;
@@ -2705,6 +2714,8 @@ function viewEditor(orderId) {
       const u = draft.units.find((x) => x.id === tot.dataset.unit);
       if (u) {
         const fresh = defaultUnit(MS(), tot.value);
+        // النوع الجديد بياخد قطاعه هو — مش يفضل على قطاع النوع القديم
+        if (!fresh.profileSystem) fresh.profileSystem = profileForType(MS(), fresh.system);
         const basis=MS().profileSystems[fresh.profileSystem]?.basis||'frame';
         const same=u.enteredDeductionBasis===basis;
         Object.assign(u,fresh,{id:u.id,widthCm:same?u.widthCm:'',heightCm:same?u.heightCm:'',count:u.count,enteredDeductionBasis:basis,deductionH1Mm:'',weldAllowanceMm:''});
@@ -4557,7 +4568,9 @@ function viewCustomer(id) {
       <div class="sum"><span>${t('cust.billed')}</span><span>${m(b.acc.billed)}</span></div>
       <div class="sum"><span>${t('cust.paid')}</span><span>${m(b.acc.paid)}</span></div>
       ${b.acc.opening ? `<div class="sum"><span>${t('cust.opening')}</span><span>${m(b.acc.opening)}</span></div>` : ''}
-      <div class="sum"><span>${t('cust.remaining')}</span><b>${m(b.net.outstanding)}</b></div>
+      ${b.net.outstanding < 0
+        ? `<div class="sum"><span>${t('st.creditLine')}</span><b>${m(Math.abs(b.net.outstanding))}</b></div>`
+        : `<div class="sum"><span>${t('cust.remaining')}</span><b>${m(b.net.outstanding)}</b></div>`}
       ${curBlocks.length > 1 ? '' : ''}
     </div>`;
     }).join('') + (curBlocks.length > 1 ? `<p class="note" style="margin:0 4px 10px">${t('st.perCurrency')}</p>` : '') : ''}
