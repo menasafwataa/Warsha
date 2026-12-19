@@ -67,6 +67,22 @@ export function transferProblems(doc = {}) {
   return out;
 }
 
+/** مفتاح بند المخزون: نفس الصنف بنفس الدور واللون = بند واحد. */
+export const stockLineKey = (l = {}) => `${l.profileSystem || ''}|${l.role || 'frame'}|${l.color || ''}`;
+
+/**
+ * المطلوب من كل صنف في تحويل فيه أكتر من بند: بيجمع البنود اللي على نفس الصنف،
+ * عشان المقارنة مع رصيد المصدر تبقى على المجموع مش على بند بند.
+ */
+export function transferNeeds(lines = []) {
+  const out = {};
+  for (const l of lines) {
+    const k = stockLineKey(l);
+    out[k] = r2((Number(out[k]) || 0) + (Number(l.bars) || 0));
+  }
+  return out;
+}
+
 /** إجمالي الأعواد في مستند تحويل. */
 export function transferBars(doc = {}) {
   return r2((doc.lines || []).reduce((a, l) => a + (Number(l.bars) || 0), 0));
