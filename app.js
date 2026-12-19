@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v580 · 2026-12-19';
+const APP_VERSION = 'v581 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -11088,7 +11088,16 @@ function confirmSheet(body, { okText = 'تمام، كمّل', cancelText = 'رج
     d.addEventListener('cancel', (ev) => { ev.preventDefault(); finish(false); });
     d.querySelector('#cOk').onclick = () => finish(true);
     d.querySelector('#cNo').onclick = () => finish(false);
-    d.showModal();
+    // showModal بترمي استثناء لو فيه نافذة تانية مفتوحة أو المتصفح مش مدعّم —
+    // وساعتها الـPromise ماكانش بيتحل أبدًا، فالحفظ يقف في السكوت (ده اللي خلّى
+    // «احفظ اختيار القطاعات» و«تصميم جديد» يبانوا أزرار ميتة).
+    try { d.showModal(); }
+    catch (err) {
+      try {
+        d.setAttribute('open', '');
+        d.style.cssText += ';position:fixed;inset:auto;margin:auto;z-index:9999;max-height:85dvh;overflow:auto';
+      } catch (e2) { finish(false); }
+    }
   });
 }
 
