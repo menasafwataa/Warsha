@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v452 · 2026-12-19';
+const APP_VERSION = 'v453 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -416,7 +416,7 @@ try {
 // بالظبط، فالرسالة بتختفي وراه والزرار يبان «بيسكت» (ده اللي مينا شافه في التوريد
 // وحذف الأمر). الحل: رسائل المنع بتقعد أطول، والكيبورد مفتوح التوست بيطلع فوق.
 const TOAST_MS = 2200;
-const TOAST_MS_BLOCK = 5200;
+const TOAST_MS_BLOCK = 8000;
 function toast(msg, ms) {
   const t = $('#toast');
   if (!t) return;
@@ -456,7 +456,13 @@ function blockSave(anchor, msg) {
   }
   box.textContent = msg;
   box.hidden = false;
-  try { box.scrollIntoView({ block: 'center' }); } catch (e) { void e; }
+  // ما نزوّمش الصفحة: scrollIntoView({block:'center'}) كان بيرجّع المستخدم لفوق
+  // بعد ما يدوس تحت. بنزوّم بس لو الصندوق مش ظاهر أصلاً، وبأقل حركة.
+  try {
+    const r = box.getBoundingClientRect();
+    const vh = window.innerHeight || 0;
+    if (r.top < 0 || r.bottom > vh) box.scrollIntoView({ block: 'nearest' });
+  } catch (e) { void e; }
   toast(msg, TOAST_MS_BLOCK);
 }
 // أول ما المستخدم يعدّل أي خانة في الفورم، رسالة المنع تتشال
@@ -15213,17 +15219,22 @@ function viewImport() {
       }
       st.report = reconcileReport(res, before);
     } else {
-      const cat = state.settings.accessories || {};
-      const existing = Object.entries(cat).map(([key, v]) => ({ id: key, code: v.code || '', name: v.name || key, category: v.category || '', unit: v.unit || '', price: v.price }));
+      // الأصناف اللي الشاشة بتعدّها هي كتالوج الإكسسوار (settings.accessoryCatalog).
+      // الاستيراد كان بيكتب في settings.accessories — قايمة تانية خالص، فالشاشة تفضل
+      // تقول نفس العدد والاستيراد يبان كأنه سكت (مينا ١٩ ديسمبر).
+      const existing = catalogOf(state.settings).map((x) => ({
+        id: x.id, code: x.code || '', name: x.name || '',
+        category: x.category || '', unit: x.unit || '', price: x.price
+      }));
       const res = importItems(st.preview, existing);
-      const next = { ...cat };
-      let seq = 0;
       for (const it of res.added) {
-        const key = `acc-${Date.now().toString(36)}-${++seq}`;
-        next[key] = { name: it.name, unit: it.unit || 'قطعة', price: it.price, code: it.code, category: it.category };
+        upsertItem(state.settings, {
+          name: it.name, unit: it.unit || 'قطعة', price: it.price,
+          code: it.code, category: it.category,
+          priceSource: 'استيراد CSV', priceUpdatedAt: todayISO()
+        });
       }
-      for (const it of res.updated) next[it.id] = { ...(cat[it.id] || {}), name: it.name, unit: it.unit || 'قطعة', price: it.price, code: it.code, category: it.category };
-      state.settings.accessories = next;
+      for (const it of res.updated) upsertItem(state.settings, it);
       await saveWorkshop();
       await db.saveSettings(state.settings);
       st.report = reconcileReport(res, { count: existing.length, total: 0 });
