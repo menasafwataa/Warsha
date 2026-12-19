@@ -10,9 +10,9 @@ const view = app.slice(start, end);
 // الزرار مش معطّل: الدوسة لازم توصل لهاندلر
 assert.ok(!/id="pnSave"[^>]*disabled/.test(view), 'زرار الحفظ مش معطّل');
 // وفيه رسالة واضحة لو مفيش بنود
-assert.ok(view.includes('مفيش بند في الدفعة'), 'فيه رسالة لما مفيش بنود');
+assert.ok(view.includes("t('paint.noLine')"), 'فيه رسالة لما مفيش بنود (من القاموس)');
 // وكل فشل حفظ بيتقال
-assert.ok(/catch \(err\)[\s\S]{0,200}toast\('الدفعة ما اتحفظتش/.test(view), 'فشل الحفظ بيطلع رسالة');
+assert.ok(/catch \(err\)[\s\S]{0,200}t\('paint.saveFailed'/.test(view), 'فشل الحفظ بيطلع رسالة');
 // والسطر المكتوب في الفورم بيتحسب من غير ما يدوس «أضف بند»
 assert.ok(view.includes('!draft.lines.length && rowBars > 0'), 'السطر الحالي بيتحسب');
 
