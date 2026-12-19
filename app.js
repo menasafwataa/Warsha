@@ -35,7 +35,7 @@ import { marbleList, addMarble, removeMarble, setMarblePrice, marbleSpec, MARBLE
 import { translateUi, watchUi } from './ui-map.js';
 import { BUNDLED_FINISHES, finishesOf, finishOptions, finishPriceNote, resolveColourName, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
-import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement, reversalRecord, reversalOf } from './payments.js';
+import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement, reversalRecord, reversalOf, unassignedCredit } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
@@ -133,7 +133,7 @@ import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
 import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, ACCOUNT_KINDS } from './treasury.js';
-import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber } from './purchases.js';
+import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v429 · 2026-12-19';
+const APP_VERSION = 'v430 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -4813,7 +4813,13 @@ function viewSuppliers() {
   const res = filterSuppliers(list, movesOf, f);
   const cats = supplierCategories(list, state.settings);
   const sel = (v, cur) => (String(cur) === String(v) ? 'selected' : '');
+  // مشتريات آجلة اتسجلت من غير مورد: كانت بتغيب عن أي كشف
+  const unassigned = unassignedCredit(state.supplierMoves || []);
   view().innerHTML = `
+    ${unassigned.balance > 0.005 ? `<div class="card" style="border-color:#e0b4b4">
+      <div class="sum"><span>${esc(t('sup.unassigned'))}</span><b>${egp(unassigned.balance)}</b></div>
+      <p class="muted" style="font-size:12px">${esc(t('sup.unassignedNote'))}</p>
+    </div>` : ''}
     <div class="card">
       <div class="field"><label>بحث</label><input id="sq" value="${esc(f.q)}" placeholder="اسم، تليفون، عنوان، نشاط"></div>
       <div class="row">
@@ -10248,6 +10254,11 @@ function viewStock() {
     });
     if (fx) { rec.fx = fx; rec.amountFx = rec.amount > 0 ? Math.round((rec.amount / fx.rate) * 100) / 100 : 0; }
     if (!(rec.bars > 0)) { toast('اكتب عدد الأعواد'); return; }
+    // توريد آجل من غير مورد = التزام على مفيش
+    if (rec.terms === 'credit' && !rec.supplierId) {
+      toast(t('pur.supplierRequired'));
+      return;
+    }
     if (rec.terms === 'cash' && rec.amount > 0) {
       const after = Math.round((cashAccount().balance - rec.amount) * 100) / 100;
       if (after < 0 && !await confirmSheet(t('dlv.cashWarn', { a: egp(rec.amount), b: egp(after), c: egp(cashAccount().balance) }))) return;
@@ -10255,8 +10266,28 @@ function viewStock() {
     rec.workshopId = wid();
     // التوريد بينزل على المستودع الرئيسي للفرع (التحويل بينقل بين المستودعات بعد كده)
     rec.warehouseId = (f.get('warehouseId') || '') || MAIN_WAREHOUSE_ID;
+    // فاتورة الشراء بتتعمل من نفس التوريد: من غيرها التوريد بيغيب عن «فواتير الشراء»
+    // والفلوس تبان على المورد بس (مينا ١٩ ديسمبر).
+    let purchaseInv = null;
+    if (rec.amount > 0) {
+      purchaseInv = purchaseInvoiceRecord({
+        supplierId: rec.supplierId, number: nextPurchaseNumber(state.purchases || []),
+        supplierInvoiceNo: rec.invoiceNo || '', date: rec.date, terms: rec.terms, note: 'توريد مخزون',
+        lines: [{ profileSystem: rec.profileSystem, role: rec.role, color: rec.color, bars: rec.bars,
+          barLengthMm: rec.barLengthMm, totalKg: rec.totalKg, pricePerKg: rec.pricePerKg, pricePerBar: rec.pricePerBar }]
+      });
+      purchaseInv.workshopId = wid();
+      purchaseInv.source = 'delivery';
+      purchaseInv.deliveryId = rec.id;
+      purchaseInv.currency = rec.currency || moneyCurrency().code;
+      rec.purchaseId = purchaseInv.id;
+    }
     await db.put('deliveries', rec);
     state.deliveries = [...(state.deliveries || []), rec];
+    if (purchaseInv) {
+      await db.put('purchases', purchaseInv);
+      state.purchases = [...(state.purchases || []), purchaseInv];
+    }
     // الفاتورة بتتسجل على المورد: آجل = علينا، نقدي = علينا ودفعناه
     if (rec.supplierId && rec.amount > 0) {
       const base = { supplierId: rec.supplierId, date: rec.date, amount: rec.amount, note: rec.invoiceNo || 'توريد', workshopId: wid() };
@@ -10912,6 +10943,12 @@ function viewPurchaseNew() {
       });
     });
     if (!rows.length) { toast('مفيش سطور بأعواد'); return; }
+    // مورد إلزامي في الآجل: فاتورة آجلة من غير مورد بتسجل التزام على مفيش،
+    // والفلوس بتغيب عن كشف الموردين ولوحة القيادة (قرار مينا ١٩ ديسمبر).
+    if (String(fd.get('terms') || 'credit') === 'credit' && !fd.get('supplierId')) {
+      toast(t('pur.supplierRequired'));
+      return;
+    }
     const inv = purchaseInvoiceRecord({
       supplierId: fd.get('supplierId') || null,
       number: nextPurchaseNumber(state.purchases || []),
@@ -13824,6 +13861,8 @@ function viewDanger() {
   const migPlan = planDepositMigration({ invoices: billingDocs().invoices, payments: billingDocs().payments });
   // عربون الأوامر: رقم على الأمر من غير سند قبض — العميل دفع والبرنامج لسه محسّبه الباقي كامل
   const ordDepPlan = planOrderDepositMigration({ orders: state.orders || [], invoices: billingDocs().invoices, payments: billingDocs().payments });
+  // توريد اتسجل من المخزون من غير فاتورة شراء: الفلوس على المورد بس المستند غايب
+  const dlvPln = planDeliveryPurchaseMigration({ deliveries: state.deliveries || [], purchases: state.purchases || [] });
   const migLog = (state.settings.activity || []).filter((e) => e.kind === 'deposit-migration').slice(0, 3);
   view().innerHTML = `
     <div class="card">
@@ -13868,6 +13907,17 @@ function viewDanger() {
       ` : `<p class="muted">${t('dep.none')}</p>`}
       <div class="muted" id="ordDepOut" style="margin-top:6px"></div>
     </div>
+    <div class="card">
+      <h2>${t('dlvpur.title')}</h2>
+      <p class="muted">${t('dlvpur.body')}</p>
+      ${dlvPln.count ? `
+        <div class="sum" style="font-weight:700"><span>${t('dlvpur.count')}</span><span>${arDigits(dlvPln.count)}</span></div>
+        <div class="sum"><span>${t('dlvpur.total')}</span><b>${egp(dlvPln.total)}</b></div>
+        <div class="sum"><span>${t('dlvpur.bars')}</span><span>${arDigits(dlvPln.bars)}</span></div>
+        <button class="btn primary block" id="dlvPurRun" style="margin-top:10px">${t('dlvpur.run', { n: arDigits(dlvPln.count) })}</button>
+      ` : `<p class="muted">${t('dlvpur.none')}</p>`}
+      <div class="muted" id="dlvPurOut" style="margin-top:6px"></div>
+    </div>
     <div class="card" style="border:1px solid #e0b4b4">
       <h2>تصفير الدفتر</h2>
       <p class="muted">بيشيل كل المستندات ويسيب الإعدادات (الأسعار والقطاعات والألوان والصنايعية والموردين والمستخدمين). قبل التنفيذ بتنزّل نسخة احتياطية إجبارية.</p>
@@ -13899,6 +13949,29 @@ function viewDanger() {
         await db.saveSettings(state.settings);
       } catch (e) { void e; }
       toast(t('dep.done', { n: arDigits(res.count) }));
+      viewDanger();
+    };
+  }
+  const dlvPurBtn = root.querySelector('#dlvPurRun');
+  if (dlvPurBtn) {
+    dlvPurBtn.onclick = async () => {
+      const plan = planDeliveryPurchaseMigration({ deliveries: state.deliveries || [], purchases: state.purchases || [] });
+      if (!plan.count) return;
+      if (!await confirmSheet(t('dlvpur.ask', { n: arDigits(plan.count), total: egp(plan.total) }))) return;
+      dlvPurBtn.disabled = true;
+      const out = root.querySelector('#dlvPurOut');
+      if (out) out.textContent = t('dlvpur.working');
+      const res = applyDeliveryPurchaseMigration({ deliveries: state.deliveries || [], purchases: state.purchases || [] }, { workshopId: wid(), currency: moneyCurrency().code });
+      for (const inv of res.created) { await db.put('purchases', inv); state.purchases = [...(state.purchases || []), inv]; }
+      for (const d of res.updated) { await db.put('deliveries', d); state.deliveries = (state.deliveries || []).map((x) => (x.id === d.id ? d : x)); }
+      try {
+        state.settings.activity = addActivity(state.settings.activity || [], {
+          id: `mig-${Date.now()}`, at: new Date().toISOString(), kind: 'delivery-purchase-migration',
+          name: t('dlvpur.title'), created: res.count, totalDiff: res.total
+        });
+        await db.saveSettings(state.settings);
+      } catch (e) { void e; }
+      toast(t('dlvpur.done', { n: arDigits(res.count) }));
       viewDanger();
     };
   }
