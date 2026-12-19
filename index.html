@@ -70,7 +70,7 @@
 // السبب: ملفات الموديولات مالهاش رقم نسخة في اسمها، فالمتصفح ممكن يلقط نسخة قديمة
 // من كاشه في أول دقايق بعد أي رفعة، وساعتها الموديول بيفشل والتطبيق يطلع شاشة بيضا.
 // هنا بنجيب ملفات الكود من الشبكة بالإجبار ونجرب تاني مرة واحدة قبل ما نستسلم.
-const V = '576';
+const V = '578';
 // شاشة انتظار بدل صفحة فاضية: التحميل الأول بعد أي رفعة بيجيب ١٢٥ موديول، ولو النت بطيء
 // أو فيه ملف قديم في الكاش، الشاشة الفاضية بتقرا «البرنامج باظ» وهو لسه بيحمّل.
 (() => {
@@ -118,6 +118,34 @@ try {
     if (b) b.onclick = () => location.reload();
   });
   attempt(0);
+  // حرس الفتح: لو التطبيق مرسمش في ٨ ثواني (كاش قديم/شبكة بطيئة) بنعرض زرار
+  // تحديث. ممنوع حد يقف قدام «بيحمّل…» للأبد — ده اللي حصل في بروفايل فيه كاش
+  // قديم: ٩٠ ثانية على شاشة التحميل وصفر ملفات كود.
+  setTimeout(() => {
+    const w = document.getElementById('bootWait');
+    if (!w || !w.isConnected) return;
+    w.innerHTML = '<p>التحميل واقف — غالبًا فيه نسخة قديمة محفوظة على الجهاز.</p>'
+      + '<button class="btn primary block" id="bootHard" style="margin-top:10px">نظّف النسخة القديمة وافتح تاني</button>'
+      + '<button class="btn block" id="bootSoft" style="margin-top:8px">جرّب تاني</button>';
+    const hard = document.getElementById('bootHard');
+    if (hard) hard.onclick = async () => {
+      hard.disabled = true;
+      hard.textContent = 'بنظّف…';
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+        if (window.caches) {
+          const keys = await caches.keys();
+          await Promise.all(keys.filter((k) => k.indexOf('sanaie-') === 0).map((k) => caches.delete(k)));
+        }
+      } catch (e) { /* بنكمل reload على أي حال */ }
+      location.replace('./index.html?fresh=' + Date.now() + (location.hash || ''));
+    };
+    const soft = document.getElementById('bootSoft');
+    if (soft) soft.onclick = () => location.reload();
+  }, 8000);
 })();
 </script>
 </body>

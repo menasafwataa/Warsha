@@ -6,7 +6,7 @@
 // cache-first، لأنها نادرًا ما تتغير وأول تحميل لها هو اللي بيهم.
 //
 // ولما الشبكة تفشل (ورشة من غير نت)، بنرجع للكاش — فالتطبيق يفضل شغال أوف لاين زي الأول.
-const CACHE = 'sanaie-v576';
+const CACHE = 'sanaie-v578';
 const CODE_RE = /\.(?:js|mjs|css|html|webmanifest|json)$/i;
 // ملفات الأوف لاين: الحزمة الواحدة + الصفحة والستايل والأيقونات والخطوط.
 // قبل كده كانت القايمة فيها ~١٣٠ موديول، فالتركيب الأول كان بينزّل البرنامج مرتين
@@ -29,6 +29,11 @@ self.addEventListener('install', (e) => {
         .then((res) => { if (!res.ok) throw new Error(u); return c.put(new Request(u), res); }))))
       .then(() => self.skipWaiting())
   );
+});
+
+// الصفحة بتطلب من النسخة الجديدة تاخد المكان فورًا (بدل ما تفضل مستنية)
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
