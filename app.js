@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v569 · 2026-12-19';
+const APP_VERSION = 'v570 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -3471,7 +3471,7 @@ function viewOrder(id) {
         ? `<button class="btn primary block" type="button" id="stageNext" style="margin-top:8px">${esc(t('ord.nextStage', { stage: stageNameOf(nextStageOf(stageOf(o))) }))}</button>`
         : `<div class="muted" style="margin-top:8px">${t('ord.stageDone')}</div>`}
       ${Array.isArray(o.stageHistory) && o.stageHistory.length
-        ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(t('ord.stageHistory', { list: o.stageHistory.map((h) => stageNameOf(h.stage) + ' ' + String(h.at || '').slice(0, 10)).join(' · ') }))}</div>`
+        ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(t('ord.stageHistory', { list: o.stageHistory.map((h) => stageNameOf(h.stage) + ' ' + arDate(String(h.at || ''))).join(' · ') }))}</div>`
         : ''}
       <div class="muted" style="font-size:12px;margin-top:6px">${t('ord.snapshot')}</div>
     </div>
@@ -10494,7 +10494,7 @@ async function viewDesign(orderId, guided = false) {
       title: t('d3.sheetTitle'),
       meta: [
         { label: t('d3.customer'), value: c.name || '' },
-        { label: t('d3.date'), value: new Date().toISOString().slice(0, 10) },
+        { label: t('d3.date'), value: arDate(new Date().toISOString()) },
         { label: t('d3.roomSize'), value: `${Math.round(style.lengthCm)} سم` }
       ],
       head: [t('d3.no'), t('d3.kind'), t('d3.size'), t('d3.colour'), t('d3.drawers')],
@@ -13014,7 +13014,7 @@ function storeOrderPrint(order) {
     title: t('store.orderTitle'),
     meta: [
       { label: t('store.customer'), value: order.customer || t('store.noCustomer') },
-      { label: t('store.date'), value: String(order.date || '').slice(0, 10) }
+      { label: t('store.date'), value: arDate(order.date) }
     ],
     head: [t('store.product'), t('store.qty'), t('store.price'), t('store.total')],
     rows: [[order.name, String(order.qty), egp(order.price), egp(order.total)]],
@@ -13049,7 +13049,7 @@ function viewStore() {
       <h2>${esc(t('store.myOrders'))}</h2>
       ${storeOrdersOf().slice().reverse().map((o) => `<div class="item">
         <div class="grow"><div class="name">${esc(o.name)} × ${arDigits(o.qty)}</div>
-          <div class="sub">${esc(String(o.date || '').slice(0, 10))}${o.customer ? ' · ' + esc(o.customer) : ''}</div></div>
+          <div class="sub">${esc(arDate(o.date))}${o.customer ? ' · ' + esc(o.customer) : ''}</div></div>
         <b>${egp(o.total)}</b>
         <button class="btn" type="button" data-oreprint="${esc(o.id)}">${esc(t('store.print'))}</button>
       </div>`).join('')}
@@ -15394,7 +15394,7 @@ function viewDanger() {
         <button class="btn primary block" id="migRun" style="margin-top:10px" ${migPlan.count ? '' : 'disabled'}>نفّذ الترحيل (${migPlan.count} فاتورة)</button>
       ` : `<p class="muted">مفيش فواتير محتاجة ترحيل — كل مدفوع على الفواتير ليه مستند دفعة.</p>`}
       <div class="muted" id="migOut" style="margin-top:6px"></div>
-      ${migLog.length ? `<div class="muted" style="font-size:12px;margin-top:8px">آخر تشغيل: ${migLog.map((e) => `${esc(String(e.at).slice(0, 10))} — ${esc(e.created)} مستند · ${egp(e.totalDiff)}`).join(' · ')}</div>` : ''}
+      ${migLog.length ? `<div class="muted" style="font-size:12px;margin-top:8px">آخر تشغيل: ${migLog.map((e) => `${esc(arDate(e.at))} — ${esc(e.created)} مستند · ${egp(e.totalDiff)}`).join(' · ')}</div>` : ''}
     </div>
     <div class="card">
       <h2>${t('dep.title')}</h2>
@@ -16278,7 +16278,7 @@ function viewReps() {
     ${rep.unassigned.length ? `<div class="card">
       <h2>دفعات مش منسوبة (${rep.unassigned.length})</h2>
       ${rep.unassigned.slice(0, 20).map((p) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
-        <div class="sum"><span>${esc(String(p.date).slice(0, 10))} · ${esc(p.method || '')}</span><b>${egp(p.amount)}</b></div>
+        <div class="sum"><span>${esc(arDate(p.date))} · ${esc(p.method || '')}</span><b>${egp(p.amount)}</b></div>
         <div class="row" style="margin-top:4px"><div style="flex:1"><select data-pr="${esc(p.id)}">
           <option value="">اختار مندوب</option>
           ${reps.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}
@@ -16552,7 +16552,7 @@ function viewPipeline() {
   const card = (l) => `<div class="item">
       <div class="grow">
         <div class="name">${esc(l.name)}${l.phone ? ' · ' + esc(l.phone) : ''}</div>
-        <div class="sub">${l.value != null ? dashMoney(l.value) : 'القيمة مش متسجلة'}${l.followUpAt ? ' · متابعة ' + esc(String(l.followUpAt).slice(0, 10)) : ''}${l.orderId ? ' · أمر ' + esc(l.orderId) : ''}</div>
+        <div class="sub">${l.value != null ? dashMoney(l.value) : 'القيمة مش متسجلة'}${l.followUpAt ? ' · متابعة ' + esc(arDate(l.followUpAt)) : ''}${l.orderId ? ' · أمر ' + esc(l.orderId) : ''}</div>
         ${l.note ? `<div class="sub muted" style="font-size:12px">${esc(l.note)}</div>` : ''}
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
