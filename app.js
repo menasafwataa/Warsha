@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v434 · 2026-12-19';
+const APP_VERSION = 'v435 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1154,6 +1154,38 @@ function registerSW() {
     reloaded = true;
     location.reload();
   });
+}
+
+// ===== طباعة التقارير: ترويسة واحدة وإخفاء الأزرار =====
+// كل شاشة تقرير كانت بتطبع الصفحة زي ما هي: الأزرار والفلاتر والتابات بتطلع على الورق.
+// الدالة دي بتحط ترويسة (اسم الورشة + اسم التقرير + الفترة + تاريخ الطباعة) وبتخفي كل
+// حاجة تفاعلية في الطباعة، وبعد الطباعة بترجّع الشاشة زي ما كانت.
+function printReport(root, opts = {}) {
+  const host = root || view();
+  if (!host) { window.print(); return; }
+  const h = brandHeader(state.settings || {}, getLang());
+  const title = opts.title || (document.querySelector('#title') || {}).textContent || '';
+  const period = opts.period || '';
+  const head = document.createElement('div');
+  head.className = 'print-only';
+  head.setAttribute('data-print-head', '1');
+  head.style.cssText = 'margin-bottom:10px;border-bottom:1px solid #0f3d3a;padding-bottom:6px';
+  head.innerHTML = `<div style="font-size:16px;font-weight:700">${esc(h.name || '')}</div>`
+    + `<div style="font-size:13px;font-weight:700;margin-top:2px">${esc(title)}</div>`
+    + `<div style="font-size:12px;color:#444">${period ? esc(period) + ' · ' : ''}${esc(arDate(todayISO()))}</div>`;
+  host.insertBefore(head, host.firstChild);
+  const marked = [];
+  host.querySelectorAll('button, input, select, textarea, .btn, .chips, .tabs, .tab, nav').forEach((el) => {
+    if (el.closest('[data-print-head]')) return;
+    if (!el.classList.contains('no-print')) { el.classList.add('no-print'); marked.push(el); }
+  });
+  const cleanup = () => {
+    marked.forEach((el) => el.classList.remove('no-print'));
+    marked.length = 0;
+    if (head.isConnected) head.remove();
+  };
+  window.addEventListener('afterprint', cleanup, { once: true });
+  setTimeout(() => { try { window.print(); } finally { setTimeout(cleanup, 2000); } }, 60);
 }
 
 function setHeader(title, back) {
@@ -3126,7 +3158,7 @@ function viewSheet(id) {
       <button class="btn primary" id="printBtn">طباعة / PDF</button>
       <button class="btn" id="shareBtn">مشاركة صورة</button>
     </div>`;
-  $('#printBtn').onclick = () => window.print();
+  $('#printBtn').onclick = () => printReport(view());
   $('#shareBtn').onclick = () => shareOrder(o);
   // نفس قايمة الناقص: ورقة العميل ما تطلعش وفيها سعر ناقص أو مقاس ناقص
   blockIfIncomplete(o, { editHash: `#/order/${o.id}/edit` });
@@ -6128,7 +6160,7 @@ function viewWorker(id) {
     toast('اتحفظ');
     viewWorker(w.id);
   };
-  $('#printSt').onclick = () => window.print();
+  $('#printSt').onclick = () => printReport(view());
 }
 
 // ===== الحضور =====
@@ -7435,7 +7467,7 @@ function calcResultHtml({ ps, type, leaves, wCm, hCm, h1Cm, rule, showSample }) 
   </div>` : '';
   setTimeout(() => {
     const pr = $('#calcPrint');
-    if (pr) pr.onclick = () => window.print();
+    if (pr) pr.onclick = () => printReport(view());
     const cl = $('#calcCloseSample');
     if (cl) cl.onclick = () => { state.calc = { ...(state.calc || {}), sample: false }; if (String(location.hash).includes('?')) history.replaceState(history.state, '', '#/settings/deduction-compare'); viewDeductionCompare(); };
   }, 0);
@@ -10677,7 +10709,7 @@ function viewBuy(orderId) {
     toast(`اتسجل ${made.length} باقة`);
     viewBuy(orderId);
   };
-  $('#printBtn', root).onclick = () => window.print();
+  $('#printBtn', root).onclick = () => printReport(view());
 }
 // ===== مرتجع بيع: مستند بيقلّل اللي على العميل وبيرجّع الأعواد لو الوحدة اتفكّت =====
 function viewSaleReturn(invoiceId) {
@@ -10739,7 +10771,7 @@ function viewSaleReturn(invoiceId) {
       ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(r.reason || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · رجّع ' + r.restock.map((x) => x.bars).join('+') + ' عود' : ''}${r.taxAppliedFromInvoice || Number(r.taxAmount) > 0 ? ' · ' + t('ret.paperSplit', { base:egp(r.taxBase ?? (Number(r.amount)-Number(r.taxAmount))), vat:egp(r.taxAmount), r:arDigits(r.taxRate || inv.taxRate) }) : ''}</span><b>${egp(r.amount)}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
     </div>
     <button class="btn block no-print" id="returnPrint">${t('ret.print')}</button>`;
-  $('#returnPrint').onclick=()=>window.print();
+  $('#returnPrint').onclick=()=>printReport(view());
   const root = view();
   const f = $('#retf', root);
   if (!f) return;
@@ -11003,7 +11035,7 @@ function viewPurchase(id) {
       <button class="btn block" id="pPrint" style="margin-top:8px">${t('pur.print')}</button>
     </div>
     <div style="height:12px"></div>`;
-  $('#pPrint', view()).onclick = () => window.print();
+  $('#pPrint', view()).onclick = () => printReport(view());
 }
 // ===== الخزنة والبنك: أرصدة من المستندات، تحويل، وتسوية =====
 function treasuryDocs() {
@@ -11210,7 +11242,7 @@ function viewCustomerStatement(id) {
     </div>
     <div style="height:12px"></div>`;
   const root = view();
-  $('#csPrint', root).onclick = () => window.print();
+  $('#csPrint', root).onclick = () => printReport(view());
   $('#csWa', root).onclick = () => {
     const txt = statementText(c, st, (state.settings.workshop || {}).name || '');
     shareText(`كشف حساب — ${c.name}`, txt);
@@ -11339,7 +11371,7 @@ function viewReports() {
       viewReports();
     };
   });
-  $('#repPrint', root).onclick = () => window.print();
+  $('#repPrint', root).onclick = () => printReport(view());
 }
 // ===== شاشة القفل =====
 function viewLock() {
@@ -12779,7 +12811,7 @@ function viewPayroll() {
       });
     };
   });
-  $('#pmPrint', root).onclick = () => window.print();
+  $('#pmPrint', root).onclick = () => printReport(view());
 }
 // ===== المتاح والمحجوز والناقص لكل أمر =====
 function viewReservations() {
@@ -12986,7 +13018,7 @@ function viewRequest(id) {
     toast(`اتسجل توريد ${made.reduce((a, d) => a + d.bars, 0)} عود`);
     viewRequest(id);
   });
-  root.querySelector('#poPrint').onclick = () => window.print();
+  root.querySelector('#poPrint').onclick = () => printReport(view());
 }
 // ===== الألوان: سعر ومخزون لكل لون =====
 
@@ -13262,7 +13294,7 @@ function viewOrderLabels(orderId) {
     <button class="btn primary block" id="lblPrint">طباعة الملصقات والقايمة</button>
     <div style="height:12px"></div>`;
   const root = view();
-  root.querySelector('#lblPrint').onclick = () => window.print();
+  root.querySelector('#lblPrint').onclick = () => printReport(view());
 }
 // ===== أعمار الديون =====
 function viewAging() {
@@ -13329,7 +13361,7 @@ function viewAging() {
       viewAging();
     };
   });
-  root.querySelector('#agPrint').onclick = () => window.print();
+  root.querySelector('#agPrint').onclick = () => printReport(view());
 }
 // ===== التسليم والتركيب =====
 function viewInstalls() {
@@ -13749,7 +13781,7 @@ function viewGlassOrder() {
     </div>
     <button class="btn block" id="glPrint">طباعة طلب الزجاج</button>
     <div style="height:12px"></div>`;
-  view().querySelector('#glPrint').onclick = () => window.print();
+  view().querySelector('#glPrint').onclick = () => printReport(view());
 }
 // ===== نسخة احتياطية إجبارية + عمليات خطيرة =====
 async function downloadBackupNow(fileName) {
@@ -16455,7 +16487,7 @@ function viewWaste() {
   const root = view();
   root.querySelector('#wsFrom').onchange = (e) => { state.wasteFrom = e.target.value; viewWaste(); };
   root.querySelector('#wsTo').onchange = (e) => { state.wasteTo = e.target.value; viewWaste(); };
-  root.querySelector('#wsPrint').onclick = () => window.print();
+  root.querySelector('#wsPrint').onclick = () => printReport(view());
 }
 // ===== طباعة بالبراند: عرض سعر وأمر تشغيل =====
 function openPrintDoc(doc, extra = null) {
