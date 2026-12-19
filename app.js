@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v501 · 2026-12-19';
+const APP_VERSION = 'v502 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -11583,7 +11583,7 @@ function viewPurchase(id) {
       <div class="sum"><span>${t('common.date')}</span><span>${esc(arDate(inv.date))}</span></div>
       <div class="sum"><span>${t('pur.supplierInvoice')}</span><span>${esc(inv.supplierInvoiceNo || '—')}</span></div>
       <div class="sum"><span>${t('pur.payment')}</span><span>${inv.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</span></div>
-      ${inv.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${t('pur.barsCount', { n: l.bars })}${l.totalKg ? t('pur.kg', { n: l.totalKg }) : ''}${l.amount != null ? ' · ' + egp(l.amount) : t('pur.noPrice')}</span></div>`).join('')}
+      ${(inv.lines || []).map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${t('pur.barsCount', { n: l.bars })}${l.totalKg ? t('pur.kg', { n: l.totalKg }) : ''}${l.amount != null ? ' · ' + egp(l.amount) : t('pur.noPrice')}</span></div>`).join('')}
       ${inv.lines.some((l) => l.fx) ? `<div class="sum"><span>${t('cur.doc')}</span><span>${inv.lines.filter((l) => l.fx).map((l) => `${esc(l.fx.code)} × ${egp(l.fx.rate)}`).join(' · ')}</span></div>` : ''}
       <div class="sum"><span>${t('common.total')}</span><b>${inv.amount == null ? t('pur.priceNotRecorded') : egp(inv.amount)}</b></div>
       ${inv.note ? `<p class="muted">${esc(inv.note)}</p>` : ''}
