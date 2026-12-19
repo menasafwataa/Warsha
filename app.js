@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v446 · 2026-12-19';
+const APP_VERSION = 'v447 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -5244,6 +5244,9 @@ const firstOrder = (fn) => (state.orders.find(fn) || {}).id;
 function homeItems() {
   const noOrders = state.orders.length ? null : 'مفيش أمر شغل لسه';
   const noCustomers = state.customers.length ? null : 'مفيش عميل لسه — ابدأ بعميل';
+  // آخر أمر اتسلّم: كارت الضمان بيودّي عليه بدل رابط «#» مش بيعمل حاجة
+  const lastDeliveredId = (state.orders.filter((o) => o.deliveredAt)
+    .sort((a, b) => String(b.deliveredAt).localeCompare(String(a.deliveredAt)))[0] || {}).id || null;
   return [
     { key: 'new', name: 'أمر شغل جديد', icon: 'plus', href: '#/order/new', hint: 'مقاس وسعر في دقيقة' },
     { key: 'quickkitchen', name: 'مطبخ سريع', icon: 'plus', href: '#/kitchen-simple', hint: 'كل درفة ومقاسها — القطع والتكلفة' },
@@ -5284,12 +5287,11 @@ function homeItems() {
     },
     {
       key: 'warranty', name: 'الضمان', icon: 'shield',
-      href: null, hint: 'مدة وكارت ضمان',
-      blocked: state.orders.some((o) => o.deliveredAt) ? null : 'مفيش شغل مسلَّم لسه',
-      onOpen: () => {
-        const o = state.orders.find((x) => x.deliveredAt);
-        if (o) location.hash = `#/order/${o.id}/warranty`;
-      }
+      // كان `href: null` فبيطلع رابط `#` مش بيعمل حاجة. دلوقتي بيودّي على كارت ضمان
+      // آخر شغل مسلَّم، ولو مفيش تسليم بيبقى باهت معطّل زي «الفواتير».
+      href: lastDeliveredId ? `#/order/${lastDeliveredId}/warranty` : null,
+      hint: 'مدة وكارت ضمان',
+      blocked: lastDeliveredId ? null : 'مفيش شغل مسلَّم لسه'
     },
     { key: 'workshop', name: 'الورشة', icon: 'factory', href: '#/shop', hint: 'حساب وربح الورشة' },
     { key: 'workers', name: 'الصنايعية', icon: 'hammer', href: '#/workers', hint: `${state.workers.length} صنايعي` },
