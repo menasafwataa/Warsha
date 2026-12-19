@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v561 · 2026-12-19';
+const APP_VERSION = 'v562 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2090,7 +2090,11 @@ function viewEditor(orderId) {
   if (existing && existing.invoiceId) { toast('الأمر اتحوّل لفاتورة — مينفعش يتعدّل'); location.hash = `#/order/${orderId}`; return; }
   const orderDraftKey=`unfinished-order:${wid()}:${orderId||'new'}`;
   editorDraftKey = orderDraftKey;
-  const draft = (state.unfinishedOrders?.[orderDraftKey] && structuredClone(state.unfinishedOrders[orderDraftKey])) || (existing ? draftFromOrder(existing) : (state.draft && !state.draft.id ? state.draft : emptyDraft(state.customers[0] || null)));
+  const savedDraft = state.unfinishedOrders?.[orderDraftKey] ? structuredClone(state.unfinishedOrders[orderDraftKey]) : null;
+  const draft = savedDraft || (existing ? draftFromOrder(existing) : (state.draft && !state.draft.id ? state.draft : emptyDraft(state.customers[0] || null)));
+  // مسودة رجعت من التخزين: بنقولها للمستخدم. الرجوع ميزة، بس من غير ما تبان
+  // صاحب الورشة مش هيعرف إن ده أمر قديم رجع ولا أمر جديد.
+  const draftRestored = !existing && !!savedDraft && !!(savedDraft.units || []).length;
   // «أمر جديد» ماياخدش معرّف أمر محفوظ أبدًا: مسودة قديمة شايلة id بتخلي الحفظ يكتب
   // فوق الأمر المحفوظ بدل ما يعمل أمر جديد (مينا اتحصل له ده: أمر ١٠٠×١١٠ بقى ٣٠٠×٣١٠ بنفس المعرّف).
   if (!existing && draft.id && (state.orders || []).some((o) => o.id === draft.id)) delete draft.id;
@@ -2116,6 +2120,10 @@ function viewEditor(orderId) {
 
   setHeader(existing ? 'تعديل أمر شغل' : 'أمر شغل جديد', existing ? `#/order/${existing.id}` : '#/orders');
   view().innerHTML = `
+    ${draftRestored ? `<div class="stalebar" id="draftRestoredBar" style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+      <span>${t('ed.draftRestored')}</span>
+      <button class="btn" type="button" id="draftStartNew" style="padding:6px 10px;min-height:34px">${t('ed.startNew')}</button>
+    </div>` : ''}
     <div class="card" id="stepsCard"></div>
     ${!configured&&!existing?`<div id="missingProfileSetup" class="card" data-step-card="system" style="border-color:#b06a00;background:#fff8ec"><h2 style="color:#8a4b00">${t('ded.unset')}</h2><p class="note" style="margin:0 0 8px">${esc(profileEstimateTag(state.settings) || '')}</p><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${t('ded.choose')}</a></div>`:''}
     <div class="card" data-step-card="system">
@@ -2186,6 +2194,14 @@ function viewEditor(orderId) {
     <div style="height:12px"></div>`;
 
   const root = view();
+  // «ابدأ أمر جديد»: بيفضّي المسودة اللي رجعت — الرجوع ميزة، بس لازم يبقى فيه مخرج منها
+  const startNewBtn = root.querySelector('#draftStartNew');
+  if (startNewBtn) startNewBtn.onclick = async () => {
+    try { delete state.unfinishedOrders[editorDraftKey]; } catch (e) { void e; }
+    try { await db.del('settings', editorDraftKey); } catch (e) { void e; }
+    state.draft = emptyDraft(state.customers[0] || null);
+    viewEditor(orderId);
+  };
   // الأشكال بتتحاكم على قطاع الورشة الافتراضي (أو قطاع أول وحدة في الأمر)
   function currentProfileForShapes() {
     const first = (draft.units || []).find((u) => u && u.profileSystem);
@@ -4686,6 +4702,7 @@ function viewSettings() {
       </div>
       <div class="card">
         <h2>سعر المتر</h2>
+        <p class="note" style="margin:0 4px 6px;font-size:12px">${t('set.priceScope')}</p>
         <div class="field"><label>سعر الورشة العام للمتر</label><input name="salePerM2" type="text" inputmode="decimal" value="${esc(s.pricing.salePerM2)}">
           ${(() => {
             const meta = priceMetaOf(s, 'pricing.salePerM2');

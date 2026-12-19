@@ -14,7 +14,7 @@ ok('فيه حفظ تلقائي كل ٥ ثواني مربوط بشاشة الأم
 ok('الحفظ التلقائي بيكتب في نفس مفتاح المسودة اللي الشاشة بتقرا منه', () => {
   assert.ok(/db\.put\('settings', \{ key: draftKey, value: structuredClone\(draft\) \}\)/.test(app), 'مش بيكتب المسودة');
   assert.ok(/state\.unfinishedOrders\[draftKey\] = structuredClone\(draft\)/.test(app), 'الذاكرة مش متحدّثة');
-  assert.ok(/const draft = \(state\.unfinishedOrders\?\.\[orderDraftKey\]/.test(app), 'الشاشة مش بتقرا المسودة المحفوظة');
+  assert.ok(/const savedDraft = state\.unfinishedOrders\?\.\[orderDraftKey\]/.test(app), 'الشاشة مش بتقرا المسودة المحفوظة');
 });
 
 ok('بيحفظ قبل إعادة التحميل وقفل التاب، وبيقف لما الشاشة تتغيّر', () => {
