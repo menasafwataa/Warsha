@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v576 · 2026-12-19';
+const APP_VERSION = 'v577 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -686,11 +686,14 @@ async function boot() {
   } catch (e) { void e; }
   const homeEntry=['','#','#/'].includes(location.hash);
   if(homeEntry) history.replaceState(history.state,'',(state.settings.profileChoicesConfirmed===true||state.settings.profileSetupDismissed===true)?'#/':'#/settings/profile-setup');
+  // سجل إصدارات التصميم لازم يكون متحمّل قبل أول رسم: كان بيتحمّل بعد route()
+  // ومن غير await، فشاشة الأمر كانت بتقول «عدد الإصدارات 0» وبعد reload تفضل 0
+  // رغم إن الإصدارات متخزنة (designLog:ws-main) — الشاشة بترسم قبل البيانات.
+  try { await loadDesignLog(); } catch (e) { void e; }
+  try { await loadLeads(); } catch (e) { void e; }
   route();
   const afterPaint=window.requestIdleCallback || (fn=>setTimeout(fn,350));
   afterPaint(()=>{autoSnapshot();loadDesignModule().catch(()=>{});});
-  loadDesignLog();
-  loadLeads();
   installViewLocalizer(view());
   localizeDigits(document.body);
   watchDigits();
