@@ -104,6 +104,25 @@ export function accountForMethod(settings = {}, method = '') {
   return (bank || list.find((a) => a.kind === 'cash') || list[0]).id;
 }
 
+/** حساب بنفس طريقة الدفع **وبنفس عملة المستند**. الخزنة والبنك بيتقسّموا بالعملة:
+ *  دفعة ٥٠$ على فاتورة ٢٠٠$ كانت بتقع على خزنة الجنيه، فالخزنة تزيد ٥٠ جنيه
+ *  وكشف العميل بالدولار يفضل صفر — نفس الدفعة بتلات أرقام. */
+export function accountForMethodCurrency(settings = {}, method = '', currency = '') {
+  const list = accountsOf(settings);
+  const cur = String(currency || '').trim();
+  if (cur) {
+    const sameKind = list.filter((a) => String(a.currency || '') === cur);
+    if (sameKind.length) {
+      const m = String(method || '').trim();
+      const cash = /نقد|كاش|cash/i.test(m) || !m;
+      const pick = cash ? sameKind.find((a) => a.kind === 'cash') : sameKind.find((a) => a.kind === 'bank');
+      if (pick) return pick.id;
+      return sameKind[0].id;
+    }
+  }
+  return accountForMethod(settings, method);
+}
+
 export function accountRecord({ name, kind, opening } = {}) {
   return {
     id: uid('acc'),

@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v594 · 2026-12-19';
+const APP_VERSION = 'v595 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v594'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v595'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5865,17 +5865,32 @@ async function ensureChequeStatus() {
   return list.length + outs.length;
 }
 
-async function saveCollection({ date, amount, method, invoice, note, chequeNo, chequeDueDate }) {
+async function saveCollection({ date, amount, method, invoice, note, chequeNo, chequeDueDate, currency, fxRate }) {
+  // الدفعة بتاخد عملة الفاتورة اللي بتتحصل عليها، مش عملة الإعدادات العامة.
+  // قبل كده دفعة ٥٠ على فاتورة ٢٠٠ دولار كانت بتتسجل بالجنيه: الخزنة +٥٠ جنيه،
+  // وكشف العميل بالدولار صفر مدفوع، والفاتورة ٥٠ مدفوع. نفس الدفعة بتلات أرقام.
+  const baseCurrency = moneyCurrency().code;
+  const docCurrency = String(currency || (invoice && invoice.currency) || baseCurrency);
+  // عملة مختلفة عن الفاتورة محتاجة سعر صرف صريح من المستخدم، مفيش تحويل صامت
+  if (invoice && invoice.currency && String(currency || '') && String(currency) !== String(invoice.currency) && !(Number(fxRate) > 0)) {
+    return { ok: false, error: t('cur.noRate') };
+  }
   const rec = collectionRecord({
     date,
     amount, method, invoiceId: invoice ? invoice.id : null,
     customerId: invoice ? invoice.customerId : null,
     orderId: invoice ? invoice.orderId : null,
     // الحساب من طريقة الدفع: نقدي → الخزنة، إنستاباي/تحويل/شيك → البنك
-    accountId: accountForMethod(state.settings, method),
+    // الحساب من طريقة الدفع وبعملة المستند: نقدي للخزنة، غير كده للبنك
+    accountId: accountForMethodCurrency(state.settings, method, docCurrency),
     note, workshopId: wid()
   });
-  rec.currency = rec.currency || moneyCurrency().code;
+  rec.currency = docCurrency;
+  if (docCurrency !== baseCurrency) {
+    const rate = Number(fxRate) > 0 ? Number(fxRate) : rateOf(state.settings, docCurrency);
+    if (rate > 0) rec.amountIn = r2(Number(amount) * rate);
+    rec.fx = rate > 0 ? { code: docCurrency, rate } : null;
+  }
   // الشيك مش فلوس في البنك لحد ما يتحصّل
   if (method === 'cheque') {
     rec.chequeStatus = 'pending';
