@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v555 · 2026-12-19';
+const APP_VERSION = 'v556 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2322,7 +2322,7 @@ function viewEditor(orderId) {
         </div>` : ''}
         <div class="field"><label>الزجاج</label>
           <select data-unit="${esc(u.id)}" data-field="glass">
-            ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}${g.thicknessMm ? ' · ' + arDigits(g.thicknessMm) + ' ' + t('glass.mm') : ''}${Number(g.pricePerM2) > 0 ? ' · ' + egp(g.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('')}
+            ${Object.entries(MS().glass).map(([k, g]) => `<option value="${esc(k)}" ${k === u.glass ? 'selected' : ''}>${esc(g.name)}${g.thicknessMm ? ' · ' + arDigits(g.thicknessMm) + ' ' + t('glass.mm') : ''}${Number(g.pricePerM2) > 0 ? ' · ' + egp(g.pricePerM2) + ' ' + priceUnitLabel('pricePerM2') : ' · ' + t('price.notSet')}</option>`).join('')}
           </select>
         </div>
         <div class="field"><label>اللون / الإنهاء</label>
@@ -2340,7 +2340,7 @@ function viewEditor(orderId) {
               const cur = resolveColourName(u.color || 'أبيض');
               const has = fins.some((f) => f.name === cur);
               const extra = (!has && u.colourRef) ? `<option value="${esc(cur)}" selected>${esc(unitColourLabel(u))} · السعر مش متسجل</option>` : '';
-              return extra + fins.map((f) => `<option value="${esc(f.name)}" ${f.name === cur ? 'selected' : ''}>${esc(finishLabel(f))}${Number(f.pricePerM2) > 0 ? ' · ' + egp(f.pricePerM2) + ' للمتر' : ' · السعر مش متسجل'}</option>`).join('');
+              return extra + fins.map((f) => `<option value="${esc(f.name)}" ${f.name === cur ? 'selected' : ''}>${esc(finishLabel(f))}${Number(f.pricePerM2) > 0 ? ' · ' + egp(f.pricePerM2) + ' ' + priceUnitLabel('pricePerM2') : ' · ' + t('price.notSet')}</option>`).join('');
             })()}
           </select>
           ${(() => {
@@ -3329,8 +3329,8 @@ function viewOrder(id) {
   view().innerHTML = `
     ${designLine}
     <div class="card">
-      <div class="name" style="font-size:17px;font-weight:700">${esc(o.customer.name || '—')}</div>
-      <div class="muted">${esc(o.customer.phone || '')} ${o.customer.address ? '· ' + esc(o.customer.address) : ''}</div>
+      <div class="name" style="font-size:17px;font-weight:700">${esc((o.customer || {}).name || '—')}</div>
+      <div class="muted">${esc((o.customer || {}).phone || '')} ${(o.customer || {}).address ? '· ' + esc((o.customer || {}).address) : ''}</div>
       <div class="muted">${esc(arDate(o.date))} · ${o.areaM2 == null ? '—' : esc(String(o.areaM2)) + ' ' + esc(t('common.m2'))}</div>
       <div class="tabs" style="margin:10px 0 0">
         ${ORDER_STAGES.map((st) => `<button class="btn" data-status="${st.key}" aria-pressed="${stageOf(o) === st.key}">${st.name}</button>`).join('')}
@@ -3679,7 +3679,7 @@ function viewSheet(id) {
       <div class="muted" style="min-height:16px">${esc(state.settings.workshop.phone || '')}</div>
       <div class="muted" style="min-height:16px">${esc(state.settings.workshop.address || '')}</div>
       <div style="margin-top:8px">مقايسة · ${esc(arDate(o.date))}</div>
-      <div>${esc(t('inv.customerLabel'))}: <b>${esc(o.customer.name || '—')}</b>${o.customer.phone ? ' · ' + esc(o.customer.phone) : ''}</div>
+      <div>${esc(t('inv.customerLabel'))}: <b>${esc((o.customer || {}).name || '—')}</b>${(o.customer || {}).phone ? ' · ' + esc((o.customer || {}).phone) : ''}</div>
       ${o.design && o.design.image ? `<img src="${o.design.image}" alt="تصميم الغرفة" style="width:100%;max-height:360px;object-fit:contain;border-radius:10px;margin:8px 0;background:#f5f2ec;border:1px solid #e3ded4">` : ''}
       <div id="sheetScenes" class="row" style="margin-top:10px;${o.design && o.design.image ? 'display:none' : ''}"></div>
       <table>
@@ -3780,13 +3780,23 @@ function kitchenForm() {
   return f;
 }
 
+// وحدة السعر بتتكتب من اسم الحقل نفسه، مش نص ثابت: سعر المتر المربع
+// كان بيتكتب «للمتر» في أنواع الزجاج والتشطيبات، والرقم أصلاً للمتر المربع.
+const priceUnitLabel = (field = 'pricePerM2') => (String(field).includes('PerBar')
+  ? t('unit.perBar')
+  : String(field).includes('PerKg')
+    ? t('unit.perKg')
+    : String(field) === 'pricePerM'
+      ? t('unit.perM')
+      : t('unit.perM2'));
+
 function kitchenInfoLine() {
   const S = state.settings || {};
   const price = Number((S.pricing || {}).kitchenPerM2) || 0;
   const profKey = (S.kitchen && S.kitchen.profile) || 'monia25';
   const prof = ((S.profileSystems || {})[profKey] || {}).name || 'مطابخ 2.5';
   // مفيش سعر متألّف: ورشة لسه ما سجلتش سعر المتر تشوف «مش متسجل» مش ٥,٥٠٠ من الكود
-  return price > 0 ? `${prof} · ${egp(price)} للمتر` : `${prof} · ${t('price.notSet')}`;
+  return price > 0 ? `${prof} · ${egp(price)} ${priceUnitLabel('pricePerM2')}` : `${prof} · ${t('price.notSet')}`;
 }
 
 const KS_BANDS = [
@@ -7117,7 +7127,7 @@ function viewMaintenance() {
       ${list.length ? list.map((m) => {
         const tot = maintenanceTotals(m);
         return `<a class="item" href="#/maintenance/${esc(m.id)}">
-          <div class="grow"><div class="name">${esc(m.customer.name || '—')}</div>
+          <div class="grow"><div class="name">${esc((m.customer || {}).name || '—')}</div>
             <div class="sub">${esc(m.visitDate || '')} · ${esc(m.fault || '')} · ${maintenanceStatusName(m.status)}</div></div>
           <div class="amt">${egp(tot.total)}</div></a>`;
       }).join('') : '<div class="empty">مفيش طلبات صيانة.</div>'}
