@@ -16,7 +16,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="الورشة">
-<link rel="modulepreload" href="./app.js?v=496">
+<link rel="modulepreload" href="./app.bundle.js?v=498">
 <!-- الموديولات التقيلة اللي app.js بيستوردها أول حاجة: بنجيبها بالتوازي مع app.js
      بدل ما المتصفح يكتشفها بعد ما يحلّله (كل رحلة شبكة بتأخّر أول رسم). -->
 <link rel="modulepreload" href="./i18n.js">
@@ -72,7 +72,7 @@
 // السبب: ملفات الموديولات مالهاش رقم نسخة في اسمها، فالمتصفح ممكن يلقط نسخة قديمة
 // من كاشه في أول دقايق بعد أي رفعة، وساعتها الموديول بيفشل والتطبيق يطلع شاشة بيضا.
 // هنا بنجيب ملفات الكود من الشبكة بالإجبار ونجرب تاني مرة واحدة قبل ما نستسلم.
-const V = '496';
+const V = '498';
 // شاشة انتظار بدل صفحة فاضية: التحميل الأول بعد أي رفعة بيجيب ١٢٥ موديول، ولو النت بطيء
 // أو فيه ملف قديم في الكاش، الشاشة الفاضية بتقرا «البرنامج باظ» وهو لسه بيحمّل.
 (() => {
@@ -82,7 +82,14 @@ const V = '496';
   };
   const done = () => { const w = document.getElementById('bootWait'); if (w) w.remove(); };
   wait();
-  const start = (q) => import('./app.js?v=' + V + q).then((m) => { done(); return m; });
+  // حزمة واحدة الأول (طلب واحد بدل ~١٢٥ موديول)، ولو الحزمة مش موجودة/باظت
+  // بنرجع للموديولات زي ما هي — فالتطوير على الموديولات بيفضل شغال.
+  const start = (q) => import('./app.bundle.js?v=' + V + q)
+    .then((m) => { done(); return m; })
+    .catch((err) => {
+      console.warn('bundle failed, falling back to modules', err);
+      return import('./app.js?v=' + V + q).then((m) => { done(); return m; });
+    });
 // فحص النسخة: الحافة (CDN) ممكن تخدم index.html قديم لدقايق بعد أي رفعة،
 // فالمستخدم يفضل على كود قديم وهو فاكر إنه حدّث. بنسأل version.json بلا كاش.
 try {
