@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v548 · 2026-12-19';
+const APP_VERSION = 'v549 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -4405,7 +4405,11 @@ function viewInvoice(id, draft = null) {
           + `<div class="sum"><span>${t('inv.paidLine')}</span><span>${egp(paid)}</span></div>`
           // شيك معلّق: مش مدفوع، وبيبان بسطر لوحده عشان العميل ما يفتكرش إنه اتحصّل
           + (pendingOnInvoice > 0 ? `<div class="sum"><span>${t('inv.pendingChequeLine')}</span><span>${egp(pendingOnInvoice)}</span></div>` : '')
-          + `<div class="sum"><span>${t('inv.dueLine')}</span><span>${egp(due)}</span></div>`;
+          // دفع أكتر من الفاتورة: الرقم السالب مش بيقول إن العميل ليه رصيد.
+          // بنكتبها صريحة: «دفعة زيادة — رصيد للعميل».
+          + (due < 0
+            ? `<div class="sum"><span>${t('inv.creditLine')}</span><b>${egp(Math.abs(due))}</b></div>`
+            : `<div class="sum"><span>${t('inv.dueLine')}</span><span>${egp(due)}</span></div>`);
       })()}
       <div style="margin-top:8px"><span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${STATUS_LABEL[inv.status]}</span></div>
       <div class="sig"><span>${t('inv.signShop')}: ....................</span><span>${t('inv.signCustomer')}: ....................</span></div>
@@ -12164,7 +12168,9 @@ function viewCustomerStatement(id) {
         <div class="sum"><span>مرتجعات</span><span>${m(-st.totals.returns)}</span></div>
         <div class="sum"><span>${t('st.net')}</span><b>${m(st.totals.net)}</b></div>
         ${st.totals.refundsCash ? `<div class="sum"><span>${t('st.refundsCash')}</span><span>${m(st.totals.refundsCash)}</span></div>` : ''}
-        <div class="sum"><span>المستحق</span><b>${m(st.closing)}</b></div>
+        ${st.closing < 0
+          ? `<div class="sum"><span>${t('st.creditLine')}</span><b>${m(Math.abs(st.closing))}</b></div>`
+          : `<div class="sum"><span>المستحق</span><b>${m(st.closing)}</b></div>`}
       </div>
       <div class="card">
         <h2>${t('st.moves')} · ${esc(cur)}</h2>
