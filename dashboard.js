@@ -33,20 +33,38 @@ export function dashboardData(state = {}, helpers = {}, opts = {}) {
   const collectedMonth = (state.payments || []).filter((p) => String(p.date || '').slice(0, 7) === month)
     .reduce((a, p) => a + num(p.amount), 0);
 
+  // العملات: ممنوع نجمع عملتين في رقم واحد. البطاقات اللي بنقدر نقسمها بنفس الدالة
+  // بتطلع لكل عملة لوحدها، واللي مش بنقدر نقسمها (أعمار الديون/الربح/الريميك)
+  // بتتعلم «أكتر من عملة» بدل ما تطلع رقم مجموع غلط.
+  const baseCode = String((state.settings || {}).currency || '').toUpperCase();
+  const curOf = (d) => String((d && d.currency) || baseCode || '').toUpperCase();
+  const monthExpenses = (state.expenses || []).filter((e) => String(e.date || '').slice(0, 7) === month);
+  const monthPays = (state.payments || []).filter((p) => String(p.date || '').slice(0, 7) === month);
+  const codesIn = (docs) => [...new Set(docs.map(curOf).filter(Boolean))];
+  const mixedMoney = new Set([...codesIn(monthPays), ...codesIn(monthExpenses),
+    ...codesIn(state.invoices || []), ...codesIn(state.remakes || [])]).size > 1;
+  const partsOf = (docs, fn) => {
+    const codes = codesIn(docs);
+    if (!codes.length) return null;
+    return codes.map((code) => ({ currency: code, value: fn(docs.filter((d) => curOf(d) === code)) }));
+  };
+
   const cards = [
     { key: 'open', label: 'أوامر مفتوحة', value: num(risk.totals.all) - num(risk.totals.done), kind: 'count', href: '#/production' },
     { key: 'late', label: 'أوامر متأخرة', value: num(risk.totals.late), kind: 'count', alert: num(risk.totals.late) > 0, href: '#/production' },
     { key: 'risk', label: 'في الخطر', value: num(risk.totals.atRisk), kind: 'count', alert: num(risk.totals.atRisk) > 0, href: '#/production' },
-    { key: 'collected', label: `محصّل ${month}`, value: r2(collectedMonth), kind: 'money', href: '#/collections' },
+    { key: 'collected', label: `محصّل ${month}`, value: mixedMoney ? null : r2(collectedMonth), kind: 'money', href: '#/collections',
+      parts: mixedMoney ? partsOf(monthPays, (ds) => r2(ds.reduce((a, p) => a + num(p.amount), 0))) : null },
     // الرقم ده = فواتير مفتوحة (أعمار الديون)، مش مجموع أرصدة شاشة العملاء
     // (اللي بيشمل الافتتاحي والدفعات الزيادة). الاسم لازم يقول اللي الرقم بيقوله.
-    { key: 'due', label: 'فواتير مفتوحة', value: r2(num(aging.totals && aging.totals.total)), kind: 'money', href: '#/aging' },
-    { key: 'expenses', label: `مصاريف ${month}`, value: r2(num(expenses.total)), kind: 'money', href: '#/expenses' },
-    { key: 'profit', label: `ربح ${month} (على تاريخ الفاتورة)`, value: sales && sales.profit != null ? r2(num(sales.profit)) : null, kind: 'money', href: '#/reports' },
+    { key: 'due', label: 'فواتير مفتوحة', value: mixedMoney ? null : r2(num(aging.totals && aging.totals.total)), kind: 'money', href: '#/aging', mixed: mixedMoney },
+    { key: 'expenses', label: `مصاريف ${month}`, value: mixedMoney ? null : r2(num(expenses.total)), kind: 'money', href: '#/expenses',
+      parts: mixedMoney ? partsOf(monthExpenses, (ds) => r2(num(helpers.monthlyReport ? helpers.monthlyReport(ds, month).total : 0))) : null },
+    { key: 'profit', label: `ربح ${month} (على تاريخ الفاتورة)`, value: mixedMoney ? null : (sales && sales.profit != null ? r2(num(sales.profit)) : null), kind: 'money', href: '#/reports', mixed: mixedMoney },
     { key: 'low', label: 'أصناف تحت الحد', value: low.length, kind: 'count', alert: low.length > 0, href: '#/stock' },
     { key: 'offcuts', label: 'بواكي متاحة', value: freeOffcuts, kind: 'count', href: '#/stock' },
     { key: 'scans', label: 'مسحات النهاردة', value: num(bench.totals && bench.totals.scansToday), kind: 'count', href: '#/bench' },
-    { key: 'remake', label: `تكلفة ريميك ${month}`, value: r2(num(remake.totals && remake.totals.cost)), kind: 'money', alert: num(remake.totals && remake.totals.cost) > 0, href: '#/remakes' }
+    { key: 'remake', label: `تكلفة ريميك ${month}`, value: mixedMoney ? null : r2(num(remake.totals && remake.totals.cost)), kind: 'money', alert: num(remake.totals && remake.totals.cost) > 0, href: '#/remakes', mixed: mixedMoney }
   ];
   return {
     month,

@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v481 · 2026-12-19';
+const APP_VERSION = 'v482 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -15673,7 +15673,11 @@ function viewDashboard() {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px">
       ${d.cards.map((c) => `<a class="card" href="${esc(c.href)}" style="margin:0;text-decoration:none">
         <div class="muted" style="font-size:12px">${esc(c.label)}</div>
-        <div style="font-size:20px;font-weight:700;color:${c.alert ? 'var(--accent)' : 'inherit'}">${c.value == null ? '—' : (c.kind === 'money' ? dashMoney(c.value) : esc(c.value))}</div>
+        <div style="font-size:20px;font-weight:700;color:${c.alert ? 'var(--accent)' : 'inherit'}">${c.parts && c.parts.length
+          // أكتر من عملة: كل عملة بسطرها — ممنوع رقم واحد بيجمعهم
+          ? c.parts.map((x) => `<div style="font-size:15px">${egpIn({ currency: x.currency }, x.value)}</div>`).join('')
+          : (c.mixed ? `<span style="font-size:14px;font-weight:600;color:#8a4b00">${esc(t('dash.mixed'))}</span>`
+            : (c.value == null ? '—' : (c.kind === 'money' ? dashMoney(c.value) : esc(c.value))))}</div>
       </a>`).join('')}
     </div>
     ${d.lateOrders.length ? `<div class="card" style="border:1px solid #e0b4b4">
