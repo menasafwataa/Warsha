@@ -2,7 +2,7 @@
 // فيبقى رقم باليورو معروض كأنه جنيه، وإجمالي المشتريات يجمع عملتين في رقم واحد.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { purchasesSummary } from '../purchases.js';
+import { purchasesSummary, invoiceAmountView } from '../purchases.js';
 
 let pass = 0;
 const ok = (n, f) => { f(); pass++; console.log('  ✓ ' + n); };
@@ -60,6 +60,31 @@ ok('إجمالي كل عملة من مبلغها هي، مش من المعادل
     { id: 'b', date: '2026-12-02', amount: 400, amountIn: 400, currency: 'USD' }
   ]);
   assert.equal(r.total, 600, 'الإجمالي بيجمع المعادل مش المبلغ الأصلي');
+});
+
+ok('الإجمالي = مجموع اللي معروض على السطور، لكل عملة', () => {
+  const invoices = [
+    { id: 'a', date: '2026-12-01', amount: 10000, amountIn: 200, currency: 'USD', fx: { code: 'USD', rate: 50 } },
+    { id: 'b', date: '2026-12-02', amount: 200, currency: 'EGP' },
+    { id: 'c', date: '2026-12-03', amount: 400, amountIn: 400, currency: 'USD' }
+  ];
+  const sum = purchasesSummary(invoices, { fallbackCode: 'USD' });
+  const shown = {};
+  for (const i of invoices) {
+    const v = invoiceAmountView(i, 'USD');
+    shown[v.code] = (shown[v.code] || 0) + v.amount;
+  }
+  for (const row of sum.byCurrency) assert.equal(row.total, shown[row.code], 'إجمالي ' + row.code + ' مش مجموع السطور');
+});
+
+ok('سطر التحويل ما يظهرش على فاتورة بالعملة الأساسية ولا بسعر صفر', () => {
+  const base = invoiceAmountView({ currency: 'EGP', amount: 200 }, 'EGP');
+  assert.equal(base.converted, false, 'فاتورة أساسية بتظهر كأنها محوّلة');
+  const zero = invoiceAmountView({ currency: 'USD', amount: 200, amountIn: 200, fx: { code: 'USD', rate: 0 } }, 'EGP');
+  assert.equal(zero.converted, false, 'سعر صفر بيتعرض كتحويل');
+  const real = invoiceAmountView({ currency: 'USD', amount: 10000, amountIn: 200, fx: { code: 'USD', rate: 50 } }, 'EGP');
+  assert.equal(real.converted, true);
+  assert.equal(real.amount, 200);
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (عملة المشتريات)`);

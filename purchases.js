@@ -60,17 +60,40 @@ export function deliveriesOfPurchase(inv, { makeDelivery } = {}) {
 }
 
 /** ملخص فواتير الشراء: للتقارير وللترقيم. */
-export function purchasesSummary(invoices = []) {
+/**
+ * المبلغ اللي بيتعرض على الفاتورة، ومجموع العملة — من نفس المكان.
+ * القاعدة: كل فاتورة بعملتها هي، والمبلغ اللي المستخدم كتبه (amountIn) هو المعروض،
+ * وسطر التحويل ما يظهرش غير لما يكون فيه تحويل حقيقي بسعر أكبر من صفر.
+ * (لما الشاشة والإجمالي يقرأوا من دالتين مختلفتين، بيتعارضوا — وده اللي مينا شافه.)
+ */
+export function invoiceAmountView(inv = {}, fallbackCode = 'EGP') {
+  const code = String((inv && inv.currency) || '').trim() || fallbackCode;
+  const hasEntered = inv && inv.amountIn != null;
+  const amount = hasEntered ? Number(inv.amountIn) : (inv && inv.amount != null ? Number(inv.amount) : null);
+  const rate = Number(inv && inv.fx && inv.fx.rate) || 0;
+  const base = inv && inv.amount != null ? Number(inv.amount) : null;
+  return {
+    code,
+    amount: Number.isFinite(amount) ? amount : null,
+    base: Number.isFinite(base) ? base : null,
+    rate,
+    // تحويل حقيقي = المستند بعملة تانية عن عملة العرض وفيه سعر أكبر من صفر
+    converted: hasEntered && rate > 0 && code !== fallbackCode
+  };
+}
+
+export function purchasesSummary(invoices = [], { fallbackCode = 'EGP' } = {}) {
   const sorted = [...invoices].sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.number || 0) - (a.number || 0));
   const known = sorted.filter((i) => i.amount != null);
   // إجماليات لكل عملة لوحدها: جمع جنيه ويورو في رقم واحد رقم غلط،
   // حتى لو المعادل محسوب. الرقم الواحد بيطلع بس لما العملة تبقى واحدة.
   const byCode = new Map();
   for (const i of known) {
-    const code = String(i.currency || '').trim() || 'EGP';
+    // نفس الدالة اللي الشاشة بتعرض بيها السطر — مفيش رقمين لسطر واحد
+    const view = invoiceAmountView(i, fallbackCode);
+    const code = view.code;
     const row = byCode.get(code) || { code, total: 0, count: 0 };
-    // مجموع كل عملة من مبلغها هي (amountIn) — مش من المعادل بالعملة الأساسية
-    row.total = r2(row.total + (Number(i.amountIn != null ? i.amountIn : i.amount) || 0));
+    row.total = r2(row.total + (Number(view.amount) || 0));
     row.count += 1;
     byCode.set(code, row);
   }
