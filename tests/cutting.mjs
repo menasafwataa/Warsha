@@ -153,9 +153,11 @@ const bar = { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 };
       pieces: [{ role: 'interlock', lengthMm: 900, count: 1, angle: 45 }] }
   ];
   const packed = nestItemsBy(items, () => bar, {});
-  ok(packed.length === 3, 'كل جزء = مجموعة تقطيع لوحده (٣ أجزاء)', String(packed.length));
+  // نفس القطاع واللون = نفس العود مهما اختلف الجزء (حلق/درفة/تشابك)
+  ok(packed.length === 1, 'أجزاء نفس القطاع بتتقص من نفس العود (مجموعة واحدة)', String(packed.length));
   ok(packed.every((g) => g.role), 'كل مجموعة باسم الجزء');
-  ok(packed.every((g) => g.barCount === 1), 'كل جزء عود واحد في المثال ده');
+  ok(packed.every((g) => g.barCount === 1), 'الخمس قطع بيدخلوا عود واحد (٤٥٠٠ مم من ٦٠٠٠)', String(packed[0] && packed[0].barCount));
+  ok(packed[0] && Object.keys(packed[0].roleMm || {}).length === 3, 'أمتار كل جزء متسجلة عشان التكلفة تتقسم', JSON.stringify(packed[0] && packed[0].roleMm));
   // نفس القطاع والجزء واللون من بندين مختلفين بيتجمعوا على نفس الأعواد
   const same = nestItemsBy([
     { profileSystem: { id: 'mac_jumbo100' }, color: 'أبيض', name: 'شباك أ', pieces: [{ role: 'sashW', lengthMm: 900, count: 2, angle: 45 }] },
@@ -165,7 +167,19 @@ const bar = { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 };
   // اللون بيفصل
   const twoColors = nestItemsBy([...items, { profileSystem: { id: 'mac_jumbo100' }, color: 'أسود', name: 'شباك',
     pieces: [{ role: 'sashW', lengthMm: 900, count: 1, angle: 45 }] }], () => bar, {});
-  ok(twoColors.length === 4, 'اللون بيفصل الأعواد', String(twoColors.length));
+  ok(twoColors.length === 2, 'اللون بيفصل الأعواد', String(twoColors.length));
+  // قطاع مختلف بكود مختلف = عود لوحده مهما كان اللون واحد
+  const twoSystems = nestItemsBy([
+    { profileSystem: { id: 'mac_jumbo100', code: 'J 1028' }, color: 'أبيض', name: 'شباك', pieces: [{ role: 'frame', lengthMm: 900, count: 1, angle: 45 }] },
+    { profileSystem: { id: 'mac_sonata45', code: 'SH 4515' }, color: 'أبيض', name: 'شباك', pieces: [{ role: 'frame', lengthMm: 900, count: 1, angle: 45 }] }
+  ], () => bar, {});
+  ok(twoSystems.length === 2, 'الكود المختلف بيفصل الأعواد', String(twoSystems.length));
+  // نفس الكود في نظامين = نفس العود الفيزيائي
+  const sameCode = nestItemsBy([
+    { profileSystem: { id: 'mac_jumbo100', code: 'J 1028' }, color: 'أبيض', name: 'شباك', pieces: [{ role: 'frame', lengthMm: 900, count: 1, angle: 45 }] },
+    { profileSystem: { id: 'jumbo', code: 'J 1028' }, color: 'أبيض', name: 'شباك', pieces: [{ role: 'sashW', lengthMm: 900, count: 1, angle: 45 }] }
+  ], () => bar, {});
+  ok(sameCode.length === 1 && sameCode[0].barCount === 1, 'نفس الكود = عود واحد', String(sameCode.length));
   // الزاويه بتتحفظ لكل قطعة جوه العود
   const mixed = nest([{ lengthMm: 2000, count: 1, angleDeg: 45 }, { lengthMm: 2000, count: 1, angleDeg: 90 }], bar);
   ok(mixed.plans[0].pieces.some((p) => p.angleStartDeg === 90) && mixed.plans[0].pieces.some((p) => p.angleStartDeg === 45), 'كل قطعة محتفظة بزاويتها على العود');
@@ -175,12 +189,14 @@ const bar = { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 };
 {
   const S2 = S();
   const q = quote([{ system: 'sliding', widthCm: 150, heightCm: 100, leaves: 2, profileSystem: 'mac_jumbo100', glass: 'سنجل 6', color: 'أبيض' }], S2);
-  ok(q.totals.bars === 4, 'شباك ١٥٠×١٠٠ = ٤ أعواد (حلق + درفة عرض + قائم درفة + تشابك)', String(q.totals.bars));
-  ok(q.cut.packs.length === 4, 'قايمة القص فيها ٤ حزم — واحدة لكل جزء', String(q.cut.packs.length));
+  ok(q.totals.bars === 3, 'شباك ١٥٠×١٠٠ = ٣ أعواد (كل الأجزاء من نفس القطاع على نفس الأعواد)', String(q.totals.bars));
+  ok(q.cut.packs.length === 1, 'قايمة القص حزمة واحدة للقطاع', String(q.cut.packs.length));
+  ok(q.cut.packs[0].roles.length === 4 && q.cut.packs[0].barCount === q.totals.bars,
+    'حزمة القص والأرباح بيقولوا نفس عدد الأعواد', JSON.stringify({ packs: q.cut.packs[0].barCount, totals: q.totals.bars }));
   ok(q.detail.profiles.length === 4, 'التكلفة فيها سطر لكل جزء', String(q.detail.profiles.length));
   ok(q.cost.waste.pct === 10, 'هالك التكلفة = الحد الأدنى بتاع الورشة (١٠٪)', String(q.cost.waste.pct));
   ok(q.cost.waste.nestPct < 5, 'الهالك اللي مش هينفع تاني صغير — البواقي بترجع للمخزون', String(q.cost.waste.nestPct));
-  ok(q.cost.waste.wastePctAll > 40, 'هالك الأمر الظاهر على الشاشة = اللي متقصش', String(q.cost.waste.wastePctAll));
+  ok(q.cost.waste.wastePctAll > 25 && q.cost.waste.wastePctAll < 40, 'هالك الأمر الظاهر على الشاشة = اللي متقصش', String(q.cost.waste.wastePctAll));
 }
 
 if (fails.length) {

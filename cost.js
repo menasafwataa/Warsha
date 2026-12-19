@@ -201,18 +201,35 @@ export function quote(items, settings, ctx = {}) {
     const cm = consumedMm(n);
     const chargeMeters = cm.chargeMm / 1000;
     // الأعواد لكل قطاع + جزء + لون: كل جزء بروفايل لوحده، وله وزنه وسعره.
-    const pc = profileCost(ps, n.role, chargeMeters);
-    for (const m of pc.missing) missCost(`${ps.name}: ${m}`);
-
-    aluminium += pc.cost || 0;
-    profilesCost.push({
-      profileSystemId: n.profileSystemId, role: n.role,
-      name: `${roleNames[n.role] || n.role} — ${ps.name}`, color: n.color,
-      bars: n.barCount, barLengthMm: barLen, meters: r2(meters), kg: pc.kg,
-      // meters = الأمتار المشتراة (حركة المخزون)، chargeMeters = اللي اتحمّل على الأمر
-      usedMeters: r2(cm.cutMm / 1000), scrapMeters: r2(cm.scrapMm / 1000), chargeMeters: r2(chargeMeters),
-      cost: pc.cost == null ? null : r2(pc.cost), basis: pc.basis, wastePct: n.wastePct
+    // عود واحد فيه أجزاء مختلفة (إطار + درفة): التكلفة بتتقسم على الأجزاء بنسبة
+    // أمتار كل جزء × وزنه، لأن كل جزء له وزن/متر. غير كده الجزء الأول كان هياخد
+    // وزن التاني والتكلفة تطلع غلط.
+    const roles = n.roleMm && Object.keys(n.roleMm).length ? Object.keys(n.roleMm) : [n.role];
+    const totalRoleMm = roles.reduce((a, r) => a + (Number(n.roleMm[r]) || 0), 0);
+    const parts = roles.map((role) => {
+      const share = totalRoleMm > 0 ? (Number(n.roleMm[role]) || 0) / totalRoleMm : 1 / roles.length;
+      return { role, meters: chargeMeters * share };
     });
+    let groupCost = 0;
+    let groupKg = null;
+    let groupBasis = null;
+    for (const part of parts) {
+      const pc = profileCost(ps, part.role, part.meters);
+      for (const m of pc.missing) missCost(`${ps.name}: ${m}`);
+      groupCost += pc.cost || 0;
+      if (pc.kg != null) groupKg = (groupKg || 0) + pc.kg;
+      groupBasis = pc.basis;
+      profilesCost.push({
+        profileSystemId: n.profileSystemId, role: part.role,
+        name: `${roleNames[part.role] || part.role} — ${ps.name}`, color: n.color,
+        bars: parts.length > 1 ? null : n.barCount, barLengthMm: barLen, meters: r2(meters * (part.meters / (chargeMeters || 1))), kg: pc.kg,
+        usedMeters: r2((cm.cutMm / 1000) * (part.meters / (chargeMeters || 1))),
+        scrapMeters: r2((cm.scrapMm / 1000) * (part.meters / (chargeMeters || 1))),
+        chargeMeters: r2(part.meters),
+        cost: pc.cost == null ? null : r2(pc.cost), basis: pc.basis, wastePct: n.wastePct
+      });
+    }
+    aluminium += groupCost;
   }
 
   // ===== ألواح =====
