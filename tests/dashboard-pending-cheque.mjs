@@ -19,7 +19,10 @@ const helpers = {
 const d = dashboardData(state, helpers, { today: '2026-12-19', month: '2026-12' });
 const card = (k) => d.cards.find((c) => c.key === k);
 assert.equal(card('collected').value, 3000, 'المحصّل = النقدي بس، مش الشيك المعلّق');
-assert.equal(card('pendingCheques').value, 700, 'وسطر «تحت التحصيل» فيه الشيك المعلّق');
+// السطر بعملة الشيك نفسه (مفيش تحويل ولا تسمية بعملة الورشة)
+const pend = card('pendingCheques');
+assert.ok(pend, 'فيه سطر تحت التحصيل');
+assert.deepEqual(pend.parts, [{ currency: 'EGP', value: 700 }], 'الشيك المعلّق بعملته');
 
 // بعد ما الشيك يتحصّل: المحصّل يزيد و«تحت التحصيل» يختفي
 const paid = { ...state, payments: [state.payments[0], { ...state.payments[1], chequeStatus: 'collected' }] };

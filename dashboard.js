@@ -61,7 +61,13 @@ export function dashboardData(state = {}, helpers = {}, opts = {}) {
     { key: 'open', label: 'أوامر مفتوحة', value: num(risk.totals.all) - num(risk.totals.done), kind: 'count', href: '#/production' },
     { key: 'late', label: 'أوامر متأخرة', value: num(risk.totals.late), kind: 'count', alert: num(risk.totals.late) > 0, href: '#/production' },
     { key: 'risk', label: 'في الخطر', value: num(risk.totals.atRisk), kind: 'count', alert: num(risk.totals.atRisk) > 0, href: '#/production' },
-    ...(pendingMonth > 0 ? [{ key: 'pendingCheques', label: 'تحت التحصيل (شيكات معلّقة)', value: r2(pendingMonth), kind: 'money', href: '#/treasury' }] : []),
+    // «تحت التحصيل» بعملة كل شيك — مش بعملة الورشة الحالية (شيك جنيه ما يظهرش دولار)
+    ...(pendingMonth > 0 ? [{
+      key: 'pendingCheques', label: 'تحت التحصيل (شيكات معلّقة)', value: null, kind: 'money', href: '#/treasury',
+      parts: partsOf((state.payments || []).filter((p) => String(p.date || '').slice(0, 7) === month
+        && String(p.method || '') === 'cheque' && String(p.chequeStatus || '') === 'pending'),
+      (ds) => r2(ds.reduce((a, p) => a + num(p.amount), 0)))
+    }] : []),
     { key: 'collected', label: `محصّل ${month}`, value: mixedMoney ? null : r2(collectedMonth), kind: 'money', href: '#/collections',
       parts: mixedMoney ? partsOf(monthPays, (ds) => r2(ds.reduce((a, p) => a + num(p.amount), 0))) : null },
     // الرقم ده = فواتير مفتوحة (أعمار الديون)، مش مجموع أرصدة شاشة العملاء
