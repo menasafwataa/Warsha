@@ -83,10 +83,14 @@ export function diffSnapshots(before, after) {
 }
 
 /** سطر عربي قصير يلخّص الفرق (للشاشة والسجل). */
+const AR = '٠١٢٣٤٥٦٧٨٩';
+const arNum = (n) => String(n).replace(/[0-9]/g, (d) => AR[Number(d)]);
 export function summarize(diff = [], { max = 3 } = {}) {
   if (!diff.length) return 'مفيش تغيير في الرسم';
   const parts = diff.slice(0, max).map((d) => {
-    const unit = d.unitKey ? `وحدة ${d.unitKey}` : '';
+    // الوحدة بتتسمى برقمها في الرسم («وحدة ٢») — الكود الداخلي u-mxuhbpd0-wnp57
+    // كان بيطلع للصنايعي والعميل في سطر التغيير، ومحدش يعرف أي وحدة دي.
+    const unit = d.unitIndex != null ? `وحدة ${arNum(Number(d.unitIndex) + 1)}` : (d.unitKey ? `وحدة ${d.unitKey}` : '');
     if (d.field === 'unit') return `${unit}: ${d.to}`;
     if (d.field === 'rooms') return `${d.label}: من ${d.from} لـ ${d.to}`;
     return `${unit ? unit + ' · ' : ''}${d.label}: ${d.from} → ${d.to}`;
