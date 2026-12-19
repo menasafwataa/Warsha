@@ -10,7 +10,7 @@ import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice
 import { emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
-import { nextInvoiceNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
+import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
 
 // اللون الافتراضي لأعواد ترجع للمخزون لو الوحدة من غير لون مسجل
 const DEFAULT_COLOUR = 'أبيض';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v427 · 2026-12-19';
+const APP_VERSION = 'v428 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1384,6 +1384,31 @@ function askBeforeNavigation(target){
   doc.showModal();
 }
 
+// ===== حماية الدبل تاب على أزرار الفلوس =====
+// على الموبايل الدبل تاب حاجة عادية: ضغطتين على «تسجيل» بيسجلوا دفعتين بنفس المبلغ.
+// القفل ده بيلف الهاندلر الموجود: أول ضغطة بتقفل الزرار لحد ما الحفظ يخلص.
+function guardOnce(btn) {
+  if (!btn || btn.dataset.onceGuarded === '1') return;
+  const orig = btn.onclick;
+  if (typeof orig !== 'function') return;
+  btn.dataset.onceGuarded = '1';
+  btn.onclick = async (ev) => {
+    if (btn.dataset.busy === '1') return;
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    try { return await orig.call(btn, ev); }
+    finally { btn.dataset.busy = ''; if (btn.isConnected) btn.disabled = false; }
+  };
+}
+
+// كل زرار بيسجّل فلوس أو بيغيّر مخزون: دفعة، سند دفع/مشتريات، مصروف، تحويل، مرتجع،
+// صرف إكسسوار، توريد، دفعة دهان، طلبية شراء، حضور (فيه أجر)، اتفاق، أمر جديد، تحويل لفاتورة.
+const MONEY_BUTTONS = ['#paySave', '#mvSave', '#addEx', '#acSave', '#asSave', '#pnSave', '#poSave',
+  '#accIssueBtn', '#saveAtt', '#agSave', '#save', '#mToInvoice', '#toInvoice', '#saveAcc', '#addPay'];
+function guardMoneyButtons() {
+  for (const sel of MONEY_BUTTONS) { try { guardOnce($(sel)); } catch (e) { void e; } }
+}
+
 function route() {
   const target=location.hash;
   if(renderedHash!==null && target!==renderedHash && !bypassGuard && !isLocked() && dirtyScreen()) {
@@ -1413,6 +1438,7 @@ function route() {
     translateUi(host, getLang());
     if (!window.__uiWatch) window.__uiWatch = watchUi(host, getLang);
   } catch (e) { /* مش حرج */ }
+  try { guardMoneyButtons(); } catch (e) { void e; }
   $('#globalAsst').hidden = isLocked() || !canAccess(session.role, path);
   if (isLocked()) { window.scrollTo(0, 0); return viewLock(); }
   if (!canAccess(session.role, path)) { window.scrollTo(0, 0); return viewDenied(path); }
@@ -2509,6 +2535,29 @@ function startEditorAutoSave(root, draft, syncFromDom, draftKey, initialJson) {
   document.addEventListener('visibilitychange', flush);
 }
 
+// رقم الفاتورة: قراءة أخيرة من التخزين جوه نفس الكتابة.
+// العدّاد في ذاكرة التاب بيفضل قديم لما يبقى فيه تابين مفتوحين، فمستندين كانوا بياخدوا
+// نفس الرقم (فاتورتين «رقم ١»). بنقرا الفواتير والعدّاد من التخزين، بناخد رقم مش مأخوذ،
+// وبعد الكتابة بنتأكد إن حد تاني ما خدوش في اللحظة دي، وإلا نعيد برقم جديد.
+async function putInvoiceWithNumber(build) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const [rows, countersRec] = await Promise.all([db.getAll('invoices'), db.get('settings', 'counters')]);
+    const counters = (countersRec && countersRec.value) || {};
+    const number = uniqueDocNumber(rows, counters.invoice);
+    const rec = build(number);
+    const fresh = await db.getAll('invoices');
+    if (fresh.some((i) => Number(i.number) === number)) { lastErr = new Error('الرقم اتاخد'); continue; }
+    await db.put('invoices', rec);
+    const after = await db.get('settings', 'counters');
+    const nextCounters = { ...((after && after.value) || counters), invoice: number };
+    await db.put('settings', { key: 'counters', value: nextCounters });
+    state.counters = { ...(state.counters || {}), ...nextCounters };
+    return rec;
+  }
+  throw lastErr || new Error('مش قادر أخذ رقم فاتورة');
+}
+
 // قفل الحفظ: ضغطة واحدة = أمر واحد. من غير القفل ده، أي نداء تاني (زرار، إعادة رسم،
 // شيت «في تغييرات») بينشئ أمر جديد بنفس المحتوى — وده اللي كان بيخلي الأمر «يضيع» بين نسخ مكررة.
 let savingOrder = false;
@@ -2967,19 +3016,18 @@ function viewOrder(id) {
     const already = state.invoices.find((i) => i.orderId === o.id);
     if (already) { toast('الأمر ليه فاتورة بالفعل'); location.hash = `#/invoice/${already.id}`; return; }
     try {
-      const number = nextInvoiceNumber(state.invoices, state.counters.invoice);
-      const invoice = { ...invoiceFromOrder(o, number, { customer: customerOf(o.customerId) || o.customer, settings: state.settings }), workshopId: wid() };
-      invoice.currency = invoice.currency || moneyCurrency().code;
-      await db.put('invoices', invoice);
+      const invoice = await putInvoiceWithNumber((number) => {
+        const rec = { ...invoiceFromOrder(o, number, { customer: customerOf(o.customerId) || o.customer, settings: state.settings }), workshopId: wid() };
+        rec.currency = rec.currency || moneyCurrency().code;
+        return rec;
+      });
       state.invoices.push(invoice);
       // العربون مستند دفعة حقيقي: من غيره بيدخل كشف الحساب ويغيب عن الخزنة
       const deposit = depositRecord(invoice, { accountId: defaultAccountId(state.settings), workshopId: wid(), amount: Number(o.deposit) || 0 });
       if (deposit) { await db.put('payments', deposit); state.payments.push(deposit); }
-      state.counters.invoice = number;
-      await db.put('settings', { key: 'counters', value: state.counters });
       o.invoiceId = invoice.id;
       await db.put('orders', o);
-      toast('تم إنشاء الفاتورة ' + number);
+      toast('تم إنشاء الفاتورة ' + invoice.number);
       location.hash = `#/invoice/${invoice.id}`;
     } catch (err) { toast(err.message); toInv.disabled = false; }
   };
@@ -3829,6 +3877,8 @@ function viewInvoice(id, draft = null) {
       toast(next.status === 'paid' ? 'الفاتورة مدفوعة' : 'تم تسجيل الدفعة');
       viewInvoice(next.id);
     };
+    // الشيت بيتعمل بعد الرسم، فالحماية العامة مش بتشوفه — بنلفه هنا
+    guardOnce(sheet.querySelector('#paySave'));
   };
   $('#thermalBtn').onclick = () => printThermal(inv, state.settings, { paperMm: paperMmOf(state.settings) })
     .then(() => toast(t('print.sent')))
@@ -6446,8 +6496,7 @@ function viewMaintenanceItem(id) {
     if (b.id === 'mToInvoice') {
       if (m.invoiceId) { toast('الطلب ده اتفوتر قبل كده'); return; }
       const t3 = maintenanceTotals(m);
-      const number = nextInvoiceNumber(state.invoices, state.counters.invoice);
-      const pseudo = {
+      const pseudoBase = {
         id: m.id, customerId: m.customerId, customer: m.customer, total: t3.total,
         itemsTotal: t3.labor, extrasTotal: t3.partsTotal, areaM2: 0, deposit: 0,
         lines: [{ name: 'صيانة', size: '—', areaM2: 0, pricePerM2: 0, total: t3.labor, count: 1 }],
@@ -6455,16 +6504,17 @@ function viewMaintenanceItem(id) {
       };
       // الفاتورة لازم تاخد نفس إعدادات الفواتير العادية (رقم ضريبي + عميل)،
       // وإلا الضريبة بتتحسب على {} وتطلع «مفيش ضريبة» — فاتورة صيانة من غير ضريبة.
-      const inv = {
-        ...invoiceFromOrder(pseudo, number, { customer: customerOf(m.customerId) || m.customer, settings: state.settings }),
-        workshopId: wid(), kind: 'maintenance', sourceId: m.id
-      };
-      inv.currency = inv.currency || moneyCurrency().code;
-  await db.put('invoices', inv); state.invoices.push(inv);
-      state.counters.invoice = number;
-      await db.put('settings', { key: 'counters', value: state.counters });
+      const inv = await putInvoiceWithNumber((number) => {
+        const rec = {
+          ...invoiceFromOrder(pseudoBase, number, { customer: customerOf(m.customerId) || m.customer, settings: state.settings }),
+          workshopId: wid(), kind: 'maintenance', sourceId: m.id
+        };
+        rec.currency = rec.currency || moneyCurrency().code;
+        return rec;
+      });
+      state.invoices.push(inv);
       m.invoiceId = inv.id; await db.put('maintenance', m);
-      toast('تم إنشاء الفاتورة ' + number);
+      toast('تم إنشاء الفاتورة ' + inv.number);
       location.hash = `#/invoice/${inv.id}`;
     }
   });

@@ -15,6 +15,17 @@ export function nextInvoiceNumber(invoices = [], counter = 0) {
   return Math.max(max, Number(counter) || 0) + 1;
 }
 
+/**
+ * رقم مستند متسلسل مضمون إنه مش مأخوذ: بياخد الأعلى بين العدّاد وأرقام المستندات
+ * الموجودة، ولو الرقم ده مأخوذ (تاب تاني خده في نفس اللحظة) بيزوّد لحد ما يلاقي فاضي.
+ */
+export function uniqueDocNumber(rows = [], counter = 0) {
+  const used = new Set((rows || []).map((r) => Number(r && r.number)).filter((x) => Number.isFinite(x)));
+  let n = nextInvoiceNumber(rows, counter);
+  while (used.has(n)) n += 1;
+  return n;
+}
+
 export function invoiceStatus(inv) {
   const total = Number(inv.total) || 0;
   const paid = Number(inv.paid) || 0;
