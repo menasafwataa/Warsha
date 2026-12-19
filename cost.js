@@ -118,12 +118,15 @@ export function buildAny(input, settings) {
   // الوحدة المقوّسة/الدائرية بتتحاسب بمساحة الشكل الحقيقية، مش العرض × الارتفاع
   if (isShaped(input)) {
     const count = Number(input.count) || 1;
-    it.areaM2 = Math.round((shapeAreaCm2(input) / 10000) * count * 100) / 100;
+    it.areaM2Raw = (shapeAreaCm2(input) / 10000) * count;
+    it.areaM2 = Math.round(it.areaM2Raw * 1000) / 1000;
     it.shapeArea = true;
     const sc = glassScaleOf(input);
     if (Array.isArray(it.glassPanels)) it.glassPanels = it.glassPanels.map((g) => ({ ...g, areaScale: sc }));
   }
-  return { kind: 'pieces', ...it, billableM2: it.areaM2, labourAreaM2: it.areaM2 };
+  // billableM2 = المساحة الخام (اللي الفلوس بتتحسب عليها)، areaM2 المعروض = بالتقريب
+  const rawM2 = Number(it.areaM2Raw) > 0 ? Number(it.areaM2Raw) : it.areaM2;
+  return { kind: 'pieces', ...it, billableM2: rawM2, labourAreaM2: it.areaM2 };
 }
 
 export function quote(items, settings, ctx = {}) {
