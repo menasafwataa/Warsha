@@ -46,10 +46,14 @@ ok('المستند اللي مالهوش عملة بياخد عملة الورش
 });
 
 ok('تقرير الضريبة كذلك لكل عملة', () => {
-  const t = taxReport({ from: '2026-03-01', to: '2026-03-31' }, docs, { currency: 'EGP', tax: { rate: 14 } });
+  const taxed = { ...docs, invoices: docs.invoices.map((i) => ({ ...i, taxAmount: 14 })) };
+  const t = taxReport({ from: '2026-03-01', to: '2026-03-31' }, taxed, { currency: 'EGP', tax: { rate: 14 } });
   assert.equal(t.mixed, true);
   assert.equal(t.payable, null);
   assert.ok(t.byCurrency.EGP && t.byCurrency.USD);
+  // العدادات بتتجمع من العملات — كانت بتطلع صفر رغم وجود فواتير
+  assert.equal(t.invoicesWithTax, 2, 'عداد الفواتير اللي عليها ضريبة غلط');
+  assert.equal(t.invoicesWithoutTax, 0);
 });
 
 ok('الشاشة بتعرض قسم لكل عملة ومكتوب إن مفيش جمع', () => {
