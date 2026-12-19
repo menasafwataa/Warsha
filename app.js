@@ -148,12 +148,14 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v486 · 2026-12-19';
+const APP_VERSION = 'v487 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
+// تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
+let swReloadPending = false;
 /** اسم اللون للعرض: الألوان الجاهزة بتتترجم بالقاموس، واللون اللي الورشة سمّته بنفسها بيفضل زي ما هو.
  *  القيمة المخزّنة والمقارنات بتفضل بالاسم العربي — الترجمة للعرض بس. */
 function finishLabel(f) {
@@ -1272,11 +1274,24 @@ function netDot() {
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('./sw.js').catch(() => {});
-  // لما نسخة جديدة تمسك الصفحة، بنعمل تحديث واحد عشان مينا مايفضلش على كاش قديم
+  // لما نسخة جديدة تمسك الصفحة، بنعمل تحديث واحد عشان مينا مايفضلش على كاش قديم.
+  // بس **ممنوع** واللي بيكتب على الشاشة: التحديث كان بياخد اللي مكتوب في الهوا
+  // (المراجع كتب في خانة التاريخ والصفحة اتحدّثت ففضلت فاضية من غير أي رسالة).
   let reloaded = false;
+  const typingNow = () => {
+    const el = document.activeElement;
+    const inField = el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) && String(el.value || '').trim();
+    const inEditor = String(location.hash || '').startsWith('#/order/') && !!state.draft;
+    return !!(inField || inEditor);
+  };
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (reloaded) return;
     reloaded = true;
+    if (typingNow()) {
+      swReloadPending = true;
+      toast(t('app.updateReady'), TOAST_MS_BLOCK);
+      return;
+    }
     location.reload();
   });
 }
@@ -1602,6 +1617,12 @@ function route() {
   if (disposeDesign) {disposeDesign();disposeDesign=null;}
   if (assistantInvoiceDraft && location.hash!==`#/invoice/draft/${encodeURIComponent(assistantInvoiceDraft.invoice.orderId)}`) assistantInvoiceDraft=null;
   refreshEditor = null;
+  // تحديث كان مستني والشاشة اتغيّرت؟ بنكمّل التحديث دلوقتي — بعد ما اللي مكتوب اتحفظ أو اترمي
+  if (swReloadPending && !(String(location.hash || '').startsWith('#/order/') && state.draft)) {
+    swReloadPending = false;
+    location.reload();
+    return;
+  }
   const path = location.hash.replace(/^#/, '') || '/orders';
   // الفني أول دخول كان بيقع على «تجهيز قطاع الورشة» (مسار مش من صلاحياته) → الرئيسية
   if (!isLocked() && path.startsWith('/settings/profile-setup') && !canAccess(session.role, '/settings/profile-setup')) {
