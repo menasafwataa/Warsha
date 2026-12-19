@@ -20,7 +20,7 @@ ok('«طبّق المقاسات» بيقرا من الشاشة الأول', () =
 });
 
 ok('حفظ الصيانة بينقل على الطلب المحفوظ ومستحيل يتكرر', () => {
-  assert.ok(/b\.disabled = true; b\.textContent = 'اتحفظ';/.test(src), 'الزرار مش بيتقفل بعد الحفظ');
+  assert.ok(/b\.disabled = true; b\.textContent = t\('mt\.saved'\);/.test(src), 'الزرار مش بيتقفل بعد الحفظ');
   assert.ok(/el\.value = '';/.test(src), 'القيم مش بتتفرّغ');
   assert.ok(/location\.hash = target;/.test(src), 'مفيش نقل على الطلب المحفوظ');
 });
