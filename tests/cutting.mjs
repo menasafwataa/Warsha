@@ -125,14 +125,17 @@ const bar = { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 };
     system: 'sliding', widthCm: 200, heightCm: 120, leaves: 2,
     profileSystem: 'mac_jumbo100', glass: 'سنجل 6', color: 'أبيض'
   }], S2);
-  ok(q.cost.waste.pct > 0, 'الهالك الحقيقي من التقطيع دخل التكلفة', String(q.cost.waste.pct));
-  ok(q.cost.waste.pct === q.cost.waste.nestPct, 'الورشة مصفّرة الحد الأدنى → بيتحسب هالك التقطيع');
-  ok(q.cost.waste.pct < q.cost.waste.wastePctAll + 0.01, 'البواقي الصالحة مش بتتحسب هالك في التكلفة');
-  // المحرك بيسعّر بالمتر/الكيلو (basis: 'meter'/'kg')، فالهالك لازم يتضاف مبلغ.
-  // الشرط القديم كان بيشيل الهالك لمجرد إن في أعواد في خطة القص — فكان بيبقى صفر في كل أمر.
-  ok(q.cost.waste.basis === 'meters', 'الأساس بالمتر مش بالأعواد', String(q.cost.waste.basis));
-  ok(q.cost.waste.amount > 0, 'الهالك مضاف مبلغ على التكلفة', String(q.cost.waste.amount));
-  ok(q.cost.waste.amount === Math.round(q.cost.aluminium * q.cost.waste.pct) / 100, 'الهالك = الألمنيوم × نسبة الهالك', `${q.cost.waste.amount}`);
+  // قرار ١٩ ديسمبر: التكلفة = الأمتار المستهلكة + الهالك اللي مش هينفع.
+  // الهالك غير القابل للاستخدام بقى **جوه** تكلفة الألمنيوم، فمينفعش يتضاف تاني كنسبة.
+  ok(q.cost.waste.nestPct > 0, 'الهالك الحقيقي من التقطيع معروف', String(q.cost.waste.nestPct));
+  ok(q.cost.waste.pct === 0 && q.cost.waste.amount === 0, 'الهالك مش محسوب مرتين على التكلفة', String(q.cost.waste.amount));
+  ok(q.cost.waste.nestPct < q.cost.waste.wastePctAll + 0.01, 'البواقي الصالحة مش بتتحسب هالك في التكلفة');
+  const prof = ((q.detail && q.detail.profiles) || [])[0];
+  ok(prof && prof.chargeMeters <= prof.meters + 0.001, 'اللي اتحمّل على الأمر أقل من الأمتار المشتراة', `${prof && prof.chargeMeters} / ${prof && prof.meters}`);
+  ok(prof && prof.chargeMeters >= prof.usedMeters - 0.001, 'اللي اتحمّل = المستهلك + الهالك', `${prof && prof.chargeMeters}`);
+  // والورشة لو حطت احتياط سعري في الإعدادات، بيتضاف فوق كده
+  const withPct = quote([{ kind: 'window', system: 'sliding', widthCm: 200, heightCm: 120, leaves: 2, profileSystem: 'mac_jumbo100', glass: 'سنجل 6', color: 'أبيض' }], { ...S2, pricing: { ...(S2.pricing || {}), wastePct: 10 } });
+  ok(withPct.cost.waste.pct === 10 && withPct.cost.waste.amount > 0, 'احتياط الورشة السعري لسه بيتضاف', String(withPct.cost.waste.amount));
   // ولو القطاعات اتحسبت بالمتر، الهالك بيتحسب بمبلغ
   const byMeters = quote([{ kind: 'window', system: 'sliding', widthCm: 200, heightCm: 120, leaves: 2, profileSystem: 'mac_jumbo100', glass: 'سنجل 6', color: 'أبيض' }], { ...S2, pricing: { ...(S2.pricing || {}), wastePct: 10 } });
   ok(byMeters.cost.waste.amount >= 0, 'حساب بالمتر بيرجع مبلغ هالك رقم');

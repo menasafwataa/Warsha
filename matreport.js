@@ -12,6 +12,7 @@ import { marbleMetres, marblePrice, marbleKeyOf, marbleTakeoff } from './marble.
 import { nest, nestMixed, totalWaste } from './nesting.js';
 import { cutLengthMm } from './miter.js';
 import { profileWidth, profileBar, profileCost, profileLabel, materialName, weightPerM, num } from './profiles.js';
+import { consumedMm } from './nesting.js';
 import { isShaped, adjustPiecesForShape, shapeAreaCm2, glassScaleOf } from './shapeadjust.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -261,7 +262,10 @@ export function materialsReport(draft = {}, settings = {}) {
     }
     const roleBars = res.barCount;
     const meters = r2((roleBars * g.barLengthMm) / 1000);
-    const cost = profileCost(g, g.role, meters);
+    // التكلفة على الأمر = المستهلك + الهالك غير القابل للاستخدام (مش الأعواد الكاملة)
+    const cm = consumedMm(res);
+    const chargeMeters = cm.chargeMm / 1000;
+    const cost = profileCost(g, g.role, chargeMeters);
     if (cost.cost == null) for (const m of cost.missing) missing.add(`${g.label}: ${m}`);
     const packs = g.bundleBars > 0 ? Math.ceil(res.barCount / g.bundleBars) : null;
     groups.push({
@@ -274,7 +278,9 @@ export function materialsReport(draft = {}, settings = {}) {
       pieces: g.pieces.map((p) => ({ ...p, method: cuttingMethod(p.angleDeg) })),
       count: g.pieces.reduce((a, p) => a + p.count, 0),
       bars: roleBars, meters, kg: cost.kg, cost: cost.cost,
-      wastePct: res.wastePct, reusableMm: r2(res.reusableMm || 0),
+      chargeMeters: r2(chargeMeters), scrapMm: r2(cm.scrapMm), usedMeters: r2(cm.cutMm / 1000),
+      // الهالك المعروض = القطع اللي مش بتنفعش، مش «العود الكامل ناقص المقصوص»
+      wastePct: res.scrapPct != null ? res.scrapPct : res.wastePct, reusableMm: r2(res.reusableMm || 0),
       wasteMm: r2(res.wasteMm || 0), usedMm: r2(res.usedMm || 0), cutMm: r2(res.cutMm || 0),
       plans: res.plans || [],
       method: methodOf(g.pieces),

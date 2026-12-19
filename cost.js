@@ -6,6 +6,7 @@ import { cutList, cutLengthMm } from './miter.js';
 import { buildItem, rubberMeters } from './geometry.js';
 import { nestItemsBy, totalWaste } from './nesting.js';
 import { profileBar, profileCost, profileWidth } from './profiles.js';
+import { consumedMm } from './nesting.js';
 import { buildSheetItem } from './sheets.js';
 import { isShaped, shapeAreaCm2, glassScaleOf } from './shapeadjust.js';
 
@@ -191,14 +192,21 @@ export function quote(items, settings, ctx = {}) {
     const ps = S.profileSystems[n.profileSystemId];
     const barLen = n.barLengthMm || bar.lengthMm;
     const meters = (n.barCount * barLen) / 1000;
+    // التكلفة على الأمر = الأمتار المستهلكة + الهالك اللي مش هينفع تاني.
+    // الأعواد الكاملة بتدخل المخزون كأصل، والبواقي الصالحة بترجع مخزون بقيمتها،
+    // فمش بتتحمّل على الأمر (قرار مينا ١٩ ديسمبر).
+    const cm = consumedMm(n);
+    const chargeMeters = cm.chargeMm / 1000;
     // الأعواد لكل قطاع + جزء + لون: كل جزء بروفايل لوحده، وله وزنه وسعره.
-    const pc = profileCost(ps, n.role, meters);
+    const pc = profileCost(ps, n.role, chargeMeters);
     for (const m of pc.missing) missCost(`${ps.name}: ${m}`);
     aluminium += pc.cost || 0;
     profilesCost.push({
       profileSystemId: n.profileSystemId, role: n.role,
       name: `${roleNames[n.role] || n.role} — ${ps.name}`, color: n.color,
       bars: n.barCount, barLengthMm: barLen, meters: r2(meters), kg: pc.kg,
+      // meters = الأمتار المشتراة (حركة المخزون)، chargeMeters = اللي اتحمّل على الأمر
+      usedMeters: r2(cm.cutMm / 1000), scrapMeters: r2(cm.scrapMm / 1000), chargeMeters: r2(chargeMeters),
       cost: pc.cost == null ? null : r2(pc.cost), basis: pc.basis, wastePct: n.wastePct
     });
   }
@@ -335,7 +343,10 @@ export function quote(items, settings, ctx = {}) {
   // من الإعدادات. اللي بيتحسب هو الأعلى: الشغل اللي هالكه أكتر من العادة مش بيتحسب على إنه قليل.
   const nestTotals = totalWaste(nesting);
   const settingPct = Number((S.pricing || {}).wastePct != null ? S.pricing.wastePct : 0);
-  const wastePct = Math.max(settingPct, nestTotals.scrapPct);
+  // الهالك غير القابل للاستخدام بقى **جوه** تكلفة الألمنيوم (القطاع بيتحسب على الأمتار
+  // المستهلكة + الهالك الحقيقي). فمينفعش يتضاف تاني كنسبة فوقها — كان هيبقى محسوب مرتين.
+  // اللي بيفضل هنا هوامش الورشة اللي هي بتحددها في الإعدادات (احتياط سعري)، مش الهالك الفعلي.
+  const wastePct = settingPct > 0 ? settingPct : 0;
   // لما القطاعات بتتحسب بأعواد كاملة، الباقي اتدفع خلاص جوه تمن العود —
   // فمفيش هالك يتحسب فوقه (وإلا الهالك يتحسب مرتين). الهالك بيظهر كسطر
   // بيقول إنه داخل في تمن الأعواد، مش كرقم مضاف.
