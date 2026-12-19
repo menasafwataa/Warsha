@@ -63,9 +63,24 @@ export function deliveriesOfPurchase(inv, { makeDelivery } = {}) {
 export function purchasesSummary(invoices = []) {
   const sorted = [...invoices].sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.number || 0) - (a.number || 0));
   const known = sorted.filter((i) => i.amount != null);
+  // إجماليات لكل عملة لوحدها: جمع جنيه ويورو في رقم واحد رقم غلط،
+  // حتى لو المعادل محسوب. الرقم الواحد بيطلع بس لما العملة تبقى واحدة.
+  const byCode = new Map();
+  for (const i of known) {
+    const code = String(i.currency || '').trim() || 'EGP';
+    const row = byCode.get(code) || { code, total: 0, count: 0 };
+    row.total = r2(row.total + (Number(i.amount) || 0));
+    row.count += 1;
+    byCode.set(code, row);
+  }
+  const byCurrency = [...byCode.values()].sort((a, b) => b.total - a.total);
+  const allKnown = known.length === sorted.length;
+  const single = byCurrency.length <= 1;
   return {
     count: sorted.length,
-    total: known.length === sorted.length ? r2(sorted.reduce((a, i) => a + i.amount, 0)) : null,
+    total: allKnown && single ? (byCurrency[0] ? byCurrency[0].total : 0) : null,
+    mixed: !single,
+    byCurrency,
     bars: sorted.reduce((a, i) => a + (i.bars || 0), 0),
     invoices: sorted
   };
