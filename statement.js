@@ -1,7 +1,7 @@
 // كشف حساب العميل: كل حركة بالترتيب ورصيد جاري بعد كل سطر.
 // المصادر: رصيد افتتاحي + فواتير − مدفوعات − مرتجعات. مفيش رقم بيتحسب من غير مستنده.
 
-import { egp, arDigits, arDatesInText } from './model.js';
+import { egp, egpIn, arDigits, arDatesInText } from './model.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -63,17 +63,19 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
 }
 
 /** نص الكشف للواتساب: مختصر وواضح، من غير تفاصيل داخلية. */
-export function statementText(customer = {}, statement = {}, workshop = '') {
+export function statementText(customer = {}, statement = {}, workshop = '', currency = '') {
+  // عملة المستند: الكشف اللي بيتشير على واتساب لازم يقول نفس عملة الشاشة
+  const money = currency ? (n) => egpIn({ currency }, n) : (n) => egp(n);
   const lines = [];
   lines.push(`كشف حساب — ${customer.name || ''}`.trim());
   if (workshop) lines.push(workshop);
-  if (statement.opening) lines.push(`رصيد افتتاحي: ${egp(statement.opening)}`);
+  if (statement.opening) lines.push(`رصيد افتتاحي: ${money(statement.opening)}`);
   for (const r of statement.rows) {
     if (r.kind === 'opening') continue;
-    const amount = r.debit ? egp(r.debit) : egp(-(r.credit || 0));
-    lines.push(`${r.date || ''} · ${r.label} · ${amount} · الباقي ${egp(r.balance)}`);
+    const amount = r.debit ? money(r.debit) : money(-(r.credit || 0));
+    lines.push(`${r.date || ''} · ${r.label} · ${amount} · الباقي ${money(r.balance)}`);
   }
-  lines.push(`الإجمالي المستحق: ${egp(statement.closing)}`);
+  lines.push(`الإجمالي المستحق: ${money(statement.closing)}`);
   // النص اللي بيروح للعميل بأرقام عربية زي الشاشة والورق
   return arDigits(arDatesInText(lines.join('\n')));
 }
