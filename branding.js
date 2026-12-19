@@ -79,8 +79,10 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
   // التاريخ في المستند بيتكتب بلغة المستند: كان بيفضل 2026-12-19 في الورقة الإنجليزية
   // والفوتر جنبه 19/12/2026 — تاريخين بشكلين على ورقة واحدة.
   const metaHtml = meta.filter((m) => m && m.value != null && m.value !== '').map((m) => `<div style="font-size:12px">${esc(m.label)}: <b>${esc(docDate(m.value, lang))}</b></div>`).join('');
-  const headHtml = head.length ? `<tr>${head.map((c) => `<th style="text-align:right;padding:6px 4px;border-bottom:2px solid #333;font-size:12px">${esc(c)}</th>`).join('')}</tr>` : '';
-  const rowsHtml = rows.map((r, i) => `<tr style="background:${i % 2 ? '#fafafa' : '#fff'}">${(r.cells || r).map((c, ci) => `<td class="c${ci}" data-label="${esc(head[ci] || '')}" style="padding:5px 4px;border-bottom:1px solid #ddd;font-size:12px">${esc(c)}</td>`).join('')}</tr>`).join('');
+  // الرأس جوه <thead>: المتصفح بيكرّره لوحده في أول كل صفحة مطبوعة. قبل كده كان
+  // <tr> عادي، فالصنايعي في الصفحة التانية كان بيشوف أرقام من غير عناوين أعمدة.
+  const headHtml = head.length ? `<thead><tr>${head.map((c) => `<th style="text-align:right;padding:6px 4px;border-bottom:2px solid #333;font-size:12px">${esc(c)}</th>`).join('')}</tr></thead>` : '';
+  const rowsHtml = `<tbody>${rows.map((r, i) => `<tr style="background:${i % 2 ? '#fafafa' : '#fff'}">${(r.cells || r).map((c, ci) => `<td class="c${ci}" data-label="${esc(head[ci] || '')}" style="padding:5px 4px;border-bottom:1px solid #ddd;font-size:12px">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>`;
   const totalsHtml = totals.filter((t) => t && t.value != null).map((t) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid #ddd;font-size:13px"><span>${esc(t.label)}</span><b>${esc(t.value)}</b></div>`).join('');
   const dir = lang === 'en' ? 'ltr' : 'rtl';
   const html = `<div class="doc-print" dir="${dir}" style="font-family:inherit;color:#111;max-width:190mm;margin:0 auto">
@@ -104,7 +106,7 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
     ${note ? `<div style="margin-top:12px;font-size:12px;color:#333;border-top:1px dashed #bbb;padding-top:8px">${esc(note)}</div>` : ''}
     <div style="margin-top:18px;display:flex;justify-content:space-between;font-size:11px;color:#555">
       <div>${esc(h.footer || '')}</div>
-      <div>${esc(new Date().toLocaleDateString(lang === 'en' ? 'en-GB' : 'ar-EG'))}</div>
+      <div>${esc(docDate(new Date().toISOString().slice(0, 10), lang))}</div>
     </div>
   </div>`;
   return { title: title || kindName, html, template: tpl.key, lang, dir };

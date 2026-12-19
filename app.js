@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v587 · 2026-12-19';
+const APP_VERSION = 'v589 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2266,6 +2266,40 @@ function viewEditor(orderId) {
     try { const c0 = computeOrder(draft, state.settings || {}); return !!c0.priceLocked && !(Number(c0.sale) > 0); } catch (e) { return false; }
   })();
 
+  // القطاع اللي متسجل من غير مقاسات درفة/زجاج = طريق مسدود لأول أمر في ورشة جديدة.
+  // بنعرض اختيار القطاع جوّه الشاشة نفسها (مش نبعته للإعدادات ويرجع)، وبنعرض بس
+  // القطاعات اللي ليها قواعد للنوع ده — مفيش اختيار بيوصل لطريق مسدود تاني.
+  const profileChooser = (() => {
+    const first = (draft.units || [])[0];
+    if (!first) return '';
+    const S = state.settings || {};
+    const ps = (S.profileSystems || {})[first.profileSystem] || {};
+    const leaves = Number(first.leaves) || 1;
+    const row = ((ps.rules || {})[first.system || 'sliding'] || {})[leaves];
+    if (row && row.sashW != null && row.glassW != null) return '';
+    const usable = Object.entries(S.profileSystems || {}).filter(([, p]) => {
+      const r = ((p.rules || {})[first.system || 'sliding'] || {})[leaves];
+      return r && r.sashW != null && r.glassW != null;
+    });
+    if (!usable.length) {
+      return `<div class="card" data-step-card="all" style="border-color:#b23b2e;background:#fdf1ef">
+        <h2 style="color:#b23b2e;margin:0 0 4px">${esc(t('ord.profileNoSizes', { name: ps.name || first.profileSystem || '—' }))}</h2>
+        <p class="note" style="margin:0">${esc(t('ord.profileNoneUsable'))}</p>
+        <a class="btn block" href="#/settings/profile-setup" style="margin-top:8px">${esc(t('ord.fixHere'))}</a>
+      </div>`;
+    }
+    return `<div class="card" data-step-card="all" style="border-color:#b06a00;background:#fff8ec">
+      <h2 style="color:#8a4b00;margin:0 0 4px">${esc(t('ord.profileNoSizes', { name: ps.name || first.profileSystem || '—' }))}</h2>
+      <div class="field"><label>${esc(t('ord.pickProfile'))}</label>
+        <select id="fixProfile">
+          <option value="">—</option>
+          ${usable.map(([k, p]) => `<option value="${esc(k)}">${esc(p.name || k)}</option>`).join('')}
+        </select>
+      </div>
+      <a class="note" href="#/settings/profile-setup" style="font-size:12px">${esc(t('ord.fixHere'))}</a>
+    </div>`;
+  })();
+
   setHeader(existing ? 'تعديل أمر شغل' : 'أمر شغل جديد', existing ? `#/order/${existing.id}` : '#/orders');
   view().innerHTML = `
     ${draftRestored ? `<div class="stalebar" id="draftRestoredBar" style="display:flex;gap:8px;align-items:center;justify-content:space-between">
@@ -2727,6 +2761,16 @@ function viewEditor(orderId) {
   // اللي مكتوب على الشاشة هو الحقيقة: الموبايل بيرجّع الصفحة بقيمها من غير ما يبعت input
   // (تاب اتقفل في الخلفية، استرجاع صفحة، autofill، أو كيبورد بيعمل composition)، فبنقرأ الخانات
   // من الشاشة الأول وبعدين بنحسب — بدل ما الحساب يفضل على نسخة قديمة والدرف والارتفاع مش شايفينهم.
+  // اختيار القطاع من الكارت: بيتطبق على كل وحدة قطاعها ناقص مقاسات
+  const fixSel = root.querySelector('#fixProfile');
+  if (fixSel) fixSel.onchange = () => {
+    const id = fixSel.value;
+    if (!id) return;
+    for (const u of draft.units || []) u.profileSystem = id;
+    renderUnits(); refresh();
+    toast(t('ord.profilePicked'));
+  };
+
   const syncFromDom = () => {
     let bad = 0;
     root.querySelectorAll('[data-unit]').forEach((el) => {
@@ -3392,7 +3436,22 @@ async function saveDraftInner(existing) {
   // الوحدة اللي اتضافت من «+ إضافة وحدة» ولسه من غير عرض وارتفاع مش بند:
   // مش بتتحفظ مع الأمر، وإلا الأمر بيطلع وفيه سطر فاضي مش متسعّر.
   const fullUnits = (draft.units || []).filter((u) => Number(u.widthCm) > 0 && Number(u.heightCm) > 0);
-  const saveDraftDoc = fullUnits.length === (draft.units || []).length ? draft : { ...draft, units: fullUnits };
+  // حارس الضياع: العدّاد على الشاشة بيقول «عندك ٤ وحدة» والحفظ كان بيكتب واحدة،
+  // لأن وحدات اتضافت ومساحتها لسه في الخانات مش في المسودة. قبل أي كتابة بنعيد
+  // قراءة الشاشة مرة، ولو الفرق لسه موجود بنمنع الحفظ ونقول العدد — ممنوع رسالة
+  // «تم حفظ الأمر» على أمر ناقص.
+  if (fullUnits.length < (draft.units || []).length && refreshEditor) {
+    try { refreshEditor(); } catch (err) { void err; }
+  }
+  const finalUnits = (draft.units || []).filter((u) => Number(u.widthCm) > 0 && Number(u.heightCm) > 0);
+  if (finalUnits.length < (draft.units || []).length) {
+    const missing = (draft.units || []).length - finalUnits.length;
+    blockSave(saveAnchor, t('ord.unitsIncomplete', { n: arDigits(missing), total: arDigits((draft.units || []).length) }));
+    toast(t('ord.unitsIncomplete', { n: arDigits(missing), total: arDigits((draft.units || []).length) }), TOAST_MS_BLOCK);
+    saveMark('units-incomplete', { total: (draft.units || []).length, ready: finalUnits.length });
+    return;
+  }
+  const saveDraftDoc = finalUnits.length === (draft.units || []).length ? draft : { ...draft, units: finalUnits };
   const wagesOfOrder = orderWagesOf({ id: known ? known.id : draft.id }, state.wages || [], state.settings);
   const c = computeOrder(wagesOfOrder.length ? { ...saveDraftDoc, wages: wagesOfOrder } : saveDraftDoc, state.settings);
   saveMark('computed', { error: c.error || null, lines: (c.lines || []).length, total: c.total ?? null, sale: c.sale ?? null });
@@ -11748,14 +11807,25 @@ function viewStock() {
       await db.put('purchases', purchaseInv);
       state.purchases = [...(state.purchases || []), purchaseInv];
     }
-    // الفاتورة بتتسجل على المورد: آجل = علينا، نقدي = علينا ودفعناه
-    if (rec.supplierId && rec.amount > 0) {
-      const base = { supplierId: rec.supplierId, date: rec.date, amount: rec.amount, note: rec.invoiceNo || 'توريد', workshopId: wid() };
-      const purchase = { ...base, id: `mv-${Date.now().toString(36)}p`, kind: 'purchase' };
-      await db.put('supplierMoves', purchase);
-      state.supplierMoves = [...(state.supplierMoves || []), purchase];
+    // الفاتورة بتتسجل على المورد: آجل = علينا، نقدي = علينا ودفعناه.
+    // النقدي بيتسجل حتى لو مفيش مورد: شراء نقدي من غير مورد كان بيفضل في «فواتير
+    // الشراء» وماينزلش من الخزنة خالص (المراجع شاف ٦٠٠٠ $ دخل ومخرجش).
+    if (rec.amount > 0) {
+      const base = {
+        supplierId: rec.supplierId || '', date: rec.date, amount: rec.amount,
+        note: rec.invoiceNo || 'توريد', workshopId: wid(),
+        // الخزنة بتقسّم بالأساس على عملة المستند — من غيرها مبلغ الدولار كان بيتحسب جنيه
+        currency: rec.currency || moneyCurrency().code,
+        amountIn: rec.amountIn != null ? rec.amountIn : rec.amount
+      };
+      if (rec.supplierId) {
+        const purchase = { ...base, id: `mv-${Date.now().toString(36)}p`, kind: 'purchase' };
+        await db.put('supplierMoves', purchase);
+        state.supplierMoves = [...(state.supplierMoves || []), purchase];
+      }
       if (rec.terms === 'cash') {
-        const paid = { ...base, id: `mv-${Date.now().toString(36)}q`, kind: 'payment' };
+        // الخروج من الخزنة بعملة المستند نفسها (amountIn)، مش المعادل
+        const paid = { ...base, amount: rec.amountIn != null ? rec.amountIn : rec.amount, id: `mv-${Date.now().toString(36)}q`, kind: 'payment' };
         await db.put('supplierMoves', paid);
         state.supplierMoves = [...state.supplierMoves, paid];
       }
