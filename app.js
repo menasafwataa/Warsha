@@ -1816,7 +1816,7 @@ function ordersListHTML(query) {
   }
   return rows.map((r) => {
     const o = state.orders.find((x) => x.id === r.id);
-    const inv = state.invoices.find((i) => i.orderId === r.id);
+    const inv = state.invoices.find((i) => i.orderId === r.id && i.voided !== true);
     const w = warrantyState(o || {}, state.settings);
     const ds = deliveryState(r);
     return `<a class="item" href="#/order/${esc(r.id)}">
@@ -3361,7 +3361,8 @@ function viewOrder(id) {
   const egp = (n, c2) => egpIn(o, n, c2 === undefined ? getLang() : c2);
   // الفني وأمين المخزن بيفتحوا الأمر: مقاسات ومراحل بس، من غير أسعار
   const canSeeMoney = moneyVisible();
-  const inv = state.invoices.find((i) => i.orderId === o.id);
+  // أمر فاتورته اتلغت = أمر غير مفوتر: الملغاة مالهاش وجود هنا.
+  const inv = state.invoices.find((i) => i.orderId === o.id && i.voided !== true);
   setHeader(t('ord.docTitle'), '#/orders');
   // سطر واحد، مش تنبيه كل مرة: التصميم اللي الأمر اتولد منه اتغيّر بعده.
   const srcDesign = o.designRef ? (state.designs || []).find((d) => d.id === o.designRef.designId) : null;
@@ -3660,7 +3661,7 @@ function viewOrder(id) {
     if (toInv.disabled) return;
     toInv.disabled = true;
     // الأمر ممكن يكون اتحوّل في ضغطة سابقة — بنتأكد قبل ما نعمل فاتورة تانية
-    const already = state.invoices.find((i) => i.orderId === o.id);
+    const already = state.invoices.find((i) => i.orderId === o.id && i.voided !== true);
     if (already) { toast('الأمر ليه فاتورة بالفعل'); location.hash = `#/invoice/${already.id}`; return; }
     try {
       const invoice = await putInvoiceWithNumber((number) => {
@@ -14879,7 +14880,7 @@ function viewQuote(orderId) {
     ${(() => {
       const plan = order.instalments;
       if (!plan || !(plan.lines || []).length) return '';
-      const inv = (state.invoices || []).find((i) => i.orderId === order.id);
+      const inv = (state.invoices || []).find((i) => i.orderId === order.id && i.voided !== true);
       const paid = inv ? paidFromDocs(inv.id, state.payments || []) : 0;
       const rows = instalmentStatus(plan, paid, todayISO());
       return `<div class="card">
@@ -18462,7 +18463,7 @@ function viewOrderInstalments(id) {
   const order = state.orders.find((o) => o.id === id);
   if (!order) { location.hash = '#/orders'; return; }
   setHeader(t('inst.title'), `#/order/${id}`);
-  const inv = (state.invoices || []).find((i) => i.orderId === order.id);
+  const inv = (state.invoices || []).find((i) => i.orderId === order.id && i.voided !== true);
   const paid = inv ? paidFromDocs(inv.id, state.payments || []) : 0;
   const saved = order.instalments || null;
   const total = Number(order.total) || 0;

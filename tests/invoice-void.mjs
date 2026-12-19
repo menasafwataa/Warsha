@@ -68,3 +68,11 @@ assert.ok(/const pendingCheques = /.test(app), 'الشيك المعلّق مش �
 const i18n2 = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
 assert.ok(i18n2.includes("'inv.voidBlockPaidAndCheque': 'عليها دفعة {amount} وشيك {cheque} لسه ما اتحصّلش"), 'الرسالة العربية ناقصة');
 assert.ok(i18n2.includes("'inv.voidBlockPaidAndCheque': 'It has a payment of {amount} and an uncleared cheque"), 'الرسالة الإنجليزية ناقصة');
+
+// ١٠. أي بحث عن «فاتورة الأمر» بيتجاهل الملغاة — الأمر يبقى زي غير المفوتر
+{
+  // كل بحث عن فاتورة أمر: لازم يستثني الملغاة (issues مش فواتير، فمش داخل الحساب)
+  const lookups = [...app.matchAll(/invoices[\s\S]{0,40}?\.find\(\(i\) => i\.orderId === ([A-Za-z.]+)\)/g)].map((m) => m[0]);
+  assert.deepEqual(lookups, [], 'فيه بحث عن فاتورة الأمر من غير استثناء الملغاة: ' + lookups.join(' | '));
+  assert.ok(/i\.orderId === o\.id && i\.voided !== true/.test(app), 'viewOrder لسه بيلاقي الفاتورة الملغاة');
+}
