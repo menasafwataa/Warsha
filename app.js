@@ -5146,6 +5146,7 @@ function viewSettings() {
     // عملة الورشة: اختيار بس — مفيش تحويل، والأرقام المحفوظة ما بتتغيّرش.
     // لكن أسعار تحويل المستندات كانت بالنسبة للعملة القديمة، فبتتفضى لحد ما تتكتب من جديد.
     // الخانة موجودة؟ بس ساعتها نغيّر العملة — أي حفظ تاني (لغة، سعر متر) ميمسّش العملة
+    let keepOldCurrency = false;
     const curField = f.get('wcurrency');
     if (curField) {
       const newCur = String(curField).toUpperCase();
@@ -5158,18 +5159,20 @@ function viewSettings() {
           to: nm(workshopCurrency(newCur))
         }), { okText: t('cur.changeOk'), cancelText: t('common.cancel') });
         if (!okCur) {
-          // مفيش تغيير صامت: لو اتقفل الكارت، العملة بتفضل زي ما هي والحفظ بيقف ويقول السبب
+          // العملة ما اتغيّرتش، وباقي الحقول بتتحفظ عادي. قبل كده كان `return false`
+          // بيوقف الحفظ كله في السكوت: اللي غيّر العملة مع نسبة الهالك كان بيخسر الاتنين.
           if (curSel) curSel.value = oldCur;
           toast(t('cur.changeCancelled', { cur: nm(workshopCurrency(oldCur)) }));
-          return false;
-        }
+          keepOldCurrency = true;
+        } else {
         s.currencies = rebaseCurrencies(s, newCur);
         s.currencyBase = newCur;
         // أسعار التكلفة (شراء القطاع/الزجاج/الإكسسوار والأجرة) مش بتتحول مع العملة.
         // بنعلّم ده عشان الشاشة ما تقولش «خسارة» على مقارنة رقمين من عملتين.
         s.costCurrencyNote = { from: oldCur, to: newCur, at: new Date().toISOString() };
+        }
       }
-      s.currency = newCur;
+      if (!keepOldCurrency) s.currency = newCur;
       setMoneyCurrency(workshopCurrency(s.currency));
     }
     {
