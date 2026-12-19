@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v592 · 2026-12-19';
+const APP_VERSION = 'v593 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -12591,14 +12591,25 @@ function viewPurchaseNew() {
       await db.put('deliveries', d);
       state.deliveries = [...(state.deliveries || []), d];
     }
-    // وعلى المورد: آجل = علينا، نقدي = علينا ودفعناه
-    if (inv.supplierId && inv.amount > 0) {
-      const base = { supplierId: inv.supplierId, date: inv.date, amount: inv.amount, note: `فاتورة شراء ${inv.number}`, workshopId: wid() };
-      const purchase = { ...base, id: `mv-${Date.now().toString(36)}p`, kind: 'purchase' };
-      await db.put('supplierMoves', purchase);
-      state.supplierMoves = [...(state.supplierMoves || []), purchase];
+    // وعلى المورد: آجل = علينا، نقدي = علينا ودفعناه.
+    // النقدي بيتسجل حتى لو مفيش مورد: شراء نقدي من غير مورد كان بيفضل في «فواتير
+    // الشراء» وماينزلش من الخزنة خالص — التحذير كان بيخصم المبلغ والرصيد ما بيتغيّرش.
+    // المورد مش شرط لحركة كاش؛ هو شرط لرصيد المورد بس.
+    if (inv.amount > 0) {
+      const base = {
+        supplierId: inv.supplierId || '', date: inv.date, amount: inv.amount,
+        note: `فاتورة شراء ${inv.number}`, workshopId: wid(),
+        currency: inv.currency || moneyCurrency().code,
+        amountIn: inv.amountIn != null ? inv.amountIn : inv.amount,
+        sourcePurchaseId: inv.id
+      };
+      if (inv.supplierId) {
+        const purchase = { ...base, id: `mv-${Date.now().toString(36)}p`, kind: 'purchase' };
+        await db.put('supplierMoves', purchase);
+        state.supplierMoves = [...(state.supplierMoves || []), purchase];
+      }
       if (inv.terms === 'cash') {
-        const paid = { ...base, id: `mv-${Date.now().toString(36)}q`, kind: 'payment' };
+        const paid = { ...base, amount: inv.amountIn != null ? inv.amountIn : inv.amount, id: `mv-${Date.now().toString(36)}q`, kind: 'payment' };
         await db.put('supplierMoves', paid);
         state.supplierMoves = [...state.supplierMoves, paid];
       }
@@ -15942,7 +15953,7 @@ function viewDanger() {
     supMvBtn.onclick = async () => {
       const plan = planSupplierMoveMigration({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
       if (!plan.count) return;
-      if (!await confirmSheet(t('supmv.ask', { n: arDigits(plan.count), total: egp(plan.total) }))) return;
+      if (!await confirmSheet(t('supmv.ask', { n: arDigits(plan.count), total: egp(plan.total), covered: arDigits(plan.covered || 0), all: arDigits(plan.totalMoves || plan.count) }))) return;
       supMvBtn.disabled = true;
       const out = root.querySelector('#supMvOut');
       if (out) out.textContent = t('supmv.working');

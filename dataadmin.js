@@ -105,10 +105,19 @@ export function resetPlan(data = {}) {
   // المخازن اللي بتفضل زي ما هي: كل اللي مش في RESET_STORES (مش قايمة مكتوبة بإيد
   // بتقول «الصنايعية» بينما الكود كان بيمسحهم).
   const keptStores = ALL_STORES.filter((s) => !RESET_STORES.includes(s));
+  // اللي بيفضل بيتعدّد برقمه مش بكلمة عامة: «بيتبقى الموردين» واللي مستني صفر
+  // بيفتكر إن التصفير ما اشتغلش، وفيه مورد واحد فعلًا فاضل.
+  const keptCount = (store) => (Array.isArray(data[store]) ? data[store].length : 0);
+  const kept = ['الإعدادات', 'الأسعار', 'القطاعات والألوان'];
+  for (const [label, store] of [['الموردين', 'suppliers'], ['المستخدمين', 'workers']]) {
+    const n = keptCount(store);
+    kept.push(n > 0 ? `${label} (${n})` : label);
+  }
   return {
     rows,
     total: rows.reduce((a, r) => a + r.count, 0),
-    kept: ['الإعدادات', 'الأسعار', 'القطاعات والألوان', 'الموردين', 'المستخدمين'],
+    kept,
+    keptCounts: { suppliers: keptCount('suppliers'), workers: keptCount('workers') },
     keptStores,
     wipedStores: [...RESET_STORES]
   };

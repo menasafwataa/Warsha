@@ -223,6 +223,34 @@ export function applyDeliveryPurchaseMigration({ deliveries = [], purchases = []
  * والمستند غايب. الحركة اللي اتولّدت من توريد أو من فاتورة ليها `purchaseId`، فالناقص هو اللي
  * من غير `purchaseId` ومن غير فاتورة بتشاور عليه.
  */
+const sameMoney = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.01;
+const sameText = (a, b) => String(a == null ? '' : a) === String(b == null ? '' : b);
+
+/** هل الحركة دي ليها فاتورة شراء أصلًا؟ الربط المباشر مش دايماً موجود:
+ *  الفواتير اللي جاية من التوريد (`source: 'delivery'`) مربوطة بـ deliveryId،
+ *  والحركة اللي جاية منها مالهاش purchaseId — فالمطابقة كانت بتفشل والترحيل
+ *  بيعمل فاتورة تانية لنفس الحركة. النتيجة: المشتريات اتضاعفت (١٠٨٫٨٠٠ ← ٢١٩٫٦٠٠)
+ *  والزر مكتوب عليه إنه «بيصلّح». المطابقة دلوقتي بالربط المباشر أو بالمحتوى:
+ *  نفس المورد + نفس التاريخ + نفس المبلغ + نفس العملة. */
+export function moveCoveredByPurchase(m = {}, purchases = []) {
+  return (purchases || []).some((p) => {
+    if (!p) return false;
+    if (m.purchaseId && p.id === m.purchaseId) return true;
+    if (p.moveId && p.moveId === m.id) return true;
+    if (p.sourcePurchaseId && p.sourcePurchaseId === m.id) return true;
+    if (!sameText(p.supplierId, m.supplierId)) return false;
+    if (!sameText(p.date, m.date)) return false;
+    if (!sameMoney(p.amount, m.amount)) return false;
+    if (!sameText(p.currency, m.currency)) return false;
+    // نفس المبلغ والتاريخ والمورد مرتين = حركتين مختلفين فعلًا؛ من غير رقم فاتورة
+    // بنعتبرهم واحد إلا لو الفاتورة بتقول رقم مورد مختلف وموجود في الحركة.
+    const a = String(p.supplierInvoiceNo || '').trim();
+    const b = String(m.invoiceNo || '').trim();
+    if (a && b && a !== b) return false;
+    return true;
+  });
+}
+
 export function orphanSupplierPurchases({ supplierMoves = [], purchases = [] } = {}) {
   const linkedMoves = new Set((purchases || []).map((p) => p && p.moveId).filter(Boolean));
   const byId = new Set((purchases || []).map((p) => p && p.id).filter(Boolean));
@@ -233,15 +261,22 @@ export function orphanSupplierPurchases({ supplierMoves = [], purchases = [] } =
     if (m.purchaseId && byId.has(m.purchaseId)) return false;
     // فاتورة بتشاور على الحركة دي (من تشغيل سابق): مفيش تكرار
     if (linkedMoves.has(m.id)) return false;
+    // فيه فاتورة بنفس المورد والمبلغ والتاريخ (توريد أو ترحيل سابق): متعملش نسخة تانية
+    if (moveCoveredByPurchase(m, purchases)) return false;
     return true;
   });
 }
 
 export function planSupplierMoveMigration({ supplierMoves = [], purchases = [] } = {}) {
   const moves = orphanSupplierPurchases({ supplierMoves, purchases });
+  const all = (supplierMoves || []).filter((m) => m && m.kind === 'purchase' && Number(m.amount) > 0);
   return {
     count: moves.length,
     total: r2(moves.reduce((a, m) => a + (Number(m.amount) || 0), 0)),
+    // عدد الحركات كلها واللي عندها فاتورة أصلًا — الرسالة لازم تقول الحقيقة
+    // بدل «هيتعمل ١١ فاتورة» وهي أصلًا موجودة.
+    totalMoves: all.length,
+    covered: all.length - moves.length,
     moves
   };
 }
