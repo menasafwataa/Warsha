@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v543 · 2026-12-19';
+const APP_VERSION = 'v544 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1495,6 +1495,7 @@ const routes = [
   [/^\/customers$/, () => viewCustomers()],
   [/^\/customer\/([^/]+)\/statement$/, (m) => viewCustomerStatement(m[1])],
   [/^\/customer\/new$/, () => viewCustomerNew()],
+  [/^\/customer\/([^/]+)\/edit$/, (m) => viewCustomerEdit(m[1])],
   [/^\/customer\/([^/]+)$/, (m) => viewCustomer(m[1])],
   [/^\/settings$/, () => viewSettings()],
   [/^\/settings\/users$/, () => viewUsers()],
@@ -1887,40 +1888,53 @@ function viewCustomers() {
   bindListSearch();
 }
 
-function viewCustomerNew() {
-  setHeader('عميل جديد', '#/customers');
+function viewCustomerNew() { customerFormScreen(null); }
+
+// تعديل بيانات العميل: نفس فورم «عميل جديد» بالحقول مليانة. بيعدّل البيانات بس —
+// الأرصدة والفواتير وتاريخه ما بيتلمسوش (الرصيد الافتتاحي مش في الفورم هنا).
+function viewCustomerEdit(id) {
+  const c = customerOf(id);
+  if (!c) { location.hash = '#/customers'; return; }
+  customerFormScreen(c);
+}
+
+function customerFormScreen(existing) {
+  const isEdit = !!existing;
+  const val = (k) => (existing && existing[k] != null ? esc(existing[k]) : '');
+  const sel = (k, v) => (existing && existing[k] === v ? ' selected' : '');
+  setHeader(isEdit ? t('cust.edit') : 'عميل جديد', isEdit ? `#/customer/${esc(existing.id)}` : '#/customers');
   view().innerHTML = `
     <form id="f">
       <div class="card">
         <h2>البيانات</h2>
-        <div class="field"><label>الاسم *</label><input name="name" required autocomplete="name"></div>
+        <div class="field"><label>الاسم *</label><input name="name" required autocomplete="name" value="${val('name')}"></div>
         <div class="row">
-          <div><label>موبايل</label><input name="phone" inputmode="tel" autocomplete="tel"></div>
-          <div><label>أرضي</label><input name="phone2" inputmode="tel"></div>
+          <div><label>موبايل</label><input name="phone" inputmode="tel" autocomplete="tel" value="${val('phone')}"></div>
+          <div><label>أرضي</label><input name="phone2" inputmode="tel" value="${val('phone2')}"></div>
         </div>
-        <div class="field" style="margin-top:8px"><label>واتساب (لو مختلف)</label><input name="whatsapp" inputmode="tel"></div>
-        <div class="field"><label>العنوان الأساسي</label><input name="address" autocomplete="street-address"></div>
-        <div class="field"><label>عنوان تاني للتركيب (اختياري)</label><input name="address2"></div>
+        <div class="field" style="margin-top:8px"><label>واتساب (لو مختلف)</label><input name="whatsapp" inputmode="tel" value="${val('whatsapp')}"></div>
+        <div class="field"><label>العنوان الأساسي</label><input name="address" autocomplete="street-address" value="${val('address')}"></div>
+        <div class="field"><label>عنوان تاني للتركيب (اختياري)</label><input name="address2" value="${esc(((existing && existing.addresses) || [])[1] || '')}"></div>
       </div>
       <div class="card">
         <h2>لو عميل شركة (اختياري)</h2>
         <div class="row">
-          <div><label>الرقم الضريبي</label><input name="taxId"></div>
-          <div><label>السجل التجاري</label><input name="crn"></div>
+          <div><label>الرقم الضريبي</label><input name="taxId" value="${val('taxId')}"></div>
+          <div><label>السجل التجاري</label><input name="crn" value="${val('crn')}"></div>
         </div>
-        <label class="row" style="align-items:center;gap:6px;margin-top:10px"><input type="checkbox" name="taxRegistered"> ${t('tax.registered')}</label>
+        <label class="row" style="align-items:center;gap:6px;margin-top:10px"><input type="checkbox" name="taxRegistered" ${existing && existing.taxRegistered ? 'checked' : ''}> ${t('tax.registered')}</label>
         <div class="muted" style="font-size:12px">${t('tax.newNote')}</div>
       </div>
       <div class="card">
         <h2>الحساب</h2>
         <div class="field"><label>طريقة الاتفاق</label><select name="terms">
-          <option value="cash">كاش</option><option value="credit">آجل</option></select></div>
-        <div class="field"><label>حد الائتمان (اختياري)</label><input name="creditLimit" type="text" inputmode="decimal"></div>
-        <div class="field"><label>رصيد افتتاحي (لو جاي من برنامج قديم)</label><input name="openingBalance" type="text" inputmode="decimal"></div>
-        <div class="field"><label>ملاحظات</label><input name="notes"></div>
+          <option value="cash"${sel('terms', 'cash')}>كاش</option><option value="credit"${sel('terms', 'credit')}>آجل</option></select></div>
+        <div class="field"><label>حد الائتمان (اختياري)</label><input name="creditLimit" type="text" inputmode="decimal" value="${val('creditLimit')}"></div>
+        ${isEdit ? '' : `<div class="field"><label>رصيد افتتاحي (لو جاي من برنامج قديم)</label><input name="openingBalance" type="text" inputmode="decimal"></div>`}
+        <div class="field"><label>ملاحظات</label><input name="notes" value="${val('notes')}"></div>
       </div>
       <p class="note" id="err" hidden></p>
-      <button class="btn primary block" type="submit">حفظ العميل</button>
+      <button class="btn primary block" type="submit">${isEdit ? t('cust.saveEdit') : 'حفظ العميل'}</button>
     </form>`;
   const customerForm=$('#f');
   const saveCustomer=async(leave=false)=>{
@@ -1938,11 +1952,22 @@ function viewCustomerNew() {
     if (String(v.value.taxId || '').trim() && v.value.taxRegistered !== true) {
       if (!await confirmSheet(t('tax.numberNoFlagAsk', { name: v.value.name || '' }), { okText: t('tax.continueNoTax'), cancelText: t('common.back') })) return false;
     }
-    const c = { id: uid('c'), ...v.value, workshopId: wid(), createdAt: new Date().toISOString() };
+    // تعديل = نفس العميل بنفس الـid. الرصيد الافتتاحي والرصيد والفاتورات
+    // ما بيتلمسوش: اللي بيتغيّر بيانات العميل بس (اسم/تليفون/عنوان/حد ائتمان/ضريبة).
+    const c = isEdit
+      ? { ...existing, ...v.value, id: existing.id, workshopId: existing.workshopId || wid(),
+          openingBalance: existing.openingBalance, createdAt: existing.createdAt,
+          updatedAt: new Date().toISOString() }
+      : { id: uid('c'), ...v.value, workshopId: wid(), createdAt: new Date().toISOString() };
     await db.put('customers', c);
-    state.customers.push(c);
+    if (isEdit) {
+      const ix = state.customers.findIndex((x) => x.id === c.id);
+      if (ix >= 0) state.customers[ix] = c; else state.customers.push(c);
+    } else {
+      state.customers.push(c);
+    }
     if (state.draft) { state.draft.customerId = c.id; state.draft.customer = { name: c.name, phone: c.phone, address: c.address }; }
-    toast('تم حفظ العميل');
+    toast(isEdit ? t('cust.savedEdit') : 'تم حفظ العميل');
     if(!leave){permitLeaving();location.hash=state.draft?'#/order/new':`#/customer/${c.id}`;}
     return true;
   };
@@ -4480,6 +4505,7 @@ function viewCustomer(id) {
         <a class="btn primary" href="#/order/new" data-new="${esc(c.id)}">أمر شغل جديد</a>
         <a class="btn" href="tel:${esc(c.phone || '')}">اتصال</a>
       </div>
+      <a class="btn block" href="#/customer/${esc(c.id)}/edit" style="margin-top:8px">${esc(t('cust.edit'))}</a>
     </div>
     <div class="card">
       <h2>${t('tax.title')}</h2>
