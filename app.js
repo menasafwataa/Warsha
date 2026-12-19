@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v526 · 2026-12-19';
+const APP_VERSION = 'v527 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2568,6 +2568,26 @@ function viewEditor(orderId) {
       renderUnits(); refresh();
       toast('اتحفظ رقم الحشو');
       return;
+    }
+    // نوع الوحدة بيتغير (شباك → مطبخ مثلاً) → القطاع لازم يتغيّر معاه.
+    // قبل كده كان بيفضل على قطاع النوع القديم (جامبو ١٠٠ لباب) والحفظ يرفض برسالة
+    // عن قطاع المستخدم عمره ما اختاره.
+    if (tot.dataset && tot.dataset.unit && tot.dataset.field === 'system') {
+      syncFromDom();
+      const u = draft.units.find((x) => x.id === tot.dataset.unit);
+      if (u) {
+        const wanted = defaultUnit(MS(), u.system).profileSystem || '';
+        const cur = (MS().profileSystems || {})[u.profileSystem];
+        // بنغيّره لو القطاع الحالي مش تابع للنوع الجديد (أو مفيش قطاع أصلاً)
+        const belongs = cur && (cur.system ? cur.system === u.system : Array.isArray(cur.systems) ? cur.systems.includes(u.system) : false);
+        if (wanted && !belongs) {
+          u.profileSystem = wanted;
+          u.deductionDetailsOpen = false;
+          actionDiag('profile-system-followed-type', { from: String((cur && cur.name) || ''), to: String(((MS().profileSystems || {})[wanted] || {}).name || wanted) });
+          toast(t('ded.psFollowed', { n: ((MS().profileSystems || {})[wanted] || {}).name || wanted }));
+        }
+      }
+      renderUnits(); refresh(); return;
     }
     // القطاع بيتغير → قايمة ألوانه بتتغير معاه
     if (tot.dataset && tot.dataset.unit && tot.dataset.field === 'profileSystem') {
