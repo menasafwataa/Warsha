@@ -10,7 +10,7 @@ import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice
 import { setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
-import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
+import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
 
 // اللون الافتراضي لأعواد ترجع للمخزون لو الوحدة من غير لون مسجل
 const DEFAULT_COLOUR = 'أبيض';
@@ -27,7 +27,7 @@ import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
-import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, transferProblems, transferBars, MAIN_WAREHOUSE_ID } from './warehouses.js';
+import { warehousesOf, warehouseName, warehouseRecord, stockTransferRecord, transferProblems, transferBars, transferNeeds, MAIN_WAREHOUSE_ID } from './warehouses.js';
 import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE, WORKSHOP_CURRENCIES, DEFAULT_WORKSHOP_CURRENCY, workshopCurrency, rebaseCurrencies } from './currencies.js';
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v518 · 2026-12-19';
+const APP_VERSION = 'v519 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1068,8 +1068,39 @@ async function loadAll() {
   // المستندات القديمة بتاخد رقمها هنا مرة واحدة (الدفعات والمرتجعات)
   await ensureDocNumbers('payments');
   await ensureDocNumbers('returns');
+  await migrateInvoicePaidField();
   await syncBackupStamp();
   state.loaded = true;
+}
+
+/**
+ * هجرة ١٩ ديسمبر: الفواتير القديمة كان فيها `paid` و`remaining` مخزّنين، والقاعدة تقول 0
+ * بينما الشاشة بتحسب من الدفعات. المصدر الوحيد بقى مستندات الدفعات، فالحقول المخزّنة بتتشال.
+ * بتسجّل الأرقام قبل/بعد عشان الفرق يبان لو حصل.
+ */
+async function migrateInvoicePaidField() {
+  if (state.settings && state.settings.migrations && state.settings.migrations.invoicePaidRemoved) return;
+  try {
+    const rows = await db.getAll('invoices');
+    let changed = 0; let beforeSum = 0; let derivedSum = 0;
+    const payments = await db.getAll('payments');
+    const returns = await db.getAll('returns');
+    for (const inv of rows) {
+      const hadPaid = Object.prototype.hasOwnProperty.call(inv, 'paid');
+      const hadRemaining = Object.prototype.hasOwnProperty.call(inv, 'remaining');
+      if (!hadPaid && !hadRemaining) continue;
+      if (hadPaid) beforeSum = r2(beforeSum + (Number(inv.paid) || 0));
+      derivedSum = r2(derivedSum + paidFromDocs(inv.id, payments));
+      const next = { ...inv };
+      delete next.paid;
+      delete next.remaining;
+      await db.put('invoices', next);
+      changed += 1;
+    }
+    state.settings.migrations = { ...(state.settings.migrations || {}), invoicePaidRemoved: { at: new Date().toISOString(), invoices: changed, storedPaid: beforeSum, fromPayments: derivedSum } };
+    await saveWorkshop();
+    await db.saveSettings(state.settings);
+  } catch (e) { console.warn('invoice paid migration', e); }
 }
 
 async function switchWorkshop(id) {
@@ -10615,7 +10646,9 @@ function viewStock() {
           <div class="row" style="margin-top:6px">
             <input id="wtColor" placeholder="${t('wh.color')}" style="flex:1">
             <input id="wtBars" type="text" inputmode="decimal" placeholder="${t('wh.bars')}" style="width:90px">
+            <button class="btn" type="button" id="wtAdd">${t('wh.addLine')}</button>
           </div>
+          <div id="wtList"></div>
           <button class="btn block" id="wtSave" style="margin-top:8px">${t('wh.transferSave')}</button>
         </div>` : `<p class="muted" style="font-size:12px">${t('wh.oneOnly')}</p>`}
       </div>`;
@@ -10724,26 +10757,67 @@ function viewStock() {
     toast(t('wh.added'));
     viewStock();
   };
+  // التحويل بأكتر من صنف: البنود بتتجمّع هنا، والتحويل بيتسجل مستند واحد بكل البنود.
+  let wtLines = [];
+  const wtKeyOf = (l) => `${l.profileSystem}|${l.role || 'frame'}|${l.color || ''}`;
+  const wtNameOf = (l) => {
+    const ps = (S.profileSystems || {})[l.profileSystem] || {};
+    const roleName = (roles.find(([k]) => k === (l.role || 'frame')) || [])[1] || l.role || '';
+    return `${ps.name || l.profileSystem} · ${roleName}${l.color ? ' · ' + l.color : ''}`;
+  };
+  const wtDraw = () => {
+    const box = root.querySelector('#wtList');
+    if (!box) return;
+    box.innerHTML = wtLines.length
+      ? wtLines.map((l, i) => `<div class="sum"><span>${esc(wtNameOf(l))}</span><span><b>${arDigits(l.bars)}</b> <button class="btn" type="button" data-wtdel="${i}" style="padding:2px 8px;font-size:12px">${esc(t('common.delete'))}</button></span></div>`).join('')
+      : '';
+    box.querySelectorAll('[data-wtdel]').forEach((b) => {
+      b.onclick = () => { wtLines.splice(Number(b.dataset.wtdel), 1); wtDraw(); };
+    });
+  };
+  const wtTakeRow = () => {
+    const bars = num((root.querySelector('#wtBars') || {}).value) || 0;
+    if (!(bars > 0)) return null;
+    return {
+      profileSystem: (root.querySelector('#wtPs') || {}).value,
+      role: (root.querySelector('#wtRole') || {}).value,
+      color: String((root.querySelector('#wtColor') || {}).value || '').trim(),
+      bars
+    };
+  };
+  const wtClearRow = () => {
+    const c = root.querySelector('#wtColor'); if (c) c.value = '';
+    const b = root.querySelector('#wtBars'); if (b) b.value = '';
+  };
+  const wtAdd = root.querySelector('#wtAdd');
+  if (wtAdd) wtAdd.onclick = () => {
+    const row = wtTakeRow();
+    if (!row) { toast(t('wh.p.bars')); return; }
+    wtLines.push(row);
+    wtClearRow();
+    wtDraw();
+  };
   const wtSave = root.querySelector('#wtSave');
   if (wtSave) wtSave.onclick = async () => {
+    // السطر المكتوب ولسه ما اتضافش بيتحسب معاهم — محدش يكتب بند وينسى يدوس «إضافة»
+    const pending = wtTakeRow();
+    const lines = pending ? [...wtLines, pending] : [...wtLines];
     const doc = stockTransferRecord({
       fromId: (root.querySelector('#wtFrom') || {}).value,
       toId: (root.querySelector('#wtTo') || {}).value,
       date: todayISO(),
-      lines: [{
-        profileSystem: (root.querySelector('#wtPs') || {}).value,
-        role: (root.querySelector('#wtRole') || {}).value,
-        color: (root.querySelector('#wtColor') || {}).value || '',
-        bars: num((root.querySelector('#wtBars') || {}).value) || 0
-      }]
+      lines
     });
     const problems = transferProblems(doc);
     if (problems.length) { toast(t('wh.p.' + problems[0])); return; }
-    // مينفعش نحول أكتر من اللي في المستودع المصدر
+    // مينفعش نحول أكتر من اللي في المستودع المصدر — بنجمع البنود اللي على نفس الصنف
     const src = stockBalances(stockDocs({ warehouseId: doc.fromId }));
-    const line = doc.lines[0];
-    const have = (src.find((x) => x.profileSystem === line.profileSystem && x.role === line.role && (x.color || '') === (line.color || '')) || {}).barsLeft || 0;
-    if (line.bars > have) { toast(t('wh.notEnough', { n: have })); return; }
+    const need = transferNeeds(doc.lines);
+    for (const [k, want] of Object.entries(need)) {
+      const l = doc.lines.find((x) => wtKeyOf(x) === k);
+      const have = (src.find((x) => wtKeyOf(x) === k) || {}).barsLeft || 0;
+      if (want > have) { toast(t('wh.notEnough', { n: have }) + ' · ' + wtNameOf(l)); return; }
+    }
     doc.workshopId = wid();
     await db.put('stockTransfers', doc);
     state.stockTransfers = [...(state.stockTransfers || []), doc];

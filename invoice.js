@@ -55,9 +55,8 @@ export function invoiceFromOrder(order, number, opts = {}) {
   if (order.invoiceId) throw new Error('الأمر ده اتحوّل لفاتورة قبل كده');
   if (!(Number(order.total) > 0)) throw new Error('الأمر من غير إجمالي — احسبه الأول');
   const total = r2(Number(order.total) || 0);
-  // العربون مش بيتحسب «مدفوع» هنا: بيتسجل مستند دفعة حقيقي وقت إنشاء الفاتورة،
-  // والمستندات هي المصدر الوحيد للمدفوع. (opts.paid موجود للاختبارات والاستيراد بس)
-  const paid = r2(Number(opts.paid != null ? opts.paid : 0) || 0);
+  // مفيش حقل «مدفوع» على الفاتورة خالص (قرار ١٩ ديسمبر): المصدر الوحيد هو مستندات الدفعات،
+  // والحساب بيتم في withDocumentedPaid. الحقل المخزّن كان بيفضل صفر والتقارير تقرا رقم غلط.
   const inv = {
     id: uid('inv'),
     number: Number(number),
@@ -76,8 +75,6 @@ export function invoiceFromOrder(order, number, opts = {}) {
     discount: order.discount || null,
     discountAmount: r2(order.discountAmount || 0),
     total,
-    paid,
-    remaining: r2(total - paid),
     note: opts.note || order.note || '',
     createdAt: new Date().toISOString()
   };
@@ -97,20 +94,14 @@ export function invoiceFromOrder(order, number, opts = {}) {
     inv.taxWorkshopNumber = tax.workshopTaxNumber;
     inv.taxCustomerNumber = tax.customerTaxNumber;
     inv.total = tax.total;
-    inv.remaining = r2(inv.total - paid);
   }
   inv.status = invoiceStatus(inv);
   return inv;
 }
 
-/** تسجيل دفعة: بيحدّث المدفوع والباقي والحالة. */
-export function addPayment(inv, amount) {
-  const paid = r2((Number(inv.paid) || 0) + (Number(amount) || 0));
-  const next = { ...inv, paid, remaining: r2((Number(inv.total) || 0) - paid) };
-  next.status = invoiceStatus(next);
-  return next;
-}
-
+/** تسجيل دفعة: بيتسجل مستند دفعة، والمدفوع بيتحسب منه — مفيش رقم مخزّن يتعدّل.
+ *  الدالة القديمة addPayment كانت بتكتب paid على الفاتورة، وده اللي خلّى القاعدة
+ *  تقول 0 والشاشة تقول 5,000. اتشالت خالص (١٩ ديسمبر). */
 /**
  * المدفوع على فاتورة = مجموع مستندات الدفعات المربوطة بيها.
  * مفيش رقم «مدفوع» مخزّن بيتعدّل بإيد: الفاتورة بتعرض اللي المستندات بتقوله.
