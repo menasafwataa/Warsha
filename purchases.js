@@ -45,6 +45,46 @@ export function purchaseInvoiceRecord({ supplierId, number, supplierInvoiceNo, d
   };
 }
 
+/**
+ * فاتورة شراء زجاج: بنود زجاج بالمساحة وسعر المتر المربع.
+ * مش بتلمس مخزون القطاعات — الزجاج بيتشرى بالمتر وبيدخل الشغل مباشرة،
+ * فمفيش توريد أعواد هنا. اللي بيتأثر: رصيد المورد، والخزنة لو نقدي.
+ */
+export function glassPurchaseRecord({ supplierId, number, supplierInvoiceNo, date, glassLines, terms, note } = {}) {
+  const rows = (glassLines || []).map((l) => {
+    const buyM2 = r2(Number(l.buyM2 != null ? l.buyM2 : l.areaM2) || 0);
+    const price = l.pricePerM2 == null || l.pricePerM2 === '' ? null : r2(Number(l.pricePerM2));
+    return {
+      glassId: l.glassId || null,
+      glassName: String(l.glassName || ''),
+      pieces: Number(l.pieces) || 0,
+      areaM2: r2(Number(l.areaM2) || 0),
+      buyM2,
+      pricePerM2: price,
+      amount: price != null ? r2(buyM2 * price) : null
+    };
+  }).filter((l) => l.buyM2 > 0 || l.pieces > 0);
+  const known = rows.length > 0 && rows.every((l) => l.amount != null);
+  return {
+    id: uid('pinv'),
+    kind: 'glass',
+    supplierId: supplierId || null,
+    number: number || null,
+    supplierInvoiceNo: supplierInvoiceNo || '',
+    date: date || new Date().toISOString().slice(0, 10),
+    // مفيش بنود قطاعات: الزجاج مش بيتحول لتوريد أعواد
+    lines: [],
+    glassLines: rows,
+    bars: 0,
+    kg: 0,
+    amount: known ? r2(rows.reduce((a, l) => a + l.amount, 0)) : null,
+    missingPrices: rows.filter((l) => l.amount == null).length,
+    terms: terms || 'credit',
+    note: note || '',
+    savedAt: new Date().toISOString()
+  };
+}
+
 /** السطور اللي بتتحول لتوريدات في المخزون (كل سطر = توريد). */
 export function deliveriesOfPurchase(inv, { makeDelivery } = {}) {
   if (!inv) return [];
