@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v461 · 2026-12-19';
+const APP_VERSION = 'v462 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -11348,9 +11348,9 @@ function viewTreasury() {
       })()}
     </div>
 
-    ${ledger.cheques && ledger.cheques.pendingCount ? `<div class="card" id="chequeCard">
+    ${ledger.cheques && (ledger.cheques.pendingCount || (ledger.cheques.bounced || []).length) ? `<div class="card" id="chequeCard">
       <h2>${t('chq.card', { n: ledger.cheques.pendingCount })}</h2>
-      <div class="sum"><span>${t('chq.pendingTotal')}</span><b>${egp(ledger.cheques.pendingTotal)}</b></div>
+      ${ledger.cheques.pendingCount ? `<div class="sum"><span>${t('chq.pendingTotal')}</span><b>${egp(ledger.cheques.pendingTotal)}</b></div>` : ''}
       ${ledger.cheques.list.map((p) => `<div class="sum"><span>${esc(p.chequeNo || t('chq.one'))} · ${esc(arDate(p.chequeDueDate || p.date))}${p.customerName ? ' · ' + esc(p.customerName) : ''}</span>
         <span style="white-space:nowrap">${egp(p.amount)}<button class="btn" data-cheque-ok="${esc(p.id)}" style="margin-inline-start:6px;padding:6px 10px;font-size:12px">${t('chq.collect')}</button><button class="btn" data-cheque-no="${esc(p.id)}" style="margin-inline-start:4px;padding:6px 10px;font-size:12px">${t('chq.bounce')}</button></span></div>`).join('')}
       <p class="muted" style="font-size:12px;margin:6px 2px 0">${t('chq.help')}</p>
