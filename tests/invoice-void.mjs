@@ -58,7 +58,7 @@ assert.ok(/voided: true, voidedAt:/.test(app), 'الإلغاء مش بيسجّل
 assert.ok(/invoiceId: null/.test(app.slice(app.indexOf('const voidBtnEl'), app.indexOf('const voidBtnEl') + 3000)), 'الأمر مش بيتفتح بعد الإلغاء');
 assert.ok(/await db\.getAll\('payments'\)/.test(app.slice(app.indexOf('const voidBtnEl'), app.indexOf('const voidBtnEl') + 3000)), 'مفيش فحص دفعة من التخزين قبل الإلغاء');
 assert.ok(/t\('inv\.voidedBar'\)/.test(app), 'مفيش شريط «ملغاة» على شاشة الفاتورة');
-assert.ok(/i\.voided \? '<b style="color:#b03030">ملغاة<\/b>/.test(app), 'القايمة مش بتوري الملغاة');
+assert.ok(/i\.voided \? `<b style="color:#b03030">\$\{esc\(t\('inv\.voidedShort'\)\)\}<\/b>/.test(app), 'القايمة مش بتوري الملغاة');
 console.log('\n✓ 24 اختبار ناجح (إلغاء الفاتورة)\n');
 
 // ٩. رسالة المنع بنفس تفصيل الشاشة: دفعة + شيك لسه ما اتحصّلش

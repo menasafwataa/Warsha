@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v566 · 2026-12-19';
+const APP_VERSION = 'v567 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2483,7 +2483,7 @@ function viewEditor(orderId) {
       const key = box.dataset.shots;
       const list = byKey[key] || [];
       const cnt = root.querySelector(`[data-shotcount="${key}"]`);
-      if (cnt) cnt.textContent = list.length ? `${list.length} صورة` : 'مفيش صورة';
+      if (cnt) cnt.textContent = list.length ? t('photo.count', { n: arDigits(list.length) }) : t('photo.none');
       box.innerHTML = list.map((p) => `<span style="position:relative;display:inline-block">
         <img data-photo="${esc(p.id)}" alt="صورة الفتحة" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #ddd">
         <button type="button" data-shotdel="${esc(p.id)}" aria-label="مسح الصورة" style="position:absolute;top:-6px;inset-inline-end:-6px;border:none;background:#b03030;color:#fff;border-radius:50%;width:18px;height:18px;font-size:11px;line-height:1">✕</button>
@@ -3588,7 +3588,7 @@ function viewOrder(id) {
     </div>
     ${videoSupported() && (o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>` : ''}
     ${!canAccess(session.role, '/invoice') ? '' : inv
-      ? `<a class="btn primary block" href="#/invoice/${esc(inv.id)}">فاتورة رقم ${inv.number} — ${STATUS_LABEL[inv.status]}</a>`
+      ? `<a class="btn primary block" href="#/invoice/${esc(inv.id)}">${esc(t('inv.no', { n: arDigits(inv.number) }))} — ${esc(t('status.' + inv.status) || STATUS_LABEL[inv.status] || '')}</a>`
       : (() => {
           const ready = invoiceReadiness(o);
           if (ready.ok) return `<button class="btn primary block" id="toInvoice">${t('inv.to')}</button>`;
@@ -4555,7 +4555,7 @@ function viewInvoice(id, draft = null) {
             ? `<div class="sum"><span>${t('inv.creditLine')}</span><b>${egp(Math.abs(due))}</b></div>`
             : `<div class="sum"><span>${t('inv.dueLine')}</span><span>${egp(due)}</span></div>`);
       })()}
-      <div style="margin-top:8px">${voided ? '<span class="badge" style="background:#b03030;color:#fff">ملغاة</span> ' : ''}<span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${STATUS_LABEL[inv.status]}</span></div>
+      <div style="margin-top:8px">${voided ? `<span class="badge" style="background:#b03030;color:#fff">${esc(t('inv.voidedShort'))}</span> ` : ''}<span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${esc(t('status.' + inv.status) || STATUS_LABEL[inv.status] || '')}</span></div>
       <div class="sig"><span>${t('inv.signShop')}: ....................</span><span>${t('inv.signCustomer')}: ....................</span></div>
     </div>
     <div class="need no-print" id="need" hidden></div>
@@ -4564,7 +4564,7 @@ function viewInvoice(id, draft = null) {
       <button class="btn" id="shareBtn">مشاركة</button>
     </div>
     <div class="row no-print" style="margin-top:8px">
-      <button class="btn" id="payBtn"${voided ? ' style="display:none"' : ''}>تسجيل دفعة</button>
+      <button class="btn" id="payBtn"${voided ? ' style="display:none"' : ''}>${esc(t('inv.payBtn'))}</button>
       <button class="btn" id="thermalBtn">${t('print.thermal')}</button>
       ${voided ? '' : `<a class="btn" href="#/return/sale/${esc(inv.id)}">مرتجع بيع${returnedOfInvoice(state.returns || [], inv.id) ? ' (' + egp(returnedOfInvoice(state.returns || [], inv.id)) + ')' : ''}</a>`}
     </div>
@@ -4591,7 +4591,7 @@ function viewInvoice(id, draft = null) {
       return;
     }
     if (returnedOnInvoice > 0) { toast(t('inv.voidBlockReturn', { amount: egp(returnedOnInvoice) })); return; }
-    const ok = await confirmSheet(t('inv.voidConfirm', { n: arDigits(inv.number) }), { okText: t('inv.voidBtn'), cancelText: 'رجوع' });
+    const ok = await confirmSheet(t('inv.voidConfirm', { n: arDigits(inv.number) }), { okText: t('inv.voidBtn'), cancelText: t('common.back') });
     if (!ok) return;
     const fresh = (state.invoices || []).find((x) => x.id === inv.id);
     if (!fresh || fresh.voided === true) return;
@@ -6288,7 +6288,7 @@ function viewInvoices() {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   view().innerHTML = list.length ? `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
       <div class="grow"><div class="name">${t('inv.no', { n: esc(String(i.number)) })}</div>
-      <div class="sub">${i.voided ? '<b style="color:#b03030">ملغاة</b> · ' : ''}${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')} · ${esc(t('status.' + i.status, null) || STATUS_LABEL[i.status] || '')}${i.remaining ? ' · ' + egpIn(i, i.remaining) : ''}</div></div>
+      <div class="sub">${i.voided ? `<b style="color:#b03030">${esc(t('inv.voidedShort'))}</b> · ` : ''}${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')} · ${esc(t('status.' + i.status, null) || STATUS_LABEL[i.status] || '')}${i.remaining ? ' · ' + egpIn(i, i.remaining) : ''}</div></div>
       <div class="amt">${i.total == null ? '—' : egpIn(i, i.total)}</div></a>`).join('')}</div>`
     : `<div class="card"><p class="muted">${t('inv.empty')}</p></div>`;
 }
@@ -6874,13 +6874,13 @@ function viewShop() {
     <a class="item" href="#/payroll"><div class="grow"><div class="name">شهريات الصنايعية</div>
       <div class="sub">مستحق الشهر · سلف · مدفوع · صافي</div></div></a>
     <a class="item" href="#/workers"><div class="grow"><div class="name">الصنايعية</div>
-      <div class="sub">${state.workers.length} صنايعي${moneyVisible() ? ` · ليهم ${egp(wsum.totalBalance)}` : ''}</div></div></a>
+      <div class="sub">${esc(t('hub.workers', { n: arDigits(state.workers.length) }))}${moneyVisible() ? ` · ${esc(t('hub.owed', { amount: egp(wsum.totalBalance) }))}` : ''}</div></div></a>
     <a class="item" href="#/attendance"><div class="grow"><div class="name">الحضور والغياب</div>
-      <div class="sub">${todayRec ? `متسجل النهاردة: ${todayRec}` : 'لسه مفيش تسجيل النهاردة'}</div></div></a>
+      <div class="sub">${todayRec ? esc(t('hub.todayRecorded', { n: todayRec })) : esc(t('hub.todayNone'))}</div></div></a>
     <a class="item" href="#/maintenance"><div class="grow"><div class="name">الصيانة</div>
-      <div class="sub">${(state.maintenance || []).filter((m) => m.status !== 'done').length} طلب مفتوح</div></div></a>
+      <div class="sub">${esc(t('hub.openRequests', { n: arDigits((state.maintenance || []).filter((m) => m.status !== 'done').length) }))}</div></div></a>
     <a class="item" href="#/expenses"><div class="grow"><div class="name">المصاريف والتقارير</div>
-      <div class="sub">${moneyVisible() ? `مصاريف ${monthLabel(month)}: ${egp(rep.total)}` : 'المصاريف والتقارير'}</div></div></a>
+      <div class="sub">${moneyVisible() ? esc(t('hub.expenses', { month: monthLabel(month), amount: egp(rep.total) })) : esc(t('hub.expensesReports'))}</div></div></a>
     <a class="item" href="#/unit"><div class="grow"><div class="name">${esc(t('uent.title'))}</div>
       <div class="sub">${esc(t('uent.add'))} · ${esc(t('uent.door'))} · ${esc(t('uent.area'))}</div></div></a>
     <a class="item" href="#/shading"><div class="grow"><div class="name">${esc(t('shd.title'))}</div>
@@ -6898,13 +6898,13 @@ function viewShop() {
     <a class="item" href="#/treasury"><div class="grow"><div class="name">الخزنة والبنك</div>
       <div class="sub">أرصدة وحركة · تحويل وتسوية</div></div></a>
     <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
-      <div class="sub">${(state.purchases || []).length} فاتورة · بتدخل المخزون وبتتحسب على المورد</div></div></a>
+      <div class="sub">${esc(t('hub.purchases', { n: arDigits((state.purchases || []).length) }))}</div></div></a>
     <a class="item" href="#/glass"><div class="grow"><div class="name">طلب الزجاج</div>
       <div class="sub">تجميع زجاج كل الأوامر المفتوحة في طلب واحد</div></div></a>
     <a class="item" href="#/reps"><div class="grow"><div class="name">المندوبين والعمولات</div>
-      <div class="sub">${(repsOf(state.settings) || []).length} مندوب · عمولة على المحصّل</div></div></a>
+      <div class="sub">${esc(t('hub.reps', { n: arDigits((repsOf(state.settings) || []).length) }))}</div></div></a>
     <a class="item" href="#/remakes"><div class="grow"><div class="name">الريميك</div>
-      <div class="sub">${(state.remakes || []).length} مستند · قطعة تالفة بتتعاد وتتحسب على أمرها</div></div></a>
+      <div class="sub">${esc(t('hub.remakes', { n: arDigits((state.remakes || []).length) }))}</div></div></a>
     <a class="item" href="#/bench"><div class="grow"><div class="name">البنش</div>
       <div class="sub">امسح الباركود وسجّل المرحلة</div></div></a>
     <a class="item" href="#/waste"><div class="grow"><div class="name">تقرير الهالك</div>
@@ -6916,7 +6916,7 @@ function viewShop() {
     <a class="item" href="#/production"><div class="grow"><div class="name">الإنتاج والجدولة</div>
       <div class="sub">وعد العميل · مراحل · بنشات · مين هيتأخر</div></div></a>
     <a class="item" href="#/painting"><div class="grow"><div class="name">الدهان</div>
-      <div class="sub">${(state.paintings || []).filter((b) => !(b.done)).length} دفعة · مرسل ورجوع وتكلفة</div></div></a>
+      <div class="sub">${esc(t('hub.paintBatches', { n: arDigits((state.paintings || []).filter((b) => !(b.done)).length) }))}</div></div></a>
     <a class="item" href="#/installs"><div class="grow"><div class="name">التسليم والتركيب</div>
       <div class="sub">مراحل الأوامر · جدول التركيب · حمل كل فريق</div></div></a>
     <a class="item" href="#/help"><div class="grow"><div class="name">المساعدة</div>
@@ -6928,7 +6928,7 @@ function viewShop() {
     <a class="item" href="#/colors"><div class="grow"><div class="name">الألوان والتشطيبات</div>
       <div class="sub">سعر ومخزون لكل لون جوه كل قطاع</div></div></a>
     <a class="item" href="#/requests"><div class="grow"><div class="name">طلبيات المشتريات</div>
-      <div class="sub">${(state.purchaseRequests || []).length} طلبية · استلام الوارد بيدخل المخزون</div></div></a>
+      <div class="sub">${esc(t('hub.requests', { n: arDigits((state.purchaseRequests || []).length) }))}</div></div></a>
     <a class="item" href="#/reservations"><div class="grow"><div class="name">المتاح والمحجوز</div>
       <div class="sub">توزيع المخزون على الأوامر · مين جاهز ومين ناقص</div></div></a>
     <a class="item" href="#/stock"><div class="grow"><div class="name">المخزون والمشتريات</div>
@@ -14469,7 +14469,7 @@ function viewStageGuide(orderId, stage) {
   const order = (state.orders || []).find((o) => o.id === orderId);
   if (!order) { toast('الأمر مش موجود'); location.hash = '#/orders'; return; }
   const key = STAGE_KEYS.includes(stage) ? stage : 'cut';
-  setHeader(`ورقة تعليمات — ${STAGE_NAMES[key]}`, `#/order/${orderId}`);
+  setHeader(t('guide.header', { stage: STAGE_NAMES[key] }), `#/order/${orderId}`);
   // أسماء الأنظمة بالعربي في الورقة (زي باقي المستندات)
   const guideUnits = (order.units || []).map((u) => ({ ...u, systemName: systemName(u.system) }));
   const guide = guideFor(key, { guides: (state.settings || {}).stageGuides || null, order, units: guideUnits });
@@ -14479,32 +14479,32 @@ function viewStageGuide(orderId, stage) {
     lang: state.docLang || getLang(),
     title: guide.title,
     meta: [
-      { label: 'الأمر', value: guide.orderLabel },
-      { label: 'العميل', value: guide.customer },
-      { label: 'المرحلة', value: guide.stageName },
-      { label: 'التاريخ', value: todayISO() }
+      { label: t('guide.order'), value: guide.orderLabel },
+      { label: t('common.customer'), value: guide.customer },
+      { label: t('guide.stage'), value: guide.stageName },
+      { label: t('common.date'), value: todayISO() }
     ],
-    head: ['المرحلة', 'النوع', 'البند', 'تم', 'ملاحظة'],
+    head: [t('guide.stage'), t('guide.type'), t('guide.item'), t('guide.done'), t('guide.noteCol')],
     rows: guideRows(guide),
-    note: `عدد الوحدات: ${guide.units.length}. الصنايعي بيوقّع بعد ما يخلص التأكيدات: ______________  ·  المسؤول: ______________`
+    note: t('guide.note', { n: arDigits(guide.units.length) })
   });
   view().innerHTML = `
     <div class="card">
-      <h2>المرحلة</h2>
+      <h2>${esc(t('guide.stage'))}</h2>
       <div class="row">
         ${STAGE_KEYS.map((k) => `<a class="btn" href="#/order/${esc(orderId)}/guide/${k}" style="flex:1;${k === key ? 'font-weight:700' : ''}"><span style="font-size:18px;font-weight:700;letter-spacing:0.4px">${esc(STAGE_NAMES[k])}</span></a>`).join('')}
       </div>
-      <p class="muted" style="font-size:12px;margin-top:8px">الخطوات والقايمة قابلة للتعديل من إعدادات الورشة، والأرقام بتيجي من الأمر نفسه.</p>
+      <p class="muted" style="font-size:12px;margin-top:8px">${esc(t('guide.hint'))}</p>
     </div>
     ${guide.units.length ? `<div class="card">
-      <h2>الوحدات في الورقة</h2>
-      ${guide.units.map((u) => `<div class="sum"><span>وحدة ${esc(u.no)}${u.systemName ? ' · ' + esc(u.systemName) : ''}${u.color ? ' · ' + esc(u.color) : ''}</span><span>${esc(u.size)}${u.leaves ? ' · ' + esc(u.leaves) + ' درفة' : ''}</span></div>`).join('')}
+      <h2>${esc(t('guide.unitsTitle'))}</h2>
+      ${guide.units.map((u) => `<div class="sum"><span>${esc(t('guide.unit', { n: u.no }))}${u.systemName ? ' · ' + esc(u.systemName) : ''}${u.color ? ' · ' + esc(u.color) : ''}</span><span>${esc(u.size)}${u.leaves ? ' · ' + esc(u.leaves) + ' ' + esc(t('guide.leaves')) : ''}</span></div>`).join('')}
     </div>` : ''}
     <div class="card">
-      <h2>معاينة الورقة</h2>
+      <h2>${esc(t('guide.preview'))}</h2>
       <div style="border:1px solid #ddd;border-radius:8px;padding:10px;background:#fff">${doc.html}</div>
     </div>
-    <button class="btn primary block" id="doPrintGuide">اطبع الورقة</button>
+    <button class="btn primary block" id="doPrintGuide">${esc(t('guide.print'))}</button>
     <div style="height:12px"></div>`;
   view().querySelector('#doPrintGuide').onclick = () => openPrintDoc(doc);
 }

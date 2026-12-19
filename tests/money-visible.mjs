@@ -20,8 +20,8 @@ ok('القاعدة: owner/acc يشوفوا · tech/store لأ');
 
 // كل مكان بيعرض مبلغ لازم يعدّي على moneyVisible
 const shop = app.slice(app.indexOf('function viewShop()'), app.indexOf('function viewWorkers'));
-assert.ok(/moneyVisible\(\) \? ` · ليهم/.test(shop), 'شاشة الورشة لسه بتعرض مستحق الصنايعية لكل الأدوار');
-assert.ok(/moneyVisible\(\) \? `مصاريف/.test(shop), 'شاشة الورشة لسه بتعرض مصاريف الشهر لكل الأدوار');
+assert.ok(/moneyVisible\(\) \? ` · \$\{esc\(t\('hub\.owed'/.test(shop), 'شاشة الورشة لسه بتعرض مستحق الصنايعية لكل الأدوار');
+assert.ok(/moneyVisible\(\) \? esc\(t\('hub\.expenses'/.test(shop), 'شاشة الورشة لسه بتعرض مصاريف الشهر لكل الأدوار');
 ok('شاشة الورشة: مستحق الصنايعية والمصاريف ورا moneyVisible');
 
 const mats = app.slice(app.indexOf('function viewMaterialsReport('), app.indexOf('function viewMaterialsReport(') + 3000);
