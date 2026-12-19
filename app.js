@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v425 · 2026-12-19';
+const APP_VERSION = 'v426 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1632,6 +1632,17 @@ function viewCustomerNew() {
   registerScreenDraft({save:()=>saveCustomer(true)});
 }
 
+// نص حالة العميل الضريبية اللي بيتطبع على الفاتورة: من بيانات العميل نفسه.
+// عميل مسجل برقم → الرقم. مسجل من غير رقم → «الرقم الضريبي غير مسجل». مش مسجل → «غير مسجل».
+// مستند ضريبي بيقول «مش متسجل» لعميل مسجل معلومة متناقضة، فالنص بيتحسب من السجل الحالي.
+function customerTaxLine(inv) {
+  const rec = (state.customers || []).find((c) => c.id === inv.customerId) || null;
+  const reg = rec ? (rec.taxRegistered === true || rec.taxRegistered === 1 || rec.taxRegistered === '1' || rec.taxRegistered === 'true' || rec.taxRegistered === 'on') : inv.taxCustomerRegistered === true;
+  const num = String((rec && (rec.taxNumber || rec.taxId)) || inv.taxCustomerNumber || '').trim();
+  if (!reg) return t('inv.customerNotRegistered');
+  return num ? t('inv.customerRegisteredWithNo', { n: num }) : t('inv.customerRegisteredNoNumber');
+}
+
 // ===== أمر شغل جديد / تعديل =====
 function draftFromOrder(o) {
   return {
@@ -2452,7 +2463,13 @@ function viewEditor(orderId) {
     if(!db.isPersistent())return false;
     syncFromDom();await db.put('settings',{key:orderDraftKey,value:structuredClone(draft)});
     state.unfinishedOrders[orderDraftKey]=structuredClone(draft);state.draft=null;return true;
-  },discard:()=>{state.draft=null;}});
+  },discard:async()=>{
+    // «سيب من غير حفظ» = ارمي اللي اتكتب: المسودة تتمسح والحفظ التلقائي يقف.
+    state.draft=null;
+    stopEditorAutoSave();
+    delete state.unfinishedOrders?.[orderDraftKey];
+    try { await db.del('settings', orderDraftKey); } catch (e) { void e; }
+  }});
   // حفظ تلقائي: كل ٥ ثواني بعد آخر تغيير. قبل كده الكتابة كانت بتضيع لو الصفحة اتعملها
   // إعادة تحميل أو التاب اتقفل — المسودة كانت بتتحفظ بس عند التنقل بين الشاشات.
   startEditorAutoSave(root, draft, syncFromDom, orderDraftKey, initial);
@@ -3748,7 +3765,7 @@ function viewInvoice(id, draft = null) {
       <div class="sum big"><span>${inv.taxAmount ? t('inv.totalWithTax') : t('inv.total')}</span><span>${egp(inv.total)}</span></div>
       ${priceEstimateTag(inv) ? `<div class="muted no-print" style="font-size:12px;color:#8a4b00;margin:2px 0 6px">${esc(priceEstimateTag(inv))}</div>` : ''}
       ${priceEstimateShort(inv) ? `<div class="muted print-only" style="font-size:12px;color:#8a4b00;margin:2px 0 6px">${esc(priceEstimateShort(inv))}</div>` : ''}
-      ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: `<bdi dir="ltr" data-latin>${esc(inv.taxWorkshopNumber || '')}</bdi>`, c: inv.taxCustomerNumber ? `<bdi dir="ltr" data-latin>${esc(inv.taxCustomerNumber)}</bdi>` : esc(t('inv.noCustomerTaxNo')) })}</div>` : ''}
+      ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: `<bdi dir="ltr" data-latin>${esc(inv.taxWorkshopNumber || '')}</bdi>`, c: esc(customerTaxLine(inv)) })}</div>` : ''}
       ${(!inv.taxAmount && inv.taxReason === 'no-workshop-number') ? `<div class="muted" style="font-size:12px;color:#b45309">${t('inv.taxNoWorkshop')}</div>` : ''}
       ${(() => {
         // الفاتورة بتعرض التفصيل كامل: الإجمالي (رقم المستند) − المرتجعات = الصافي، والباقي = الصافي − المدفوع.

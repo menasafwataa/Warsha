@@ -8,7 +8,7 @@ import { returnedOfInvoice } from './returns.js';
 const r2 = (n) => Math.round(n * 100) / 100;
 
 /** الرقم الجاي: أكبر رقم استخدم قبل كده + ١ — مايتكررش ومايرجعش لورا. */
-import { computeTax } from './tax.js';
+import { computeTax, isTaxRegistered } from './tax.js';
 
 export function nextInvoiceNumber(invoices = [], counter = 0) {
   const max = invoices.reduce((a, i) => Math.max(a, Number(i.number) || 0), 0);
@@ -77,6 +77,9 @@ export function invoiceFromOrder(order, number, opts = {}) {
   inv.taxBase = tax.base;
   inv.taxApplies = tax.applies;
   inv.taxReason = tax.reason;
+  // حالة العميل الضريبية بتتخزن مع الفاتورة عشان النص المطبوع يوصف العميل
+  // من بياناته، مش من نص ثابت. عميل مسجل من غير رقم ≠ عميل مش مسجل.
+  inv.taxCustomerRegistered = isTaxRegistered(opts.customer || order.customer || {});
   if (tax.applies && tax.amount > 0) {
     inv.taxRate = tax.rate;
     inv.taxAmount = tax.amount;
