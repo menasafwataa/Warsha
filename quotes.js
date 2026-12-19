@@ -45,6 +45,10 @@ export function quoteVersion(order = {}, computed = {}, opts = {}) {
     items,
     terms: String(opts.terms || (order.terms && order.terms.name) || ''),
     note: String(opts.note || ''),
+    // الإعدادات اللي بتدخل في الورقة بتتحفظ على النسخة وقت إنشائها:
+    // مدة التنفيذ كانت بتتقرا من الأمر الحالي، فورقة وافق عليها العميل كانت بتتغيّر بعده.
+    deliveryDays: num(order.deliveryDays) > 0 ? num(order.deliveryDays) : null,
+    snapshot: opts.snapshot ? { ...opts.snapshot } : null,
     approved: null
   };
 }

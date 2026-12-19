@@ -4,7 +4,7 @@ import DESIGN_CATALOGUE from './design-catalogue.js';
 import { GLASS_CATALOGUE, GLASS_USES, GLASS_NOTE, GLASS_CHECKED, glassSeeds, glassSeedExists } from './glass-catalogue.js';
 import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogueSeeds } from './accessories-catalogue.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
-import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight, mergeSettings } from './settings.js';
+import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight, mergeSettings, settingsLimitProblem } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag, priceEstimateShort } from './steps.js';
 import { setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v565 · 2026-12-19';
+const APP_VERSION = 'v566 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1082,6 +1082,7 @@ async function loadAll() {
   // الأوامر القديمة بتاخد رقم مسلسل مرة واحدة — الصنايعي بيتكلم برقم مش بمعرّف
   await ensureOrderNumbers();
   await migrateInvoicePaidField();
+  try { await migrateUnitCalc(); } catch (err) { void err; }
   await syncBackupStamp();
   state.loaded = true;
 }
@@ -1091,6 +1092,27 @@ async function loadAll() {
  * بينما الشاشة بتحسب من الدفعات. المصدر الوحيد بقى مستندات الدفعات، فالحقول المخزّنة بتتشال.
  * بتسجّل الأرقام قبل/بعد عشان الفرق يبان لو حصل.
  */
+/**
+ * لقطة طريقة القياس للوحدات القديمة: الوحدات اللي اتخزنت قبل ما الطريقة تتحفظ عليها
+ * بتاخد طريقة النوع الحالية مرة واحدة، وبعد كده تغيير الإعداد ما بيلمسهاش.
+ */
+async function migrateUnitCalc() {
+  let rows = [];
+  try { rows = await db.getAll('orders'); } catch (e) { return 0; }
+  let changed = 0;
+  for (const o of rows) {
+    let dirty = false;
+    for (const u of (o.units || [])) {
+      if (!u || u.calc) continue;
+      const def = ((state.settings || {}).systems || {})[u.system] || {};
+      u.calc = def.calc || 'pieces';
+      dirty = true;
+    }
+    if (dirty) { try { await db.put('orders', o); changed += 1; } catch (e) { void e; } }
+  }
+  return changed;
+}
+
 async function migrateInvoicePaidField() {
   if (state.settings && state.settings.migrations && state.settings.migrations.invoicePaidRemoved) return;
   try {
@@ -1210,7 +1232,7 @@ async function seedDemo() {
   draft.extras = [{ name: 'نقل', amount: 500, qty: 1 }];
   draft.deposit = 3000;
   const computed = computeOrder(draft, state.settings);
-  const rec = orderRecord({ ...draft, id: 'demo-o1', status: 'making' }, computed);
+  const rec = orderRecord({ ...draft, id: 'demo-o1', status: 'making' }, computed, state.settings);
   rec.agreement = { status: 'agreed', date: todayISO(), deliveryDate: todayISO(), receivedBy: 'وليد عادل' };
   rec.deliveredAt = todayISO();
   rec.workshopId = wid();
@@ -1592,8 +1614,17 @@ function baselines(root){
 function fieldsDirty(){
   return [...document.querySelectorAll(`#view ${watchedFields.split(',').join(',#view ')}, .sheet input, .sheet textarea, .sheet select`)].some(el=>{
     if(!rememberedFields.has(el)||el.disabled||el.readOnly||el.closest('[data-no-draft]'))return false;
+    // الحقل اللي حفظ نفسه (مدة التنفيذ، مقاس الورق) مش «كلام لسه ما اتحفظش» —
+    // قبل كده الحارس كان بيمنع التنقل عنه لأنه بيقارن بخط أساس قديم.
+    if(el.dataset&&el.dataset.savedStamp===String(fieldStamp(el)))return false;
     return rememberedFields.get(el)!==fieldStamp(el);
   });
+}
+/** حقل بيحفظ نفسه: بنعلّمه كده عشان حارس «لسه ما اتحفظش» ما يمسكهوش. */
+function markFieldSaved(el){
+  if(!el||!el.dataset)return;
+  try{el.dataset.savedStamp=String(fieldStamp(el));}catch(e){void e;}
+  rememberedFields.set(el,fieldStamp(el));
 }
 function dirtyScreen(){return !!readScreenDraft?.() || fieldsDirty();}
 function registerScreenDraft({dirty,save,discard}){readScreenDraft=dirty;saveScreenDraft=save;discardScreenDraft=discard;}
@@ -3235,7 +3266,7 @@ async function saveDraftInner(existing) {
     });
     return;
   }
-  const rec = orderRecord({ ...saveDraftDoc, id: known ? known.id : draft.id, status: known ? known.status : 'new' }, c);
+  const rec = orderRecord({ ...saveDraftDoc, id: known ? known.id : draft.id, status: known ? known.status : 'new' }, c, state.settings);
   rec.workshopId = wid();
   // الأمر اللي بيتولد من تصميم بيفضل مربوط بيه بالبصمة، عشان نعرف بعدين لو التصميم اتغيّر.
   const srcDesign = state.designToConvert ? (state.designs || []).find((d) => d.id === state.designToConvert) : null;
@@ -3643,6 +3674,7 @@ function viewOrder(id) {
   if (stageNext) stageNext.onclick = () => goStage(nextStageOf(stageOf(o)));
   const thermal = $('#orderThermal');
   if (thermal) thermal.onclick = () => {
+    if (incompleteToast(o)) return;
     const paper = $('#orderPaper');
     const paperMm = num(paper && paper.value) || paperMmOf(state.settings);
     printWorkOrderThermal(o, state.settings, { paperMm })
@@ -3654,6 +3686,7 @@ function viewOrder(id) {
     const mm = num(paperSel.value);
     state.settings = { ...state.settings, print: { ...(state.settings.print || {}), paperMm: mm } };
     await saveWorkshop();
+    markFieldSaved(paperSel);
     toast(t('print.paperSaved', { mm: arDigits(mm) }));
   };
   const toInv = $('#toInvoice');
@@ -3785,6 +3818,15 @@ function viewSheet(id) {
  * ورقة العميل والفاتورة ما يطلعوش وفيهم حاجة ناقصة — نفس orderChecklist اللي في شاشة الأمر.
  * بيرجع البنود الناقصة (فاضية يعني تمام).
  */
+/** مخرج مستند: لو فيه ناقص، بنقول الناقص نفسه بدل رسالة طابعة مضللة. */
+function incompleteToast(o) {
+  let items = [];
+  try { items = orderChecklist(o || {}, { priceLocked: !!(o || {}).priceLocked, missingPrices: (o || {}).missingPrices || [] }); } catch (e) { void e; }
+  if (!items.length) return false;
+  toast(`${t('doc.blockedHead')}: ${items.map((it) => it.label).join(' · ')}`);
+  return true;
+}
+
 function blockIfIncomplete(o, { editHash } = {}) {
   const box = $('#need');
   if (!box) return [];
@@ -3793,7 +3835,9 @@ function blockIfIncomplete(o, { editHash } = {}) {
   box.hidden = false;
   box.innerHTML = `<div class="need-head">مش هينفع تطبع أو تشارك قبل ما تخلّص الناقص ده</div>
     <div class="chips">${items.map((it) => `<button type="button" class="chip" data-fix="${esc(it.fix)}">${esc(it.label)}</button>`).join('')}</div>`;
-  for (const id of ['printBtn', 'shareBtn']) {
+  // كل مخارج المستند بتتقفل مع بعض: الطابعة الحرارية كانت شغالة والزرار اللي
+  // رسالة الطابعة بتوجّه له (طباعة / PDF) مقفول — نفس السبب، لازم نفس السلوك.
+  for (const id of ['printBtn', 'shareBtn', 'thermalBtn', 'orderThermal']) {
     const b = $('#' + id);
     if (b) { b.disabled = true; b.title = 'فيه حاجة ناقصة'; }
   }
@@ -4621,9 +4665,12 @@ function viewInvoice(id, draft = null) {
     // الشيت بيتعمل بعد الرسم، فالحماية العامة مش بتشوفه — بنلفه هنا
     guardOnce(sheet.querySelector('#paySave'));
   };
-  $('#thermalBtn').onclick = () => printThermal(inv, state.settings, { paperMm: paperMmOf(state.settings) })
+  $('#thermalBtn').onclick = () => {
+    if (incompleteToast(order || inv)) return;
+    return printThermal(inv, state.settings, { paperMm: paperMmOf(state.settings) })
     .then(() => toast(t('print.sent')))
-    .catch((e) => toast(printerError(e)));
+      .catch((e) => toast(printerError(e)));
+  };
   drawScenes($('#invScenes'), order ? order.units : [], state.settings, {});
 }
 
@@ -4744,7 +4791,7 @@ function cutMigratedNote(s) {
 }
 
 // اسم مقروء لمفتاح السعر في السجل — المستخدم مايشوفش مفاتيح كود
-const PRICE_KEY_LABELS = { 'pricing.salePerM2': 'سعر الورشة للمتر' };
+const PRICE_KEY_LABELS = { 'pricing.salePerM2': 'سعر الورشة للمتر المربع' };
 function priceKeyLabel(key) {
   const hit = PRICE_KEY_LABELS[key];
   if (hit) return hit;
@@ -4771,7 +4818,7 @@ function viewSettings() {
       <div class="card">
         <h2>سعر المتر</h2>
         <p class="note" style="margin:0 4px 6px;font-size:12px">${t('set.priceScope')}</p>
-        <div class="field"><label>سعر الورشة العام للمتر</label><input name="salePerM2" type="text" inputmode="decimal" value="${esc(s.pricing.salePerM2)}">
+        <div class="field"><label>سعر الورشة العام للمتر المربع</label><input name="salePerM2" type="text" inputmode="decimal" value="${esc(s.pricing.salePerM2)}">
           ${(() => {
             const meta = priceMetaOf(s, 'pricing.salePerM2');
             const age = priceAge(meta, todayISO());
@@ -5140,6 +5187,10 @@ function viewSettings() {
   const saveSettingsForm=async(leave=false)=>{
     if(!settingsForm.reportValidity())return false;
     const f=new FormData(settingsForm);
+    // حدود المقاسات: الخانة كانت بتاخد أي رقم في السكوت (سالب، أو أقل حد أكبر من الأكبر).
+    // دلوقتي الشاشة بتقول الحد نفسه قبل ما تحفظ.
+    const limitProblem = settingsLimitProblem(f);
+    if (limitProblem) { toast(limitProblem); return false; }
     const curSel = settingsForm.querySelector('select[name=wcurrency]');
     s.workshop.name = f.get('wname') || 'الورشة';
     s.workshop.phone = f.get('wphone') || '';
@@ -5147,13 +5198,14 @@ function viewSettings() {
     // لكن أسعار تحويل المستندات كانت بالنسبة للعملة القديمة، فبتتفضى لحد ما تتكتب من جديد.
     // الخانة موجودة؟ بس ساعتها نغيّر العملة — أي حفظ تاني (لغة، سعر متر) ميمسّش العملة
     let keepOldCurrency = false;
+    let nm = (c) => (getLang() === 'en' ? `${c.nameEn} (${c.en})` : `${c.nameAr} (${c.ar})`);
     const curField = f.get('wcurrency');
     if (curField) {
       const newCur = String(curField).toUpperCase();
       const oldCur = String(s.currency || DEFAULT_WORKSHOP_CURRENCY).toUpperCase();
       if (newCur !== oldCur) {
         // تنبيه صريح: الأرقام المحفوظة مش بتتحول، والمستندات القديمة بتفضل بعملتها
-        const nm = (c) => (getLang() === 'en' ? `${c.nameEn} (${c.en})` : `${c.nameAr} (${c.ar})`);
+        nm = (c) => (getLang() === 'en' ? `${c.nameEn} (${c.en})` : `${c.nameAr} (${c.ar})`);
         const okCur = await confirmSheet(t('cur.changeAsk', {
           from: nm(workshopCurrency(oldCur)),
           to: nm(workshopCurrency(newCur))
@@ -5216,7 +5268,11 @@ function viewSettings() {
     (s.extras || []).forEach((ex, i) => { const v = f.get('ex_' + i); if (v != null) { const n = num(v); ex.amount = n > 0 ? n : 0; } });
     // دمج مع آخر نسخة في التخزين — تاب تاني ممكن يكون حفظ حقل قبلنا
     await saveSettingsMerged();
-    toast('تم حفظ الإعدادات');
+    // لو العملة ما اتغيّرتش: الرسالة لازم تقول كده — قبل كده توست «تم حفظ الإعدادات»
+    // كان بيغطّي رسالة الإلغاء، فاللي اختار عملة جديدة يفتكر إنها اتغيّرت.
+    toast(keepOldCurrency
+      ? t('cur.changeCancelled', { cur: nm(workshopCurrency(s.currency || DEFAULT_WORKSHOP_CURRENCY)) })
+      : t('settings.saved'));
     if(!leave){permitLeaving();location.hash='#/orders';}
     return true;
   };
@@ -6306,7 +6362,7 @@ function viewCut(orderId) {
   }
   const text = cut ? [
     `قايمة القص — ${(order.customer || {}).name || ''} — ${order.date}`,
-    ...cut.rows.map((r) => `${r.label} ${roleAr(r.role)} | صافي ${r.netMm} مم | زاوية ${r.angleDeg}° | طول القص ${r.cutMm} مم | عدد ${r.count}`),
+    ...cut.rows.map((r) => `${r.label} ${roleAr(r.role)} | صافي ${r.netMm} ${t('calc.mm')} | زاوية ${r.angleDeg}° | طول القص ${r.cutMm} ${t('calc.mm')} | عدد ${r.count}`),
     ...(order.units || []).filter((u) => u.openDir).map((u) => t('open.cutLine', { dir: openDirName(u.openDir), n: u.leaves || 1 })),
     `إجمالي القص ${cut.totalCutM} م (صافي ${cut.totalNetM} م، بدلات ${cut.allowanceM} م) — ${cut.bars} عود`,
     `الهالك ${cut.wastePct}٪ (${cmOf(cut.wasteMm)} سم قطاعات) — بواقي تنفع ${cmOf(cut.reusableMm)} سم`
@@ -6345,7 +6401,7 @@ function viewCut(orderId) {
       <h2>القطع بالطول والزاوية</h2>
       ${cut.rows.map((r) => `<div class="item" style="margin-bottom:6px">
         <div class="grow"><div class="name">${esc(r.label)} — ${esc(roleAr(r.role))}</div>
-        <div class="sub">صافي ${r.netMm} مم · طول القص ${r.cutMm} مم (زاوية ${r.angleDeg}°${r.trimMm > 0 ? ` + سماحية ${r.trimMm} مم لكل طرف` : ''}) · عدد ${r.count}</div></div>
+        <div class="sub">صافي ${r.netMm} ${t('calc.mm')} · طول القص ${r.cutMm} ${t('calc.mm')} (زاوية ${r.angleDeg}°${r.trimMm > 0 ? ` + سماحية ${r.trimMm} ${t('calc.mm')} لكل طرف` : ''}) · عدد ${r.count}</div></div>
         <div class="amt">${r.cutMm} مم</div></div>`).join('')}
     </div>` : ''}
     ${cut ? `<button class="btn block" id="printCut">طبع</button>
@@ -6361,7 +6417,7 @@ function viewCut(orderId) {
   };
   $('#xlsxCut', root).onclick = () => exportXlsx(`قص-${(order.customer || {}).name || order.date}`, [{
     name: 'قايمة القص',
-    rows: [['البند', 'الجزء', 'صافي مم', 'زاوية', 'بدل مم', 'القص مم', 'العدد'],
+    rows: [['البند', 'الجزء', `صافي ${t('calc.mm')}`, 'زاوية', `بدل ${t('calc.mm')}`, `القص ${t('calc.mm')}`, 'العدد'],
       ...cut.rows.map((r) => [r.label, roleAr(r.role), r.netMm, r.angleDeg, r.allowanceMm, r.cutMm, r.count]),
       [],
       ['الإجمالي', '', cut.totalNetM, '', cut.allowanceM, cut.totalCutM, cut.bars + ' عود']],
@@ -6527,6 +6583,17 @@ function viewTypeEdit(material, key) {
     const target = ensureSystems(material);
     const id = isNew ? `t_${Date.now().toString(36)}` : key;
     const num = (v) => (v === '' || v == null ? null : Number(v));
+    // تغيير طريقة القياس بيغيّر شكل الحساب وخطة القص. الأوامر القديمة بتحتفظ
+    // بطريقتها المسجلة على الوحدة، فالتغيير بيمسّ الجديد بس — وبنقول ده قبل الحفظ.
+    const nextCalc = f.get('calc') || 'pieces';
+    if (!isNew && (d.calc || 'pieces') !== nextCalc) {
+      const affected = (state.orders || []).filter((o) => (o.units || []).some((u) => u.system === id)).length;
+      const ok = await confirmSheet(
+        t('type.calcAsk', { from: CALC_LABEL[d.calc || 'pieces'], to: CALC_LABEL[nextCalc] }) + '\n'
+        + (affected ? t('type.calcAskOrders', { n: arDigits(affected) }) : t('type.calcAskNone')),
+        { okText: t('type.calcOk'), cancelText: t('common.back') });
+      if (!ok) return;
+    }
     const labour = {
       fabricationPerM2: num(f.get('labF')),
       installPerM2: num(f.get('labI')),
@@ -6534,7 +6601,7 @@ function viewTypeEdit(material, key) {
     };
     target[id] = {
       ...d, name,
-      calc: f.get('calc') || 'pieces',
+      calc: nextCalc,
       material: f.get('material') || undefined,
       wastePct: num(f.get('wastePct')) || 0,
       pricePerM2: num(f.get('pricePerM2')) || 0,
@@ -8696,7 +8763,7 @@ function viewProfileEdit(id) {
         <h2>الألوان والإنهاءات</h2>
         <p class="muted">كل لون في القطاع ده صنف لوحده: له سعره للمتر ومخزونه. السعر صفر معناه «مش متسجل» — البرنامج مش بيخترع سعر.</p>
         <p class="muted">دوس على المربع اللي جنب اللون وحط صورته من الكاميرا أو من المعرض — الصورة بتتصغّر وبتتخزن على الجهاز، وبتظهر في اختيار اللون وفي الـ3D كخامة. من غير صورة، لون الـhex بيفضل هو اللي بيتعرض.</p>
-        <div class="field" style="max-width:260px"><label>سعر الألوان السادة (للمتر)</label>
+        <div class="field" style="max-width:260px"><label>سعر الألوان السادة (للمتر المربع)</label>
           <input id="plainPrice" type="text" inputmode="decimal" value="${plainPrice(state.settings, id) != null ? esc(plainPrice(state.settings, id)) : ''}">
         </div>
         <p class="muted" style="margin:0 4px 10px">الأبيض والأسود والرصاصي بياخدوا السعر ده. الخشبي والذهبي وأي لون خاص ليه سعره تحت.</p>
@@ -14949,7 +15016,7 @@ function viewQuote(orderId) {
     const raw = String(delInp.value).replace(/[^0-9\u0660-\u0669]/g, '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
     const n = Number(raw);
     order.deliveryDays = Number.isFinite(n) && n > 0 ? n : null;
-    try { await db.put('orders', order); } catch (e) { void e; }
+    try { await db.put('orders', order); markFieldSaved(delInp); } catch (e) { void e; }
     toast(t('q.deliverySaved'));
   };
   // whatsapp: short message with the quote number and total; the sheet goes via print
@@ -14987,7 +15054,21 @@ function viewQuote(orderId) {
         basis = 'order';
       }
     }
-    const v = quoteVersion(order, use, { version: nextVersionNumber(versions), terms: (order.terms && order.terms.name) || '' });
+    // لقطة الإعدادات اللي بتطلع على الورقة: الضريبة والعملة واسم الورشة ومدة التنفيذ
+    const qCust = customerOf(order.customerId) || order.customer || {};
+    let qTax = { applies: false, rate: null };
+    try {
+      const rate = Number((state.settings.tax || {}).rate != null ? state.settings.tax.rate : ((state.settings.invoice || {}).taxRate));
+      qTax = { applies: !!taxApplies({ customer: qCust, settings: state.settings }).applies, rate: Number.isFinite(rate) ? rate : null };
+    } catch (e) { void e; }
+    const snapshot = {
+      taxRate: qTax.rate, taxApplies: qTax.applies,
+      currency: order.currency || moneyCurrency().code,
+      workshopName: (state.settings.workshop || {}).name || '',
+      workshopPhone: (state.settings.workshop || {}).phone || '',
+      deliveryDays: Number(order.deliveryDays) > 0 ? Number(order.deliveryDays) : null
+    };
+    const v = quoteVersion(order, use, { version: nextVersionNumber(versions), terms: (order.terms && order.terms.name) || '', snapshot });
     v.priceBasis = basis;
     if (basis === 'order') v.priceNote = t('q.basisOrder');
     v.workshopId = wid();
@@ -18039,7 +18120,11 @@ function viewPrintDoc(orderId, kind) {
         { label: tl('common.customer'), value: customer.name || '' },
         { label: tl('common.phone'), value: customer.phone || '' },
         { label: tl('common.date'), value: (src && src.date) || order.date || '' },
-        ...(Number(order.deliveryDays) > 0 ? [{ label: docLang === 'en' ? 'Delivery' : 'مدة التنفيذ', value: `${arDigits(Number(order.deliveryDays))} ${docLang === 'en' ? 'days' : 'يوم'}` }] : [])
+        // مدة التنفيذ من النسخة المعتمدة وقت إنشائها — مش من الأمر الحالي
+        ...(() => {
+          const days = src && src.deliveryDays != null ? Number(src.deliveryDays) : Number(order.deliveryDays);
+          return days > 0 ? [{ label: docLang === 'en' ? 'Delivery' : 'مدة التنفيذ', value: `${arDigits(days)} ${docLang === 'en' ? 'days' : 'يوم'}` }] : [];
+        })()
       ],
       head: [tl('doc.item'), tl('doc.size'), tl('common.count'), tl('doc.pricePerM2'), tl('common.total')],
       // صورة التصميم اللي اتحفظت على الأمر بتطلع في عرض السعر
@@ -18067,10 +18152,13 @@ function viewPrintDoc(orderId, kind) {
         (src && src.terms) || '',
         (() => {
           try {
-            const rate = Number((S.tax || {}).rate != null ? S.tax.rate : ((S.invoice || {}).taxRate));
+            // الضريبة على الورقة من لقطة النسخة وقت إنشائها، مش من إعدادات النهارده
+            const snap = (src && src.snapshot) || null;
+            const rate = Number(snap && snap.taxRate != null ? snap.taxRate
+              : ((S.tax || {}).rate != null ? S.tax.rate : ((S.invoice || {}).taxRate)));
             // نفس قاعدة الفاتورة: الضريبة بتتطبق على العميل المسجل والورشة المسجلة بس
             const cust = customerOf(order.customerId) || (src && src.customer) || order.customer || {};
-            const st = taxApplies({ customer: cust, settings: S });
+            const st = snap && snap.taxApplies != null ? { applies: !!snap.taxApplies } : taxApplies({ customer: cust, settings: S });
             if (!(Number.isFinite(rate) && rate > 0)) return '';
             if (st.applies) return t('tax.notIncluded', { rate: arDigits(rate) }, docLang);
             // سطر الضريبة على ورقة العميل بيوصف **العميل** بس. مشكلة الورشة الداخلية
