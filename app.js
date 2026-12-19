@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v575 · 2026-12-19';
+const APP_VERSION = 'v576 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -493,6 +493,37 @@ async function boot() {
   state.current = (cur && cur.value && state.workshops.some((w) => w.id === cur.value.workshopId))
     ? cur.value.workshopId : state.workshops[0].id;
   state.settings = state.workshops.find((w) => w.id === state.current).settings;
+  // الإعدادات موجودة في مكانين (settings/main + نسخة جوه الورشة) والاتنين كانوا
+  // بيفترقوا: المراجع شاف الواجهة إنجليزي والمخزن مكتوب فيه عربي. القاعدة:
+  // الأحدث بيكسب (بالطابع الزمني)، ولو مفيش طابع أو مالوش علاقة بالورشة الحالية
+  // settings/main هو المصدر — وبعدها بنصلّح النسخة التانية فورًا.
+  try {
+    const wsRec = state.workshops.find((w) => w.id === state.current);
+    if (saved && wsRec && JSON.stringify(saved) !== JSON.stringify(wsRec.settings)) {
+      const sameShop = !saved.workshopId || saved.workshopId === state.current;
+      const mainStamp = String(saved.savedAt || '');
+      const wsStamp = String((wsRec.settings && wsRec.settings.savedAt) || '');
+      const mainWins = sameShop && mainStamp >= wsStamp;
+      if (mainWins) {
+        wsRec.settings = saved;
+        state.settings = saved;
+        await db.put('workshops', wsRec);
+      } else if (wsRec.settings) {
+        state.settings = wsRec.settings;
+        await db.saveSettings(wsRec.settings);
+      }
+    }
+  } catch (e) { void e; }
+  // أي حفظ للإعدادات بيصلّح نسخة الورشة كمان — مستحيل يفرتقوا تاني
+  db.onSettingsSaved(async (value) => {
+    try {
+      const w = (state.workshops || []).find((x) => x.id === state.current);
+      if (!w || !value) return;
+      value.workshopId = state.current;
+      w.settings = value;
+      await db.put('workshops', w);
+    } catch (e) { void e; }
+  });
   // الرقم الضريبي للورشة بيتسجل في **بيانات الورشة**، والفاتورة كانت بتقراه من
   // إعدادات الضريبة بس. النتيجة: رقم متسجل في الشاشة وفواتير بتطلع من غير ضريبة.
   // بنكمّل الإعدادات من بيانات الورشة في الذاكرة (من غير كتابة) لو الخانة فاضية،
@@ -2429,10 +2460,11 @@ function viewEditor(orderId) {
       <details ${u.deductionDetailsOpen?'open':''} data-deduction-details>
         <summary>القطاع والزجاج واللون${u.leaves ? ' والدرف' : ''}</summary>
         <div class="field"><label>القطاع</label>
-          <select data-unit="${esc(u.id)}" data-field="profileSystem" ${!configured&&!existing&&['aluminium','pvc'].includes(draft.material||'aluminium')?'disabled':''}>
+          <select data-unit="${esc(u.id)}" data-field="profileSystem" ${!configured&&!existing&&['aluminium','pvc'].includes(draft.material||'aluminium')?'disabled aria-disabled="true" title="'+esc(t('ded.noProfiles'))+'"':''}>
             <option value="" ${!u.profileSystem?'selected':''}>${t('ded.unset')}</option>
             ${Object.entries(MS().profileSystems).map(([k, p]) => `<option value="${esc(k)}" ${k === u.profileSystem ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
           </select>
+          ${!configured&&!existing&&['aluminium','pvc'].includes(draft.material||'aluminium')?`<p class="note" style="margin:4px 0 0;color:#8a4b00">${esc(t('ded.noProfiles'))} <a href="#/settings/materials">${esc(t('ded.noProfilesLink'))}</a></p>`:''}
         </div>
         ${u.system === 'kitchen' ? `<div id="fit-${esc(u.id)}">${fittingsHtml(u)}</div>` : ''}
         ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
@@ -2596,7 +2628,7 @@ function viewEditor(orderId) {
       })()}
       <div class="sum" style="margin-top:6px"><span>${t('steps.priceSoFar')}</span><b>${price.total == null ? esc(price.reason || 'لسه مش محسوب') : egp(price.total)}</b></div>
       <div class="row" style="gap:6px;margin-top:8px">
-        <button type="button" class="btn" data-stepnav="-1" ${idx === 0 ? 'disabled' : ''}>${t('steps.prev')}</button>
+        <button type="button" class="btn" data-stepnav="-1" ${idx === 0 ? `disabled title="${esc(t('steps.firstStep'))}"` : ''}>${t('steps.prev')}</button>
         <button type="button" class="btn primary" data-stepnav="1" ${(!needsSetup && idx === ORDER_STEPS.length - 1) ? 'disabled' : ''}>${needsSetup ? t('steps.goSetup') : t('steps.next')}</button>
         <button type="button" class="btn" data-stepnav="all">${t('steps.showAll')}</button>
       </div>`;
@@ -4941,8 +4973,26 @@ function priceKeyLabel(key) {
   return String(key || '').replace(/^pricing\./, '');
 }
 
+/**
+ * اللي بيمنع تغيير عملة الورشة: أي سجل مالي بالفلوس. بيرجع قايمة نصوص جاهزة
+ * (أو فاضية = العملة مفتوحة). الشاشة بتكتبها تحت الخانة، والحفظ بيتحقق منها كمان.
+ */
+function currencyBlockers() {
+  const out = [];
+  const invN = (state.invoices || []).filter((i) => i && i.voided !== true).length;
+  const payN = (state.payments || []).filter((p) => p && !p.deleted).length;
+  const ordN = (state.orders || []).filter((o) => Number(o.total) > 0).length;
+  if (invN) out.push(t('set.blockInvoices', { n: arDigits(invN) }));
+  if (payN) out.push(t('set.blockPayments', { n: arDigits(payN) }));
+  if (ordN) out.push(t('set.blockOrders', { n: arDigits(ordN) }));
+  return out;
+}
+
 function viewSettings() {
   const s = state.settings;
+  // العملة المقفولة: الخانة نفسها تبان مقفولة، والسبب مكتوب جنبها (مش toast يطير)
+  const curLockList = currencyBlockers();
+  const curLocked = curLockList.length > 0;
   const root0 = view();
   setHeader(t('nav.settings'), null);
   view().innerHTML = `
@@ -4951,10 +5001,11 @@ function viewSettings() {
         <h2>الورشة</h2>
         <div class="field"><label>اسم الورشة</label><input name="wname" value="${esc(s.workshop.name)}"></div>
         <div class="field"><label>التليفون</label><input name="wphone" inputmode="tel" value="${esc(s.workshop.phone || '')}"></div>
-        <div class="field"><label>${esc(t('cur.workshop'))}</label>
-          <select name="wcurrency">
+        <div class="field"><label>${esc(t('cur.workshop'))}${curLocked ? ' 🔒' : ''}</label>
+          <select name="wcurrency" ${curLocked ? 'disabled aria-disabled="true"' : ''} style="${curLocked ? 'background:#f1f1f1;color:#666;cursor:not-allowed' : ''}">
             ${WORKSHOP_CURRENCIES.map((c) => `<option value="${esc(c.code)}" ${c.code === (s.currency || DEFAULT_WORKSHOP_CURRENCY) ? 'selected' : ''}>${esc((getLang() === 'en' ? c.nameEn : c.nameAr) + ' — ' + (getLang() === 'en' ? c.en : c.ar))}</option>`).join('')}
           </select>
+          ${curLocked ? `<p class="note" style="margin:4px 0 0;color:#8a4b00">${esc(t('set.curLockedStatic', { list: curLockList.join(' · ') }))}</p>` : ''}
           <p class="note" style="margin:4px 0 0">${esc(t('cur.workshopNote'))}</p>
         </div>
       </div>
