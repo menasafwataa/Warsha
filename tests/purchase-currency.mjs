@@ -1,0 +1,47 @@
+// العملة اللي المستخدم بيختارها في «توريد جديد» كانت بتضيع: المستند يتسجل EGP دايمًا،
+// فيبقى رقم باليورو معروض كأنه جنيه، وإجمالي المشتريات يجمع عملتين في رقم واحد.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { purchasesSummary } from '../purchases.js';
+
+let pass = 0;
+const ok = (n, f) => { f(); pass++; console.log('  ✓ ' + n); };
+const src = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+
+ok('التوريد بيسجّل العملة اللي اتاختارت', () => {
+  const i = src.indexOf("$('#dlvf', root).addEventListener('submit'");
+  const body = src.slice(i, i + 4000);
+  assert.ok(/rec\.currency = code;/.test(body), 'عملة التوريد مش بتتحفظ');
+  assert.ok(/rec\.amountIn = rec\.amountFx;/.test(body), 'المبلغ بعملة المستخدم مش متسجل');
+});
+
+ok('فاتورة الشراء بتاخد نفس العملة والمبلغ', () => {
+  assert.ok(/purchaseInv\.currency = rec\.currency/.test(src), 'فاتورة الشراء مش بتاخد العملة');
+  assert.ok(/purchaseInv\.amountIn = rec\.amountIn;/.test(src), 'فاتورة الشراء مش بتاخد المبلغ بعملة المستخدم');
+});
+
+ok('الإجمالي ما بيجمعش عملتين', () => {
+  const mixed = purchasesSummary([
+    { id: 'a', date: '2026-12-01', amount: 100, currency: 'EGP' },
+    { id: 'b', date: '2026-12-02', amount: 200, currency: 'EUR' }
+  ]);
+  assert.equal(mixed.total, null, 'لسه بيجمع عملتين في رقم');
+  assert.equal(mixed.mixed, true);
+  assert.deepEqual(mixed.byCurrency.map((c) => c.code).sort(), ['EGP', 'EUR']);
+
+  const one = purchasesSummary([
+    { id: 'a', date: '2026-12-01', amount: 100, currency: 'EGP' },
+    { id: 'b', date: '2026-12-02', amount: 50, currency: 'EGP' }
+  ]);
+  assert.equal(one.total, 150);
+  assert.equal(one.mixed, false);
+});
+
+ok('شاشة المشتريات بتعرض كل عملة لوحدها', () => {
+  const i = src.indexOf('function viewPurchases()');
+  const body = src.slice(i, i + 1400);
+  assert.ok(/byCurrency\.map/.test(body), 'الشاشة لسه بتعرض رقم واحد');
+  assert.ok(/egpIn\(/.test(body), 'الشاشة مش بتعرض عملة المستند');
+});
+
+console.log(`\n✓ ${pass} اختبار ناجح (عملة المشتريات)`);

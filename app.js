@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v453 · 2026-12-19';
+const APP_VERSION = 'v454 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -10483,7 +10483,17 @@ function viewStock() {
       totalKg: f.get('totalKg'), pricePerKg: perKg, pricePerBar: perBar,
       terms: f.get('terms'), invoiceNo: f.get('invoiceNo')
     });
-    if (fx) { rec.fx = fx; rec.amountFx = rec.amount > 0 ? Math.round((rec.amount / fx.rate) * 100) / 100 : 0; }
+    // العملة اللي المستخدم اختارها كانت بتضيع: المستند كان بيتسجل EGP دايمًا،
+    // فرقم اتكتب باليورو يظهر جنيه وإجمالي المشتريات يبقى غلط (مينا ١٩ ديسمبر).
+    rec.currency = code;
+    if (fx) {
+      rec.fx = fx;
+      rec.amountFx = rec.amount > 0 ? Math.round((rec.amount / fx.rate) * 100) / 100 : 0;
+      // اللي المستخدم كتبه بعملته، جنب المعادل بالعملة الأساسية — مش بدله
+      rec.amountIn = rec.amountFx;
+    } else {
+      rec.amountIn = rec.amount;
+    }
     if (!(rec.bars > 0)) { blockSave(e.target, 'اكتب عدد الأعواد'); return; }
     // توريد آجل من غير مورد = التزام على مفيش
     if (rec.terms === 'credit' && !rec.supplierId) {
@@ -10511,6 +10521,8 @@ function viewStock() {
       purchaseInv.source = 'delivery';
       purchaseInv.deliveryId = rec.id;
       purchaseInv.currency = rec.currency || moneyCurrency().code;
+      purchaseInv.amountIn = rec.amountIn;
+      if (rec.fx) purchaseInv.fx = rec.fx;
       rec.purchaseId = purchaseInv.id;
     }
     await db.put('deliveries', rec);
@@ -11089,7 +11101,10 @@ function viewPurchases() {
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>${t('pur.count')}</span><b>${list.count}</b></div>
-      <div class="sum"><span>${t('pur.total')}</span><b>${list.total == null ? t('pur.someNoPrice') : egp(list.total)}</b></div>
+      ${list.byCurrency.length > 1
+        ? list.byCurrency.map((c) => `<div class="sum"><span>${t('pur.total')} · ${esc(c.code)}</span><b>${egpIn({ currency: c.code }, c.total)}</b></div>`).join('')
+          + `<p class="note" style="margin:6px 2px 0">${t('pur.mixedNote')}</p>`
+        : `<div class="sum"><span>${t('pur.total')}</span><b>${list.total == null ? t('pur.someNoPrice') : egpIn({ currency: (list.byCurrency[0] || {}).code || moneyCurrency().code }, list.total)}</b></div>`}
       <div class="sum"><span>${t('pur.bars')}</span><span>${list.bars}</span></div>
       <a class="btn primary block" href="#/purchase/new" style="margin-top:8px">${t('pur.new')}</a>
     </div>
@@ -11099,7 +11114,10 @@ function viewPurchases() {
         return `<a class="item" href="#/purchase/${esc(i.id)}">
           <div class="grow"><div class="name">${t('inv.no', { n: esc(i.number || '—') })} · ${esc(sup.name || t('pur.noSupplier'))}</div>
           <div class="sub">${esc(arDate(i.date))} · ${t('pur.barsCount', { n: i.bars })} · ${i.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</div></div>
-          <b>${i.amount == null ? t('common.notRecorded') : egp(i.amount)}</b>
+          <b>${i.amount == null ? t('common.notRecorded')
+            : (i.amountIn != null && i.currency && i.currency !== moneyCurrency().code
+              ? egpIn({ currency: i.currency }, i.amountIn) + `<span class="muted" style="font-size:11px;display:block">${t('pur.equiv', { amt: egpIn({ currency: moneyCurrency().code }, i.amount) })}</span>`
+              : egpIn({ currency: i.currency || moneyCurrency().code }, i.amountIn != null ? i.amountIn : i.amount))}</b>
         </a>`;
       }).join('') : `<div class="empty">${t('pur.empty')}</div>`}
     </div>
