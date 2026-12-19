@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v448 · 2026-12-19';
+const APP_VERSION = 'v449 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -10327,6 +10327,22 @@ function viewStock() {
   };
   if (curSel) { curSel.addEventListener('change', showFx); showFx(); }
   // «نقدي» بيطلّع فلوس من الخزنة: لازم يبان المبلغ والرصيد اللي بعده قبل الحفظ
+  // شرط إجباري بيبان قبل الإرسال نفسه: الآجل من غير مورد مايتحفظش، والزرار بيقول السبب.
+  // (كان بيوقف من غير رسالة، فالمستخدم مايعرفش إذا اتحفظ ولا لأ.)
+  const dlvSubmit = root.querySelector('#dlvf button[type="submit"]');
+  if (dlvSubmit) {
+    dlvSubmit.addEventListener('click', (ev) => {
+      const form = $('#dlvf', root);
+      if (!form) return;
+      const sup = form.querySelector('select[name="supplierId"]');
+      const trm = form.querySelector('select[name="terms"]');
+      if (trm && String(trm.value) === 'credit' && sup && !sup.value) {
+        ev.preventDefault();
+        toast(t('pur.supplierRequired'));
+        if (sup) sup.focus();
+      }
+    }, true);
+  }
   const termsSel = root.querySelector('#dlvf select[name="terms"]');
   const termsNote = $('#dlvTermsNote', root);
   const cashAccount = () => {
