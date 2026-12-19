@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v567 · 2026-12-19';
+const APP_VERSION = 'v568 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -3833,7 +3833,7 @@ function blockIfIncomplete(o, { editHash } = {}) {
   const items = orderChecklist(o, { priceLocked: !!o.priceLocked, missingPrices: o.missingPrices || [] });
   if (!items.length) { box.hidden = true; return []; }
   box.hidden = false;
-  box.innerHTML = `<div class="need-head">مش هينفع تطبع أو تشارك قبل ما تخلّص الناقص ده</div>
+  box.innerHTML = `<div class="need-head">${esc(t('need.head'))}</div>
     <div class="chips">${items.map((it) => `<button type="button" class="chip" data-fix="${esc(it.fix)}">${esc(it.label)}</button>`).join('')}</div>`;
   // كل مخارج المستند بتتقفل مع بعض: الطابعة الحرارية كانت شغالة والزرار اللي
   // رسالة الطابعة بتوجّه له (طباعة / PDF) مقفول — نفس السبب، لازم نفس السلوك.
@@ -4494,7 +4494,7 @@ function viewInvoice(id, draft = null) {
   const invReturns = (state.returns || []).filter((r) => r && r.kind === 'sale' && r.invoiceId === inv.id);
   const returnedOnInvoice = Math.round(invReturns.reduce((a, r) => a + (Number(r.amount) || 0), 0) * 100) / 100;
   const canVoid = !draft && !voided && session.role === 'owner';
-  setHeader(draft ? 'مراجعة فاتورة' : `فاتورة ${inv.number}`, order ? `#/order/${order.id}` : '#/orders');
+  setHeader(draft ? t('inv.review') : t('inv.header', { n: arDigits(inv.number) }), order ? `#/order/${order.id}` : '#/orders');
   view().innerHTML = `
     ${draft ? `<div class="card no-print"><h2>راجع قبل الحفظ</h2><p>١. راجع العميل وأمر الشغل. ٢. راجع البنود والضريبة والإجمالي. ٣. أكد الحفظ لو كله تمام.</p><p>أمر الشغل بتاريخ ${esc(arDate(order?.date))}. ${draft.payment ? 'هيتسجل سند عربون من الأمر: '+esc(egp(draft.payment.amount)) : ''}</p><p class="muted">لسه ما اتحفظتش ومش هتتبعت لوحدها.</p></div>` : ''}
     ${voided ? `<div class="stalebar no-print" id="invVoidBar" style="display:block;background:#fdecec;border-color:#b03030;color:#8a1c1c">${esc(t('inv.voidedBar'))} ${order ? `<a href="#/order/${esc(order.id)}/edit">عدّل الأمر واعمل فاتورة جديدة</a>` : ''}</div>` : ''}
@@ -6478,7 +6478,7 @@ function viewTypes() {
     </div>
     ${Object.entries(systems).map(([k, d]) => `<a class="item" href="#/settings/type/${esc(cur)}/${esc(k)}" style="margin-bottom:6px">
       <div class="grow"><div class="name">${esc(d.name)}</div>
-      <div class="sub">${esc(CALC_LABEL[d.calc || 'pieces'] || d.calc || '')}${d.material ? ' · ' + esc(d.material) : ''}${d.wastePct ? ' · هالك ' + d.wastePct + '٪' : ''} · ${d.pricePerM2 > 0 ? egp(d.pricePerM2) + '/م²' : ((state.settings.pricing || {}).salePerM2 > 0 ? 'سعر الورشة ' + egp(state.settings.pricing.salePerM2) + '/م²' : 'السعر مش متسجل')}</div></div>
+      <div class="sub">${esc(t('calc.t.' + (d.calc || 'pieces'))) }${d.material ? ' · ' + esc(d.material) : ''}${d.wastePct ? ' · ' + esc(t('calc.wasteShort', { n: arDigits(d.wastePct) })) : ''} · ${d.pricePerM2 > 0 ? egp(d.pricePerM2) + '/م²' : ((state.settings.pricing || {}).salePerM2 > 0 ? 'سعر الورشة ' + egp(state.settings.pricing.salePerM2) + '/م²' : 'السعر مش متسجل')}</div></div>
       <div class="amt">›</div></a>`).join('') || '<div class="muted">مفيش أنواع</div>'}
     <a class="btn block" href="#/settings/type/${esc(cur)}/new" style="margin-top:10px">+ نوع شغل جديد</a>`;
   $('#matSel').onchange = (e) => { state.typesMaterial = e.target.value; route(); };
@@ -6932,15 +6932,15 @@ function viewShop() {
     <a class="item" href="#/reservations"><div class="grow"><div class="name">المتاح والمحجوز</div>
       <div class="sub">توزيع المخزون على الأوامر · مين جاهز ومين ناقص</div></div></a>
     <a class="item" href="#/stock"><div class="grow"><div class="name">المخزون والمشتريات</div>
-      <div class="sub">${(state.deliveries || []).length} توريد · ${(state.offcuts || []).filter((o) => !o.usedBy).length} باقة قص · أمر شراء</div></div></a>
+      <div class="sub">${esc(t('hub.supplies', { n: arDigits((state.deliveries || []).length), offcuts: arDigits((state.offcuts || []).filter((o) => !o.usedBy).length) }))}</div></div></a>
     <a class="item" href="#/gallery"><div class="grow"><div class="name">معرض الأعمال</div>
-      <div class="sub">${(state.gallery || []).length} صورة · شغلك اللي بتوريه للعميل الجديد</div></div></a>
+      <div class="sub">${esc(t('hub.gallery', { n: arDigits((state.gallery || []).length) }))}</div></div></a>
     <a class="item" href="#/accessories"><div class="grow"><div class="name">الإكسسوارات والزجاج</div>
-      <div class="sub">${catalogOf(state.settings).length} صنف · كود وصورة وسعر ومخزون</div></div></a>
+      <div class="sub">${esc(t('hub.catalog', { n: arDigits(catalogOf(state.settings).length) }))}</div></div></a>
     <a class="item" href="#/prices"><div class="grow"><div class="name">مقارنة أسعار الموردين</div>
       <div class="sub">الأرخص لكل قطاع والفرق بالنسبة</div></div></a>
     <a class="item" href="#/suppliers"><div class="grow"><div class="name">الموردين</div>
-      <div class="sub">${(state.suppliers || []).length} مورد · أرصدة وكشوف</div></div></a>
+      <div class="sub">${esc(t('hub.suppliers', { n: arDigits((state.suppliers || []).length) }))}</div></div></a>
     <a class="item" href="#/settings/kitchen"><div class="grow"><div class="name">${esc(t('kitset.title'))}</div>
       <div class="sub">${esc(t('kitset.type'))} · ${esc(t('kitset.doorTrim'))}</div></div></a>
     <a class="item" href="#/subscribe"><div class="grow"><div class="name">${esc(t('pro.current'))}</div>
