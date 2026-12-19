@@ -3,6 +3,26 @@
 // ممنوع نلمس: الجداول، القوايم المبنية من بيانات، خانات الإدخال، أو أي عنصر عليه data-nodict.
 
 export const UI_MAP = {
+  // المخزون والتوريد
+  'توريد جديد': 'New supply', 'المورد': 'Supplier', '— من غير مورد —': 'No supplier',
+  'عدد الأعواد': 'Number of bars', 'طول العود مم (اختياري)': 'Bar length (mm, optional)',
+  'الوزن الفعلي كجم': 'Actual weight (kg)', 'سعر الكيلو': 'Price per kg', 'أو سعر العود': 'Or price per bar',
+  'الدفع': 'Payment', 'رقم فاتورة المورد (اختياري)': 'Supplier invoice no. (optional)',
+  'سجّل التوريد': 'Record the supply', 'أسعار الموردين': 'Supplier prices',
+  'رصيد مخزون القطاعات (من المستندات)': 'Profile stock (from documents)',
+  'مفيش توريدات مسجلة لسه.': 'No supplies recorded yet.',
+  'تقييم مخزون الإكسسوار': 'Accessory stock value',
+  'مفيش رصيد إكسسوار مسجل لسه.': 'No accessory stock recorded yet.',
+  'القديم الأول (FIFO)': 'Oldest first (FIFO)', 'الأحدث الأول (LIFO)': 'Newest first (LIFO)',
+  'تحت الحد الأدنى': 'Below minimum',
+  'مفيش صنف تحت الحد الأدنى (الحد بيتسجل من الجرد تحت).': 'No item below the minimum (set it in the count below).',
+  'المستودع الرئيسي': 'Main warehouse',
+  // الإعدادات العامة
+  'نوع جديد': 'New type', 'العربي': 'Arabic', 'نسخة دلوقتي': 'Back up now',
+  'استرجاع من ملف': 'Restore from file', 'تحميل': 'Loading', 'تركيب': 'Installation',
+  'عمالة يومية': 'Daily labour', 'أوناش': 'Cranes', 'تصاريح/رسوم': 'Permits and fees',
+  'بوصة': 'Inch', 'حفظ البراند': 'Save brand', 'البراند والطباعة': 'Brand and printing',
+  'اللوجو': 'Logo', 'الخدمات': 'Services', 'خدمات': 'Services',
   // لوحة القيادة والورشة
   'أوامر مفتوحة': 'Open orders', 'أوامر متأخرة': 'Late orders', 'في الخطر': 'At risk',
   'مفيش أوامر مفتوحة.': 'No open orders.', 'النهاردة': 'Today',
