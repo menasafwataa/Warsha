@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v570 · 2026-12-19';
+const APP_VERSION = 'v571 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1803,7 +1803,13 @@ function route() {
     const m = path.match(re);
     if (m) {
       window.scrollTo(0, 0);
-      const result = fn(m);
+      // خطأ في شاشة واحدة ما يقفلش البرنامج: بنعرض الرسالة وبنكمل، وأي تنقل بعده بيرسم عادي
+      let result;
+      try { result = fn(m); } catch (err) {
+        console.error('route', path, err);
+        showFatal(err);
+        return null;
+      }
       baselines(view());
       // الوضع الإنجليزي: النصوص اللي مكتوبة بالإيد جوه الشاشة بتترجم بعد الرسم
       try { translateDom(view(), getLang()); } catch (err) { void err; }
@@ -3278,6 +3284,22 @@ async function saveDraftInner(existing) {
     saveMark('no-price');
     return;
   }
+  // أمر اتحوّل لفاتورة سارية: تعديله بيخلّي الأمر والفاتورة أرقام مختلفة،
+  // والفلوس بتتحصّل على الفاتورة. ممنوع حفظ صامت بيفرّق الرقمين.
+  {
+    const orderId = known ? known.id : draft.id;
+    const liveInv = (state.invoices || []).find((i) => i.orderId === orderId && i.voided !== true);
+    if (liveInv) {
+      const invTotal = Number(liveInv.total) || 0;
+      const newTotal = Number(c.sale != null ? c.sale : c.total) || 0;
+      if (Math.abs(newTotal - invTotal) > 0.01) {
+        blockSave(saveAnchor, t('ord.invoicedChange', {
+          n: arDigits(liveInv.number), a: egp(invTotal), b: egp(newTotal)
+        }));
+        return;
+      }
+    }
+  }
   if (c.error || !c.lines.length) {
     const why = c.error || whyNoLines(c, saveDraftDoc);
     blockSave(saveAnchor, why);
@@ -3437,6 +3459,19 @@ function viewOrder(id) {
       <div class="muted" style="font-size:12px;margin-top:4px">${esc(t('q.daysMismatchHint'))}</div>
     </div>`;
   })();
+  // الأمر والفاتورة مختلفين في الإجمالي: لازم يبان، مش يتساب في السكوت
+  const invoiceMismatch = (() => {
+    const live = (state.invoices || []).find((i) => i.orderId === o.id && i.voided !== true);
+    if (!live) return '';
+    const a = Number(o.total) || 0;
+    const b = Number(live.total) || 0;
+    if (Math.abs(a - b) < 0.01) return '';
+    return `<div class="card" id="invMismatch" style="border-color:#b03030;background:#fdecec">
+      <b style="color:#8a1c1c">${esc(t('ord.invMismatch', { n: arDigits(live.number), a: egp(a), b: egp(b) }))}</b>
+      <div class="muted" style="font-size:12px;margin-top:4px">${esc(t('ord.invMismatchHint'))}</div>
+      <a class="btn block" href="#/invoice/${esc(live.id)}" style="margin-top:8px;text-align:center">${esc(t('ord.openInvoice'))}</a>
+    </div>`;
+  })();
   const designLine = designNewer
     ? `<div class="card" id="designNewer" style="border-color:#e8c9a0;background:#fff9f0">
         <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -3458,6 +3493,7 @@ function viewOrder(id) {
       </div>`
     : '';
   view().innerHTML = `
+    ${invoiceMismatch}
     ${quoteDaysWarn}
     ${designLine}
     <div class="card">

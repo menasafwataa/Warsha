@@ -11,7 +11,7 @@ ok('شاشة الأمر بتسجّل المفتاح اللي بتكتب تحته
 });
 
 ok('الحفظ بيمسح مفتاح المسودة الجديدة كمان، مش بس مفتاح الأمر', () => {
-  const block = app.slice(app.indexOf('async function saveDraftInner'), app.indexOf('async function saveDraftInner') + 6000);
+  const block = app.slice(app.indexOf('async function saveDraftInner'), app.indexOf('async function saveDraftInner') + 9000);
   assert.ok(/new Set\(\[draftKey, editorDraftKey, `unfinished-order:\$\{wid\(\)\}:new`\]\)/.test(block), 'مفتاح :new مش بيتمسح');
   assert.ok(/db\.del\('settings', k\)/.test(block), 'المفتاح مش بيتشال من التخزين');
   assert.ok(/delete state\.unfinishedOrders\?\.\[k\]/.test(block), 'المفتاح مش بيتشال من الذاكرة');
