@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v542 · 2026-12-19';
+const APP_VERSION = 'v543 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -3323,6 +3323,9 @@ function viewOrder(id) {
       if (!revs.length) return head + `<p class="muted">${t('ord.noVersions')}</p></div>`;
       const opts = revs.map((r, i) => `<option value="${esc(r.id)}">${t('ord.versionNo', { n: arDigits(revs.length - i) })} · ${esc(revDate(r.at))}</option>`).join('');
       const cmp = state.versionCompare && state.versionCompare.orderId === o.id ? state.versionCompare : null;
+      // المقارنة محتاجة نسختين. بنسخة واحدة الشاشتين كانوا بيقفوا جنب بعض
+      // ومفيش حاجة يتقارنوا — فبنقول السبب بدل كنترول ميت.
+      if (revs.length < 2) return head + `<p class="muted" style="font-size:12px">${t('ver.needTwo')}</p>`;
       return head + `<div class="row" style="gap:6px;align-items:flex-end;margin:8px 0">
           <div style="flex:1"><label>${t('ver.from')}</label><select id="verFrom">${opts}</select></div>
           <div style="flex:1"><label>${t('ver.to')}</label><select id="verTo">${opts}</select></div>
