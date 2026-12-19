@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v562 · 2026-12-19';
+const APP_VERSION = 'v563 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2117,12 +2117,23 @@ function viewEditor(orderId) {
   }
   if(!existing&&configured)for(const unit of draft.units)if(!unit.profileSystem)unit.profileSystem=defaultUnit(MS(),unit.system).profileSystem;
   state.draft = draft;
+  // مفيش سعر متسجل للورشة ولا لنوع الشغل: الأمر هيتحسب بصفر. بنقولها فوق الشاشة
+  // قبل ما يملأ عشرين خانة، بدل ما يكتشفها وقت الفاتورة. (مينا ١٩ ديسمبر)
+  const noPrice = (() => {
+    if (existing) return false;
+    try { const c0 = computeOrder(draft, state.settings || {}); return !!c0.priceLocked && !(Number(c0.sale) > 0); } catch (e) { return false; }
+  })();
 
   setHeader(existing ? 'تعديل أمر شغل' : 'أمر شغل جديد', existing ? `#/order/${existing.id}` : '#/orders');
   view().innerHTML = `
     ${draftRestored ? `<div class="stalebar" id="draftRestoredBar" style="display:flex;gap:8px;align-items:center;justify-content:space-between">
       <span>${t('ed.draftRestored')}</span>
       <button class="btn" type="button" id="draftStartNew" style="padding:6px 10px;min-height:34px">${t('ed.startNew')}</button>
+    </div>` : ''}
+    ${noPrice ? `<div class="card" id="noPriceCard" style="border-color:#b03030;background:#fff5f5">
+      <h2 style="color:#8a1c1c;margin:0 0 4px">مفيش سعر متسجل</h2>
+      <p class="note" style="margin:0 0 8px;color:#7a2020">حدّد سعر المتر الأول — من غير سعر الأمر بيتحسب بصفر ومش هينفع تطلع بيه فاتورة.</p>
+      <a class="btn primary block" href="#/settings">حدّد سعر المتر</a>
     </div>` : ''}
     <div class="card" id="stepsCard"></div>
     ${!configured&&!existing?`<div id="missingProfileSetup" class="card" data-step-card="system" style="border-color:#b06a00;background:#fff8ec"><h2 style="color:#8a4b00">${t('ded.unset')}</h2><p class="note" style="margin:0 0 8px">${esc(profileEstimateTag(state.settings) || '')}</p><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${t('ded.choose')}</a></div>`:''}
@@ -3207,6 +3218,12 @@ async function saveDraftInner(existing) {
   const wagesOfOrder = orderWagesOf({ id: known ? known.id : draft.id }, state.wages || [], state.settings);
   const c = computeOrder(wagesOfOrder.length ? { ...saveDraftDoc, wages: wagesOfOrder } : saveDraftDoc, state.settings);
   saveMark('computed', { error: c.error || null, lines: (c.lines || []).length, total: c.total ?? null, sale: c.sale ?? null });
+  // أمر جديد من غير أي سعر متسجل: مفيش حفظ. الحفظ بيقول السبب بدل ما يكتب أمر بصفر.
+  if (!known && c.priceLocked && !(Number(c.sale) > 0)) {
+    blockSave(saveAnchor, 'مفيش سعر — حدّد سعر المتر الأول في الإعدادات');
+    saveMark('no-price');
+    return;
+  }
   if (c.error || !c.lines.length) {
     const why = c.error || whyNoLines(c, saveDraftDoc);
     blockSave(saveAnchor, why);
