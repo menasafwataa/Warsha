@@ -13,6 +13,30 @@ export const DEFAULT_METHODS = [
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
+/**
+ * أرقام المستندات: كل دفعة وكل مرتجع لازم يبقى له رقم على الورق يتطابق مع التصدير.
+ * المستندات القديمة كانت بتتصدّر بالمعرّف الداخلي (abc123) — مفيش رقم مستند.
+ * الدالة دي بترقّم اللي مالوش رقم بالترتيب الزمني مرة واحدة، وبعد كده الرقم ثابت.
+ * بترجع المستندات اللي اتغيّرت بس (عشان اللي بينادي يحفظهم).
+ */
+export function assignDocNumbers(records = []) {
+  const list = (records || []).filter(Boolean);
+  const missing = list.filter((r) => r.number == null || String(r.number).trim() === '');
+  if (!missing.length) return [];
+  let n = list.reduce((m, r) => Math.max(m, Number(r.number) || 0), 0);
+  const ordered = [...missing].sort((a, b) =>
+    String(a.date || a.createdAt || '').localeCompare(String(b.date || b.createdAt || '')) ||
+    String(a.id || '').localeCompare(String(b.id || '')));
+  const changed = [];
+  for (const r of ordered) { n += 1; r.number = n; changed.push(r); }
+  return changed;
+}
+
+/** رقم المستند الجاي في سلسلة (دفعات أو مرتجعات). */
+export function nextDocNumber(records = []) {
+  return (records || []).reduce((m, r) => Math.max(m, Number(r && r.number) || 0), 0) + 1;
+}
+
 export function methods(settings = {}) {
   const list = (settings.paymentMethods || []).filter((m) => m && m.key);
   return list.length ? list : DEFAULT_METHODS;

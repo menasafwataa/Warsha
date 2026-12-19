@@ -35,7 +35,7 @@ import { marbleList, addMarble, removeMarble, setMarblePrice, marbleSpec, MARBLE
 import { translateUi, watchUi } from './ui-map.js';
 import { BUNDLED_FINISHES, finishesOf, finishOptions, finishPriceNote, resolveColourName, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
-import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement, reversalRecord, reversalOf, unassignedCredit } from './payments.js';
+import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement, reversalRecord, reversalOf, unassignedCredit, assignDocNumbers, nextDocNumber } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v451 · 2026-12-19';
+const APP_VERSION = 'v452 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1011,11 +1011,24 @@ async function syncBackupStamp() {
   } catch (e) { void e; }
 }
 
+/**
+ * ترقيم المستندات: كل دفعة ومرتجع لازم يبقى له رقم على الورق يتطابق مع التصدير.
+ * من غيرها عمود «رقم الدفعة» في الإكسل كان بيطلع المعرّف الداخلي (abc123).
+ */
+async function ensureDocNumbers(store) {
+  const changed = assignDocNumbers(state[store] || []);
+  for (const r of changed) { try { await db.put(store, r); } catch (e) { void e; } }
+  return changed.length;
+}
+
 async function loadAll() {
   // قايمة المخازن من db.js نفسها — مفيش قايمة تانية تتنسى فيها مخزن جديد
   const names = STORES.filter((n) => n !== 'settings' && n !== 'workshops' && n !== 'media' && !n.startsWith('sync'));
   const values=await Promise.all(names.map(name=>db.getAll(name)));
   names.forEach((name,i)=>{state[name]=values[i].filter(inWs);});
+  // المستندات القديمة بتاخد رقمها هنا مرة واحدة (الدفعات والمرتجعات)
+  await ensureDocNumbers('payments');
+  await ensureDocNumbers('returns');
   await syncBackupStamp();
 }
 
@@ -4792,6 +4805,7 @@ async function saveCollection({ amount, method, invoice, note }) {
   rec.currency = rec.currency || moneyCurrency().code;
   await db.put('payments', rec);
   state.payments = [...(state.payments || []), rec];
+  void ensureDocNumbers('payments');
   if (invoice) {
     // مش بنزوّد «مدفوع» بإيدينا: بنعيد حسابها من المستندات بعد ما المستند اتسجل
     const next = applyDocumentedPaid(invoice, state.payments || [], state.returns || []);
@@ -4829,6 +4843,7 @@ async function reverseCollection(paymentId) {
   const rev = reversalRecord(p, { reason, workshopId: wid() });
   await db.put('payments', rev);
   state.payments = [...(state.payments || []), rev];
+  void ensureDocNumbers('payments');
   if (inv) {
     const next = applyDocumentedPaid(inv, state.payments, state.returns || []);
     next.currency = next.currency || moneyCurrency().code;
@@ -5112,9 +5127,9 @@ function viewSupplier(id) {
       ${s.phone && waNumber(s.phone) ? `<a class="btn block" id="supAskPrice" href="https://wa.me/${esc(waNumber(s.phone))}?text=${encodeURIComponent(t('sup.askPriceMsg', { n: (state.settings.workshop || {}).name || '' }))}" target="_blank" rel="noopener" style="margin-top:8px">${esc(t('sup.askPrice'))}</a>` : ''}
     </div>
     <div class="row" style="margin:0 4px 10px">
-      <button class="btn primary" id="addPurchase" style="flex:1">+ مشتريات</button>
-      <button class="btn" id="addPay" style="flex:1">سند دفع</button>
-      <a class="btn" href="#/return/purchase/${esc(s.id)}" style="flex:1">مرتجع شراء</a>
+      <button class="btn primary" id="addPurchase" style="flex:1 1 30%;white-space:nowrap">+ مشتريات</button>
+      <button class="btn" id="addPay" style="flex:1 1 30%;white-space:nowrap">سند دفع</button>
+      <a class="btn" id="supReturnBtn" href="#/return/purchase/${esc(s.id)}" style="flex:1 1 30%;white-space:nowrap">مرتجع شراء</a>
     </div>
     <div class="card">
       <h2>أسعاره لكل قطاع</h2>
@@ -11055,6 +11070,7 @@ function viewPurchaseReturn(supplierId) {
     rec.workshopId = wid();
     await db.put('returns', rec);
     state.returns = [...(state.returns || []), rec];
+    void ensureDocNumbers('returns');
     toast('اتسجل مرتجع الشراء');
     viewPurchaseReturn(supplierId);
   });
@@ -13537,6 +13553,7 @@ function viewAging() {
       await db.put('payments', pay);
       const pi = (state.payments || []).findIndex((p) => p.id === payId);
       if (pi >= 0) state.payments[pi] = pay; else state.payments = [...(state.payments || []), pay];
+      void ensureDocNumbers('payments');
       // بعد الربط: «مدفوع» بتتحسب من المستندات، مش بجمع يدوي
       const nextInv = applyDocumentedPaid(inv, state.payments || [], state.returns || []);
       await db.put('invoices', nextInv);
