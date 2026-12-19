@@ -7,7 +7,7 @@ import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogu
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight, mergeSettings } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag, priceEstimateShort } from './steps.js';
-import { emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
+import { setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
 import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v463 · 2026-12-19';
+const APP_VERSION = 'v464 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -614,6 +614,8 @@ async function boot() {
   }
   // اللغة: بتتقرا من إعدادات الورشة، وبتتطبق على الصفحة (اتجاه + تسميات)
   setLang((state.settings && state.settings.lang) || 'ar');
+  // لغة الأرقام والتواريخ: «ج» عربي وEGP إنجليزي — من نفس إعداد اللغة
+  setMoneyLang((state.settings && state.settings.lang) || 'ar');
   // عملة الورشة: بتتقرا من إعداداتها مرة عند الفتح، وكل الأرقام بتطلع بيها
   setMoneyCurrency(workshopCurrency(state.settings && state.settings.currency));
   installArabicInputs();
@@ -1749,7 +1751,7 @@ function viewOrders() {
       <div class="tabs" style="margin:10px 0 0">
         <button class="btn" data-filter="all" aria-pressed="${filter === 'all'}">${t('ord.all')}</button>
         <button class="btn" data-filter="late" aria-pressed="${filter === 'late'}">${t('ord.late')}</button>
-        ${ORDER_STATUS.map((s) => `<button class="btn" data-filter="${s.key}" aria-pressed="${filter === s.key}">${s.name}</button>`).join('')}
+        ${ORDER_STATUS.map((s) => `<button class="btn" data-filter="${s.key}" aria-pressed="${filter === s.key}">${esc(stageLabel(s.key))}</button>`).join('')}
       </div>
     </div>
     <div class="list" id="ordList">
@@ -4200,7 +4202,7 @@ function priceKeyLabel(key) {
 function viewSettings() {
   const s = state.settings;
   const root0 = view();
-  setHeader('الإعدادات', null);
+  setHeader(t('nav.settings'), null);
   view().innerHTML = `
     <form id="sf">
       <div class="card">
@@ -4386,6 +4388,7 @@ function viewSettings() {
     el.addEventListener('change', async () => {
       state.settings.lang = el.value;
       setLang(el.value);
+      setMoneyLang(el.value);
       applyDocumentLang(el.value);
       applyNavLabels();
       await saveGlass();
@@ -4907,8 +4910,8 @@ function viewCollections() {
   const shown = collectionsByMethod(all, state.settings, 'all');
   view().innerHTML = `
     <div class="card">
-      <div class="sum"><span>إجمالي التحصيل</span><b>${egp(agg.total)}</b></div>
-      ${agg.used.length ? agg.used.map((r) => `<div class="sum"><span>${esc(r.name)}</span><span>${egp(r.total)} · ${r.count}</span></div>`).join('') : '<div class="muted">مفيش تحصيل لسه</div>'}
+      <div class="sum"><span>${t('col.total')}</span><b>${egp(agg.total)}</b></div>
+      ${agg.used.length ? agg.used.map((r) => `<div class="sum"><span>${esc(r.name)}</span><span>${egp(r.total)} · ${r.count}</span></div>`).join('') : '<div class="muted">' + t('col.none') + '</div>'}
     </div>
     <div class="tabs scroll" style="margin:0 4px 10px">
       <button class="btn" data-pfilter="all" aria-pressed="${filter === 'all'}">الكل</button>
@@ -4926,7 +4929,7 @@ function viewCollections() {
           ${isRev || undone ? '' : `<button class="btn" data-reverse="${esc(p.id)}" title="${esc(t('common.reversal'))}">${esc(t('common.reverse'))}</button>`}</div>`;
       }).join('') : '<div class="muted">مفيش حركات</div>'}
     </div>
-    <div class="muted" style="text-align:center;margin:10px 0">المجموع المعروض: ${egp(shown.total)}</div>
+    <div class="muted" style="text-align:center;margin:10px 0">${t('col.shown', { amt: egp(shown.total) })}</div>
     <div style="height:12px"></div>`;
   const root = view();
   root.querySelectorAll('[data-pfilter]').forEach((b) => {

@@ -56,10 +56,13 @@ export function arPlural(n, forms = []) {
   return many;
 }
 
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
 export function arDate(iso) {
   const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return String(iso || '');
-  const name = AR_MONTHS[Number(m[2]) - 1];
+  const idx = Number(m[2]) - 1;
+  const name = LANG === 'en' ? EN_MONTHS[idx] : AR_MONTHS[idx];
   if (!name) return String(iso || '');
   return `${arDigits(String(Number(m[3])))} ${name} ${arDigits(m[1])}`;
 }
@@ -155,6 +158,11 @@ const money = (n, cur = 'ج') => `${LRI}${arNumber(n)}${NBSP}${cur}${PDI}`;
 // عملة الورشة: بتتحط مرة عند فتح البرنامج من إعداداتها، وكل الأرقام بتطلع بيها.
 // مفيش تحويل — اللي بتختاره الورشة هو اللي بيتكتب وبيتحفظ.
 let MONEY_CUR = { code: 'EGP', ar: 'ج', en: 'EGP' };
+// لغة العرض الحالية: «ج» في العربي وEGP في الإنجليزي. أي دالة بتنسيق بتحترمها
+// من غير ما كل مكان يبعت اللغة بإيده (ده اللي كان بيخلي «owes 17,034 ج» في الإنجليزي).
+let LANG = 'ar';
+export function setMoneyLang(code) { LANG = String(code || 'ar').toLowerCase().startsWith('en') ? 'en' : 'ar'; }
+export const moneyLang = () => LANG;
 export function setMoneyCurrency(c) {
   if (c && c.code) MONEY_CUR = { code: c.code, ar: c.ar || c.code, en: c.en || c.code };
 }
@@ -163,9 +171,9 @@ export const moneyCurrency = () => MONEY_CUR;
 // العملة بتبدّل مع لغة المستند: الورقة اللي بتتطبع بالإنجليزي بتطلع EGP مش «ج»
 /** مبلغ بعملة مستند معيّن (أمر/فاتورة/سند/مصروف/شراء).
  *  المستند بيتعرض بعملته هو — مش بعملة الورشة الحالية — عشان رقم قديم ما يتلبسش بعملة تانية. */
-export const egpIn = (doc, n, code = 'ar') => {
+export const egpIn = (doc, n, code = null) => {
   const c = workshopCurrency((doc && doc.currency) || MONEY_CUR.code);
-  return fmtMoneyIn(c, n, code);
+  return fmtMoneyIn(c, n, code || LANG);
 };
 
 const fmtMoneyIn = (c, n, code = 'ar') => {
@@ -180,12 +188,12 @@ const fmtMoneyIn = (c, n, code = 'ar') => {
   return v < 0 ? `${LRI}−${arNumber(Math.abs(v))}${NBSP}${cur}${PDI}` : `${LRI}${arNumber(v)}${NBSP}${cur}${PDI}`;
 };
 
-export const egp = (n, code = 'ar') => {
+export const egp = (n, code = null) => {
   // قيمة مش موجودة = «—» مش صفر. صفر مكان رقم حقيقي بيدّي إحساس غلط إن الحساب خلص.
   if (n == null || n === '') return '—';
   const v = Number(n);
   if (!Number.isFinite(v)) return '—';
-  return fmtMoneyIn(MONEY_CUR, v, code);
+  return fmtMoneyIn(MONEY_CUR, v, code || LANG);
 };
 
 /**
@@ -583,11 +591,17 @@ export function warrantyState(order = {}, settings = {}, today = todayISO()) {
  * قبل المراحل بتظهر في مكانها الصح من غير ترحيل.
  */
 export const ORDER_STAGES = [
-  { key: 'new', name: 'مقاس' },
-  { key: 'making', name: 'تصنيع' },
-  { key: 'installing', name: 'تركيب' },
-  { key: 'done', name: 'تم' }
+  { key: 'new', name: 'مقاس', nameEn: 'Measure' },
+  { key: 'making', name: 'تصنيع', nameEn: 'Making' },
+  { key: 'installing', name: 'تركيب', nameEn: 'Install' },
+  { key: 'done', name: 'تم', nameEn: 'Done' }
 ];
+
+/** اسم المرحلة بلغة البرنامج — شريط الفلاتر كان بيخلط «All · Late · مقاس» */
+export const stageLabel = (key) => {
+  const st = ORDER_STAGES.find((s) => s.key === key) || {};
+  return (LANG === 'en' ? st.nameEn : st.name) || st.name || String(key || '');
+};
 const STAGE_ALIASES = { measure: 'new', fabricate: 'making', install: 'installing', finished: 'done' };
 
 /** مرحلة الأمر زي ما هي محفوظة (بترجع مفتاح من ORDER_STAGES دايمًا). */

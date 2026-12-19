@@ -1,15 +1,18 @@
-import { todayISO } from './model.js';
+import { todayISO, moneyLang } from './model.js';
 
 // طرق الدفع والحسابات: نفس أسامي وأسلوب المندوب، عشان البرنامجين يبقوا عيلة واحدة.
 // الطريقة بيانات في الإعدادات (paymentMethods)، والافتراضي نقدي، ومش إجبارية.
 
 export const DEFAULT_METHODS = [
-  { key: 'cash', name: 'نقدي' },
-  { key: 'instapay', name: 'انستا باي' },
-  { key: 'wallet', name: 'محفظة إلكترونية' },
-  { key: 'bank', name: 'تحويل بنكي' },
-  { key: 'cheque', name: 'شيك' }
+  { key: 'cash', name: 'نقدي', nameEn: 'Cash' },
+  { key: 'instapay', name: 'انستا باي', nameEn: 'InstaPay' },
+  { key: 'wallet', name: 'محفظة إلكترونية', nameEn: 'Wallet' },
+  { key: 'bank', name: 'تحويل بنكي', nameEn: 'Bank transfer' },
+  { key: 'cheque', name: 'شيك', nameEn: 'Cheque' }
 ];
+
+/** اسم طريقة الدفع بلغة البرنامج (الأسامي اللي المستخدم كتبها بتفضل زي ما هي). */
+const methodLabel = (m) => (moneyLang() === 'en' && m && m.nameEn ? m.nameEn : (m && m.name) || '');
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -39,7 +42,9 @@ export function nextDocNumber(records = []) {
 
 export function methods(settings = {}) {
   const list = (settings.paymentMethods || []).filter((m) => m && m.key);
-  return list.length ? list : DEFAULT_METHODS;
+  const src = list.length ? list : DEFAULT_METHODS;
+  // في الإنجليزي بنعرض الاسم الإنجليزي للطرق الافتراضية
+  return src.map((m) => ({ ...m, name: methodLabel(m) || m.key }));
 }
 
 export function defaultMethod(settings = {}) {
@@ -51,6 +56,7 @@ export function methodName(settings = {}, key) {
   const list = methods(settings);
   return (list.find((m) => m.key === key) || {}).name || (key || 'نقدي');
 }
+export { methodLabel };
 
 /** إجمالي التحصيل لكل طريقة، والفلتر بيرجع الطريقة المختارة بس. */
 export function collectionsByMethod(payments = [], settings = {}, filter = 'all') {
