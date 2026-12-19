@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v503 · 2026-12-19';
+const APP_VERSION = 'v504 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -17631,11 +17631,25 @@ function viewOrderField(id) {
   if (applyBtn) applyBtn.onclick = async () => {
     const fresh = flushFields();
     const applied = applyToUnits(fresh);
-    if (!applied.changes.length) { toast(t('field.noChanges')); return; }
+    // كل فرع بيقول سببه بالاسم — «مفيش فرق» لوحدها كانت بتخبّي إن القياس ما وصلش
+    actionDiag('field-apply', {
+      units: (fresh.units || []).map((u) => ({ id: u.id, w: u.widthCm, h: u.heightCm })),
+      field: fresh.field || null,
+      changes: applied.changes.length
+    });
+    if (!applied.changes.length) {
+      const rec = fresh.field || {};
+      const first = Object.keys(rec)[0];
+      const shown = first && rec[first] ? `${rec[first].wCm || '—'}×${rec[first].hCm || '—'}` : '—';
+      toast(t('field.noChangesWhy', { size: shown }));
+      return;
+    }
     // المقاس بيمس الأمتار والسعر: بنعيد الحساب من نفس دالة الأمر، مش بجمع بإيدينا
     const comp = computeOrder(applied.order, state.settings);
     if (comp.error || (comp.problems || []).length) {
-      toast(comp.error || t('field.notMeasured'));
+      const why = comp.error || (comp.problems || []).map((p) => p.reason).filter(Boolean).join(' · ');
+      actionDiag('field-apply-blocked', { why: String(why || '') });
+      toast(why || t('field.notMeasured'));
       return;
     }
     const merged = { ...applied.order, ...orderRecord(applied.order, comp) };
