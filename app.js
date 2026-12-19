@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v493 · 2026-12-19';
+const APP_VERSION = 'v494 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -3508,11 +3508,11 @@ function viewSheet(id) {
       <div class="muted" style="min-height:16px">${esc(state.settings.workshop.phone || '')}</div>
       <div class="muted" style="min-height:16px">${esc(state.settings.workshop.address || '')}</div>
       <div style="margin-top:8px">مقايسة · ${esc(arDate(o.date))}</div>
-      <div>العميل: <b>${esc(o.customer.name || '—')}</b>${o.customer.phone ? ' · ' + esc(o.customer.phone) : ''}</div>
+      <div>${esc(t('inv.customerLabel'))}: <b>${esc(o.customer.name || '—')}</b>${o.customer.phone ? ' · ' + esc(o.customer.phone) : ''}</div>
       ${o.design && o.design.image ? `<img src="${o.design.image}" alt="تصميم الغرفة" style="width:100%;max-height:360px;object-fit:contain;border-radius:10px;margin:8px 0;background:#f5f2ec;border:1px solid #e3ded4">` : ''}
       <div id="sheetScenes" class="row" style="margin-top:10px;${o.design && o.design.image ? 'display:none' : ''}"></div>
       <table>
-        <thead><tr><th>البند</th><th>المقاس سم</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
+        <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
         <tbody>
           ${o.lines.map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
           ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
@@ -4200,12 +4200,12 @@ function viewInvoice(id, draft = null) {
       <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
       <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
       <div style="display:flex;justify-content:space-between;margin-top:8px">
-        <span>فاتورة رقم <b>${inv.number}</b></span><span>${esc(arDate(inv.date))}</span>
+        <span>${esc(t('inv.noLabel'))} <b>${inv.number}</b></span><span>${esc(arDate(inv.date))}</span>
       </div>
-      <div>العميل: <b>${esc(inv.customer.name || '—')}</b>${inv.customer.phone ? ' · ' + esc(inv.customer.phone) : ''}</div>
+      <div>${esc(t('inv.customerLabel'))}: <b>${esc(inv.customer.name || '—')}</b>${inv.customer.phone ? ' · ' + esc(inv.customer.phone) : ''}</div>
       <div id="invScenes" class="row" style="margin-top:10px"></div>
       <table>
-        <thead><tr><th>البند</th><th>المقاس سم</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
+        <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
         <tbody>
           ${inv.lines.map((l) => `<tr><td data-label="البند">${esc(l.name)}</td><td data-label="المقاس سم">${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td class="num" data-label="م²">${l.areaM2}<span class="mob-unit"> م²</span></td><td class="num" data-label="سعر المتر">${egp(l.pricePerM2)}<span class="mob-unit">/م</span></td><td class="num" data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
           ${(inv.extras || []).map((e) => `<tr><td data-label="البند">${esc(e.name)}</td><td data-label="المقاس سم">${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td class="num" data-label="م²">—</td><td class="num" data-label="سعر المتر">—</td><td class="num" data-label="الإجمالي">${egp(e.amount)}</td></tr>`).join('')}
@@ -17447,8 +17447,8 @@ function viewPrintDoc(orderId, kind) {
   }
   view().innerHTML = `
     <div class="card no-print">
-      <h2>معاينة الطباعة</h2>
-      <p class="muted">اللوجو والبيانات من الإعدادات. لو مفيش لوجو مرفوع، المستند بيطلع بالاسم بس.</p>
+      <h2>${esc(t('doc.previewTitle'))}</h2>
+      <p class="muted">${esc(t('doc.previewHint'))}</p>
       <div class="row" style="margin-bottom:8px">
         <button class="btn" type="button" id="docLangAr" style="flex:1;${docLang === 'ar' ? 'font-weight:700' : ''}">عربي</button>
         <button class="btn" type="button" id="docLangEn" style="flex:1;${docLang === 'en' ? 'font-weight:700' : ''}">English</button>
@@ -17458,7 +17458,7 @@ function viewPrintDoc(orderId, kind) {
     ${photoDoc ? `<div class="card" id="docPaperPhoto" style="border-radius:8px;background:#fff;margin-top:10px">${photoDoc.html}</div>` : ''}
     ${glassDoc ? `<div class="card" id="docPaperGlass" style="border-radius:8px;background:#fff;margin-top:10px">${glassDoc.html}</div>` : ''}
     ${altDoc ? `<div class="card" id="docPaper2" style="border-radius:8px;background:#fff;margin-top:10px">${altDoc.html}</div>` : ''}
-    <button class="btn primary block no-print" id="doPrint">اطبع</button>
+    <button class="btn primary block no-print" id="doPrint">${esc(t('doc.print'))}</button>
     <div class="no-print" style="height:12px"></div>`;
   view().querySelector('#doPrint').onclick = async () => {
     if (quotePricesUnknown && !await confirmSheet(t('doc.printNoPricesAsk'), { okText: t('common.print'), cancelText: t('common.back'), danger: false })) return;
