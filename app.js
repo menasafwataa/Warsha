@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v467 · 2026-12-19';
+const APP_VERSION = 'v468 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2354,6 +2354,9 @@ function viewEditor(orderId) {
           ? '<span class="muted">اكتب العرض والارتفاع بالسنتيمتر</span>'
           : `<span class="muted">${esc(reason || '—')}</span>`);
     }
+    // الشريط بيتحدّث بعد الحساب: قبل كده كان بيتحدّث على الـcapture قبل ما الخانة تتسجل،
+    // فالمقاس يفضل «مش متسجلين» والمستخدم شايف ١٢٠ و١٥٠ قدامه.
+    try { paintSteps(); } catch (e) { void e; }
     $('#total', root).textContent = blocked ? t('ded.unset') : c.error ? 'خطأ'
       // مفيش رقم لسه؟ بنقول كده بكلام — ممنوع صفر مكان رقم حقيقي
       : (c.priceLocked ? 'السعر مش متسجل' : c.total == null ? t('steps.notYet') : egp(c.total));
@@ -14029,7 +14032,9 @@ function viewQuote(orderId) {
     // رقم أعلى من اللي المستخدم شايفه على الأمر (~٥٪) — وده بيتبعت للعميل كأنه السعر.
     // لو فيه فرق: بنسأل، وبنسجّل على النسخة بأي سعر طلعت.
     const storedTotal = Number(order.total) || null;
-    const freshTotal = computed && computed.sale != null ? Number(computed.sale) : null;
+    // الإجمالي ممكن ييجي في sale أو total — الاتنين بيتقروا عشان الفرق ما يعديش في السكوت
+    const freshTotal = computed && computed.sale != null ? Number(computed.sale)
+      : (computed && computed.total != null ? Number(computed.total) : null);
     let use = computed;
     let basis = 'current';
     if (storedTotal != null && freshTotal != null && Math.abs(freshTotal - storedTotal) > 0.01) {
