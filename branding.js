@@ -106,7 +106,8 @@ export function workOrderRows(cutRows = [], opts = {}) {
       r.barGroup || opts.group || '',
       r.lengthCm != null ? r.lengthCm : '',
       r.cutCm != null ? r.cutCm : '',
-      r.angle != null ? `${r.angle}°` : (opts.angle || '٩٠°'),
+      // مفيش زاوية مسجلة = «—» مش ٩٠ مخترعة
+      r.angle != null ? `${r.angle}°` : (opts.angle || '—'),
       r.color || ''
     ]
   }));

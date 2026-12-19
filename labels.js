@@ -56,11 +56,13 @@ export function barcodeSvg(value, opts = {}) {
     x += w;
   }
   const total = x + num(opts.pad, 6);
-  const label = String(value == null ? '' : value);
+  // اللي بيتطبع تحت الباركود: كود قصير مقروء (#fx856)، والقيمة الكاملة بتفضل جوه الباركود نفسه
+  const label = String(opts.label != null ? opts.label : (value == null ? '' : value));
   return {
     width: Math.round(total),
     height: height + 16,
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(total)}" height="${height + 16}" viewBox="0 0 ${Math.round(total)} ${height + 16}">`
+    // العرض بيقلّ مع الكارت: الباركود كان ثابت ٣٥٠px وبيطلع بره الملصق ويداخل اللي جنبه
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(total)}" height="${height + 16}" viewBox="0 0 ${Math.round(total)} ${height + 16}" preserveAspectRatio="xMidYMid meet" style="display:block;max-width:100%;height:auto">`
       + `<rect width="100%" height="100%" fill="#fff"/>${bars.join('')}`
       + `<text x="${(total / 2).toFixed(1)}" y="${height + 12}" font-family="monospace" font-size="11" text-anchor="middle">${label.replace(/[<>&]/g, '')}</text></svg>`
   };
@@ -136,7 +138,8 @@ export function numberedCutList(bars = [], opts = {}) {
       seq += 1;
       rows.push({
         seq,
-        bar: num(b.index),
+        // رقم العود المتسلسل على الأمر كله (barNo)، وبعدين رقم المجموعة كاحتياط
+        bar: num(b.barNo != null ? b.barNo : b.index),
         barGroup: b.group || '',
         piece: i + 1,
         // بالمليمتر مش بتقريب للسم: ١٠٣٧ مم كانت بتطبع «١٠٤ سم» (الصنايعي يقص ٣ مم زيادة)

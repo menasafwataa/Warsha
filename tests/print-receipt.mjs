@@ -23,6 +23,15 @@ assert.ok(/body\.print-receipt #invScenes[\s\S]{0,80}display: none/.test(css), '
 assert.ok(/body\.print-receipt \.paper \{[^}]*font-size: 9\.5pt/.test(css), 'خط الرول مش محدد');
 ok('الرول: عمود واحد بأسماء الخانات، خط ٩٫٥، والرسم مخفي');
 
+// ٤) رول ٥٨ مللي: مقاس @page لوحده وعرض أضيق وخط أصغر، مش ٨٠ مصغّر
+assert.ok(/data-paper="receipt58"/.test(app), 'مفيش زرار رول ٥٨');
+assert.ok(/size: 58mm auto; margin: 2mm/.test(app), 'مفيش @page بمقاس ٥٨');
+assert.ok(/classList\.add\('print-receipt-58'\)/.test(app), 'كلاس رول ٥٨ مش بيتضاف');
+assert.ok(/classList\.remove\('print-receipt-58'\)/.test(app), 'كلاس رول ٥٨ مش بيتنضّف');
+assert.ok(/body\.print-receipt-58 \.paper[^}]*width: 54mm/.test(css), 'عرض ورق ٥٨ مش متظبط');
+assert.ok(/body\.print-receipt-58 \.paper \{[^}]*font-size: 8\.5pt/.test(css), 'خط ٥٨ مش أصغر');
+ok('رول ٥٨: مقاس وعرض وخط خاصين بيه');
+
 // ٤) A4 لسه زي ما هو (الوضع مش بيمسّه)
 assert.ok(/@page \{ margin: 12mm; \}/.test(css), 'تنسيق A4 اتغيّر');
 ok('A4 لسه على حاله');
