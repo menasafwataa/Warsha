@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v556 · 2026-12-19';
+const APP_VERSION = 'v557 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1699,6 +1699,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function route() {
+  // كارت تأكيد لعملية واحدة ما يعيشش بعد الشاشة اللي طلبه: أي تنقل بيلغيه (رفض)،
+  // فمستحيل حد يدوس «تمام، كمّل» على عملية من شاشة تانية.
+  const staleAsk = document.getElementById('confirmAsk');
+  if (staleAsk && typeof staleAsk.__finish === 'function') staleAsk.__finish(false);
   // رسائل القياس بتتكتب بلغة البرنامج (عربي/إنجليزي) قبل أي حساب
   try { setGeometryLang(getLang()); } catch (e) { void e; }
   const target=location.hash;
@@ -1798,7 +1802,16 @@ function ordersListRows(query, filter = state.orderFilter || 'all') {
 /** HTML قايمة الأوامر — بيتستخدم في الرسم وفي البحث (نفس الكود، مش نسختين). */
 function ordersListHTML(query) {
   const rows = ordersListRows(query);
-  if (!rows.length) return `<div class="empty">${t('ord.empty')}</div>`;
+  if (!rows.length) {
+    // ورشة جديدة مفيهاش أوامر خالص ≠ فلتر مفعّل. الرسالة القديمة كانت بتلوم فلتر
+    // مش موجود، ومفيش زرار يبدأ بيه المستخدم.
+    const noneAtAll = !(state.orders || []).length;
+    if (noneAtAll) {
+      return `<div class="empty">${t('ord.emptyNew')}</div>
+        <a class="btn primary block" href="#/order/new" style="margin-top:8px">${t('ord.startFirst')}</a>`;
+    }
+    return `<div class="empty">${t('ord.empty')}</div>`;
+  }
   return rows.map((r) => {
     const o = state.orders.find((x) => x.id === r.id);
     const inv = state.invoices.find((i) => i.orderId === r.id);
@@ -6532,6 +6545,17 @@ function showFatal(e) {
 }
 window.addEventListener('error', (e) => showFatal(e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => showFatal(e.reason));
+// حارس أول فتح: لو التحميل علّق (مخزن قديم/شبكة بطيئة) المستخدم مايفضلش على «بيحمّل…».
+// بعد ٣ ثواني لو الشاشة لسه فاضية بنرسم الرئيسية — أو معالج التجهيز لو دي أول مرة.
+setTimeout(() => {
+  try {
+    const v = view();
+    if (!v || !/بيحمّل|Loading/.test(v.textContent || '')) return;
+    if (!state.settings) return; // لسه ماوصلناش لبيانات الورشة — بلاش نرسم حاجة ناقصة
+    route();
+  } catch (e) { void e; }
+}, 3000);
+
 boot().catch(showFatal);
 
 // ===== الورشة: بوابة الصنايعية والحضور والمصاريف =====
@@ -10589,6 +10613,10 @@ function accQty(v) {
 /** تأكيد في التطبيق بدل confirm بتاع المتصفح: نفس الكلام، وأزرار بتقول اللي هيحصل. */
 function confirmSheet(body, { okText = 'تمام، كمّل', cancelText = 'رجوع', danger = true } = {}) {
   return new Promise((resolve) => {
+    // كارت تأكيد واحد بس في الوقت نفسه. كارت قديم سايبه المستخدم من شاشة تانية
+    // كان بيفضل شغال — وضغطة «تمام، كمّل» عليه بتعمل العملية من الشاشة الغلط.
+    const stale = document.getElementById('confirmAsk');
+    if (stale) { if (typeof stale.__finish === 'function') stale.__finish(false); else stale.remove(); }
     const d = document.createElement('dialog');
     d.id = 'confirmAsk';
     d.className = 'card no-print';
@@ -10599,6 +10627,7 @@ function confirmSheet(body, { okText = 'تمام، كمّل', cancelText = 'رج
     document.body.append(d);
     let done = false;
     const finish = (v) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); resolve(v); };
+    d.__finish = finish; // عشان حارس التنقل يقدر يقفله بالرفض
     d.addEventListener('cancel', (ev) => { ev.preventDefault(); finish(false); });
     d.querySelector('#cOk').onclick = () => finish(true);
     d.querySelector('#cNo').onclick = () => finish(false);
