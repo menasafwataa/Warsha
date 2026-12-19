@@ -96,7 +96,10 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
   const returnsTax = r2(rets.filter((r) => r.kind === 'sale').reduce((a, r) => a + (Number(r.taxAmount) || 0), 0));
   const saleReturns = r2(returnsGross - returnsTax);
   const netSales = r2(sales - saleReturns);
-  const collections = r2(pays.reduce((a, p) => a + (Number(p.amount) || 0), 0));
+  // الشيك المعلّق مش تحصيل لسه — يتحسب لما يتحصّل
+  const notCash = (p) => String((p && p.method) || '') === 'cheque'
+    && ['pending', 'bounced'].includes(String((p && p.chequeStatus) || ''));
+  const collections = r2(pays.filter((p) => !notCash(p)).reduce((a, p) => a + (Number(p.amount) || 0), 0));
   const purchasesTotal = r2(purchs.reduce((a, p) => a + (Number(p.amount) || 0), 0));
   const supplierPaid = r2(supplierMoves.filter((m) => m.kind === 'payment' && inRange(m.date, from, to))
     .reduce((a, m) => a + (Number(m.amount) || 0), 0));
@@ -124,6 +127,8 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
     cost, gross, expenses: expensesTotal, wages: wagesTotal, net,
     collections, purchasesTotal, supplierPaid,
+    pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
+      .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
     marginPct: netSales > 0 ? r2((gross / netSales) * 100) : null,
     missingCost: ords.filter((o) => !(Number(o.costTotal) > 0)).length
   };

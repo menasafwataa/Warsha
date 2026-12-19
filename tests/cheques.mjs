@@ -68,9 +68,13 @@ ok('الشيك المرتجع ما يتحسبش مدفوع على الفاتور
   assert.equal(inv.remaining, 1000);
 });
 
-ok('الشيك المعلّق بيتحسب مدفوع (العميل سدّد بشيك) بس مش في البنك', () => {
+// قرار مينا (١٩ ديسمبر): الشيك المعلّق مش فلوس في أي شاشة — لا مدفوع على الفاتورة
+// ولا تحصيل. بيتحوّل فلوس لما يتحصّل بس.
+ok('الشيك المعلّق مش مدفوع ومش في البنك', () => {
   const payments = [{ id: 'p1', invoiceId: 'inv1', method: 'cheque', chequeStatus: 'pending', amount: 500 }];
-  assert.equal(paidFromDocs('inv1', payments), 500);
+  assert.equal(paidFromDocs('inv1', payments), 0);
+  const collected = [{ id: 'p1', invoiceId: 'inv1', method: 'cheque', chequeStatus: 'collected', amount: 500 }];
+  assert.equal(paidFromDocs('inv1', collected), 500);
 });
 
 ok('التحصيل حسب الطريقة ما بيعدّش الشيك المرتجع', () => {

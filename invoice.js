@@ -119,10 +119,20 @@ export function addPayment(inv, amount) {
 export const isBouncedPayment = (p) => !!p && String(p.method || '') === 'cheque'
   && String(p.chequeStatus || '') === 'bounced';
 
+/**
+ * الشيك اللي لسه ما اتحصّلش (معلّق) مش فلوس في أي شاشة: لا مدفوع على الفاتورة،
+ * ولا في إجمالي التحصيل، ولا في التقارير. بيدخل لما يتحصّل بس.
+ * الشيك القديم اللي مالهوش حالة بيتعامل «محصّل» (كان داخل البنك فعلًا).
+ */
+export const isPendingCheque = (p) => !!p && String(p.method || '') === 'cheque'
+  && String(p.chequeStatus || '') === 'pending';
+/** مش فلوس لسه: معلّق أو مرتجع. */
+export const chequeNotCash = (p) => isBouncedPayment(p) || isPendingCheque(p);
+
 export function paidFromDocs(invoiceId, payments = []) {
   if (!invoiceId) return 0;
   return r2(payments
-    .filter((p) => p && p.invoiceId === invoiceId && !isBouncedPayment(p))
+    .filter((p) => p && p.invoiceId === invoiceId && !chequeNotCash(p))
     .reduce((a, p) => a + (Number(p.amount) || 0), 0));
 }
 

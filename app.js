@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v506 · 2026-12-19';
+const APP_VERSION = 'v507 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -4244,11 +4244,16 @@ function viewInvoice(id, draft = null) {
         const returned = Number(inv.returned != null ? inv.returned : (returnedOfInvoice(state.returns || [], inv.id) || 0));
         const net = Number(inv.net != null ? inv.net : Math.max(0, (Number(inv.total) || 0) - returned));
         const paid = Number(inv.paid) || 0;
+        const pendingOnInvoice = (state.payments || [])
+          .filter((p) => p && p.invoiceId === inv.id && String(p.method || '') === 'cheque' && String(p.chequeStatus || '') === 'pending')
+          .reduce((a, p) => a + (Number(p.amount) || 0), 0);
         const due = Number(inv.remaining != null ? inv.remaining : Math.round((net - paid) * 100) / 100);
         return (returned > 0 ? `<div class="sum"><span>${t('inv.returnsLine')}</span><span>${egpMinus(returned)}</span></div>
       <div class="sum"><span>${t('inv.netLine')}</span><b>${egp(net)}</b></div>` : '')
-          + `<div class="sum"><span>${t('inv.paidLine')}</span><span>${egp(paid)}</span></div>
-      <div class="sum"><span>${t('inv.dueLine')}</span><span>${egp(due)}</span></div>`;
+          + `<div class="sum"><span>${t('inv.paidLine')}</span><span>${egp(paid)}</span></div>`
+          // شيك معلّق: مش مدفوع، وبيبان بسطر لوحده عشان العميل ما يفتكرش إنه اتحصّل
+          + (pendingOnInvoice > 0 ? `<div class="sum"><span>${t('inv.pendingChequeLine')}</span><span>${egp(pendingOnInvoice)}</span></div>` : '')
+          + `<div class="sum"><span>${t('inv.dueLine')}</span><span>${egp(due)}</span></div>`;
       })()}
       <div style="margin-top:8px"><span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${STATUS_LABEL[inv.status]}</span></div>
       <div class="sig"><span>${t('inv.signShop')}: ....................</span><span>${t('inv.signCustomer')}: ....................</span></div>
@@ -5153,6 +5158,7 @@ function viewCollections() {
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>${t('col.total')}</span><b>${egp(agg.total)}</b></div>
+      ${agg.pendingCheques > 0 ? `<div class="sum"><span>${t('col.pendingCheques')}</span><span>${egp(agg.pendingCheques)}</span></div>` : ''}
       ${agg.used.length ? agg.used.map((r) => `<div class="sum"><span>${esc(r.name)}</span><span>${egp(r.total)} · ${r.count}</span></div>`).join('') : '<div class="muted">' + t('col.none') + '</div>'}
     </div>
     <div class="tabs scroll" style="margin:0 4px 10px">
