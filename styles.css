@@ -222,10 +222,18 @@ html.kbd #toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
   .paper tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; padding: 7px 0; border-bottom: 1px solid var(--line); }
   .paper td { border: 0; padding: 0; text-align: right; }
   .paper td[data-label="البند"] { flex: 1 0 100%; font-weight: 700; }
+  /* العمود التاني (المقاس) ما بيتقسمش أبدًا، والأعمدة الرقمية على سطر واحد.
+     بنستهدف رقم العمود (c0..c4) مش نص العنوان: العنوان بيتغيّر مع اللغة
+     («سعر المتر» ← «سعر المتر المربع») والقاعدة كانت بتقع معاه. */
+  .paper td.c1 { white-space: nowrap; }
+  .paper td.c2, .paper td.c3, .paper td.c4 { white-space: nowrap; }
+  .paper td.c1::after, .paper td.c2::after, .paper td.c3::after { content: ' · '; color: #9aa6a5; }
+  .paper td.c4 { margin-inline-start: auto; font-weight: 700; }
   .paper td[data-label="المقاس"] { white-space: nowrap; }
   .paper td[data-label="المقاس"]::after,
   .paper td[data-label="م²"]::after,
-  .paper td[data-label="سعر المتر"]::after { content: ' · '; color: #9aa6a5; }
+  .paper td[data-label="سعر المتر"]::after,
+  .paper td[data-label="سعر المتر المربع"]::after { content: ' · '; color: #9aa6a5; }
   .paper td[data-label="الإجمالي"] { margin-inline-start: auto; font-weight: 700; white-space: nowrap; }
   /* كل رقم جنبه معناه من غير رأس جدول: 1.68 م² · 9,527.95 ج/م */
   .mob-unit { display: inline; }

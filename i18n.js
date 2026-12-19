@@ -199,7 +199,7 @@ const DICT = {
     'doc.label': 'ملصق',
     'doc.item': 'البند',
     'doc.size': 'المقاس سم',
-    'doc.pricePerM2': 'سعر المتر',
+    'doc.pricePerM2': 'سعر المتر المربع',
     'doc.due': 'المستحق',
     'doc.discount': 'خصم',
     'doc.paid': 'مدفوع',
