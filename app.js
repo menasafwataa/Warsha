@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v432 · 2026-12-19';
+const APP_VERSION = 'v433 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -14058,7 +14058,33 @@ function viewExport() {
     }),
     glass: glassOrderFor((state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed'),
       (o) => { try { return materialsOf(o).report; } catch (e) { return null; } }, S),
-    painting: paintingSummary(state.paintings || [], state.paintingReturns || [])
+    painting: paintingSummary(state.paintings || [], state.paintingReturns || []),
+    // ربح الشهر: نفس دالة اللوحة والتقارير — مش حساب تاني للتصدير
+    profitOf: (m) => { try { return workshopMonthProfit(m); } catch (e) { return null; } },
+    // أرقام جاهزة للتصدير (من غير نصوص عربية — التسميات بتتبني في export.js)
+    profitByMonth: (() => {
+      const months = [...new Set((state.invoices || []).map((i) => String(i.date || '').slice(0, 7)).filter(Boolean))].sort();
+      return months.map((m) => {
+        let r = null;
+        try { r = workshopMonthProfit(m); } catch (e) { r = null; }
+        if (!r) return { month: m };
+        return { month: m, revenue: r.revenue, directCost: r.directCost, grossProfit: r.grossProfit, overhead: r.overhead && r.overhead.total, netProfit: r.netProfit };
+      });
+    })(),
+    taxTotals: (() => {
+      const invs = (state.invoices || []).filter((i) => Number(i.taxAmount) > 0);
+      return {
+        base: Math.round(invs.reduce((a, i) => a + (Number(i.taxBase != null ? i.taxBase : i.total) || 0), 0) * 100) / 100,
+        tax: Math.round(invs.reduce((a, i) => a + (Number(i.taxAmount) || 0), 0) * 100) / 100,
+        count: invs.length
+      };
+    })(),
+    stockPeriodRows: (() => {
+      try {
+        const v = stockValuation(stockDocs(), 'fifo');
+        return (v.groups || []).map((g) => ({ profileSystem: g.profileSystem, role: g.role, color: g.color, barsIn: g.barsIn, barsOut: g.barsOut, barsLeft: g.barsLeft }));
+      } catch (e) { return []; }
+    })()
   };
   const ds = datasets(state, helpers);
   view().innerHTML = `

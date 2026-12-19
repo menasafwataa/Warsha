@@ -107,6 +107,26 @@ export function datasets(state = {}, helpers = {}) {
       return { id: docNo(p), date: iso(p.date), amount: num(p.amount), method: p.method || '', invoiceId: inv ? docNo(inv) : (p.invoiceId || '') };
     }));
 
+  // ===== الأرباح: شهر بشهر، من نفس دالة ربح الشهر اللي اللوحة بتقراها =====
+  if (typeof helpers.profitOf === 'function') {
+    const months = [...new Set((state.invoices || []).map((i) => String(i.date || '').slice(0, 7)).filter(Boolean))].sort();
+    push('profit', 'الأرباح',
+      [{ key: 'month', name: 'الشهر' }, { key: 'revenue', name: 'المبيعات' }, { key: 'directCost', name: 'تكلفة مباشرة' },
+       { key: 'grossProfit', name: 'ربح إجمالي' }, { key: 'overhead', name: 'مصاريف الورشة' }, { key: 'netProfit', name: 'صافي الربح' }],
+      months.map((m) => {
+        let r = null;
+        try { r = helpers.profitOf(m) || null; } catch (e) { r = null; }
+        if (!r) return { month: m, revenue: null, directCost: null, grossProfit: null, overhead: null, netProfit: null };
+        const oh = r.overhead || {};
+        return {
+          month: m, revenue: num(r.revenue), directCost: num(r.directCost),
+          grossProfit: r.grossProfit == null ? null : num(r.grossProfit),
+          overhead: oh.total == null ? null : num(oh.total),
+          netProfit: r.netProfit == null ? null : num(r.netProfit)
+        };
+      }));
+  }
+
   push('suppliers', 'الموردين',
     [{ key: 'name', name: 'الاسم' }, { key: 'category', name: 'النشاط' }, { key: 'phone', name: 'التليفون' }, { key: 'openingBalance', name: 'رصيد افتتاحي' }],
     (state.suppliers || []).map((s) => ({ name: s.name || '', category: s.category || '', phone: s.phone || '', openingBalance: num(s.openingBalance) })));
@@ -169,6 +189,42 @@ export function datasets(state = {}, helpers = {}) {
     push('painting', 'الدهان',
       [{ key: 'date', name: 'التاريخ' }, { key: 'sent', name: 'مرسل' }, { key: 'accepted', name: 'رجع' }, { key: 'rejected', name: 'مرفوض' }, { key: 'pending', name: 'عند الدهان' }, { key: 'cost', name: 'التكلفة' }],
       (helpers.painting.rows || []).map((r) => ({ date: iso(r.batch.date), sent: r.sent, accepted: r.accepted, rejected: r.rejected, pending: r.pending, cost: r.cost })));
+  }
+
+  // ===== الأرباح شهر بشهر: من نفس دالة ربح الشهر =====
+  if (Array.isArray(helpers.profitByMonth) && helpers.profitByMonth.length) {
+    push('profit', 'الأرباح',
+      [{ key: 'month', name: 'الشهر' }, { key: 'revenue', name: 'المبيعات' }, { key: 'directCost', name: 'تكلفة مباشرة' },
+       { key: 'grossProfit', name: 'ربح إجمالي' }, { key: 'overhead', name: 'مصاريف الورشة' }, { key: 'netProfit', name: 'صافي الربح' }],
+      helpers.profitByMonth.map((r) => ({
+        month: r.month,
+        revenue: r.revenue == null ? '' : num(r.revenue),
+        directCost: r.directCost == null ? '' : num(r.directCost),
+        grossProfit: r.grossProfit == null ? '' : num(r.grossProfit),
+        overhead: r.overhead == null ? '' : num(r.overhead),
+        netProfit: r.netProfit == null ? '' : num(r.netProfit)
+      })));
+  }
+
+  // ===== الضريبة: إجمالي الأساس والضريبة وعدد الفواتير =====
+  if (helpers.taxTotals) {
+    push('tax', 'الضريبة',
+      [{ key: 'label', name: 'البند' }, { key: 'value', name: 'القيمة' }],
+      [
+        { label: 'قبل الضريبة', value: helpers.taxTotals.base },
+        { label: 'الضريبة', value: helpers.taxTotals.tax },
+        { label: 'عدد الفواتير', value: helpers.taxTotals.count }
+      ]);
+  }
+
+  // ===== المخزون الدوري: وارد ومنصرف ورصيد لكل صنف =====
+  if (Array.isArray(helpers.stockPeriodRows) && helpers.stockPeriodRows.length) {
+    push('stockPeriod', 'المخزون الدوري',
+      [{ key: 'label', name: 'الصنف' }, { key: 'opening', name: 'أول المدة' }, { key: 'in', name: 'وارد' }, { key: 'out', name: 'منصرف' }, { key: 'closing', name: 'آخر المدة' }],
+      helpers.stockPeriodRows.map((g) => ({
+        label: `${g.profileSystem} · ${roleAr(g.role)}${g.color ? ' · ' + g.color : ''}`,
+        opening: '', in: num(g.barsIn), out: num(g.barsOut), closing: num(g.barsLeft)
+      })));
   }
 
   if (helpers.reports) {
