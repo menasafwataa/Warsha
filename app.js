@@ -7,7 +7,7 @@ import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogu
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight, mergeSettings, settingsLimitProblem } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag, priceEstimateShort } from './steps.js';
-import { setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
+import { normalizeOrderRecord, normalizeInvoiceRecord, setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
 import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v568 · 2026-12-19';
+const APP_VERSION = 'v569 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1083,6 +1083,7 @@ async function loadAll() {
   await ensureOrderNumbers();
   await migrateInvoicePaidField();
   try { await migrateUnitCalc(); } catch (err) { void err; }
+  try { await migrateLegacyRecords(); } catch (err) { void err; }
   await syncBackupStamp();
   state.loaded = true;
 }
@@ -1111,6 +1112,28 @@ async function migrateUnitCalc() {
     if (dirty) { try { await db.put('orders', o); changed += 1; } catch (e) { void e; } }
   }
   return changed;
+}
+
+/**
+ * ترحيل السجلات القديمة: أوامر وفواتير اتكتبت قبل وجود units/lines كانت بتوقّع
+ * شاشتها (`.map` على undefined). بنظبطها مرة واحدة وبنحفظها.
+ */
+async function migrateLegacyRecords() {
+  let fixed = 0;
+  for (const [store, fn] of [['orders', normalizeOrderRecord], ['invoices', normalizeInvoiceRecord]]) {
+    let rows = [];
+    try { rows = await db.getAll(store); } catch (e) { continue; }
+    for (const row of rows) {
+      const next = fn(row);
+      const changed = ['units', 'lines', 'extras', 'extraLines'].some((k) => Array.isArray(next[k]) && !Array.isArray(row[k]));
+      if (!changed) continue;
+      try { await db.put(store, next); fixed += 1; } catch (e) { void e; }
+    }
+  }
+  if (fixed) {
+    await loadAll();
+  }
+  return fixed;
 }
 
 async function migrateInvoicePaidField() {
@@ -2071,7 +2094,7 @@ function customerTaxLine(inv) {
 function draftFromOrder(o) {
   return {
     id: o.id, date: o.date, material:o.material || 'aluminium', customerId: o.customerId, customer: { ...o.customer },
-    units: o.units.map((u) => ({ ...u })), extras: (o.extras || []).map((e) => ({ ...e })),
+    units: (o.units || []).map((u) => ({ ...u })), extras: (o.extras || []).map((e) => ({ ...e })),
     pricePerM2: o.pricePerM2 == null ? '' : o.pricePerM2, priceByType: { ...(o.priceByType || {}) },
     deposit: o.deposit == null ? '' : o.deposit, note: o.note || '',
     discountType: (o.discount && o.discount.type) || 'amount',
@@ -3386,8 +3409,10 @@ function readinessCardHtml(r) {
 }
 
 function viewOrder(id) {
-  const o = state.orders.find((x) => x.id === id);
-  if (!o) { location.hash = '#/orders'; return; }
+  const found = state.orders.find((x) => x.id === id);
+  if (!found) { location.hash = '#/orders'; return; }
+  // سجل قديم من غير units/lines: بيتظبط هنا كمان، مش بس في الترحيل
+  const o = normalizeOrderRecord(found);
   // المستند بيتعرض بعملته هو (المحفوظة وقت الإنشاء) — مش بعملة الورشة الحالية
   const egp = (n, c2) => egpIn(o, n, c2 === undefined ? getLang() : c2);
   // الفني وأمين المخزن بيفتحوا الأمر: مقاسات ومراحل بس، من غير أسعار
@@ -3400,6 +3425,18 @@ function viewOrder(id) {
   const designNewer = !!(srcDesign && designIsNewerThanOrder(srcDesign, o)
     && o.designNoticeSeen !== designHash(srcDesign));
   const designDiff = designNewer && srcDesign ? designOrderDiff(o, srcDesign, state.settings || {}) : null;
+  // العميل ماسك عرض معتمد بمدة تنفيذ، والأمر اتغيّر بعده — لازم يبان على الشاشة
+  const quoteDaysWarn = (() => {
+    let approvedQ = null;
+    try { approvedQ = quoteStatus(versionsOf(o.id, state.quotes || [])).approved; } catch (e) { void e; }
+    const qd = approvedQ && approvedQ.deliveryDays != null ? Number(approvedQ.deliveryDays) : null;
+    const od = Number(o.deliveryDays) > 0 ? Number(o.deliveryDays) : null;
+    if (qd == null || od == null || qd === od) return '';
+    return `<div class="card" id="quoteDaysWarn" style="border-color:#e8c9a0;background:#fff9f0">
+      <b>${esc(t('q.daysMismatch', { q: arDigits(qd), o: arDigits(od) }))}</b>
+      <div class="muted" style="font-size:12px;margin-top:4px">${esc(t('q.daysMismatchHint'))}</div>
+    </div>`;
+  })();
   const designLine = designNewer
     ? `<div class="card" id="designNewer" style="border-color:#e8c9a0;background:#fff9f0">
         <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -3421,6 +3458,7 @@ function viewOrder(id) {
       </div>`
     : '';
   view().innerHTML = `
+    ${quoteDaysWarn}
     ${designLine}
     <div class="card">
       <div class="name" style="font-size:17px;font-weight:700">${esc((o.customer || {}).name || '—')}</div>
@@ -3538,7 +3576,7 @@ function viewOrder(id) {
     </div>
     <div class="card">
       <h2>${t('ord.unitsTitle')}</h2>
-      ${o.lines.map((l) => {
+      ${(o.lines || []).map((l) => {
         // بند سعره مش مسجل ماينفعش يتعرض صفر — الصفر الكاذب عيب ثقة
         const pv = Number(String(l.pricePerM2 == null ? '' : l.pricePerM2).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/,/g, ''));
         const noPrice = !Number.isFinite(pv) || pv <= 0;
@@ -3781,7 +3819,7 @@ function viewSheet(id) {
       <table>
         <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
         <tbody>
-          ${o.lines.map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
+          ${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
           ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
@@ -6750,8 +6788,10 @@ function showFatal(e) {
   const msg = (err && (err.message || err)) + '' + (err && err.stack ? '\n' + String(err.stack).split('\n').slice(0, 4).join('\n') : '');
   console.error('fatal', e);
   const v = document.getElementById('view');
-  if (v) v.innerHTML = `<div class="card"><b>حصل خطأ في التشغيل</b><div class="muted" style="margin-top:6px;direction:ltr;text-align:left">${esc(msg)}</div>
-    <p class="muted">اقفل التطبيق وافتحه تاني. لو اتكرر، التحديث ممكن يكون ناقص.</p></div>`;
+  const recordProblem = /reading 'map'|undefined|null/i.test(msg);
+  if (v) v.innerHTML = `<div class="card"><b>${esc(t(recordProblem ? 'fatal.record' : 'fatal.title'))}</b><div class="muted" style="margin-top:6px;direction:ltr;text-align:left">${esc(msg)}</div>
+    <p class="muted">${esc(t('fatal.hint'))}</p>
+    <a class="btn primary block" href="#/orders" style="margin-top:8px;text-align:center">${esc(t('fatal.back'))}</a></div>`;
 }
 window.addEventListener('error', (e) => showFatal(e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => showFatal(e.reason));
@@ -10226,7 +10266,7 @@ async function viewDesign(orderId, guided = false) {
     sheetIn.querySelectorAll('[data-dpt]').forEach((b) => {
       b.onclick = async () => {
         const d = Number(b.dataset.dpt);
-        order.units = order.units.map((u) => ({ ...u, depthCm: d }));
+        order.units = (order.units || []).map((u) => ({ ...u, depthCm: d }));
         closeSheet();
         api.render();
         try { await storeDesign(); } catch (e) { void e; }
@@ -10312,7 +10352,7 @@ async function viewDesign(orderId, guided = false) {
       b.onclick = async () => {
         const id = b.dataset.hnd;
         showInfo(b);
-        order.units = order.units.map((u) => ({ ...u, handleChoice: id }));
+        order.units = (order.units || []).map((u) => ({ ...u, handleChoice: id }));
         closeSheet();
         try { api.render(); } catch (e) { void e; }
         try { await storeDesign(); } catch (e) { void e; }
@@ -10354,9 +10394,9 @@ async function viewDesign(orderId, guided = false) {
     const K = () => (state.settings.kitchen = state.settings.kitchen || {});
     const applyTo = async (name) => {
       if (target === 'base') {
-        order.units = order.units.map((u) => ((u.tier || 'base') === 'base' ? { ...u, color: name } : u));
+        order.units = (order.units || []).map((u) => ((u.tier || 'base') === 'base' ? { ...u, color: name } : u));
       } else if (target === 'wall') {
-        order.units = order.units.map((u) => ((u.tier === 'wall_low' || u.tier === 'wall_high' || u.tier === 'tall') ? { ...u, color: name } : u));
+        order.units = (order.units || []).map((u) => ((u.tier === 'wall_low' || u.tier === 'wall_high' || u.tier === 'tall') ? { ...u, color: name } : u));
       } else if (target === 'doors') {
         const fins = finishesOf(state.settings, (order.units[0] || {}).profileSystem || '');
         const f = fins.find((x) => x.name === name);
@@ -10394,7 +10434,7 @@ async function viewDesign(orderId, guided = false) {
       sheetIn.querySelectorAll('[data-col]').forEach((b) => {
         b.onclick = async () => {
           const name = b.dataset.col;
-          order.units = order.units.map((u) => ({ ...u, color: name }));
+          order.units = (order.units || []).map((u) => ({ ...u, color: name }));
           // الرسم فورًا — والحفظ في الخلفية
           await applyTo(name);    // الرسم يتغيّر فورًا
           renderList();           // القايمة تفضل مفتوحة والمختار معلّم
@@ -11519,7 +11559,7 @@ function viewBuy(orderId) {
         const sup = suppliers.find((s) => s.id === o.supplierId) || {};
         return `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
           <div class="sum"><span>${esc(sup.name || 'من غير مورد')}</span><b>${o.bars} عود${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
-          ${o.lines.map((l) => `<div class="sum"><span>${esc(l.profileName || '')}${l.code ? ' (' + esc(l.code) + ')' : ''} · ${esc(l.roleName)}${l.color ? ' · ' + esc(l.color) : ''}</span>
+          ${(o.lines || []).map((l) => `<div class="sum"><span>${esc(l.profileName || '')}${l.code ? ' (' + esc(l.code) + ')' : ''} · ${esc(l.roleName)}${l.color ? ' · ' + esc(l.color) : ''}</span>
             <span>${l.barsToBuy} عود × ${esc(l.barLengthMm / 10)} سم${l.pricePerBar ? ' · ' + egp(l.pricePerBar) : ' · السعر مش متسجل'}</span></div>`).join('')}
         </div>`;
       }).join('') : '<p class="muted">مفيش نواقص — المخزون والبواقي كافيين.</p>'}
@@ -11532,7 +11572,7 @@ function viewBuy(orderId) {
       <p class="muted">لكل بند: المورد اللي سعر المتر عنده أقل (سعر العود ÷ طول العود، أو سعر الكيلو × وزن المتر). الأرقام من أسعارك المسجلة في شاشة المورد.</p>
       ${split.orders.length ? split.orders.map((o) => `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
         <div class="sum"><span>${esc(o.supplierName || 'من غير مورد')}</span><b>${arDigits(o.bars)} عود${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
-        ${o.lines.map((l) => `<div class="sum"><span>${esc(l.profileName)} · ${esc(l.roleName || l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span>
+        ${(o.lines || []).map((l) => `<div class="sum"><span>${esc(l.profileName)} · ${esc(l.roleName || l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span>
           <span>${arDigits(l.bars)} عود · ${egp(l.perM)}/م${l.pricePerBar ? ' · ' + egp(l.pricePerBar) + ' للعود' : ''}</span></div>`).join('')}
       </div>`).join('') : '<p class="muted">مفيش سعر مورد مسجّل للنواقص دي — سجّل أسعار الموردين وشوف الفرق.</p>'}
       ${split.unpriced.length ? `<p class="muted">${arDigits(split.unpriced.length)} بند من غير سعر عند أي مورد: ${split.unpriced.map((r) => esc(`${r.profileName || r.profileSystem} · ${r.roleName || roleAr(r.role)}`)).join(' · ')}</p>` : ''}
