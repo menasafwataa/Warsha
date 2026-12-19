@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v574 · 2026-12-19';
+const APP_VERSION = 'v575 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -3607,7 +3607,23 @@ function viewOrder(id) {
       if (!p) return '';
       const money = (v) => (v == null ? t('prof.unknown') : egp(v));
       const row = (label, v) => `<div class="sum"><span>${label}</span><span>${money(v)}</span></div>`;
-      return `<div class="card" id="profitCard">
+      // تنبيه السعر تحت التكلفة: تحذير مش منع. بنحسبه من نفس أرقام كارت الأرباح
+      // (تكلفة الأمر ÷ مساحة الأمر) ومابنقولش رقم إلا لو الاتنين معروفين.
+      const warn = (() => {
+        if (!p.known || p.costTotal == null || p.netSale == null) return '';
+        let area = 0;
+        try { area = Number(computeOrder(o, state.settings || {}).totals.areaM2) || 0; } catch (e) { void e; return ''; }
+        if (!(area > 0)) return '';
+        const costM2 = p.costTotal / area;
+        const priceM2 = p.netSale / area;
+        const diff = costM2 - priceM2;
+        if (!(diff > 0.5)) return '';
+        return `<div class="card" id="belowCost" style="border:1px solid #b23b2e;background:#fdf1ef">
+          <h2 style="color:#b23b2e;margin:0 0 4px">${t('ord.belowCost', { diff: arDigits(Math.round(diff)) })}</h2>
+          <p class="muted" style="margin:0;font-size:13px">${t('ord.belowCostWhy', { price: arDigits(Math.round(priceM2)), cost: arDigits(Math.round(costM2)) })}</p>
+        </div>`;
+      })();
+      return `${warn}<div class="card" id="profitCard">
         <h2>${t('prof.title')}</h2>
         ${row(t('prof.sale'), p.sale)}
         ${p.returns ? row(t('prof.returns'), -p.returns) : ''}
@@ -6442,6 +6458,12 @@ function viewInvoices() {
 
 // ===== قايمة القص: كل قطعة، طولها الصافي، زاويتها، والطول المطلوب قصه =====
 
+// اسم الجزء في حزمة القص: لو الحزمة فيها أجزاء مختلفة (حلق + درفة) بنسمّيهم كلهم
+function rolesLabel(pk) {
+  const list = (pk && pk.roles && pk.roles.length) ? pk.roles : [pk && pk.role];
+  return list.filter(Boolean).map((r) => roleAr(r)).join(' + ');
+}
+
 function cutListOf(order) {
   const computed = computeOrder(applyColourPrices(draftFromOrder(order), state.settings), state.settings);
   return computed.cut || null;
@@ -6530,7 +6552,7 @@ function viewCut(orderId) {
       <p class="muted">${esc(t('waste.note'))}</p>
     </div>` : `<div class="card">${sheetsSummary}</div>`}
     ${cut ? cut.packs.filter((pk) => pk.barCount > 0).map((pk) => `<div class="card">
-      <h2>${esc(pk.psName || '')} — ${esc(roleAr(pk.role))}${pk.color ? ' · ' + esc(pk.color) : ''}</h2>
+      <h2>${esc(pk.psName || '')} — ${esc(rolesLabel(pk))}${pk.color ? ' · ' + esc(pk.color) : ''}</h2>
       <div class="sum"><span>الأعواد</span><span>${pk.barCount} × ${cmOf(pk.barLengthMm)} سم</span></div>
       <div class="sum"><span>طريقة القص</span><span>${esc([...new Set((pk.plans || []).map((x) => x.method))].join(' · ') || '—')}</span></div>
       <div class="sum"><span>هالك القطاع</span><b>${pk.wastePct}٪</b></div>
@@ -6572,7 +6594,7 @@ function viewCut(orderId) {
       name: 'الأعواد',
       rows: [['القطاع', 'الجزء', 'عود', 'طريقة القص', 'القطع (سم)', 'باقي (سم)', 'هالك ٪'],
         ...cut.packs.flatMap((pk) => (pk.plans || []).map((pl) => [
-          pk.psName || '', roleAr(pk.role), pl.index, pl.method,
+          pk.psName || '', rolesLabel(pk), pl.index, pl.method,
           pl.pieces.map((x) => cmOf(x.lengthMm)).join(' · '), cmOf(pl.offcutMm), pl.wastePct
         ]))],
     }] : [])

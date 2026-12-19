@@ -70,16 +70,21 @@ export function cutList(rows, settings) {
   // الأعواد من نفس محرك التقطيع: كل قطاع بطول عوده، وكل عود بطريقة قصه وهالكه.
   const groups = new Map();
   for (const r of out) {
-    // مفتاح القص: قطاع + جزء + لون — كل جزء بروفايل فيزيائي لوحده
-    const key = `${r.psId}|${r.role}|${r.color || ''}`;
+    const ps = (settings.profileSystems || {})[r.psId] || {};
+    // مفتاح القص: كود القطاع + اللون. أجزاء نفس القطاع بتتقص من نفس العود
+    // (الحلق والدرفة والتشابك من نفس العود) — القطاع بكود مختلف عود لوحده.
+    const sysCode = ps.code ? `c:${ps.code}` : `p:${r.psId}`;
+    const key = `${sysCode}|${r.color || ''}`;
     if (!groups.has(key)) {
-      const ps = (settings.profileSystems || {})[r.psId] || {};
       groups.set(key, {
-        psId: r.psId, role: r.role, color: r.color || '',
+        psId: r.psId, role: r.role, color: r.color || '', roles: [], roleMm: {},
         psName: ps.name || r.psId || '', bar: profileBar(settings, ps), pieces: []
       });
     }
-    groups.get(key).pieces.push({
+    const g = groups.get(key);
+    if (!g.roles.includes(r.role)) g.roles.push(r.role);
+    g.roleMm[r.role] = (g.roleMm[r.role] || 0) + (Number(r.cutMm) || 0) * (Number(r.count) || 1);
+    g.pieces.push({
       lengthMm: r.cutMm, count: r.count, angleDeg: r.angleDeg,
       netMm: r.netMm, label: r.label, role: r.role
     });
@@ -93,7 +98,7 @@ export function cutList(rows, settings) {
       res = { barCount: 0, wastePct: 0, wasteMm: 0, usedMm: 0, cutMm: 0, reusableMm: 0, scrapMm: 0, scrapPct: 0, reusablePct: 0, plans: [], error: e.message, barLengthMm: g.bar.lengthMm };
     }
     packs.push({
-      psId: g.psId, role: g.role, color: g.color, psName: g.psName,
+      psId: g.psId, role: g.role, color: g.color, roles: g.roles, roleMm: g.roleMm, psName: g.psName,
       barLengthMm: g.bar.lengthMm, error: res.error || null, ...res
     });
   }

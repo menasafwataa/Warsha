@@ -294,13 +294,21 @@ export function nestItemsBy(items, barFor, opts = {}) {
   for (const it of items) {
     const psId = it.profileSystem.id;
     for (const p of it.pieces) {
-      // مفتاح التقطيع: القطاع + الجزء + اللون. كل جزء بروفايل فيزيائي مختلف
-      // (كود ووزن/متر وعود لوحده)، فمينفعش يتقص مع جزء تاني.
-      const key = `${psId}|${p.role}|${it.color || ''}`;
-      if (!groups.has(key)) groups.set(key, { profileSystemId: psId, role: p.role, color: it.color || '', pieces: [] });
+      // مفتاح التقطيع: القطاع + اللون. أجزاء نفس القطاع (إطار/درفة/تشابك) بتتقص من
+      // نفس العود — الورشة ما بتشتريش عود لكل جزء. القطاع المختلف بكوده بيفضل عود لوحده
+      // (المفتاح هو معرّف القطاع نفسه، والكود جزء منه).
+      // الكود هو اللي بيحدد العود: نفس الكود = نفس العود مهما اختلف الجزء،
+      // وكود مختلف = عود لوحده. لو القطاع من غير كود بنستخدم معرّفه (مش بنلم كل
+      // القطاعات اللي كودها فاضي على عود واحد).
+      const sysCode = (it.profileSystem && it.profileSystem.code) ? `c:${it.profileSystem.code}` : `p:${psId}`;
+      const key = `${sysCode}|${it.color || ''}`;
+      if (!groups.has(key)) groups.set(key, { profileSystemId: psId, role: p.role, color: it.color || '', pieces: [], roleMm: {} });
       const g = groups.get(key);
+      const len = p.cutMm != null ? p.cutMm : p.lengthMm;
+      const count = Number(p.count) || 1;
+      g.roleMm[p.role] = (g.roleMm[p.role] || 0) + len * count;
       g.pieces.push({
-        lengthMm: p.cutMm != null ? p.cutMm : p.lengthMm, count: p.count,
+        lengthMm: len, count: p.count,
         angleDeg: p.angle, angleStartDeg: p.angleStart, angleEndDeg: p.angleEnd,
         netMm: p.lengthMm, role: p.role, label: it.name || ''
       });
@@ -310,7 +318,7 @@ export function nestItemsBy(items, barFor, opts = {}) {
   for (const g of groups.values()) {
     const bar = barFor(g.profileSystemId);
     const res = nest(g.pieces, bar, { ...opts, defaultAngle: (opts.defaultAngle != null ? opts.defaultAngle : 90) });
-    out.push({ profileSystemId: g.profileSystemId, role: g.role, color: g.color, barLengthMm: bar.lengthMm, ...res });
+    out.push({ profileSystemId: g.profileSystemId, role: g.role, color: g.color, roleMm: g.roleMm, barLengthMm: bar.lengthMm, ...res });
   }
   return out;
 }

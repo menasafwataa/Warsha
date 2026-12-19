@@ -70,9 +70,11 @@ export function unitWeightKg({ groups = [], glassPanels = [], count = 1 } = {}, 
   let unknown = false;
   for (const g of groups) {
     const prof = byId.get(g.psId) || systems[g.psId] || {};
-    const kgm = weightPerM(prof, g.role);
-    if (kgm == null) { unknown = true; continue; }
-    for (const p of g.pieces || []) kg += ((p.cutMm || p.netMm || 0) / 1000) * (p.count || 1) * kgm;
+    for (const p of g.pieces || []) {
+      const kgm = weightPerM(prof, p.role || g.role);
+      if (kgm == null) { unknown = true; continue; }
+      kg += ((p.cutMm || p.netMm || 0) / 1000) * (p.count || 1) * kgm;
+    }
   }
   for (const gp of glassPanels) {
     const th = num(((settings.glass || {})[gp.glassKey] || {}).thicknessMm, 0);
@@ -137,7 +139,10 @@ export function materialsReport(draft = {}, settings = {}) {
     const ps = (settings.profileSystems || {})[psId] || {};
     const bar = profileBar(settings, ps);
     const unitGroups = [];
-    const perRole = new Map();
+    // كل أجزاء نفس القطاع واللون بتتقص من نفس العود: الحلق والدرفة والتشابك
+    // مش كل واحد عود لوحده. القطاع بكود مختلف عود لوحده.
+    const perSys = new Map();
+    const sysKeyOf = (role) => `${ps.code ? 'c:' + ps.code : 'p:' + psId}|${color}`;
 
     for (const p of built.pieces) {
       const angle = angleKey(p.angle);
@@ -145,23 +150,25 @@ export function materialsReport(draft = {}, settings = {}) {
       // نفس طول القص اللي في قايمة القص (بدل الزاويه + سماحية القص) عشان الأرقام تتفق
       const cutMm = cutLengthMm(settings, p.lengthMm, w, angle);
       const allow = r2(cutMm - p.lengthMm);
-      const key = p.role;
-      if (!perRole.has(key)) perRole.set(key, []);
-      perRole.get(key).push({ role: p.role, netMm: r2(p.lengthMm), cutMm, angleDeg: angle, allowanceMm: allow, count: p.count });
+      const key = sysKeyOf(p.role);
+      if (!perSys.has(key)) perSys.set(key, []);
+      perSys.get(key).push({ role: p.role, netMm: r2(p.lengthMm), cutMm, angleDeg: angle, allowanceMm: allow, count: p.count });
     }
 
     let unitBars = 0;
-    for (const [role, pieces] of perRole) {
+    for (const [sysKey, pieces] of perSys) {
       let res;
       try {
         res = nest(pieces.map((p) => ({ lengthMm: p.cutMm, count: p.count })), bar);
       } catch (e) {
-        warnings.push(`${built.name} — ${roleName(role)}: ${e.message}`);
+        warnings.push(`${built.name} — ${roleName(pieces[0].role)}: ${e.message}`);
         res = { barCount: 0, wastePct: 0, offcutsMm: [], reusableMm: 0 };
       }
       unitBars += res.barCount;
+      const roles = [...new Set(pieces.map((p) => p.role))];
       const row = {
-        psId, psName: ps.name || psId, code: ps.code || '', color, role, roleName: roleName(role),
+        psId, psName: ps.name || psId, code: ps.code || '', color, role: roles[0], roles,
+        roleName: roles.map(roleName).join(' + '),
         pieces: pieces.map((p) => ({ ...p, method: cuttingMethod(p.angleDeg) })),
         count: pieces.reduce((a, p) => a + p.count, 0),
         bars: res.barCount, barLengthMm: bar.lengthMm,
@@ -171,23 +178,26 @@ export function materialsReport(draft = {}, settings = {}) {
       };
       unitGroups.push(row);
 
-      const gk = `${psId}|${role}|${color}`;
+      const gk = sysKey;
       if (!groupMap.has(gk)) {
         groupMap.set(gk, {
           psId, psName: ps.name || psId, code: ps.code || '', color, label: profileLabel(ps),
           material: ps.material || 'aluminium', materialName: materialName(ps.material || 'aluminium'),
           barLengthMm: bar.lengthMm, bundleBars: num(ps.bundleBars), pricePerKg: num(ps.pricePerKg),
           pricePerM: num(ps.pricePerM), weightPerM: num(ps.weightPerM), weights: ps.weights || {},
-          widthMm: num(ps.widthMm), visual: ps.visual || {}, role, roleName: roleName(role),
-          pieces: [], angles: []
+          widthMm: num(ps.widthMm), visual: ps.visual || {}, role: roles[0], roles: [], roleMm: {},
+          roleName: '', pieces: [], angles: []
         });
       }
       const g = groupMap.get(gk);
+      for (const r of roles) if (!g.roles.includes(r)) g.roles.push(r);
       for (const p of pieces) {
-        const found = g.pieces.find((x) => x.netMm === p.netMm && x.angleDeg === p.angleDeg);
+        g.roleMm[p.role] = (g.roleMm[p.role] || 0) + (p.cutMm || 0) * (p.count || 1);
+        const found = g.pieces.find((x) => x.netMm === p.netMm && x.angleDeg === p.angleDeg && x.role === p.role);
         if (found) found.count += p.count;
         else g.pieces.push({ ...p, count: p.count });
       }
+      g.roleName = g.roles.map(roleName).join(' + ');
     }
 
     // المقبض بالسنتيمتر: أي قطاع دوره مقبض/بروفيل مدمج بيتجمع طوله لكل وحدة
@@ -236,8 +246,8 @@ export function materialsReport(draft = {}, settings = {}) {
     }
   }
 
-  // تجميع المشروع: كل قطاع + جزء + لون لوحده — كل جزء بروفايل فيزيائي مختلف
-  // (كود ووزن/متر وعود مستقل)، فالقص بيتحسب جوه الجزء الواحد بس.
+  // تجميع المشروع: كل قطاع (بكوده) + لون لوحده — أجزاء نفس القطاع بتتقص من نفس
+  // العود. القطاع بكود مختلف عود لوحده، والتكلفة بتتقسم على الأجزاء بوزن كل جزء.
   const groups = [];
   for (const g of groupMap.values()) {
     let res;
@@ -251,7 +261,7 @@ export function materialsReport(draft = {}, settings = {}) {
       const cutCfg = settings.cut || {};
       const extraBars = (cutCfg.tryShortBar === false ? [] : [num(cutCfg.shortBarMm, 3000)])
         .map((n) => Number(n)).filter((n) => n > 0 && n < barBase.lengthMm);
-      const piecesForNest = g.pieces.map((p) => ({ lengthMm: p.cutMm, count: p.count, angleDeg: p.angleDeg, netMm: p.netMm, role: g.role }));
+      const piecesForNest = g.pieces.map((p) => ({ lengthMm: p.cutMm, count: p.count, angleDeg: p.angleDeg, netMm: p.netMm, role: p.role || g.role }));
       // عود ٣ متر كمان: المحرك بيجرّب الطولين وياخد أقل خامة مشتراة (نفس التكلفة أقل أمتار)
       res = extraBars.length
         ? nestMixed(piecesForNest, barBase, [barBase.lengthMm, ...extraBars])
@@ -265,14 +275,25 @@ export function materialsReport(draft = {}, settings = {}) {
     // التكلفة على الأمر = المستهلك + الهالك غير القابل للاستخدام (مش الأعواد الكاملة)
     const cm = consumedMm(res);
     const chargeMeters = cm.chargeMm / 1000;
-    const cost = profileCost(g, g.role, chargeMeters);
-    if (cost.cost == null) for (const m of cost.missing) missing.add(`${g.label}: ${m}`);
+    // العود الواحد فيه أجزاء مختلفة، وكل جزء له وزن/متر — فالتكلفة بتتقسم على
+    // الأجزاء بنسبة أمتار كل جزء. غير كده الجزء الأول ياخد وزن التاني.
+    const roles = (g.roles && g.roles.length) ? g.roles : [g.role];
+    const totalRoleMm = roles.reduce((a, r) => a + (Number(g.roleMm && g.roleMm[r]) || 0), 0);
+    let cost = { cost: 0, kg: null, missing: [] };
+    for (const r of roles) {
+      const share = totalRoleMm > 0 ? (Number(g.roleMm[r]) || 0) / totalRoleMm : 1 / roles.length;
+      const pc = profileCost(g, r, chargeMeters * share);
+      for (const m of pc.missing) missing.add(`${g.label}: ${m}`);
+      if (pc.cost == null) cost.cost = null;
+      else if (cost.cost != null) cost.cost += pc.cost;
+      if (pc.kg != null) cost.kg = (cost.kg || 0) + pc.kg;
+    }
     const packs = g.bundleBars > 0 ? Math.ceil(res.barCount / g.bundleBars) : null;
     groups.push({
       psId: g.psId, psName: g.psName, code: g.code, label: g.label, color: g.color || '',
       material: g.material, materialName: g.materialName,
       profileSystem: g.psId,
-      role: g.role, roleName: g.roleName,
+      role: g.role, roles, roleName: g.roleName,
       barLengthMm: g.barLengthMm, bundleBars: g.bundleBars, packs,
       visual: g.visual, widthMm: g.widthMm,
       pieces: g.pieces.map((p) => ({ ...p, method: cuttingMethod(p.angleDeg) })),
