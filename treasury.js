@@ -30,6 +30,47 @@ export function accountsOf(settings = {}) {
   return list.length ? list : DEFAULT_ACCOUNTS;
 }
 
+/**
+ * الشيك: مش فلوس لحد ما يتحصّل.
+ * معلّق = مستني الاستحقاق · محصّل = الفلوس دخلت البنك · مرتجع = الشيك رجع.
+ * الشيك القديم (قبل ما الحالة تتسجل) بيتعامل «محصّل»، لأنه كان داخل رصيد البنك فعلًا —
+ * ما نغيّرش رصيد قديم في السكوت.
+ */
+export const CHEQUE_STATUSES = [
+  { key: 'pending', name: 'معلّق' },
+  { key: 'collected', name: 'محصّل' },
+  { key: 'bounced', name: 'مرتجع' }
+];
+
+export function isCheque(rec = {}) {
+  return String((rec && rec.method) || '') === 'cheque';
+}
+
+export function chequeStatus(rec = {}) {
+  if (!isCheque(rec)) return null;
+  const s = String((rec && rec.chequeStatus) || '');
+  return CHEQUE_STATUSES.some((c) => c.key === s) ? s : 'collected';
+}
+
+export const chequeStatusName = (key) => (CHEQUE_STATUSES.find((c) => c.key === key) || {}).name || '';
+
+/** بيدخل رصيد البنك؟ الشيك المعلّق والمرتجع لأ. */
+export function countsInBank(rec = {}) {
+  if (!isCheque(rec)) return true;
+  return chequeStatus(rec) === 'collected';
+}
+
+/** الشيكات المعلّقة (والمستحقة قريب) — للوحة الخزنة. */
+export function pendingCheques(payments = []) {
+  return (payments || []).filter((p) => isCheque(p) && chequeStatus(p) === 'pending')
+    .sort((a, b) => String(a.chequeDueDate || a.date || '').localeCompare(String(b.chequeDueDate || b.date || '')));
+}
+
+/** الشيكات القديمة اللي مالهاش حالة — محتاجة تتسجل «محصّل» مرة واحدة. */
+export function chequeMigration(payments = []) {
+  return (payments || []).filter((p) => isCheque(p) && !p.chequeStatus);
+}
+
 /** الحساب الافتراضي: أول خزنة، وإلا أول حساب. */
 export function defaultAccountId(settings = {}) {
   const list = accountsOf(settings);
@@ -119,7 +160,8 @@ export function treasuryLedger(settings = {}, documents = {}) {
     r.moves += 1;
     void doc;
   };
-  for (const p of payments) add(p.accountId || fallback, 'in', p.amount, p);
+  // الشيك المعلّق مش فلوس في البنك لسه — ما يزوّدش الرصيد
+  for (const p of payments) if (countsInBank(p)) add(p.accountId || fallback, 'in', p.amount, p);
   for (const m of supplierMoves) if (m.kind === 'payment') add(m.accountId || fallback, 'out', m.amount, m);
   for (const e of expenses) add(e.accountId || fallback, 'out', e.amount, e);
   for (const r of returns) if (r.kind === 'purchase' && r.terms === 'cash') add(r.accountId || fallback, 'in', r.amount, r);
@@ -137,8 +179,14 @@ export function treasuryLedger(settings = {}, documents = {}) {
     add(r.accountId || fallback, d > 0 ? 'in' : 'out', Math.abs(d), r);
   }
   const list = [...rows.values()].map((r) => ({ ...r, balance: r2(r.opening + r.in - r.out) }));
+  const pend = pendingCheques(payments);
   return {
     accounts: list,
+    cheques: {
+      pendingCount: pend.length,
+      pendingTotal: r2(pend.reduce((a, p) => a + (Number(p.amount) || 0), 0)),
+      list: pend
+    },
     total: r2(list.reduce((a, r) => a + r.balance, 0)),
     cash: r2(list.filter((r) => r.kind === 'cash').reduce((a, r) => a + r.balance, 0)),
     bank: r2(list.filter((r) => r.kind === 'bank').reduce((a, r) => a + r.balance, 0)),
@@ -167,7 +215,7 @@ export function treasuryMoves(settings = {}, documents = {}, accountId = '') {
     rows.push({ date: date || '', ts, kind, ref: ref || '', in: eff > 0 ? eff : 0, out: eff < 0 ? Math.abs(eff) : 0 });
   };
   const mine = (x) => (x.accountId || defaultAccountId(settings)) === acc.id;
-  for (const p of payments) if (mine(p)) add(p.date, 'دفعة من عميل', p.customerName || p.ref || '', 'in', p.amount, p);
+  for (const p of payments) if (mine(p) && countsInBank(p)) add(p.date, 'دفعة من عميل', p.customerName || p.ref || '', 'in', p.amount, p);
   for (const m of supplierMoves) if (m.kind === 'payment' && mine(m)) add(m.date, 'دفعة لمورد', m.supplierName || '', 'out', m.amount, m);
   for (const e of expenses) if (mine(e)) add(e.date, 'مصروف', e.note || e.category || '', 'out', e.amount, e);
   for (const r of returns) {

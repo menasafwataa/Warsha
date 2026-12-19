@@ -132,7 +132,7 @@ import { nestSheets } from './sheets.js';
 import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
-import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, ACCOUNT_KINDS } from './treasury.js';
+import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, ACCOUNT_KINDS, isCheque, chequeStatus, countsInBank, pendingCheques, chequeMigration, chequeStatusName } from './treasury.js';
 import { invoiceAmountView, purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v458 · 2026-12-19';
+const APP_VERSION = 'v459 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -603,6 +603,7 @@ async function boot() {
   // كان بالجنيه (العملة الوحيدة وقتها) — بنثبّتها عليه بدل ما يعرض بعملة الورشة الحالية.
   // لازم بعد loadAll — قبلها state.orders فاضية والترحيل بيمرّ من غير ما يعمل حاجة.
   try { await migrateDocCurrency(); } catch (err) { void err; }
+  try { await ensureChequeStatus(); } catch (err) { void err; }
   state.unfinishedOrders=Object.fromEntries((await db.getAll('settings')).filter(r=>r.key.startsWith('unfinished-order:')).map(r=>[r.key,r.value]));
   const c = await db.get('settings', 'counters');
   state.counters = (c && c.value) || { invoice: 0 };
@@ -4047,19 +4048,36 @@ function viewInvoice(id, draft = null) {
       <h2 style="margin:0 0 10px">تحصيل من ${esc((inv.customer || {}).name || 'العميل')}</h2>
       <div class="field"><label>المبلغ</label><input id="payAmount" type="text" inputmode="decimal" value="${esc(inv.remaining || '')}"></div>
       <div class="field"><label>طريقة الدفع</label>${methodChips(defaultMethod(state.settings), 'payPm')}</div>
+      <div id="payChequeBox" hidden>
+        <div class="field"><label>${t('chq.no')}</label><input id="payChequeNo"></div>
+        <div class="field"><label>${t('chq.due')}</label><input id="payChequeDue" type="date" value="${esc(todayISO())}"></div>
+        <p class="muted" style="font-size:12px;margin:0 2px 6px">${t('chq.pendingNote')}</p>
+      </div>
       <button class="btn primary block" id="paySave">تسجيل</button>
       <button class="btn block" id="payCancel" style="margin-top:8px">إلغاء</button>
     </div>`;
     document.body.appendChild(sheet);
     const getMethod = wireChips(sheet, 'payPm');
+    // خانات الشيك بتظهر بس لما الطريقة «شيك»
+    const chequeBox = sheet.querySelector('#payChequeBox');
+    const syncCheque = () => { if (chequeBox) chequeBox.hidden = getMethod() !== 'cheque'; };
+    const pmBox = sheet.querySelector('#payPm');
+    if (pmBox) pmBox.addEventListener('click', () => setTimeout(syncCheque, 0));
+    syncCheque();
     sheet.querySelector('#payCancel').onclick = () => sheet.remove();
     sheet.querySelector('#paySave').onclick = async () => {
       // الأرقام العربية في الخانة: num() تفهمها، Number() بترجع NaN وتقول «المبلغ لازم أكبر من صفر» غلط
       const amount = num(sheet.querySelector('#payAmount').value);
       if (!(amount > 0)) { toast('المبلغ لازم أكبر من صفر'); return; }
-      const next = await saveCollection({ amount, method: getMethod(), invoice: inv });
+      const method = getMethod();
+      const isChq = method === 'cheque';
+      const next = await saveCollection({
+        amount, method, invoice: inv,
+        chequeNo: isChq ? (sheet.querySelector('#payChequeNo') || {}).value : '',
+        chequeDueDate: isChq ? (sheet.querySelector('#payChequeDue') || {}).value : ''
+      });
       sheet.remove();
-      toast(next.status === 'paid' ? 'الفاتورة مدفوعة' : 'تم تسجيل الدفعة');
+      toast(isChq ? t('chq.saved') : (next.status === 'paid' ? 'الفاتورة مدفوعة' : 'تم تسجيل الدفعة'));
       viewInvoice(next.id);
     };
     // الشيت بيتعمل بعد الرسم، فالحماية العامة مش بتشوفه — بنلفه هنا
@@ -4799,7 +4817,17 @@ async function migrateDocCurrency() {
   return changed;
 }
 
-async function saveCollection({ amount, method, invoice, note }) {
+/** الشيكات القديمة (قبل ما الحالة تتسجل) بتتعامل «محصّل» — كانت داخلة البنك فعلًا. */
+async function ensureChequeStatus() {
+  const list = chequeMigration(state.payments || []);
+  for (const p of list) {
+    p.chequeStatus = 'collected';
+    try { await db.put('payments', p); } catch (e) { void e; }
+  }
+  return list.length;
+}
+
+async function saveCollection({ amount, method, invoice, note, chequeNo, chequeDueDate }) {
   const rec = collectionRecord({
     amount, method, invoiceId: invoice ? invoice.id : null,
     customerId: invoice ? invoice.customerId : null,
@@ -4809,6 +4837,12 @@ async function saveCollection({ amount, method, invoice, note }) {
     note, workshopId: wid()
   });
   rec.currency = rec.currency || moneyCurrency().code;
+  // الشيك مش فلوس في البنك لحد ما يتحصّل
+  if (method === 'cheque') {
+    rec.chequeStatus = 'pending';
+    rec.chequeNo = String(chequeNo || '').trim();
+    rec.chequeDueDate = chequeDueDate || rec.date;
+  }
   await db.put('payments', rec);
   state.payments = [...(state.payments || []), rec];
   void ensureDocNumbers('payments');
@@ -11314,6 +11348,13 @@ function viewTreasury() {
       })()}
     </div>
 
+    ${ledger.cheques && ledger.cheques.pendingCount ? `<div class="card" id="chequeCard">
+      <h2>${t('chq.card', { n: ledger.cheques.pendingCount })}</h2>
+      <div class="sum"><span>${t('chq.pendingTotal')}</span><b>${egp(ledger.cheques.pendingTotal)}</b></div>
+      ${ledger.cheques.list.map((p) => `<div class="sum"><span>${esc(p.chequeNo || t('chq.one'))} · ${esc(arDate(p.chequeDueDate || p.date))}${p.customerName ? ' · ' + esc(p.customerName) : ''}</span>
+        <span style="white-space:nowrap">${egp(p.amount)}<button class="btn" data-cheque-ok="${esc(p.id)}" style="margin-inline-start:6px;padding:6px 10px;font-size:12px">${t('chq.collect')}</button><button class="btn" data-cheque-no="${esc(p.id)}" style="margin-inline-start:4px;padding:6px 10px;font-size:12px">${t('chq.bounce')}</button></span></div>`).join('')}
+      <p class="muted" style="font-size:12px;margin:6px 2px 0">${t('chq.help')}</p>
+    </div>` : ''}
     <div class="card">
       <h2>${t('tr.transfer')}</h2>
       <form id="trf">
@@ -11394,6 +11435,18 @@ function viewTreasury() {
     const a = ledger.accounts.find((x) => x.id === fromSel.value);
     box.textContent = a ? `المتاح في ${a.name}: ${moneySigned(a.balance)}` : '';
   };
+  root.querySelectorAll('[data-cheque-ok],[data-cheque-no]').forEach((b) => {
+    b.onclick = async () => {
+      const id = b.dataset.chequeOk || b.dataset.chequeNo;
+      const status = b.dataset.chequeOk ? 'collected' : 'bounced';
+      const p = (state.payments || []).find((x) => x.id === id);
+      if (!p) return;
+      p.chequeStatus = status;
+      await db.put('payments', p);
+      toast(status === 'collected' ? t('chq.collected') : t('chq.bounced'));
+      viewTreasury();
+    };
+  });
   if (fromSel) fromSel.addEventListener('change', () => { paintAvail(); checkTransferUi(); });
   if (toSel) toSel.addEventListener('change', checkTransferUi);
   paintAvail();
