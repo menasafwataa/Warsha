@@ -133,7 +133,7 @@ import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
 import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, ACCOUNT_KINDS } from './treasury.js';
-import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration } from './purchases.js';
+import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v438 · 2026-12-19';
+const APP_VERSION = 'v439 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -13932,8 +13932,20 @@ function viewDanger() {
   const ordDepPlan = planOrderDepositMigration({ orders: state.orders || [], invoices: billingDocs().invoices, payments: billingDocs().payments });
   // توريد اتسجل من المخزون من غير فاتورة شراء: الفلوس على المورد بس المستند غايب
   const dlvPln = planDeliveryPurchaseMigration({ deliveries: state.deliveries || [], purchases: state.purchases || [] });
+  // حركات موردين قديمة (مشتريات) اتسجلت من غير فاتورة شراء: الفلوس على كشف الحساب والمستند غايب
+  const supMvPln = planSupplierMoveMigration({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
   const migLog = (state.settings.activity || []).filter((e) => e.kind === 'deposit-migration').slice(0, 3);
   view().innerHTML = `
+    <div class="card">
+      <h2>${t('supmv.title')}</h2>
+      <p class="muted">${t('supmv.body')}</p>
+      ${supMvPln.count ? `
+        <div class="sum" style="font-weight:700"><span>${t('supmv.count')}</span><span>${arDigits(supMvPln.count)}</span></div>
+        <div class="sum"><span>${t('supmv.total')}</span><b>${egp(supMvPln.total)}</b></div>
+        <button class="btn primary block" id="supMvRun" style="margin-top:10px">${t('supmv.run', { n: arDigits(supMvPln.count) })}</button>
+      ` : `<p class="muted">${t('supmv.none')}</p>`}
+      <div class="muted" id="supMvOut" style="margin-top:6px"></div>
+    </div>
     <div class="card">
       <h2>ترحيل العربون</h2>
       <p class="muted">بعض الفواتير القديمة اتسجل عليها «مدفوع» من غير مستند دفعة، فالفلوس بتظهر في كشف الحساب وتغيب عن الخزنة. الترحيل بيعمل مستند دفعة بالفرق بتاريخ الفاتورة وملاحظة «عربون كان متسجل على الفاتورة بس». مفيش حاجة بتتغير غير لما تدوس الزر، والتشغيل التاني مش بيكرر مستند.</p>
@@ -14041,6 +14053,29 @@ function viewDanger() {
         await db.saveSettings(state.settings);
       } catch (e) { void e; }
       toast(t('dlvpur.done', { n: arDigits(res.count) }));
+      viewDanger();
+    };
+  }
+  const supMvBtn = root.querySelector('#supMvRun');
+  if (supMvBtn) {
+    supMvBtn.onclick = async () => {
+      const plan = planSupplierMoveMigration({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
+      if (!plan.count) return;
+      if (!await confirmSheet(t('supmv.ask', { n: arDigits(plan.count), total: egp(plan.total) }))) return;
+      supMvBtn.disabled = true;
+      const out = root.querySelector('#supMvOut');
+      if (out) out.textContent = t('supmv.working');
+      const res = applySupplierMoveMigration({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] }, { workshopId: wid(), currency: moneyCurrency().code });
+      for (const inv of res.created) { await db.put('purchases', inv); state.purchases = [...(state.purchases || []), inv]; }
+      for (const m of res.updated) { await db.put('supplierMoves', m); state.supplierMoves = (state.supplierMoves || []).map((x) => (x.id === m.id ? m : x)); }
+      try {
+        state.settings.activity = addActivity(state.settings.activity || [], {
+          id: `mig-${Date.now()}`, at: new Date().toISOString(), kind: 'supplier-move-migration',
+          name: t('supmv.title'), created: res.count, totalDiff: res.total
+        });
+        await db.saveSettings(state.settings);
+      } catch (e) { void e; }
+      toast(t('supmv.done', { n: arDigits(res.count) }));
       viewDanger();
     };
   }
