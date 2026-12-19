@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v546 · 2026-12-19';
+const APP_VERSION = 'v547 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -11573,11 +11573,13 @@ function viewSaleReturn(invoiceId) {
   const amountField=f.elements.namedItem('amount');
   const preview=$('#returnTaxPreview',root), submit=f.querySelector('button[type=submit]');
   // تلات سطور قصيرة بدل سطر طويل بيتقطع: آخر «ج» كانت بتقع لوحدها في سطر
-  const totals=rt=>[
-    t('ret.splitBase',{v:egp(rt.base)}),
-    t('ret.splitVat',{v:egp(rt.amount)}),
-    t('ret.splitGross',{v:egp(rt.gross)})
-  ].join('\n');
+  // فاتورة من غير ضريبة: سطر «الضريبة المرتجعة: ٠» مش مفهوم — بنكتب إن مفيش
+  // ضريبة على الفاتورة دي بدل ما نعرض رقم صفر.
+  const totals=rt=>{
+    const gross=t('ret.splitGross',{v:egp(rt.gross)});
+    if(!(Number(rt.amount)>0)) return `${gross}\n${t('ret.noTaxNote')}`;
+    return [t('ret.splitBase',{v:egp(rt.base)}),t('ret.splitVat',{v:egp(rt.amount)}),gross].join('\n');
+  };
   const refundSel=f.elements.namedItem('refund');
   const paint=()=>{
     const rt=grossReturnTax(inv,amountField.value,mine);
