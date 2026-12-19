@@ -176,7 +176,12 @@ function taxReportOne({ from, to } = {}, docs = {}, settings = {}) {
     purchasesTotal: r2(purchasesTotal - purchaseReturns),
     output, outputGross, returnsTax, returnsGross,
     input, inputEstimated: true,
-    payable: r2(output - input),
+    // المستحق ما يبقاش سالب: صاحب الورشة مش بيسترد زيادة مدخلات، والرقم السالب
+    // بيتقرا «عليك فلوس». الفرق الموجب بيتقال في `overpaid` مع تنبيه.
+    payable: r2(Math.max(0, output - input)),
+    payableRaw: r2(output - input),
+    overpaid: r2(Math.max(0, input - output)),
+    hasOutput: r2(output) > 0,
     invoicesWithTax: withTax.length,
     invoicesWithoutTax: invoices.length - withTax.length,
     unknownPurchases: purchases.filter((p) => p.amount == null).length

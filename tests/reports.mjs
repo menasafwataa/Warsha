@@ -67,7 +67,8 @@ const range = { from: '2026-12-01', to: '2026-12-31' };
   ok(t.invoicesWithTax === 0 && t.invoicesWithoutTax === 2, 'فاتورتين في الفترة، ولا واحدة عليها ضريبة');
   ok(near(t.input, 552.63, 0.05), 'ضريبة المدخلات (تقديري)', String(t.input));
   ok(t.inputEstimated === true, 'المدخلات معلّمة إنها تقديرية');
-  ok(near(t.payable, t.output - t.input, 0.02), 'الصافي = مخرجات − مدخلات');
+  ok(near(t.payable, Math.max(0, t.output - t.input), 0.02), 'الصافي = مخرجات − مدخلات، وما يبقاش سالب');
+  ok(t.payable >= 0, 'المستحق ما يبقاش سالب', String(t.payable));
 
   // فاتورة عليها ضريبة + مرتجع بضريبة
   const taxed = {
