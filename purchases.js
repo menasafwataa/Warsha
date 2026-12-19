@@ -135,3 +135,69 @@ export function applyDeliveryPurchaseMigration({ deliveries = [], purchases = []
   }
   return { created, updated, count: created.length, total: plan.total };
 }
+
+/**
+ * حركات الموردين القديمة من نوع «مشتريات» اللي اتسجلت على كشف الحساب من غير فاتورة شراء.
+ *
+ * قبل ما التوريد يبقى بيعمل فاتورة شراء، الشاشة كانت بتسجل حركة «مشتريات» على المورد بس.
+ * النتيجة: كشف الحساب بيوري ٢٦٩٠٠ مشتريات، وشاشة فواتير الشراء فاضية — يعني الفلوس ظاهرة
+ * والمستند غايب. الحركة اللي اتولّدت من توريد أو من فاتورة ليها `purchaseId`، فالناقص هو اللي
+ * من غير `purchaseId` ومن غير فاتورة بتشاور عليه.
+ */
+export function orphanSupplierPurchases({ supplierMoves = [], purchases = [] } = {}) {
+  const linkedMoves = new Set((purchases || []).map((p) => p && p.moveId).filter(Boolean));
+  const byId = new Set((purchases || []).map((p) => p && p.id).filter(Boolean));
+  return (supplierMoves || []).filter((m) => {
+    if (!m || m.kind !== 'purchase') return false;
+    if (!(Number(m.amount) > 0)) return false;
+    // الحركة مربوطة بفاتورة موجودة: مفيش حاجة تتعمل
+    if (m.purchaseId && byId.has(m.purchaseId)) return false;
+    // فاتورة بتشاور على الحركة دي (من تشغيل سابق): مفيش تكرار
+    if (linkedMoves.has(m.id)) return false;
+    return true;
+  });
+}
+
+export function planSupplierMoveMigration({ supplierMoves = [], purchases = [] } = {}) {
+  const moves = orphanSupplierPurchases({ supplierMoves, purchases });
+  return {
+    count: moves.length,
+    total: r2(moves.reduce((a, m) => a + (Number(m.amount) || 0), 0)),
+    moves
+  };
+}
+
+/** بينشئ فاتورة شراء لكل حركة قديمة، وبيربط الحركة بالفاتورة. التشغيل التاني بيلاقي صفر. */
+export function applySupplierMoveMigration({ supplierMoves = [], purchases = [] } = {}, { workshopId = '', currency = '' } = {}) {
+  const plan = planSupplierMoveMigration({ supplierMoves, purchases });
+  const created = [];
+  const updated = [];
+  let number = nextPurchaseNumber(purchases);
+  for (const m of plan.moves) {
+    const inv = {
+      id: uid('pinv'),
+      supplierId: m.supplierId || null,
+      number,
+      supplierInvoiceNo: m.invoiceNo || '',
+      date: m.date || new Date().toISOString().slice(0, 10),
+      // الحركة القديمة مالهاش سطور مخزون — المبلغ هو المستند، والسطور بتفضل فاضية عن قصد
+      // عشان ما نخترعش أعواد ما حدش سجّلها.
+      lines: [],
+      bars: 0,
+      kg: 0,
+      amount: r2(m.amount),
+      missingPrices: 0,
+      terms: m.terms || 'credit',
+      note: 'حركة مورد قديمة (ترحيل) — الفلوس كانت متسجلة من غير فاتورة',
+      source: 'supplier-move',
+      moveId: m.id,
+      savedAt: new Date().toISOString()
+    };
+    if (workshopId) inv.workshopId = workshopId;
+    if (currency || m.currency) inv.currency = m.currency || currency;
+    created.push(inv);
+    updated.push({ ...m, purchaseId: inv.id });
+    number += 1;
+  }
+  return { created, updated, count: created.length, total: plan.total };
+}
