@@ -60,3 +60,11 @@ assert.ok(/await db\.getAll\('payments'\)/.test(app.slice(app.indexOf('const voi
 assert.ok(/t\('inv\.voidedBar'\)/.test(app), 'مفيش شريط «ملغاة» على شاشة الفاتورة');
 assert.ok(/i\.voided \? '<b style="color:#b03030">ملغاة<\/b>/.test(app), 'القايمة مش بتوري الملغاة');
 console.log('\n✓ 24 اختبار ناجح (إلغاء الفاتورة)\n');
+
+// ٩. رسالة المنع بنفس تفصيل الشاشة: دفعة + شيك لسه ما اتحصّلش
+assert.ok(/inv\.voidBlockPaidAndCheque/.test(app), 'مفيش رسالة تفصّل الدفعة والشيك');
+assert.ok(/inv\.voidBlockCheque/.test(app), 'مفيش رسالة للشيك المعلّق لوحده');
+assert.ok(/const pendingCheques = /.test(app), 'الشيك المعلّق مش محسوب لوحده');
+const i18n2 = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
+assert.ok(i18n2.includes("'inv.voidBlockPaidAndCheque': 'عليها دفعة {amount} وشيك {cheque} لسه ما اتحصّلش"), 'الرسالة العربية ناقصة');
+assert.ok(i18n2.includes("'inv.voidBlockPaidAndCheque': 'It has a payment of {amount} and an uncleared cheque"), 'الرسالة الإنجليزية ناقصة');

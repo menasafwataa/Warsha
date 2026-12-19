@@ -4441,6 +4441,11 @@ function viewInvoice(id, draft = null) {
   const voided = inv.voided === true;
   const invPays = (state.payments || []).filter((p) => p && p.invoiceId === inv.id);
   const paidOnInvoice = Math.round(invPays.reduce((a, p) => a + (Number(p.amount) || 0), 0) * 100) / 100;
+  // الشيك اللي لسه ما اتحصّلش بيتقال لوحده: المستخدم شايفه على الشاشة مكتوب «شيك معلّق»،
+  // فرسالة المنع لازم تتكلم بنفس الأرقام اللي قدامه، مش بمجموع واحد.
+  const isPendingCheque = (p) => String(p.method || '') === 'cheque' && String(p.chequeStatus || '') === 'pending';
+  const pendingCheques = Math.round(invPays.filter(isPendingCheque).reduce((a, p) => a + (Number(p.amount) || 0), 0) * 100) / 100;
+  const paidCashOnly = Math.round((paidOnInvoice - pendingCheques) * 100) / 100;
   const invReturns = (state.returns || []).filter((r) => r && r.kind === 'sale' && r.invoiceId === inv.id);
   const returnedOnInvoice = Math.round(invReturns.reduce((a, r) => a + (Number(r.amount) || 0), 0) * 100) / 100;
   const canVoid = !draft && !voided && session.role === 'owner';
@@ -4531,7 +4536,15 @@ function viewInvoice(id, draft = null) {
   const voidBtnEl = $('#voidBtn');
   if (voidBtnEl) voidBtnEl.onclick = async () => {
     if (document.querySelector('.sheet') || document.getElementById('confirmAsk')) return;
-    if (paidOnInvoice > 0) { toast(t('inv.voidBlockPaid', { amount: egp(paidOnInvoice) })); return; }
+    if (paidOnInvoice > 0) {
+      const why = paidCashOnly > 0 && pendingCheques > 0
+        ? t('inv.voidBlockPaidAndCheque', { amount: egp(paidCashOnly), cheque: egp(pendingCheques) })
+        : (pendingCheques > 0 && !(paidCashOnly > 0)
+          ? t('inv.voidBlockCheque', { cheque: egp(pendingCheques) })
+          : t('inv.voidBlockPaid', { amount: egp(paidOnInvoice) }));
+      toast(why);
+      return;
+    }
     if (returnedOnInvoice > 0) { toast(t('inv.voidBlockReturn', { amount: egp(returnedOnInvoice) })); return; }
     const ok = await confirmSheet(t('inv.voidConfirm', { n: arDigits(inv.number) }), { okText: t('inv.voidBtn'), cancelText: 'رجوع' });
     if (!ok) return;
