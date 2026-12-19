@@ -495,6 +495,9 @@ export function cutMap(report, opts = {}) {
       barSeq += 1;
       bars.push({
         group, barLengthMm: L, index: p.index, barNo: barSeq,
+        // اللون لوحده: عمود «اللون» في أمر التشغيل كان بيطلع فاضي لأن اللون كان
+        // مدفون جوه اسم المجموعة بس
+        color: g.color || '',
         // الزاوية الحقيقية لكل قطعة (مش ٩٠ افتراضي في الطبع)
         // nest بيرجّع angleStartDeg/angleEndDeg — بناخد زاوية الطرفين (٤٥ لو الاتنين ٤٥)
         angles: p.pieces.map((x) => {
