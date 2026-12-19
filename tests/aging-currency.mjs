@@ -23,4 +23,15 @@ assert.equal(one.totals.total, 1000);
 const noCur = agingReport([{ id: 'c', date: '2026-12-01', total: 50, paid: 0 }], [], asOf, [], 'EGP');
 assert.equal(noCur.byCurrency.EGP.total, 50);
 
-console.log('\n✓ 4 اختبار ناجح (أعمار الديون بعملات)\n');
+// نفس العميل بفاتورتين بعملتين: صفين منفصلين، مفيش صف مجموع
+const same = agingReport([
+  { id: 'x', date: '2026-12-01', total: 1000, paid: 0, currency: 'EGP', customerId: 'c1', customer: { name: 'أ' } },
+  { id: 'y', date: '2026-12-02', total: 200, paid: 0, currency: 'USD', customerId: 'c1', customer: { name: 'أ' } }
+], [], asOf, [], 'EGP');
+const rowsC = same.customers.filter((c) => c.customerId === 'c1');
+assert.equal(rowsC.length, 2, 'العميل بيتقسم بعملته — صف لكل عملة');
+assert.equal(rowsC.find((c) => c.currency === 'USD').total, 200);
+assert.equal(rowsC.find((c) => c.currency === 'EGP').total, 1000);
+assert.ok(rowsC.every((c) => c.total !== 1200), 'ممنوع صف مجموع فيه عملتين');
+
+console.log('\n✓ 8 اختبار ناجح (أعمار الديون بعملات)\n');
