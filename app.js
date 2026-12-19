@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v421 · 2026-12-19';
+const APP_VERSION = 'v422 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1590,6 +1590,7 @@ function viewEditor(orderId) {
   const existing = orderId ? state.orders.find((o) => o.id === orderId) : null;
   if (existing && existing.invoiceId) { toast('الأمر اتحوّل لفاتورة — مينفعش يتعدّل'); location.hash = `#/order/${orderId}`; return; }
   const orderDraftKey=`unfinished-order:${wid()}:${orderId||'new'}`;
+  editorDraftKey = orderDraftKey;
   const draft = (state.unfinishedOrders?.[orderDraftKey] && structuredClone(state.unfinishedOrders[orderDraftKey])) || (existing ? draftFromOrder(existing) : (state.draft && !state.draft.id ? state.draft : emptyDraft(state.customers[0] || null)));
   // إعدادات الخامة المختارة: قطاعاتها وأنواع شغلها. الألوميتال هو الأساس لو مفيش اختيار.
   const MS = () => settingsForMaterial(state.settings, draft.material || 'aluminium');
@@ -2420,6 +2421,8 @@ function startEditorAutoSave(root, draft, syncFromDom, draftKey, initialJson) {
 // قفل الحفظ: ضغطة واحدة = أمر واحد. من غير القفل ده، أي نداء تاني (زرار، إعادة رسم،
 // شيت «في تغييرات») بينشئ أمر جديد بنفس المحتوى — وده اللي كان بيخلي الأمر «يضيع» بين نسخ مكررة.
 let savingOrder = false;
+// مفتاح المسودة اللي شاشة الأمر كتبت تحته فعلاً (للجديد: ...:new مش ...:<id>)
+let editorDraftKey = null;
 async function saveDraft(existing, btn = null) {
   if (savingOrder) return;
   const draft = state.draft;
@@ -2477,8 +2480,14 @@ async function saveDraftInner(existing) {
     }
   } catch (e) { void e; }
   state.draft = null;
-  delete state.unfinishedOrders?.[draftKey];
-  await db.del('settings',draftKey).catch(()=>{});
+  // الأمر الجديد بيتكتب تحت ...:new (وقت الحفظ بيتاخد له id)، فبنمسح المفتاحين:
+  // ده اللي كان بيسيب مسودة قديمة ترجع أول ما تفتح أمر جديد تاني
+  for (const k of new Set([draftKey, editorDraftKey, `unfinished-order:${wid()}:new`])) {
+    if (!k) continue;
+    delete state.unfinishedOrders?.[k];
+    await db.del('settings', k).catch(() => {});
+  }
+  editorDraftKey = null;
   permitLeaving();
   toast('تم حفظ الأمر');
   location.hash = `#/order/${rec.id}`;
