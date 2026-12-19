@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v507 · 2026-12-19';
+const APP_VERSION = 'v509 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -4210,7 +4210,7 @@ function viewInvoice(id, draft = null) {
       <div style="display:flex;justify-content:space-between;margin-top:8px">
         <span>${esc(t('inv.noLabel'))} <b>${inv.number}</b></span><span>${esc(arDate(inv.date))}</span>
       </div>
-      <div>${esc(t('inv.customerLabel'))}: <b>${esc(inv.customer.name || '—')}</b>${inv.customer.phone ? ' · ' + esc(inv.customer.phone) : ''}</div>
+      <div>${esc(t('inv.customerLabel'))}: <b>${esc((inv.customer || {}).name || '—')}</b>${(inv.customer || {}).phone ? ' · ' + esc(inv.customer.phone) : ''}</div>
       <div id="invScenes" class="row" style="margin-top:10px"></div>
       <table>
         <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
@@ -5877,8 +5877,8 @@ function viewInvoices() {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   view().innerHTML = list.length ? `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
       <div class="grow"><div class="name">${t('inv.no', { n: esc(String(i.number)) })}</div>
-      <div class="sub">${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')} · ${esc(STATUS_LABEL[i.status] || '')}${i.remaining ? ' · ' + egp(i.remaining) : ''}</div></div>
-      <div class="amt">${i.total == null ? '—' : egp(i.total)}</div></a>`).join('')}</div>`
+      <div class="sub">${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')} · ${esc(STATUS_LABEL[i.status] || '')}${i.remaining ? ' · ' + egpIn(i, i.remaining) : ''}</div></div>
+      <div class="amt">${i.total == null ? '—' : egpIn(i, i.total)}</div></a>`).join('')}</div>`
     : `<div class="card"><p class="muted">${t('inv.empty')}</p></div>`;
 }
 
@@ -10244,7 +10244,7 @@ function invPaid(inv) {
 function agingOf() {
   const d = billingDocs();
   // المدفوع بيتحسب من مستندات الدفع (زي العربون) — الفاتورة المحفوظة paid = 0 لحد ما تتحدّث
-  return agingReport((d.invoices || []).map((i) => invPaid(i)), d.payments, todayISO(), d.returns);
+  return agingReport((d.invoices || []).map((i) => invPaid(i)), d.payments, todayISO(), d.returns, moneyCurrency().code);
 }
 /** حساب العميل بالصافي (بعد المرتجعات) — مفيش مكان بيحسبه لوحده. */
 function customerNet(c) {
@@ -13972,11 +13972,19 @@ function viewAging() {
     <div class="card">
       <h2>${t('ag.h2')}</h2>
       <p class="muted">${t('ag.note')}</p>
-      <div class="sum"><span>${esc(BUCKETS[0].name)}</span><b>${egp(rep.totals.d0)}</b></div>
-      <div class="sum"><span>${esc(BUCKETS[1].name)}</span><b>${egp(rep.totals.d31)}</b></div>
-      <div class="sum"><span>${esc(BUCKETS[2].name)}</span><b>${egp(rep.totals.d61)}</b></div>
-      <div class="sum"><span>${esc(BUCKETS[3].name)}</span><b style="color:var(--accent)">${egp(rep.totals.d90)}</b></div>
-      <div class="sum" style="font-weight:700"><span>${t('common.total')}</span><span>${egp(rep.totals.total)}</span></div>
+      ${(() => {
+        // ممنوع جمع عملتين في رقم واحد: كل عملة بأرقامها، ولو أكتر من عملة
+        // مفيش «إجمالي» واحد — زي التقارير ولوحة القيادة.
+        const codes = rep.mixed ? rep.currencies : [(rep.currencies && rep.currencies[0]) || moneyCurrency().code];
+        const rowOf = (code) => {
+          const b = rep.mixed ? rep.byCurrency[code] : rep.totals;
+          const money = (v) => egpIn({ currency: code === 'BASE' ? moneyCurrency().code : code }, v);
+          return `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(code === 'BASE' ? moneyCurrency().code : code)}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>`
+            + BUCKETS.map((bk, i) => `<div class="sum"><span>${esc(bk.name)}</span><b${i === 3 ? ' style="color:var(--accent)"' : ''}>${money(b[bk.key])}</b></div>`).join('')
+            + `<div class="sum" style="font-weight:700"><span>${t('common.total')}</span><span>${money(b.total)}</span></div>`;
+        };
+        return (rep.mixed ? `<p class="note" style="color:#8a4b00">${esc(t('rep.mixedNote'))}</p>` : '') + codes.map(rowOf).join('');
+      })()}
     </div>
     <div class="list">
       ${rep.customers.length ? rep.customers.map((c) => `<div class="item">

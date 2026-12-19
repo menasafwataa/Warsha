@@ -54,14 +54,26 @@ export function invoiceAging(invoices = [], asOf, returns = []) {
       id: inv.id, date: inv.date, customerId: inv.customerId || null,
       customerName: (inv.customer && inv.customer.name) || inv.customerName || '',
       total: r2(num(inv.total)), paid: r2(num(inv.paid)), returned: returnedOfInvoice(returns, inv.id), remaining,
+      // عملة المستند: الفواتير ممكن تكون بأكتر من عملة، وممنوع جمعهم في رقم واحد
+      currency: String(inv.currency || '').toUpperCase() || null,
       days, bucket: remaining > 0 ? bucketOf(days) : null
     };
   });
 }
 
 /** أعمار الديون لكل عميل + الإجماليات. */
-export function agingReport(invoices = [], payments = [], asOf, returns = []) {
+export function agingReport(invoices = [], payments = [], asOf, returns = [], baseCurrency = '') {
   const rows = invoiceAging(invoices, asOf, returns);
+  const codeOf = (r) => String(r.currency || baseCurrency || '').toUpperCase() || 'BASE';
+  // إجماليات لكل عملة — مفيش رقم واحد بيجمع عملتين
+  const byCurrency = {};
+  for (const r of rows) {
+    if (!(r.remaining > 0)) continue;
+    const k = codeOf(r);
+    byCurrency[k] = byCurrency[k] || { d0: 0, d31: 0, d61: 0, d90: 0, total: 0 };
+    byCurrency[k][r.bucket] = r2(byCurrency[k][r.bucket] + r.remaining);
+    byCurrency[k].total = r2(byCurrency[k].total + r.remaining);
+  }
   const byCustomer = new Map();
   for (const r of rows) {
     if (!(r.remaining > 0)) continue;
@@ -85,9 +97,14 @@ export function agingReport(invoices = [], payments = [], asOf, returns = []) {
   const invoiceIds = new Set(invoices.map((i) => i.id));
   const unlinked = (payments || []).filter((p) => !p.invoiceId || !invoiceIds.has(p.invoiceId))
     .map((p) => ({ id: p.id, date: p.date, amount: r2(num(p.amount)), method: p.method || '', customerId: p.customerId || null, note: p.note || '' }));
+  const currencies = Object.keys(byCurrency);
+  const mixed = currencies.length > 1;
   return {
     asOf: asOf || new Date().toISOString().slice(0, 10),
-    rows, customers, totals,
+    rows, customers,
+    // عملة واحدة؟ نفس الأرقام القديمة. أكتر؟ الإجمالي بيبقى null والتفصيل في byCurrency.
+    totals: mixed ? { d0: null, d31: null, d61: null, d90: null, total: null } : totals,
+    byCurrency, currencies, mixed,
     unlinked,
     unlinkedTotal: r2(unlinked.reduce((a, p) => a + p.amount, 0))
   };
