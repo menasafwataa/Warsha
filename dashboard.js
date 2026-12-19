@@ -30,7 +30,15 @@ export function dashboardData(state = {}, helpers = {}, opts = {}) {
   const bench = val(helpers.benchBoard, { totals: { scansToday: 0 } });
   const remake = val(helpers.remakeReport, { totals: { cost: 0 } });
   const freeOffcuts = (state.offcuts || []).filter((o) => !o.usedBy).length;
-  const collectedMonth = (state.payments || []).filter((p) => String(p.date || '').slice(0, 7) === month)
+  // الشيك المعلّق (والمرتجع) مش فلوس محصّلة — نفس قاعدة /collections و/reports.
+  // قبل كده اللوحة كانت بتجمعه، فتطلع ٣٬٧٠٠ قبل التحصيل و٣٬٧٠٠ بعده.
+  const notCashYet = (p) => !!p && String(p.method || '') === 'cheque'
+    && ['pending', 'bounced'].includes(String(p.chequeStatus || ''));
+  const collectedMonth = (state.payments || [])
+    .filter((p) => String(p.date || '').slice(0, 7) === month && !notCashYet(p))
+    .reduce((a, p) => a + num(p.amount), 0);
+  const pendingMonth = (state.payments || [])
+    .filter((p) => String(p.date || '').slice(0, 7) === month && String(p.method || '') === 'cheque' && String(p.chequeStatus || '') === 'pending')
     .reduce((a, p) => a + num(p.amount), 0);
 
   // العملات: ممنوع نجمع عملتين في رقم واحد. البطاقات اللي بنقدر نقسمها بنفس الدالة
@@ -39,7 +47,7 @@ export function dashboardData(state = {}, helpers = {}, opts = {}) {
   const baseCode = String((state.settings || {}).currency || '').toUpperCase();
   const curOf = (d) => String((d && d.currency) || baseCode || '').toUpperCase();
   const monthExpenses = (state.expenses || []).filter((e) => String(e.date || '').slice(0, 7) === month);
-  const monthPays = (state.payments || []).filter((p) => String(p.date || '').slice(0, 7) === month);
+  const monthPays = (state.payments || []).filter((p) => String(p.date || '').slice(0, 7) === month && !notCashYet(p));
   const codesIn = (docs) => [...new Set(docs.map(curOf).filter(Boolean))];
   const mixedMoney = new Set([...codesIn(monthPays), ...codesIn(monthExpenses),
     ...codesIn(state.invoices || []), ...codesIn(state.remakes || [])]).size > 1;
@@ -53,6 +61,7 @@ export function dashboardData(state = {}, helpers = {}, opts = {}) {
     { key: 'open', label: 'أوامر مفتوحة', value: num(risk.totals.all) - num(risk.totals.done), kind: 'count', href: '#/production' },
     { key: 'late', label: 'أوامر متأخرة', value: num(risk.totals.late), kind: 'count', alert: num(risk.totals.late) > 0, href: '#/production' },
     { key: 'risk', label: 'في الخطر', value: num(risk.totals.atRisk), kind: 'count', alert: num(risk.totals.atRisk) > 0, href: '#/production' },
+    ...(pendingMonth > 0 ? [{ key: 'pendingCheques', label: 'تحت التحصيل (شيكات معلّقة)', value: r2(pendingMonth), kind: 'money', href: '#/treasury' }] : []),
     { key: 'collected', label: `محصّل ${month}`, value: mixedMoney ? null : r2(collectedMonth), kind: 'money', href: '#/collections',
       parts: mixedMoney ? partsOf(monthPays, (ds) => r2(ds.reduce((a, p) => a + num(p.amount), 0))) : null },
     // الرقم ده = فواتير مفتوحة (أعمار الديون)، مش مجموع أرصدة شاشة العملاء
