@@ -14352,7 +14352,7 @@ function viewPainting() {
         bars: rowBars, barLengthMm: 6000
       }];
     }
-    if (!draft.lines.length) { toast('مفيش بند في الدفعة — اكتب عدد الأعواد أو دوس «+ أضف بند»'); return; }
+    if (!draft.lines.length) { toast(t('paint.noLine')); return; }
     try {
     const b = paintingBatch({
       supplierId: root.querySelector('#pnSup').value || null,
@@ -14371,7 +14371,7 @@ function viewPainting() {
     viewPainting();
     } catch (err) {
       // أي فشل في الحفظ لازم يتقال — مش يسكت
-      toast('الدفعة ما اتحفظتش: ' + String((err && err.message) || err || 'خطأ غير معروف'));
+      toast(t('paint.saveFailed', { m: String((err && err.message) || err || '') }));
       console.warn('painting save', err);
     }
   };
