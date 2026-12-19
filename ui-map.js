@@ -186,8 +186,12 @@ export function translateUi(root, lang) {
     const el = node.parentElement;
     if (!el) continue;
     if (el.closest(SKIP)) continue;
-    // عنصر فيه أطفال = مركّب، مش نص واجهة بسيط
-    if (el.children && el.children.length) continue;
+    // عنصر فيه أطفال = مركّب، مش نص واجهة بسيط — إلا اللي بيلف خانة إدخال
+    // (label فيها input) أو زرار، فالنص بتاعه لسه نص واجهة.
+    if (el.children && el.children.length) {
+      const onlyInputs = [...el.children].every((c) => /^(INPUT|SELECT|TEXTAREA|BR|SVG)$/.test(c.tagName));
+      if (!onlyInputs) continue;
+    }
     hits.push([node, raw, key]);
   }
   for (const [nd, raw, key] of hits) {
@@ -284,4 +288,14 @@ Object.assign(UI_MAP, {
   'مفيش صورة': 'No photo', 'تسجيل دفعة': 'Record a payment', 'ملغاة': 'Voided',
   'عليها باقي': 'Balance due', 'مدفوعة': 'Paid', 'مدفوعة جزئياً': 'Partly paid',
   'فاتورة بدون بنود': 'Invoice with no items'
+});
+
+// بنود «الناقص» وأزرارها — نفس النص بيطلع في شريط الأمر وعلى ورقة الفاتورة.
+Object.assign(UI_MAP, {
+  'مفيش وحدة': 'No unit yet', 'القطاع مش متسجل': 'Profile not recorded',
+  'مقاس الوحدة': 'Unit size', 'مقاس الوحدة ناقص': 'Unit size missing',
+  'سعر المتر مش متسجل': 'Price per m² not recorded', 'العميل': 'Customer',
+  'مش هينفع تطبع أو تشارك قبل ما تخلّص الناقص ده': 'Finish the missing items before you print or share',
+  'ناقص حاجة واحدة': 'One thing missing', 'مفيش صورة': 'No photo',
+  'استرجاع من ملف': 'Restore from a file', 'العربي': 'Arabic'
 });
