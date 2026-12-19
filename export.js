@@ -239,5 +239,13 @@ export function datasets(state = {}, helpers = {}) {
       (helpers.reports.stockRows || []));
   }
 
-  return out;
+  // نفس المفتاح ممكن يتضاف من أكتر من مصدر (الأرباح والضريبة والمخزون الدوري)،
+  // فالقايمة كانت بتطلع «الأرباح» مرتين. بنشيل المكرر ونفضّل اللي فيه صفوف.
+  const byKey = new Map();
+  for (const d of out) {
+    const prev = byKey.get(d.key);
+    if (!prev) { byKey.set(d.key, d); continue; }
+    if ((d.rows || []).length > (prev.rows || []).length) byKey.set(d.key, d);
+  }
+  return [...byKey.values()];
 }
