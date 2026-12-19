@@ -133,7 +133,7 @@ import { customerStatement, statementCurrencies, statementText } from './stateme
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
 import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, ACCOUNT_KINDS, isCheque, chequeStatus, countsInBank, pendingCheques, chequeMigration, chequeStatusName } from './treasury.js';
-import { invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
+import { planCashMoveRepair, applyCashMoveRepair, invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice, cashRefundCap,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v595 · 2026-12-19';
+const APP_VERSION = 'v596 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v595'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v596'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15819,6 +15819,8 @@ function viewDanger() {
   const dlvPln = planDeliveryPurchaseMigration({ deliveries: state.deliveries || [], purchases: state.purchases || [] });
   // حركات موردين قديمة (مشتريات) اتسجلت من غير فاتورة شراء: الفلوس على كشف الحساب والمستند غايب
   const supMvPln = planSupplierMoveMigration({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
+  // خروج الخزنة الناقص في المستندات القديمة (نقدي من غير حركة دفع)
+  const cashFixPln = planCashMoveRepair({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
   const migLog = (state.settings.activity || []).filter((e) => e.kind === 'deposit-migration').slice(0, 3);
   // بيانات المثال: علامة ظاهرة + زرار مسح، عشان أي حد فتح ?demo=1 على جهاز فاضي
   // ما يفضلش شايف عملاء وأوامر مش بتاعته في الاستخدام العادي.
@@ -15897,6 +15899,14 @@ function viewDanger() {
       <h2>${esc(t('saf.title'))}</h2>
       <p class="muted">${esc(t('saf.body', { at: revDate(state.justReset.at), n: arDigits(state.justReset.records) }))}</p>
       <button class="btn block" type="button" id="undoReset">${esc(t('saf.restore'))}</button>
+    </div>` : ''}
+    ${cashFixPln.count ? `<div class="card" style="border:1px solid #e0b4b4">
+      <h2>${esc(t('cashfix.title'))}</h2>
+      <p class="muted">${esc(t('cashfix.body'))}</p>
+      <div class="sum"><span>${esc(t('cashfix.count'))}</span><span>${esc(arDigits(cashFixPln.count))}</span></div>
+      <div class="sum" style="font-weight:700"><span>${esc(t('cashfix.total'))}</span><span>${esc(egp(cashFixPln.total))}</span></div>
+      <button class="btn primary block" type="button" id="cashFixRun">${esc(t('cashfix.run', { n: arDigits(cashFixPln.count) }))}</button>
+      <div class="muted" id="cashFixOut" style="margin-top:6px"></div>
     </div>` : ''}
     <div class="card" style="border:1px solid #e0b4b4">
       <h2>تصفير الدفتر</h2>
@@ -16016,6 +16026,22 @@ function viewDanger() {
       viewDanger();
     };
   }
+  const cashFixBtn = root.querySelector('#cashFixRun');
+  if (cashFixBtn) cashFixBtn.onclick = async () => {
+    const plan = planCashMoveRepair({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
+    if (!plan.count) return;
+    const out = root.querySelector('#cashFixOut');
+    if (!await confirmSheet(t('cashfix.ask', { n: arDigits(plan.count), total: egp(plan.total) }))) return;
+    cashFixBtn.disabled = true;
+    const res = applyCashMoveRepair({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] }, { workshopId: wid() });
+    for (const m of res.created) {
+      await db.put('supplierMoves', m);
+      state.supplierMoves = [...(state.supplierMoves || []), m];
+    }
+    if (out) out.textContent = t('cashfix.done', { n: arDigits(res.count), total: egp(res.total) });
+    toast(t('cashfix.done', { n: arDigits(res.count), total: egp(res.total) }));
+    viewDanger();
+  };
   const undoReset = root.querySelector('#undoReset');
   if (undoReset) undoReset.onclick = async () => {
     const obj = await getSnapshot(state.justReset.id);

@@ -267,6 +267,47 @@ export function orphanSupplierPurchases({ supplierMoves = [], purchases = [] } =
   });
 }
 
+/** خروج الخزنة الناقص في المستندات القديمة: فاتورة شراء نقدية اتعملت قبل إصلاح v593،
+ *  فمفيش حركة دفع مربوطة بيها. الإصلاح بيمنع الغلط في الجديد بس، فالقديم محتاج تصحيح
+ *  صريح بأرقامه قبل/بعد — مش تعديل صامت على أرشيف المستخدم. */
+export function orphanCashPurchaseMoves({ purchases = [], supplierMoves = [] } = {}) {
+  const covered = (p) => (supplierMoves || []).some((m) => {
+    if (!m || m.kind !== 'payment') return false;
+    if (m.sourcePurchaseId && m.sourcePurchaseId === p.id) return true;
+    return sameText(m.supplierId, p.supplierId || '')
+      && sameText(m.date, p.date)
+      && sameMoney(m.amount, p.amountIn != null ? p.amountIn : p.amount)
+      && sameText(m.currency, p.currency || '');
+  });
+  return (purchases || []).filter((p) => p && p.terms === 'cash' && Number(p.amount) > 0 && !covered(p));
+}
+
+export function planCashMoveRepair(docs = {}) {
+  const rows = orphanCashPurchaseMoves(docs);
+  return {
+    count: rows.length,
+    total: r2(rows.reduce((a, p) => a + (Number(p.amount) || 0), 0)),
+    rows
+  };
+}
+
+export function applyCashMoveRepair(docs = {}, { workshopId = '' } = {}) {
+  const plan = planCashMoveRepair(docs);
+  const created = plan.rows.map((p, i) => ({
+    id: `mv-${Date.now().toString(36)}c${i}`,
+    kind: 'payment',
+    supplierId: p.supplierId || '',
+    date: p.date,
+    amount: p.amountIn != null ? p.amountIn : p.amount,
+    currency: p.currency || '',
+    note: `فاتورة شراء ${p.number || ''}`,
+    workshopId,
+    sourcePurchaseId: p.id,
+    repaired: true
+  }));
+  return { created, count: created.length, total: plan.total };
+}
+
 export function planSupplierMoveMigration({ supplierMoves = [], purchases = [] } = {}) {
   const moves = orphanSupplierPurchases({ supplierMoves, purchases });
   const all = (supplierMoves || []).filter((m) => m && m.kind === 'purchase' && Number(m.amount) > 0);
