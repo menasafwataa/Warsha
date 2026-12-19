@@ -77,9 +77,10 @@ export function agingReport(invoices = [], payments = [], asOf, returns = [], ba
   const byCustomer = new Map();
   for (const r of rows) {
     if (!(r.remaining > 0)) continue;
-    const key = r.customerId || r.customerName || '—';
+    const code = codeOf(r);
+    const key = (r.customerId || r.customerName || '—') + '|' + code;
     const cur = byCustomer.get(key) || {
-      customerId: r.customerId, customerName: r.customerName,
+      customerId: r.customerId, customerName: r.customerName, currency: code === 'BASE' ? null : code,
       d0: 0, d31: 0, d61: 0, d90: 0, total: 0, invoices: 0, oldestDays: 0
     };
     cur[r.bucket] = r2(cur[r.bucket] + r.remaining);
@@ -96,7 +97,7 @@ export function agingReport(invoices = [], payments = [], asOf, returns = [], ba
   // دفعات مش مربوطة بفاتورة: دي فلوس دخلت ومش عارفين على أي فاتورة
   const invoiceIds = new Set(invoices.map((i) => i.id));
   const unlinked = (payments || []).filter((p) => !p.invoiceId || !invoiceIds.has(p.invoiceId))
-    .map((p) => ({ id: p.id, date: p.date, amount: r2(num(p.amount)), method: p.method || '', customerId: p.customerId || null, note: p.note || '' }));
+    .map((p) => ({ id: p.id, date: p.date, amount: r2(num(p.amount)), method: p.method || '', customerId: p.customerId || null, note: p.note || '', currency: String(p.currency || '').toUpperCase() || null }));
   const currencies = Object.keys(byCurrency);
   const mixed = currencies.length > 1;
   return {
