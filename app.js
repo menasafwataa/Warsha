@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v449 · 2026-12-19';
+const APP_VERSION = 'v450 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -412,12 +412,62 @@ try {
   window.addEventListener('error', (e) => { if (e && e.error) reportFailure(e.error); });
 } catch (e) { void e; }
 
-function toast(msg) {
+// التوست بيقعد ٢.٢ ثانية في آخر الشاشة. على الموبايل الكيبورد بيقعد فوق المكان ده
+// بالظبط، فالرسالة بتختفي وراه والزرار يبان «بيسكت» (ده اللي مينا شافه في التوريد
+// وحذف الأمر). الحل: رسائل المنع بتقعد أطول، والكيبورد مفتوح التوست بيطلع فوق.
+const TOAST_MS = 2200;
+const TOAST_MS_BLOCK = 5200;
+function toast(msg, ms) {
   const t = $('#toast');
+  if (!t) return;
   t.textContent = msg; t.hidden = false;
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => { t.hidden = true; }, 2200);
+  toast._t = setTimeout(() => { t.hidden = true; }, ms || TOAST_MS);
 }
+// الكيبورد بيقصّر الشاشة الظاهرة من غير ما يغيّر طول النافذة، فبنقيس الفرق
+// وبنعلّم الصفحة عشان CSS يطلّع التوست فوق (html.kbd #toast).
+try {
+  const vv = window.visualViewport;
+  if (vv) {
+    const syncKbd = () => {
+      const shrunk = (window.innerHeight - vv.height) > 120;
+      document.documentElement.classList.toggle('kbd', shrunk);
+    };
+    vv.addEventListener('resize', syncKbd);
+    vv.addEventListener('scroll', syncKbd);
+    syncKbd();
+  }
+} catch (e) { void e; }
+
+// «الزرار بيسكت»: العملية بتترفض من غير ما السبب يفضل قصاد عين المستخدم.
+// blockSave بتكتب السبب تحت الزرار نفسه (يفضل لحد ما يغيّر أي خانة) وبتطلّع توست أطول.
+// anchor = الفورم أو الزرار نفسه.
+function blockSave(anchor, msg) {
+  const btn = anchor && anchor.tagName === 'FORM'
+    ? (anchor.querySelector('button[type="submit"]') || anchor.querySelector('button'))
+    : anchor;
+  if (!btn || !btn.parentNode) return;
+  let box = btn.previousElementSibling;
+  if (!box || !box.classList || !box.classList.contains('save-msg')) {
+    box = document.createElement('div');
+    box.className = 'save-msg';
+    box.setAttribute('role', 'alert');
+    btn.parentNode.insertBefore(box, btn);
+  }
+  box.textContent = msg;
+  box.hidden = false;
+  try { box.scrollIntoView({ block: 'center' }); } catch (e) { void e; }
+  toast(msg, TOAST_MS_BLOCK);
+}
+// أول ما المستخدم يعدّل أي خانة في الفورم، رسالة المنع تتشال
+const clearSaveMsg = (e) => {
+  const f = e.target && e.target.closest ? e.target.closest('form') : null;
+  if (!f) return;
+  const box = f.querySelector('.save-msg');
+  if (box && !box.hidden) box.hidden = true;
+};
+document.addEventListener('input', clearSaveMsg);
+document.addEventListener('change', clearSaveMsg);
 const customerOf = (id) => state.customers.find((c) => c.id === id) || null;
 
 async function boot() {
@@ -3165,7 +3215,7 @@ function viewOrder(id) {
     const linkedInv = (state.invoices || []).filter((i) => i.orderId === o.id);
     const linkedPay = (state.payments || []).filter((p) => p.orderId === o.id);
     if (linkedInv.length || linkedPay.length) {
-      toast(`الأمر عليه ${arDigits(linkedInv.length)} فاتورة و${arDigits(linkedPay.length)} دفعة — الغيهم الأول قبل الحذف`);
+      blockSave(delBtn, `الأمر عليه ${arDigits(linkedInv.length)} فاتورة و${arDigits(linkedPay.length)} دفعة — الغيهم الأول قبل الحذف`);
       return;
     }
     if (!await confirmSheet('تحذف أمر الشغل ده؟', { okText: 'احذف الأمر' })) return;
@@ -10018,7 +10068,7 @@ function viewStock() {
         <div class="row" style="flex-wrap:wrap;gap:8px">
           <div style="flex:1 1 45%"><label>سعر الكيلو</label><input name="pricePerKg" type="text" inputmode="decimal"></div>
           <div style="flex:1 1 45%"><label>أو سعر العود</label><input name="pricePerBar" type="text" inputmode="decimal"></div>
-          <div style="width:120px"><label>${t('cur.doc')}</label><select name="currency" id="dlvCur">
+          <div style="flex:0 0 96px;min-width:96px"><label>${t('cur.doc')}</label><select name="currency" id="dlvCur">
             ${currenciesOf(S).map((c) => `<option value="${esc(c.code)}" ${c.base ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}
           </select></div>
           <div style="flex:1"><label>الدفع</label><select name="terms">
@@ -10397,7 +10447,7 @@ function viewStock() {
     let perBar = f.get('pricePerBar');
     let fx = null;
     if (code !== BASE_CODE) {
-      if (!(rate > 0)) { toast(t('cur.noRate')); return; }
+      if (!(rate > 0)) { blockSave(e.target, t('cur.noRate')); return; }
       const kIn = pnum(perKg) > 0 ? Number(perKg) : 0;
       const bIn = pnum(perBar) > 0 ? Number(perBar) : 0;
       perKg = kIn > 0 ? toBase(kIn, code, S) : '';
@@ -10413,10 +10463,10 @@ function viewStock() {
       terms: f.get('terms'), invoiceNo: f.get('invoiceNo')
     });
     if (fx) { rec.fx = fx; rec.amountFx = rec.amount > 0 ? Math.round((rec.amount / fx.rate) * 100) / 100 : 0; }
-    if (!(rec.bars > 0)) { toast('اكتب عدد الأعواد'); return; }
+    if (!(rec.bars > 0)) { blockSave(e.target, 'اكتب عدد الأعواد'); return; }
     // توريد آجل من غير مورد = التزام على مفيش
     if (rec.terms === 'credit' && !rec.supplierId) {
-      toast(t('pur.supplierRequired'));
+      blockSave(e.target, t('pur.supplierRequired'));
       return;
     }
     if (rec.terms === 'cash' && rec.amount > 0) {
@@ -10993,7 +11043,7 @@ function viewPurchaseReturn(supplierId) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const bars = num(fd.get('bars')) || 0;
-    if (!(bars > 0)) { toast('اكتب عدد الأعواد'); return; }
+    if (!(bars > 0)) { blockSave(e.target, 'اكتب عدد الأعواد'); return; }
     const rec = purchaseReturnRecord({
       supplierId, date: fd.get('date'), terms: fd.get('terms'), reason: fd.get('reason'),
       lines: [{
@@ -11103,11 +11153,11 @@ function viewPurchaseNew() {
         barLengthMm: (S.bar || {}).lengthMm || 6000
       });
     });
-    if (!rows.length) { toast('مفيش سطور بأعواد'); return; }
+    if (!rows.length) { blockSave(e.target, 'مفيش سطور بأعواد'); return; }
     // مورد إلزامي في الآجل: فاتورة آجلة من غير مورد بتسجل التزام على مفيش،
     // والفلوس بتغيب عن كشف الموردين ولوحة القيادة (قرار مينا ١٩ ديسمبر).
     if (String(fd.get('terms') || 'credit') === 'credit' && !fd.get('supplierId')) {
-      toast(t('pur.supplierRequired'));
+      blockSave(e.target, t('pur.supplierRequired'));
       return;
     }
     const inv = purchaseInvoiceRecord({
@@ -15408,6 +15458,7 @@ function viewDesigns() {
       if (!await confirmSheet(t('design.deleteAsk', { name: d.name || t('design.untitled') }), { okText: t('common.delete') })) return;
       try { await db.del('designs', d.id); } catch (err) { void err; }
       state.designs = (state.designs || []).filter((x) => x.id !== d.id);
+      toast(t('design.deleted'));
       viewDesigns();
     };
   });
