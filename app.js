@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v455 · 2026-12-19';
+const APP_VERSION = 'v456 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -10479,8 +10479,9 @@ function viewStock() {
       if (!(rate > 0)) { blockSave(e.target, t('cur.noRate')); return; }
       const kIn = pnum(perKg) > 0 ? Number(perKg) : 0;
       const bIn = pnum(perBar) > 0 ? Number(perBar) : 0;
-      perKg = kIn > 0 ? toBase(kIn, code, S) : '';
-      perBar = bIn > 0 ? toBase(bIn, code, S) : '';
+      // التحويل بالسعر اللي المستخدم شافه/عدّله — مش بسعر الإعدادات في السكوت
+      perKg = kIn > 0 ? Math.round(kIn * rate * 100) / 100 : '';
+      perBar = bIn > 0 ? Math.round(bIn * rate * 100) / 100 : '';
       fx = { code, rate, pricePerKg: kIn || null, pricePerBar: bIn || null };
     }
     const rec = deliveryRecord({
@@ -11123,7 +11124,7 @@ function viewPurchases() {
           <div class="grow"><div class="name">${t('inv.no', { n: esc(i.number || '—') })} · ${esc(sup.name || t('pur.noSupplier'))}</div>
           <div class="sub">${esc(arDate(i.date))} · ${t('pur.barsCount', { n: i.bars })} · ${i.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</div></div>
           <b>${i.amount == null ? t('common.notRecorded')
-            : (i.amountIn != null && i.currency && i.currency !== moneyCurrency().code
+            : (i.amountIn != null && i.currency && i.currency !== moneyCurrency().code && i.fx && Number(i.fx.rate) > 0
               ? egpIn({ currency: i.currency }, i.amountIn) + `<span class="muted" style="font-size:11px;display:block">${t('pur.rateNote', { code: i.currency, rate: egpIn({ currency: moneyCurrency().code }, (i.fx && i.fx.rate) || 0), amt: egpIn({ currency: moneyCurrency().code }, i.amount) })}</span>`
               : egpIn({ currency: i.currency || moneyCurrency().code }, i.amountIn != null ? i.amountIn : i.amount))}</b>
         </a>`;

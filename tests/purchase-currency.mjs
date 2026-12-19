@@ -49,6 +49,8 @@ ok('سعر الصرف ظاهر وقابل للتعديل، والمستخدم ا
   const body = src.slice(i, i + 2500);
   assert.ok(/const typedRate = pnum\(f\.get\('fxRate'\)\);/.test(body), 'السعر المكتوب مش بيتقرا');
   assert.ok(/typedRate > 0 \? typedRate : rateOf/.test(body), 'السعر المكتوب مش هو اللي بيتحسب');
+  // التحويل نفسه لازم يستخدم نفس السعر — قبل كده كان بيحوّل بسعر الإعدادات
+  assert.ok(/Math\.round\(kIn \* rate \* 100\) \/ 100/.test(body), 'التحويل لسه بسعر الإعدادات مش السعر المكتوب');
   assert.ok(/id="dlvFxRate"/.test(src), 'مفيش خانة لسعر الصرف في الفورم');
 });
 
