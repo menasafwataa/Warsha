@@ -46,3 +46,17 @@ assert.equal(outTax, 1700, 'الضريبة فيها فاتورة ملغاة');
 assert.equal(nextInvoiceNumber(invoices, 0), 4, 'رقم الفاتورة الملغاة اتعاد استخدامه');
 assert.ok(invoices.some((i) => i.number === 3 && i.voided), 'الملغاة لازم تفضل في السجل برقمها');
 console.log('\n✓ 15 اختبار ناجح (إلغاء الفاتورة)\n');
+
+// ===== ٨. الزرار والحماية في الشاشة =====
+import { readFileSync } from 'node:fs';
+const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+assert.ok(/id="voidBtn"/.test(app), 'مفيش زرار إلغاء الفاتورة');
+assert.ok(/session\.role === 'owner'/.test(app.slice(app.indexOf('const canVoid'), app.indexOf('const canVoid') + 120)), 'الإلغاء مش بصلاحية المالك');
+assert.ok(/t\('inv\.voidBlockPaid', \{ amount: egp\(paidOnInvoice\) \}\)/.test(app), 'مفيش منع إلغاء مع دفعة برسالة فيها المبلغ');
+assert.ok(/t\('inv\.voidBlockReturn', \{ amount: egp\(returnedOnInvoice\) \}\)/.test(app), 'مفيش منع إلغاء مع مرتجع');
+assert.ok(/voided: true, voidedAt:/.test(app), 'الإلغاء مش بيسجّل العلامة والتاريخ');
+assert.ok(/invoiceId: null/.test(app.slice(app.indexOf('const voidBtnEl'), app.indexOf('const voidBtnEl') + 3000)), 'الأمر مش بيتفتح بعد الإلغاء');
+assert.ok(/await db\.getAll\('payments'\)/.test(app.slice(app.indexOf('const voidBtnEl'), app.indexOf('const voidBtnEl') + 3000)), 'مفيش فحص دفعة من التخزين قبل الإلغاء');
+assert.ok(/t\('inv\.voidedBar'\)/.test(app), 'مفيش شريط «ملغاة» على شاشة الفاتورة');
+assert.ok(/i\.voided \? '<b style="color:#b03030">ملغاة<\/b>/.test(app), 'القايمة مش بتوري الملغاة');
+console.log('\n✓ 24 اختبار ناجح (إلغاء الفاتورة)\n');

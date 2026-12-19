@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v563 · 2026-12-19';
+const APP_VERSION = 'v564 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -4436,9 +4436,18 @@ function viewInvoice(id, draft = null) {
   // «المدفوع» على الشاشة = مستندات الدفعات، مش رقم مخزّن على الفاتورة
   const inv = invPaid(found);
   const order = state.orders.find((o) => o.id === inv.orderId);
+  // إلغاء الفاتورة: الفاتورة بتفضل في السجل برقمها وبعلامة «ملغاة»، وبتخرج من كل حساب.
+  // الإلغاء ممنوع لو عليها دفعة أو مرتجع — الفلوس اتحركت فعلًا، فبترجع الأول.
+  const voided = inv.voided === true;
+  const invPays = (state.payments || []).filter((p) => p && p.invoiceId === inv.id);
+  const paidOnInvoice = Math.round(invPays.reduce((a, p) => a + (Number(p.amount) || 0), 0) * 100) / 100;
+  const invReturns = (state.returns || []).filter((r) => r && r.kind === 'sale' && r.invoiceId === inv.id);
+  const returnedOnInvoice = Math.round(invReturns.reduce((a, r) => a + (Number(r.amount) || 0), 0) * 100) / 100;
+  const canVoid = !draft && !voided && session.role === 'owner';
   setHeader(draft ? 'مراجعة فاتورة' : `فاتورة ${inv.number}`, order ? `#/order/${order.id}` : '#/orders');
   view().innerHTML = `
     ${draft ? `<div class="card no-print"><h2>راجع قبل الحفظ</h2><p>١. راجع العميل وأمر الشغل. ٢. راجع البنود والضريبة والإجمالي. ٣. أكد الحفظ لو كله تمام.</p><p>أمر الشغل بتاريخ ${esc(arDate(order?.date))}. ${draft.payment ? 'هيتسجل سند عربون من الأمر: '+esc(egp(draft.payment.amount)) : ''}</p><p class="muted">لسه ما اتحفظتش ومش هتتبعت لوحدها.</p></div>` : ''}
+    ${voided ? `<div class="stalebar no-print" id="invVoidBar" style="display:block;background:#fdecec;border-color:#b03030;color:#8a1c1c">${esc(t('inv.voidedBar'))} ${order ? `<a href="#/order/${esc(order.id)}/edit">عدّل الأمر واعمل فاتورة جديدة</a>` : ''}</div>` : ''}
     <div class="paper${draft ? ' no-print' : ''}">
       <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
       <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
@@ -4496,7 +4505,7 @@ function viewInvoice(id, draft = null) {
             ? `<div class="sum"><span>${t('inv.creditLine')}</span><b>${egp(Math.abs(due))}</b></div>`
             : `<div class="sum"><span>${t('inv.dueLine')}</span><span>${egp(due)}</span></div>`);
       })()}
-      <div style="margin-top:8px"><span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${STATUS_LABEL[inv.status]}</span></div>
+      <div style="margin-top:8px">${voided ? '<span class="badge" style="background:#b03030;color:#fff">ملغاة</span> ' : ''}<span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${STATUS_LABEL[inv.status]}</span></div>
       <div class="sig"><span>${t('inv.signShop')}: ....................</span><span>${t('inv.signCustomer')}: ....................</span></div>
     </div>
     <div class="need no-print" id="need" hidden></div>
@@ -4505,15 +4514,43 @@ function viewInvoice(id, draft = null) {
       <button class="btn" id="shareBtn">مشاركة</button>
     </div>
     <div class="row no-print" style="margin-top:8px">
-      <button class="btn" id="payBtn">تسجيل دفعة</button>
+      <button class="btn" id="payBtn"${voided ? ' style="display:none"' : ''}>تسجيل دفعة</button>
       <button class="btn" id="thermalBtn">${t('print.thermal')}</button>
-      <a class="btn" href="#/return/sale/${esc(inv.id)}">مرتجع بيع${returnedOfInvoice(state.returns || [], inv.id) ? ' (' + egp(returnedOfInvoice(state.returns || [], inv.id)) + ')' : ''}</a>
-    </div>`}`;
+      ${voided ? '' : `<a class="btn" href="#/return/sale/${esc(inv.id)}">مرتجع بيع${returnedOfInvoice(state.returns || [], inv.id) ? ' (' + egp(returnedOfInvoice(state.returns || [], inv.id)) + ')' : ''}</a>`}
+    </div>
+    ${canVoid ? `<div class="row no-print" style="margin-top:8px">
+      <button class="btn danger" id="voidBtn" style="flex:1">${esc(t('inv.voidBtn'))}</button>
+    </div>
+    <p class="muted no-print" style="font-size:12px;margin:6px 2px 0">${esc(t('inv.voidNote'))}</p>` : ''}`}`;
   if (draft) {
     $('#askWorkshopCancel').onclick=()=>{assistantInvoiceDraft=null;location.hash=`#/order/${inv.orderId}`;};
     $('#askWorkshopCommit').onclick=draft.confirm;
     drawScenes($('#invScenes'),order?.units || [],state.settings,{});return;
   }
+  // إلغاء الفاتورة: بصلاحية المالك، بتأكيد، وبيقول سبب الوقفة لو فيه دفعة أو مرتجع.
+  const voidBtnEl = $('#voidBtn');
+  if (voidBtnEl) voidBtnEl.onclick = async () => {
+    if (document.querySelector('.sheet') || document.getElementById('confirmAsk')) return;
+    if (paidOnInvoice > 0) { toast(t('inv.voidBlockPaid', { amount: egp(paidOnInvoice) })); return; }
+    if (returnedOnInvoice > 0) { toast(t('inv.voidBlockReturn', { amount: egp(returnedOnInvoice) })); return; }
+    const ok = await confirmSheet(t('inv.voidConfirm', { n: arDigits(inv.number) }), { okText: t('inv.voidBtn'), cancelText: 'رجوع' });
+    if (!ok) return;
+    const fresh = (state.invoices || []).find((x) => x.id === inv.id);
+    if (!fresh || fresh.voided === true) return;
+    // الفحص تاني من التخزين: تاب تاني ممكن يكون سجّل دفعة في اللحظة دي
+    const paysNow = await db.getAll('payments');
+    if ((paysNow || []).some((p) => p && p.invoiceId === inv.id)) { toast(t('inv.voidRace')); return; }
+    await db.put('invoices', { ...fresh, voided: true, voidedAt: new Date().toISOString(), voidedBy: session.role || 'owner' });
+    const ordRec = (state.orders || []).find((o) => o.id === fresh.orderId);
+    if (ordRec) {
+      const next = { ...ordRec, invoiceId: null };
+      await db.put('orders', next);
+      state.orders = state.orders.map((o) => (o.id === next.id ? next : o));
+    }
+    await loadAll();
+    toast(t('inv.voidDone'));
+    location.hash = fresh.orderId ? `#/order/${fresh.orderId}/edit` : '#/invoices';
+  };
   $('#printBtn').onclick = () => printInvoiceChoice();
   blockIfIncomplete(order || inv, { editHash: order ? `#/order/${order.id}/edit` : '#/orders' });
   $('#shareBtn').onclick = () => shareInvoiceImage({
@@ -6169,7 +6206,7 @@ function viewInvoices() {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   view().innerHTML = list.length ? `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
       <div class="grow"><div class="name">${t('inv.no', { n: esc(String(i.number)) })}</div>
-      <div class="sub">${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')} · ${esc(t('status.' + i.status, null) || STATUS_LABEL[i.status] || '')}${i.remaining ? ' · ' + egpIn(i, i.remaining) : ''}</div></div>
+      <div class="sub">${i.voided ? '<b style="color:#b03030">ملغاة</b> · ' : ''}${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')} · ${esc(t('status.' + i.status, null) || STATUS_LABEL[i.status] || '')}${i.remaining ? ' · ' + egpIn(i, i.remaining) : ''}</div></div>
       <div class="amt">${i.total == null ? '—' : egpIn(i, i.total)}</div></a>`).join('')}</div>`
     : `<div class="card"><p class="muted">${t('inv.empty')}</p></div>`;
 }
