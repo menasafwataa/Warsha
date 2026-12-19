@@ -115,10 +115,14 @@ export function addPayment(inv, amount) {
  * المدفوع على فاتورة = مجموع مستندات الدفعات المربوطة بيها.
  * مفيش رقم «مدفوع» مخزّن بيتعدّل بإيد: الفاتورة بتعرض اللي المستندات بتقوله.
  */
+/** الشيك المرتجع مش فلوس: ما يتحسبش مدفوع ولا ينقص الباقي. */
+export const isBouncedPayment = (p) => !!p && String(p.method || '') === 'cheque'
+  && String(p.chequeStatus || '') === 'bounced';
+
 export function paidFromDocs(invoiceId, payments = []) {
   if (!invoiceId) return 0;
   return r2(payments
-    .filter((p) => p && p.invoiceId === invoiceId)
+    .filter((p) => p && p.invoiceId === invoiceId && !isBouncedPayment(p))
     .reduce((a, p) => a + (Number(p.amount) || 0), 0));
 }
 

@@ -58,6 +58,8 @@ export function collectionsByMethod(payments = [], settings = {}, filter = 'all'
   const byKey = new Map(rows.map((r) => [r.key, r]));
   let total = 0;
   for (const p of payments) {
+    // شيك مرتجع = مش تحصيل
+    if (p && String(p.method || '') === 'cheque' && String(p.chequeStatus || '') === 'bounced') continue;
     const key = p.method || defaultMethod(settings);
     const row = byKey.get(key) || (byKey.set(key, { key, name: key, count: 0, total: 0 }).get(key));
     row.count += 1;
