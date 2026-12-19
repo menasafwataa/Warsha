@@ -119,6 +119,43 @@ function countRecords(text) {
   } catch { return 0; }
 }
 
+/** عدد السجلات اللي جوه نسخة محفوظة (من غير ما نفك الـJSON كله في الشاشة). */
+export function snapshotRecordCount(rec) {
+  if (!rec) return 0;
+  // listSnapshots بيرجّع العدّ جاهز في records (وبيشيل data)، وgetSnapshot بيرجّع الـdata.
+  if (typeof rec.records === 'number') return rec.records;
+  return typeof rec.data === 'string' ? countRecords(rec.data) : 0;
+}
+
+/** عدد السجلات اللي جوه بايلود لسه متعمل. */
+export function payloadRecordCount(payload) {
+  const stores = (payload && payload.stores) || {};
+  let n = 0;
+  for (const list of Object.values(stores)) if (Array.isArray(list)) n += list.length;
+  return n;
+}
+
+/**
+ * قرار النسخة التلقائية.
+ * عيب حقيقي (١٩ ديسمبر): النسخة التلقائية كانت بتتحفظ أول ما الصفحة ترسم، ولو المخازن
+ * لسه ما اتحمّلتش بتسجل نسخة فيها الإعدادات بس (٢ سجل). والاسترجاع استبدال كامل،
+ * فاسترجاع النسخة دي بيمسح الشغل. هنا القرار بقى صريح: استنى التحميل، وما تحفظش
+ * نسخة أصغر بكتير من اللي عندنا.
+ */
+export function autoSnapshotPlan({ loaded, localTotal = 0, latest = null, today = new Date() } = {}) {
+  if (!loaded) return { action: 'wait', reason: 'loading' };
+  if (!latest) return { action: 'take', reason: 'none' };
+  const count = snapshotRecordCount(latest);
+  if (localTotal > 0 && count * 2 < localTotal) return { action: 'take', reason: 'stale-empty' };
+  if (needsAutoSnapshot(latest, today)) return { action: 'take', reason: 'new-day' };
+  return { action: 'skip', reason: 'today' };
+}
+
+/** نسخة أصغر بكتير من اللي في الجهاز؟ ما تتحفظش. */
+export function payloadTooSmall(localTotal, payloadTotal) {
+  return Number(localTotal) >= 5 && Number(payloadTotal) * 2 < Number(localTotal);
+}
+
 /** كام يوم من آخر نسخة؟ (بالأيام الكاملة، والتاريخ المحلي) */
 export function daysSince(iso, today = new Date()) {
   if (!iso) return null;
