@@ -70,4 +70,9 @@ ok('حذف التصميم بيقول إنه اتمسح', () => {
   assert.ok(/toast\(t\('design\.deleted'\)\)/.test(src), 'حذف التصميم لسه بيسكت');
 });
 
+ok('شيل مستخدم: تأكيد + رسالة', () => {
+  assert.ok(/confirmSheet\(t\('users\.removeAsk'\)\)/.test(src), 'شيل المستخدم من غير تأكيد');
+  assert.ok(/toast\(t\('users\.removed'\)\)/.test(src), 'شيل المستخدم من غير رسالة');
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (كل زرار بيقول نتيجته)`);
