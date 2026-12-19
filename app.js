@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v579 · 2026-12-19';
+const APP_VERSION = 'v580 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -8429,8 +8429,10 @@ function bindDeductionPreferences(root,setup=false){
   const button=$('#saveDeductionDefaults',root);
   button.onclick=async()=>{
     const fields=[...root.querySelectorAll('[data-default-ded]')];
+    // كل خروج من غير حفظ لازم يقول السبب — «احفظ» وسكوت أسوأ من مفيش زرار.
     if(!fields.some(el=>el.value)){toast(t('ded.pickOne'));return;}
-    if(!await confirmSheet(t('ded.confirmDefault')))return;
+    // مفيش نافذة تأكيد هنا: الزرار نفسه هو القرار، والنافذة لما متظهرش كانت
+    // بتوقف الحفظ في السكوت (المراجع دُس «احفظ» ومفيش أي حاجة حصلت ولا رسالة).
     const workshop=wid(), old=state.settings, next=structuredClone(old);
     next.defaultProfileSystem=null;next.defaultProfileSystemByType={};
     if(next.materials?.pvc){next.materials.pvc.defaultProfileSystem=null;next.materials.pvc.defaultProfileSystemByType={};}
@@ -8441,17 +8443,24 @@ function bindDeductionPreferences(root,setup=false){
       (material==='pvc'?next.materials.pvc.defaultProfileSystemByType:next.defaultProfileSystemByType)[key]=id;
     }
     next.profileChoicesConfirmed=true;
+    next.profileConfirmedAt=new Date().toISOString();
     button.disabled=true;
     try{
-      const w=state.workshops.find(row=>row.id===workshop);
-      if(!w || workshop!==wid())return;
-      const updated={...w,settings:next};await db.put('workshops',updated);
-      if(workshop!==wid())return;
-      w.settings=next;state.settings=next;
-      await db.saveSettings(next).catch(()=>{});
-      permitLeaving();toast(t('ded.saved'));
+      // سجل الورشة مش موجود في الذاكرة (بروفايل نضيف)؟ بننشئه بدل ما نسكت ونرجع
+      let w=state.workshops.find(row=>row.id===workshop);
+      if(!w){ w={id:workshop,name:(next.workshop&&next.workshop.name)||'ورشتي',settings:next}; state.workshops.push(w); }
+      w.settings=next;
+      await db.put('workshops',{...w,settings:next});
+      state.settings=next;
+      await db.saveSettings(next);
+      // نتحقق إن العلامة اتسجلت فعلاً: الحفظ اللي مش بيعمل حاجة أسوأ من مفيش زرار
+      const check=await db.get('settings','main');
+      const okSaved=!!(check && check.value && check.value.profileChoicesConfirmed===true);
+      if(!okSaved){toast(t('ded.saveFailed'));return;}
+      permitLeaving();
+      toast(t('ded.saved'));
       if(setup)location.hash='#/order/new';else viewProfiles();
-    }catch{toast(departureCopy.failure);}finally{button.disabled=false;}
+    }catch(err){ void err; toast(departureCopy.failure); }finally{button.disabled=false;}
   };
 }
 function viewProfileSetup(){
