@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v534 · 2026-12-19';
+const APP_VERSION = 'v535 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -14301,7 +14301,7 @@ function viewPainting() {
   view().innerHTML = `
     <div class="card">
       <h2>الدهان</h2>
-      <p class="muted">كل دفعة بتطلع فيها أعواد للدهان، ولما ترجع بتسجّل المقبول والمرفوض. التكلفة على المقبول بس، والعود المرفوض مايرجعش مخزون.</p>
+      <p class="muted">${esc(t('paint.sub'))}</p>
       <div class="sum"><span>دفعات مفتوحة</span><b>${esc(sum.open)}</b></div>
       <div class="sum"><span>مرسل</span><span>${esc(sum.totals.sent)} عود</span></div>
       <div class="sum"><span>رجع مقبول</span><span>${esc(sum.totals.accepted)} عود</span></div>
@@ -14378,6 +14378,20 @@ function viewPainting() {
     }
     if (!draft.lines.length) { toast(t('paint.noLine')); return; }
     try {
+      // صرف أكتر من المتاح = مخزون بالسالب. ما نمنعش (الورشة ممكن تكون عدّت غلط)،
+      // بس لازم تقول وتاخد تأكيد صريح.
+      const have = stockBalances(stockDocs({ warehouseId: MAIN_WAREHOUSE_ID }));
+      const short = [];
+      for (const l of draft.lines) {
+        const row = have.find((x) => x.profileSystem === l.profileSystem && (x.role || 'frame') === (l.role || 'frame') && (x.color || '') === (l.color || ''));
+        const left = row ? Number(row.barsLeft) || 0 : 0;
+        if (Number(l.bars) > left) short.push({ l, left });
+      }
+      if (short.length) {
+        const list = short.map((x) => `${(S.profileSystems[x.l.profileSystem] || {}).name || x.l.profileSystem} · ${roleAr(x.l.role)}${x.l.color ? ' · ' + x.l.color : ''}: متاح ${arDigits(x.left)} · مطلوب ${arDigits(x.l.bars)}`).join('\n');
+        const ok = await confirmSheet(t('paint.overIssueAsk', { list }));
+        if (!ok) { toast(t('paint.overIssueStop')); return; }
+      }
     const b = paintingBatch({
       supplierId: root.querySelector('#pnSup').value || null,
       date: root.querySelector('#pnDate').value || todayISO(),
