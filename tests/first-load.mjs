@@ -10,14 +10,12 @@ const ok = (n, f) => { f(); pass += 1; console.log('  ✓ ' + n); };
 
 const preloads = [...html.matchAll(/rel="modulepreload" href="\.\/([^"?]+)(\?[^"]*)?"/g)].map((m) => ({ file: m[1], q: m[2] || '' }));
 
-ok('الموديولات التقيلة متحمّلة مقدمًا', () => {
+ok('مفيش تحميل مكرر: الحزمة بس هي اللي متحمّلة مقدمًا', () => {
   const files = preloads.map((p) => p.file);
-  for (const f of ['i18n.js', 'market-catalog.js', 'design.js']) {
-    assert.ok(files.includes(f), f + ' مش متحمّل مقدمًا');
-  }
+  assert.deepEqual(files, ['app.bundle.js'], 'فيه موديولات بتتحمّل لوحدها وهي جوه الحزمة');
 });
 
-ok('الروابط مطابقة للاستيراد بالحرف (مفيش تحميل مكرر)', () => {
+ok('روابط الاستيراد مالهاش رقم نسخة مكرر', () => {
   // الموديول ممكن يكون مستورد من app.js أو من موديول تاني أو dynamically — المهم الاسم نفسه
   const all = fs.readdirSync(new URL('..', import.meta.url)).filter((f) => f.endsWith('.js'));
   const sources = all.map((f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('\n');
