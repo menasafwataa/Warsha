@@ -89,3 +89,55 @@ export function migrationLogEntry(result, at = new Date().toISOString()) {
 export function addActivity(log = [], entry, { max = 100 } = {}) {
   return [entry, ...(log || [])].slice(0, max);
 }
+
+/**
+ * ترحيل عربون الأوامر: أمر شغله عليه عربون، وفاتورته موجودة، ومفيش سند قبض.
+ *
+ * ده غير الترحيل اللي فوق: هناك الفاتورة نفسها مخزّنة «مدفوع» بدون مستند، وهنا
+ * الفاتورة مخزّنة «مدفوع ٠» والعربون رقم على الأمر بس — فالعميل دفع والبرنامج
+ * محسّبله الباقي كامل والخزنة مفيهاش الفلوس.
+ */
+export function planOrderDepositMigration({ orders = [], invoices = [], payments = [] } = {}) {
+  const rows = [];
+  for (const o of orders) {
+    const amount = r2(o && o.deposit);
+    if (!(amount > 0)) continue;
+    const inv = invoices.find((i) => i && i.orderId === o.id) || null;
+    if (!inv) continue;
+    const hasDoc = payments.some((p) => p && !p.reversalOf && (p.invoiceId === inv.id || p.orderId === o.id));
+    if (hasDoc) continue;
+    rows.push({
+      orderId: o.id,
+      invoiceId: inv.id,
+      number: inv.number != null ? String(inv.number) : '',
+      customer: (inv.customer && inv.customer.name) || (o.customer && o.customer.name) || '',
+      date: inv.date || o.date || '',
+      amount,
+      action: 'create'
+    });
+  }
+  return { rows, count: rows.length, total: r2(rows.reduce((a, r) => a + r.amount, 0)) };
+}
+
+/** تنفيذ ترحيل عربون الأوامر: بيرجّع سندات القبض الجديدة (مش بيكتب حاجة بنفسه). */
+export function applyOrderDepositMigration({ orders = [], invoices = [], payments = [] } = {}, { accountId = null, workshopId = null, stamp = null } = {}) {
+  const plan = planOrderDepositMigration({ orders, invoices, payments });
+  const created = plan.rows.map((row) => {
+    const inv = invoices.find((i) => i && i.id === row.invoiceId) || {};
+    const rec = {
+      id: `pay-dep-${row.orderId}`,
+      date: inv.date || row.date || (stamp || new Date().toISOString().slice(0, 10)),
+      amount: row.amount,
+      method: inv.paymentMethod || 'cash',
+      invoiceId: row.invoiceId,
+      customerId: inv.customerId || null,
+      orderId: row.orderId,
+      note: 'عربون أمر الشغل',
+      workshopId,
+      source: 'order-deposit-migration'
+    };
+    if (accountId) rec.accountId = accountId;
+    return rec;
+  });
+  return { created, count: created.length, total: plan.total };
+}
