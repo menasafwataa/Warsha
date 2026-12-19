@@ -20,6 +20,8 @@ console.log('\n✓ اختبارات حفظ حقول الإعدادات ناجح�
 assert.ok(/t\('cur\.changeCancelled'/.test(app), 'إلغاء تغيير العملة بيسكت من غير رسالة');
 const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
 assert.ok(i18n.includes("'cur.changeCancelled': 'العملة ما اتغيّرتش"), 'رسالة إلغاء تغيير العملة العربي ناقصة');
+assert.ok(/باقي الإعدادات اتحفظت/.test(i18n), 'الرسالة لازم تقول إن باقي الحقول اتحفظت');
+assert.ok(!/الإعدادات ما اتحفظتش/.test(i18n), 'رسالة قديمة بتقول إن مفيش حاجة اتحفظت — بقت غلط');
 assert.ok(i18n.includes("'cur.changeCancelled': 'Currency unchanged"), 'رسالة إلغاء تغيير العملة الإنجليزي ناقصة');
 
 // حقل بيرفض ما يلغيش الحفظ كله: العملة لو اتقفل كارت تغييرها، باقي الحقول بتتحفظ
