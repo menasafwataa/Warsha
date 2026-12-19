@@ -117,6 +117,21 @@ export function depositRecord(invoice = {}, { accountId = null, workshopId = nul
   return rec;
 }
 
+/**
+ * مشتريات آجلة اتسجلت من غير مورد: الفلوس علينا بس مفيش مورد يشيلها، فمش بتظهر في
+ * أي كشف. بند «مشتريات آجلة من غير مورد» في الموردين ولوحة القيادة بيقرا من هنا.
+ */
+export function unassignedCredit(moves = []) {
+  let purchases = 0;
+  let paid = 0;
+  for (const m of moves || []) {
+    if (m && m.supplierId) continue;
+    if (m.kind === 'purchase') purchases = r2(purchases + (Number(m.amount) || 0));
+    else paid = r2(paid + (Number(m.amount) || 0));
+  }
+  return { purchases, paid, balance: r2(purchases - paid) };
+}
+
 /** رصيد المورد: مشتريات − مدفوعات + رصيد افتتاحي. */
 export function supplierTotals(supplier = {}, moves = []) {
   let purchases = 0;

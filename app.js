@@ -35,7 +35,7 @@ import { marbleList, addMarble, removeMarble, setMarblePrice, marbleSpec, MARBLE
 import { translateUi, watchUi } from './ui-map.js';
 import { BUNDLED_FINISHES, finishesOf, finishOptions, finishPriceNote, resolveColourName, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
-import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement, reversalRecord, reversalOf } from './payments.js';
+import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement, reversalRecord, reversalOf, unassignedCredit } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
 import { buildXlsx, xlsxFileName } from './xlsx.js';
 import { parseConsumablePrices, applyConsumablePrices, purchaseTotal, purchaseSummary } from './consumables.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v429 · 2026-12-19';
+const APP_VERSION = 'v430 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -4813,7 +4813,13 @@ function viewSuppliers() {
   const res = filterSuppliers(list, movesOf, f);
   const cats = supplierCategories(list, state.settings);
   const sel = (v, cur) => (String(cur) === String(v) ? 'selected' : '');
+  // مشتريات آجلة اتسجلت من غير مورد: كانت بتغيب عن أي كشف
+  const unassigned = unassignedCredit(state.supplierMoves || []);
   view().innerHTML = `
+    ${unassigned.balance > 0.005 ? `<div class="card" style="border-color:#e0b4b4">
+      <div class="sum"><span>${esc(t('sup.unassigned'))}</span><b>${egp(unassigned.balance)}</b></div>
+      <p class="muted" style="font-size:12px">${esc(t('sup.unassignedNote'))}</p>
+    </div>` : ''}
     <div class="card">
       <div class="field"><label>بحث</label><input id="sq" value="${esc(f.q)}" placeholder="اسم، تليفون، عنوان، نشاط"></div>
       <div class="row">
@@ -10248,6 +10254,11 @@ function viewStock() {
     });
     if (fx) { rec.fx = fx; rec.amountFx = rec.amount > 0 ? Math.round((rec.amount / fx.rate) * 100) / 100 : 0; }
     if (!(rec.bars > 0)) { toast('اكتب عدد الأعواد'); return; }
+    // توريد آجل من غير مورد = التزام على مفيش
+    if (rec.terms === 'credit' && !rec.supplierId) {
+      toast(t('pur.supplierRequired'));
+      return;
+    }
     if (rec.terms === 'cash' && rec.amount > 0) {
       const after = Math.round((cashAccount().balance - rec.amount) * 100) / 100;
       if (after < 0 && !await confirmSheet(t('dlv.cashWarn', { a: egp(rec.amount), b: egp(after), c: egp(cashAccount().balance) }))) return;
@@ -10932,6 +10943,12 @@ function viewPurchaseNew() {
       });
     });
     if (!rows.length) { toast('مفيش سطور بأعواد'); return; }
+    // مورد إلزامي في الآجل: فاتورة آجلة من غير مورد بتسجل التزام على مفيش،
+    // والفلوس بتغيب عن كشف الموردين ولوحة القيادة (قرار مينا ١٩ ديسمبر).
+    if (String(fd.get('terms') || 'credit') === 'credit' && !fd.get('supplierId')) {
+      toast(t('pur.supplierRequired'));
+      return;
+    }
     const inv = purchaseInvoiceRecord({
       supplierId: fd.get('supplierId') || null,
       number: nextPurchaseNumber(state.purchases || []),
