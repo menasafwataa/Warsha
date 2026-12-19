@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v586 · 2026-12-19';
+const APP_VERSION = 'v587 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -18427,7 +18427,7 @@ function viewPrintDoc(orderId, kind) {
       meta: [
         { label: docLang === 'en' ? 'Order' : 'الأمر', value: orderDocNo(order) },
         { label: tl('common.customer'), value: customer.name || '' },
-        { label: tl('common.date'), value: order.date || '' },
+        { label: tl('common.date'), value: arDate(order.date || '') },
         { label: docLang === 'en' ? 'Due' : 'الوعد', value: (order.production || {}).dueDate || '' },
         // مقاسات الوحدات على أمر الشغل: الصنايعي محتاج مقاس الفتحة، مش أطوال القص بس
         ...(units.length ? [{
@@ -18480,7 +18480,7 @@ function viewPrintDoc(orderId, kind) {
       meta: [
         { label: tl('common.customer'), value: customer.name || '' },
         { label: tl('common.phone'), value: customer.phone || '' },
-        { label: tl('common.date'), value: (src && src.date) || order.date || '' },
+        { label: tl('common.date'), value: arDate((src && src.date) || order.date || '') },
         // مدة التنفيذ من النسخة المعتمدة وقت إنشائها — مش من الأمر الحالي
         ...(() => {
           const days = src && src.deliveryDays != null ? Number(src.deliveryDays) : Number(order.deliveryDays);
@@ -18576,7 +18576,7 @@ function viewPrintDoc(orderId, kind) {
           glassDoc = printDocument({
             kind: 'quote', settings: S, lang: docLang,
             title: tl('glass.sheet'),
-            meta: [{ label: tl('common.customer'), value: customer.name || '' }, { label: tl('common.date'), value: order.date || '' }],
+            meta: [{ label: tl('common.customer'), value: customer.name || '' }, { label: tl('common.date'), value: arDate(order.date || '') }],
             head: [tl('glass.type'), tl('glass.pieces'), tl('glass.area'), tl('glass.perM2'), tl('common.total')],
             rows,
             totals: total != null ? [{ label: tl('glass.total'), value: egp(total) }] : [],
@@ -18600,7 +18600,7 @@ function viewPrintDoc(orderId, kind) {
         title: tl('design.altPaperTitle'),
         meta: [
           { label: tl('common.customer'), value: customer.name || '' },
-          { label: tl('common.date'), value: order.date || '' }
+          { label: tl('common.date'), value: arDate(order.date || '') }
         ],
         head: [tl('design.altPaperAlt'), tl('design.altPaperArea'), tl('design.altPaperTotal'), tl('design.altPaperDiff')],
         rows: comparisonPaperRows(cmp, { arDigits, egp, m2Label: tl('unit.m2'), baseLabel: tl('design.altBase') }),
@@ -18623,6 +18623,7 @@ function viewPrintDoc(orderId, kind) {
     ${glassDoc ? `<div class="card" id="docPaperGlass" style="border-radius:8px;background:#fff;margin-top:10px">${glassDoc.html}</div>` : ''}
     ${altDoc ? `<div class="card" id="docPaper2" style="border-radius:8px;background:#fff;margin-top:10px">${altDoc.html}</div>` : ''}
     <button class="btn primary block no-print" id="doPrint">${esc(t('doc.print'))}</button>
+    <div class="no-print" style="height:12px"></div>
     <div class="no-print" style="height:12px"></div>`;
   view().querySelector('#doPrint').onclick = async () => {
     if (quotePricesUnknown && !await confirmSheet(t('doc.printNoPricesAsk'), { okText: t('common.print'), cancelText: t('common.back'), danger: false })) return;
