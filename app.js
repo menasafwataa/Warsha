@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v478 · 2026-12-19';
+const APP_VERSION = 'v479 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1869,6 +1869,39 @@ function draftFromOrder(o) {
   };
 }
 
+/**
+ * إصلاح مسودة محفوظة قبل الحساب: معرّف وحدة ناقص أو مكرر بيكسر ربط الخانات بالمسودة،
+ * وحقول بأسماء قديمة (width/height) بتسيب العرض والارتفاع فاضيين. بنصلّحها في السكوت
+ * ونسجّل إننا صلّحنا — المستخدم مش المفروض يشيل مسودة بإيده.
+ */
+function repairDraftUnits(draft) {
+  const units = Array.isArray(draft.units) ? draft.units : [];
+  const seen = new Set();
+  let fixed = 0;
+  for (const u of units) {
+    if (!u || typeof u !== 'object') continue;
+    if (!u.id || seen.has(u.id)) { u.id = uid('u'); fixed += 1; }
+    seen.add(u.id);
+    if ((u.widthCm == null || u.widthCm === '') && u.width != null) { u.widthCm = u.width; fixed += 1; }
+    if ((u.heightCm == null || u.heightCm === '') && u.height != null) { u.heightCm = u.height; fixed += 1; }
+  }
+  draft.units = units;
+  if (fixed) actionDiag('draft-repaired', { fixed, units: units.length });
+  return fixed;
+}
+
+/** سبب منع الحفظ بالاسم: أي وحدة وليه — مش «صفر سطور». */
+function whyNoLines(c, doc) {
+  const units = (doc && doc.units) || [];
+  if (!units.length) return 'مفيش أي وحدة في الأمر — ضيف وحدة بمقاسها';
+  const probs = (c.problems || []).map((p) => {
+    const i = units.findIndex((u) => u && u.id === p.unitId);
+    return (i >= 0 ? 'الوحدة ' + arDigits(i + 1) + ': ' : '') + (p.reason || '');
+  }).filter((x) => x.trim());
+  if (probs.length) return probs.join(' · ');
+  return 'مفيش وحدة كاملة — كمّل المقاسات';
+}
+
 function viewEditor(orderId) {
   const existing = orderId ? state.orders.find((o) => o.id === orderId) : null;
   if (existing && existing.invoiceId) { toast('الأمر اتحوّل لفاتورة — مينفعش يتعدّل'); location.hash = `#/order/${orderId}`; return; }
@@ -1884,6 +1917,9 @@ function viewEditor(orderId) {
   // ورشة جديدة: بنمشي بسلسلة البداية من الإعدادات، والوسم «تقديري» بيقول إنها لسه مش متأكدة.
   // مفيش شاشة تقف، ومفيش رقم بيتقدم كأنه مؤكد. (قرار ٣:١٧ ص)
   if (!existing && !draft.units.length) draft.units.push(defaultUnit(MS()));
+  // مسودة قديمة أو بايتة ما تعلّقش الحفظ للأبد: معرّف مكرر/ناقص أو حقول بأسماء قديمة
+  // كانت بتخلي «اللي مكتوب على الشاشة» ما يوصلش للحساب → «صفر سطور» مهما كتبت.
+  repairDraftUnits(draft);
   if(!existing&&configured)for(const unit of draft.units)if(!unit.profileSystem)unit.profileSystem=defaultUnit(MS(),unit.system).profileSystem;
   state.draft = draft;
 
@@ -2314,7 +2350,10 @@ function viewEditor(orderId) {
   const syncFromDom = () => {
     let bad = 0;
     root.querySelectorAll('[data-unit]').forEach((el) => {
-      const u = draft.units.find((x) => x.id === el.dataset.unit);
+      // لو معرّف الخانة مش مطابق لأي وحدة (مسودة قديمة)، ومسودة واحدة على الشاشة —
+      // الخانة تتحسب عليها بدل ما تتشال في السكوت.
+      const u = draft.units.find((x) => x.id === el.dataset.unit)
+        || (draft.units.length === 1 ? draft.units[0] : null);
       if (!u) return;
       if (el.validity && el.validity.badInput) { bad += 1; return; }
       if (el.dataset.acc) u.accessoryQty = { ...(u.accessoryQty || {}), [el.dataset.acc]: el.value };
@@ -2919,7 +2958,17 @@ async function saveDraftInner(existing) {
   const wagesOfOrder = orderWagesOf({ id: known ? known.id : draft.id }, state.wages || [], state.settings);
   const c = computeOrder(wagesOfOrder.length ? { ...saveDraftDoc, wages: wagesOfOrder } : saveDraftDoc, state.settings);
   saveMark('computed', { error: c.error || null, lines: (c.lines || []).length, total: c.total ?? null, sale: c.sale ?? null });
-  if (c.error || !c.lines.length) { blockSave(saveAnchor, c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); saveDiagPanel('الحساب رجّع خطأ أو صفر سطور'); return; }
+  if (c.error || !c.lines.length) {
+    const why = c.error || whyNoLines(c, saveDraftDoc);
+    blockSave(saveAnchor, why);
+    saveDiagPanel('الحساب ما رجّعش سطور: ' + why);
+    saveMark('computed-empty', {
+      why,
+      units: (saveDraftDoc.units || []).map((u) => ({ id: u.id, w: u.widthCm, h: u.heightCm, ps: u.profileSystem })),
+      problems: (c.problems || []).map((p) => ({ unitId: p.unitId, reason: p.reason }))
+    });
+    return;
+  }
   const rec = orderRecord({ ...saveDraftDoc, id: known ? known.id : draft.id, status: known ? known.status : 'new' }, c);
   rec.workshopId = wid();
   // الأمر اللي بيتولد من تصميم بيفضل مربوط بيه بالبصمة، عشان نعرف بعدين لو التصميم اتغيّر.
