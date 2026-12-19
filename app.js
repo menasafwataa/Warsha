@@ -79,7 +79,7 @@ import { paintingBatch, paintingReturn, batchProgress, paintingSummary, painting
 import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf, draftFromQuote, quoteUsedInOrder } from './quotes.js';
 import { glassOrderFor } from './glassorders.js';
 import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupName, RESET_WORD, CUSTOMER_DELETE_WORD, RESET_STORES } from './dataadmin.js';
-import { planDepositMigration, applyDepositMigration, migrationLogEntry, addActivity } from './paymigrate.js';
+import { planDepositMigration, applyDepositMigration, planOrderDepositMigration, applyOrderDepositMigration, migrationLogEntry, addActivity } from './paymigrate.js';
 import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v423 · 2026-12-19';
+const APP_VERSION = 'v424 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -551,6 +551,24 @@ async function boot() {
   if (!OFFLINE_ONLY) syncBoot().then(() => startAutoSync()).catch(() => {});
   applyDocumentLang(getLang());
   applyNavLabels();
+  // تاب تاني حفظ الإعدادات: نقرا آخر نسخة من التخزين بدل ما نفضل على نسخة قديمة
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('warsha-settings');
+      ch.onmessage = async () => {
+        try {
+          const rec = await db.get('settings', 'main');
+          if (!rec || !rec.value || !state.settings) return;
+          let changed = false;
+          for (const k of Object.keys(rec.value)) {
+            if (JSON.stringify(state.settings[k]) !== JSON.stringify(rec.value[k])) { state.settings[k] = rec.value[k]; changed = true; }
+          }
+          state.settingsBase = structuredClone(state.settings);
+          if (changed && ['#/settings'].includes(location.hash)) route();
+        } catch (e) { void e; }
+      };
+    }
+  } catch (e) { void e; }
   const homeEntry=['','#','#/'].includes(location.hash);
   if(homeEntry) history.replaceState(history.state,'',(state.settings.profileChoicesConfirmed===true||state.settings.profileSetupDismissed===true)?'#/':'#/settings/profile-setup');
   route();
@@ -932,6 +950,33 @@ async function switchWorkshop(id) {
   location.hash = (state.settings.profileChoicesConfirmed===true||state.settings.profileSetupDismissed===true)?'#/shop':'#/settings/profile-setup';
 }
 
+/**
+ * حفظ الإعدادات مع دمج آخر نسخة في التخزين.
+ * تاب A فتح الإعدادات، تاب B غيّر الاسم، A غيّر التليفون: قبل كده A كان بيكتب
+ * نسخته الكاملة من الذاكرة فيمسح تغيير B. دلوقتي بياخد اللي اتغيّر في الشاشة بس.
+ */
+async function saveSettingsMerged() {
+  let stored = null;
+  try { const rec = await db.get('settings', 'main'); stored = (rec && rec.value) || null; } catch (e) { void e; }
+  if (stored && state.settingsBase) {
+    const merged = mergeSettings(state.settingsBase, state.settings, stored);
+    // نفس المرجع: الشاشة المفتوحة بتشوف القيم المدمجة من غير ما تفقد اللي بتكتبه
+    for (const k of Object.keys(merged)) state.settings[k] = merged[k];
+    for (const k of Object.keys(state.settings)) if (!(k in merged)) delete state.settings[k];
+  }
+  await db.saveSettings(state.settings);
+  await saveWorkshop();
+  state.settingsBase = structuredClone(state.settings);
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('warsha-settings');
+      ch.postMessage({ at: Date.now() });
+      ch.close();
+    }
+  } catch (e) { void e; }
+  return state.settings;
+}
+
 async function saveWorkshop() {
   // كل حفظ بيعيد تعليم أصل القطاعات: كتالوج البرنامج ولا إضافة الورشة
   markOrigins(state.settings, BUNDLED_PROFILES, 1);
@@ -974,6 +1019,9 @@ async function seedDemo() {
   inv.currency = inv.currency || moneyCurrency().code;
   await db.put('invoices', inv);
   state.invoices.push(inv);
+  // العربون سند قبض حقيقي في بيانات المثال كمان — مش رقم على الأمر بس
+  const demoDep = depositRecord(inv, { accountId: defaultAccountId(state.settings), workshopId: wid(), amount: Number(rec.deposit) || 0 });
+  if (demoDep) { await db.put('payments', demoDep); state.payments.push(demoDep); }
   rec.invoiceId = inv.id;
   await db.put('orders', rec);
   state.counters.invoice = 1;
@@ -1438,12 +1486,22 @@ function ordersListHTML(query) {
             <div class="name">${esc(r.customerName)}</div>
             <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${t('ord.units', { n: r.units })} · ${r.areaM2} ${t('common.m2')} ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : '')}</div>
           </div>
-          <div class="amt">${moneyVisible() ? egp(r.total) : ''}${ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''}</div>
+          <div class="amt">${moneyVisible() ? egpIn(r, r.total) : ''}${ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''}</div>
         </a>`;
   }).join('');
 }
 
 /** HTML قايمة العملاء بعد البحث (اسم أو تليفون). */
+/**
+ * عملة مجموعة مستندات: واحدة لو كلهم بنفس العملة، 'mixed' لو مختلفة، null لو مفيش عملة مسجلة.
+ * المجموع اللي بيجمع أكتر من عملة مايتعرضش كأنه بعملة واحدة.
+ */
+function docsCurrency(docs = []) {
+  const set = new Set((docs || []).map((d) => String((d && d.currency) || '').toUpperCase()).filter(Boolean));
+  if (!set.size) return null;
+  return set.size === 1 ? [...set][0] : 'mixed';
+}
+
 function customersListHTML(query) {
   const q = String(query || '').trim();
   const rows = [...(state.customers || [])]
@@ -1455,10 +1513,14 @@ function customersListHTML(query) {
   return rows.map((c) => {
     const acc = customerAccount(c.id, state.orders || [], docs.invoices, c.openingBalance, docs.payments);
     const accNet = customerNet(c);
+    // الرصيد مجموع مستندات: لو كلها بعملة واحدة يتعرض بيها، ولو مختلفة يتعلّم مش يتلوّن بعملة الورشة
+    const cCur = docsCurrency([...(docs.invoices || []).filter((i) => i.customerId === c.id), ...(docs.payments || []).filter((p) => p.customerId === c.id)]);
+    const owed = !moneyVisible() || !accNet.outstanding ? ''
+      : (cCur === 'mixed' ? t('cust.owedMixed', { amt: egp(accNet.outstanding) }) : t('cust.owed', { amt: cCur ? egpIn({ currency: cCur }, accNet.outstanding) : egp(accNet.outstanding) }));
     return `<a class="item" href="#/customer/${esc(c.id)}">
           <div class="grow">
             <div class="name">${esc(c.name)}</div>
-            <div class="sub">${esc(c.phone || t('cust.noPhone'))} · ${t('cust.orders', { n: acc.orders.length })}${moneyVisible() && accNet.outstanding ? t('cust.owed', { amt: egp(accNet.outstanding) }) : ''}</div>
+            <div class="sub">${esc(c.phone || t('cust.noPhone'))} · ${t('cust.orders', { n: acc.orders.length })}${owed}</div>
           </div>
         </a>`;
   }).join('');
@@ -4281,8 +4343,8 @@ function viewSettings() {
       s.systems[k].pricePerM2 = priceOrNull(v);
     }
     (s.extras || []).forEach((ex, i) => { const v = f.get('ex_' + i); if (v != null) { const n = num(v); ex.amount = n > 0 ? n : 0; } });
-    await saveWorkshop();
-    await db.saveSettings(s);
+    // دمج مع آخر نسخة في التخزين — تاب تاني ممكن يكون حفظ حقل قبلنا
+    await saveSettingsMerged();
     toast('تم حفظ الإعدادات');
     if(!leave){permitLeaving();location.hash='#/orders';}
     return true;
@@ -13668,6 +13730,8 @@ function viewDanger() {
   });
   // ===== ترحيل العربون: فواتير اتسجل عليها مدفوع من غير مستند =====
   const migPlan = planDepositMigration({ invoices: billingDocs().invoices, payments: billingDocs().payments });
+  // عربون الأوامر: رقم على الأمر من غير سند قبض — العميل دفع والبرنامج لسه محسّبه الباقي كامل
+  const ordDepPlan = planOrderDepositMigration({ orders: state.orders || [], invoices: billingDocs().invoices, payments: billingDocs().payments });
   const migLog = (state.settings.activity || []).filter((e) => e.kind === 'deposit-migration').slice(0, 3);
   view().innerHTML = `
     <div class="card">
@@ -13696,6 +13760,22 @@ function viewDanger() {
       <div class="muted" id="migOut" style="margin-top:6px"></div>
       ${migLog.length ? `<div class="muted" style="font-size:12px;margin-top:8px">آخر تشغيل: ${migLog.map((e) => `${esc(String(e.at).slice(0, 10))} — ${esc(e.created)} مستند · ${egp(e.totalDiff)}`).join(' · ')}</div>` : ''}
     </div>
+    <div class="card">
+      <h2>${t('dep.title')}</h2>
+      <p class="muted">${t('dep.body')}</p>
+      ${ordDepPlan.count ? `
+        <div class="sum" style="font-weight:700"><span>${t('dep.count')}</span><span>${arDigits(ordDepPlan.count)}</span></div>
+        <div class="sum"><span>${t('dep.total')}</span><b>${egp(ordDepPlan.total)}</b></div>
+        <div style="overflow-x:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:12.5px">
+          <tr class="muted"><th style="text-align:right;padding:4px">${t('dep.colInvoice')}</th><th style="text-align:right;padding:4px">${t('dep.colCustomer')}</th><th style="text-align:right;padding:4px">${t('dep.colDate')}</th><th style="text-align:right;padding:4px">${t('dep.colAmount')}</th></tr>
+          ${ordDepPlan.rows.map((r) => `<tr style="border-top:1px solid var(--line)">
+            <td style="padding:4px">${esc(r.number || r.orderId)}</td><td style="padding:4px">${esc(r.customer || '—')}</td>
+            <td style="padding:4px">${esc(r.date || '—')}</td><td style="padding:4px"><b>${egp(r.amount)}</b></td></tr>`).join('')}
+        </table></div>
+        <button class="btn primary block" id="ordDepRun" style="margin-top:10px">${t('dep.run', { n: arDigits(ordDepPlan.count) })}</button>
+      ` : `<p class="muted">${t('dep.none')}</p>`}
+      <div class="muted" id="ordDepOut" style="margin-top:6px"></div>
+    </div>
     <div class="card" style="border:1px solid #e0b4b4">
       <h2>تصفير الدفتر</h2>
       <p class="muted">بيشيل كل المستندات ويسيب الإعدادات (الأسعار والقطاعات والألوان والصنايعية والموردين والمستخدمين). قبل التنفيذ بتنزّل نسخة احتياطية إجبارية.</p>
@@ -13706,6 +13786,30 @@ function viewDanger() {
       <div class="muted" id="resetOut" style="margin-top:6px"></div>
     </div>`;
   const root = view();
+  const ordDepBtn = root.querySelector('#ordDepRun');
+  if (ordDepBtn) {
+    ordDepBtn.onclick = async () => {
+      const plan = planOrderDepositMigration({ orders: state.orders || [], invoices: billingDocs().invoices, payments: billingDocs().payments });
+      if (!plan.count) return;
+      if (!await confirmSheet(t('dep.ask', { n: arDigits(plan.count), total: egp(plan.total) }))) return;
+      ordDepBtn.disabled = true;
+      const out = root.querySelector('#ordDepOut');
+      if (out) out.textContent = t('dep.working');
+      const res = applyOrderDepositMigration({ orders: state.orders || [], invoices: billingDocs().invoices, payments: billingDocs().payments }, {
+        accountId: defaultAccountId(state.settings), workshopId: wid()
+      });
+      for (const rec of res.created) { await db.put('payments', rec); state.payments.push(rec); }
+      try {
+        state.settings.activity = addActivity(state.settings.activity || [], {
+          id: `mig-${Date.now()}`, at: new Date().toISOString(), kind: 'order-deposit-migration',
+          name: t('dep.title'), created: res.count, totalDiff: res.total
+        });
+        await db.saveSettings(state.settings);
+      } catch (e) { void e; }
+      toast(t('dep.done', { n: arDigits(res.count) }));
+      viewDanger();
+    };
+  }
   const migBtn = root.querySelector('#migRun');
   if (migBtn) {
     migBtn.onclick = async () => {

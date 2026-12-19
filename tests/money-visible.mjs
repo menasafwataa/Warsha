@@ -29,14 +29,14 @@ assert.ok(/moneyVisible\(\) \? `<div class="sum"><span>تكلفة المواد/.
 ok('تكلفة المواد ورا moneyVisible');
 
 const custs = app.slice(app.indexOf('function customersListHTML('), app.indexOf('// ===== قايمة الأوامر ====='));
-assert.ok(/moneyVisible\(\) && accNet\.outstanding/.test(custs), 'قايمة العملاء لسه بتعرض الأرصدة لكل الأدوار');
+assert.ok(/!moneyVisible\(\) \|\| !accNet\.outstanding \? ''/.test(custs), 'قايمة العملاء لسه بتعرض الأرصدة لكل الأدوار');
 ok('أرصدة العملاء في القايمة ورا moneyVisible');
 
 const custView = app.slice(app.indexOf('function viewCustomer(id) {'), app.indexOf('function viewCustomer(id) {') + 6000);
 assert.ok(/moneyVisible\(\) \? `<div class="card">[\s\S]{0,200}الحساب/.test(custView), 'كارت حساب العميل مش محمي');
 ok('كارت حساب العميل ورا moneyVisible');
 
-assert.ok(/moneyVisible\(\) \? egp\(r\.total\)/.test(app), 'إجمالي الأمر في القايمة مش محمي');
+assert.ok(/moneyVisible\(\) \? egpIn\(r, r\.total\)/.test(app), 'إجمالي الأمر في القايمة مش محمي');
 ok('إجمالي الأمر في القايمة ورا moneyVisible');
 
 assert.ok(/moneyVisible\(\) && canAccess\(session\.role, '\/reports'\)/.test(app), 'كارت الربح مش محمي بالدور المالي');
