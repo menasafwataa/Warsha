@@ -32,7 +32,7 @@ import { currenciesOf, currencyOf, rateOf, toBase, fromBase, fxLine, BASE_CODE, 
 import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_LIMITS } from './instalments.js';
 import { materialList, settingsForMaterial } from './materials.js';
 import { marbleList, addMarble, removeMarble, setMarblePrice, marbleSpec, MARBLE_EDGES, marbleTakeoff } from './marble.js';
-import { translateUi, watchUi } from './ui-map.js';
+import { translateUi, watchUi, uiText } from './ui-map.js';
 import { BUNDLED_FINISHES, finishesOf, finishOptions, finishPriceNote, resolveColourName, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement, reversalRecord, reversalOf, unassignedCredit, assignDocNumbers, nextDocNumber } from './payments.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v571 · 2026-12-19';
+const APP_VERSION = 'v572 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1634,6 +1634,11 @@ function fieldStamp(el){
 function baselines(root){
   for(const el of root.querySelectorAll(watchedFields))if(!rememberedFields.has(el))rememberedFields.set(el,fieldStamp(el));
 }
+/** مين يقدر يعدّل تاريخ مستند: صاحب الورشة والمحاسب. */
+function canEditDocDate() {
+  return session.role === 'owner' || session.role === 'acc';
+}
+
 function fieldsDirty(){
   return [...document.querySelectorAll(`#view ${watchedFields.split(',').join(',#view ')}, .sheet input, .sheet textarea, .sheet select`)].some(el=>{
     if(!rememberedFields.has(el)||el.disabled||el.readOnly||el.closest('[data-no-draft]'))return false;
@@ -3628,7 +3633,7 @@ function viewOrder(id) {
         const tv = orderDisplayTotal(o, () => computeOrder(draftFromOrder(o), state.settings));
         return `<div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:18px;font-weight:700"><span>الإجمالي</span><span>${tv.amount != null ? egp(tv.amount) : t('ord.notComputed')}</span></div>
         ${tv.draft ? `<div style="margin-top:6px"><span class="badge warn">${t('ord.draftBadge')}</span></div>` : ''}
-        ${o.deposit && tv.amount != null ? `<div class="muted">عربون ${egp(o.deposit)} · الباقي ${egp(tv.amount - o.deposit)}</div>` : ''}`;
+        ${o.deposit && tv.amount != null ? `<div class="muted">${esc(t('ord.depositLine', { a: egp(o.deposit), b: egp(tv.amount - o.deposit) }))}</div>` : ''}`;
       })()}
       ${(() => { const ds = deliveryState(o); return ds.key === 'none' ? '' : `<div style="margin-top:8px"><span class="badge ${ds.key === 'late' ? 'warn' : ''}">${esc(ds.label)}</span>${o.deliveryTime ? `<span class="muted"> · ${esc(arTime(o.deliveryTime))}</span>` : ''}</div>`; })()}
     </div>
@@ -3870,7 +3875,7 @@ function viewSheet(id) {
              <div class="sum big"><span>${t('sheet.totalWithTax')}</span><span>${egp(tx.total)}</span></div>`
           : `<div class="sum big"><span>الإجمالي</span><span>${egp(o.total)}</span></div>`;
       })()}
-      ${o.deposit ? `<div class="sum"><span>العربون</span><span>${egp(o.deposit)}</span></div>
+      ${o.deposit ? `<div class="sum"><span>${esc(t('ord.deposit'))}</span><span>${egp(o.deposit)}</span></div>
       <div class="sum"><span>الباقي</span><span>${egp(o.total - o.deposit)}</span></div>` : ''}
       ${o.deliveryDate ? `<div class="sum"><span>ميعاد التسليم</span><span>${esc(arDate(o.deliveryDate))}${o.deliveryTime ? ' · ' + esc(arTime(o.deliveryTime)) : ''}</span></div>` : ''}
       ${o.note ? `<p class="muted">${esc(o.note)}</p>` : ''}
@@ -4572,6 +4577,7 @@ function viewInvoice(id, draft = null) {
   view().innerHTML = `
     ${draft ? `<div class="card no-print"><h2>راجع قبل الحفظ</h2><p>١. راجع العميل وأمر الشغل. ٢. راجع البنود والضريبة والإجمالي. ٣. أكد الحفظ لو كله تمام.</p><p>أمر الشغل بتاريخ ${esc(arDate(order?.date))}. ${draft.payment ? 'هيتسجل سند عربون من الأمر: '+esc(egp(draft.payment.amount)) : ''}</p><p class="muted">لسه ما اتحفظتش ومش هتتبعت لوحدها.</p></div>` : ''}
     ${voided ? `<div class="stalebar no-print" id="invVoidBar" style="display:block;background:#fdecec;border-color:#b03030;color:#8a1c1c">${esc(t('inv.voidedBar'))} ${order ? `<a href="#/order/${esc(order.id)}/edit">عدّل الأمر واعمل فاتورة جديدة</a>` : ''}</div>` : ''}
+    ${!draft && !voided && canEditDocDate() ? `<div class="field no-print" style="margin:0 0 8px"><label>${esc(t('inv.dateLabel'))}</label>${dmyField('invdate', inv.date || todayISO(), { target: '#invDate' })}<input type="hidden" id="invDate" value="${esc(inv.date || todayISO())}"></div>` : ''}
     <div class="paper${draft ? ' no-print' : ''}">
       <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
       <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
@@ -4629,7 +4635,9 @@ function viewInvoice(id, draft = null) {
             ? `<div class="sum"><span>${t('inv.creditLine')}</span><b>${egp(Math.abs(due))}</b></div>`
             : `<div class="sum"><span>${t('inv.dueLine')}</span><span>${egp(due)}</span></div>`);
       })()}
-      <div style="margin-top:8px">${voided ? `<span class="badge" style="background:#b03030;color:#fff">${esc(t('inv.voidedShort'))}</span> ` : ''}<span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${esc(t('status.' + inv.status) || STATUS_LABEL[inv.status] || '')}</span></div>
+      <div style="margin-top:8px">${voided
+        ? `<span class="badge" style="background:#b03030;color:#fff">${esc(t('inv.voidedShort'))}</span>`
+        : `<span class="badge ${inv.status === 'paid' ? '' : 'warn'}">${esc(t('status.' + inv.status) || STATUS_LABEL[inv.status] || '')}</span>`}</div>
       <div class="sig"><span>${t('inv.signShop')}: ....................</span><span>${t('inv.signCustomer')}: ....................</span></div>
     </div>
     <div class="need no-print" id="need" hidden></div>
@@ -4683,6 +4691,22 @@ function viewInvoice(id, draft = null) {
     toast(t('inv.voidDone'));
     location.hash = fresh.orderId ? `#/order/${fresh.orderId}/edit` : '#/invoices';
   };
+  // تاريخ الفاتورة بيتعدّل من هنا — والتقارير بتتبع تاريخ المستند
+  {
+    const invDate = $('#invDate');
+    if (invDate) invDate.onchange = async () => {
+      const v = String(invDate.value || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+      if (v > todayISO()) { toast(t('doc.noFutureDate')); invDate.value = inv.date || todayISO(); return; }
+      const fresh = (state.invoices || []).find((x) => x.id === inv.id);
+      if (!fresh) return;
+      await db.put('invoices', { ...fresh, date: v });
+      state.invoices = state.invoices.map((x) => (x.id === fresh.id ? { ...x, date: v } : x));
+      markFieldSaved(invDate);
+      toast(t('inv.dateSaved', { d: arDate(v) }));
+      viewInvoice(inv.id);
+    };
+  }
   $('#printBtn').onclick = () => printInvoiceChoice();
   blockIfIncomplete(order || inv, { editHash: order ? `#/order/${order.id}/edit` : '#/orders' });
   $('#shareBtn').onclick = () => shareInvoiceImage({
@@ -4700,7 +4724,8 @@ function viewInvoice(id, draft = null) {
     sheet.className = 'sheet';
     sheet.innerHTML = `<div class="sheetbox">
       <h2 style="margin:0 0 10px">تحصيل من ${esc((inv.customer || {}).name || 'العميل')}</h2>
-      <div class="field"><label>المبلغ</label><input id="payAmount" type="text" inputmode="decimal" value="${esc(inv.remaining || '')}"></div>
+      <div class="field"><label>${esc(t('pay.amount'))}</label><input id="payAmount" type="text" inputmode="decimal" value="${esc(inv.remaining || '')}"></div>
+      <div class="field"><label>${esc(t('pay.dateLabel'))}</label>${dmyField('paydate', todayISO(), { target: '#payDate' })}<input type="hidden" id="payDate" value="${esc(todayISO())}"></div>
       <div class="field"><label>طريقة الدفع</label>${methodChips(defaultMethod(state.settings), 'payPm')}</div>
       <div id="payChequeBox" hidden>
         <div class="field"><label>${t('chq.no')}</label><input id="payChequeNo"></div>
@@ -4725,7 +4750,10 @@ function viewInvoice(id, draft = null) {
       if (!(amount > 0)) { toast('المبلغ لازم أكبر من صفر'); return; }
       const method = getMethod();
       const isChq = method === 'cheque';
+      const payDate = String((sheet.querySelector('#payDate') || {}).value || '').slice(0, 10);
+      if (payDate && payDate > todayISO()) { toast(t('doc.noFutureDate')); return; }
       const next = await saveCollection({
+        date: /^\d{4}-\d{2}-\d{2}$/.test(payDate) ? payDate : todayISO(),
         amount, method, invoice: inv,
         chequeNo: isChq ? (sheet.querySelector('#payChequeNo') || {}).value : '',
         chequeDueDate: isChq ? (sheet.querySelector('#payChequeDue') || {}).value : ''
@@ -5042,9 +5070,9 @@ function viewSettings() {
         return `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
           <h2>${t('est.title')}</h2>
           <p class="muted" style="font-size:12px">${t('est.note', { d: est.checkedAt })}</p>
-          ${est.rows.map((r) => `<div class="sum"><span>${esc(r.label)}</span><span><b>${esc(r.value)}</b> <span class="badge warn">${t('est.tag')}</span></span></div>
+          ${est.rows.map((r) => `<div class="sum"><span>${esc(uiText(r.label))}</span><span><b>${esc(r.value)}</b> <span class="badge warn">${t('est.tag')}</span></span></div>
             <div class="muted" style="font-size:11px;margin:0 0 6px">${esc(r.source)}</div>`).join('')}
-          ${(est.unknown || []).length ? `<p class="muted" style="font-size:12px;margin-top:6px">${t('est.unknown', { list: est.unknown.join(' · ') })}</p>` : ''}
+          ${(est.unknown || []).length ? `<p class="muted" style="font-size:12px;margin-top:6px">${t('est.unknown', { list: est.unknown.map((x) => uiText(x)).join(' · ') })}</p>` : ''}
         </div>`;
       })()}
       <div class="card">
@@ -5056,7 +5084,7 @@ function viewSettings() {
       <button class="btn primary block" type="submit">حفظ الإعدادات</button>
     </form>
     <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>
-    <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">الإصدار ${esc(APP_VERSION)}</p>`;
+    <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">${esc(t('set.version', { v: APP_VERSION }))}</p>`;
   // الزجاج: سعر المتر لكل نوع، بيتحفظ أول ما تخرج من الخانة
   const saveGlass = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
   root0.querySelectorAll('input[name="langPick"]').forEach((el) => {
@@ -5278,6 +5306,24 @@ function viewSettings() {
       const newCur = String(curField).toUpperCase();
       const oldCur = String(s.currency || DEFAULT_WORKSHOP_CURRENCY).toUpperCase();
       if (newCur !== oldCur) {
+        // العملة بتتغيّر بس طول ما مفيش أي سجل مالي — بعد كده الأرقام القديمة بالعملة القديمة
+        // والجديدة بالجديدة، والتغيير بيخلطهم. الرسالة بتقول السبب مش «مش متاح».
+        const blockers = [];
+        const invN = (state.invoices || []).filter((i) => i && i.voided !== true).length;
+        const payN = (state.payments || []).filter((p) => p && !p.deleted).length;
+        const ordN = (state.orders || []).filter((o) => Number(o.total) > 0).length;
+        if (invN) blockers.push(t('set.blockInvoices', { n: arDigits(invN) }));
+        if (payN) blockers.push(t('set.blockPayments', { n: arDigits(payN) }));
+        if (ordN) blockers.push(t('set.blockOrders', { n: arDigits(ordN) }));
+        if (blockers.length) {
+          toast(t('set.curLocked', { list: blockers.join(' · ') }));
+          if (curSel) curSel.value = oldCur;
+          keepOldCurrency = true;
+          s.currency = oldCur;
+          setMoneyCurrency(workshopCurrency(oldCur));
+        }
+      }
+      if (newCur !== oldCur && !keepOldCurrency) {
         // تنبيه صريح: الأرقام المحفوظة مش بتتحول، والمستندات القديمة بتفضل بعملتها
         nm = (c) => (getLang() === 'en' ? `${c.nameEn} (${c.en})` : `${c.nameAr} (${c.ar})`);
         const okCur = await confirmSheet(t('cur.changeAsk', {
@@ -5316,7 +5362,7 @@ function viewSettings() {
     s.bar.kerfMm = numOrNull(f.get('kerfMm'));
     s.bar.endTrimMm = numOrNull(f.get('endTrimMm'));
     const trimIn = numOrNull(f.get('trimMm'));
-    if (trimIn != null && trimIn > 5) toast('سماحية القص لكل طرف من ٠ لـ ٥ مم');
+    if (trimIn != null && trimIn > 5) { toast(t('set.trimMax')); return false; }
     s.cut = { ...(s.cut || {}), trimPerSideMm: trimIn == null ? 0 : Math.min(5, trimIn) };
     // أقل طول باقة يتسجل: الخانة كانت بتتعرض وما بتتقريش — تتكتب وترجع فاضية بعد إعادة التحميل.
     // فاضية = ترجع للافتراضي، مش صفر (صفر معناه «مفيش بواقي خالص»).
@@ -5536,8 +5582,9 @@ async function ensureChequeStatus() {
   return list.length + outs.length;
 }
 
-async function saveCollection({ amount, method, invoice, note, chequeNo, chequeDueDate }) {
+async function saveCollection({ date, amount, method, invoice, note, chequeNo, chequeDueDate }) {
   const rec = collectionRecord({
+    date,
     amount, method, invoiceId: invoice ? invoice.id : null,
     customerId: invoice ? invoice.customerId : null,
     orderId: invoice ? invoice.orderId : null,

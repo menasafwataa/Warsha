@@ -64,7 +64,8 @@ export function invoiceFromOrder(order, number, opts = {}) {
     id: uid('inv'),
     number: Number(number),
     orderId: order.id,
-    date: opts.date || todayISO(),
+    // تاريخ الفاتورة = تاريخ الأمر (مش تاريخ اللحظة): شغل نوفمبر ما يتسجلش في ديسمبر
+    date: opts.date || order.date || todayISO(),
     customerId: order.customerId || null,
     customer: { ...(order.customer || {}) },
     // وسم السعر التقديري بيتنقل للفاتورة نفسها — الفاتورة بتفضل تقول إن رقمها تقديري للأبد

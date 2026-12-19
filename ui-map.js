@@ -354,3 +354,22 @@ Object.assign(UI_MAP, {
   'الدفعات': 'Payments', 'المدفوع': 'Paid', 'الباقي': 'Remaining', 'الإجمالي': 'Total',
   'التاريخ': 'Date', 'الاسم': 'Name', 'الكمية': 'Quantity', 'السعر': 'Price'
 });
+
+// أسماء بنود برنامجية (مش بيانات ورشة) بتتطبع جوه جملة — بندرجها هنا ونترجمها بند بند.
+Object.assign(UI_MAP, {
+  'إكسسوارات (بكرة/كالون/مفصلة/مقبض/شبك)': 'Accessories (roller / lock / hinge / handle / mesh)',
+  'نسبة الهالك': 'Waste %', 'سماحية القص': 'Cut allowance',
+  'أجرة تصنيع المتر منفصلة': 'Separate fabrication wage per m²',
+  'كيلو قطاعات شبابيك': 'Window profiles per kg', 'كيلو قطاعات أبواب': 'Door profiles per kg',
+  'كيلو قطاعات مطابخ': 'Kitchen profiles per kg', 'متر تانجو': 'Tango per metre',
+  'متر BS كبير': 'BS large per metre', 'متر BS صغير': 'BS small per metre',
+  'مثال: كليبس': 'e.g. clip', 'مثال: زجاج حليبي ٦ مم': 'e.g. frosted glass 6 mm',
+  'مثال: الأسعار سارية ١٥ يوم': 'e.g. prices valid for 15 days',
+  'مثال: رمادي مطفي': 'e.g. matt grey', 'مثال: ٦٠٠٠': 'e.g. 6000'
+});
+
+/** نص واجهة بالإنجليزي لو موجود في الخريطة، وإلا زي ما هو. */
+export function uiText(ar) {
+  const k = String(ar == null ? '' : ar).trim();
+  return UI_MAP[k] || ar;
+}
