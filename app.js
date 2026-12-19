@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v488 · 2026-12-19';
+const APP_VERSION = 'v489 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -18044,9 +18044,12 @@ for (const ev of ['change', 'input']) {
       const hid = document.querySelector(span.dataset.target);
       const iso = dmyISO(span);
       // تاريخ مستحيل بيتعلّم على الخانة نفسها (إطار أحمر) — مش ساكت لحد الحفظ
-      const filled = ['[data-d]', '[data-m]', '[data-y]']
-        .every((q) => String(((span.querySelector(q) || {}).value) || '').trim());
-      const bad = filled && !iso;
+      // أي خانة فيها حاجة والتاريخ مش صالح = التاريخ ناقص أو غلط، وبيبان فورًا.
+      // قبل كده كان بيستنى التلاتة يتملّوا، فاللي بيكتب اليوم والشهر والسنة فاضية
+      // ما كانش يشوف أي حاجة (وده اللي حصل مع المراجع).
+      const touched = ['[data-d]', '[data-m]', '[data-y]']
+        .some((q) => String(((span.querySelector(q) || {}).value) || '').trim());
+      const bad = touched && !iso;
       span.style.outline = bad ? '1px solid var(--danger, #c00)' : '';
       span.setAttribute('aria-invalid', bad ? 'true' : 'false');
       // رسالة جنب الخانة نفسها — مش سكوت لحد ما يدوس حفظ
