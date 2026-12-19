@@ -194,7 +194,16 @@ export const egp = (n, code = 'ar') => {
  */
 export const egpMinus = (n) => {
   const v = Math.abs(Number(n) || 0);
-  return v === 0 ? money(0) : `${LRI}−${arNumber(v)}${NBSP}ج${PDI}`; // مفيش «−0»
+  // عملة الورشة الحالية — مش «ج» ثابتة (ورشة بالدولار كانت بتطبع «ج» على المرتجعات)
+  return v === 0 ? money(0) : `${LRI}−${arNumber(v)}${NBSP}${MONEY_CUR.ar}${PDI}`; // مفيش «−0»
+};
+
+/** سالب بعملة مستند معيّن — نفس شكل egpMinus، بس بعملة المستند نفسه. */
+export const egpMinusIn = (doc, n, code = 'ar') => {
+  const v = Math.abs(Number(n) || 0);
+  const c = workshopCurrency((doc && doc.currency) || MONEY_CUR.code);
+  if (code === 'en') return v === 0 ? `0 ${c.en}` : `−${v.toLocaleString('en-US')} ${c.en}`;
+  return `${LRI}${v === 0 ? '' : '−'}${arNumber(v)}${NBSP}${c.ar}${PDI}`;
 };
 
 /** نسبة مئوية آمنة في الاتجاه: السالب بين قوسين، والأرقام عربية زي باقي الشاشة. */

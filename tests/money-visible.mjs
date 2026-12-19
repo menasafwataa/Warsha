@@ -36,7 +36,8 @@ const custView = app.slice(app.indexOf('function viewCustomer(id) {'), app.index
 assert.ok(/moneyVisible\(\) \? `<div class="card">[\s\S]{0,200}الحساب/.test(custView), 'كارت حساب العميل مش محمي');
 ok('كارت حساب العميل ورا moneyVisible');
 
-assert.ok(/moneyVisible\(\) \? egpIn\(r, r\.total\)/.test(app), 'إجمالي الأمر في القايمة مش محمي');
+// القايمة بتمرّر الأمر نفسه (عشان عملته) — الحماية بالدور لسه موجودة
+assert.ok(/moneyVisible\(\) \? egpIn\(o \|\| r, r\.total\)/.test(app), 'إجمالي الأمر في القايمة مش محمي');
 ok('إجمالي الأمر في القايمة ورا moneyVisible');
 
 assert.ok(/moneyVisible\(\) && canAccess\(session\.role, '\/reports'\)/.test(app), 'كارت الربح مش محمي بالدور المالي');

@@ -7,7 +7,7 @@ import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogu
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight, mergeSettings } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag, priceEstimateShort } from './steps.js';
-import { emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
+import { emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
 import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, addPayment, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v441 · 2026-12-19';
+const APP_VERSION = 'v442 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1589,6 +1589,12 @@ function ordersListHTML(query) {
  * عملة مجموعة مستندات: واحدة لو كلهم بنفس العملة، 'mixed' لو مختلفة، null لو مفيش عملة مسجلة.
  * المجموع اللي بيجمع أكتر من عملة مايتعرضش كأنه بعملة واحدة.
  */
+/** مبلغ لمجموعة مستندات: بعملتها لو واحدة، «مختلط» لو مختلفة، وعملة الورشة لو مفيش عملة مسجلة. */
+function groupMoney(docs = []) {
+  const cur = docsCurrency(docs);
+  return (n) => (cur === 'mixed' ? t('money.mixed', { amt: egp(n) }) : cur ? egpIn({ currency: cur }, n) : egp(n));
+}
+
 function docsCurrency(docs = []) {
   const set = new Set((docs || []).map((d) => String((d && d.currency) || '').toUpperCase()).filter(Boolean));
   if (!set.size) return null;
@@ -3963,6 +3969,12 @@ function viewCustomer(id) {
   if (!c) { location.hash = '#/customers'; return; }
   const acc = customerAccount(id, state.orders || [], billingDocs().invoices, c.openingBalance, billingDocs().payments);
   const accNet = customerNet(c);
+  // عملة كارت الحساب: عملة مستندات العميل نفسها. مجموع مختلط بيتعلّم، مش بيتلوّن بعملة الورشة.
+  const cCur = docsCurrency([
+    ...(billingDocs().invoices || []).filter((i) => i.customerId === c.id),
+    ...(billingDocs().payments || []).filter((x) => x.customerId === c.id)
+  ]);
+  const custMoney = (n) => (cCur === 'mixed' ? t('money.mixed', { amt: egp(n) }) : cCur ? egpIn({ currency: cCur }, n) : egp(n));
   setHeader(c.name, '#/customers');
   const phones = [c.phone && `موبايل ${c.phone}`, c.phone2 && `أرضي ${c.phone2}`, c.whatsapp && `واتساب ${c.whatsapp}`].filter(Boolean);
   view().innerHTML = `
@@ -3998,22 +4010,22 @@ function viewCustomer(id) {
     </div>
     ${moneyVisible() ? `<div class="card">
       <h2>الحساب</h2>
-      <div class="sum"><span>إجمالي الفواتير</span><span>${egp(acc.billed)}</span></div>
-      <div class="sum"><span>المدفوع</span><span>${egp(acc.paid)}</span></div>
-      ${acc.opening ? `<div class="sum"><span>رصيد افتتاحي</span><span>${egp(acc.opening)}</span></div>` : ''}
-      <div class="sum"><span>الباقي عليه</span><b>${egp(accNet.outstanding)}</b></div>
+      <div class="sum"><span>إجمالي الفواتير</span><span>${custMoney(acc.billed)}</span></div>
+      <div class="sum"><span>المدفوع</span><span>${custMoney(acc.paid)}</span></div>
+      ${acc.opening ? `<div class="sum"><span>رصيد افتتاحي</span><span>${custMoney(acc.opening)}</span></div>` : ''}
+      <div class="sum"><span>الباقي عليه</span><b>${custMoney(accNet.outstanding)}</b></div>
     </div>` : ''}
     <div class="card">
       <h2>الفواتير</h2>
       ${acc.invoices.length ? acc.invoices.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}" style="margin-bottom:6px">
         <div class="grow"><div class="name">فاتورة ${i.number}</div><div class="sub">${esc(arDate(i.date))} · ${STATUS_LABEL[i.status]}</div></div>
-        <div class="amt">${egp(i.total)}</div></a>`).join('') : '<div class="muted">مفيش فواتير</div>'}
+        <div class="amt">${egpIn(i, i.total)}</div></a>`).join('') : '<div class="muted">مفيش فواتير</div>'}
     </div>
     <div class="card">
       <h2>أوامر الشغل</h2>
       ${acc.orders.length ? acc.orders.map((o) => `<a class="item" href="#/order/${esc(o.id)}" style="margin-bottom:6px">
         <div class="grow"><div class="name">${esc(arDate(o.date))}</div><div class="sub">${(o.units || []).length} وحدة · ${statusName(o.status)}${o.invoiceId ? ' · مفوتَرة' : ''}</div></div>
-        <div class="amt">${egp(o.total)}</div></a>`).join('') : '<div class="muted">مفيش أوامر</div>'}
+        <div class="amt">${egpIn(o, o.total)}</div></a>`).join('') : '<div class="muted">مفيش أوامر</div>'}
     </div>`;
   const nb = view().querySelector('[data-new]');
   if (nb) nb.onclick = () => { state.draft = emptyDraft(c); };
@@ -11259,17 +11271,19 @@ function viewCustomerStatement(id) {
   const orders = (state.orders || []).filter((o) => o.customerId === id);
   // الفواتير بتعرض المدفوع من مستندات الدفعات، مش من رقم مخزّن على الفاتورة
   const st = customerStatement({ customer: c, invoices: invoices.map((i) => invPaid(i)), payments, returns, orders });
+  // كشف الحساب بيتعرض بعملة مستندات العميل — مش بعملة الورشة الحالية
+  const stMoney = groupMoney([...invoices, ...payments]);
   setHeader(`كشف حساب — ${c.name}`, `#/customer/${id}`);
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>${esc(c.name)}</span><b>${c.phone ? esc(c.phone) : ''}</b></div>
       <div class="sum"><span>عدد الأوامر</span><span>${st.totals.orders}${st.totals.uninvoiced ? ` (${st.totals.uninvoiced} من غير فاتورة)` : ''}</span></div>
-      <div class="sum"><span>إجمالي الفواتير</span><span>${egp(st.totals.invoices)}</span></div>
-      <div class="sum"><span>مدفوع</span><span>${egp(st.totals.paid + st.totals.collections)}</span></div>
-      <div class="sum"><span>مرتجعات</span><span>${egpMinus(st.totals.returns)}</span></div>
-      <div class="sum"><span>${t('st.net')}</span><b>${egp(st.totals.net)}</b></div>
-      ${st.totals.refundsCash ? `<div class="sum"><span>${t('st.refundsCash')}</span><span>${egp(st.totals.refundsCash)}</span></div>` : ''}
-      <div class="sum"><span>المستحق</span><b>${egp(st.closing)}</b></div>
+      <div class="sum"><span>إجمالي الفواتير</span><span>${stMoney(st.totals.invoices)}</span></div>
+      <div class="sum"><span>مدفوع</span><span>${stMoney(st.totals.paid + st.totals.collections)}</span></div>
+      <div class="sum"><span>مرتجعات</span><span>${stMoney(-st.totals.returns)}</span></div>
+      <div class="sum"><span>${t('st.net')}</span><b>${stMoney(st.totals.net)}</b></div>
+      ${st.totals.refundsCash ? `<div class="sum"><span>${t('st.refundsCash')}</span><span>${stMoney(st.totals.refundsCash)}</span></div>` : ''}
+      <div class="sum"><span>المستحق</span><b>${stMoney(st.closing)}</b></div>
       <div class="row" style="margin-top:10px">
         <button class="btn" id="csPrint">طباعة / PDF</button>
         <button class="btn primary" id="csWa">واتساب</button>
@@ -11279,14 +11293,14 @@ function viewCustomerStatement(id) {
       <h2>الحركة</h2>
       ${st.rows.length ? st.rows.map((r) => `<div class="sum" style="align-items:flex-start">
         <span>${esc(r.date || '—')} · ${esc(r.label)}</span>
-        <span>${r.debit ? egp(r.debit) : egpMinus(r.credit)} · <b>${egp(r.balance)}</b></span>
+        <span>${r.debit ? stMoney(r.debit) : egpMinusIn({ currency: cCur }, r.credit)} · <b>${stMoney(r.balance)}</b></span>
       </div>`).join('') : '<p class="muted">مفيش حركة على العميل ده.</p>'}
     </div>
     <div style="height:12px"></div>`;
   const root = view();
   $('#csPrint', root).onclick = () => printReport(view());
   $('#csWa', root).onclick = () => {
-    const txt = statementText(c, st, (state.settings.workshop || {}).name || '');
+    const txt = statementText(c, st, (state.settings.workshop || {}).name || '', docsCurrency([...invoices, ...payments]) || '');
     shareText(`كشف حساب — ${c.name}`, txt);
   };
 }
@@ -15058,6 +15072,8 @@ function viewDashboard() {
   const bal = stockBalances(stockDocs());
   const benches = (S.benches && S.benches.length ? S.benches : [{ id: 'b1', name: 'بنش ١', perDay: 2 }]);
   const plan = benchPlan(state.orders || [], benches, { today: todayISO() });
+  // عملة اللوحة: من مستندات الورشة نفسها — لو مختلطة بيتعلّم، مش بيتلوّن بعملة الورشة الحالية
+  const dashMoney = groupMoney([...(state.orders || []), ...(state.invoices || [])]);
   const d = dashboardData(state, {
     deliveryRisk: () => deliveryRisk(state.orders || [], plan, { today: todayISO() }),
     stockBalances: bal,
@@ -15084,7 +15100,7 @@ function viewDashboard() {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px">
       ${d.cards.map((c) => `<a class="card" href="${esc(c.href)}" style="margin:0;text-decoration:none">
         <div class="muted" style="font-size:12px">${esc(c.label)}</div>
-        <div style="font-size:20px;font-weight:700;color:${c.alert ? 'var(--accent)' : 'inherit'}">${c.value == null ? '—' : (c.kind === 'money' ? egp(c.value) : esc(c.value))}</div>
+        <div style="font-size:20px;font-weight:700;color:${c.alert ? 'var(--accent)' : 'inherit'}">${c.value == null ? '—' : (c.kind === 'money' ? dashMoney(c.value) : esc(c.value))}</div>
       </a>`).join('')}
     </div>
     ${d.lateOrders.length ? `<div class="card" style="border:1px solid #e0b4b4">
@@ -15107,7 +15123,7 @@ function viewPipeline() {
   const card = (l) => `<div class="item">
       <div class="grow">
         <div class="name">${esc(l.name)}${l.phone ? ' · ' + esc(l.phone) : ''}</div>
-        <div class="sub">${l.value != null ? egp(l.value) : 'القيمة مش متسجلة'}${l.followUpAt ? ' · متابعة ' + esc(String(l.followUpAt).slice(0, 10)) : ''}${l.orderId ? ' · أمر ' + esc(l.orderId) : ''}</div>
+        <div class="sub">${l.value != null ? dashMoney(l.value) : 'القيمة مش متسجلة'}${l.followUpAt ? ' · متابعة ' + esc(String(l.followUpAt).slice(0, 10)) : ''}${l.orderId ? ' · أمر ' + esc(l.orderId) : ''}</div>
         ${l.note ? `<div class="sub muted" style="font-size:12px">${esc(l.note)}</div>` : ''}
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
@@ -15121,7 +15137,7 @@ function viewPipeline() {
       <h2>المسار</h2>
       <p class="muted" style="margin:0 0 8px">فرصة بتبدأ عميل محتمل، وبتتنقل عرض ← تفاوض ← فوز أو خسارة. كل نقلة بتتسجل بتاريخها، والفرصة اللي فازت بتتحوّل أمر شغل بضغطة.</p>
       <div class="sum"><span>فرص مفتوحة</span><b>${esc(tot.openCount)}</b></div>
-      <div class="sum"><span>قيمة الفرص المفتوحة</span><b>${tot.openValue ? egp(tot.openValue) : 'مفيش قيمة مسجلة'}</b></div>
+      <div class="sum"><span>قيمة الفرص المفتوحة</span><b>${tot.openValue ? dashMoney(tot.openValue) : 'مفيش قيمة مسجلة'}</b></div>
       ${tot.missingValues ? `<div class="sum" style="color:#b03030"><span>فرص من غير قيمة</span><b>${esc(tot.missingValues)}</b></div>` : ''}
       ${due.length ? `<div class="sum" style="color:#b03030"><span>محتاجة متابعة</span><b>${esc(due.length)}</b></div>` : ''}
     </div>

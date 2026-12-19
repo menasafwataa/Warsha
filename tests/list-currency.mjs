@@ -30,4 +30,15 @@ ok('مستند من غير عملة مسجلة بياخد عملة الورشة'
   assert.ok(egpIn({}, 100).includes('ج'));
 });
 
+ok('صفحة العميل وكشف الحساب واللوحة بيعرضوا بعملة المستندات', () => {
+  assert.ok(/const custMoney = \(n\) => \(cCur === 'mixed'/.test(src), 'كارت حساب العميل لسه بعملة الورشة');
+  assert.ok(/const stMoney = groupMoney\(\[\.\.\.invoices, \.\.\.payments\]\)/.test(src), 'كشف الحساب لسه بعملة الورشة');
+  assert.ok(/const dashMoney = groupMoney\(\[\.\.\.\(state\.orders \|\| \[\]\), \.\.\.\(state\.invoices \|\| \[\]\)\]\)/.test(src), 'لوحة القيادة لسه بعملة الورشة');
+  assert.ok(/money\.mixed/.test(src), 'المجموع المختلط مش متعلّم');
+});
+
+ok('المرتجع في الكشف بيتعرض بعملة المستند', () => {
+  assert.ok(/egpMinusIn\(\{ currency: cCur \}, r\.credit\)/.test(src), 'المرتجع لسه بعملة الورشة');
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (العملة في القوايم)`);
