@@ -19,8 +19,16 @@ ok('«طبّق المقاسات» بيقرا من الشاشة الأول', () =
   assert.ok(/const fresh = flushFields\(\);/.test(src), 'التطبيق لسه بيقرا نسخة قديمة');
 });
 
-ok('حفظ الصيانة بينقل على الطلب المحفوظ', () => {
-  assert.ok(/if \(location\.hash === target\) route\(\); else location\.hash = target;/.test(src), 'الحفظ ممكن يسيبه على فورم جديد');
+ok('حفظ الصيانة بينقل على الطلب المحفوظ ومستحيل يتكرر', () => {
+  assert.ok(/b\.disabled = true; b\.textContent = 'اتحفظ';/.test(src), 'الزرار مش بيتقفل بعد الحفظ');
+  assert.ok(/el\.value = '';/.test(src), 'القيم مش بتتفرّغ');
+  assert.ok(/location\.hash = target;/.test(src), 'مفيش نقل على الطلب المحفوظ');
+});
+
+ok('زرار «طبّق» مش بيتشال ويعاد بناؤه مع كل حفظ', () => {
+  const i = src.indexOf("const saveField = async (key, patch)");
+  const body = src.slice(i, i + 1400);
+  assert.equal(/viewOrderField\(id\);/.test(body), false, 'الحفظ لسه بيعيد رسم الشاشة (الزرار بيتشال)');
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (حساب حي + نقل بعد الحفظ)`);

@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v496 · 2026-12-19';
+const APP_VERSION = 'v498 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -6997,10 +6997,22 @@ function viewMaintenanceItem(id) {
       state.maintenance = [...(state.maintenance || []).filter((x) => x.id !== rec.id), rec];
       state.maintDraft = null;
       toast('تم');
-      // بننقل على الطلب المحفوظ. لو الهاش هو هو (حفظ من شاشة الطلب نفسه)
-      // بنعيد الرسم بالإيد — قبل كده كان بيسيب المستخدم على فورم جديد فيحفظ تاني.
+      // ١) الزرار يتقفل وكل الخانات تتفرّغ فورًا: مستحيل يحفظ تاني نفس الطلب
+      //    لو النقل لأي سبب اتأخر أو فشل.
+      if (b && b.isConnected) { b.disabled = true; b.textContent = 'اتحفظ'; }
+      root.querySelectorAll('input,select,textarea').forEach((el) => {
+        if (el.type === 'hidden') return;
+        el.value = '';
+      });
+      // ٢) والنقل على الطلب المحفوظ
       const target = `#/maintenance/${rec.id}`;
-      if (location.hash === target) route(); else location.hash = target;
+      if (location.hash === target) { route(); return; }
+      location.hash = target;
+      setTimeout(() => {
+        if (location.hash === target && !document.querySelector('[data-m="labor"]')) return;
+        if (location.hash !== target) { location.hash = target; return; }
+        route();
+      }, 60);
     }
     if (b.id === 'mToInvoice') {
       if (m.invoiceId) { toast('الطلب ده اتفوتر قبل كده'); return; }
@@ -17591,8 +17603,9 @@ function viewOrderField(id) {
         : el.dataset.fieldH ? { hCm: el.value }
           : el.dataset.fieldN ? { note: el.value } : { checked: el.checked };
       await saveField(key, patch);
+      // مفيش إعادة رسم: زرار «طبّق» لازم يفضل هو هو في الشاشة.
+      // إعادة الرسم كانت بتشيل الزرار وتبني واحد جديد، فأي دوسة في اللحظة الغلط تضيع.
       toast(t('field.saved'));
-      viewOrderField(id);
     });
   });
   // اللي مكتوب على الشاشة هو الحقيقة: الحفظ بيحصل على `change` (بعد ما تسيب الخانة)،

@@ -22,16 +22,17 @@ ok('الروابط مطابقة للاستيراد بالحرف (مفيش تحم
   const all = fs.readdirSync(new URL('..', import.meta.url)).filter((f) => f.endsWith('.js'));
   const sources = all.map((f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('\n');
   for (const p of preloads) {
-    if (p.file === 'app.js') continue;
+    if (p.file === 'app.js' || p.file === 'app.bundle.js') continue;
     const name = p.file.replace('.', '\\.');
     assert.ok(new RegExp(`'\\./${name}'`).test(sources), p.file + ' مش مستورد بالشكل ده في أي ملف');
     assert.equal(p.q, '', p.file + ' عليه رقم نسخة — الاستيراد من غيره فبيتحمّل مرتين');
   }
 });
 
-ok('app.js نفسه بيتحمّل برقم نسخة', () => {
-  const a = preloads.find((p) => p.file === 'app.js');
-  assert.ok(a && /^\?v=\d+$/.test(a.q), 'app.js مش برقم نسخة');
+ok('الحزمة بتتحمّل برقم نسخة، والموديولات لسه موجودة كخطة بديلة', () => {
+  const a = preloads.find((p) => p.file === 'app.bundle.js');
+  assert.ok(a && /^\?v=\d+$/.test(a.q), 'الحزمة مش برقم نسخة');
+  assert.ok(/import\('\.\/app\.js\?v=' \+ V \+ q\)/.test(html), 'مفيش رجوع للموديولات لو الحزمة فشلت');
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (تحميل أول مرة)`);

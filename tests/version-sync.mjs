@@ -9,7 +9,8 @@ let pass = 0;
 const ok = (n, f) => { f(); pass++; console.log('  ✓ ' + n); };
 
 const cacheV = Number((sw.match(/const CACHE = 'sanaie-v(\d+)'/) || [])[1]);
-const appV = Number((index.match(/app\.js\?v=(\d+)/) || [])[1]);
+// الحزمة هي اللي بتتحمّل دلوقتي؛ ولو رجعنا للموديولات لازم يبقوا نفس الرقم
+const appV = Number((index.match(/app\.(?:bundle\.)?js\?v=(\d+)/) || [])[1]);
 const idxV = Number((index.match(/const V = '(\d+)'/) || [])[1]);
 const appVer = Number((app.match(/const APP_VERSION = 'v(\d+)/) || [])[1]);
 
