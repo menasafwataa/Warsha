@@ -352,7 +352,7 @@ html.kbd #toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
   padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 86vh; overflow: auto;
 }
 main { overflow-x: hidden; }
-.tabs.scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+.tabs.scroll { flex-wrap: wrap; overflow: visible; padding-bottom: 4px; }
 .tabs.scroll .btn { flex: 0 0 auto; white-space: nowrap; }
 .homecard .hicon { background: none; width: auto; height: auto; margin-bottom: 6px; }
 .homecard .hicon svg { display: block; }

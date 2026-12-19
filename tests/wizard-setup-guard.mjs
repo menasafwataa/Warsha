@@ -8,9 +8,13 @@ const src = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 
 ok('«التالي» بيوّدي على تأكيد السلاسل لما الخطوة مستنية إعداد', () => {
-  assert.ok(/const needsSetup = !!\(open && open\.missing\.some\(\(m\) => m\.fix === 'profileSetup'\)\)/.test(src), 'مفيش كشف لشرط الإعداد');
+  // الشرط ممكن يبقى تحذير على خطوة «تمام» (سلسلة تقديرية) مش في الخطوة المفتوحة
+  assert.ok(/sum\.flatMap\(\(x\) => x\.warn\)\)\.find\(\(m\) => m\.fix === 'profileSetup'\)/.test(src), 'مفيش كشف لشرط الإعداد في التحذيرات');
+  assert.ok(/const needsSetup = !!setupItem;/.test(src), 'needsSetup مش مربوط بالتحذير');
   assert.ok(/if \(d === '1' && needsSetup\) \{ location\.hash = '#\/settings\/profile-setup'; return; \}/.test(src), 'الزرار لسه بيدوس وما بيحصلش حاجة');
   assert.ok(/needsSetup \? t\('steps\.goSetup'\) : t\('steps\.next'\)/.test(src), 'نص الزرار مش بيقول السبب');
+  // الزرار ما يبقاش معطّل وهو عنده حاجة يقولها
+  assert.ok(/\(!needsSetup && idx === ORDER_STEPS\.length - 1\) \? 'disabled'/.test(src), 'الزرار بيتعطّل حتى لما فيه إعداد ناقص');
 });
 
 ok('شرايط الفلاتر بتتلف بدل ما تتقص', () => {
