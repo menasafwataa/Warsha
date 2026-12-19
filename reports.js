@@ -119,7 +119,11 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
   // «مربوط» يعني الفواتير بقت بتحمل رقم الأمر — مش إن الشهر ده فيه فواتير
   const anyLinked = invoices.some((i) => i.orderId);   // الفواتير بقت بتحمل رقم الأمر
   const costOrders = anyLinked ? orders.filter((o) => invoicedOrderIds.has(o.id)) : ords;
-  const cost = r2(costOrders.reduce((a, o) => a + (Number(o.costTotal) || 0), 0));
+  // التكلفة بتتجمع من الأوامر اللي تكلفتها معروفة بس. أمر تكلفته «مش معروفة»
+  // (أسعار ناقصة أو قطاع مرجعي) ما يتحمّلش برقم مخترع على الشهر — بيتعدّ في missingCost.
+  const costKnownOrder = (o) => o && o.costKnown !== false && Number(o.costTotal) > 0;
+  const cost = r2(costOrders.filter(costKnownOrder).reduce((a, o) => a + (Number(o.costTotal) || 0), 0));
+  const costUnknown = costOrders.filter((o) => !costKnownOrder(o)).length;
   const gross = r2(netSales - cost);
   const net = r2(gross - expensesTotal);
   return {
@@ -131,7 +135,8 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
     marginPct: netSales > 0 ? r2((gross / netSales) * 100) : null,
-    missingCost: ords.filter((o) => !(Number(o.costTotal) > 0)).length
+    missingCost: costUnknown,
+    costOrdersCount: costOrders.length
   };
 }
 

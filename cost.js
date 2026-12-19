@@ -203,6 +203,7 @@ export function quote(items, settings, ctx = {}) {
     // الأعواد لكل قطاع + جزء + لون: كل جزء بروفايل لوحده، وله وزنه وسعره.
     const pc = profileCost(ps, n.role, chargeMeters);
     for (const m of pc.missing) missCost(`${ps.name}: ${m}`);
+
     aluminium += pc.cost || 0;
     profilesCost.push({
       profileSystemId: n.profileSystemId, role: n.role,
