@@ -495,7 +495,11 @@ export function quote(items, settings, ctx = {}) {
       itemsTotal: itemsSale, extrasTotal: extras.sale,
       locked: priceLocked, missing,
       // وسم السعر التقديري: بيتحفظ مع الأمر والفاتورة، وبيختفي أول ما الورشة تسجل سعر المتر
-      estimated: autoPrice && workshopPriceMissing ? { pct: r2(marginPct), amount: r2(marginAmount) } : null,
+      // الوسم بيقول كمان لو التكلفة نفسها ناقصة (أسعار شراء مش مسجلة): السعر التقديري
+      // مبني على مجموع اللي مسجل بس، فلازم يبان مش يتقدم كأنه رقم مقفول.
+      estimated: autoPrice && workshopPriceMissing
+        ? { pct: r2(marginPct), amount: r2(marginAmount), costKnown: costMissing.length === 0, costMissing: costMissing.length }
+        : null,
       belowCost: grandSale == null ? null : grandSale < totalCost,
       marginAmount: grandSale == null ? null : r2(grandSale - totalCost),
       marginPctOfSale: grandSale ? r2(((grandSale - totalCost) / grandSale) * 100) : 0,
