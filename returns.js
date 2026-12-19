@@ -91,8 +91,21 @@ export function returnableOfInvoice(invoice, returns = []) {
 /** صافي اللي على العميل بعد المرتجعات: (فواتير − مدفوع) − مرتجعات + رصيد افتتاحي. */
 /** كاش اترد للعملاء في مرتجعات البيع — ده اللي بيطلع من الخزنة. */
 export function saleCashRefunds(returns = []) {
-  return r2(returns.filter((r) => r.kind === 'sale' && r.refund === 'cash')
-    .reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  // الكاش اللي طلع من الدرج فعلًا. المرتجع ممكن يكون أكبر من المدفوع،
+  // فجزء منه كاش وجزء رصيد للعميل — وcashAmount هو اللي اتحرك نقدًا.
+  return r2(returns.filter((r) => r.kind === 'sale')
+    .reduce((a, r) => a + (Number(r.cashAmount != null ? r.cashAmount : (r.refund === 'cash' ? r.amount : 0)) || 0), 0));
+}
+
+/**
+ * أقصى كاش ينفع يترد: المدفوع فعليًا على الفاتورة ناقص اللي اترد كاش قبل كده.
+ * مرتجع أكبر من المدفوع مسموح (البضاعة رجعت)، لكن الفرق **رصيد للعميل**
+ * مش فلوس بتطلع من الخزنة.
+ */
+export function cashRefundCap(invoice = {}, returns = []) {
+  const paid = Number(invoice.paid) || 0;
+  const already = saleCashRefunds(returns.filter((r) => r.invoiceId === invoice.id));
+  return r2(Math.max(0, paid - already));
 }
 
 /**
