@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v596 · 2026-12-19';
+const APP_VERSION = 'v597 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v596'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v597'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6593,12 +6593,16 @@ function viewHome() {
     </${tag}>`;
   };
   const stale = backupWarning(state.lastSnapshot || null, { days: 7 });
+  // خروج خزنة ناقص لمستندات قديمة: لازم يبان من أول ما البرنامج يفتح، مش مدفون
+  // في شاشة العمليات الخطيرة. الرقم ناقص لحد ما المستخدم يدوس بنفسه.
+  const cashFixHome = planCashMoveRepair({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
   // تخزين النسخ فشل: الورشة لازم تعرف إن الحماية مش شغالة، مش تعتمد على نسخ مش موجودة
   const snapBroken = storageFailed() || !!state.snapshotError;
   view().innerHTML = `
     ${licenseNotice()}
     ${snapBroken ? `<a class="stalebar" href="#/settings">${t('home.snapshotFailed')}</a>` : ''}
     ${stale.show ? `<a class="stalebar" href="#/settings">${t('home.backupStale')}</a>` : ''}
+    ${cashFixHome.count ? `<a class="stalebar" href="#/treasury">${esc(t('cashfix.banner', { n: arDigits(cashFixHome.count), total: egp(cashFixHome.total) }))}</a>` : ''}
     ${(() => {
       // تشيك ليست التجهيز على الرئيسية: ورشة لسه بتظبط نفسها كانت بتشوف شبكة أدوات
       // ومفيش حاجة تقولها «ابدأ منين». بنعرض أول ٣ نواقص بزرار يوصل مكانها.
@@ -12688,6 +12692,24 @@ function chqTotalsHtml(list = []) {
   return codes.map((code) => moneySignedIn(code, byCur[code])).join(' · ');
 }
 
+/** تصحيح خروج الخزنة الناقص: المستخدم بيدوس، مفيش ترحيل صامت.
+ *  بيستخدمه كارت الخزنة وكارت العمليات الخطيرة: نفس الكود ونفس السؤال. */
+async function runCashMoveRepair({ button = null, out = null } = {}) {
+  const plan = planCashMoveRepair({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
+  if (!plan.count) return false;
+  if (!await confirmSheet(t('cashfix.ask', { n: arDigits(plan.count), total: egp(plan.total) }))) return false;
+  if (button) button.disabled = true;
+  const res = applyCashMoveRepair({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] }, { workshopId: wid() });
+  for (const m of res.created) {
+    await db.put('supplierMoves', m);
+    state.supplierMoves = [...(state.supplierMoves || []), m];
+  }
+  const msg = t('cashfix.done', { n: arDigits(res.count), total: egp(res.total) });
+  if (out) out.textContent = msg;
+  toast(msg);
+  return true;
+}
+
 function viewTreasury() {
   setHeader(t('tr.title'), '#/shop');
   const S = state.settings;
@@ -12695,7 +12717,16 @@ function viewTreasury() {
   const accounts = accountsOf(S);
   // «إلى» مابيبدأش على نفس حساب «من»
   const secondAccountId = accounts.length > 1 ? accounts[1].id : '';
+  // المستندات القديمة اللي خروجها مش محسوب لازم تبان على شاشة الخزنة نفسها،
+  // مش مدفونة جوه «العمليات الخطيرة». الرقم هنا ناقص لحد ما المستخدم يدوس.
+  const cashFix = planCashMoveRepair({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
   view().innerHTML = `
+    ${cashFix.count ? `<div class="card" id="cashFixBanner" style="border:1px solid #e0b4b4">
+      <h2>${esc(t('cashfix.bannerTitle'))}</h2>
+      <p class="muted">${esc(t('cashfix.banner', { n: arDigits(cashFix.count), total: egp(cashFix.total) }))}</p>
+      <button class="btn primary block" type="button" id="cashFixTreasury">${esc(t('cashfix.run', { n: arDigits(cashFix.count) }))}</button>
+      <div class="muted" id="cashFixTreasuryOut" style="margin-top:6px"></div>
+    </div>` : ''}
     <div class="card">
       <h2>${t('tr.balances')}</h2>
       ${(() => {
@@ -12809,6 +12840,11 @@ function viewTreasury() {
     <div style="height:12px"></div>`;
 
   const root = view();
+  const cashFixBtn = root.querySelector('#cashFixTreasury');
+  if (cashFixBtn) cashFixBtn.onclick = async () => {
+    const out = root.querySelector('#cashFixTreasuryOut');
+    if (await runCashMoveRepair({ button: cashFixBtn, out })) viewTreasury();
+  };
   const trf = $('#trf', root);
   const fromSel = $('#trFrom', root);
   const toSel = $('#trTo', root);
@@ -16026,21 +16062,10 @@ function viewDanger() {
       viewDanger();
     };
   }
-  const cashFixBtn = root.querySelector('#cashFixRun');
-  if (cashFixBtn) cashFixBtn.onclick = async () => {
-    const plan = planCashMoveRepair({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
-    if (!plan.count) return;
+  const cashFixDanger = root.querySelector('#cashFixRun');
+  if (cashFixDanger) cashFixDanger.onclick = async () => {
     const out = root.querySelector('#cashFixOut');
-    if (!await confirmSheet(t('cashfix.ask', { n: arDigits(plan.count), total: egp(plan.total) }))) return;
-    cashFixBtn.disabled = true;
-    const res = applyCashMoveRepair({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] }, { workshopId: wid() });
-    for (const m of res.created) {
-      await db.put('supplierMoves', m);
-      state.supplierMoves = [...(state.supplierMoves || []), m];
-    }
-    if (out) out.textContent = t('cashfix.done', { n: arDigits(res.count), total: egp(res.total) });
-    toast(t('cashfix.done', { n: arDigits(res.count), total: egp(res.total) }));
-    viewDanger();
+    if (await runCashMoveRepair({ button: cashFixDanger, out })) viewDanger();
   };
   const undoReset = root.querySelector('#undoReset');
   if (undoReset) undoReset.onclick = async () => {
