@@ -116,6 +116,13 @@ button { font: inherit; }
 .unit { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; background: #fff; }
 .unit-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
 .unit-head select { flex: 1; }
+/* زرار المسح «✕»: كان ٣٠px بالعافية — أصغر من حد اللمس، وبيتضرب بالغلط.
+   المقاس هنا ٣٨px لكل زراير المسح في البرنامج (واللي جوه رأس الوحدة ٤٢px). */
+.x {
+  min-width: 38px; min-height: 38px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); background: #fff; color: var(--accent);
+  border-radius: 10px; font-size: 16px; line-height: 1; padding: 0;
+}
 .unit-head .x { width: 42px; min-height: 42px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--accent); font-size: 18px; }
 details { margin-top: 6px; }
 summary { font-size: 13px; color: var(--teal-2); cursor: pointer; padding: 6px 0; }
