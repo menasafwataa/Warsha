@@ -316,6 +316,21 @@ export function nestItemsBy(items, barFor, opts = {}) {
 }
 
 /** إجمالي الهالك لأكتر من مجموعة (أمر شغل كامل): الهالك على إجمالي الأمتار المشتراة. */
+/**
+ * الأمتار اللي بتتحمّل على الأمر: المستهلك فعلًا + الهالك اللي مش هينفع تاني.
+ * الأعواد بتتشترى وتدخل المخزون كأصل، والبواقي الصالحة (>= أقل طول بيفيد) بترجع
+ * للمخزون بقيمتها — فمينفعش تتحمّل على الأمر. القاعدة دي هي أساس تكلفة الأمر وربحه.
+ */
+export function consumedMm(res = {}) {
+  // في nest(): usedMm = طول الأعواد المشتراة، cutMm = مجموع أطوال القطع.
+  // اللي بيتحمّل على الأمر = المشترى − البواقي الصالحة (اللي بترجع مخزون).
+  const purchased = Number(res.usedMm) || 0;
+  const reusable = Number(res.reusableMm) || 0;
+  const cut = Number(res.cutMm) || 0;
+  const charge = Math.max(cut, purchased - reusable);
+  return { purchasedMm: purchased, cutMm: cut, reusableMm: reusable, chargeMm: charge, scrapMm: Math.max(0, charge - cut) };
+}
+
 export function totalWaste(results) {
   let waste = 0;
   let used = 0;

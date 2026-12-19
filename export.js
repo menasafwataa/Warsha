@@ -42,6 +42,19 @@ export function csvFileName(title, dateISO) {
 const iso = (d) => String(d || '').slice(0, 10);
 
 /**
+ * رقم المستند اللي الناس بتقراه على الورق، مش المعرّف الداخلي.
+ * الفواتير والمشتريات عندها `number` من العدّاد. الأمر معرّفه الداخلي `o-xxxx-yyyy`
+ * واللي بيتعرض في البرنامج هو آخر جزء منه (#K6lj). التصدير لازم يقول نفس الرقم
+ * اللي على الورق، عشان اللي بيطابق الملف مع الورق يلاقيه.
+ */
+export function docNo(rec = {}) {
+  const n = rec.number != null ? rec.number : (rec.docNumber != null ? rec.docNumber : null);
+  if (n != null && String(n).trim() !== '') return n;
+  const id = String(rec.id || '');
+  return id.includes('-') ? id.split('-').pop() : id;
+}
+
+/**
  * كل مجموعات البيانات القابلة للتصدير من حالة البرنامج.
  * بيرجع [{ key, name, columns:[{key,name}], rows:[...] }]
  */
@@ -57,7 +70,7 @@ export function datasets(state = {}, helpers = {}) {
   push('orders', 'أوامر الشغل',
     [{ key: 'id', name: 'رقم الأمر' }, { key: 'date', name: 'التاريخ' }, { key: 'customer', name: 'العميل' }, { key: 'areaM2', name: 'المساحة' }, { key: 'sale', name: 'سعر العميل' }, { key: 'status', name: 'الحالة' }],
     (state.orders || []).map((o) => ({
-      id: o.id, date: iso(o.date), customer: (o.customer && o.customer.name) || o.customerName || '',
+      id: docNo(o), date: iso(o.date), customer: (o.customer && o.customer.name) || o.customerName || '',
       areaM2: num(o.areaM2),
       // الإجمالي اللي على الشاشة هو total (بعد الخصم). sale مش موجود في سجلات الأوامر،
       // فكان العمود بيطلع فاضي في كل أمر حقيقي.
@@ -82,14 +95,17 @@ export function datasets(state = {}, helpers = {}) {
       const net = hasDocs ? r2(shown.net) : r2(num(i.total));
       const remaining = hasDocs ? r2(shown.remaining) : r2(Math.max(0, num(i.total) - paid));
       return {
-        id: i.id, date: iso(i.date), customer: (i.customer && i.customer.name) || i.customerName || '',
+        id: docNo(i), date: iso(i.date), customer: (i.customer && i.customer.name) || i.customerName || '',
         total: num(i.total), returned, net, paid, remaining
       };
     }));
 
   push('payments', 'الدفعات',
     [{ key: 'id', name: 'رقم الدفعة' }, { key: 'date', name: 'التاريخ' }, { key: 'amount', name: 'المبلغ' }, { key: 'method', name: 'الطريقة' }, { key: 'invoiceId', name: 'الفاتورة' }],
-    (state.payments || []).map((p) => ({ id: p.id, date: iso(p.date), amount: num(p.amount), method: p.method || '', invoiceId: p.invoiceId || '' })));
+    (state.payments || []).map((p) => {
+      const inv = (state.invoices || []).find((i) => i && i.id === p.invoiceId) || null;
+      return { id: docNo(p), date: iso(p.date), amount: num(p.amount), method: p.method || '', invoiceId: inv ? docNo(inv) : (p.invoiceId || '') };
+    }));
 
   push('suppliers', 'الموردين',
     [{ key: 'name', name: 'الاسم' }, { key: 'category', name: 'النشاط' }, { key: 'phone', name: 'التليفون' }, { key: 'openingBalance', name: 'رصيد افتتاحي' }],
