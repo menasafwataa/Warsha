@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v476 · 2026-12-19';
+const APP_VERSION = 'v477 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2336,8 +2336,12 @@ function viewEditor(orderId) {
     const c = computeOrder(draft, state.settings);
     const cutLink=$('#cutBtn',root);
     const blocked=(draft.units||[]).some(u=>!u.profileSystem);
-    cutLink.setAttribute('aria-disabled',String(blocked));
-    cutLink.title=blocked?t('ded.unset'):'';
+    // الشريط ممكن يكون اتعاد رسمه أو الشاشة اتغيّرت قبل ما الحفظ ينادي التحديث —
+    // مرجع فاضي كان بيوقّع الحفظ كله (نفس عيب «عكس»). كل مرجع هنا بيتفحص.
+    if (cutLink) {
+      cutLink.setAttribute('aria-disabled',String(blocked));
+      cutLink.title=blocked?t('ded.unset'):'';
+    }
     for (const u of draft.units) {
       // معادلة التخصيم بتتحدّث مع عدد الدرف والقطاع زي باقي الكارت
       const eqEl = root.querySelector(`#eq-${u.id}`);
@@ -2357,9 +2361,12 @@ function viewEditor(orderId) {
     // الشريط بيتحدّث بعد الحساب: قبل كده كان بيتحدّث على الـcapture قبل ما الخانة تتسجل،
     // فالمقاس يفضل «مش متسجلين» والمستخدم شايف ١٢٠ و١٥٠ قدامه.
     try { paintSteps(); } catch (e) { void e; }
-    $('#total', root).textContent = blocked ? t('ded.unset') : c.error ? 'خطأ'
-      // مفيش رقم لسه؟ بنقول كده بكلام — ممنوع صفر مكان رقم حقيقي
-      : (c.priceLocked ? 'السعر مش متسجل' : c.total == null ? t('steps.notYet') : egp(c.total));
+    const totalEl = $('#total', root);
+    if (totalEl) {
+      totalEl.textContent = blocked ? t('ded.unset') : c.error ? 'خطأ'
+        // مفيش رقم لسه؟ بنقول كده بكلام — ممنوع صفر مكان رقم حقيقي
+        : (c.priceLocked ? 'السعر مش متسجل' : c.total == null ? t('steps.notYet') : egp(c.total));
+    }
     // وسم السعر التقديري: لو الإجمالي محسوب من التكلفة + الهامش، لازم يبان جنبه
     const tagEl = $('#estPriceTag', root);
     if (tagEl) {
@@ -2370,11 +2377,12 @@ function viewEditor(orderId) {
     const w = $('#warn', root);
     const msgs = [...(c.warnings || [])];
     if (c.error) msgs.unshift(c.error);
-    $('#save',root).textContent=blocked?t('ded.saveDraft'):t('ded.saveOrder');
+    const saveBtnTxt = $('#save', root);
+    if (saveBtnTxt) saveBtnTxt.textContent = blocked ? t('ded.saveDraft') : t('ded.saveOrder');
     if (!blocked && c.priceLocked && (c.missingPrices || []).length) msgs.push('ناقص تسجيل: ' + c.missingPrices.join(' · '));
     else if (!blocked && c.priceLocked) msgs.push('فيه بند سعره مش متسجل — سجّله في الإعدادات قبل ما تصدر سعر.');
     if (bad) msgs.unshift('فيه خانة فيها رقم مش مقروء — اكتب الرقم لوحده من غير حروف');
-    if (msgs.length) { w.hidden = false; w.textContent = msgs.join(' · '); } else { w.hidden = true; }
+    if (w) { if (msgs.length) { w.hidden = false; w.textContent = msgs.join(' · '); } else { w.hidden = true; } }
     drawNeed(blocked?{...c,priceLocked:false}:c);
     return c;
   };
@@ -2887,7 +2895,11 @@ async function saveDraftInner(existing) {
   // (أو ما ظهرش أصلاً) الحفظ كان بيقف ساكت.
   if (!db.isPersistent()) toast(t('ord.noStorage'), TOAST_MS_BLOCK);
   if (!draft.customerId) { blockSave(saveAnchor, t('ord.pickCustomer')); return; }
-  if (refreshEditor) refreshEditor();
+  // تحديث الشاشة رفاهية: لو وقع (عنصر اتعاد رسمه) الحفظ يكمّل ويكتب الأمر.
+  // قبل كده الاستثناء كان بيوقف الحفظ كله والأمر ما بيتحفظش خالص.
+  if (refreshEditor) {
+    try { refreshEditor(); } catch (err) { saveMark('refresh-failed', { message: String((err && err.message) || err) }); }
+  }
   // أجور الصنايعية المربوطة بالأمر بتدخل التكلفة المحفوظة — من غيرها تكلفة الأمر
   // (اللي التقارير وربح الشهر بيقروا منها) بتطلع أقل من الحقيقة والربح أعلى.
   // الوحدة اللي اتضافت من «+ إضافة وحدة» ولسه من غير عرض وارتفاع مش بند:
