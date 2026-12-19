@@ -78,7 +78,7 @@ export function buildShareCanvas(data, settings) {
   }
   for (const e of extras) {
     ctx.fillStyle = '#16302f'; ctx.fillText(e.name, cols[0], y);
-    ctx.fillStyle = '#5b6f6e'; ctx.fillText(e.qty > 1 ? `${e.qty} ${e.unit || ''}` : 'مصاريف', cols[1], y);
+    ctx.fillStyle = '#5b6f6e'; ctx.fillText(e.qty > 1 ? `${e.qty} ${e.unit || ''}` : '—', cols[1], y);
     ctx.fillStyle = '#16302f'; ctx.fillText(egp(e.amount), cols[3], y);
     y += rowH;
   }
