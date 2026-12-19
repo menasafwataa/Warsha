@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v551 · 2026-12-19';
+const APP_VERSION = 'v552 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -12214,7 +12214,8 @@ function viewCustomerStatement(id) {
 // ===== التقارير: فترة مخصصة · ضريبة · مخزون دوري =====
 function viewReports() {
   setHeader('التقارير', '#/shop');
-  if (!hasPro(state.settings, 'profits')) { view().innerHTML = proGate('profits', { hint: t('pro.hint.profits') }); return; }
+  // التقارير مش كلها مدفوعة: أرقام الضريبة والتحصيل والمشتريات حق صاحب الورشة
+  // على أي خطة — التزام قانوني. المدفوع هو تحليل الأرباح بس (الكارت اللي تحت).
   const S = state.settings;
   const month = todayISO().slice(0, 7);
   const from = state.reportFrom || `${month}-01`;
@@ -12248,7 +12249,7 @@ function viewReports() {
 
     <div class="card">
       <h2>مبيعات وأرباح</h2>
-      ${(() => {
+      ${hasPro(state.settings, 'profits') ? (() => {
         // مفيش فواتير خالص: الأرقام اللي جوه حساب (صافي، تكلفة، ربح) بتبقى «—» مش «٠ ج»،
         // عشان محدش يفتكر إن الربح صفر وهو لسه مش محسوب.
         const hasInv = state.invoices.length > 0;
@@ -12274,7 +12275,7 @@ function viewReports() {
             + `<span><bdi>${num(r.counts.expenses)}</bdi> ${t('rep.expWord')}</span>`
             + (r.missingCost ? `<span style="color:#8a4b00"><bdi>${num(r.missingCost)}</bdi> ${t('rep.noCostWord')}</span>` : '')
             + `</div>`;
-      })()}
+      })() : proGate('profits', { hint: t('pro.hint.profits') })}
     </div>
 
     <div class="card">
