@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v583 · 2026-12-19';
+const APP_VERSION = 'v584 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2979,10 +2979,19 @@ function viewEditor(orderId) {
       try {
         draft.units.push(defaultUnit(MS()));
         renderUnits(); refresh();
-        // تحقق حقيقي: عدد كروت الوحدات على الشاشة لازم يساوي عدد الوحدات في المسودة.
-        // غير كده بنقول للمستخدم بدل ما الزرار يبان شغال ومايعملش حاجة.
-        const cards = root.querySelectorAll('#units [data-unit][data-field="widthCm"]').length;
-        if (cards !== draft.units.length) toast(t('ord.addUnitNotShown', { n: arDigits(draft.units.length) }));
+        // الوحدة الجديدة لازم تبان، مش تتحفظ في السكوت: في «وضع خطوة واحدة» صندوق
+        // الوحدات بيكون مخفي لو الخطوة الحالية مش من خطواته — فالوحدة تتضاف والكارت
+        // يترسم وهو مخفي، والمستخدم يشوف واحدة بس واللي بيتحفظ واحدة.
+        const cards = [...root.querySelectorAll('#units [data-unit][data-field="widthCm"]')];
+        const shown = cards.filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
+        if (!shown.length || shown.length !== draft.units.length) {
+          root.dataset.focus = 'all';
+          try { const last = cards[cards.length - 1]; if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { void e; }
+          renderUnits();
+        }
+        const visible = [...root.querySelectorAll('#units [data-unit][data-field="widthCm"]')]
+          .filter((el) => el.offsetParent !== null || el.getClientRects().length > 0).length;
+        if (visible !== draft.units.length) toast(t('ord.addUnitNotShown', { n: arDigits(draft.units.length) }));
         else toast(t('ord.addUnitOk', { n: arDigits(draft.units.length) }));
       } catch (err) {
         console.error('addUnit', err);
