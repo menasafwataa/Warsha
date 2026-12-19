@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v466 · 2026-12-19';
+const APP_VERSION = 'v467 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -13992,7 +13992,7 @@ function viewQuote(orderId) {
     <div class="list">
       ${versions.length ? [...versions].reverse().map((v) => `<div class="item">
         <div class="grow"><div class="name">نسخة ${esc(v.version)} · ${esc(arDate(v.date))}</div>
-          <div class="sub">${v.total != null ? egp(v.total) : 'السعر مش متسجل'}${v.perM2 ? ` · ${egp(v.perM2)}/م²` : ''} · ${esc(v.items.length)} بند</div>
+          <div class="sub">${v.total != null ? egp(v.total) : 'السعر مش متسجل'}${v.perM2 ? ` · ${egp(v.perM2)}/م²` : ''} · ${esc(v.items.length)} بند${v.priceBasis === 'order' ? ' · ' + esc(t('q.basisOrder')) : ''}</div>
           <div class="sub" style="font-size:12px">${v.approved ? `معتمدة: ${esc(v.approved.by)} · ${esc(v.approved.at)}${v.approved.channel ? ' · ' + esc(v.approved.channel) : ''}` : 'مش معتمدة'}</div>
         </div>
         ${v.approved ? '<span class="muted">✓</span>' : `<button class="btn" data-ok="${esc(v.id)}">موافقة</button>`}
@@ -14025,11 +14025,30 @@ function viewQuote(orderId) {
   root.querySelector('#qNew').onclick = async () => {
     let computed = {};
     try { computed = computeOrder(applyColourPrices(draftFromOrder(order), state.settings), state.settings); } catch (e) { void e; }
-    const v = quoteVersion(order, computed, { version: nextVersionNumber(versions), terms: (order.terms && order.terms.name) || '' });
+    // العرض لازم يطابق الأمر اللي اتعمل منه. إعادة الحساب بقايمة الأسعار الحالية بتطلّع
+    // رقم أعلى من اللي المستخدم شايفه على الأمر (~٥٪) — وده بيتبعت للعميل كأنه السعر.
+    // لو فيه فرق: بنسأل، وبنسجّل على النسخة بأي سعر طلعت.
+    const storedTotal = Number(order.total) || null;
+    const freshTotal = computed && computed.sale != null ? Number(computed.sale) : null;
+    let use = computed;
+    let basis = 'current';
+    if (storedTotal != null && freshTotal != null && Math.abs(freshTotal - storedTotal) > 0.01) {
+      const delta = Math.round((freshTotal - storedTotal) * 100) / 100;
+      const useCurrent = await confirmSheet(
+        t('q.priceChanged', { a: egp(storedTotal), b: egp(freshTotal), d: egp(Math.abs(delta)) }),
+        { okText: t('q.useCurrent'), cancelText: t('q.useOrder') });
+      if (!useCurrent) {
+        use = { sale: storedTotal, perM2: order.pricePerM2 ? { sale: order.pricePerM2 } : null, lines: order.lines || [] };
+        basis = 'order';
+      }
+    }
+    const v = quoteVersion(order, use, { version: nextVersionNumber(versions), terms: (order.terms && order.terms.name) || '' });
+    v.priceBasis = basis;
+    if (basis === 'order') v.priceNote = t('q.basisOrder');
     v.workshopId = wid();
     await db.put('quotes', v);
     state.quotes = [...(state.quotes || []), v];
-    toast(`نسخة ${v.version} اتحفظت`);
+    toast(t('q.saved', { n: v.version }));
     viewQuote(orderId);
   };
   const toOrder = root.querySelector('#qToOrder');
