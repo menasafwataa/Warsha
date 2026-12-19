@@ -15,4 +15,14 @@ ok('الإضافات محمية كمان', () => {
   assert.ok(/\(inv\.extras \|\| \[\]\)\.map\(/.test(app), 'الإضافات مش محمية');
 });
 
+
+ok('فاتورة من غير كائن عميل ما تكسرش الشاشة', () => {
+  assert.equal(/inv\.customer\.name/.test(app), false, 'لسه فيه inv.customer.name من غير حماية');
+  assert.ok(/\(inv\.customer \|\| \{\}\)\.name/.test(app), 'مفيش حماية لكائن العميل');
+});
+
+ok('قايمة الفواتير بعملة كل مستند', () => {
+  assert.ok(/egpIn\(i, i\.total\)/.test(app), 'القايمة لسه بعملة الورشة');
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (فاتورة من غير بنود)`);
