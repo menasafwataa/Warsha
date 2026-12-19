@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { treasuryLedger, isCheque, chequeStatus, countsInBank, pendingCheques, chequeMigration } from '../treasury.js';
+import { paidFromDocs, withDocumentedPaid } from '../invoice.js';
+import { collectionsByMethod } from '../payments.js';
 
 let pass = 0;
 const ok = (n, f) => { f(); pass++; console.log('  ✓ ' + n); };
@@ -53,6 +55,35 @@ ok('الخزنة فيها أزرار «محصّل» و«مرتجع»', () => {
 
 ok('ترحيل الشيكات القديمة بيشتغل عند فتح البرنامج', () => {
   assert.ok(/await ensureChequeStatus\(\)/.test(src), 'الترحيل مش موصول');
+});
+
+ok('الشيك المرتجع ما يتحسبش مدفوع على الفاتورة', () => {
+  const payments = [
+    { id: 'p1', invoiceId: 'inv1', method: 'cash', amount: 1000 },
+    { id: 'p2', invoiceId: 'inv1', method: 'cheque', chequeStatus: 'bounced', amount: 500 }
+  ];
+  assert.equal(paidFromDocs('inv1', payments), 1000, 'الشيك المرتجع لسه بيتحسب مدفوع');
+  const inv = withDocumentedPaid({ id: 'inv1', total: 2000 }, payments, []);
+  assert.equal(inv.paid, 1000);
+  assert.equal(inv.remaining, 1000);
+});
+
+ok('الشيك المعلّق بيتحسب مدفوع (العميل سدّد بشيك) بس مش في البنك', () => {
+  const payments = [{ id: 'p1', invoiceId: 'inv1', method: 'cheque', chequeStatus: 'pending', amount: 500 }];
+  assert.equal(paidFromDocs('inv1', payments), 500);
+});
+
+ok('التحصيل حسب الطريقة ما بيعدّش الشيك المرتجع', () => {
+  const c = collectionsByMethod([
+    { method: 'cash', amount: 100 },
+    { method: 'cheque', chequeStatus: 'bounced', amount: 900 }
+  ], {}, 'all');
+  const total = c.rows.reduce((a, r) => a + r.total, 0);
+  assert.equal(total, 100, 'الشيك المرتجع داخل التحصيل');
+});
+
+ok('«مرتجع» بيسأل الأول', () => {
+  assert.ok(/confirmSheet\(t\('chq\.bounceAsk'/.test(src), 'مرتجع من غير تأكيد');
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (الشيكات)`);

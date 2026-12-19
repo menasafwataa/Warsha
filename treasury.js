@@ -66,6 +66,12 @@ export function pendingCheques(payments = []) {
     .sort((a, b) => String(a.chequeDueDate || a.date || '').localeCompare(String(b.chequeDueDate || b.date || '')));
 }
 
+/** الشيكات المرتجعة — بتفضل ظاهرة عشان اللي عليه فلوس ما يختفيش. */
+export function bouncedCheques(payments = []) {
+  return (payments || []).filter((p) => isCheque(p) && chequeStatus(p) === 'bounced')
+    .sort((a, b) => String(b.chequeDueDate || b.date || '').localeCompare(String(a.chequeDueDate || a.date || '')));
+}
+
 /** الشيكات القديمة اللي مالهاش حالة — محتاجة تتسجل «محصّل» مرة واحدة. */
 export function chequeMigration(payments = []) {
   return (payments || []).filter((p) => isCheque(p) && !p.chequeStatus);
@@ -185,7 +191,8 @@ export function treasuryLedger(settings = {}, documents = {}) {
     cheques: {
       pendingCount: pend.length,
       pendingTotal: r2(pend.reduce((a, p) => a + (Number(p.amount) || 0), 0)),
-      list: pend
+      list: pend,
+      bounced: bouncedCheques(payments)
     },
     total: r2(list.reduce((a, r) => a + r.balance, 0)),
     cash: r2(list.filter((r) => r.kind === 'cash').reduce((a, r) => a + r.balance, 0)),
