@@ -147,6 +147,13 @@ export function reconcileRecord({ accountId, date, counted, computed, note } = {
  * حركة كل حساب من المستندات.
  * documents: {payments, supplierMoves, expenses, returns, transfers, reconciliations}
  */
+/** عملة الورشة الأساسية — الحركة اللي مستندها مش محدد بتتحسب بيها. */
+function settingsCurrency(settings = {}) {
+  const c = settings.currency;
+  if (c && typeof c === 'object') return c.code || 'EGP';
+  return String(c || (settings.money && settings.money.code) || 'EGP').toUpperCase();
+}
+
 export function treasuryLedger(settings = {}, documents = {}) {
   const { payments = [], supplierMoves = [], expenses = [], returns = [], transfers = [], reconciliations = [] } = documents;
   const accounts = accountsOf(settings);
@@ -159,6 +166,9 @@ export function treasuryLedger(settings = {}, documents = {}) {
     });
   }
   const row = (id) => rows.get(id) || rows.get(fallback);
+  // عملة الحركة = عملة مستندها. الخزنة كانت بتعيد تسمية الجنيه دولار لمجرد تغيير
+  // عملة الورشة من الإعدادات — الرصيد بيتقرا بعملة غلط وده قرار فلوس غلط.
+  const curOf = (doc) => String((doc && doc.currency) || settingsCurrency(settings) || '').toUpperCase() || 'BASE';
   const add = (id, dir, amount, doc) => {
     const r = row(id);
     if (!r) return;
@@ -169,8 +179,13 @@ export function treasuryLedger(settings = {}, documents = {}) {
     // والفلوس المسحوبة تفضل في رصيد الخزنة للأبد — والفاتورة تقول صفر.
     const eff = dir === 'in' ? v : -v;
     if (eff > 0) r.in = r2(r.in + eff); else r.out = r2(r.out + Math.abs(eff));
+    // نفس الحركة بتتجمع كمان بعملتها — عشان كل عملة يبقى لها رصيد لوحدها
+    const code = curOf(doc);
+    r.byCur = r.byCur || {};
+    const c = r.byCur[code] || (r.byCur[code] = { in: 0, out: 0, moves: 0 });
+    if (eff > 0) c.in = r2(c.in + eff); else c.out = r2(c.out + Math.abs(eff));
+    c.moves += 1;
     r.moves += 1;
-    void doc;
   };
   // الشيك المعلّق مش فلوس في البنك لسه — ما يزوّدش الرصيد
   for (const p of payments) if (countsInBank(p)) add(p.accountId || fallback, 'in', p.amount, p);
@@ -191,7 +206,23 @@ export function treasuryLedger(settings = {}, documents = {}) {
     if (!d) continue;
     add(r.accountId || fallback, d > 0 ? 'in' : 'out', Math.abs(d), r);
   }
-  const list = [...rows.values()].map((r) => ({ ...r, balance: r2(r.opening + r.in - r.out) }));
+  const base = String(settingsCurrency(settings) || 'BASE').toUpperCase() || 'BASE';
+  const list = [...rows.values()].map((r) => {
+    const byCur = r.byCur || {};
+    // الرصيد الافتتاحي بعملة الورشة (رقم واحد في الإعدادات) — بيتحسب على عملتها بس
+    const codes = Object.keys(byCur);
+    const mixed = codes.filter((c) => c !== base).length > 0 && codes.length > 1;
+    const split = mixed
+      ? Object.entries(byCur).map(([code, v]) => {
+        const opening = code === base ? r2(r.opening) : 0;
+        return { code, opening, in: v.in, out: v.out, balance: r2(opening + v.in - v.out), moves: v.moves };
+      }).sort((a, b) => (a.code === base ? -1 : b.code === base ? 1 : a.code.localeCompare(b.code)))
+      : [];
+    // عملة الحساب لما يكون بعملة واحدة: عملة حركاته لو موجودة، وإلا عملة الورشة.
+    // حساب حركاته كلها جنيه والورشة دولار لازم يتعرض بالجنيه، مش بالدولار.
+    const currency = mixed ? null : (codes.length === 1 ? codes[0] : base);
+    return { ...r, byCur, mixed, split, currency, balance: mixed ? null : r2(r.opening + r.in - r.out) };
+  });
   const pend = pendingCheques(payments);
   return {
     accounts: list,
@@ -202,9 +233,11 @@ export function treasuryLedger(settings = {}, documents = {}) {
       out: pendingOutCheques(supplierMoves),
       bounced: bouncedCheques(payments)
     },
-    total: r2(list.reduce((a, r) => a + r.balance, 0)),
-    cash: r2(list.filter((r) => r.kind === 'cash').reduce((a, r) => a + r.balance, 0)),
-    bank: r2(list.filter((r) => r.kind === 'bank').reduce((a, r) => a + r.balance, 0)),
+    // أي حساب فيه أكتر من عملة = مفيش إجمالي واحد (نفس قاعدة التقارير وأعمار الديون)
+    mixed: list.some((r) => r.mixed),
+    total: list.some((r) => r.mixed) ? null : r2(list.reduce((a, r) => a + r.balance, 0)),
+    cash: list.some((r) => r.mixed) ? null : r2(list.filter((r) => r.kind === 'cash').reduce((a, r) => a + r.balance, 0)),
+    bank: list.some((r) => r.mixed) ? null : r2(list.filter((r) => r.kind === 'bank').reduce((a, r) => a + r.balance, 0)),
     reconciliations: reconciliations.length
   };
 }

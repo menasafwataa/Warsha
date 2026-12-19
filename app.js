@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v525 · 2026-12-19';
+const APP_VERSION = 'v526 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -11731,6 +11731,13 @@ function treasuryDocs() {
   };
 }
 
+/** مبلغ بعملة صريحة (مش عملة الورشة) — للخزنة اللي فيها أكتر من عملة. */
+function moneySignedIn(code, n) {
+  const v = Number(n) || 0;
+  const abs = egpIn({ currency: code }, Math.abs(v));
+  return v < 0 ? '−' + abs : abs;
+}
+
 function viewTreasury() {
   setHeader(t('tr.title'), '#/shop');
   const S = state.settings;
@@ -11745,11 +11752,17 @@ function viewTreasury() {
         // مفيش أي حركة على الحسابات؟ «مفيش حركة لسه» بدل أرصدة كلها ٠ ج
         const moved = ledger.accounts.some((a) => Number(a.opening) || Number(a.in) || Number(a.out) || Number(a.balance));
         if (!moved) return `<p class="note">${t('tr.noMovement')}</p>`;
-        return ledger.accounts.map((a) => `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))}</span>
-        <b style="${a.balance < 0 ? 'color:#a33' : ''}">${moneySigned(a.balance)}</b></div>
-        ${a.balance < 0 ? `<div class="muted" style="font-size:11px;color:#a33;margin:0 2px 6px">${t('tr.negative')}</div>` : ''}
-        <div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: egp(a.opening), i: egp(a.in), x: egp(a.out) })}</div>
-        ${(() => {
+        return ledger.accounts.map((a) => (a.mixed
+          // حساب فيه أكتر من عملة: سطر لكل عملة بأرقامها. مفيش رصيد واحد يجمعهم،
+          // ومفيش تحويل — نفس قاعدة التقارير وأعمار الديون.
+          ? a.split.map((c) => `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))} · <b>${esc(c.code)}</b></span>
+        <b style="${c.balance < 0 ? 'color:#a33' : ''}">${moneySignedIn(c.code, c.balance)}</b></div>
+        <div class="muted" style="font-size:12px;margin:0 2px 6px">${esc(t('tr.acctLine', { o: moneySignedIn(c.code, c.opening), i: moneySignedIn(c.code, c.in), x: moneySignedIn(c.code, c.out) }))}</div>`).join('')
+          : `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))}${a.currency && a.currency !== moneyCurrency().code ? ` · <b>${esc(a.currency)}</b>` : ''}</span>
+        <b style="${a.balance < 0 ? 'color:#a33' : ''}">${a.currency ? moneySignedIn(a.currency, a.balance) : moneySigned(a.balance)}</b></div>
+        ${!a.mixed && a.balance < 0 ? `<div class="muted" style="font-size:11px;color:#a33;margin:0 2px 6px">${t('tr.negative')}</div>` : ''}
+        ${a.mixed ? '' : `<div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: a.currency ? moneySignedIn(a.currency, a.opening) : egp(a.opening), i: a.currency ? moneySignedIn(a.currency, a.in) : egp(a.in), x: a.currency ? moneySignedIn(a.currency, a.out) : egp(a.out) })}</div>`}
+        ${a.mixed ? '' : (() => {
           const mv = treasuryMoves(S, treasuryDocs(), a.id);
           if (mv.rows.length < 2) return '';
           return `<details class="tmoves" style="margin:0 2px 8px">
@@ -11758,9 +11771,11 @@ function viewTreasury() {
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
             ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(x.kind)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>داخل ${x.in ? esc(moneySigned(x.in)) : '—'} · خارج ${x.out ? esc(moneySigned(x.out)) : '—'} · <b>الرصيد ${esc(moneySigned(x.balance))}</b></span></div>`).join('')}
           </details>`;
-        })()}`).join('')
-          + `<div class="sum"><span>${t('common.total')}</span><b>${egp(ledger.total)}</b></div>
-      <div class="muted" style="font-size:12px">${t('tr.cashBank', { c: egp(ledger.cash), b: egp(ledger.bank) })}</div>`;
+        })()}`)).join('')
+          + (ledger.mixed
+            ? `<p class="note" style="margin:8px 2px 0">${esc(t('tr.mixedNote'))}</p>`
+            : `<div class="sum"><span>${t('common.total')}</span><b>${egp(ledger.total)}</b></div>
+      <div class="muted" style="font-size:12px">${t('tr.cashBank', { c: egp(ledger.cash), b: egp(ledger.bank) })}</div>`);
       })()}
     </div>
 
@@ -15223,7 +15238,8 @@ function workshopFacts() {
       source: 'شاشة الموردين — من المشتريات والمدفوعات والمرتجعات'
     },
     // رصيد الخزنة في المساعد لازم يشمل البنك زي اسم المصدر
-    cash: { value: Math.round(((Number(led.cash) || 0) + (Number(led.bank) || 0)) * 100) / 100, source: 'شاشة الخزنة والبنك — من المستندات' },
+    // خزنة فيها أكتر من عملة: مفيش رقم واحد — null (مش صفر) والمساعد يقول «مش معروف»
+    cash: { value: led.mixed ? null : Math.round(((Number(led.cash) || 0) + (Number(led.bank) || 0)) * 100) / 100, source: 'شاشة الخزنة والبنك — من المستندات' },
   };
 }
 
@@ -17458,7 +17474,9 @@ function viewPrintDoc(orderId, kind) {
       rows: workOrderRows(cut.rows, docLang === 'en' ? { angle: '—' } : {}),
       note: (() => {
         // ملخص الأعواد: الصنايعي محتاج يعرف يجرّب كام عود من المخزن قبل ما يبدأ
-        const bars = (cut.bars || []);
+        // الأعواد من byBar: كل عود مرة واحدة. قبل كده كان بيقرا cut.bars وهو مش موجود
+        // في ناتج numberedCutList، فالسطر كان بيطبع «الأعواد: 0» والمخزن فيه ٨.
+        const bars = (cut.byBar || []);
         const total = bars.length;
         const byGroup = [];
         for (const b of bars) {
@@ -17534,7 +17552,9 @@ function viewPrintDoc(orderId, kind) {
             if (st.applies) return t('tax.notIncluded', { rate: arDigits(rate) }, docLang);
             // سطر الضريبة على ورقة العميل بيوصف **العميل** بس. مشكلة الورشة الداخلية
             // (رقم ضريبي ناقص في الإعدادات) مكانها شاشة الإعدادات، مش ورقة بتتسلّم للعميل.
-            return st.reason === 'customer-not-registered' ? tl('tax.noCustomer') : '';
+            // و«العميل مش مسجل في القيمة المضافة» جملة داخلية كمان — مش بتطلع للعميل
+            // (قرار ١٩ ديسمبر: ولا نص داخلي على ورقة عميل).
+            return '';
           } catch (e) { return ''; }
         })()
       ].filter(Boolean).join(' · ')
