@@ -133,7 +133,7 @@ import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
 import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, ACCOUNT_KINDS, isCheque, chequeStatus, countsInBank, pendingCheques, chequeMigration, chequeStatusName } from './treasury.js';
-import { invoiceAmountView, purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
+import { invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v530 · 2026-12-19';
+const APP_VERSION = 'v531 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -5520,8 +5520,8 @@ function viewSupplier(id) {
         return `<div class="row" style="margin-bottom:8px;align-items:flex-end">
           <div style="flex:1.4"><label>${esc(ps.name || k)}</label>
             <div class="muted" style="font-size:12px">${cur.pricePerBar > 0 || cur.pricePerKg > 0 ? 'مسجّل' : 'مش متسجل'}</div></div>
-          <div style="width:110px"><label>سعر العود</label><input data-sp="${esc(k)}" data-spf="pricePerBar" type="text" inputmode="decimal" value="${cur.pricePerBar > 0 ? esc(cur.pricePerBar) : ''}" placeholder="—"></div>
-          <div style="width:110px"><label>سعر الكيلو</label><input data-sp="${esc(k)}" data-spf="pricePerKg" type="text" inputmode="decimal" value="${cur.pricePerKg > 0 ? esc(cur.pricePerKg) : ''}" placeholder="—"></div>
+          <div style="width:110px"><label>سعر العود (ج/عود)</label><input data-sp="${esc(k)}" data-spf="pricePerBar" type="text" inputmode="decimal" value="${cur.pricePerBar > 0 ? esc(cur.pricePerBar) : ''}" placeholder="سعر العود"></div>
+          <div style="width:110px"><label>سعر الكيلو (ج/كجم)</label><input data-sp="${esc(k)}" data-spf="pricePerKg" type="text" inputmode="decimal" value="${cur.pricePerKg > 0 ? esc(cur.pricePerKg) : ''}" placeholder="سعر الكيلو"></div>
         </div>`;
       }).join('')}
     </div>
@@ -11624,8 +11624,8 @@ function viewPurchaseNew() {
     <div class="row" style="margin-top:6px">
       <div style="flex:1"><label>أعواد</label><input data-lf="bars" data-i="${i}" type="text" inputmode="decimal"></div>
       <div style="flex:1"><label>وزن كجم</label><input data-lf="totalKg" data-i="${i}" type="text" inputmode="decimal" placeholder="اختياري"></div>
-      <div style="flex:1"><label>سعر الكيلو</label><input data-lf="pricePerKg" data-i="${i}" type="text" inputmode="decimal" placeholder="—"></div>
-      <div style="flex:1"><label>أو سعر العود</label><input data-lf="pricePerBar" data-i="${i}" type="text" inputmode="decimal" placeholder="—"></div>
+      <div style="flex:1"><label>سعر الكيلو (ج/كجم)</label><input data-lf="pricePerKg" data-i="${i}" type="text" inputmode="decimal" placeholder="سعر الكيلو"></div>
+      <div style="flex:1"><label>أو سعر العود (ج/عود)</label><input data-lf="pricePerBar" data-i="${i}" type="text" inputmode="decimal" placeholder="سعر العود"></div>
     </div>
   </div>`;
   view().innerHTML = `
@@ -11731,6 +11731,7 @@ function viewPurchase(id) {
       <div class="sum"><span>${t('pur.supplierInvoice')}</span><span>${esc(inv.supplierInvoiceNo || '—')}</span></div>
       <div class="sum"><span>${t('pur.payment')}</span><span>${inv.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</span></div>
       ${(inv.lines || []).map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${l.bars == null ? t('pur.noBars') : t('pur.barsCount', { n: l.bars })}${l.totalKg ? t('pur.kg', { n: l.totalKg }) : ''}${l.amount != null ? ' · ' + egp(l.amount) : t('pur.noPrice')}</span></div>`).join('')}
+      ${(inv.glassLines || []).map((l) => `<div class="sum"><span>${esc(l.glassName || t('glass.word'))} · ${esc(t('glass.linePieces', { n: l.pieces, a: l.areaM2 }))}</span><span>${esc(t('glass.lineBuy', { n: l.buyM2 }))}${l.pricePerM2 != null ? ' · ' + egp(l.pricePerM2) + '/م²' : ' · السعر مش متسجل'}${l.amount != null ? ' · ' + egp(l.amount) : ''}</span></div>`).join('')}
       ${inv.lines.some((l) => l.fx) ? `<div class="sum"><span>${t('cur.doc')}</span><span>${inv.lines.filter((l) => l.fx).map((l) => `${esc(l.fx.code)} × ${egp(l.fx.rate)}`).join(' · ')}</span></div>` : ''}
       <div class="sum"><span>${t('common.total')}</span><b>${inv.amount == null ? t('pur.priceNotRecorded') : egp(inv.amount)}</b></div>
       ${inv.note ? `<p class="muted">${esc(inv.note)}</p>` : ''}
@@ -14646,9 +14647,62 @@ function viewGlassOrder() {
       ${g.lines.length ? g.lines.map((l) => `<div class="sum"><span>${esc(l.glassName)} · ${esc(l.wCm)}×${esc(l.hCm)} سم<br><span class="muted" style="font-size:12px">${l.orders.map((o) => esc(o.orderLabel) + ' (' + esc(o.qty) + ')').join(' · ')}</span></span><span>${esc(l.qty)} قطعة · ${esc(l.areaM2)} م²</span></div>`).join('')
         : '<p class="muted">مفيش بنود.</p>'}
     </div>
+    ${buy.rows.length ? `<div class="card">
+      <h2>${esc(t('glass.toPurchase'))}</h2>
+      <p class="muted" style="margin:0 0 8px">${esc(t('glass.toPurchaseNote'))}</p>
+      <div class="field"><label>${esc(t('glass.supplier'))}</label><select id="glSup">
+        <option value="">${esc(t('glass.pickSupplier'))}</option>
+        ${(state.suppliers || []).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}
+      </select></div>
+      <div class="field"><label>${esc(t('glass.payment'))}</label><select id="glTerms">
+        <option value="credit">${esc(t('glass.credit'))}</option>
+        <option value="cash">${esc(t('glass.cash'))}</option>
+      </select></div>
+      <button class="btn primary block" id="glToPurchase">${esc(t('glass.convert'))}</button>
+    </div>` : ''}
     <button class="btn block" id="glPrint">طباعة طلب الزجاج</button>
     <div style="height:12px"></div>`;
   view().querySelector('#glPrint').onclick = () => printReport(view());
+  const glBtn = view().querySelector('#glToPurchase');
+  if (glBtn) glBtn.onclick = async () => {
+    const supplierId = (view().querySelector('#glSup') || {}).value || '';
+    if (!supplierId) { toast(t('glass.needSupplier')); return; }
+    if (!buy.rows.length) { toast(t('glass.noLines')); return; }
+    try {
+      const inv = glassPurchaseRecord({
+        supplierId,
+        number: nextPurchaseNumber(state.purchases || []),
+        date: todayISO(),
+        terms: (view().querySelector('#glTerms') || {}).value || 'credit',
+        note: t('glass.fromRequest', { n: g.orders }),
+        glassLines: buy.rows.map((r) => ({
+          glassId: r.glassId || null, glassName: r.glassName, pieces: r.pieces,
+          areaM2: r.areaM2, buyM2: r.buyM2, pricePerM2: r.pricePerM2 == null ? null : r.pricePerM2
+        }))
+      });
+      inv.workshopId = wid();
+      inv.currency = inv.currency || moneyCurrency().code;
+      await db.put('purchases', inv);
+      state.purchases = [...(state.purchases || []), inv];
+      // المورد: الفاتورة علينا، والنقدي بيدفعها في نفس اللحظة
+      if (inv.amount > 0) {
+        const base = { supplierId: inv.supplierId, date: inv.date, amount: inv.amount, note: t('glass.moveNote', { n: inv.number || '' }), workshopId: wid() };
+        const purchase = { ...base, id: `mv-${Date.now().toString(36)}gp`, kind: 'purchase' };
+        await db.put('supplierMoves', purchase);
+        state.supplierMoves = [...(state.supplierMoves || []), purchase];
+        if (inv.terms === 'cash') {
+          const paid = { ...base, id: `mv-${Date.now().toString(36)}gq`, kind: 'payment' };
+          await db.put('supplierMoves', paid);
+          state.supplierMoves = [...state.supplierMoves, paid];
+        }
+      }
+      toast(inv.amount == null ? t('glass.savedPartial') : t('glass.saved'));
+      permitLeaving();
+      location.hash = `#/purchase/${inv.id}`;
+    } catch (err) {
+      toast(t('glass.saveFailed', { m: String((err && err.message) || err || '') }));
+    }
+  };
 }
 // ===== نسخة احتياطية إجبارية + عمليات خطيرة =====
 async function downloadBackupNow(fileName) {
