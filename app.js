@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v558 · 2026-12-19';
+const APP_VERSION = 'v559 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1079,6 +1079,8 @@ async function loadAll() {
   // المستندات القديمة بتاخد رقمها هنا مرة واحدة (الدفعات والمرتجعات)
   await ensureDocNumbers('payments');
   await ensureDocNumbers('returns');
+  // الأوامر القديمة بتاخد رقم مسلسل مرة واحدة — الصنايعي بيتكلم برقم مش بمعرّف
+  await ensureOrderNumbers();
   await migrateInvoicePaidField();
   await syncBackupStamp();
   state.loaded = true;
@@ -1820,7 +1822,7 @@ function ordersListHTML(query) {
     return `<a class="item" href="#/order/${esc(r.id)}">
           <div class="grow">
             <div class="name">${esc(r.customerName)}</div>
-            <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${Number(r.units) === 1 ? t('ord.unitOne') : t('ord.units', { n: Number(r.units) || 0 })} · ${r.areaM2 == null ? '—' : r.areaM2} ${r.areaM2 == null ? '' : t('common.m2')} ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : '')}</div>
+            <div class="sub"><bdi dir="ltr">#${esc(String((o && o.number) || String(r.id).split('-').pop()))}</bdi> · ${esc(arDate(r.date))} · ${Number(r.units) === 1 ? t('ord.unitOne') : t('ord.units', { n: Number(r.units) || 0 })} · ${r.areaM2 == null ? '—' : r.areaM2} ${r.areaM2 == null ? '' : t('common.m2')} ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : '')}</div>
           </div>
           <div class="amt">${moneyVisible() ? egpIn(o || r, r.total) : ''}${ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''}</div>
         </a>`;
@@ -14483,7 +14485,12 @@ function viewInstalls() {
     </div>
     <div style="height:12px"></div>`;
   const root = view();
-  const saveOrder = async (next) => { await db.put('orders', next); state.orders = state.orders.map((x) => (x.id === next.id ? next : x)); };
+  const saveOrder = async (next) => {
+    // أي أمر جديد بياخد رقمه المسلسل مرة واحدة، وما بيتغيّرش بعد كده
+    if (!(Number(next.number) > 0)) next.number = nextOrderNumber();
+    await db.put('orders', next);
+    state.orders = state.orders.map((x) => (x.id === next.id ? next : x));
+  };
   root.querySelectorAll('[data-stage]').forEach((b) => {
     b.onclick = async () => {
       const [id, stage] = b.dataset.stage.split('|');
@@ -17793,6 +17800,26 @@ function openPrintDoc(doc, extra = null) {
 
 // رقم الأمر اللي الورشة بتقوله للعميل: رقم المستند لو موجود، وإلا آخر جزء من المعرّف.
 // أمر التشغيل كان بيطبع المعرّف الداخلي كامل.
+// رقم الأمر المسلسل: الصنايعي والعميل بيتكلموا برقم، مش بمعرّف قاعدة بيانات.
+// الأوامر القديمة بتاخد رقمها مرة واحدة عند التحميل (بالترتيب الزمني)، والجديد بياخد التالي.
+function nextOrderNumber() {
+  const nums = (state.orders || []).map((o) => Number(o.number)).filter((n) => Number.isFinite(n) && n > 0);
+  return (nums.length ? Math.max(...nums) : 0) + 1;
+}
+
+async function ensureOrderNumbers() {
+  const missing = (state.orders || []).filter((o) => !(Number(o.number) > 0));
+  if (!missing.length) return;
+  const sorted = [...missing].sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))
+    || String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
+    || String(a.id).localeCompare(String(b.id)));
+  let n = nextOrderNumber();
+  for (const o of sorted) {
+    o.number = n++;
+    try { await db.put('orders', o); } catch (e) { void e; }
+  }
+}
+
 function orderDocNo(order = {}) {
   if (order.number != null && String(order.number).trim() !== '') return order.number;
   const id = String(order.id || '');
