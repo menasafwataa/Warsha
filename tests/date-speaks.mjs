@@ -34,4 +34,11 @@ ok('النص موجود بالعربي والإنجليزي', () => {
   assert.equal((i18n.match(/'dmy\.badDate'/g) || []).length, 2, 'النص ناقص في قاموس');
 });
 
+
+ok('مسودة بتاريخ فاضي بتتصلّح على تاريخ النهاردة', () => {
+  assert.ok(/if \(!isValidISODate\(draft\.date\)\) \{/.test(src), 'المسودة مش بتتصلّح');
+  assert.ok(/const fallback = existing && isValidISODate\(existing\.date\) \? existing\.date : todayISO\(\);/.test(src), 'مفيش تاريخ بديل');
+  assert.ok(/actionDiag\('draft-date-fixed'/.test(src), 'الإصلاح مش متسجل');
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (التاريخ الغلط بيقول سببه)`);
