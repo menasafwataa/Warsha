@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v572 · 2026-12-19';
+const APP_VERSION = 'v573 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2900,7 +2900,17 @@ function viewEditor(orderId) {
       renderUnits(); refresh();
       return;
     }
-    if (tot.id === 'addUnit') { draft.units.push(defaultUnit(MS())); renderUnits(); refresh(); }
+    if (tot.id === 'addUnit') {
+      // سجل قديم ممكن يوصل هنا من غير units — الزر كان بيضغط ومايحصلش حاجة
+      if (!Array.isArray(draft.units)) draft.units = [];
+      try {
+        draft.units.push(defaultUnit(MS()));
+        renderUnits(); refresh();
+      } catch (err) {
+        console.error('addUnit', err);
+        toast(t('ord.addUnitFailed'));
+      }
+    }
     if (tot.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
     if (tot.dataset.del) { draft.units = draft.units.filter((u) => u.id !== tot.dataset.del); renderUnits(); refresh(); }
     if (tot.dataset.delx != null) { draft.extras.splice(Number(tot.dataset.delx), 1); renderExtras(); refresh(); }
@@ -6409,7 +6419,7 @@ function viewInvoices() {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   view().innerHTML = list.length ? `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
       <div class="grow"><div class="name">${t('inv.no', { n: esc(String(i.number)) })}</div>
-      <div class="sub">${i.voided ? `<b style="color:#b03030">${esc(t('inv.voidedShort'))}</b> · ` : ''}${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')} · ${esc(t('status.' + i.status, null) || STATUS_LABEL[i.status] || '')}${i.remaining ? ' · ' + egpIn(i, i.remaining) : ''}</div></div>
+      <div class="sub">${i.voided ? `<b style="color:#b03030">${esc(t('inv.voidedShort'))}</b> · ` : ''}${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')}${i.voided ? '' : ' · ' + esc(t('status.' + i.status, null) || STATUS_LABEL[i.status] || '') + (i.remaining ? ' · ' + egpIn(i, i.remaining) : '')}</div></div>
       <div class="amt">${i.total == null ? '—' : egpIn(i, i.total)}</div></a>`).join('')}</div>`
     : `<div class="card"><p class="muted">${t('inv.empty')}</p></div>`;
 }
