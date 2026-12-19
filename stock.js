@@ -164,7 +164,17 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
     if (ret.kind === 'purchase') {
       for (const l of ret.lines || []) {
         const rr = row(l);
-        rr.barsOut += Number(l.bars) || 0;
+        const bars = Number(l.bars) || 0;
+        rr.barsOut += bars;
+        // الوزن بينزل مع الأعواد. قبل كده كان بيتخصم عدد الأعواد بس، فالوزن يفضل زي ما هو
+        // وأي حساب بالكيلو (تكلفة الكيلو، تقارير الوزن، الهالك) ياخد وزن أعواد مش موجودة.
+        const lineKg = Number(l.totalKg);
+        if (Number.isFinite(lineKg) && lineKg > 0) rr.kgOut = r2(rr.kgOut + lineKg);
+        else if (bars > 0 && rr.barsIn > 0) {
+          // مفيش وزن مكتوب على سطر المرتجع: بنستخدم متوسط وزن العود اللي دخل من نفس البند
+          const avgKgPerBar = rr.kgIn / rr.barsIn;
+          if (avgKgPerBar > 0) rr.kgOut = r2(rr.kgOut + bars * avgKgPerBar);
+        }
       }
     } else if (ret.kind === 'sale') {
       for (const l of ret.restock || []) {
