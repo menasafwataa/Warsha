@@ -3,6 +3,17 @@
 // ممنوع نلمس: الجداول، القوايم المبنية من بيانات، خانات الإدخال، أو أي عنصر عليه data-nodict.
 
 export const UI_MAP = {
+  // التقارير
+  'المبيعات': 'Sales', 'مرتجعات': 'Returns', 'التكلفة': 'Cost', 'طباعة / PDF': 'Print / PDF',
+  'مدفوع للموردين': 'Paid to suppliers', 'فواتير شراء': 'Purchase invoices',
+  'تحصيل ومشتريات': 'Collections and purchases', 'مبيعات وأرباح': 'Sales and profit',
+  'مفيش حركة مخزون في الفترة.': 'No stock movement in this period.',
+  // الخزنة
+  'خزنة': 'Cash box', 'بنك': 'Bank', 'رصيد افتتاحي': 'Opening balance',
+  // المستخدمين
+  'صاحب الورشة': 'Workshop owner', 'محاسب': 'Accountant', 'فني': 'Technician',
+  'أمين مخزن': 'Storekeeper', '+ إضافة': '+ Add', 'الاسم *': 'Name *', 'الصلاحية': 'Role',
+  'المساعدة': 'Help',
   // المخزون والتوريد
   'توريد جديد': 'New supply', 'المورد': 'Supplier', '— من غير مورد —': 'No supplier',
   'عدد الأعواد': 'Number of bars', 'طول العود مم (اختياري)': 'Bar length (mm, optional)',
