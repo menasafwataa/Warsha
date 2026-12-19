@@ -16,9 +16,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="الورشة">
-<link rel="modulepreload" href="./app.bundle.js?v=574">
-<!-- الحزمة فيها كل الموديولات — مفيش modulepreload لموديولات منفصلة،
-     وإلا بتتحمّل مرتين (مرة لوحدها ومرة جوه الحزمة). -->
+<!-- مفيش modulepreload هنا بقصد: السكربت تحت بيستورد الحزمة على طول، ولو حطينا
+     preload برقم نسخة مختلف (زي ما حصل: ٥٧٤ في الـHTML و٥٧٥ في السكربت) المتصفح
+     بينزّل الميجابايت مرتين. ملف واحد للكود، ومكان واحد لرقم النسخة. -->
 
 <link rel="stylesheet" href="styles.css?v=126">
 </head>
@@ -70,7 +70,7 @@
 // السبب: ملفات الموديولات مالهاش رقم نسخة في اسمها، فالمتصفح ممكن يلقط نسخة قديمة
 // من كاشه في أول دقايق بعد أي رفعة، وساعتها الموديول بيفشل والتطبيق يطلع شاشة بيضا.
 // هنا بنجيب ملفات الكود من الشبكة بالإجبار ونجرب تاني مرة واحدة قبل ما نستسلم.
-const V = '574';
+const V = '576';
 // شاشة انتظار بدل صفحة فاضية: التحميل الأول بعد أي رفعة بيجيب ١٢٥ موديول، ولو النت بطيء
 // أو فيه ملف قديم في الكاش، الشاشة الفاضية بتقرا «البرنامج باظ» وهو لسه بيحمّل.
 (() => {
@@ -82,12 +82,12 @@ const V = '574';
   wait();
   // حزمة واحدة الأول (طلب واحد بدل ~١٢٥ موديول)، ولو الحزمة مش موجودة/باظت
   // بنرجع للموديولات زي ما هي — فالتطوير على الموديولات بيفضل شغال.
-  const start = (q) => import('./app.bundle.js?v=' + V + q)
-    .then((m) => { done(); return m; })
-    .catch((err) => {
-      console.warn('bundle failed, falling back to modules', err);
-      return import('./app.js?v=' + V + q).then((m) => { done(); return m; });
-    });
+  // الحزمة هي التطبيق. مفيش رجوع للموديولات في النسخة العادية: الرجوع كان بينزّل
+  // ١٢٥ طلب كمان (المراجع شاف الحزمة وapp.js الاتنين بيتحمّلوا) — أبطأ وأثقل.
+  // للتطوير بس: زوّد ?dev=1 في العنوان.
+  const DEV = new URLSearchParams(location.search).has('dev');
+  const start = (q) => (DEV ? import('./app.js?v=' + V + q) : import('./app.bundle.js?v=' + V + q))
+    .then((m) => { done(); return m; });
 // فحص النسخة: الحافة (CDN) ممكن تخدم index.html قديم لدقايق بعد أي رفعة،
 // فالمستخدم يفضل على كود قديم وهو فاكر إنه حدّث. بنسأل version.json بلا كاش.
 try {

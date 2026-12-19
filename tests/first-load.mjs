@@ -1,36 +1,40 @@
-// أول فتح: الموديولات التقيلة بتتجاب بالتوازي مع app.js (modulepreload)،
-// ولازم الرابط يطابق اللي app.js بيستورده بالحرف — وإلا بيحصل تحميل مكرر.
+// أول فتح: ملف واحد للكود (الحزمة)، ومكان واحد لرقم النسخة.
+// قبل v576 كان فيه modulepreload برقم نسخة قديم جانب استيراد برقم جديد — فالمتصفح
+// نزّل الميجابايت مرتين (المراجع قاسها في Performance API)، وبعدها كان بيرجع
+// للموديولات الـ١٢٥ لما الحزمة تفشل، فالتحميل بقى ٤٠–٦٠ ثانية.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 let pass = 0;
 const ok = (n, f) => { f(); pass += 1; console.log('  ✓ ' + n); };
 
-const preloads = [...html.matchAll(/rel="modulepreload" href="\.\/([^"?]+)(\?[^"]*)?"/g)].map((m) => ({ file: m[1], q: m[2] || '' }));
-
-ok('مفيش تحميل مكرر: الحزمة بس هي اللي متحمّلة مقدمًا', () => {
-  const files = preloads.map((p) => p.file);
-  assert.deepEqual(files, ['app.bundle.js'], 'فيه موديولات بتتحمّل لوحدها وهي جوه الحزمة');
+ok('مفيش modulepreload — طلب واحد بس للكود', () => {
+  const preloads = [...html.matchAll(/rel="modulepreload"/g)];
+  assert.equal(preloads.length, 0, 'فيه modulepreload لسه — ممكن ينزّل الحزمة مرتين');
 });
 
-ok('روابط الاستيراد مالهاش رقم نسخة مكرر', () => {
-  // الموديول ممكن يكون مستورد من app.js أو من موديول تاني أو dynamically — المهم الاسم نفسه
-  const all = fs.readdirSync(new URL('..', import.meta.url)).filter((f) => f.endsWith('.js'));
-  const sources = all.map((f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('\n');
-  for (const p of preloads) {
-    if (p.file === 'app.js' || p.file === 'app.bundle.js') continue;
-    const name = p.file.replace('.', '\\.');
-    assert.ok(new RegExp(`'\\./${name}'`).test(sources), p.file + ' مش مستورد بالشكل ده في أي ملف');
-    assert.equal(p.q, '', p.file + ' عليه رقم نسخة — الاستيراد من غيره فبيتحمّل مرتين');
-  }
+ok('رقم نسخة واحد للكود في الصفحة', () => {
+  const vs = [...html.matchAll(/const V = '(\d+)'/g)].map((m) => m[1]);
+  assert.equal(vs.length, 1, 'لازم const V واحدة بس');
+  assert.equal(/app\.(?:bundle\.)?js\?v=\d/.test(html), false, 'فيه رقم نسخة ثابت في رابط الكود');
 });
 
-ok('الحزمة بتتحمّل برقم نسخة، والموديولات لسه موجودة كخطة بديلة', () => {
-  const a = preloads.find((p) => p.file === 'app.bundle.js');
-  assert.ok(a && /^\?v=\d+$/.test(a.q), 'الحزمة مش برقم نسخة');
-  assert.ok(/import\('\.\/app\.js\?v=' \+ V \+ q\)/.test(html), 'مفيش رجوع للموديولات لو الحزمة فشلت');
+ok('الحزمة هي اللي بتتحمّل، برقم النسخة نفسه', () => {
+  assert.ok(/import\('\.\/app\.bundle\.js\?v=' \+ V \+ q\)/.test(html), 'الحزمة مش بتتحمّل برقم النسخة');
+});
+
+ok('مفيش رجوع للموديولات في النسخة العادية (بس ?dev=1)', () => {
+  // الرجوع كان بينزّل ١٢٥ طلب كمان لما الحزمة تتأخر
+  assert.ok(/const DEV = new URLSearchParams\(location\.search\)\.has\('dev'\)/.test(html), 'مفيش مفتاح تطوير');
+  assert.ok(/DEV \? import\('\.\/app\.js\?v=' \+ V \+ q\) : import\('\.\/app\.bundle\.js\?v=' \+ V \+ q\)/.test(html),
+    'الرجوع للموديولات مش مربوط بمفتاح التطوير');
+});
+
+ok('الستايل برقم نسخة واحد', () => {
+  const css = [...html.matchAll(/styles\.css\?v=(\d+)/g)].map((m) => m[1]);
+  assert.ok(css.length >= 1, 'الستايل من غير رقم نسخة');
+  assert.equal(new Set(css).size, 1, 'الستايل بأكتر من رقم: ' + css.join(', '));
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (تحميل أول مرة)`);

@@ -10,22 +10,23 @@ const ok = (n, f) => { f(); pass++; console.log('  ✓ ' + n); };
 
 const cacheV = Number((sw.match(/const CACHE = 'sanaie-v(\d+)'/) || [])[1]);
 // الحزمة هي اللي بتتحمّل دلوقتي؛ ولو رجعنا للموديولات لازم يبقوا نفس الرقم
-const appV = Number((index.match(/app\.(?:bundle\.)?js\?v=(\d+)/) || [])[1]);
+// الحزمة بتاخد رقمها من نفس المتغير V — مفيش رقم نسخة تاني في الـHTML
+const staleKey = /app\.bundle\.js\?v=\d+/.test(index);
 const idxV = Number((index.match(/const V = '(\d+)'/) || [])[1]);
 const appVer = Number((app.match(/const APP_VERSION = 'v(\d+)/) || [])[1]);
 
 ok('كل الأرقام موجودة', () => {
-  assert.ok(cacheV && appV && idxV && appVer, `${cacheV}/${appV}/${idxV}/${appVer}`);
+  assert.ok(cacheV && idxV && appVer, `${cacheV}/${idxV}/${appVer}`);
 });
 
 ok('sw.js و index.html و APP_VERSION على نفس النسخة', () => {
   assert.equal(cacheV, appVer, `sw ${cacheV} ≠ APP_VERSION ${appVer}`);
-  assert.equal(idxV, appV, `V ${idxV} ≠ app.js?v ${appV}`);
+  assert.equal(idxV, cacheV, `V ${idxV} ≠ CACHE ${cacheV}`);
 });
 
-ok('مفتاح الكاش بيتحرك مع كل نسخة', () => {
-  // app.js?v بيترقّى مع CACHE: الفرق لازم يكون صفر
-  assert.equal(appV, cacheV, `app.js?v ${appV} ≠ CACHE ${cacheV}`);
+ok('مفيش رقم نسخة تاني مكتوب بالإيد في الصفحة', () => {
+  assert.equal(staleKey, false, 'فيه app.bundle.js?v=NNN ثابت في index.html');
+  assert.ok(/app\.bundle\.js\?v=' \+ V/.test(index), 'الحزمة مش بتاخد رقمها من V');
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (تزامن النسخة)`);

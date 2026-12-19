@@ -146,8 +146,20 @@ export async function loadSettings() {
   const row = await get('settings', 'main');
   return row ? row.value : null;
 }
+// الإعدادات كانت بتتحفظ في مكانين: settings/main ونسخة جوه سجل الورشة. الاتنين
+// بيفترقوا (اللغة كانت بتقلب إنجليزي لأن نسخة الورشة فضلت قديمة)، فبعد كل حفظ
+// بنبلّغ التطبيق يصلّح النسخة التانية — والطابع الزمني بيتكتب هنا عشان نقدر
+// نعرف الأحدث لما نفتح.
+let settingsMirror = null;
+export function onSettingsSaved(fn) { settingsMirror = typeof fn === 'function' ? fn : null; }
 export function saveSettings(value) {
-  return put('settings', { key: 'main', value });
+  try { if (value && typeof value === 'object') value.savedAt = new Date().toISOString(); } catch (e) { void e; }
+  const written = put('settings', { key: 'main', value });
+  if (!settingsMirror) return written;
+  return written.then(async (r) => {
+    try { await settingsMirror(value); } catch (e) { void e; }
+    return r;
+  });
 }
 
 /** Confirm the exact preview against current local records, then write all documents together. */
