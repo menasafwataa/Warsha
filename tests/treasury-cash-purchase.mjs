@@ -36,3 +36,21 @@ ok('دخل ١٠٩٠٠ وخروج ٦٠٠٠ = رصيد ٤٩٠٠', () => {
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (الخزنة والعملات)`);
+
+// المسار الحقيقي مش الخزنة: شاشة «فاتورة شراء» كانت بتعمل حركة الدفع جوه شرط
+// «فيه مورد»، فالشراء النقدي من غير مورد كان بيدخل الفواتير وماينزلش من الخزنة.
+// الخزنة كانت سليمة والمسار هو اللي ناقص — فالتست بيمسك الاتنين.
+import { readFileSync } from 'node:fs';
+const appSrc = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+ok('فاتورة الشراء بتسجل الدفع النقدي برّه شرط المورد', () => {
+  const at = appSrc.indexOf('فاتورة شراء ${inv.number}');
+  assert.ok(at > 0, 'بلوك فاتورة الشراء مش موجود');
+  const block = appSrc.slice(Math.max(0, at - 900), at + 1200);
+  assert.ok(/if \(inv\.amount > 0\) \{/.test(block), 'البلوك لسه مربوط بشرط المورد');
+  assert.ok(/if \(inv\.supplierId\) \{/.test(block), 'حركة رصيد المورد لازم تفضل بشرط المورد');
+  assert.ok(/if \(inv\.terms === 'cash'\) \{/.test(block), 'حركة الكاش مش موجودة');
+  const cashAt = block.indexOf("if (inv.terms === 'cash')");
+  const supAt = block.indexOf('if (inv.supplierId)');
+  assert.ok(cashAt > supAt, 'حركة الكاش جوه شرط المورد — ده بالظبط العيب');
+  assert.ok(/sourcePurchaseId/.test(block), 'الحركة مش مربوطة بالفاتورة');
+});
