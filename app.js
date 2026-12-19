@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v475 · 2026-12-19';
+const APP_VERSION = 'v476 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -3405,7 +3405,7 @@ function viewSheet(id) {
       ${o.design && o.design.image ? `<img src="${o.design.image}" alt="تصميم الغرفة" style="width:100%;max-height:360px;object-fit:contain;border-radius:10px;margin:8px 0;background:#f5f2ec;border:1px solid #e3ded4">` : ''}
       <div id="sheetScenes" class="row" style="margin-top:10px;${o.design && o.design.image ? 'display:none' : ''}"></div>
       <table>
-        <thead><tr><th>البند</th><th>المقاس</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
+        <thead><tr><th>البند</th><th>المقاس سم</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
         <tbody>
           ${o.lines.map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
           ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
@@ -4098,10 +4098,10 @@ function viewInvoice(id, draft = null) {
       <div>العميل: <b>${esc(inv.customer.name || '—')}</b>${inv.customer.phone ? ' · ' + esc(inv.customer.phone) : ''}</div>
       <div id="invScenes" class="row" style="margin-top:10px"></div>
       <table>
-        <thead><tr><th>البند</th><th>المقاس</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
+        <thead><tr><th>البند</th><th>المقاس سم</th><th>م²</th><th>سعر المتر</th><th>الإجمالي</th></tr></thead>
         <tbody>
-          ${inv.lines.map((l) => `<tr><td data-label="البند">${esc(l.name)}</td><td data-label="المقاس">${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td class="num" data-label="م²">${l.areaM2}<span class="mob-unit"> م²</span></td><td class="num" data-label="سعر المتر">${egp(l.pricePerM2)}<span class="mob-unit">/م</span></td><td class="num" data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
-          ${(inv.extras || []).map((e) => `<tr><td data-label="البند">${esc(e.name)}</td><td data-label="المقاس">${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td class="num" data-label="م²">—</td><td class="num" data-label="سعر المتر">—</td><td class="num" data-label="الإجمالي">${egp(e.amount)}</td></tr>`).join('')}
+          ${inv.lines.map((l) => `<tr><td data-label="البند">${esc(l.name)}</td><td data-label="المقاس سم">${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td class="num" data-label="م²">${l.areaM2}<span class="mob-unit"> م²</span></td><td class="num" data-label="سعر المتر">${egp(l.pricePerM2)}<span class="mob-unit">/م</span></td><td class="num" data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
+          ${(inv.extras || []).map((e) => `<tr><td data-label="البند">${esc(e.name)}</td><td data-label="المقاس سم">${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td class="num" data-label="م²">—</td><td class="num" data-label="سعر المتر">—</td><td class="num" data-label="الإجمالي">${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
       ${(() => {
