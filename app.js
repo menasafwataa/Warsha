@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v436 · 2026-12-19';
+const APP_VERSION = 'v437 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -933,11 +933,25 @@ async function downloadBackupFile(payload, { share = false } = {}) {
 }
 const inWs = (r) => (r.workshopId || (state.workshops[0] && state.workshops[0].id)) === wid();
 
+// «آخر نسخة ملف» ممكن يكون متسجل في صف الإعدادات (settings/main) بس، ومستند الورشة أقدم —
+// بناخد الأحدث عشان الشريط مايقولش «مفيش نسخة» على ورشة عملت نسخ.
+async function syncBackupStamp() {
+  try {
+    const main = await db.get('settings', 'main');
+    const a = main && main.value && main.value.backup ? main.value.backup.lastFileAt : null;
+    const b = state.settings && state.settings.backup ? state.settings.backup.lastFileAt : null;
+    if (a && (!b || String(a) > String(b))) {
+      state.settings.backup = { ...(state.settings.backup || {}), lastFileAt: a };
+    }
+  } catch (e) { void e; }
+}
+
 async function loadAll() {
   // قايمة المخازن من db.js نفسها — مفيش قايمة تانية تتنسى فيها مخزن جديد
   const names = STORES.filter((n) => n !== 'settings' && n !== 'workshops' && n !== 'media' && !n.startsWith('sync'));
   const values=await Promise.all(names.map(name=>db.getAll(name)));
   names.forEach((name,i)=>{state[name]=values[i].filter(inWs);});
+  await syncBackupStamp();
 }
 
 async function switchWorkshop(id) {
@@ -4340,7 +4354,10 @@ function viewSettings() {
       // «آخر نسخة» = آخر **ملف** اتنزّل على جهاز المستخدم. النسخة الداخلية بتتمسح مع بيانات الموقع،
       // فمينفعش تكون هي المقياس اللي يطمّن صاحب الورشة.
       state.settings.backup = { ...(state.settings.backup || {}), lastFileAt: new Date().toISOString() };
+      // بيتكتب في المكانين: صف الإعدادات **ومستند الورشة** — الشاشة بتقرا من مستند الورشة،
+      // فكان الشريط يفضل يقول «مفيش نسخة» بعد ما المستخدم يعمل نسخة فعلًا.
       try { await db.saveSettings(state.settings); } catch (e) { void e; }
+      try { await saveWorkshop(); } catch (e) { void e; }
       toast('النسخة اتنزّلت');
       await snapInfo();
     } catch (err) { toast('النسخة مش اتنزّلت: ' + err.message); }
