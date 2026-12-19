@@ -86,4 +86,23 @@ ok('«مرتجع» بيسأل الأول', () => {
   assert.ok(/confirmSheet\(t\('chq\.bounceAsk'/.test(src), 'مرتجع من غير تأكيد');
 });
 
+ok('الشيك الصادر (سند دفع لمورد) معلّق كمان', () => {
+  const docs = { supplierMoves: [{ id: 'm1', kind: 'payment', method: 'cheque', chequeStatus: 'pending', accountId: 'bank1', amount: 500, date: '2026-12-19' }] };
+  const l = treasuryLedger(settings, docs);
+  assert.equal(l.accounts.find((a) => a.id === 'bank1').balance, 0, 'الشيك الصادر اتخصم قبل ما يتحصّل');
+  assert.equal((l.cheques.out || []).length, 1, 'مشيك صادر معلّق مش ظاهر');
+  const paid = treasuryLedger(settings, { supplierMoves: [{ id: 'm1', kind: 'payment', method: 'cheque', chequeStatus: 'collected', accountId: 'bank1', amount: 500 }] });
+  assert.equal(paid.accounts.find((a) => a.id === 'bank1').balance, -500, 'المحصّل مش بيتخصم');
+});
+
+ok('سند الدفع فيه خانة رقم شيك واستحقاق', () => {
+  assert.ok(/id="mvChequeNo"/.test(src), 'مفيش رقم شيك في سند الدفع');
+  assert.ok(/id="mvChequeDue"/.test(src), 'مفيش تاريخ استحقاق في سند الدفع');
+  assert.ok(/rec\.chequeStatus = 'pending';/.test(src), 'الشيك الصادر مش بيتسجل معلّق');
+});
+
+ok('الخزنة فيها زرار تحصيل للشيك الصادر', () => {
+  assert.ok(/data-out-ok=/.test(src), 'مفيش زرار تحصيل للصادر');
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (الشيكات)`);
