@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v424 · 2026-12-19';
+const APP_VERSION = 'v425 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1654,6 +1654,9 @@ function viewEditor(orderId) {
   const orderDraftKey=`unfinished-order:${wid()}:${orderId||'new'}`;
   editorDraftKey = orderDraftKey;
   const draft = (state.unfinishedOrders?.[orderDraftKey] && structuredClone(state.unfinishedOrders[orderDraftKey])) || (existing ? draftFromOrder(existing) : (state.draft && !state.draft.id ? state.draft : emptyDraft(state.customers[0] || null)));
+  // «أمر جديد» ماياخدش معرّف أمر محفوظ أبدًا: مسودة قديمة شايلة id بتخلي الحفظ يكتب
+  // فوق الأمر المحفوظ بدل ما يعمل أمر جديد (مينا اتحصل له ده: أمر ١٠٠×١١٠ بقى ٣٠٠×٣١٠ بنفس المعرّف).
+  if (!existing && draft.id && (state.orders || []).some((o) => o.id === draft.id)) delete draft.id;
   // إعدادات الخامة المختارة: قطاعاتها وأنواع شغلها. الألوميتال هو الأساس لو مفيش اختيار.
   const MS = () => settingsForMaterial(state.settings, draft.material || 'aluminium');
   const configured=state.settings.profileChoicesConfirmed===true;
@@ -2457,10 +2460,19 @@ function viewEditor(orderId) {
 
 // مؤقت الحفظ التلقائي لمسودة الأمر (واحد بس في أي وقت)
 let editorAutoTimer = null;
+// بعد الحفظ بنقفل المؤقت: من غير القفل ده كان بيعيد كتابة مسودة ...:new بعد ما اتمسحت،
+// وأول ما تفتح «أمر جديد» تاني بتلاقي بيانات الأمر اللي اتحفظ.
+let editorAutoOff = false;
+function stopEditorAutoSave() {
+  editorAutoOff = true;
+  if (editorAutoTimer) { clearInterval(editorAutoTimer); editorAutoTimer = null; }
+}
 function startEditorAutoSave(root, draft, syncFromDom, draftKey, initialJson) {
+  editorAutoOff = false;
   if (editorAutoTimer) { clearInterval(editorAutoTimer); editorAutoTimer = null; }
   let saved = initialJson;
   const tick = async () => {
+    if (editorAutoOff) { clearInterval(editorAutoTimer); editorAutoTimer = null; return; }
     // الشاشة اتغيّرت: المؤقت يقف بدل ما يفضل يكتب مسودة من شاشة مش موجودة
     if (!root.isConnected) { clearInterval(editorAutoTimer); editorAutoTimer = null; return; }
     try {
@@ -2502,6 +2514,9 @@ async function saveDraft(existing, btn = null) {
 async function saveDraftInner(existing) {
   const draft = state.draft;
   // الأمر بياخد رقمه مرة واحدة، وأي حفظ تاني بيحدّث نفس الأمر بدل ما يعمل نسخة جديدة.
+  // بس شاشة «أمر جديد» ممنوع تكتب فوق أمر محفوظ: لو المسودة شايلة معرّف موجود، بنولّد
+  // معرّف جديد والأمر القديم يفضل زي ما هو.
+  if (!existing && draft.id && (state.orders || []).some((o) => o.id === draft.id)) draft.id = null;
   if (!draft.id) draft.id = uid('o');
   const known = existing || state.orders.find((o) => o.id === draft.id) || null;
   const draftKey=`unfinished-order:${wid()}:${known?.id||draft.id}`;
@@ -2525,6 +2540,7 @@ async function saveDraftInner(existing) {
   if (existing) rec.status = existing.status;
   rec.status = rec.status || 'new';
   await db.put('orders', rec);
+  stopEditorAutoSave();
   if (srcDesign && !known) {
     const linked = { ...srcDesign, orderId: rec.id, orderAt: rec.date || todayISO(), updatedAt: new Date().toISOString() };
     try { await db.put('designs', linked); } catch (err) { console.warn('design-link', err); }
@@ -8778,10 +8794,16 @@ function dwStyleOf(order) {
 }
 
 async function viewDesignWizard(orderId) {
-  const order = (state.orders || []).find((o) => o.id === orderId);
-  if (!order) { location.hash = '#/orders'; return; }
+  const savedOrder = (state.orders || []).find((o) => o.id === orderId);
+  if (!savedOrder) { location.hash = '#/orders'; return; }
+  // المعالج بيشتغل على نسخة (draft) في الذاكرة. الأمر المحفوظ هو مصدر الحقيقة الوحيد
+  // للوحدات: مطبخ الافتراضي اللي بيتولّد من الطول ممنوع يتكتب على الأمر إلا بالحفظ
+  // الصريح في آخر خطوة.
+  if (!state.dw || state.dw.orderId !== orderId || !state.dw.draft) {
+    state.dw = { orderId, step: 0, draft: structuredClone(savedOrder) };
+  }
+  const order = state.dw.draft;
   const style = dwStyleOf(order);
-  if (!state.dw || state.dw.orderId !== orderId) state.dw = { orderId, step: 0 };
   const step = Math.max(0, Math.min(DW_STEPS.length - 1, state.dw.step || 0));
   setHeader(t('dw.title'), `#/order/${orderId}`);
   if (disposeDesign) { try { disposeDesign(); } catch (e) { void e; } disposeDesign = null; }
@@ -8822,9 +8844,9 @@ async function viewDesignWizard(orderId) {
         const mine = (order.design && order.design.room && (order.design.room.walls || []).length) ? order.design.room : null;
         const incomingWalls = (design && design.room && design.room.walls) || [];
         order.design = { ...order.design, ...design, room: mine && !incomingWalls.length ? mine : ((design && design.room) || (order.design || {}).room) };
-        try { await db.put('orders', order); } catch (e) { void e; }
+        // النسخة بس: المعالج مايلمسش الأمر المحفوظ غير في الحفظ الصريح في آخر خطوة.
       },
-      onUnitsChange: async () => { try { await db.put('orders', order); } catch (e) { void e; } }
+      onUnitsChange: async () => {}
     });
     disposeDesign = () => api.destroy();
     api.setMode('3d');
@@ -8858,17 +8880,11 @@ async function viewDesignWizard(orderId) {
     try {
       fromRoom = syncDesignUnits({ room: order.design.room, units: order.units || [] }, state.settings || {});
     } catch (e) { void e; }
-    const unitsBefore = (order.units || []).length;
     order.units = mergeOpeningUnits(fromLayout, fromRoom);
     // العدد المعروض واللي في الداتابيز = نفس اللي اتحسب هنا. من غير كده الشاشة كانت
     // بتفضل على عدد الوحدات القديم، والسجل كان بيتحفظ ناقص (وحدات الفتحة بس).
     const hintEl = root.querySelector('#dwUnitHint');
     if (hintEl) hintEl.textContent = t('dw.unitsHint', { n: arDigits(order.units.length) });
-    if (order.units.length !== unitsBefore) {
-      const i = state.orders.findIndex((x) => x.id === order.id);
-      if (i >= 0) state.orders[i] = order;
-      db.put('orders', order).catch(() => {});
-    }
     if (api) {
       const depth = style.shape === 'line' ? Math.max(120, Math.min(240, style.lengthCm / 2)) : Math.max(160, Math.min(260, style.secondCm || 200));
       try { api.setRoom({ widthCm: style.lengthCm, depthCm: depth, heightCm: 260 }); api.render(); } catch (e) { void e; }
@@ -8902,9 +8918,7 @@ async function viewDesignWizard(orderId) {
         async (d) => {
           order.design = { ...(order.design || {}), room: d.room };
           order.units = d.units || [];
-          await db.put('orders', order);
-          const i = state.orders.findIndex((x) => x.id === order.id);
-          if (i >= 0) state.orders[i] = order;
+          // النسخة بس — الأمر المحفوظ بيتغيّر في آخر خطوة بس.
         }
         );
       };
@@ -8990,7 +9004,10 @@ function dwControlsHTML(step, style, order) {
 
 async function viewDesign(orderId, guided = false) {
   const savedOrder = state.orders.find((o) => o.id === orderId);
-  const order = guided && savedOrder ? structuredClone(savedOrder) : savedOrder;
+  // شاشة التصميم بتشتغل على نسخة من الأمر — الوضع المتقدم كمان مش بس الموجّه.
+  // السبب: الشاشة بتحسب مطبخ كامل بالاستنتاج لما الأمر فيه وحدة واحدة، وكان الحساب ده
+  // بيتكتب على الأمر المحفوظ من غير ما المستخدم يطلب (أمر شباك واحد بقى ٨ وحدات مطبخ).
+  const order = savedOrder ? structuredClone(savedOrder) : null;
   if (!order) { location.hash = '#/orders'; return; }
   if (guided && order.invoiceId) { toast(assistantDesignText.locked); location.replace(`#/order/${orderId}`); return; }
   setHeader(t('d3.sheetTitle'), `#/order/${orderId}`);
@@ -9059,7 +9076,15 @@ async function viewDesign(orderId, guided = false) {
   const root = view();
   const stage = $('#designStage', root);
   let lastWrite = Promise.resolve();
-  const storeDesign = () => (guided ? Promise.resolve() : (lastWrite = db.put('orders', order)));
+  const storeDesign = () => {
+    if (guided) return Promise.resolve();
+    const save = db.put('orders', order).then(() => {
+      const i = (state.orders || []).findIndex((x) => x.id === order.id);
+      if (i >= 0) state.orders[i] = order;
+      return order;
+    });
+    return (lastWrite = save);
+  };
   let mountDesign;
   try { ({ mountDesign } = await loadDesignModule()); } catch { if (stage.isConnected) toast(t('d3.failed')); return; }
   if (!stage.isConnected || guidePath !== location.hash) return;
