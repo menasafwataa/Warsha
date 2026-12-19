@@ -136,8 +136,14 @@ export function taxReport({ from, to } = {}, docs = {}, settings = {}) {
   if (groups.size > 1) {
     const byCurrency = {};
     for (const [code, d] of groups) byCurrency[code] = taxReportOne({ from, to }, d, settings);
+    // العدادات بتتجمع من كل العملات — مش صفر. الفلوس هي اللي ممنوع تتجمع.
+    const counts = Object.values(byCurrency).reduce((a, r) => ({
+      invoicesWithTax: a.invoicesWithTax + (Number(r.invoicesWithTax) || 0),
+      invoicesWithoutTax: a.invoicesWithoutTax + (Number(r.invoicesWithoutTax) || 0),
+      unknownPurchases: a.unknownPurchases + (Number(r.unknownPurchases) || 0)
+    }), { invoicesWithTax: 0, invoicesWithoutTax: 0, unknownPurchases: 0 });
     return { mixed: true, currencies: [...groups.keys()], byCurrency, rate: taxRate(settings), from: from || null, to: to || null,
-      salesTotal: null, purchasesTotal: null, output: null, input: null, payable: null, invoicesWithTax: 0, invoicesWithoutTax: 0, unknownPurchases: 0 };
+      salesTotal: null, purchasesTotal: null, output: null, input: null, payable: null, ...counts };
   }
   const only = groups.size ? [...groups.values()][0] : docs;
   return { ...taxReportOne({ from, to }, only, settings), mixed: false };
