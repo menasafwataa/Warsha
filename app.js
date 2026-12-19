@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v582 · 2026-12-19';
+const APP_VERSION = 'v583 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2695,7 +2695,17 @@ function viewEditor(orderId) {
   root.addEventListener('input', queueSteps, true);
   root.addEventListener('change', queueSteps, true);
   root.addEventListener('click', queueSteps, true);
-  const renderUnits = () => { unitsBox.innerHTML = draft.units.map(unitCard).join(''); hydratePhotos(unitsBox); renderShots(); try { paintShapes(); } catch (e) { void e; } try { paintSteps(); } catch (e) { void e; } };
+  // بنجيب الصندوق من الشاشة كل مرة: لو الشاشة اتعاد رسمها، المرجع القديم بيبقى
+  // خارج الصفحة فالكروت الجديدة بتترسم في الفاضي — والمستخدم يشوف وحدة واحدة
+  // والمسودة فيها اتنين. ده كان بيخلي «+ إضافة وحدة» يبان مش بيضيف.
+  const unitsBoxLive = () => { const b = $('#units', root); return (b && b.isConnected) ? b : unitsBox; };
+  const renderUnits = () => {
+    const box = unitsBoxLive();
+    box.innerHTML = draft.units.map(unitCard).join('');
+    hydratePhotos(box); renderShots();
+    try { paintShapes(); } catch (e) { void e; }
+    try { paintSteps(); } catch (e) { void e; }
+  };
   const renderExtras = () => { extrasBox.innerHTML = draft.extras.map(extraRow).join(''); };
   try { paintSteps(); } catch (e) { void e; }
 
@@ -2969,10 +2979,16 @@ function viewEditor(orderId) {
       try {
         draft.units.push(defaultUnit(MS()));
         renderUnits(); refresh();
+        // تحقق حقيقي: عدد كروت الوحدات على الشاشة لازم يساوي عدد الوحدات في المسودة.
+        // غير كده بنقول للمستخدم بدل ما الزرار يبان شغال ومايعملش حاجة.
+        const cards = root.querySelectorAll('#units [data-unit][data-field="widthCm"]').length;
+        if (cards !== draft.units.length) toast(t('ord.addUnitNotShown', { n: arDigits(draft.units.length) }));
+        else toast(t('ord.addUnitOk', { n: arDigits(draft.units.length) }));
       } catch (err) {
         console.error('addUnit', err);
         toast(t('ord.addUnitFailed'));
       }
+      return;
     }
     if (tot.id === 'addExtra') { draft.extras.push({ name: '', amount: '', qty: 1 }); renderExtras(); }
     if (tot.dataset.del) { draft.units = draft.units.filter((u) => u.id !== tot.dataset.del); renderUnits(); refresh(); }
