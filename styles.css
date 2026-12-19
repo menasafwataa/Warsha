@@ -191,6 +191,9 @@ html.kbd #toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
 
 @media print {
   #topbar, #tabs, .no-print, #toast { display: none !important; }
+  /* أي حاجة تفاعلية مش بتتطبع: الأزرار والفلاتر والاختيارات كانت بتطلع على الورق
+     في ١٢ شاشة تقارير. القاعدة هنا بتمنعها من كل الشاشات مرة واحدة، مش شاشة شاشة. */
+  button, .btn, a.btn, .chips, select, input[type="search"], input[type="file"], .tabs, .save-msg, .dmy-msg { display: none !important; }
   body { background: #fff; padding: 0; }
   /* الخلفية البيج بتاعة الشاشة كانت بتطلع في الـPDF كمساحة فاضية كبيرة تحت الفاتورة */
   html, body { background: #fff !important; }
