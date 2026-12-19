@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v531 · 2026-12-19';
+const APP_VERSION = 'v533 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -11564,11 +11564,22 @@ function viewPurchaseReturn(supplierId) {
         bars, pricePerBar: fd.get('pricePerBar')
       }]
     });
+    // مرتجع لمورد من غير أي مشتريات = رصيد دائن من الهوا. البرنامج كان بيقبله
+    // في السكوت، والمورد يبقى «لينا عنده ١,٥٠٠» من غير شراء واحد.
+    try {
+      const sup = (state.suppliers || []).find((x) => x.id === supplierId) || {};
+      const totals = supplierTotals(sup, supplierMovesOf(sup));
+      if (!(Number(totals.purchases) > 0)) {
+        const ok = await confirmSheet(t('pur.returnNoPurchasesAsk', { n: egpIn(rec, rec.amount) }));
+        if (!ok) { blockSave(e.target, t('pur.returnNoPurchasesStop')); return; }
+        rec.noPurchasesConfirmed = true;
+      }
+    } catch (err) { void err; }
     rec.workshopId = wid();
     await db.put('returns', rec);
     state.returns = [...(state.returns || []), rec];
     void ensureDocNumbers('returns');
-    toast('اتسجل مرتجع الشراء');
+    toast(t('pur.returnSaved'));
     viewPurchaseReturn(supplierId);
   });
 }
@@ -11759,6 +11770,18 @@ function moneySignedIn(code, n) {
   return v < 0 ? '−' + abs : abs;
 }
 
+/** مجموع شيكات: كل عملة لوحدها — نفس قاعدة الخزنة والأرصدة. */
+function chqTotalsHtml(list = []) {
+  const byCur = {};
+  for (const c of list) {
+    const code = String((c && c.currency) || moneyCurrency().code).toUpperCase();
+    byCur[code] = (byCur[code] || 0) + (Number(c && c.amount) || 0);
+  }
+  const codes = Object.keys(byCur);
+  if (!codes.length) return '—';
+  return codes.map((code) => moneySignedIn(code, byCur[code])).join(' · ');
+}
+
 function viewTreasury() {
   setHeader(t('tr.title'), '#/shop');
   const S = state.settings;
@@ -11802,18 +11825,18 @@ function viewTreasury() {
 
     ${ledger.cheques && (ledger.cheques.pendingCount || (ledger.cheques.out || []).length || (ledger.cheques.bounced || []).length) ? `<div class="card" id="chequeCard">
       <h2>${t('chq.card', { n: ledger.cheques.pendingCount })}</h2>
-      ${ledger.cheques.pendingCount ? `<div class="sum"><span>${t('chq.pendingTotal')}</span><b>${egp(ledger.cheques.pendingTotal)}</b></div>` : ''}
+      ${ledger.cheques.pendingCount ? `<div class="sum"><span>${t('chq.pendingTotal')}</span><b>${chqTotalsHtml(ledger.cheques.list)}</b></div>` : ''}
       ${ledger.cheques.list.map((p) => `<div class="sum"><span>${esc(p.chequeNo || t('chq.one'))} · ${esc(arDate(p.chequeDueDate || p.date))}${p.customerName ? ' · ' + esc(p.customerName) : ''}</span>
-        <span style="white-space:nowrap">${egp(p.amount)}<button class="btn" data-cheque-ok="${esc(p.id)}" style="margin-inline-start:6px;padding:6px 10px;font-size:12px">${t('chq.collect')}</button><button class="btn" data-cheque-no="${esc(p.id)}" style="margin-inline-start:4px;padding:6px 10px;font-size:12px">${t('chq.bounce')}</button></span></div>`).join('')}
+        <span style="white-space:nowrap">${egpIn(p, p.amount)}<button class="btn" data-cheque-ok="${esc(p.id)}" style="margin-inline-start:6px;padding:6px 10px;font-size:12px">${t('chq.collect')}</button><button class="btn" data-cheque-no="${esc(p.id)}" style="margin-inline-start:4px;padding:6px 10px;font-size:12px">${t('chq.bounce')}</button></span></div>`).join('')}
       <p class="muted" style="font-size:12px;margin:6px 2px 0">${t('chq.help')}</p>
       ${(ledger.cheques.out || []).length ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
-        <div class="sum"><span>${t('chq.outCard', { n: ledger.cheques.out.length })}</span><b>${egp(ledger.cheques.out.reduce((a, m) => a + (Number(m.amount) || 0), 0))}</b></div>
+        <div class="sum"><span>${t('chq.outCard', { n: ledger.cheques.out.length })}</span><b>${chqTotalsHtml(ledger.cheques.out)}</b></div>
         ${ledger.cheques.out.map((m) => `<div class="sum" style="font-size:12px"><span>${esc(m.chequeNo || t('chq.one'))} · ${esc(arDate(m.chequeDueDate || m.date))}</span>
-          <span style="white-space:nowrap">${egp(m.amount)}<button class="btn" data-out-ok="${esc(m.id)}" style="margin-inline-start:6px;padding:6px 10px;font-size:12px">${t('chq.collect')}</button></span></div>`).join('')}
+          <span style="white-space:nowrap">${egpIn(m, m.amount)}<button class="btn" data-out-ok="${esc(m.id)}" style="margin-inline-start:6px;padding:6px 10px;font-size:12px">${t('chq.collect')}</button></span></div>`).join('')}
         <p class="muted" style="font-size:12px;margin:4px 2px 0">${t('chq.outNote')}</p>
       </div>` : ''}
       ${ledger.cheques.bounced && ledger.cheques.bounced.length ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)">
-        <div class="sum"><span>${t('chq.bouncedCard', { n: ledger.cheques.bounced.length })}</span><b>${egp(ledger.cheques.bounced.reduce((a, p) => a + (Number(p.amount) || 0), 0))}</b></div>
+        <div class="sum"><span>${t('chq.bouncedCard', { n: ledger.cheques.bounced.length })}</span><b>${chqTotalsHtml(ledger.cheques.bounced)}</b></div>
         ${ledger.cheques.bounced.map((p) => `<div class="sum" style="font-size:12px"><span>${esc(p.chequeNo || t('chq.one'))} · ${esc(arDate(p.chequeDueDate || p.date))}${p.customerName ? ' · ' + esc(p.customerName) : ''}</span><span>${egp(p.amount)}</span></div>`).join('')}
         <p class="muted" style="font-size:12px;margin:4px 2px 0">${t('chq.bouncedNote')}</p>
       </div>` : ''}
