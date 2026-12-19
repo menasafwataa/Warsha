@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v589 · 2026-12-19';
+const APP_VERSION = 'v591 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2747,9 +2747,20 @@ function viewEditor(orderId) {
   // بنجيب الصندوق من الشاشة كل مرة: لو الشاشة اتعاد رسمها، المرجع القديم بيبقى
   // خارج الصفحة فالكروت الجديدة بتترسم في الفاضي — والمستخدم يشوف وحدة واحدة
   // والمسودة فيها اتنين. ده كان بيخلي «+ إضافة وحدة» يبان مش بيضيف.
-  const unitsBoxLive = () => { const b = $('#units', root); return (b && b.isConnected) ? b : unitsBox; };
+  // بنجيب صندوق الوحدات من **الصفحة** مش من root: لو الشاشة اتعاد رسمها، root بقى
+  // عنصر قديم خارج الصفحة، فالكروت كانت بتترسم في الفاضي — المستخدم يشوف مسودة
+  // واحدة والعدّاد يقول «عندك ٥ وحدة» ومفيش ولا كارت لوحدة مضافة.
+  const unitsBoxLive = () => {
+    const b = document.getElementById('units');
+    return (b && b.isConnected) ? b : null;
+  };
   const renderUnits = () => {
     const box = unitsBoxLive();
+    if (!box) {
+      // الشاشة اتغيّرت تحت إيدينا: نعيد رسمها كلها من state.draft بدل ما نرسم في الفاضي
+      try { bypassGuard = true; route(); } catch (e) { void e; }
+      return;
+    }
     box.innerHTML = draft.units.map(unitCard).join('');
     hydratePhotos(box); renderShots();
     try { paintShapes(); } catch (e) { void e; }
@@ -3044,6 +3055,10 @@ function viewEditor(orderId) {
         const cards = [...root.querySelectorAll('#units [data-unit][data-field="widthCm"]')];
         const shown = cards.filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
         if (!shown.length || shown.length !== draft.units.length) {
+          // قبل أي إعادة رسم: نقرا اللي المستخدم كتبه من الشاشة الأول. إعادة الرسم
+          // من غير sync بتمسح اللي في الخانات (المقاسات اللي اتكتبت في الكروت
+          // القديمة) — وده كان بيخلي الحفظ ياخد الوحدة الأخيرة بس.
+          try { syncFromDom(); } catch (e) { void e; }
           root.dataset.focus = 'all';
           try { const last = cards[cards.length - 1]; if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { void e; }
           renderUnits();

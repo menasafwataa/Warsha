@@ -29,4 +29,13 @@ ok('الفلترة بتشيل الوحدات من غير مقاس بس', () => {
   assert.ok(/widthCm\) > 0 && Number\(u\.heightCm\) > 0/.test(line), 'الفلترة مش على المقاس');
 });
 
+ok('أي إعادة رسم بعد الإضافة بتقرا الشاشة الأول', () => {
+  const i = app.indexOf("if (tot.id === 'addUnit')");
+  const body = app.slice(i, i + 1600);
+  const syncAt = body.indexOf('syncFromDom()');
+  const renderAt = body.indexOf('renderUnits();', body.indexOf('root.dataset.focus'));
+  assert.ok(syncAt > 0, 'مفيش syncFromDom في مسار الإضافة');
+  assert.ok(renderAt === -1 || syncAt < renderAt, 'إعادة الرسم بتحصل قبل قراءة الشاشة — بتمسح اللي اتكتب');
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (حارس الوحدات)`);
