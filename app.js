@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v471 · 2026-12-19';
+const APP_VERSION = 'v472 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2758,17 +2758,94 @@ async function putInvoiceWithNumber(build) {
   throw lastErr || new Error('مش قادر أخذ رقم فاتورة');
 }
 
+// تشخيص حفظ الأمر: بيئة المراجع (headless، نواة واحدة، deviceMemory 2) بتسكت تمامًا
+// من غير أي خطأ — فبنكتب كل خطوة بوقتها، ولو الحفظ ما خلصش في ٣ ثواني بنطلّع ملف
+// فيه آخر خطوة وصلها وقيم الحقول وقت الدوس، ينزّله ويبعته.
+let saveTrace = null;
+function saveMark(step, extra) {
+  if (!saveTrace) saveTrace = { startedAt: new Date().toISOString(), steps: [] };
+  saveTrace.steps.push({ t: Date.now() - saveTrace.started, step, ...(extra || {}) });
+}
+function saveDiagSnapshot() {
+  const w = $('#view') || document;
+  const val = (sel) => { const el = w.querySelector(sel); return el ? String(el.value) : null; };
+  return {
+    hash: location.hash,
+    customerId: val('select[data-draft="customerId"]'),
+    width: val('input[data-field="widthCm"]'),
+    height: val('input[data-field="heightCm"]'),
+    pricePerM2: val('[data-draft="pricePerM2"]'),
+    unitsInDom: w.querySelectorAll('input[data-field="widthCm"]').length,
+    saveBtnFound: !!$('#save'),
+    saveBtnDisabled: ($('#save') || {}).disabled ?? null,
+    draft: state.draft ? {
+      id: state.draft.id || null, customerId: state.draft.customerId || null,
+      units: (state.draft.units || []).map((u) => ({ id: u.id, system: u.system, w: u.widthCm, h: u.heightCm, ps: u.profileSystem })),
+      pricePerM2: state.draft.pricePerM2
+    } : null,
+    online: navigator.onLine, ua: navigator.userAgent,
+    lastSaveClickAt: window.__lastSaveClickAt || null,
+    handlerStarted: !!(saveTrace && saveTrace.steps && saveTrace.steps.length)
+  };
+}
+
+// شبكة أمان: نسجّل أي دوسة على «حفظ الأمر» على مستوى الصفحة (capture) قبل أي هاندلر.
+// كده لو الدوسة وصلت والهاندلر ما اشتغلش، بنعرف ونقول — مش نسكت.
+try {
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('#save') : null;
+    if (!b) return;
+    window.__lastSaveClickAt = Date.now();
+    setTimeout(() => {
+      if (!(saveTrace && saveTrace.steps && saveTrace.steps.length)) saveDiagPanel('الدوسة وصلت للصفحة والهاندلر ما اشتغلش');
+    }, 1200);
+  }, true);
+} catch (e) { void e; }
+function saveDiagPanel(reason) {
+  try {
+    const data = { reason, snapshot: saveDiagSnapshot(), trace: saveTrace };
+    try { localStorage.setItem('saveDiag', JSON.stringify(data)); } catch (e) { void e; }
+    document.querySelectorAll('#saveDiagBox').forEach((d) => d.remove());
+    const box = document.createElement('div');
+    box.id = 'saveDiagBox';
+    box.className = 'card';
+    box.style.cssText = 'border-color:#b06a00;background:#fff8ec;margin:10px 4px';
+    const last = saveTrace && saveTrace.steps.length ? saveTrace.steps[saveTrace.steps.length - 1] : null;
+    box.innerHTML = `<h2 style="color:#8a4b00;font-size:15px">الحفظ ما خلصش — تشخيص</h2>
+      <p class="muted" style="font-size:12.5px;margin:0 0 8px">آخر خطوة: ${esc(last ? last.step + ' (+' + last.t + 'ms)' : 'ما بدأش')} · ${esc(reason || '')}</p>
+      <button class="btn primary block" id="saveDiagDl">نزّل ملف التشخيص</button>
+      <pre id="saveDiagPre" style="font-size:10.5px;white-space:pre-wrap;max-height:180px;overflow:auto;margin:8px 0 0"></pre>`;
+    (document.getElementById('view') || document.body).prepend(box);
+    box.querySelector('#saveDiagPre').textContent = JSON.stringify(data, null, 1).slice(0, 4000);
+    box.querySelector('#saveDiagDl').onclick = () => {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'save-diag.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
+  } catch (e) { void e; }
+}
+
 // قفل الحفظ: ضغطة واحدة = أمر واحد. من غير القفل ده، أي نداء تاني (زرار، إعادة رسم،
 // شيت «في تغييرات») بينشئ أمر جديد بنفس المحتوى — وده اللي كان بيخلي الأمر «يضيع» بين نسخ مكررة.
 let savingOrder = false;
 // مفتاح المسودة اللي شاشة الأمر كتبت تحته فعلاً (للجديد: ...:new مش ...:<id>)
 let editorDraftKey = null;
 async function saveDraft(existing, btn = null) {
+  saveTrace = { started: Date.now(), steps: [] };
+  saveMark('click', { btnId: btn ? btn.id : null });
+  // لو الحفظ ما خلصش في ٣ ثواني، بنطلّع التشخيص — مش نسكت
+  const diagTimer = setTimeout(() => {
+    if (saveTrace && !saveTrace.done) saveDiagPanel('الحفظ واقف أكتر من ٣ ثواني');
+  }, 3000);
   const anchor = btn || $('#save');
   // أي مسار بيرجع من غير ما يقول حاجة = «الزرار بيسكت». كل رجوع هنا بيقول سببه.
-  if (savingOrder) { blockSave(anchor, t('ord.savingBusy')); return; }
+  if (savingOrder) { saveMark('blocked-already-saving'); clearTimeout(diagTimer); blockSave(anchor, t('ord.savingBusy')); return; }
   const draft = state.draft;
-  if (!draft) { blockSave(anchor, t('ord.noDraft')); return; }
+  if (!draft) { saveMark('no-draft'); clearTimeout(diagTimer); blockSave(anchor, t('ord.noDraft')); return; }
+  saveMark('draft-ok', { customerId: draft.customerId || null, units: (draft.units || []).length });
   savingOrder = true;
   if (btn) btn.disabled = true;
   // لو الحفظ علّق (وعد ما اتحلّش، شيت ما اتردش عليه، كتابة للتخزين واقفة) القفل بيفتح لوحده
@@ -2778,9 +2855,12 @@ async function saveDraft(existing, btn = null) {
     await saveDraftInner(existing);
   } catch (err) {
     // استثناء في الحفظ كان بيروح في الفراغ (unhandled) ويسيب الزرار ساكت
+    saveMark('exception', { message: String((err && err.message) || err) });
+    saveDiagPanel('استثناء: ' + String((err && err.message) || err));
     reportFailure(err);
   } finally {
     clearTimeout(unlock);
+    clearTimeout(diagTimer);
     savingOrder = false;
     if (btn && btn.isConnected) btn.disabled = false;
   }
@@ -2809,7 +2889,8 @@ async function saveDraftInner(existing) {
   const saveDraftDoc = fullUnits.length === (draft.units || []).length ? draft : { ...draft, units: fullUnits };
   const wagesOfOrder = orderWagesOf({ id: known ? known.id : draft.id }, state.wages || [], state.settings);
   const c = computeOrder(wagesOfOrder.length ? { ...saveDraftDoc, wages: wagesOfOrder } : saveDraftDoc, state.settings);
-  if (c.error || !c.lines.length) { blockSave(saveAnchor, c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); return; }
+  saveMark('computed', { error: c.error || null, lines: (c.lines || []).length, total: c.total ?? null, sale: c.sale ?? null });
+  if (c.error || !c.lines.length) { blockSave(saveAnchor, c.error || 'مفيش وحدة كاملة — كمّل المقاسات'); saveDiagPanel('الحساب رجّع خطأ أو صفر سطور'); return; }
   const rec = orderRecord({ ...saveDraftDoc, id: known ? known.id : draft.id, status: known ? known.status : 'new' }, c);
   rec.workshopId = wid();
   // الأمر اللي بيتولد من تصميم بيفضل مربوط بيه بالبصمة، عشان نعرف بعدين لو التصميم اتغيّر.
@@ -2821,7 +2902,9 @@ async function saveDraftInner(existing) {
   try { await logDesignRevision(existing || null, rec, { kind: existing ? 'edit' : 'create' }); } catch (err) { console.warn('designlog', err); }
   if (existing) rec.status = existing.status;
   rec.status = rec.status || 'new';
+  saveMark('put-orders-start');
   await db.put('orders', rec);
+  saveMark('put-orders-done');
   stopEditorAutoSave();
   if (srcDesign && !known) {
     const linked = { ...srcDesign, orderId: rec.id, orderAt: rec.date || todayISO(), updatedAt: new Date().toISOString() };
@@ -2849,6 +2932,7 @@ async function saveDraftInner(existing) {
   }
   editorDraftKey = null;
   permitLeaving();
+  if (saveTrace) { saveTrace.done = true; saveMark('saved', { id: rec.id }); }
   toast('تم حفظ الأمر');
   location.hash = `#/order/${rec.id}`;
 }

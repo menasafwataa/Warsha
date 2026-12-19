@@ -12,11 +12,11 @@ ok('قفل الحفظ بيفتح لوحده لو الحفظ علّق', () => {
 });
 
 ok('الحفظ المتكرر بيقول إنه شغال مش بيسكت', () => {
-  assert.ok(/if \(savingOrder\) \{ blockSave\(anchor, t\('ord\.savingBusy'\)\); return; \}/.test(src), 'الحفظ المتكرر لسه بيسكت');
+  assert.ok(/if \(savingOrder\) \{[^}]*blockSave\(anchor, t\('ord\.savingBusy'\)\)/.test(src), 'الحفظ المتكرر لسه بيسكت');
 });
 
 ok('مفيش مسودة بيقول السبب', () => {
-  assert.ok(/if \(!draft\) \{ blockSave\(anchor, t\('ord\.noDraft'\)\); return; \}/.test(src), 'مفيش مسودة لسه ساكت');
+  assert.ok(/if \(!draft\) \{[^}]*blockSave\(anchor, t\('ord\.noDraft'\)\)/.test(src), 'مفيش مسودة لسه ساكت');
 });
 
 ok('استثناء في الحفظ بيتبلّغ', () => {
@@ -32,6 +32,15 @@ ok('رفض التخزين وعدم اختيار العميل بيقولوا ال
 
 ok('خطأ الحساب بيظهر جنب الزرار', () => {
   assert.ok(/blockSave\(saveAnchor, c\.error \|\| 'مفيش وحدة كاملة/.test(src), 'خطأ الحساب لسه توست');
+});
+
+ok('التشخيص بيتكتب وبيتنزّل لو الحفظ وقف', () => {
+  assert.ok(/function saveMark\(step, extra\)/.test(src), 'مفيش تسجيل خطوات');
+  assert.ok(/function saveDiagPanel\(reason\)/.test(src), 'مفيش لوحة تشخيص');
+  assert.ok(/if \(saveTrace && !saveTrace\.done\) saveDiagPanel/.test(src), 'مفيش مؤقّت ٣ ثواني');
+  assert.ok(/save-diag\.json/.test(src), 'مفيش ملف يتنزّل');
+  assert.ok(/الدوسة وصلت للصفحة والهاندلر ما اشتغلش/.test(src), 'مفيش كشف للدوسة اللي الهاندلر ما شفهاش');
+  assert.ok(/saveMark\('put-orders-start'\)/.test(src) && /saveMark\('put-orders-done'\)/.test(src), 'مش بيسجل الكتابة على التخزين');
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (حفظ الأمر بيقول نتيجته)`);
