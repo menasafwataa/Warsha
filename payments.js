@@ -69,9 +69,12 @@ export function collectionsByMethod(payments = [], settings = {}, filter = 'all'
   const rows = methods(settings).map((m) => ({ key: m.key, name: m.name, count: 0, total: 0 }));
   const byKey = new Map(rows.map((r) => [r.key, r]));
   let total = 0;
+  let pendingCheques = 0;
   for (const p of payments) {
-    // شيك مرتجع = مش تحصيل
-    if (p && String(p.method || '') === 'cheque' && String(p.chequeStatus || '') === 'bounced') continue;
+    // شيك مرتجع أو معلّق = مش تحصيل. المعلّق بيتجمع لوحده عشان يبان في الشاشة.
+    const st = p && String(p.method || '') === 'cheque' ? String(p.chequeStatus || '') : '';
+    if (st === 'bounced') continue;
+    if (st === 'pending') { pendingCheques = r2(pendingCheques + (Number(p.amount) || 0)); continue; }
     const key = p.method || defaultMethod(settings);
     const row = byKey.get(key) || (byKey.set(key, { key, name: key, count: 0, total: 0 }).get(key));
     row.count += 1;
@@ -84,6 +87,7 @@ export function collectionsByMethod(payments = [], settings = {}, filter = 'all'
     rows: list,
     used: list.filter((r) => r.count > 0),
     total,
+    pendingCheques,
     filtered: shown,
     filteredTotal: r2(shown.reduce((a, r) => a + r.total, 0)),
     filter
