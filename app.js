@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v487 · 2026-12-19';
+const APP_VERSION = 'v488 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -11921,12 +11921,19 @@ function viewReports() {
         const taxKeys = tot.mixed ? Object.keys(tot.byCurrency) : [null];
         const rowsOf = (b, code) => {
           const money = (v) => (hasInv ? inCur(code, v) : t('rep.dash'));
-          return `<div class="sum"><span>${t('tax.rep.taxableSales')}</span><span>${money(b.salesTotal)}</span></div>`
+          const head = `<div class="sum"><span>${t('tax.rep.taxableSales')}</span><span>${money(b.salesTotal)}</span></div>`
             + `<div class="sum"><span>${t('tax.rep.grossOutput')}</span><span>${money(b.outputGross)}</span></div>`
             + (b.returnsTax ? `<div class="sum"><span>${t('tax.rep.returnsTax')}</span><span>${egpMinus(b.returnsTax)}</span></div>` : '')
             + `<div class="sum"><span>${t('tax.rep.output')}</span><b>${money(b.output)}</b></div>`
-            + `<div class="sum"><span>${t('tax.rep.input')}</span><span>${money(b.input)}</span></div>`
-            + `<div class="sum"><span>${t('tax.rep.payable')}</span><b>${money(b.payable)}</b></div>`;
+            + `<div class="sum"><span>${t('tax.rep.input')}</span><span>${money(b.input)}</span></div>`;
+          // مفيش مخرجات؟ مفيش «صافي» سالب خالص — بنقول مفيش ضريبة مستحقة، والمدخلات تفضل
+          // معروضة كتقديرية لوحدها. صاحب ورشة بيشوف «−12,870» هيفتكر إن عليه فلوس.
+          if (!b.hasOutput) {
+            return head + `<div class="sum"><span>${t('tax.rep.payable')}</span><b>${t('tax.rep.noneDue')}</b></div>`
+              + `<p class="note" style="font-size:12px;margin:4px 2px 0">${esc(t('tax.rep.inputOnly'))}</p>`;
+          }
+          return head + `<div class="sum"><span>${t('tax.rep.payable')}</span><b>${money(b.payable)}</b></div>`
+            + (b.overpaid > 0 ? `<p class="note" style="font-size:12px;margin:4px 2px 0">${esc(t('tax.rep.overpaid', { d: egpIn({ currency: code || moneyCurrency().code }, b.overpaid) }))}</p>` : '');
         };
         return (tot.mixed ? `<p class="note" style="color:#8a4b00">${esc(t('rep.mixedNote'))}</p>` : '')
           + taxKeys.map((code) => (code ? `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(curCode(code))}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>` : '')
