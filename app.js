@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v516 · 2026-12-19';
+const APP_VERSION = 'v517 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -4262,8 +4262,10 @@ function viewInvoice(id, draft = null) {
           + (tax ? `<div class="sum"><span>${t('inv.taxLine', { r: arDigits(inv.taxRate) })}</span><span>${egp(tax)}</span></div>` : '');
       })()}
       <div class="sum big"><span>${inv.taxAmount ? t('inv.totalWithTax') : t('inv.total')}</span><span>${egp(inv.total)}</span></div>
-      ${priceEstimateTag(inv) ? `<div class="muted no-print" style="font-size:12px;color:#8a4b00;margin:2px 0 6px">${esc(priceEstimateTag(inv))}</div>` : ''}
-      ${priceEstimateShort(inv) ? `<div class="muted print-only" style="font-size:12px;color:#8a4b00;margin:2px 0 6px">${esc(priceEstimateShort(inv))}</div>` : ''}
+      ${/* شاشة الفاتورة ورقة بتتسلّم للعميل: ممنوع فيها أي حاجة عن طريقة حساب السعر.
+           كان فيها «تقديري — محسوب من التكلفة + ٣٠٪» بكلاس no-print، وطلع في الطبع.
+           دلوقتي كلمة «تقديري» بس — من غير تكلفة ولا هامش ولا نسبة. */''}
+      ${priceEstimateShort(inv) ? `<div class="muted" style="font-size:12px;color:#8a4b00;margin:2px 0 6px">${esc(priceEstimateShort(inv))}</div>` : ''}
       ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: `<bdi dir="ltr" data-latin>${esc(inv.taxWorkshopNumber || '')}</bdi>`, c: esc(customerTaxLine(inv)) })}</div>` : ''}
       ${(!inv.taxAmount && inv.taxReason === 'no-workshop-number') ? `<div class="muted" style="font-size:12px;color:#b45309">${t('inv.taxNoWorkshop')}</div>` : ''}
       ${(() => {
