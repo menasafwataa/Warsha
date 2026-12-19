@@ -75,10 +75,9 @@ export function quoteSheet(order = {}, opts = {}) {
   const taxRate = taxState.applies ? configuredRate : 0;
   const taxNote = taxState.applies && taxRate > 0
     ? `غير شامل ضريبة القيمة المضافة ${taxRate}٪ تُضاف على الفاتورة`
-    : (configuredRate > 0 && !taxState.applies
-      ? (taxState.reason === 'no-workshop-number'
-        ? 'الورشة مش مسجلة في القيمة المضافة — مفيش ضريبة على الفاتورة'
-        : (taxState.reason === 'customer-not-registered' ? 'العميل مش مسجل في القيمة المضافة — مفيش ضريبة على الفاتورة' : ''))
+    : (configuredRate > 0 && !taxState.applies && taxState.reason === 'customer-not-registered'
+      // وصف العميل بس — مشكلة الورشة الضريبية داخلية ومش بتتطبع على ورقة بتتسلّم للعميل
+      ? 'العميل غير مسجل في القيمة المضافة — مفيش ضريبة على الفاتورة'
       : '');
   return { rows, unknown, mismatch, sum, discountAmount, netSum, orderTotal, total, taxRate, taxNote };
 }
