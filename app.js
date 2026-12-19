@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v470 · 2026-12-19';
+const APP_VERSION = 'v471 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2771,12 +2771,16 @@ async function saveDraft(existing, btn = null) {
   if (!draft) { blockSave(anchor, t('ord.noDraft')); return; }
   savingOrder = true;
   if (btn) btn.disabled = true;
+  // لو الحفظ علّق (وعد ما اتحلّش، شيت ما اتردش عليه، كتابة للتخزين واقفة) القفل بيفتح لوحده
+  // بدل ما كل دوسة بعده ترجع في سكوت للأبد.
+  const unlock = setTimeout(() => { savingOrder = false; }, 15000);
   try {
     await saveDraftInner(existing);
   } catch (err) {
     // استثناء في الحفظ كان بيروح في الفراغ (unhandled) ويسيب الزرار ساكت
     reportFailure(err);
   } finally {
+    clearTimeout(unlock);
     savingOrder = false;
     if (btn && btn.isConnected) btn.disabled = false;
   }
@@ -2792,10 +2796,9 @@ async function saveDraftInner(existing) {
   const known = existing || state.orders.find((o) => o.id === draft.id) || null;
   const draftKey=`unfinished-order:${wid()}:${known?.id||draft.id}`;
   const saveAnchor = $('#save');
-  if (!db.isPersistent() && !await confirmSheet('التطبيق مش قادر يحفظ على الجهاز. الأمر هيتعرض بس ومش هيفضل بعد ما تقفل التطبيق. تحفظ كده؟')) {
-    blockSave(saveAnchor, t('ord.noStorage'));
-    return;
-  }
+  // تحذير التخزين بقى رسالة جنب الزرار + الحفظ بيكمّل. قبل كده كان شيت، ولو ما اتردش عليه
+  // (أو ما ظهرش أصلاً) الحفظ كان بيقف ساكت.
+  if (!db.isPersistent()) toast(t('ord.noStorage'), TOAST_MS_BLOCK);
   if (!draft.customerId) { blockSave(saveAnchor, t('ord.pickCustomer')); return; }
   if (refreshEditor) refreshEditor();
   // أجور الصنايعية المربوطة بالأمر بتدخل التكلفة المحفوظة — من غيرها تكلفة الأمر
