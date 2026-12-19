@@ -99,7 +99,7 @@ button { font: inherit; }
 
 /* التابات بتتمرر أفقيًا بدل ما تتقص: الصف الأطول من الكارت كان بيتقطع
    («تركيب» مقطوعة و«تم» مش ظاهرة) لأن main عليه overflow-x: hidden. */
-.tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+.tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; overflow: visible; padding-bottom: 4px; }
 .tabs .btn { flex: 0 0 auto; white-space: nowrap; }
 .tabs .btn[aria-pressed="true"] { background: var(--teal); color: #fff; border-color: var(--teal); }
 
