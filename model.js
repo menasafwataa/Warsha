@@ -520,6 +520,32 @@ export function computeOrder(draft, settings) {
 /** نسخة كاملة من بيانات عادية (وحدات، بنود، نسخة لون). */
 const deepCopy = (v) => (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
 
+/**
+ * سجل أمر قديم (اتكتب قبل ما الحقول دي توجد) بيتظبط عند الفتح:
+ * كل مصفوفة بتبقى مصفوفة، وكل كائن بيمشي على حاله. من غير كده أي شاشة بتنادي
+ * `.map` على `lines` أو `units` مش موجودة كانت بتقع على أي أمر قديم.
+ */
+export function normalizeOrderRecord(o = {}) {
+  const out = { ...o };
+  for (const k of ['units', 'lines', 'extras', 'extraLines', 'stageHistory', 'wages', 'photos', 'payments']) {
+    if (!Array.isArray(out[k])) out[k] = [];
+  }
+  if (!out.customer || typeof out.customer !== 'object') out.customer = {};
+  if (!out.priceByType || typeof out.priceByType !== 'object') out.priceByType = {};
+  if (out.discount && typeof out.discount !== 'object') out.discount = { type: 'amount', value: 0, amount: 0 };
+  return out;
+}
+
+/** نفس الحكاية للفاتورة: سطور ومصاريف وعملة، من غير ما الشاشة تقع. */
+export function normalizeInvoiceRecord(inv = {}) {
+  const out = { ...inv };
+  for (const k of ['lines', 'extras', 'extraLines']) {
+    if (!Array.isArray(out[k])) out[k] = [];
+  }
+  if (!out.customer || typeof out.customer !== 'object') out.customer = {};
+  return out;
+}
+
 export function orderRecord(draft, computed, settings = null) {
   return {
     id: draft.id || uid('o'),
