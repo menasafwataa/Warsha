@@ -799,9 +799,13 @@ export function translateDom(root, lang) {
     const raw = node.nodeValue || '';
     const trimmed = raw.trim();
     if (!trimmed || !/[\u0600-\u06FF]/.test(trimmed)) continue;
-    const en = AR_EN[trimmed];
-    if (!en || en === trimmed) continue;
-    node.nodeValue = raw.replace(trimmed, en);
+    // علامة ✓ بتلزق في نفس النص («2. الشكل ✓») فالمطابقة كانت بتفشل —
+    // بنطابق النص من غير العلامة، وبنسيب العلامة في مكانها.
+    const bare = trimmed.replace(/\s*✓\s*/g, ' ').trim();
+    const key = AR_EN[trimmed] ? trimmed : (AR_EN[bare] ? bare : null);
+    const en = key ? AR_EN[key] : null;
+    if (!en || en === key) continue;
+    node.nodeValue = raw.replace(key, en);
     changed++;
   }
   for (const el of root.querySelectorAll('[placeholder],[title],[aria-label]')) {
