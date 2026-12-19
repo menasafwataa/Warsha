@@ -29,11 +29,11 @@ assert.ok(/moneyVisible\(\) \? `<div class="sum"><span>تكلفة المواد/.
 ok('تكلفة المواد ورا moneyVisible');
 
 const custs = app.slice(app.indexOf('function customersListHTML('), app.indexOf('// ===== قايمة الأوامر ====='));
-assert.ok(/!moneyVisible\(\) \|\| !accNet\.outstanding \? ''/.test(custs), 'قايمة العملاء لسه بتعرض الأرصدة لكل الأدوار');
+assert.ok(/const owedParts = !moneyVisible\(\) \? \[\] : codes\.map/.test(custs), 'قايمة العملاء لسه بتعرض الأرصدة لكل الأدوار');
 ok('أرصدة العملاء في القايمة ورا moneyVisible');
 
 const custView = app.slice(app.indexOf('function viewCustomer(id) {'), app.indexOf('function viewCustomer(id) {') + 6000);
-assert.ok(/moneyVisible\(\) \? `<div class="card">[\s\S]{0,200}الحساب/.test(custView), 'كارت حساب العميل مش محمي');
+assert.ok(/moneyVisible\(\) \? curBlocks\.map/.test(custView), 'كارت حساب العميل مش محمي');
 ok('كارت حساب العميل ورا moneyVisible');
 
 // القايمة بتمرّر الأمر نفسه (عشان عملته) — الحماية بالدور لسه موجودة

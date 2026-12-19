@@ -31,7 +31,7 @@ ok('مستند من غير عملة مسجلة بياخد عملة الورشة'
 });
 
 ok('صفحة العميل وكشف الحساب واللوحة بيعرضوا بعملة المستندات', () => {
-  assert.ok(/const custMoney = \(n\) => \(cCur === 'mixed'/.test(src), 'كارت حساب العميل لسه بعملة الورشة');
+  assert.ok(/const curBlocks = curCodes\.map\(\(code\) => \{/.test(src), 'كارت حساب العميل لسه بيجمع عملات');
   // كشف الحساب بقى صف لكل عملة (مفيش جمع بين عملتين)، فالمتحان بيتأكد إن التقسيم موجود
   assert.ok(/const blocks = statementCurrencies\(/.test(src), 'كشف الحساب لسه بيجمع عملات');
   assert.ok(/const dashMoney = groupMoney\(\[\.\.\.\(state\.orders \|\| \[\]\), \.\.\.\(state\.invoices \|\| \[\]\)\]\)/.test(src), 'لوحة القيادة لسه بعملة الورشة');

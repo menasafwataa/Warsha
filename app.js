@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v544 · 2026-12-19';
+const APP_VERSION = 'v545 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -493,6 +493,14 @@ async function boot() {
   state.current = (cur && cur.value && state.workshops.some((w) => w.id === cur.value.workshopId))
     ? cur.value.workshopId : state.workshops[0].id;
   state.settings = state.workshops.find((w) => w.id === state.current).settings;
+  // الرقم الضريبي للورشة بيتسجل في **بيانات الورشة**، والفاتورة كانت بتقراه من
+  // إعدادات الضريبة بس. النتيجة: رقم متسجل في الشاشة وفواتير بتطلع من غير ضريبة.
+  // بنكمّل الإعدادات من بيانات الورشة في الذاكرة (من غير كتابة) لو الخانة فاضية،
+  // واللي المستخدم يكتبه في الإعدادات هو اللي بيكسب دايمًا.
+  const wsCur = state.workshops.find((w) => w.id === state.current) || {};
+  if (!String(((state.settings || {}).tax || {}).number || '').trim() && String(wsCur.taxId || '').trim()) {
+    state.settings = { ...state.settings, tax: { ...((state.settings || {}).tax || {}), number: String(wsCur.taxId).trim() } };
+  }
   // خط الأساس للدمج: أي حقل يختلف عن النسخة دي بعد كده يبقى الشاشة هي اللي غيّرته
   state.settingsBase = structuredClone(state.settings);
   // معرّف التثبيت: أساس بصمة الجهاز اللي كود التنشيط مربوط بيها — بيتولد مرة ويفضل مع الورشة
@@ -1832,10 +1840,21 @@ function customersListHTML(query) {
   return rows.map((c) => {
     const acc = customerAccount(c.id, state.orders || [], docs.invoices, c.openingBalance, docs.payments);
     const accNet = customerNet(c);
-    // الرصيد مجموع مستندات: لو كلها بعملة واحدة يتعرض بيها، ولو مختلفة يتعلّم مش يتلوّن بعملة الورشة
-    const cCur = docsCurrency([...(docs.invoices || []).filter((i) => i.customerId === c.id), ...(docs.payments || []).filter((p) => p.customerId === c.id)]);
-    const owed = !moneyVisible() || !accNet.outstanding ? ''
-      : (cCur === 'mixed' ? t('cust.owedMixed', { amt: egp(accNet.outstanding) }) : t('cust.owed', { amt: cCur ? egpIn({ currency: cCur }, accNet.outstanding) : egp(accNet.outstanding) }));
+    // رصيد العميل: عملة عملة. العميل اللي عنده جنيه ودولار كان بيطلع له رقم واحد
+    // مجموع من عملتين ومكتوب جنبه علامة عملة واحدة — وده رقم غلط في قايمة العملاء.
+    const base = moneyCurrency().code;
+    const codeOf = (d) => String((d && d.currency) || base);
+    const invC = (docs.invoices || []).filter((i) => i.customerId === c.id);
+    const payC = (docs.payments || []).filter((p) => p.customerId === c.id);
+    const retC = (docs.returns || []).filter((r) => r.customerId === c.id);
+    const codes = [...new Set([...invC, ...payC, ...retC].map(codeOf))].sort((a, b) => (a === base ? -1 : b === base ? 1 : String(a).localeCompare(String(b))));
+    const owedParts = !moneyVisible() ? [] : codes.map((code) => {
+      const isBase = code === base;
+      const a2 = customerAccount(c.id, [], invC.filter((i) => codeOf(i) === code), 0, payC.filter((p) => codeOf(p) === code));
+      const n2 = netCustomerOutstanding(a2, retC.filter((r) => codeOf(r) === code), c.id);
+      return n2.outstanding ? t('cust.owed', { amt: egpIn({ currency: code }, n2.outstanding) }) : '';
+    }).filter(Boolean);
+    const owed = owedParts.join(' · ');
     return `<a class="item" href="#/customer/${esc(c.id)}">
           <div class="grow">
             <div class="name">${esc(c.name)}</div>
@@ -4473,13 +4492,26 @@ function viewCustomer(id) {
   const c = customerOf(id);
   if (!c) { location.hash = '#/customers'; return; }
   const acc = customerAccount(id, state.orders || [], billingDocs().invoices, c.openingBalance, billingDocs().payments);
-  const accNet = customerNet(c);
   // عملة كارت الحساب: عملة مستندات العميل نفسها. مجموع مختلط بيتعلّم، مش بيتلوّن بعملة الورشة.
-  const cCur = docsCurrency([
-    ...(billingDocs().invoices || []).filter((i) => i.customerId === c.id),
-    ...(billingDocs().payments || []).filter((x) => x.customerId === c.id)
-  ]);
-  const custMoney = (n) => (cCur === 'mixed' ? t('money.mixed', { amt: egp(n) }) : cCur ? egpIn({ currency: cCur }, n) : egp(n));
+  // كارت حساب العميل: صف لكل عملة. كان بيجمع جنيه ودولار في رقم واحد ويكتب
+  // «17,300 USD (mixed currencies)» — رقم واحد بعملة واحدة وهو مجموع عملتين.
+  const baseCur = moneyCurrency().code;
+  const myInv = (billingDocs().invoices || []).filter((i) => i.customerId === c.id);
+  const myPay = (billingDocs().payments || []).filter((x) => x.customerId === c.id);
+  const myRet = (billingDocs().returns || []).filter((r) => r.customerId === c.id);
+  const codeOf = (d) => String((d && d.currency) || baseCur);
+  const curCodes = [...new Set([...myInv, ...myPay, ...myRet].map(codeOf))];
+  if (!curCodes.length) curCodes.push(baseCur);
+  curCodes.sort((a, b) => (a === baseCur ? -1 : b === baseCur ? 1 : String(a).localeCompare(String(b))));
+  const curBlocks = curCodes.map((code) => {
+    const isBase = code === baseCur;
+    const inv = myInv.filter((i) => codeOf(i) === code);
+    const pay = myPay.filter((x) => codeOf(x) === code);
+    const ret = myRet.filter((r) => codeOf(r) === code);
+    const a = customerAccount(c.id, isBase ? (state.orders || []) : [], inv, isBase ? c.openingBalance : 0, pay);
+    const n = netCustomerOutstanding(a, ret, c.id);
+    return { code, acc: a, net: n };
+  });
   setHeader(c.name, '#/customers');
   const phones = [c.phone && `موبايل ${c.phone}`, c.phone2 && `أرضي ${c.phone2}`, c.whatsapp && `واتساب ${c.whatsapp}`].filter(Boolean);
   view().innerHTML = `
@@ -4514,13 +4546,17 @@ function viewCustomer(id) {
         ? (c.taxId ? t('tax.numberIs', { n: esc(c.taxId) }) : `<span style="color:#b45309">${t('tax.noNumber')}</span>`)
         : t('tax.offNote')}</div>
     </div>
-    ${moneyVisible() ? `<div class="card">
-      <h2>الحساب</h2>
-      <div class="sum"><span>إجمالي الفواتير</span><span>${custMoney(acc.billed)}</span></div>
-      <div class="sum"><span>المدفوع</span><span>${custMoney(acc.paid)}</span></div>
-      ${acc.opening ? `<div class="sum"><span>رصيد افتتاحي</span><span>${custMoney(acc.opening)}</span></div>` : ''}
-      <div class="sum"><span>الباقي عليه</span><b>${custMoney(accNet.outstanding)}</b></div>
-    </div>` : ''}
+    ${moneyVisible() ? curBlocks.map((b) => {
+      const m = (n) => egpIn({ currency: b.code }, n);
+      return `<div class="card">
+      <h2>${t('cust.account')}${curBlocks.length > 1 ? ' · ' + esc(b.code) : ''}</h2>
+      <div class="sum"><span>${t('cust.billed')}</span><span>${m(b.acc.billed)}</span></div>
+      <div class="sum"><span>${t('cust.paid')}</span><span>${m(b.acc.paid)}</span></div>
+      ${b.acc.opening ? `<div class="sum"><span>${t('cust.opening')}</span><span>${m(b.acc.opening)}</span></div>` : ''}
+      <div class="sum"><span>${t('cust.remaining')}</span><b>${m(b.net.outstanding)}</b></div>
+      ${curBlocks.length > 1 ? '' : ''}
+    </div>`;
+    }).join('') + (curBlocks.length > 1 ? `<p class="note" style="margin:0 4px 10px">${t('st.perCurrency')}</p>` : '') : ''}
     <div class="card">
       <h2>الفواتير</h2>
       ${acc.invoices.length ? acc.invoices.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}" style="margin-bottom:6px">
@@ -7022,6 +7058,10 @@ function viewWorkshops() {
     w.manager = String(f.get('manager') || '');
     w.taxId = String(f.get('taxId') || '');
     w.crn = String(f.get('crn') || '');
+    // نفس السبب: الفاتورة بتقرا من الإعدادات — لو الخانة فاضية ناخد اللي اتكتب هنا
+    if (!String(((w.settings || {}).tax || {}).number || '').trim() && w.taxId.trim()) {
+      w.settings.tax = { ...((w.settings || {}).tax || {}), number: w.taxId.trim() };
+    }
     await saveWorkshop();
     await db.saveSettings(w.settings);
     toast('تم حفظ بيانات الورشة');

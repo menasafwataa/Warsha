@@ -12,11 +12,11 @@ const vs = app.indexOf('function viewCustomer(id) {');
 const view = app.slice(vs, app.indexOf('\nfunction ', vs + 10));
 const list = app.slice(app.indexOf('function customersListHTML('), app.indexOf('// ===== قايمة الأوامر ====='));
 
-assert.ok(/accNet\.outstanding/.test(view), 'شاشة العميل مش بتستخدم accNet.outstanding');
+assert.ok(/b\.net\.outstanding/.test(view), 'شاشة العميل مش بتستخدم رصيد العميل المحسوب');
 assert.ok(!/egp\(acc\.outstanding\)/.test(view), 'شاشة العميل لسه بتعرض acc.outstanding');
 ok('شاشة العميل بتحسب الباقي بعد المرتجعات');
 
-assert.ok(/accNet\.outstanding \?/.test(list), 'شرط القايمة لسه على acc.outstanding');
+assert.ok(/n2\.outstanding \?/.test(list), 'شرط القايمة لسه على رصيد مش صافي');
 ok('قايمة العملاء بتعرض الرصيد الصافي حتى لو سالب');
 
 // الأرقام: فاتورة ١٧٬٦٧٠٫٢٥ − دفعة ٥٬٠٠٠ − مرتجع ١٬٠٠٠ = ١١٬٦٧٠٫٢٥
