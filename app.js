@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v593 · 2026-12-19';
+const APP_VERSION = 'v594 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = APP_VERSION.split(' ')[0]; } catch (e) { void e; }
+try { window.__BUILD__ = 'v594'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15878,6 +15878,11 @@ function viewDanger() {
       ` : `<p class="muted">${t('dlvpur.none')}</p>`}
       <div class="muted" id="dlvPurOut" style="margin-top:6px"></div>
     </div>
+    ${state.justReset ? `<div class="card" style="border:1px solid #e0b4b4">
+      <h2>${esc(t('saf.title'))}</h2>
+      <p class="muted">${esc(t('saf.body', { at: revDate(state.justReset.at), n: arDigits(state.justReset.records) }))}</p>
+      <button class="btn block" type="button" id="undoReset">${esc(t('saf.restore'))}</button>
+    </div>` : ''}
     <div class="card" style="border:1px solid #e0b4b4">
       <h2>تصفير الدفتر</h2>
       <p class="muted">بيشيل كل المستندات ويسيب الإعدادات (الأسعار والقطاعات والألوان والصنايعية والموردين والمستخدمين). قبل التنفيذ بتنزّل نسخة احتياطية إجبارية.</p>
@@ -15996,9 +16001,42 @@ function viewDanger() {
       viewDanger();
     };
   }
+  const undoReset = root.querySelector('#undoReset');
+  if (undoReset) undoReset.onclick = async () => {
+    const obj = await getSnapshot(state.justReset.id);
+    if (!obj) { toast(t('saf.missing')); return; }
+    const r = await restorePayload(obj);
+    if (r.ok) {
+      // نسخة واحدة بس: اللي اترجع بيها تتشال بعد النجاح
+      try { await deleteSnapshot(state.justReset.id); } catch (e) { void e; }
+      state.justReset = null;
+      toast(t('saf.restored'));
+      viewDanger();
+    } else if (!r.canceled) toast(r.error);
+  };
   root.querySelector('#resetBtn').onclick = async () => {
-    if (!await confirmSheet(`هيتشال ${plan.total} سجل من ${plan.rows.length} نوع.\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
-    await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
+    if (!await confirmSheet(`هيتشال ${plan.total} سجل من ${plan.rows.length} نوع.\nهنحفظ نسخة أمان على الجهاز الأول. نكمل؟`)) return;
+    const out = root.querySelector('#resetOut');
+    // نسخة أمان جوه الجهاز قبل أي مسح — والتنزيل بعدها.
+    // السبب: التنزيل ممكن المتصفح يمنعه (أو الموبايل يقول «مش مسموح») والبرنامج
+    // ما يقدرش يعرف، والدفتر يتمسح ومفيش نسخة في أي مكان. النسخة الداخلية بتتكتب
+    // وتتقرا تاني (تحقق) قبل ما نمسح أي حاجة.
+    let safety = null;
+    try { safety = await takeSnapshot('before-reset'); } catch (err) { safety = null; }
+    if (safety && safety.id) {
+      let back = null;
+      try { back = await getSnapshot(safety.id); } catch (err) { back = null; }
+      const records = back ? Number(back.records) || 0 : 0;
+      if (!back || !back.payload || records <= 0) safety = null;
+    }
+    if (!safety) {
+      if (out) out.textContent = t('saf.stopped');
+      toast(t('saf.stopped'));
+      return;
+    }
+    if (out) out.textContent = `نسخة الأمان على الجهاز: ${arDigits(safety.records || 0)} سجل`;
+    // التنزيل محاولة كمان (لو المتصفح سمح) — مش شرط لسلامة التصفير
+    try { await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO())); } catch (err) { void err; }
     const typed = await new Promise((resolve) => askSheet({
       title: 'تأكيد التصفير',
       label: `اكتب «${RESET_WORD}» للتأكيد النهائي`,
@@ -16007,7 +16045,6 @@ function viewDanger() {
       onCancel: () => resolve(null)
     }));
     if (!confirmWord(typed, RESET_WORD)) { toast('التصفير اتلغى'); return; }
-    const out = root.querySelector('#resetOut');
     if (out) out.textContent = 'بيتمسح...';
     for (const store of RESET_STORES) {
       try { await db.clearStore(store); } catch (e) { void e; }
@@ -16019,8 +16056,10 @@ function viewDanger() {
     // العدّاد كان بيتصفّر في الذاكرة بس، فالتخزين يفضل على ١ وأول فاتورة بعد التصفير تطلع ٢
     state.counters = { invoice: 0 };
     try { await db.put('settings', { key: 'counters', value: state.counters }); } catch (e) { void e; }
-    toast('الدفتر اتفضّى');
-    location.hash = '#/';
+    // النسخة بتفضل على الجهاز، والشاشة بتقول مكانها وزرار يرجّعها
+    state.justReset = { id: safety.id, at: safety.at, records: safety.records || 0 };
+    toast('الدفتر اتفضّى — نسخة الأمان على الجهاز');
+    viewDanger();
   };
 }
 // ===== كارت مقاسات العميل =====
