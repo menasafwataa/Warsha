@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v511 · 2026-12-19';
+const APP_VERSION = 'v512 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -5877,7 +5877,7 @@ function viewInvoices() {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
   view().innerHTML = list.length ? `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
       <div class="grow"><div class="name">${t('inv.no', { n: esc(String(i.number)) })}</div>
-      <div class="sub">${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')} · ${esc(STATUS_LABEL[i.status] || '')}${i.remaining ? ' · ' + egpIn(i, i.remaining) : ''}</div></div>
+      <div class="sub">${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')} · ${esc(t('status.' + i.status, null) || STATUS_LABEL[i.status] || '')}${i.remaining ? ' · ' + egpIn(i, i.remaining) : ''}</div></div>
       <div class="amt">${i.total == null ? '—' : egpIn(i, i.total)}</div></a>`).join('')}</div>`
     : `<div class="card"><p class="muted">${t('inv.empty')}</p></div>`;
 }
@@ -13983,7 +13983,7 @@ function viewAging() {
           const b = rep.mixed ? rep.byCurrency[code] : rep.totals;
           const money = (v) => egpIn({ currency: code === 'BASE' ? moneyCurrency().code : code }, v);
           return `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(code === 'BASE' ? moneyCurrency().code : code)}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>`
-            + BUCKETS.map((bk, i) => `<div class="sum"><span>${esc(bk.name)}</span><b${i === 3 ? ' style="color:var(--accent)"' : ''}>${money(b[bk.key])}</b></div>`).join('')
+            + BUCKETS.map((bk, i) => `<div class="sum"><span>${esc(t('ag.bucket.' + bk.key))}</span><b${i === 3 ? ' style="color:var(--accent)"' : ''}>${money(b[bk.key])}</b></div>`).join('')
             + `<div class="sum" style="font-weight:700"><span>${t('common.total')}</span><span>${money(b.total)}</span></div>`;
         };
         return (rep.mixed ? `<p class="note" style="color:#8a4b00">${esc(t('rep.mixedNote'))}</p>` : '') + codes.map(rowOf).join('');
@@ -13993,7 +13993,7 @@ function viewAging() {
       ${rep.customers.length ? rep.customers.map((c) => `<div class="item">
         <div class="grow"><div class="name">${esc(c.customerName || t('ag.noName'))}</div>
           <div class="sub">${t('ag.line', { n: esc(c.invoices), d: esc(c.oldestDays) })}</div>
-          <div class="sub" style="font-size:12px">${BUCKETS.map((b) => (c[b.key] ? `${esc(b.name)}: ${egpIn(c, c[b.key])}` : '')).filter(Boolean).join(' · ')}</div>
+          <div class="sub" style="font-size:12px">${BUCKETS.map((b) => (c[b.key] ? `${esc(t('ag.bucket.' + b.key))}: ${egpIn(c, c[b.key])}` : '')).filter(Boolean).join(' · ')}</div>
         </div>
         <div class="amt">${egpIn(c, c.total)}${c.currency ? ` <span class="muted" style="font-size:12px">${esc(c.currency)}</span>` : ''}</div>
       </div>`).join('') : `<div class="empty">${t('ag.empty')}</div>`}
@@ -14010,9 +14010,9 @@ function viewAging() {
           </select></div>
           <button class="btn" data-link="${esc(p.id)}">اربط</button>
         </div>
-      </div>`).join('') : '<p class="muted">كل الدفعات مربوطة.</p>'}
+      </div>`).join('') : `<p class="muted">${esc(t('ag.allLinked'))}</p>`}
     </div>
-    <button class="btn block" id="agPrint">طباعة أعمار الديون</button>
+    <button class="btn block" id="agPrint">${esc(t('ag.print'))}</button>
     <div style="height:12px"></div>`;
   const root = view();
   root.querySelectorAll('[data-link]').forEach((b) => {
