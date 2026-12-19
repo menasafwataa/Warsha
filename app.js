@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v537 · 2026-12-19';
+const APP_VERSION = 'v538 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -7108,7 +7108,11 @@ function viewMaintenanceItem(id) {
         if (el.type === 'hidden') return;
         el.value = '';
       });
-      // ٢) والنقل على الطلب المحفوظ
+      // ٢) والنقل على الطلب المحفوظ.
+      // permitLeaving قبل النقل: الحفظ بينضّف الخانات، والتنضيف ده كان بيخلّي شاشة
+      // الصيانة «متسخة»، فحارس الكلام غير المحفوظ كان بيرجّع الهاش لـ#/maintenance/new
+      // والطلب يتسجل واليوزر يفضل على شاشة طلب جديد.
+      permitLeaving();
       const target = `#/maintenance/${rec.id}`;
       if (location.hash === target) { route(); return; }
       location.hash = target;
@@ -12207,7 +12211,10 @@ function viewReports() {
       viewReports();
     };
   });
-  $('#repPrint', root).onclick = () => printReport(view());
+  // ترويسة تقرير الفترة: كانت بتطلع بعنوان الشاشة بس من غير الفترة نفسها،
+  // فالورقة اللي بتتسلّم مش معروف هي عن أنهي فترة. الفترة بتتحسب من نفس
+  // المتغيرين اللي التقرير بيحسب بيهم (from/to)، مش من الشاشة.
+  $('#repPrint', root).onclick = () => printReport(view(), { title: 'تقرير الفترة', period: `من ${arDate(from)} لـ ${arDate(to)}` });
 }
 // ===== شاشة القفل =====
 function viewLock() {

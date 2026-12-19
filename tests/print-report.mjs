@@ -17,7 +17,7 @@ ok('فيه دالة طباعة واحدة', () => {
 ok('كل شاشات التقارير بتستخدمها بدل window.print', () => {
   const direct = (app.match(/onclick\s*=\s*\(\)\s*=>\s*window\.print\(\)/g) || []).length;
   assert.equal(direct, 0, `لسه فيه ${direct} زرار بيطبع الصفحة زي ما هي`);
-  const wired = (app.match(/printReport\(view\(\)\)/g) || []).length;
+  const wired = (app.match(/printReport\(view\(/g) || []).length;
   assert.ok(wired >= 14, `مربوط ${wired} شاشة بس`);
 });
 
