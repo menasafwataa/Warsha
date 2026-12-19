@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v445 · 2026-12-19';
+const APP_VERSION = 'v446 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1002,6 +1002,30 @@ async function saveWorkshop() {
   w.settings = (theirs && state.settingsBase) ? mergeSettings(state.settingsBase, state.settings, theirs) : state.settings;
   await db.put('workshops', w);
   state.settingsBase = structuredClone(state.settings);
+}
+
+/** سجل من بيانات المثال؟ معرّفات seedDemo بتبدأ بـdemo- أو بتحتوي -demo- */
+function isDemoRecord(r) {
+  const id = String((r && r.id) || '');
+  return /^demo-/.test(id) || /-demo-/.test(id) || /^demo$/.test(String((r && r.customerId) || ''));
+}
+
+/** مسح بيانات المثال: بيمسح سجلات العرض بس، ومش بيلمس أي مستند حقيقي. */
+async function clearDemoData() {
+  let removed = 0;
+  for (const store of BACKUP_STORES) {
+    let rows = [];
+    try { rows = await db.getAll(store); } catch (e) { continue; }
+    for (const r of rows) {
+      if (!isDemoRecord(r)) continue;
+      try { await db.del(store, r.id); removed += 1; } catch (e) { void e; }
+    }
+  }
+  // ذاكرة الشاشة من نفس المصادر
+  for (const k of ['customers', 'orders', 'invoices', 'payments', 'workers', 'attendance', 'expenses', 'returns', 'designs', 'measurements', 'wages', 'supplierMoves', 'purchases', 'deliveries']) {
+    if (Array.isArray(state[k])) state[k] = state[k].filter((r) => !isDemoRecord(r));
+  }
+  return removed;
 }
 
 async function seedDemo() {
@@ -4473,6 +4497,9 @@ function viewSettings() {
         if (!okCur) { if (curSel) curSel.value = oldCur; return false; }
         s.currencies = rebaseCurrencies(s, newCur);
         s.currencyBase = newCur;
+        // أسعار التكلفة (شراء القطاع/الزجاج/الإكسسوار والأجرة) مش بتتحول مع العملة.
+        // بنعلّم ده عشان الشاشة ما تقولش «خسارة» على مقارنة رقمين من عملتين.
+        s.costCurrencyNote = { from: oldCur, to: newCur, at: new Date().toISOString() };
       }
       s.currency = newCur;
       setMoneyCurrency(workshopCurrency(s.currency));
@@ -8390,7 +8417,19 @@ function profitCard(o) {
   const knownByRecord = typeof o.costKnown === 'boolean' ? o.costKnown : !!(c && c.known);
   // لو الحساب الحالي بقى شايف نقص، الربح المحفوظ مش موثوق — نقوله «مش معروف» بدل رقم قديم
   const liveComplete = !c || c.known !== false;
-  const costKnown = knownByRecord && liveComplete && Number(o.costTotal) > 0;
+  // أسعار التكلفة مش بتتحول مع عملة الورشة: لو العملة اتغيّرت بعد ما الأسعار اتسجلت،
+  // التكلفة المحفوظة بأرقام العملة القديمة — ما ينفعش تتقارن بالإجمالي الجديد وتطلع «خسارة».
+  const curNote = state.settings.costCurrencyNote;
+  const docCur = String(o.currency || moneyCurrency().code || '').toUpperCase();
+  const costStale = !!(curNote && curNote.from && curNote.to
+    && String(curNote.from).toUpperCase() !== String(curNote.to).toUpperCase()
+    && docCur === String(curNote.to).toUpperCase());
+  const staleBanner = costStale ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
+    <b>${t('coststale.title')}</b>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">${t('coststale.body', { from: esc(workshopCurrency(curNote.from).en), to: esc(workshopCurrency(curNote.to).en) })}</p>
+    <a class="btn block" href="#/settings/costs" style="margin-top:8px">${t('coststale.open')}</a>
+  </div>` : '';
+  const costKnown = knownByRecord && liveComplete && Number(o.costTotal) > 0 && !costStale;
   const cost = costKnown ? Number(o.costTotal) : null;
   const sale = o.total == null || o.total === '' ? null : Number(o.total);
   const profitKnown = costKnown && sale != null;
@@ -8404,7 +8443,7 @@ function profitCard(o) {
     .filter(([, p]) => (p.pricePerKg != null && p.pricePerKg !== '') && p.source === 'estimate')
     .map(([, p]) => Number(p.pricePerKg));
   const estPrice = estimated.length ? Math.max(...estimated) : null;
-  return `${costWarningBanner(costMissing, 'profit')}<div class="card">
+  return `${staleBanner}${costWarningBanner(costMissing, 'profit')}<div class="card">
     <h2>${t('profit.title')}</h2>
     <div class="sum"><span>${t('profit.cost')}</span><b>${cost == null ? t('profit.unknown') : egp(cost)}</b></div>
     ${c ? `<div class="muted" style="font-size:12px">
@@ -13954,7 +13993,16 @@ function viewDanger() {
   // حركات موردين قديمة (مشتريات) اتسجلت من غير فاتورة شراء: الفلوس على كشف الحساب والمستند غايب
   const supMvPln = planSupplierMoveMigration({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
   const migLog = (state.settings.activity || []).filter((e) => e.kind === 'deposit-migration').slice(0, 3);
+  // بيانات المثال: علامة ظاهرة + زرار مسح، عشان أي حد فتح ?demo=1 على جهاز فاضي
+  // ما يفضلش شايف عملاء وأوامر مش بتاعته في الاستخدام العادي.
+  const demoCount = ['customers', 'orders', 'invoices', 'payments'].reduce((a, k) => a + (state[k] || []).filter(isDemoRecord).length, 0);
   view().innerHTML = `
+    ${demoCount ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
+      <h2>${t('demo.title')}</h2>
+      <p class="muted">${t('demo.body', { n: arDigits(demoCount) })}</p>
+      <button class="btn primary block" id="demoClear" style="margin-top:8px">${t('demo.clear')}</button>
+      <div class="muted" id="demoOut" style="margin-top:6px"></div>
+    </div>` : ''}
     <div class="card">
       <h2>${t('supmv.title')}</h2>
       <p class="muted">${t('supmv.body')}</p>
@@ -14072,6 +14120,19 @@ function viewDanger() {
         await db.saveSettings(state.settings);
       } catch (e) { void e; }
       toast(t('dlvpur.done', { n: arDigits(res.count) }));
+      viewDanger();
+    };
+  }
+  const demoBtn = root.querySelector('#demoClear');
+  if (demoBtn) {
+    demoBtn.onclick = async () => {
+      if (!await confirmSheet(t('demo.ask'))) return;
+      demoBtn.disabled = true;
+      const out = root.querySelector('#demoOut');
+      if (out) out.textContent = t('demo.working');
+      const removed = await clearDemoData();
+      if (out) out.textContent = t('demo.removed', { n: arDigits(removed) });
+      toast(t('demo.done'));
       viewDanger();
     };
   }
