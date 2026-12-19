@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v577 · 2026-12-19';
+const APP_VERSION = 'v578 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1426,7 +1426,20 @@ function netDot() {
 
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.register('./sw.js').then((reg) => {
+    // فحص تحديث صريح: من غير كده المتصفح ممكن يفضل على نسخة قديمة أسبوع،
+    // والكاش القديم يفضل يخدم حزمة قديمة (ده اللي وقّف البرنامج عند مينا).
+    try { reg.update().catch(() => {}); } catch (e) { void e; }
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      if (!w) return;
+      w.addEventListener('statechange', () => {
+        if (w.state === 'installed' && navigator.serviceWorker.controller) {
+          try { w.postMessage({ type: 'SKIP_WAITING' }); } catch (e) { void e; }
+        }
+      });
+    });
+  }).catch(() => {});
   // لما نسخة جديدة تمسك الصفحة، بنعمل تحديث واحد عشان مينا مايفضلش على كاش قديم.
   // بس **ممنوع** واللي بيكتب على الشاشة: التحديث كان بياخد اللي مكتوب في الهوا
   // (المراجع كتب في خانة التاريخ والصفحة اتحدّثت ففضلت فاضية من غير أي رسالة).
