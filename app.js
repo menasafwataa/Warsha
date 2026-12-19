@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v480 · 2026-12-19';
+const APP_VERSION = 'v481 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -10100,7 +10100,8 @@ function reportDocs() {
     invoices: b.invoices, payments: b.payments, returns: b.returns,
     orders: state.orders || [], expenses: p.expenses, wages: p.wages,
     purchases: state.purchases || [], supplierMoves: t.supplierMoves,
-    deliveries: st.deliveries, issues: st.issues, offcuts: st.offcuts, adjustments: st.adjustments
+    deliveries: st.deliveries, issues: st.issues, offcuts: st.offcuts, adjustments: st.adjustments,
+    baseCurrency: moneyCurrency().code
   };
 }
 
@@ -11816,6 +11817,11 @@ function viewReports() {
   const docs = reportDocs();
   const r = rangeReport({ from, to }, docs);
   const tot = taxReport({ from, to }, docs, S);
+  // عملة العرض: عملة المستندات نفسها. لو الفترة فيها أكتر من عملة، مفيش جمع —
+  // كل عملة بتتعرض لوحدها (قرار محاسبي: ممنوع تحويل صامت وممنوع جمع عملتين).
+  const curCode = (code) => (code === 'BASE' ? moneyCurrency().code : (code || moneyCurrency().code));
+  const inCur = (code, v) => egpIn({ currency: curCode(code) }, v);
+  const curKeys = r.mixed ? Object.keys(r.byCurrency) : [r.currencies && r.currencies[0] ? r.currencies[0] : moneyCurrency().code];
   const st = stockPeriodReport({ from, to }, {
     deliveries: state.deliveries || [], issues: state.issues || [],
     returns: state.returns || [], adjustments: state.adjustments || []
@@ -11842,16 +11848,21 @@ function viewReports() {
         // عشان محدش يفتكر إن الربح صفر وهو لسه مش محسوب.
         const hasInv = state.invoices.length > 0;
         const dash = t('rep.dash');
-        const money = (v) => (hasInv ? egp(v) : dash);
         const num = (v) => arDigits(v);
+        const rowsOf = (b, code) => {
+          const money = (v) => (hasInv ? inCur(code, v) : dash);
+          return `<div class="sum"><span>المبيعات</span><b>${money(b.sales)}</b></div>`
+            + `<div class="sum"><span>مرتجعات</span><span>${money(-b.saleReturns)}</span></div>`
+            + `<div class="sum"><span>صافي المبيعات</span><b>${money(b.netSales)}</b></div>`
+            + `<div class="sum"><span>التكلفة</span><span>${money(b.cost)}</span></div>`
+            + `<div class="sum"><span>الربح الإجمالي</span><b>${money(b.gross)}${hasInv && b.marginPct != null ? ' · ' + pctLabel(b.marginPct) : ''}</b></div>`
+            + `<div class="sum"><span>مصاريف الورشة</span><span>${money(-b.expenses)}</span></div>`
+            + `<div class="sum"><span>الربح الصافي</span><b>${money(b.net)}</b></div>`;
+        };
+        const head = (code) => `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(curCode(code))}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>`;
         return (hasInv ? '' : `<p class="note">${t('rep.noSales')}</p>`)
-          + `<div class="sum"><span>المبيعات</span><b>${money(r.sales)}</b></div>`
-          + `<div class="sum"><span>مرتجعات</span><span>${money(-r.saleReturns)}</span></div>`
-          + `<div class="sum"><span>صافي المبيعات</span><b>${money(r.netSales)}</b></div>`
-          + `<div class="sum"><span>التكلفة</span><span>${money(r.cost)}</span></div>`
-          + `<div class="sum"><span>الربح الإجمالي</span><b>${money(r.gross)}${hasInv && r.marginPct != null ? ' · ' + pctLabel(r.marginPct) : ''}</b></div>`
-          + `<div class="sum"><span>مصاريف الورشة</span><span>${money(-r.expenses)}</span></div>`
-          + `<div class="sum"><span>الربح الصافي</span><b>${money(r.net)}</b></div>`
+          + (r.mixed ? `<p class="note" style="color:#8a4b00">${esc(t('rep.mixedNote'))}</p>` : '')
+          + curKeys.map((code) => (r.mixed ? head(code) : '') + rowsOf(r.mixed ? r.byCurrency[code] : r, code)).join('')
           + `<div class="muted" style="font-size:12px;display:flex;flex-wrap:wrap;gap:4px 10px;white-space:normal;line-height:1.7">`
             + `<span><bdi>${num(r.counts.invoices)}</bdi> ${t('rep.invWord')}</span>`
             + `<span><bdi>${num(r.counts.orders)}</bdi> ${t('rep.ordWord')}</span>`
@@ -11864,12 +11875,15 @@ function viewReports() {
     <div class="card">
       <h2>تحصيل ومشتريات</h2>
       ${(() => {
-        // نفس القاعدة: مفيش مستندات؟ «—» مش «٠ ج»
-        const any = Number(r.collections) || Number(r.purchasesTotal) || Number(r.supplierPaid);
-        const money = (v) => (any ? egp(v) : t('rep.dash'));
-        return `<div class="sum"><span>تحصيل من العملاء</span><b>${money(r.collections)}</b></div>
-      <div class="sum"><span>فواتير شراء</span><span>${money(r.purchasesTotal)}</span></div>
-      <div class="sum"><span>مدفوع للموردين</span><span>${money(r.supplierPaid)}</span></div>`;
+        // نفس القاعدة: مفيش مستندات؟ «—» مش «٠ ج» — وكل عملة لوحدها
+        const rowsOf = (b, code) => {
+          const any = Number(b.collections) || Number(b.purchasesTotal) || Number(b.supplierPaid);
+          const money = (v) => (any ? inCur(code, v) : t('rep.dash'));
+          return `<div class="sum"><span>تحصيل من العملاء</span><b>${money(b.collections)}</b></div>
+      <div class="sum"><span>فواتير شراء</span><span>${money(b.purchasesTotal)}</span></div>
+      <div class="sum"><span>مدفوع للموردين</span><span>${money(b.supplierPaid)}</span></div>`;
+        };
+        return curKeys.map((code) => (r.mixed ? `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(curCode(code))}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>` : '') + rowsOf(r.mixed ? r.byCurrency[code] : r, code)).join('');
       })()}
     </div>
 
@@ -11878,13 +11892,19 @@ function viewReports() {
       ${(() => {
         // مفيش فواتير خالص؟ كارت الضريبة كله «—» مش خمس سطور ٠ ج
         const hasInv = state.invoices.length > 0;
-        const money = (v) => (hasInv ? egp(v) : t('rep.dash'));
-        return `<div class="sum"><span>${t('tax.rep.taxableSales')}</span><span>${money(tot.salesTotal)}</span></div>`
-          + `<div class="sum"><span>${t('tax.rep.grossOutput')}</span><span>${money(tot.outputGross)}</span></div>`
-          + (tot.returnsTax ? `<div class="sum"><span>${t('tax.rep.returnsTax')}</span><span>${egpMinus(tot.returnsTax)}</span></div>` : '')
-          + `<div class="sum"><span>${t('tax.rep.output')}</span><b>${money(tot.output)}</b></div>`
-          + `<div class="sum"><span>${t('tax.rep.input')}</span><span>${money(tot.input)}</span></div>`
-          + `<div class="sum"><span>${t('tax.rep.payable')}</span><b>${money(tot.payable)}</b></div>`;
+        const taxKeys = tot.mixed ? Object.keys(tot.byCurrency) : [null];
+        const rowsOf = (b, code) => {
+          const money = (v) => (hasInv ? inCur(code, v) : t('rep.dash'));
+          return `<div class="sum"><span>${t('tax.rep.taxableSales')}</span><span>${money(b.salesTotal)}</span></div>`
+            + `<div class="sum"><span>${t('tax.rep.grossOutput')}</span><span>${money(b.outputGross)}</span></div>`
+            + (b.returnsTax ? `<div class="sum"><span>${t('tax.rep.returnsTax')}</span><span>${egpMinus(b.returnsTax)}</span></div>` : '')
+            + `<div class="sum"><span>${t('tax.rep.output')}</span><b>${money(b.output)}</b></div>`
+            + `<div class="sum"><span>${t('tax.rep.input')}</span><span>${money(b.input)}</span></div>`
+            + `<div class="sum"><span>${t('tax.rep.payable')}</span><b>${money(b.payable)}</b></div>`;
+        };
+        return (tot.mixed ? `<p class="note" style="color:#8a4b00">${esc(t('rep.mixedNote'))}</p>` : '')
+          + taxKeys.map((code) => (code ? `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(curCode(code))}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>` : '')
+            + rowsOf(code ? tot.byCurrency[code] : tot, code || curKeys[0])).join('');
       })()}
       <div class="muted" style="font-size:12px">${t('tax.rep.counts', { n: arDigits(tot.invoicesWithTax), m: arDigits(tot.invoicesWithoutTax) })} · ${t('tax.rep.notRevenue')}</div>
       <div class="muted" style="font-size:12px">${t('tax.rep.inputNote')}${tot.unknownPurchases ? ' ' + t('tax.rep.unknownPurchases', { n: arDigits(tot.unknownPurchases) }) : ''}</div>

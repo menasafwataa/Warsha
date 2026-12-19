@@ -27,11 +27,58 @@ export function taxIncluded(amount, rate) {
   return r2((a * r) / (100 + r));
 }
 
+/** عملة المستند: اللي متسجلة عليه، وإلا عملة الورشة (المستندات القديمة). */
+const codeOf = (doc, base) => String((doc && doc.currency) || base || '').toUpperCase();
+
+/**
+ * تقسيم مستندات التقرير بعملتها — ممنوع نجمع عملتين في رقم واحد،
+ * وممنوع نحوّل في السكوت. المستند اللي مالهوش عملة بياخد عملة الورشة.
+ */
+export function splitByCurrency(docs = {}, base = '') {
+  const keys = ['invoices', 'payments', 'expenses', 'returns', 'purchases', 'orders', 'supplierMoves', 'wages'];
+  const groups = new Map();
+  const bucket = (code) => {
+    const k = code || 'BASE';
+    if (!groups.has(k)) groups.set(k, {});
+    return groups.get(k);
+  };
+  for (const key of keys) {
+    for (const d of docs[key] || []) bucket(codeOf(d, base))[key] = [...(bucket(codeOf(d, base))[key] || []), d];
+  }
+  return groups;
+}
+
 /**
  * تقرير الفترة.
  * orders فيها costTotal محفوظ مع الأمر (تكلفة وقت البيع).
+ * أكتر من عملة؟ الأرقام بتتطلع لكل عملة لوحدها (`byCurrency`)، والإجمالي المالي بيبقى null.
  */
 export function rangeReport({ from, to } = {}, docs = {}) {
+  const base = String(docs.baseCurrency || '').toUpperCase();
+  const groups = splitByCurrency(docs, base);
+  if (groups.size > 1) {
+    const byCurrency = {};
+    for (const [code, d] of groups) byCurrency[code] = rangeReportOne({ from, to }, d);
+    const counts = Object.values(byCurrency).reduce((a, r) => ({
+      invoices: a.invoices + r.counts.invoices, orders: a.orders + r.counts.orders,
+      purchases: a.purchases + r.counts.purchases, expenses: a.expenses + r.counts.expenses
+    }), { invoices: 0, orders: 0, purchases: 0, expenses: 0 });
+    const money = { sales: null, saleReturns: null, netSales: null, salesGross: null, salesTax: null, cost: null,
+      gross: null, expenses: null, wages: null, net: null, collections: null, purchasesTotal: null, supplierPaid: null, marginPct: null };
+    return {
+      ...money, from: from || null, to: to || null, mixed: true,
+      currencies: [...groups.keys()].filter((k) => k !== 'BASE').concat(groups.has('BASE') ? [base || 'BASE'] : []),
+      byCurrency, counts,
+      missingCost: Object.values(byCurrency).reduce((a, r) => a + r.missingCost, 0)
+    };
+  }
+  const only = groups.size ? [...groups.values()][0] : {};
+  const one = rangeReportOne({ from, to }, only);
+  const code = groups.size ? [...groups.keys()][0] : (base || null);
+  return { ...one, mixed: false, currencies: code && code !== 'BASE' ? [code] : (code === 'BASE' ? [base || 'BASE'] : []), byCurrency: { [code || 'BASE']: one } };
+}
+
+function rangeReportOne({ from, to } = {}, docs = {}) {
   const { invoices = [], payments = [], expenses = [], returns = [], purchases = [], orders = [], supplierMoves = [] } = docs;
   const invs = invoices.filter((i) => inRange(i.date, from, to));
   const pays = payments.filter((p) => inRange(p.date, from, to));
@@ -84,6 +131,19 @@ export function rangeReport({ from, to } = {}, docs = {}) {
 
 /** تقرير الضريبة: مخرجات − مدخلات = الصافي. */
 export function taxReport({ from, to } = {}, docs = {}, settings = {}) {
+  const base = String(docs.baseCurrency || settings.currency || '').toUpperCase();
+  const groups = splitByCurrency({ invoices: docs.invoices, purchases: docs.purchases, returns: docs.returns }, base);
+  if (groups.size > 1) {
+    const byCurrency = {};
+    for (const [code, d] of groups) byCurrency[code] = taxReportOne({ from, to }, d, settings);
+    return { mixed: true, currencies: [...groups.keys()], byCurrency, rate: taxRate(settings), from: from || null, to: to || null,
+      salesTotal: null, purchasesTotal: null, output: null, input: null, payable: null, invoicesWithTax: 0, invoicesWithoutTax: 0, unknownPurchases: 0 };
+  }
+  const only = groups.size ? [...groups.values()][0] : docs;
+  return { ...taxReportOne({ from, to }, only, settings), mixed: false };
+}
+
+function taxReportOne({ from, to } = {}, docs = {}, settings = {}) {
   const rate = taxRate(settings);
   const invoices = (docs.invoices || []).filter((i) => inRange(i.date, from, to));
   const purchases = (docs.purchases || []).filter((p) => inRange(p.date, from, to));
