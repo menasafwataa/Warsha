@@ -25,4 +25,9 @@ ok('الحفظ الناجح بيقول إنه نجح', () => {
   assert.ok(/toast\('اتسجل التوريد'|toast\(t\('dlv\.saved'\)/.test(src), 'مفيش رسالة نجاح للتوريد');
 });
 
+ok('زرار «سجّل التوريد» بيمنع الآجل من غير مورد ويقول السبب', () => {
+  assert.ok(/const dlvSubmit = root\.querySelector\('#dlvf button\[type="submit"\]'\)/.test(src), 'مفيش حارس على زرار التوريد');
+  assert.ok(/toast\(t\('pur\.supplierRequired'\)\)/.test(src), 'مفيش رسالة للمورد الناقص');
+});
+
 console.log(`\n✓ ${pass} اختبار ناجح (نتيجة الحفظ بتظهر للمستخدم)`);
