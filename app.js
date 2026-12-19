@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v557 · 2026-12-19';
+const APP_VERSION = 'v558 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1988,12 +1988,26 @@ function customerFormScreen(existing) {
     }
     // تعديل = نفس العميل بنفس الـid. الرصيد الافتتاحي والرصيد والفاتورات
     // ما بيتلمسوش: اللي بيتغيّر بيانات العميل بس (اسم/تليفون/عنوان/حد ائتمان/ضريبة).
-    const c = isEdit
-      ? { ...existing, ...v.value, id: existing.id, workshopId: existing.workshopId || wid(),
-          openingBalance: existing.openingBalance, createdAt: existing.createdAt,
-          updatedAt: new Date().toISOString() }
-      : { id: uid('c'), ...v.value, workshopId: wid(), createdAt: new Date().toISOString() };
-    await db.put('customers', c);
+    // تعديل: بنحفظ **الحقول اللي المستخدم غيّرها بس** فوق اللي في القاعدة دلوقتي.
+    // لو تاب تاني عدّل نفس العميل في نفس الوقت، تعديله ما يتمسحش.
+    let c;
+    if (isEdit) {
+      const patch = {};
+      for (const [k, v2] of Object.entries(v.value)) {
+        const before = existing[k] == null ? '' : existing[k];
+        const after = v2 == null ? '' : v2;
+        if (JSON.stringify(before) !== JSON.stringify(after)) patch[k] = v2;
+      }
+      patch.updatedAt = new Date().toISOString();
+      c = await db.mergePut('customers', existing.id, existing, patch);
+      c.openingBalance = existing.openingBalance;
+      c.createdAt = existing.createdAt;
+      c.workshopId = existing.workshopId || wid();
+      await db.put('customers', c);
+    } else {
+      c = { id: uid('c'), ...v.value, workshopId: wid(), createdAt: new Date().toISOString() };
+      await db.put('customers', c);
+    }
     if (isEdit) {
       const ix = state.customers.findIndex((x) => x.id === c.id);
       if (ix >= 0) state.customers[ix] = c; else state.customers.push(c);

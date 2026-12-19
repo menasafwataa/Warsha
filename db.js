@@ -124,6 +124,19 @@ function notifyWrite(store, value, deleted) {
 export const put = (store, value, opts = {}) => run(store, 'readwrite', (s) => reqOf(s.put(value)))
   .then((r) => { if (opts.sync !== false) notifyWrite(store, value, false); return r; });
 export const get = (store, key) => run(store, 'readonly', (s) => reqOf(s.get(key)));
+
+/**
+ * حفظ بدمج: بياخد الصف الحالي من القاعدة ويطبّق **التغييرات اللي المستخدم عملها بس**.
+ * قبل كده كل شاشة كانت بتكتب السجل كله من نسختها، فتاب تاني فاتح من زمان كان
+ * بيمسح تعديل تاب أول في السكوت (نفس العميل، نفس العنوان).
+ * patch = {حقل: القيمة الجديدة} للحقول اللي اتغيّرت في الشاشة.
+ */
+export async function mergePut(store, key, base, patch = {}) {
+  const fresh = await get(store, key);
+  const merged = { ...(fresh || base || {}), ...patch, id: (fresh && fresh.id) || (base && base.id) || key };
+  await put(store, merged);
+  return merged;
+}
 export const getAll = (store) => run(store, 'readonly', (s) => reqOf(s.getAll()));
 export const del = (store, key, opts = {}) => run(store, 'readwrite', (s) => reqOf(s.delete(key)))
   .then((r) => { if (opts.sync !== false) notifyWrite(store, { id: key }, true); return r; });
