@@ -76,3 +76,62 @@ export function nextPurchaseNumber(invoices = []) {
   const max = invoices.reduce((m, i) => Math.max(m, Number(i.number) || 0), 0);
   return max + 1;
 }
+
+/**
+ * التوريد اللي اتسجل من شاشة المخزون من غير فاتورة شراء: الفلوس بتتحسب على المورد
+ * (حركة مشتريات) لكن الفاتورة نفسها مش موجودة في «فواتير الشراء»، فالمشتريات أقل من
+ * الحقيقة. الدالة دي بتقول إيه اللي محتاج فاتورة، وبتعملها.
+ */
+export function orphanDeliveries({ deliveries = [], purchases = [] } = {}) {
+  const linked = new Set((purchases || []).map((p) => p && p.deliveryId).filter(Boolean));
+  const byId = new Set((purchases || []).map((p) => p && p.id).filter(Boolean));
+  return (deliveries || []).filter((d) => {
+    if (!d || d.purchaseId && byId.has(d.purchaseId)) return false;
+    if (linked.has(d.id)) return false;
+    // مرتجع الدهان مالوش فلوس — مش فاتورة شراء
+    if (d.source === 'painting') return false;
+    if (!(Number(d.bars) > 0)) return false;
+    return true;
+  });
+}
+
+export function planDeliveryPurchaseMigration({ deliveries = [], purchases = [] } = {}) {
+  const orphans = orphanDeliveries({ deliveries, purchases });
+  const priced = orphans.filter((d) => Number(d.amount) > 0);
+  return {
+    count: priced.length,
+    total: r2(priced.reduce((a, d) => a + (Number(d.amount) || 0), 0)),
+    bars: priced.reduce((a, d) => a + (Number(d.bars) || 0), 0),
+    deliveries: priced
+  };
+}
+
+/** بينشئ فاتورة شراء لكل توريد مالوش فاتورة، وبيربطهم ببعض. */
+export function applyDeliveryPurchaseMigration({ deliveries = [], purchases = [] } = {}, { workshopId = '', currency = '' } = {}) {
+  const plan = planDeliveryPurchaseMigration({ deliveries, purchases });
+  const created = [];
+  const updated = [];
+  let number = nextPurchaseNumber(purchases);
+  for (const d of plan.deliveries) {
+    const inv = purchaseInvoiceRecord({
+      supplierId: d.supplierId || null,
+      number,
+      supplierInvoiceNo: d.invoiceNo || '',
+      date: d.date,
+      terms: d.terms || 'credit',
+      note: 'توريد مخزون (ترحيل)',
+      lines: [{
+        profileSystem: d.profileSystem, role: d.role, color: d.color, bars: d.bars,
+        barLengthMm: d.barLengthMm, totalKg: d.totalKg, pricePerKg: d.pricePerKg, pricePerBar: d.pricePerBar
+      }]
+    });
+    inv.source = 'delivery';
+    inv.deliveryId = d.id;
+    if (workshopId) inv.workshopId = workshopId;
+    if (currency) inv.currency = currency;
+    created.push(inv);
+    updated.push({ ...d, purchaseId: inv.id });
+    number += 1;
+  }
+  return { created, updated, count: created.length, total: plan.total };
+}

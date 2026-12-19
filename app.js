@@ -133,7 +133,7 @@ import { customerStatement, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
 import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, ACCOUNT_KINDS } from './treasury.js';
-import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber } from './purchases.js';
+import { purchaseInvoiceRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
@@ -10255,8 +10255,28 @@ function viewStock() {
     rec.workshopId = wid();
     // التوريد بينزل على المستودع الرئيسي للفرع (التحويل بينقل بين المستودعات بعد كده)
     rec.warehouseId = (f.get('warehouseId') || '') || MAIN_WAREHOUSE_ID;
+    // فاتورة الشراء بتتعمل من نفس التوريد: من غيرها التوريد بيغيب عن «فواتير الشراء»
+    // والفلوس تبان على المورد بس (مينا ١٩ ديسمبر).
+    let purchaseInv = null;
+    if (rec.amount > 0) {
+      purchaseInv = purchaseInvoiceRecord({
+        supplierId: rec.supplierId, number: nextPurchaseNumber(state.purchases || []),
+        supplierInvoiceNo: rec.invoiceNo || '', date: rec.date, terms: rec.terms, note: 'توريد مخزون',
+        lines: [{ profileSystem: rec.profileSystem, role: rec.role, color: rec.color, bars: rec.bars,
+          barLengthMm: rec.barLengthMm, totalKg: rec.totalKg, pricePerKg: rec.pricePerKg, pricePerBar: rec.pricePerBar }]
+      });
+      purchaseInv.workshopId = wid();
+      purchaseInv.source = 'delivery';
+      purchaseInv.deliveryId = rec.id;
+      purchaseInv.currency = rec.currency || moneyCurrency().code;
+      rec.purchaseId = purchaseInv.id;
+    }
     await db.put('deliveries', rec);
     state.deliveries = [...(state.deliveries || []), rec];
+    if (purchaseInv) {
+      await db.put('purchases', purchaseInv);
+      state.purchases = [...(state.purchases || []), purchaseInv];
+    }
     // الفاتورة بتتسجل على المورد: آجل = علينا، نقدي = علينا ودفعناه
     if (rec.supplierId && rec.amount > 0) {
       const base = { supplierId: rec.supplierId, date: rec.date, amount: rec.amount, note: rec.invoiceNo || 'توريد', workshopId: wid() };
@@ -13824,6 +13844,8 @@ function viewDanger() {
   const migPlan = planDepositMigration({ invoices: billingDocs().invoices, payments: billingDocs().payments });
   // عربون الأوامر: رقم على الأمر من غير سند قبض — العميل دفع والبرنامج لسه محسّبه الباقي كامل
   const ordDepPlan = planOrderDepositMigration({ orders: state.orders || [], invoices: billingDocs().invoices, payments: billingDocs().payments });
+  // توريد اتسجل من المخزون من غير فاتورة شراء: الفلوس على المورد بس المستند غايب
+  const dlvPln = planDeliveryPurchaseMigration({ deliveries: state.deliveries || [], purchases: state.purchases || [] });
   const migLog = (state.settings.activity || []).filter((e) => e.kind === 'deposit-migration').slice(0, 3);
   view().innerHTML = `
     <div class="card">
@@ -13868,6 +13890,17 @@ function viewDanger() {
       ` : `<p class="muted">${t('dep.none')}</p>`}
       <div class="muted" id="ordDepOut" style="margin-top:6px"></div>
     </div>
+    <div class="card">
+      <h2>${t('dlvpur.title')}</h2>
+      <p class="muted">${t('dlvpur.body')}</p>
+      ${dlvPln.count ? `
+        <div class="sum" style="font-weight:700"><span>${t('dlvpur.count')}</span><span>${arDigits(dlvPln.count)}</span></div>
+        <div class="sum"><span>${t('dlvpur.total')}</span><b>${egp(dlvPln.total)}</b></div>
+        <div class="sum"><span>${t('dlvpur.bars')}</span><span>${arDigits(dlvPln.bars)}</span></div>
+        <button class="btn primary block" id="dlvPurRun" style="margin-top:10px">${t('dlvpur.run', { n: arDigits(dlvPln.count) })}</button>
+      ` : `<p class="muted">${t('dlvpur.none')}</p>`}
+      <div class="muted" id="dlvPurOut" style="margin-top:6px"></div>
+    </div>
     <div class="card" style="border:1px solid #e0b4b4">
       <h2>تصفير الدفتر</h2>
       <p class="muted">بيشيل كل المستندات ويسيب الإعدادات (الأسعار والقطاعات والألوان والصنايعية والموردين والمستخدمين). قبل التنفيذ بتنزّل نسخة احتياطية إجبارية.</p>
@@ -13899,6 +13932,29 @@ function viewDanger() {
         await db.saveSettings(state.settings);
       } catch (e) { void e; }
       toast(t('dep.done', { n: arDigits(res.count) }));
+      viewDanger();
+    };
+  }
+  const dlvPurBtn = root.querySelector('#dlvPurRun');
+  if (dlvPurBtn) {
+    dlvPurBtn.onclick = async () => {
+      const plan = planDeliveryPurchaseMigration({ deliveries: state.deliveries || [], purchases: state.purchases || [] });
+      if (!plan.count) return;
+      if (!await confirmSheet(t('dlvpur.ask', { n: arDigits(plan.count), total: egp(plan.total) }))) return;
+      dlvPurBtn.disabled = true;
+      const out = root.querySelector('#dlvPurOut');
+      if (out) out.textContent = t('dlvpur.working');
+      const res = applyDeliveryPurchaseMigration({ deliveries: state.deliveries || [], purchases: state.purchases || [] }, { workshopId: wid(), currency: moneyCurrency().code });
+      for (const inv of res.created) { await db.put('purchases', inv); state.purchases = [...(state.purchases || []), inv]; }
+      for (const d of res.updated) { await db.put('deliveries', d); state.deliveries = (state.deliveries || []).map((x) => (x.id === d.id ? d : x)); }
+      try {
+        state.settings.activity = addActivity(state.settings.activity || [], {
+          id: `mig-${Date.now()}`, at: new Date().toISOString(), kind: 'delivery-purchase-migration',
+          name: t('dlvpur.title'), created: res.count, totalDiff: res.total
+        });
+        await db.saveSettings(state.settings);
+      } catch (e) { void e; }
+      toast(t('dlvpur.done', { n: arDigits(res.count) }));
       viewDanger();
     };
   }
