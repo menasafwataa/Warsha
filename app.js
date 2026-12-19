@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v504 · 2026-12-19';
+const APP_VERSION = 'v505 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -1713,7 +1713,7 @@ function ordersListHTML(query) {
     return `<a class="item" href="#/order/${esc(r.id)}">
           <div class="grow">
             <div class="name">${esc(r.customerName)}</div>
-            <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${Number(r.units) === 1 ? t('ord.unitOne') : t('ord.units', { n: r.units })} · ${r.areaM2} ${t('common.m2')} ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : '')}</div>
+            <div class="sub"><bdi dir="ltr">#${esc(String(r.id).split('-').pop())}</bdi> · ${esc(arDate(r.date))} · ${Number(r.units) === 1 ? t('ord.unitOne') : t('ord.units', { n: Number(r.units) || 0 })} · ${r.areaM2 == null ? '—' : r.areaM2} ${r.areaM2 == null ? '' : t('common.m2')} ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : '')}</div>
           </div>
           <div class="amt">${moneyVisible() ? egpIn(o || r, r.total) : ''}${ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''}</div>
         </a>`;
@@ -3163,7 +3163,7 @@ function viewOrder(id) {
     <div class="card">
       <div class="name" style="font-size:17px;font-weight:700">${esc(o.customer.name || '—')}</div>
       <div class="muted">${esc(o.customer.phone || '')} ${o.customer.address ? '· ' + esc(o.customer.address) : ''}</div>
-      <div class="muted">${esc(arDate(o.date))} · ${o.areaM2} م²</div>
+      <div class="muted">${esc(arDate(o.date))} · ${o.areaM2 == null ? '—' : esc(String(o.areaM2)) + ' ' + esc(t('common.m2'))}</div>
       <div class="tabs" style="margin:10px 0 0">
         ${ORDER_STAGES.map((st) => `<button class="btn" data-status="${st.key}" aria-pressed="${stageOf(o) === st.key}">${st.name}</button>`).join('')}
       </div>
@@ -11450,7 +11450,7 @@ function viewPurchases() {
         const sup = (state.suppliers || []).find((s) => s.id === i.supplierId) || {};
         return `<a class="item" href="#/purchase/${esc(i.id)}">
           <div class="grow"><div class="name">${t('inv.no', { n: esc(i.number || '—') })} · ${esc(sup.name || t('pur.noSupplier'))}</div>
-          <div class="sub">${esc(arDate(i.date))} · ${t('pur.barsCount', { n: i.bars })} · ${i.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</div></div>
+          <div class="sub">${esc(arDate(i.date))} · ${i.bars == null ? t('pur.noBars') : t('pur.barsCount', { n: i.bars })} · ${i.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</div></div>
           <b>${(() => {
             const vw = invoiceAmountView(i, moneyCurrency().code);
             if (vw.amount == null) return t('common.notRecorded');
@@ -11588,7 +11588,7 @@ function viewPurchase(id) {
       <div class="sum"><span>${t('common.date')}</span><span>${esc(arDate(inv.date))}</span></div>
       <div class="sum"><span>${t('pur.supplierInvoice')}</span><span>${esc(inv.supplierInvoiceNo || '—')}</span></div>
       <div class="sum"><span>${t('pur.payment')}</span><span>${inv.terms === 'cash' ? t('pur.cash') : t('pur.credit')}</span></div>
-      ${(inv.lines || []).map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${t('pur.barsCount', { n: l.bars })}${l.totalKg ? t('pur.kg', { n: l.totalKg }) : ''}${l.amount != null ? ' · ' + egp(l.amount) : t('pur.noPrice')}</span></div>`).join('')}
+      ${(inv.lines || []).map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${l.bars == null ? t('pur.noBars') : t('pur.barsCount', { n: l.bars })}${l.totalKg ? t('pur.kg', { n: l.totalKg }) : ''}${l.amount != null ? ' · ' + egp(l.amount) : t('pur.noPrice')}</span></div>`).join('')}
       ${inv.lines.some((l) => l.fx) ? `<div class="sum"><span>${t('cur.doc')}</span><span>${inv.lines.filter((l) => l.fx).map((l) => `${esc(l.fx.code)} × ${egp(l.fx.rate)}`).join(' · ')}</span></div>` : ''}
       <div class="sum"><span>${t('common.total')}</span><b>${inv.amount == null ? t('pur.priceNotRecorded') : egp(inv.amount)}</b></div>
       ${inv.note ? `<p class="muted">${esc(inv.note)}</p>` : ''}
