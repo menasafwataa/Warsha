@@ -4,7 +4,17 @@
 //   تقرير الضريبة: ضريبة مخرجات على المبيعات − ضريبة مدخلات على المشتريات = الصافي
 //   مخزون دوري  : أول المدة + وارد − منصرف = آخر المدة، لكل قطاع/جزء/لون
 
+import { invoiceAmountView } from './purchases.js';
+
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+// فاتورة الشراء ليها عملتها: amount هو المعادل بالجنيه وamountIn هو الرقم اللي اتكتب
+// على المستند. التقرير كان بيجمع amount ويحطه تحت عمود عملة المستند، ففاتورة ١٠٠ $
+// (٥٠٠٠ ج) كانت تطلع ٥٠٠٠ $. القاعدة: العمود يقول رقم المستند.
+const purchaseAmount = (p) => {
+  const v = invoiceAmountView(p || {});
+  return Number(v.amount) || 0;
+};
 
 const inRange = (date, from, to) => {
   const d = String(date || '');
@@ -101,7 +111,7 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
   const notCash = (p) => String((p && p.method) || '') === 'cheque'
     && ['pending', 'bounced'].includes(String((p && p.chequeStatus) || ''));
   const collections = r2(pays.filter((p) => !notCash(p)).reduce((a, p) => a + (Number(p.amount) || 0), 0));
-  const purchasesTotal = r2(purchs.reduce((a, p) => a + (Number(p.amount) || 0), 0));
+  const purchasesTotal = r2(purchs.reduce((a, p) => a + purchaseAmount(p), 0));
   const supplierPaid = r2(supplierMoves.filter((m) => m.kind === 'payment' && inRange(m.date, from, to))
     .reduce((a, m) => a + (Number(m.amount) || 0), 0));
   // أجور الصنايعية جزء من تكلفة الشهر — مرة واحدة:
@@ -176,7 +186,7 @@ function taxReportOne({ from, to } = {}, docs = {}, settings = {}) {
   const returnsGross = r2(taxedReturns.reduce((a, r) => a + (Number(r.amount) || 0), 0));
   const output = r2(outputGross - returnsTax);
   const taxableSales = r2(taxableSalesGross - outputGross - (returnsGross - returnsTax));
-  const purchasesTotal = r2(purchases.reduce((a, p) => a + (Number(p.amount) || 0), 0));
+  const purchasesTotal = r2(purchases.reduce((a, p) => a + purchaseAmount(p), 0));
   const purchaseReturns = r2(returns.filter((r) => r.kind === 'purchase').reduce((a, r) => a + (Number(r.amount) || 0), 0));
   // المدخلات: مفيش ضريبة مسجلة على فواتير الشراء، فبتتقدّر على إن السعر شامل الضريبة
   const input = taxIncluded(r2(purchasesTotal - purchaseReturns), rate);
