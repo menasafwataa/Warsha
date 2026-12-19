@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v522 · 2026-12-19';
+const APP_VERSION = 'v523 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -6576,7 +6576,7 @@ function viewShop() {
     <a class="item" href="#/subscribe"><div class="grow"><div class="name">${esc(t('pro.current'))}</div>
       <div class="sub">${licenseState(state.settings).pro ? esc(t('pro.paid')) : esc(t('pro.free'))} · ${esc(t('pro.activateShort'))}</div></div></a>
     <a class="item" href="#/settings/users"><div class="grow"><div class="name">المستخدمين والصلاحيات</div>
-      <div class="sub">${lockEnabled(state.settings) ? `قفل مفعّل · ${esc(roleName(session.role))}` : 'قفل الشاشة وأدوار الشغل'}</div></div></a>
+      <div class="sub">${lockEnabled(state.settings) ? `${esc(t('acc.lockOn'))} · ${esc(roleLabel(session.role))}` : esc(t('acc.lockSettings'))}</div></div></a>
     <a class="item" href="#/settings"><div class="grow"><div class="name">الإعدادات</div>
       <div class="sub">سعر المتر، الهامش، بيانات الورشة</div></div></a>
   </div>`;
@@ -12151,8 +12151,8 @@ function viewLock() {
       <h2>${t('acc.lockH2')}</h2>
       <p class="note" style="margin:0 4px 10px">${t('acc.lockBody')}</p>
       <div class="field"><label>${t('acc.user')}</label><select id="lkUser">
-        <option value="${OWNER_ID}">${esc(ownerName)} · ${esc(roleName('owner'))}${op ? '' : ` — ${t('acc.ownerNoPin')}`}</option>
-        ${pins.map((u) => `<option value="${esc(u.id)}">${esc(u.name)} · ${esc(roleName(u.role))}</option>`).join('')}
+        <option value="${OWNER_ID}">${esc(ownerName)} · ${esc(roleLabel('owner'))}${op ? '' : ` — ${t('acc.ownerNoPin')}`}</option>
+        ${pins.map((u) => `<option value="${esc(u.id)}">${esc(u.name)} · ${esc(roleLabel(u.role))}</option>`).join('')}
       </select></div>
       <div class="field" id="lkPinWrap"><label>${t('acc.pin')}</label><input id="lkPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
       <div class="muted" id="lkErr" style="margin:0 4px 8px;color:var(--danger,#c00)"></div>
@@ -12228,7 +12228,7 @@ function viewDenied(path) {
   view().innerHTML = `
     <div class="card" style="margin-top:24px">
       <h2>${t('acc.deniedH2')}</h2>
-      <p class="note" style="margin:0 4px 10px">${t('acc.deniedBody', { role: esc(roleName(session.role)), path: esc(path) })}</p>
+      <p class="note" style="margin:0 4px 10px">${t('acc.deniedBody', { role: esc(roleLabel(session.role)), path: esc(path) })}</p>
       <a class="btn primary block" href="#/">${t('acc.backHome')}</a>
       ${lockEnabled(state.settings) ? `<button class="btn block" id="dnLock" style="margin-top:8px">${t('acc.switchUser')}</button>` : ''}
     </div>`;
@@ -13439,6 +13439,13 @@ function viewSubscribe() {
   };
 }
 
+/** اسم الدور بلغة الواجهة — القوايم المنسدلة ما بتمرّش على قاموس النصوص. */
+function roleLabel(key) {
+  const k = 'role.' + key;
+  const tr = t(k);
+  return tr === k ? roleName(key) : tr;
+}
+
 function viewUsers() {
   setHeader('المستخدمين والصلاحيات', '#/shop');
   const users = usersOf(state.settings);
@@ -13447,13 +13454,13 @@ function viewUsers() {
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>الحالة</span><b>${locked ? 'مقفول' : 'مفتوح من غير بين'}</b></div>
-      <div class="sum"><span>الداخل دلوقتي</span><span>${esc(me ? `${me.name} · ${roleName(me.role)}` : 'من غير مستخدم')}</span></div>
+      <div class="sum"><span>الداخل دلوقتي</span><span>${esc(me ? `${me.name} · ${roleLabel(me.role)}` : t('users.none'))}</span></div>
       ${locked ? '<button class="btn block" id="lockNow" style="margin-top:10px">اقفل البرنامج</button>' : ''}
     </div>
     <div class="list">
       ${users.length ? users.map((u) => `<div class="item">
         <div class="grow"><div class="name">${esc(u.name || 'بدون اسم')}</div>
-          <div class="sub">${esc(roleName(u.role))} · ${u.pinHash ? 'عنده بين' : 'بدون بين'}</div></div>
+          <div class="sub">${esc(roleLabel(u.role))} · ${u.pinHash ? t('users.hasPin') : t('users.noPin')}</div></div>
         ${canRemoveUser(state.settings, u.id) ? `<button class="btn" data-del="${esc(u.id)}">حذف</button>` : '<span class="muted">مقفّل</span>'}
       </div>`).join('') : '<div class="empty">مفيش مستخدمين لسه. البرنامج بيفتح على صلاحية صاحب الورشة.</div>'}
     </div>
@@ -13471,7 +13478,7 @@ function viewUsers() {
       <h2>مستخدم جديد</h2>
       <div class="field"><label>الاسم *</label><input id="uName" placeholder="مثال: محمود المحاسب"></div>
       <div class="field"><label>الصلاحية</label><select id="uRole">
-        ${ROLES.map((r) => `<option value="${esc(r.key)}">${esc(r.name)}</option>`).join('')}
+        ${ROLES.map((r) => `<option value="${esc(r.key)}">${esc(roleLabel(r.key))}</option>`).join('')}
       </select></div>
       <div class="field"><label>بين (٤ أرقام أو أكتر — فاضي = بدون قفل)</label>
         <input id="uPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
@@ -13480,10 +13487,10 @@ function viewUsers() {
     </div>
     <div class="card">
       <h2>كل دور بيشوف إيه</h2>
-      <div class="sum"><span>صاحب الورشة</span><span>كل الشاشات</span></div>
-      <div class="sum"><span>محاسب</span><span>أوامر، عملاء، فواتير، تحصيل، موردين، خزنة، تقارير، مخزون</span></div>
-      <div class="sum"><span>فني</span><span>أوامر، تصميم، قص، عملاء، صنايعية، صيانة</span></div>
-      <div class="sum"><span>أمين مخزن</span><span>مخزون، فواتير شراء، موردين، أوامر</span></div>
+      <div class="sum"><span>${esc(t('role.owner'))}</span><span>${esc(t('role.ownerSees'))}</span></div>
+      <div class="sum"><span>${esc(t('role.acc'))}</span><span>${esc(t('role.accSees'))}</span></div>
+      <div class="sum"><span>${esc(t('role.tech'))}</span><span>${esc(t('role.techSees'))}</span></div>
+      <div class="sum"><span>${esc(t('role.store'))}</span><span>${esc(t('role.storeSees'))}</span></div>
     </div>
     <p class="note" style="margin:8px 4px 24px">القفل ده قفل استخدام: بيمنع اللي واقف على الجهاز من إنه يفتح شاشات مش من شغله. مش تشفير — البيانات محفوظة على الجهاز، وأي حد بيفتح أدوات المتصفح يقدر يشوفها. لو عايز سرية حقيقية، دي حاجة تانية.</p>`;
   const root = view();
