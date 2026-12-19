@@ -752,6 +752,26 @@ export const AR_EN = {
   'المقاس لسه': 'No size yet',
   'العرض والارتفاع مش متسجلين': 'Width and height not entered',
   'محتاج تأكيد': 'needs confirmation',
+  // خطوات المحرر بتظهر بالرقم جنبها — المطابقة بالحرف لازم تشمل الرقم
+  '1. السلسلة': '1. Profile system',
+  '2. الشكل': '2. Shape',
+  '3. المقاس': '3. Size',
+  '4. الزجاج واللون': '4. Glass and colour',
+  'الخطوات الأربعة': 'The four steps',
+  'عرض الضرفة': 'Sash width',
+  'ارتفاع الضرفة': 'Sash height',
+  'عرض الزجاج': 'Glass width',
+  'ارتفاع الزجاج': 'Glass height',
+  'عرض الضرفة، منشور': 'Sash width, published',
+  'ارتفاع الضرفة، منشور': 'Sash height, published',
+  'عرض الزجاج، منشور': 'Glass width, published',
+  'ارتفاع الزجاج، منشور': 'Glass height, published',
+  'منشور': 'published',
+  'تقدير': 'estimate',
+  'مش متسجل': 'not recorded',
+  'عرف ورش': 'Workshop standard',
+  'المصد: عرف ورش': 'Source: workshop standard',
+  'المصدر: عرف ورش': 'Source: workshop standard',
 };
 
 /** النص الإنجليزي لنص عربي مكتوب بالإيد، أو نفس النص لو مش مترجَم. */
