@@ -2,6 +2,7 @@
 // المصادر: رصيد افتتاحي + فواتير − مدفوعات − مرتجعات. مفيش رقم بيتحسب من غير مستنده.
 
 import { egp, egpIn, arDigits, arDatesInText } from './model.js';
+import { liveInvoices } from './invoice.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -12,6 +13,8 @@ const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
  * debit = زوّد اللي عليه · credit = قلّل اللي عليه
  */
 export function customerStatement({ customer = {}, invoices = [], payments = [], returns = [], orders = [] } = {}) {
+  // فاتورة ملغاة مالهاش سطر في كشف الحساب: لا مدين ولا دفعة عليها.
+  invoices = liveInvoices(invoices);
   const opening = r2(customer.openingBalance);
   const rows = [];
   if (opening) {
@@ -67,6 +70,7 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
  * الرصيد الافتتاحي وعدد الأوامر أرقام واحدة بعملة الورشة، فبيتحسبوا في بلوك العملة الأساسية بس.
  */
 export function statementCurrencies({ customer = {}, invoices = [], payments = [], returns = [], orders = [] } = {}, fallback = 'EGP') {
+  invoices = liveInvoices(invoices);
   const codeOf = (d) => String((d && d.currency) || fallback);
   const codes = [...new Set([...invoices, ...payments, ...returns].map(codeOf))];
   if (!codes.length) codes.push(fallback);

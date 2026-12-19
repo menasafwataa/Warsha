@@ -80,7 +80,8 @@ export function rangeReport({ from, to } = {}, docs = {}) {
 
 function rangeReportOne({ from, to } = {}, docs = {}) {
   const { invoices = [], payments = [], expenses = [], returns = [], purchases = [], orders = [], supplierMoves = [] } = docs;
-  const invs = invoices.filter((i) => inRange(i.date, from, to));
+  // فاتورة ملغاة مش مبيعات ومش ضريبة.
+  const invs = invoices.filter((i) => i.voided !== true && inRange(i.date, from, to));
   const pays = payments.filter((p) => inRange(p.date, from, to));
   const exps = expenses.filter((e) => inRange(e.date, from, to));
   const rets = returns.filter((r) => inRange(r.date, from, to));
@@ -156,7 +157,7 @@ export function taxReport({ from, to } = {}, docs = {}, settings = {}) {
 
 function taxReportOne({ from, to } = {}, docs = {}, settings = {}) {
   const rate = taxRate(settings);
-  const invoices = (docs.invoices || []).filter((i) => inRange(i.date, from, to));
+  const invoices = (docs.invoices || []).filter((i) => i.voided !== true && inRange(i.date, from, to));
   const purchases = (docs.purchases || []).filter((p) => inRange(p.date, from, to));
   const returns = (docs.returns || []).filter((r) => inRange(r.date, from, to));
   // ضريبة المخرجات بتتجاب من الفواتير نفسها (اللي عليها ضريبة بس)، مش بضرب النسبة

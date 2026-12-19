@@ -160,7 +160,7 @@ export function applyDocumentedPaid(inv = {}, payments = [], returns = []) {
 /** حساب العميل: المدفوع بيتحسب من مستندات الدفعات، مش من رقم مخزّن على الفاتورة. */
 export function customerAccount(customerId, orders = [], invoices = [], customerOpening = 0, payments = []) {
   const myOrders = orders.filter((o) => o.customerId === customerId);
-  const myInvoices = invoices
+  const myInvoices = liveInvoices(invoices)
     .filter((i) => i.customerId === customerId)
     .map((i) => withDocumentedPaid(i, payments))
     .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.number - b.number);
@@ -176,9 +176,16 @@ export function customerAccount(customerId, orders = [], invoices = [], customer
   };
 }
 
+/** الفاتورة الملغاة بتفضل في السجل برقمها، بس مالهاش وجود في أي رقم أو تقرير. */
+export const isLiveInvoice = (inv) => !!inv && inv.voided !== true;
+
+/** فلتر واحد لكل مكان بيجمع فواتير: الملغاة بتخرج، واللي فاضل هو اللي بيتحسب. */
+export const liveInvoices = (list = []) => (Array.isArray(list) ? list.filter(isLiveInvoice) : []);
+
 /** ملخص كل الفواتير: للتقارير وللترقيم. */
 export function invoicesSummary(invoices = []) {
-  const sorted = [...invoices].sort((a, b) => b.number - a.number);
+  // الملغاة مش جزء من الملخص: لا عدد ولا مبالغ.
+  const sorted = [...liveInvoices(invoices)].sort((a, b) => b.number - a.number);
   return {
     count: sorted.length,
     billed: r2(sorted.reduce((a, i) => a + (Number(i.total) || 0), 0)),

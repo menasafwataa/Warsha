@@ -11,6 +11,7 @@
 // الأعمار بتتحسب من تاريخ الفاتورة مش من تاريخ آخر دفعة: السؤال هو «فلوسي عند الناس بقالها قد إيه».
 
 import { returnedOfInvoice } from './returns.js';
+import { liveInvoices } from './invoice.js';
 
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -63,7 +64,8 @@ export function invoiceAging(invoices = [], asOf, returns = []) {
 
 /** أعمار الديون لكل عميل + الإجماليات. */
 export function agingReport(invoices = [], payments = [], asOf, returns = [], baseCurrency = '') {
-  const rows = invoiceAging(invoices, asOf, returns);
+  // الملغاة مش دين على حد.
+  const rows = invoiceAging(liveInvoices(invoices), asOf, returns);
   const codeOf = (r) => String(r.currency || baseCurrency || '').toUpperCase() || 'BASE';
   // إجماليات لكل عملة — مفيش رقم واحد بيجمع عملتين
   const byCurrency = {};
@@ -119,6 +121,6 @@ export function paymentsOf(invoiceId, payments = []) {
 
 /** الفواتير اللي ليها باقي — عشان شاشة التحصيل تعرضها. */
 export function openInvoices(invoices = [], asOf, returns = []) {
-  return invoiceAging(invoices, asOf, returns).filter((r) => r.remaining > 0)
+  return invoiceAging(liveInvoices(invoices), asOf, returns).filter((r) => r.remaining > 0)
     .sort((a, b) => num(b.days) - num(a.days));
 }
