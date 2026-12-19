@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v437 · 2026-12-19';
+const APP_VERSION = 'v438 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -2863,7 +2863,7 @@ function viewOrder(id) {
         ${state.designPruned ? `<div class="sum" style="color:#b06a00"><span>${t('ver.pruned')}</span><b>${arDigits(state.designPruned)}</b></div>` : ''}
         ${badge}`;
       if (!revs.length) return head + `<p class="muted">${t('ord.noVersions')}</p></div>`;
-      const opts = revs.map((r, i) => `<option value="${esc(r.id)}">${t('ord.versionNo', { n: arDigits(revs.length - i) })} · ${esc(String(r.at).slice(0, 16).replace('T', ' '))}</option>`).join('');
+      const opts = revs.map((r, i) => `<option value="${esc(r.id)}">${t('ord.versionNo', { n: arDigits(revs.length - i) })} · ${esc(revDate(r.at))}</option>`).join('');
       const cmp = state.versionCompare && state.versionCompare.orderId === o.id ? state.versionCompare : null;
       return head + `<div class="row" style="gap:6px;align-items:flex-end;margin:8px 0">
           <div style="flex:1"><label>${t('ver.from')}</label><select id="verFrom">${opts}</select></div>
@@ -2871,12 +2871,12 @@ function viewOrder(id) {
         </div>
         <button class="btn block" type="button" id="verCompare">${t('ver.compare')}</button>
         ${cmp ? `<div id="verDiff" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px">
-          <div class="muted" style="font-size:12px">${esc(String(cmp.result.from.at).slice(0, 16).replace('T', ' '))} → ${esc(String(cmp.result.to.at).slice(0, 16).replace('T', ' '))}</div>
+          <div class="muted" style="font-size:12px">${esc(revDate(cmp.result.from.at))} → ${esc(revDate(cmp.result.to.at))}</div>
           ${cmp.result.diff.length ? cmp.result.diff.map((d) => `<div class="sum"><span>${esc(d.unitKey ? t('ver.unit', { u: d.unitKey }) + ' · ' : '')}${esc(d.label)}</span><span>${esc(String(d.from))} → ${esc(String(d.to))}</span></div>`).join('') : `<p class="muted">${t('ver.same')}</p>`}
         </div>` : ''}
         ${revs.map((r, i) => `<div class="item">
           <div class="grow">
-            <div class="name">${t('ord.versionNo', { n: esc(revs.length - i) })} · ${esc(String(r.at).slice(0, 16).replace('T', ' '))}</div>
+            <div class="name">${t('ord.versionNo', { n: esc(revs.length - i) })} · ${esc(revDate(r.at))}</div>
             <div class="sub">${esc(r.by)} · ${esc(r.summary)}</div>
           </div>
           <button class="btn" type="button" data-revrestore="${esc(r.id)}">${t('ord.restore')}</button>
@@ -2916,7 +2916,7 @@ function viewOrder(id) {
         <div class="sum"><span>${t('ord.marble')}</span><b>${t('ord.metres', { n: tot.marbleM })}</b></div>
         <div class="sum"><span>${t('ord.appliances')}</span><b>${tot.appliances}</b></div>
         <div class="sum"><span>${t('ord.bars')}</span><b>${t('ord.barsCount', { n: tot.totals.bars })}${tot.totals.kg ? t('ord.kg', { n: tot.totals.kg }) : ''}</b></div>
-        ${tot.barsByProfile.map((b) => `<div class="sum"><span>${esc(b.profileName || '')}${b.code ? ' (' + esc(b.code) + ')' : ''}${b.color ? ' · ' + esc(b.color) : ''}</span><span>${b.bars} عود</span></div>`).join('')}
+        ${tot.barsByProfile.map((b) => `<div class="sum"><span>${esc(b.profileName || '')}${b.code && !String(b.profileName || '').includes(b.code) ? ' (' + esc(b.code) + ')' : ''}${b.color ? ' · ' + esc(b.color) : ''}</span><span>${b.bars} عود</span></div>`).join('')}
         ${tot.notes.length ? `<div class="muted" style="font-size:12px;margin-top:6px">${tot.notes.map((n) => esc(n)).join(' · ')}</div>` : ''}
       </div>`;
     })()}
@@ -3031,7 +3031,7 @@ function viewOrder(id) {
     b.onclick = async () => {
       const rev = revisionById(state.designLog || [], b.dataset.revrestore);
       if (!rev || !rev.snapshot) { toast('الإصدار ده مش فيه نسخة محفوظة'); return; }
-      if (!await confirmSheet(`رجوع لإصدار ${String(rev.at).slice(0, 16).replace('T', ' ')}؟\nهيترجع الرسم (الوحدات والغرف) والفرق هيتسجل كإصدار جديد.`)) return;
+      if (!await confirmSheet(`رجوع لإصدار ${revDate(rev.at)}؟\nهيترجع الرسم (الوحدات والغرف) والفرق هيتسجل كإصدار جديد.`)) return;
       try {
         await logDesignRevision(o, { ...o, units: rev.snapshot.units || [], rooms: rev.snapshot.rooms || [], layout: rev.snapshot.layout }, { kind: 'restore' });
         const next = { ...o, units: rev.snapshot.units || [], rooms: rev.snapshot.rooms || [], layout: rev.snapshot.layout };
@@ -4309,7 +4309,7 @@ function viewSettings() {
       const all = await listSnapshots();
       const latest = all[0] || null;
       state.lastSnapshot = latest;
-      if (el) el.textContent = latest ? `${latest.at.slice(0, 16).replace('T', ' ')} · ${latest.records} سجل` : 'مفيش نسخة لسه';
+      if (el) el.textContent = latest ? `${revDate(latest.at)} · ${arDigits(latest.records)} سجل` : 'مفيش نسخة لسه';
       if (box) {
         box.innerHTML = all.length
           ? all.map((s) => `<div class="item">
@@ -5958,8 +5958,8 @@ function homeGrid() {
       ${artCard('#/angles', t('ang.title'), t('ang.subtitle'), 'angles')}
       ${artCard('#/unit', t('uent.title'), t('uent.add'), 'kitchen')}
       ${'' /* أمر جديد له زرار كبير فوق — مش كارت تاني */}
-      ${artCard('#/shading', t('shd.awning'), t('shd.title'), 'awning')}
-      ${artCard('#/shading', t('shd.pleat'), t('shd.liveNote'), 'pleat')}
+      ${'' /* البليسيه والتند شاشة واحدة — كارت واحد ليها بدل كارتين بيروحوا لنفس المكان */}
+      ${artCard('#/shading', t('shd.title'), t('shd.liveNote'), 'awning')}
       ${artCard('#/shutter', t('sh.title'), t('sh.report'), 'shutter')}
     </div>
     <div class="artgrid big">
@@ -15386,7 +15386,7 @@ function viewDesignRecord(id) {
       <div class="muted" style="font-size:12px">${t('ver.capNote', { n: arDigits(DESIGN_VERSION_CAP) })}</div>
       ${revs.length ? revs.map((r, i) => `<div class="item">
           <div class="grow">
-            <div class="name">${t('ord.versionNo', { n: arDigits(revs.length - i) })} · ${esc(String(r.at).slice(0, 16).replace('T', ' '))}</div>
+            <div class="name">${t('ord.versionNo', { n: arDigits(revs.length - i) })} · ${esc(revDate(r.at))}</div>
             <div class="sub">${esc(r.by)} · ${esc(r.summary)}</div>
           </div>
           <button class="btn" type="button" data-designrestore="${esc(r.id)}">${t('ord.restore')}</button>
@@ -15399,6 +15399,16 @@ function viewDesignRecord(id) {
 
 // ===== البدائل: نسخ من نفس التصميم جنب بعض =====
 // كل بديل تصميم كامل، والأرقام من نفس حساب التصميم — مفيش حساب تاني للمقارنة.
+// تاريخ الإصدار: تاريخ مقروء + وقت ٢٤ ساعة. سلسلة ISO خام كانت بتتقلب في RTL
+// وتطلع «2026-12-19 01:24» في نص عربي.
+function revDate(iso) {
+  const s = String(iso || '');
+  if (!s) return '';
+  const d = arDate(s);
+  const m = s.match(/T(\d{2}):(\d{2})/);
+  return m ? `${d} · ${arDigits(m[1])}:${arDigits(m[2])}` : d;
+}
+
 function diffMoneyText(n) {
   if (n == null || !n) return '—';
   return `${n > 0 ? '+' : '−'}${egp(Math.abs(n))}`;
