@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v417 · 2026-12-19';
+const APP_VERSION = 'v418 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -12903,7 +12903,9 @@ function viewOrderLabels(orderId) {
       <p class="muted">ملصق على كل وحدة: العميل، المقاس، اللون، القطاع، وباركود بيرجّع كود الوحدة.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         ${labels.length ? labels.map((l) => {
-          const bc = barcodeSvg(l.code, { narrow: 2, height: 44 });
+          // تحت الباركود كود قصير مقروء، والقيمة الكاملة محفوظة جوه الباركود
+          const shortCode = '#' + String(l.code || '').replace(/[^0-9A-Za-z]/g, '').slice(-5).toLowerCase();
+          const bc = barcodeSvg(l.code, { narrow: 2, height: 44, label: shortCode });
           return `<div style="border:1px dashed #9bb;border-radius:8px;padding:8px;width:46%;min-width:150px;page-break-inside:avoid">
             <div style="font-weight:700;font-size:13px">${esc(l.customer || 'من غير عميل')}</div>
             <div style="font-size:12px">${esc(l.unitName)} ${l.wCm ? `· ${esc(l.wCm)}×${esc(l.hCm)} سم` : ''}</div>
@@ -16864,6 +16866,7 @@ function printInvoiceChoice() {
     <h2 style="margin:0 0 6px">${t('print.paperTitle')}</h2>
     <p class="muted" style="margin:0 0 12px;font-size:13px">${t('print.paperHint')}</p>
     <button class="btn primary block" type="button" data-paper="receipt" style="margin-bottom:8px">${t('print.paperReceipt')}</button>
+    <button class="btn block" type="button" data-paper="receipt58" style="margin-bottom:8px">${t('print.paperReceipt58')}</button>
     <button class="btn block" type="button" data-paper="a4" style="margin-bottom:8px">${t('print.paperA4')}</button>
     <button class="btn block" type="button" data-paper="cancel">${t('common.cancel')}</button>
   </div>`;
@@ -16880,17 +16883,21 @@ function printInvoiceChoice() {
 
 /** يطبع المستند الحالي بمقاس ورق محدد، وينضّف الحالة بعده. */
 function printWithPaper(mode) {
-  const receipt = mode === 'receipt';
+  const receipt = mode === 'receipt' || mode === 'receipt58';
+  const narrow = mode === 'receipt58';
   let style = null;
   if (receipt) {
     style = document.createElement('style');
     style.id = 'receiptPageStyle';
-    style.textContent = '@page { size: 80mm auto; margin: 3mm; }';
+    // رول ٥٨ مللي أضيق من ٨٠: هوامش أقل وخط أصغر، وإلا الأرقام بتتقص
+    style.textContent = narrow ? '@page { size: 58mm auto; margin: 2mm; }' : '@page { size: 80mm auto; margin: 3mm; }';
     document.head.appendChild(style);
     document.body.classList.add('print-receipt');
+    if (narrow) document.body.classList.add('print-receipt-58');
   }
   const cleanup = () => {
     document.body.classList.remove('print-receipt');
+    document.body.classList.remove('print-receipt-58');
     const el = document.getElementById('receiptPageStyle');
     if (el) el.remove();
     window.removeEventListener('afterprint', cleanup);

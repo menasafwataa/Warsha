@@ -80,7 +80,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--teal-2); ou
 /* المفاتيح (checkbox): حجم صغير بلون الواجهة زي باقي البرنامج، مش شكل المتصفح الافتراضي */
 input[type="checkbox"] { width: 17px; height: 17px; min-height: 0; padding: 0; margin: 0; flex: 0 0 auto; accent-color: var(--teal); cursor: pointer; }
 .field { margin-bottom: 10px; }
-.row { display: flex; gap: 8px; }
+/* الصف بيلف بدل ما يتقص لما الأزرار تزيد عن عرض الكارت */
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row.nowrap { flex-wrap: nowrap; }
 .row > * { flex: 1; }
 .row.tight > * { flex: 0 0 auto; }
 
@@ -95,8 +97,10 @@ button { font: inherit; }
 .btn.block { width: 100%; }
 .btn:active { transform: translateY(1px); }
 
-.tabs { display: flex; gap: 8px; margin-bottom: 12px; }
-.tabs .btn { flex: 1; }
+/* التابات بتتمرر أفقيًا بدل ما تتقص: الصف الأطول من الكارت كان بيتقطع
+   («تركيب» مقطوعة و«تم» مش ظاهرة) لأن main عليه overflow-x: hidden. */
+.tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+.tabs .btn { flex: 0 0 auto; white-space: nowrap; }
 .tabs .btn[aria-pressed="true"] { background: var(--teal); color: #fff; border-color: var(--teal); }
 
 .list { display: flex; flex-direction: column; gap: 8px; }
@@ -243,6 +247,12 @@ body.has-ad #toast { bottom: calc(var(--tab-h) + var(--ad-h) + 24px); }
   body.print-receipt .paper .sig { font-size: 8pt; margin-top: 2mm; }
   body.print-receipt .paper .badge { font-size: 8.5pt; padding: 0.5mm 2mm; }
   body.print-receipt .paper, body.print-receipt #docPaper { max-width: 74mm !important; width: 74mm !important; }
+  /* رول ٥٨ مللي: العرض والخط بيتصغّروا مع بعض */
+  body.print-receipt-58 .paper, body.print-receipt-58 #docPaper { max-width: 54mm !important; width: 54mm !important; }
+  body.print-receipt-58 .paper { font-size: 8.5pt; }
+  body.print-receipt-58 .paper .sum { font-size: 8pt; }
+  body.print-receipt-58 .paper .sum.big { font-size: 10pt; }
+  body.print-receipt-58 .paper h1, body.print-receipt-58 .paper h2 { font-size: 11pt; }
 }
 
 @media print and (max-width: 90mm) {

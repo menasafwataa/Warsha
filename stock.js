@@ -463,6 +463,9 @@ export function cutMap(report, opts = {}) {
   const minOff = opts.minOffcutMm != null ? Number(opts.minOffcutMm) : 300;
   const bars = [];
   const packs = [];
+  // رقم العود لازم يكون متسلسل على الأمر كله (١..ن)، مش يبدأ من ١ عند كل قطاع —
+  // قبل كده قطعة من «قطاع مرجعي» وقطعة من جامبو كانوا الاتنين «عود ١»، والورشة بتقص غلط.
+  let barSeq = 0;
   // الرسمة من التوزيع المدموج اللي في التقرير (قطاع + لون)، مش توزيع تاني
   const source = (report && report.barGroups) ? report.barGroups : (report && report.groups) || [];
   for (const g of source) {
@@ -489,8 +492,15 @@ export function cutMap(report, opts = {}) {
       // قبل كده كان بيبقى طول الباقة أو صفر، وwasteFromCut كانت تطرح المقصوص منه
       // فتطلع «مستخدم = مجموع البواقي» والهالك صفر دايمًا (٤٫٥٢٪ على الحقيقة).
       const trimMm = Number((p && (p.trimMm != null ? p.trimMm : p.endTrimMm)) || 0);
+      barSeq += 1;
       bars.push({
-        group, barLengthMm: L, index: p.index,
+        group, barLengthMm: L, index: p.index, barNo: barSeq,
+        // الزاوية الحقيقية لكل قطعة (مش ٩٠ افتراضي في الطبع)
+        // nest بيرجّع angleStartDeg/angleEndDeg — بناخد زاوية الطرفين (٤٥ لو الاتنين ٤٥)
+        angles: p.pieces.map((x) => {
+          const a = x.angleStartDeg != null ? x.angleStartDeg : (x.angleEndDeg != null ? x.angleEndDeg : x.angleDeg);
+          return a != null ? Number(a) : null;
+        }),
         pieces: p.pieces.map((x) => x.lengthMm),
         cutMm,
         usableMm: Math.max(0, Number(L) - trimMm),
