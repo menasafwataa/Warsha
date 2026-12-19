@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v529 · 2026-12-19';
+const APP_VERSION = 'v530 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -14323,7 +14323,7 @@ function viewPainting() {
       </div>
       <button class="btn block" id="pnAddLine" style="margin-top:8px">+ أضف بند</button>
       ${draft.lines.length ? `<div style="margin-top:8px">${draft.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))} · ${esc(l.color || '')}</span><span>${esc(l.bars)} عود</span></div>`).join('')}</div>` : ''}
-      <button class="btn primary block" id="pnSave" style="margin-top:8px" ${draft.lines.length ? '' : 'disabled'}>حفظ الدفعة</button>
+      <button class="btn primary block" id="pnSave" style="margin-top:8px">حفظ الدفعة</button>
     </div>
     <div style="height:12px"></div>`;
   const root = view();
@@ -14341,6 +14341,19 @@ function viewPainting() {
   };
   const save = root.querySelector('#pnSave');
   if (save) save.onclick = async () => {
+    // السطر المكتوب في الفورم ولسه ما اتضافش بيتحسب معاهم — الزرار كان معطّل
+    // لما البنود فاضية، فالدوسة كانت بتسكت من غير أي رسالة (المستخدم فاكر إنه حفظ).
+    const rowBars = num((root.querySelector('#pnBars') || {}).value);
+    if (!draft.lines.length && rowBars > 0) {
+      draft.lines = [{
+        profileSystem: (root.querySelector('#pnPs') || {}).value,
+        role: (root.querySelector('#pnRole') || {}).value,
+        color: String((root.querySelector('#pnColor') || {}).value || '').trim(),
+        bars: rowBars, barLengthMm: 6000
+      }];
+    }
+    if (!draft.lines.length) { toast('مفيش بند في الدفعة — اكتب عدد الأعواد أو دوس «+ أضف بند»'); return; }
+    try {
     const b = paintingBatch({
       supplierId: root.querySelector('#pnSup').value || null,
       date: root.querySelector('#pnDate').value || todayISO(),
@@ -14356,6 +14369,11 @@ function viewPainting() {
     state.paintDraft = null;
     toast('الدفعة اتحفظت وخرجت من المخزون');
     viewPainting();
+    } catch (err) {
+      // أي فشل في الحفظ لازم يتقال — مش يسكت
+      toast('الدفعة ما اتحفظتش: ' + String((err && err.message) || err || 'خطأ غير معروف'));
+      console.warn('painting save', err);
+    }
   };
   root.querySelectorAll('[data-ret]').forEach((form) => {
     form.addEventListener('submit', async (e) => {
