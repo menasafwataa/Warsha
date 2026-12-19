@@ -148,7 +148,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v472 · 2026-12-19';
+const APP_VERSION = 'v473 · 2026-12-19';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -10110,15 +10110,20 @@ function askSheet({ title, label, value = '', placeholder = '', okText = 'حفظ
     <button class="btn block" id="askCancel" style="margin-top:8px">إلغاء</button>
   </div>`;
   document.body.appendChild(sheet);
-  const close = () => sheet.remove();
-  sheet.querySelector('#askCancel').onclick = () => { if (onCancel) onCancel(); close(); };
-  sheet.querySelector('#askOk').onclick = async () => {
-    const v = String(sheet.querySelector('#askValue').value || '');
+  const close = () => { try { sheet.remove(); } catch (e) { void e; } };
+  // بنمسك مراجع العناصر مرة واحدة. إعادة الاستعلام جوه الهاندلر كانت بترجّع null
+  // لما الشيت يتشال (أو الشاشة تتاريّر) والسطر يفقع: «Cannot set properties of null (setting 'disabled')».
+  const okBtn = sheet.querySelector('#askOk');
+  const cancelBtn = sheet.querySelector('#askCancel');
+  const valueInput = sheet.querySelector('#askValue');
+  if (cancelBtn) cancelBtn.onclick = () => { if (onCancel) onCancel(); close(); };
+  if (okBtn) okBtn.onclick = async () => {
+    const v = String((valueInput && valueInput.value) || '');
     const problem = validate ? validate(v) : null;
     if (problem) { toast(problem); return; }
-    const btn = sheet.querySelector('#askOk');
-    btn.disabled = true;
-    try { await onSave(v); close(); } catch (e) { btn.disabled = false; toast(e && e.message ? e.message : 'ماحصلش حفظ'); }
+    okBtn.disabled = true;
+    try { await onSave(v); close(); }
+    catch (e) { okBtn.disabled = false; toast(e && e.message ? e.message : 'ماحصلش حفظ'); }
   };
   const inp = sheet.querySelector('#askValue');
   if (inp) { inp.focus({ preventScroll: true }); inp.setSelectionRange(inp.value.length, inp.value.length); }
@@ -10144,15 +10149,18 @@ function amountSheet({ title, amountLabel = 'المبلغ (ج)', amount = '', da
   const close = () => sheet.remove();
   sheet.querySelector('#asCancel').onclick = close;
   sheet.querySelector('#asSave').onclick = async () => {
-    const amt = accQty(sheet.querySelector('#asAmount').value);
+    const amtEl = sheet.querySelector('#asAmount');
+    const amt = accQty(amtEl ? amtEl.value : '');
     if (amt == null || !(amt > 0)) { toast('اكتب مبلغ أكبر من صفر'); return; }
     const btn = sheet.querySelector('#asSave');
-    btn.disabled = true; // ضغطة واحدة = حركة واحدة
+    if (btn) btn.disabled = true; // ضغطة واحدة = حركة واحدة
+    const dateEl = sheet.querySelector('#asDate');
+    const noteEl = sheet.querySelector('#asNote');
     try {
-      await onSave({ amount: amt, date: sheet.querySelector('#asDate').value || todayISO(), note: String(sheet.querySelector('#asNote').value || '').trim() });
+      await onSave({ amount: amt, date: (dateEl && dateEl.value) || todayISO(), note: String((noteEl && noteEl.value) || '').trim() });
       close();
     } catch (e) {
-      btn.disabled = false;
+      if (btn) btn.disabled = false;
       toast(e && e.message ? e.message : 'ماحصلش حفظ');
     }
   };
