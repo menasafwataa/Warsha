@@ -14,6 +14,17 @@ import { moneyNum } from './model.js';
 // ما بيكتبش على طول: كل دالة بترجع نتيجة، والشاشة هي اللي بتحفظ بعد تأكيدك.
 
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+const AR_DIGITS_MAP = '٠١٢٣٤٥٦٧٨٩';
+const toLatin = (v) => String(v == null ? '' : v).replace(/[٠-٩]/g, (d) => String(AR_DIGITS_MAP.indexOf(d)));
+
+/** تليفون حقيقي: أرقام ومسافات و+ و- وأقواس بس، وفيه ٥ أرقام على الأقل.
+ *  «abc» و«اتصل ببابا» كانوا بيتقبلوا وبيتعمل بيهم عميل. */
+export function phoneLooksReal(value) {
+  const s = toLatin(value).trim();
+  if (!s) return true;
+  if (!/^[+()\d][\d\s\-()]*$/.test(s)) return false;
+  return (s.match(/\d/g) || []).length >= 5;
+}
 const r2 = (n) => Math.round(n * 100) / 100;
 
 /** قارئ CSV بسيط بيتعامل مع التنصيص والفاصلة والفواصل الجديدة. */
@@ -76,7 +87,23 @@ export function previewImport(text) {
   const columns = mapColumns(header);
   const needed = ['name'];
   const missing = needed.filter((f) => columns[f] == null).map((f) => (f === 'name' ? 'عمود الاسم' : f));
-  return { header, columns, rows: rows.slice(1), missing, count: rows.length - 1 };
+  // الأرصدة والفواتير: اللي جاي من برنامج قديم لازم يشوف قبل ما يستورد إن الفواتير
+  // القديمة مش بتستورد، وإن الرصيد اللي في الملف هو اللي هيتسجل — مش يقول له بعدين
+  // «إجمالي الأرصدة المستوردة ٠».
+  const body = rows.slice(1);
+  let balanceRows = 0;
+  let balanceTotal = 0;
+  if (columns.balance != null) {
+    for (const row of body) {
+      const v = moneyNum(row[columns.balance]);
+      if (Number.isFinite(v) && v !== 0) { balanceRows += 1; balanceTotal += v; }
+    }
+  }
+  return {
+    header, columns, rows: body, missing, count: body.length,
+    hasBalanceColumn: columns.balance != null,
+    balanceRows, balanceTotal: r2(balanceTotal)
+  };
 }
 
 /** استيراد عملاء: بيرجّع النتيجة والصفوف الجديدة (مفيش كتابة). */
@@ -89,7 +116,13 @@ export function importCustomers(preview, existing = [], opts = {}) {
   for (const [i, row] of (preview.rows || []).entries()) {
     const name = String(row[cols.name] || '').trim();
     if (!name) { errors.push(`سطر ${i + 2}: من غير اسم`); continue; }
-    const phone = cols.phone != null ? String(row[cols.phone] || '').trim() : '';
+    const phoneRaw = cols.phone != null ? String(row[cols.phone] || '').trim() : '';
+    // تليفون مش رقم = عميل مش هتعرف تكلمه. كان بيتقبل زي ما هو («abc»).
+    if (phoneRaw && !phoneLooksReal(phoneRaw)) {
+      errors.push(`سطر ${i + 2}: التليفون «${phoneRaw}» مش رقم`);
+      continue;
+    }
+    const phone = phoneRaw;
     const address = cols.address != null ? String(row[cols.address] || '').trim() : '';
     // الأرقام العربية كانت بتتحول صفر («١٥٠٠» → ٠) — قارئ الفلوس الموحّد بيفهم العربي والفواصل
     const balance = cols.balance != null ? (Number.isFinite(moneyNum(row[cols.balance])) ? moneyNum(row[cols.balance]) : 0) : 0;
