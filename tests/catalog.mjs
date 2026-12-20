@@ -1,9 +1,11 @@
 // كتالوج السوق: قايمة اختيار أوف لاين. كل سعر معلَّم بمصدره، وسعر مينا مابيتداسش عليه،
 // وبنود «مفيش سعر» مابتدخلش بسعر، وبنود «سعر بيع للعميل» مابتلمسش تكلفة القطاعات.
-import { applyCatalogItem, searchCatalog, catalogFacets, isSaleOnly, isWarned, hasPrice, notFoundList, listedLabel, profileRateFrom, matchProfileKey, catalogDisplay, unitKindOf } from '../catalogpick.js';
+import { applyCatalogItem, searchCatalog, catalogFacets, isSaleOnly, isWarned, hasPrice, notFoundList, listedLabel, profileRateFrom, matchProfileKey, catalogDisplay, unitKindOf, loadCatalog } from '../catalogpick.js';
 import { CATALOG_ITEMS } from '../market-catalog.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 
+// الكتالوج بقى بيتحمّل عند الحاجة، فالتست بيحمّله الأول.
+await loadCatalog();
 let pass = 0;
 const fails = [];
 const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };

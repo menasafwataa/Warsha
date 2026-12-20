@@ -6,7 +6,31 @@
 // ٣) بند من غير سعر معلن مابيتحولش لبند بسعر.
 // ٤) بنود «سعر المتر المربع للنظام التام» بتروح لأسعار البيع للعميل، مش لتكلفة القطاع.
 
-import { CATALOG_ITEMS, CATALOG_NOT_FOUND } from './market-catalog.js';
+// كتالوج السوق (٤٦٠ كيلو) بيتحمّل **لما تفتح شاشة الكتالوج**، مش مع أول فتح للبرنامج.
+// على نت بطيء ده كان بيضيف ثواني قبل ما البرنامج يفتح أصلًا. بعد أول فتح بيتحفظ في
+// كاش الـservice worker، فشاشة الكتالوج بتفتح أوف لاين زي أي شاشة تانية.
+let CATALOG_ITEMS = null;
+let CATALOG_NOT_FOUND = null;
+let catalogLoading = null;
+
+export function catalogReady() {
+  return Array.isArray(CATALOG_ITEMS);
+}
+
+export async function loadCatalog() {
+  if (catalogReady()) return CATALOG_ITEMS;
+  if (!catalogLoading) {
+    catalogLoading = import('./market-catalog.js').then((m) => {
+      CATALOG_ITEMS = m.CATALOG_ITEMS || [];
+      CATALOG_NOT_FOUND = m.CATALOG_NOT_FOUND || [];
+      return CATALOG_ITEMS;
+    }).catch((err) => {
+      catalogLoading = null;
+      throw err;
+    });
+  }
+  return catalogLoading;
+}
 
 export const LISTED_SOURCE = 'listed';
 
@@ -45,7 +69,7 @@ const norm = (s) => String(s || '')
   .replace(/\s+/g, ' ').trim().toLowerCase();
 
 export function searchCatalog(items, opts = {}) {
-  const list = items && items.length ? items : CATALOG_ITEMS;
+  const list = items && items.length ? items : (CATALOG_ITEMS || []);
   const q = norm(opts.q);
   const section = opts.section || '';
   const system = opts.system || '';
@@ -63,7 +87,7 @@ export function searchCatalog(items, opts = {}) {
 }
 
 export function catalogFacets(items) {
-  const list = items && items.length ? items : CATALOG_ITEMS;
+  const list = items && items.length ? items : (CATALOG_ITEMS || []);
   const sections = [...new Set(list.map((i) => i.section).filter(Boolean))];
   const systems = [...new Set(list.map((i) => i.system).filter(Boolean))];
   return { sections, systems };
@@ -180,5 +204,5 @@ export function applyCatalogItem(item = {}, settings = {}, opts = {}) {
 }
 
 export function notFoundList() {
-  return CATALOG_NOT_FOUND.slice();
+  return (CATALOG_NOT_FOUND || []).slice();
 }

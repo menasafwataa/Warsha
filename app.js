@@ -85,7 +85,7 @@ import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
 import { guidesWithVideos, setVideo } from './help.js';
 import { ask, SUGGESTIONS, dataAnswer, requestIntent, requestMatches } from './assistant.js';
 import { applyWorkshopPrices, priceSourceLabel, WORKSHOP_PRICES, WORKSHOP_PRICE_LABEL, PROVISIONAL_PRICES, PROVISIONAL_LABEL } from './workshop-prices.js';
-import { applyCatalogItem, searchCatalog, catalogFacets, isWarned, isSaleOnly, hasPrice, listedLabel, notFoundList, LISTED_SOURCE, catalogDisplay } from './catalogpick.js';
+import { applyCatalogItem, searchCatalog, catalogFacets, isWarned, isSaleOnly, hasPrice, listedLabel, notFoundList, LISTED_SOURCE, catalogDisplay, catalogReady, loadCatalog } from './catalogpick.js';
 import { LASER_PROFILES, LASER_STATUS, bluetoothSupported, parseReading, readingForField, readingNote } from './laser.js';
 import { countRefs, movedTotal, PROFILE_MERGES, findProfileKey } from './profilemerge.js';
 import * as COSTSET from './costsettings.js';
@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v603 · 2026-12-20';
+const APP_VERSION = 'v604 · 2026-12-20';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v603'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v604'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -8577,6 +8577,18 @@ function viewCatalog() {
   const q = state.catQuery || '';
   const section = state.catSection || '';
   const system = state.catSystem || '';
+  // الكتالوج بيتحمّل هنا أول مرة. قبل ما يوصل بنعرض «بيتحمّل» بدل جدول فاضي
+  // (جدول فاضي معناه «مفيش بنود» — رسالة كاذبة).
+  if (!catalogReady()) {
+    const box = view();
+    box.innerHTML = `<div class="card"><h2>${esc(t('cat.loading'))}</h2><p class="muted">${esc(t('cat.loadingHint'))}</p></div>`;
+    loadCatalog()
+      .then(() => { if (/^#\/settings\/catalog/.test(location.hash || '')) viewCatalog(); })
+      .catch(() => {
+        box.innerHTML = `<div class="card"><h2>${esc(t('cat.loadFailed'))}</h2><p class="muted">${esc(t('cat.loadFailedHint'))}</p></div>`;
+      });
+    return;
+  }
   const { sections, systems } = catalogFacets();
   const rows = searchCatalog(null, { q, section, system });
   const shown = rows.slice(0, 60);
