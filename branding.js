@@ -58,6 +58,23 @@ export function docDate(value, lang = 'ar') {
   return lang === 'en' ? out : arNum(out);
 }
 
+const toLatinDigits = (v) => String(v == null ? '' : v).replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)));
+
+/** تاريخ المستند بشكل واحد مهما جاله مُنسّق من برّه.
+ *  الورقة كانت بتطلع وفيها تاريخين بشكلين: الرأس «١٩/١٢/٢٠٢٦» والفوتر «19/12/2026»
+ *  (أو العكس) — لأن اللي بيكتب الرأس بيسلّم تاريخ جاهز والفوتر بيتنسّق لوحده. */
+export function docDateAny(value, lang = 'ar') {
+  const raw = String(value == null ? '' : value).trim();
+  if (!raw) return '';
+  if (ISO_DATE.test(raw)) return docDate(raw, lang);
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(toLatinDigits(raw));
+  if (m) {
+    const out = `${Number(m[1])}/${Number(m[2])}/${m[3]}`;
+    return lang === 'en' ? out : arNum(out);
+  }
+  return raw;
+}
+
 export function templateFor(settings = {}, kind = 'quote') {
   const t = (settings.branding || {}).templates || {};
   const key = t[kind] || 'classic';
@@ -78,7 +95,7 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
   const logo = h.logo ? `<img src="${esc(h.logo)}" alt="logo" style="height:${big ? 64 : 40}px;object-fit:contain">` : '';
   // التاريخ في المستند بيتكتب بلغة المستند: كان بيفضل 2026-12-19 في الورقة الإنجليزية
   // والفوتر جنبه 19/12/2026 — تاريخين بشكلين على ورقة واحدة.
-  const metaHtml = meta.filter((m) => m && m.value != null && m.value !== '').map((m) => `<div style="font-size:12px">${esc(m.label)}: <b>${esc(docDate(m.value, lang))}</b></div>`).join('');
+  const metaHtml = meta.filter((m) => m && m.value != null && m.value !== '').map((m) => `<div style="font-size:12px">${esc(m.label)}: <b>${esc(docDateAny(m.value, lang))}</b></div>`).join('');
   // الرأس جوه <thead>: المتصفح بيكرّره لوحده في أول كل صفحة مطبوعة. قبل كده كان
   // <tr> عادي، فالصنايعي في الصفحة التانية كان بيشوف أرقام من غير عناوين أعمدة.
   const headHtml = head.length ? `<thead><tr>${head.map((c) => `<th style="text-align:right;padding:6px 4px;border-bottom:2px solid #333;font-size:12px">${esc(c)}</th>`).join('')}</tr></thead>` : '';
@@ -106,7 +123,7 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
     ${note ? `<div style="margin-top:12px;font-size:12px;color:#333;border-top:1px dashed #bbb;padding-top:8px">${esc(note)}</div>` : ''}
     <div style="margin-top:18px;display:flex;justify-content:space-between;font-size:11px;color:#555">
       <div>${esc(h.footer || '')}</div>
-      <div>${esc(docDate(new Date().toISOString().slice(0, 10), lang))}</div>
+      <div>${esc(docDateAny(new Date().toISOString().slice(0, 10), lang))}</div>
     </div>
   </div>`;
   return { title: title || kindName, html, template: tpl.key, lang, dir };
