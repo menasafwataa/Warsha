@@ -369,7 +369,10 @@ Object.assign(UI_MAP, {
 });
 
 /** نص واجهة بالإنجليزي لو موجود في الخريطة، وإلا زي ما هو. */
-export function uiText(ar) {
+export function uiText(ar, lang) {
+  // الترجمة دي للإنجليزي بس. قبل كده كانت بتترجم على طول، فأرقام السوق في
+  // الإعدادات كانت بتظهر بالإنجليزي والبرنامج عربي.
   const k = String(ar == null ? '' : ar).trim();
+  if (String(lang || 'ar') !== 'en') return ar;
   return UI_MAP[k] || ar;
 }
