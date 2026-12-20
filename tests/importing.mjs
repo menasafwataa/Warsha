@@ -6,13 +6,13 @@ let pass = 0;
 const t = (name, fn) => { fn(); pass++; console.log('  ✓', name); };
 
 t('قراءة CSV بسيط', () => {
-  const rows = parseCSV('الاسم,التليفون\nأحمد,0100\nسامي,0111');
+  const rows = parseCSV('الاسم,التليفون\nأحمد,01000000000\nسامي,01111111111');
   assert.equal(rows.length, 3);
   assert.equal(rows[1][0], 'أحمد');
 });
 
 t('BOM بيتشال', () => {
-  const rows = parseCSV('\uFEFFالاسم,التليفون\nأحمد,0100');
+  const rows = parseCSV('\uFEFFالاسم,التليفون\nأحمد,01000000000');
   assert.equal(rows[0][0], 'الاسم');
 });
 
@@ -27,7 +27,7 @@ t('تنصيص متضاعف', () => {
 });
 
 t('فاصلة منقوطة', () => {
-  const rows = parseCSV('الاسم;التليفون\nأحمد;0100');
+  const rows = parseCSV('الاسم;التليفون\nأحمد;01000000000');
   assert.equal(rows[1][0], 'أحمد');
 });
 
@@ -42,13 +42,13 @@ t('مطابقة الأعمدة بالعربي والإنجليزي', () => {
 });
 
 t('معاينة بتقول الناقص', () => {
-  const p = previewImport('التليفون,العنوان\n0100,القاهرة');
+  const p = previewImport('التليفون,العنوان\n01000000000,القاهرة');
   assert.ok(p.missing.length > 0);
   assert.equal(p.count, 1);
 });
 
 t('استيراد عملاء جدد', () => {
-  const p = previewImport('الاسم,التليفون,الرصيد\nأحمد,0100,500\nسامي,0111,0');
+  const p = previewImport('الاسم,التليفون,الرصيد\nأحمد,01000000000,500\nسامي,01111111111,0');
   const res = importCustomers(p, []);
   assert.equal(res.added.length, 2);
   assert.equal(res.openingTotal, 500);
@@ -56,21 +56,21 @@ t('استيراد عملاء جدد', () => {
 });
 
 t('عميل موجود مايتكررش', () => {
-  const p = previewImport('الاسم,التليفون\nأحمد,0100');
-  const res = importCustomers(p, [{ id: 'c1', name: 'أحمد', phone: '0100' }]);
+  const p = previewImport('الاسم,التليفون\nأحمد,01000000000');
+  const res = importCustomers(p, [{ id: 'c1', name: 'أحمد', phone: '01000000000' }]);
   assert.equal(res.added.length, 0);
   assert.equal(res.updated.length, 0);
 });
 
 t('التحديث لو مطلوب', () => {
-  const p = previewImport('الاسم,التليفون,الرصيد\nأحمد,0100,300');
-  const res = importCustomers(p, [{ id: 'c1', name: 'أحمد', phone: '0100', openingBalance: 0 }], { updateExisting: true });
+  const p = previewImport('الاسم,التليفون,الرصيد\nأحمد,01000000000,300');
+  const res = importCustomers(p, [{ id: 'c1', name: 'أحمد', phone: '01000000000', openingBalance: 0 }], { updateExisting: true });
   assert.equal(res.updated.length, 1);
   assert.equal(res.updated[0].openingBalance, 300);
 });
 
 t('سطر من غير اسم بيتخطى بسببه', () => {
-  const p = previewImport('الاسم,التليفون\n,0100\nسامي,0111');
+  const p = previewImport('الاسم,التليفون\n,01000000000\nسامي,01111111111');
   const res = importCustomers(p, []);
   assert.equal(res.added.length, 1);
   assert.equal(res.errors.length, 1);
@@ -108,7 +108,7 @@ t('تقرير المطابقة', () => {
 });
 
 t('المطابقة بتقول لو فيه أخطاء', () => {
-  const p = previewImport('الاسم,التليفون\n,0100');
+  const p = previewImport('الاسم,التليفون\n,01000000000');
   const res = importCustomers(p, []);
   const rep = reconcileReport(res, { count: 0, total: 0 });
   assert.equal(rep.ok, false);

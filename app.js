@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v601 · 2026-12-20';
+const APP_VERSION = 'v602 · 2026-12-20';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v601'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v602'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -17022,6 +17022,10 @@ function viewImport() {
     ${st.preview ? `<div class="card">
       <h2>معاينة (${esc(st.preview.count)} سطر)</h2>
       <div class="sum"><span>الأعمدة اللي اتعرّفت</span><span>${esc(Object.keys(st.preview.columns).join(' · ') || 'مفيش')}</span></div>
+      ${st.kind === 'items' ? '' : `<div class="sum"><span>${esc(t('imp.balanceCol'))}</span><span>${st.preview.hasBalanceColumn
+        ? esc(t('imp.balanceRows', { n: arDigits(st.preview.balanceRows || 0), total: egp(st.preview.balanceTotal || 0) }))
+        : esc(t('imp.noBalanceCol'))}</span></div>
+      <p class="note" style="margin:6px 4px 0">${esc(t('imp.scopeNote'))}</p>`}
       ${st.preview.missing && st.preview.missing.length ? `<p class="muted" style="color:var(--accent)">ناقص: ${esc(st.preview.missing.join(' · '))}</p>` : ''}
       <div style="overflow:auto"><table style="width:100%;font-size:12px">
         <tr>${(st.preview.header || []).map((h) => `<th style="text-align:right;padding:4px;border-bottom:1px solid #ddd">${esc(h)}</th>`).join('')}</tr>
