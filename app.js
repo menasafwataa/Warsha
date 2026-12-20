@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v602 · 2026-12-20';
+const APP_VERSION = 'v603 · 2026-12-20';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v602'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v603'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2110,7 +2110,8 @@ function customerFormScreen(existing) {
         <h2>الحساب</h2>
         <div class="field"><label>طريقة الاتفاق</label><select name="terms">
           <option value="cash"${sel('terms', 'cash')}>كاش</option><option value="credit"${sel('terms', 'credit')}>آجل</option></select></div>
-        <div class="field"><label>حد الائتمان (اختياري)</label><input name="creditLimit" type="text" inputmode="decimal" value="${val('creditLimit')}"></div>
+        <div class="field"><label>حد الائتمان (اختياري)</label><input name="creditLimit" id="creditLimitIn" type="text" inputmode="decimal" value="${val('creditLimit')}"></div>
+        <div class="muted" id="creditCashNote" hidden style="font-size:12px;color:#8a5a00;margin:-4px 0 8px">${esc(t('cust.creditCashNote'))}</div>
         ${isEdit ? '' : `<div class="field"><label>رصيد افتتاحي (لو جاي من برنامج قديم)</label><input name="openingBalance" type="text" inputmode="decimal"></div>`}
         <div class="field"><label>ملاحظات</label><input name="notes" value="${val('notes')}"></div>
       </div>
@@ -2118,6 +2119,23 @@ function customerFormScreen(existing) {
       <button class="btn primary block" type="submit">${isEdit ? t('cust.saveEdit') : 'حفظ العميل'}</button>
     </form>`;
   const customerForm=$('#f');
+  // العميل كاش وحد الائتمان متكتوب: الحد بيتحفظ، بس بنقول له إنه مش بيتحسب —
+  // ما ينفعش الخانة تبقى ظاهرة والرقم يختفي في السكوت.
+  const paintCreditNote = () => {
+    const termsEl = customerForm.querySelector('[name="terms"]');
+    const lim = customerForm.querySelector('#creditLimitIn');
+    const note = customerForm.querySelector('#creditCashNote');
+    if (!termsEl || !lim || !note) return;
+    const hasLimit = String(lim.value || '').trim() !== '';
+    note.hidden = !(termsEl.value === 'cash' && hasLimit);
+  };
+  {
+    const termsEl = customerForm.querySelector('[name="terms"]');
+    const lim = customerForm.querySelector('#creditLimitIn');
+    if (termsEl) termsEl.addEventListener('change', paintCreditNote);
+    if (lim) lim.addEventListener('input', paintCreditNote);
+    paintCreditNote();
+  }
   const saveCustomer=async(leave=false)=>{
     if(!customerForm.reportValidity())return false;
     const f=new FormData(customerForm);
@@ -2129,6 +2147,15 @@ function customerFormScreen(existing) {
     });
     const err = $('#err');
     if (!v.ok) { err.hidden = false; err.textContent = v.errors.join(' — '); return false; }
+    // اسم مكرر: تحذير بس، مش منع — الأسماء بتتكرر فعلًا في السوق.
+    if (!isEdit) {
+      const normName = (x) => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const same = (state.customers || []).filter((c) => normName(c.name) === normName(v.value.name));
+      if (same.length) {
+        const who = same.slice(0, 3).map((c) => c.phone ? `${c.name} · ${c.phone}` : c.name).join(' · ');
+        if (!await confirmSheet(t('cust.dupNameAsk', { name: v.value.name, who }), { okText: t('cust.dupNameOk'), cancelText: t('common.back') })) return false;
+      }
+    }
     // عميل له رقم ضريبي وعلامة «مسجل ضريبيًا» مش متعلّمة = الضريبة هتتحسب صفر. تحذير، مش تغيير حساب.
     if (String(v.value.taxId || '').trim() && v.value.taxRegistered !== true) {
       if (!await confirmSheet(t('tax.numberNoFlagAsk', { name: v.value.name || '' }), { okText: t('tax.continueNoTax'), cancelText: t('common.back') })) return false;
