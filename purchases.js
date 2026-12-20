@@ -308,6 +308,44 @@ export function applyCashMoveRepair(docs = {}, { workshopId = '' } = {}) {
   return { created, count: created.length, total: plan.total };
 }
 
+/** الفواتير اللي اتضاعفت فعلًا على جهاز استخدم زر «اعمل الفواتير» قبل إصلاح v593:
+ *  الترحيل عمل فاتورة لحركة كان ليها فاتورة شراء أصلًا. بنشيل **نسخة الترحيل** بس
+ *  (`source: 'supplier-move'`)، وما بنلمسش الفاتورة الأصلية ولا المخزون: فاتورة
+ *  الترحيل سطورها فاضية وأعوادها صفر، فمسحها مش بيحرّك عود واحد. */
+export function duplicatePurchaseRepairPlan({ purchases = [] } = {}) {
+  const list = (purchases || []).filter(Boolean);
+  const rows = [];
+  const taken = new Set();
+  for (const p of list) {
+    if (p.source !== 'supplier-move') continue;
+    const twin = list.find((o) => o.id !== p.id
+      && o.source !== 'supplier-move'
+      && !taken.has(o.id)
+      && sameText(o.supplierId, p.supplierId)
+      && sameText(o.date, p.date)
+      && sameMoney(o.amount, p.amount)
+      && sameText(o.currency, p.currency));
+    if (twin) { rows.push({ remove: p, keep: twin }); taken.add(twin.id); }
+  }
+  return {
+    rows,
+    count: rows.length,
+    total: r2(rows.reduce((a, r) => a + (Number(r.remove.amount) || 0), 0)),
+    keepTotal: r2(rows.reduce((a, r) => a + (Number(r.keep.amount) || 0), 0))
+  };
+}
+
+/** بيرجّع الفواتير اللي تتشال، والقايمة اللي تفضل — التنفيذ (db.del) عند الشاشة. */
+export function applyDuplicatePurchaseRepair(plan = { rows: [] }, purchases = []) {
+  const removeIds = new Set((plan.rows || []).map((r) => r.remove && r.remove.id).filter(Boolean));
+  return {
+    removed: (purchases || []).filter((p) => p && removeIds.has(p.id)),
+    kept: (purchases || []).filter((p) => p && !removeIds.has(p.id)),
+    count: removeIds.size,
+    total: r2((plan.rows || []).reduce((a, r) => a + (Number(r.remove && r.remove.amount) || 0), 0))
+  };
+}
+
 export function planSupplierMoveMigration({ supplierMoves = [], purchases = [] } = {}) {
   const moves = orphanSupplierPurchases({ supplierMoves, purchases });
   const all = (supplierMoves || []).filter((m) => m && m.kind === 'purchase' && Number(m.amount) > 0);

@@ -133,7 +133,7 @@ import { customerStatement, statementCurrencies, statementText } from './stateme
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
 import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, ACCOUNT_KINDS, isCheque, chequeStatus, countsInBank, pendingCheques, chequeMigration, chequeStatusName } from './treasury.js';
-import { planCashMoveRepair, applyCashMoveRepair, invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
+import { duplicatePurchaseRepairPlan, applyDuplicatePurchaseRepair, planCashMoveRepair, applyCashMoveRepair, invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice, cashRefundCap,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v598 · 2026-12-19';
+const APP_VERSION = 'v599 · 2026-12-20';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v598'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v599'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6596,12 +6596,14 @@ function viewHome() {
   // خروج خزنة ناقص لمستندات قديمة: لازم يبان من أول ما البرنامج يفتح، مش مدفون
   // في شاشة العمليات الخطيرة. الرقم ناقص لحد ما المستخدم يدوس بنفسه.
   const cashFixHome = planCashMoveRepair({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
+  const dupHomes = duplicatePurchaseRepairPlan({ purchases: state.purchases || [] });
   // تخزين النسخ فشل: الورشة لازم تعرف إن الحماية مش شغالة، مش تعتمد على نسخ مش موجودة
   const snapBroken = storageFailed() || !!state.snapshotError;
   view().innerHTML = `
     ${licenseNotice()}
     ${snapBroken ? `<a class="stalebar" href="#/settings">${t('home.snapshotFailed')}</a>` : ''}
     ${stale.show ? `<a class="stalebar" href="#/settings">${t('home.backupStale')}</a>` : ''}
+    ${dupHomes.count ? `<a class="stalebar" href="#/settings/danger">${esc(t('dup.banner', { n: arDigits(dupHomes.count), total: egp(dupHomes.total) }))}</a>` : ''}
     ${cashFixHome.count ? `<a class="stalebar" href="#/treasury">${esc(t('cashfix.banner', { n: arDigits(cashFixHome.count), total: egp(cashFixHome.total) }))}</a>` : ''}
     ${(() => {
       // تشيك ليست التجهيز على الرئيسية: ورشة لسه بتظبط نفسها كانت بتشوف شبكة أدوات
@@ -15859,6 +15861,8 @@ function viewDanger() {
   const supMvPln = planSupplierMoveMigration({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
   // خروج الخزنة الناقص في المستندات القديمة (نقدي من غير حركة دفع)
   const cashFixPln = planCashMoveRepair({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] });
+  // فواتير شراء اتضاعفت على أجهزة استخدمت زر الترحيل قبل إصلاح v593
+  const dupPln = duplicatePurchaseRepairPlan({ purchases: state.purchases || [] });
   const migLog = (state.settings.activity || []).filter((e) => e.kind === 'deposit-migration').slice(0, 3);
   // بيانات المثال: علامة ظاهرة + زرار مسح، عشان أي حد فتح ?demo=1 على جهاز فاضي
   // ما يفضلش شايف عملاء وأوامر مش بتاعته في الاستخدام العادي.
@@ -15937,6 +15941,14 @@ function viewDanger() {
       <h2>${esc(t('saf.title'))}</h2>
       <p class="muted">${esc(t('saf.body', { at: revDate(state.justReset.at), n: arDigits(state.justReset.records) }))}</p>
       <button class="btn block" type="button" id="undoReset">${esc(t('saf.restore'))}</button>
+    </div>` : ''}
+    ${dupPln.count ? `<div class="card" style="border:1px solid #e0b4b4">
+      <h2>${esc(t('dup.title'))}</h2>
+      <p class="muted">${esc(t('dup.body'))}</p>
+      <div class="sum"><span>${esc(t('dup.count'))}</span><span>${esc(arDigits(dupPln.count))}</span></div>
+      <div class="sum" style="font-weight:700"><span>${esc(t('dup.total'))}</span><span>${esc(egp(dupPln.total))}</span></div>
+      <button class="btn primary block" type="button" id="dupRun">${esc(t('dup.run', { n: arDigits(dupPln.count) }))}</button>
+      <div class="muted" id="dupOut" style="margin-top:6px"></div>
     </div>` : ''}
     ${cashFixPln.count ? `<div class="card" style="border:1px solid #e0b4b4">
       <h2>${esc(t('cashfix.title'))}</h2>
@@ -16064,6 +16076,29 @@ function viewDanger() {
       viewDanger();
     };
   }
+  const dupBtn = root.querySelector('#dupRun');
+  if (dupBtn) dupBtn.onclick = async () => {
+    const plan = duplicatePurchaseRepairPlan({ purchases: state.purchases || [] });
+    if (!plan.count) return;
+    const out = root.querySelector('#dupOut');
+    // قبل/بعد بالأرقام: عدد الفواتير والإجمالي قبل، واللي بيفضل بعد
+    const before = { count: (state.purchases || []).length, total: r2((state.purchases || []).reduce((a, p) => a + (Number(p.amount) || 0), 0)) };
+    const after = { count: before.count - plan.count, total: r2(before.total - plan.total) };
+    if (!await confirmSheet(t('dup.ask', {
+      n: arDigits(plan.count), total: egp(plan.total),
+      bc: arDigits(before.count), bt: egp(before.total), ac: arDigits(after.count), at: egp(after.total)
+    }))) return;
+    dupBtn.disabled = true;
+    const res = applyDuplicatePurchaseRepair(plan, state.purchases || []);
+    for (const p of res.removed) {
+      try { await db.del('purchases', p.id); } catch (err) { void err; }
+    }
+    state.purchases = res.kept;
+    const msg = t('dup.done', { n: arDigits(res.count), total: egp(res.total) });
+    if (out) out.textContent = msg;
+    toast(msg);
+    viewDanger();
+  };
   const cashFixDanger = root.querySelector('#cashFixRun');
   if (cashFixDanger) cashFixDanger.onclick = async () => {
     const out = root.querySelector('#cashFixOut');
