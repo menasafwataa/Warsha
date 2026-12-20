@@ -38,7 +38,19 @@ export function inBundle(file) {
   return bundledFiles().has(file.replace(/^\.\//, ''));
 }
 
-/** متاح أوف لاين: في كاش الـsw أو جوه الحزمة. */
+// الحزمة بقت مقسومة: app.bundle.js + chunk-*.js. الـchunks مش في قايمة التثبيت
+// (الكتالوج ٣٥٦ كيلو ما ينفعش ينزل مع أول فتح)، لكن الـsw بيكاش أي ملف .js بيعدّي
+// بنجاح (شبكة الأول + كاش)، فبعد أول فتح للشاشة بيشتغل أوف لاين.
+const isChunk = (f) => /^chunk-[A-Z0-9]+\.js$/i.test(String(f).replace(/^\.\//, ''));
+
+function swCachesCodeAtRuntime() {
+  const sw = read('sw.js');
+  const cachesJs = /CODE_RE\s*=\s*\/.*js/.test(sw);
+  return cachesJs && /networkFirst/.test(sw) && /c\.put\(req/.test(sw);
+}
+
+/** متاح أوف لاين: في كاش الـsw، أو جوه الحزمة، أو chunk بيتكاش أول ما يتحمّل. */
 export function availableOffline(file) {
+  if (isChunk(file)) return swCachesCodeAtRuntime();
   return swPrecaches(file) || inBundle(file);
 }

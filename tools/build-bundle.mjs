@@ -10,7 +10,12 @@ await build({
   bundle: true,
   format: 'esm',
   target: 'es2020',
-  outfile: out,
+  // splitting: الكتالوج (٤٦٠ كيلو) بقى chunk منفصل بيتحمّل لما تفتح شاشته بس،
+  // فمش بيدخل في أول تحميل للبرنامج.
+  outdir: '.',
+  entryNames: 'app.bundle',
+  chunkNames: 'chunk-[hash]',
+  splitting: true,
   minify: true,
   legalComments: 'none',
   logLevel: 'warning'
