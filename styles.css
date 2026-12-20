@@ -216,6 +216,13 @@ html.kbd #toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
   .paper { width: auto !important; max-width: 100% !important; padding: 0 !important; }
   .paper table { width: 100% !important; table-layout: fixed; border-collapse: collapse; }
   .paper th, .paper td { overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
+  /* رأس الجدول في أول كل صفحة مطبوعة: الشاشة بتخلي الجدول flex في بعض الحالات،
+     والقاعدة دي بتضمن إن thead يفضل رأس جدول حقيقي والصفوف ما تتقطعش نصّين. */
+  .doc-print table, .paper table { display: table !important; }
+  .doc-print thead, .paper thead { display: table-header-group !important; }
+  .doc-print tbody, .paper tbody { display: table-row-group !important; }
+  .doc-print tr, .paper tr { break-inside: avoid; page-break-inside: avoid; }
+  .doc-print th, .paper th { break-after: avoid; page-break-after: avoid; }
   @page { margin: 12mm; }
 }
 

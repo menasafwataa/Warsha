@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v599 · 2026-12-20';
+const APP_VERSION = 'v600 · 2026-12-20';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v599'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v600'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3759,6 +3759,7 @@ function viewOrder(id) {
     </div>
     <div class="row" style="margin-bottom:8px;gap:6px;align-items:center">
       <button class="btn primary" type="button" id="orderThermal" style="flex:2;height:46px">${t('print.thermal')}</button>
+      <button class="btn" type="button" id="orderPrint" style="flex:1;height:46px">${t('print.workOrderA4')}</button>
       <select id="orderPaper" aria-label="${esc(t('print.paper'))}" style="flex:1;height:46px">
         ${PAPER_WIDTHS.map((mm) => `<option value="${mm}" ${paperMmOf(state.settings) === mm ? 'selected' : ''}>${arDigits(mm)} مم</option>`).join('')}
       </select>
@@ -4014,6 +4015,12 @@ function viewOrder(id) {
   });
   const stageNext = $('#stageNext');
   if (stageNext) stageNext.onclick = () => goStage(nextStageOf(stageOf(o)));
+  const oPrint = $('#orderPrint');
+  if (oPrint) oPrint.onclick = () => {
+    // زرار الطباعة على شاشة الأمر نفسه: كان لازم تروح لصفحة تانية وتدور على زرار تاني.
+    state.printOnOpen = true;
+    location.hash = `#/order/${o.id}/print/workorder`;
+  };
   const thermal = $('#orderThermal');
   if (thermal) thermal.onclick = () => {
     if (incompleteToast(o)) return;
@@ -15538,6 +15545,7 @@ function viewQuote(orderId) {
       <div class="field" style="margin-top:8px"><label>${esc(t('q.deliveryDays'))}</label>
         <input id="qDelivery" type="text" inputmode="numeric" value="${order.deliveryDays ? arDigits(order.deliveryDays) : ''}" placeholder="${t('q.deliveryDaysPh')}"></div>
       <button class="btn primary block" id="qNew" style="margin-top:8px">اعمل نسخة عرض من الحساب الحالي</button>
+      <button class="btn block" type="button" id="qPrint" style="margin-top:8px">${t('print.quoteA4')}</button>
       ${st.approved && !quoteUsedInOrder(st.approved, state.orders || []) ? '<button class="btn block" id="qToOrder" style="margin-top:8px">اعمل أمر شغل من العرض المعتمد</button>' : ''}
       ${st.approved && quoteUsedInOrder(st.approved, state.orders || []) ? '<p class="muted" style="font-size:12px">العرض ده اتعمل منه أمر شغل خلاص.</p>' : ''}
     </div>
@@ -15582,6 +15590,11 @@ function viewQuote(orderId) {
     waLink.href = num ? `https://wa.me/${num}?text=${encodeURIComponent(msg)}` : '#';
     if (!num) { waLink.style.opacity = '.5'; waLink.onclick = (e) => { e.preventDefault(); toast(t('q.noPhone')); }; }
   }
+  const qPrint = root.querySelector('#qPrint');
+  if (qPrint) qPrint.onclick = () => {
+    state.printOnOpen = true;
+    location.hash = isDesign ? `#/design/${esc(order.designId)}/print/quote` : `#/order/${orderId}/print/quote`;
+  };
   root.querySelector('#qNew').onclick = async () => {
     let computed = {};
     try { computed = computeOrder(applyColourPrices(draftFromOrder(order), state.settings), state.settings); } catch (e) { void e; }
@@ -18905,6 +18918,14 @@ function viewPrintDoc(orderId, kind) {
     if (quotePricesUnknown && !await confirmSheet(t('doc.printNoPricesAsk'), { okText: t('common.print'), cancelText: t('common.back'), danger: false })) return;
     openPrintDoc(doc, [photoDoc, glassDoc, altDoc].filter(Boolean));
   };
+  // جاي من زرار «طباعة» في شاشة الأمر أو العرض: افتح نافذة الطباعة على طول،
+  // من غير ما المستخدم يدور على زرار تاني في الصفحة الجديدة.
+  if (state.printOnOpen) {
+    state.printOnOpen = false;
+    setTimeout(() => {
+      try { const b = view().querySelector('#doPrint'); if (b) b.click(); } catch (e) { void e; }
+    }, 180);
+  }
   view().querySelector('#docLangAr').onclick = () => { state.docLang = 'ar'; viewPrintDoc(orderId, kind); };
   view().querySelector('#docLangEn').onclick = () => { state.docLang = 'en'; viewPrintDoc(orderId, kind); };
 }
