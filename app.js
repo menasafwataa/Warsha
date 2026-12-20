@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v604 · 2026-12-20';
+const APP_VERSION = 'v605 · 2026-12-20';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v604'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v605'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1826,6 +1826,13 @@ function route() {
   // رسائل القياس بتتكتب بلغة البرنامج (عربي/إنجليزي) قبل أي حساب
   try { setGeometryLang(getLang()); } catch (e) { void e; }
   const target=location.hash;
+  // علامة «الشاشة دي بتحجز مساحة لشريط الحفظ» كانت بتفضل على الحاوية بعد ما تسيب
+  // شاشة أمر شغل جديد، فباقي الشاشات تفضل محجوز لها ٢٠٠ بكسل فراغ في الآخر.
+  // أي تنقل بيشيلها، والشاشة اللي عايزاها بتحطها من جديد.
+  try {
+    const v = document.getElementById('view');
+    if (v) v.removeAttribute('data-focus');
+  } catch (e) { void e; }
   // الحارس بيسأل «تحفظ؟» قبل أي تنقل فيه كتابة لسه ما اتحفظتش. لكن لما التنقل
   // جوه نفس الشاشة (نفس المسار الأساسي) — زي الضغط على شكل الأوضة في محرر
   // التصميم — السؤال بيقفل الإجراء الصح ويخلي المستخدم يختار «سيب من غير حفظ»
