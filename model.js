@@ -238,7 +238,9 @@ export function validateCustomer(c = {}) {
   if (!phoneOk(whatsapp)) errors.push('رقم الواتساب مش مظبوط');
   const terms = c.terms === 'credit' ? 'credit' : 'cash';
   const creditLimit = moneyNum(c.creditLimit);
-  if (terms === 'credit' && c.creditLimit !== '' && c.creditLimit != null && !(creditLimit >= 0)) errors.push('حد الائتمان لازم رقم');
+  // الحد بيتحفظ في الوضعين. قبل كده «كاش» كان بيمسحه في السكوت: الخانة ظاهرة
+  // وقابلة للكتابة وبعد الحفظ creditLimit = null ورسالة «اتحفظت بيانات العميل».
+  if (c.creditLimit !== '' && c.creditLimit != null && !(creditLimit >= 0)) errors.push('حد الائتمان لازم رقم');
   // العناوين: واحد أساسي على الأقل لو فيه عناوين
   let addresses = Array.isArray(c.addresses) ? c.addresses.map((a) => str(a)).filter(Boolean) : [];
   if (!addresses.length && str(c.address)) addresses = [str(c.address)];
@@ -252,7 +254,7 @@ export function validateCustomer(c = {}) {
       taxId: str(c.taxId), crn: str(c.crn), notes: str(c.notes),
       // مسجل في القيمة المضافة؟ افتراضي مقفول، ورقم العميل الضريبي هو نفس خانة taxId
       taxRegistered: c.taxRegistered === true || c.taxRegistered === 'on' || c.taxRegistered === 'true',
-      terms, creditLimit: terms === 'credit' && Number.isFinite(creditLimit) ? creditLimit : null,
+      terms, creditLimit: Number.isFinite(creditLimit) ? creditLimit : null,
       openingBalance: Number.isFinite(moneyNum(c.openingBalance)) ? moneyNum(c.openingBalance) : 0
     }
   };
