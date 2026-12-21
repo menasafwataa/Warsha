@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v628 · 2026-12-21';
+const APP_VERSION = 'v629 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v628'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v629'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3900,6 +3900,8 @@ function viewOrder(id) {
         ${PAPER_WIDTHS.map((mm) => `<option value="${mm}" ${paperMmOf(state.settings) === mm ? 'selected' : ''}>${arDigits(mm)} مم</option>`).join('')}
       </select>
     </div>
+    <button class="btn primary block" type="button" id="orderIssue" data-order="${esc(o.id)}" style="margin-bottom:8px">${esc(t('ord.issueBtn'))}</button>
+    <p class="muted" id="orderIssueNote" style="font-size:11.5px;margin:-4px 2px 8px"></p>
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">${t('ord.materialsReport')}</a>
     <a class="btn block" href="#/order/${esc(o.id)}/design" style="margin-bottom:8px">${t('ord.designRoom')}</a>
     ${(() => {
@@ -4157,6 +4159,28 @@ function viewOrder(id) {
     state.printOnOpen = true;
     location.hash = `#/order/${o.id}/print/workorder`;
   };
+  // صرف خامات الأمر: من الشاشة اللي هو فيها، بقايمة القص جاهزة، وبضغطة واحدة.
+  // التكلفة الحقيقية مش هتظهر في التقرير غير لما الصرف يتسجل.
+  const issueBtn = $('#orderIssue');
+  const issueNote = $('#orderIssueNote');
+  if (issueBtn) {
+    const info = orderIssuePlan(o.id);
+    const pending = info ? info.lines.length : 0;
+    if (issueNote) {
+      issueNote.textContent = pending
+        ? t('ord.issuePending', { n: arDigits(pending) })
+        : t('ord.issueDone');
+    }
+    if (!pending) { issueBtn.disabled = true; issueBtn.style.opacity = '0.55'; }
+    issueBtn.onclick = async () => {
+      issueBtn.disabled = true;
+      try {
+        const res = await issueMaterialsForOrder(o.id);
+        if (res && res.ok) { route(); return; }
+      } catch (err) { reportFailure(err); }
+      issueBtn.disabled = false;
+    };
+  }
   const thermal = $('#orderThermal');
   if (thermal) thermal.onclick = () => {
     if (incompleteToast(o)) return;
@@ -12149,6 +12173,74 @@ function viewStock() {
 }
 
 // ===== أمر الشراء + قايمة الزجاج + خريطة القص لأمر شغل =====
+/**
+ * صرف خامات الأمر من المخزون — حساب واحد بيستخدمه زرار الأمر وزرار شاشة الشراء والقص.
+ * بيرجّع الخطة والفرق اللي لسه ما اتصرفش (اللي اتصرف قبل كده لنفس الأمر مش بيتصرف تاني).
+ */
+function orderIssuePlan(orderId) {
+  const order = (state.orders || []).find((o) => o.id === orderId);
+  if (!order) return null;
+  const S = state.settings || {};
+  const report = materialsReport(order, S);
+  const plan = planOrder(report, {
+    deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+    returns: state.returns || [], adjustments: state.adjustments || [],
+    kerfMm: (S.bar || {}).kerfMm || 4, endTrimMm: (S.bar || {}).endTrimMm || 10
+  });
+  const already = issuedForOrder(state.issues || [], orderId);
+  return { order, plan, lines: issueLinesFromPlan(plan, already) };
+}
+
+/** سطر واحد لكل بند في قايمة الصرف: قطاع · جزء · لون — عدد الأعواد. */
+function issueLineText(l) {
+  const name = ((state.settings.profileSystems || {})[l.profileSystem] || {}).name || l.profileSystem || '';
+  return `${name} · ${roleAr(l.role)}${l.color ? ' · ' + l.color : ''} — ${arDigits(l.bars)} ${arPlural(Number(l.bars) || 0, ['عود', 'عودين', 'أعواد', 'عود'])}`;
+}
+
+/**
+ * صرف الخامات: بيعرض البنود جاهزة من قايمة القص، وبضغطة واحدة بتنزل من المخزون
+ * وتتحسب على الأمر. من غير كده التكلفة تفضل تقديرية والربح مش حقيقي.
+ */
+async function issueMaterialsForOrder(orderId, { ask = true } = {}) {
+  const planInfo = orderIssuePlan(orderId);
+  if (!planInfo) { toast('الأمر مش موجود'); return { ok: false }; }
+  const { plan, lines } = planInfo;
+  if (!lines.length) {
+    toast('الأمر ده اتصرف له كل اللي محتاجه');
+    return { ok: false, empty: true };
+  }
+  const shortBars = (plan.rows || []).reduce((a, r) => a + Math.max(0, Number(r.barsNeeded) - Number(r.barsFromStock || 0)), 0);
+  if (ask) {
+    const body = 'الصرف من المخزون على الأمر ده:\n' + lines.map((l) => '• ' + issueLineText(l)).join('\n')
+      + (shortBars > 0 ? `\n\nالمخزون مش كفاية: ناقص ${arDigits(shortBars)} — الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل.` : '')
+      + '\n\nالكميات دي من قايمة القص بتاعة الأمر. تعديلها من شاشة «الشراء والقص».';
+    if (!await confirmSheet(body, { okText: 'اصرف على الأمر', cancelText: 'رجوع', danger: shortBars > 0 })) return { ok: false, canceled: true };
+  }
+  const rec = issueRecord({
+    orderId,
+    orderLabel: `${(planInfo.order.customer && planInfo.order.customer.name ? planInfo.order.customer.name + ' · ' : '')}${planInfo.order.date || ''}`,
+    date: todayISO(), lines, warehouseId: MAIN_WAREHOUSE_ID
+  });
+  rec.workshopId = wid();
+  await db.put('issues', rec);
+  state.issues = upsertIssue(state.issues || [], rec);
+  const usedIds = (plan.rows || []).flatMap((r) => r.offcutIds || []);
+  if (usedIds.length) {
+    const before = new Map((state.offcuts || []).map((o) => [o.id, o]));
+    const after = markOffcutsUsed(state.offcuts || [], usedIds, orderId, todayISO());
+    for (const o of after) if (before.get(o.id) !== o) await db.put('offcuts', o);
+    state.offcuts = after;
+  }
+  for (const d of plan.offcutRemainders || []) {
+    const rem = offcutRecord({ profileSystem: d.profileSystem, role: d.role, color: d.color, lengthMm: d.lengthMm, orderId: null, date: todayISO(), warehouseId: MAIN_WAREHOUSE_ID });
+    rem.remainderOf = d.remainderOf || null;
+    await db.put('offcuts', rem);
+    state.offcuts = [...(state.offcuts || []), rem];
+  }
+  toast(usedIds.length ? `اتصرف من المخزون · اتستخدم ${arDigits(usedIds.length)} باقة` : 'اتصرف من المخزون');
+  return { ok: true, lines: lines.length, usedIds: usedIds.length };
+}
+
 function viewBuy(orderId) {
   const order = state.orders.find((o) => o.id === orderId);
   if (!order) { location.hash = '#/orders'; return; }
@@ -12392,37 +12484,7 @@ function viewBuy(orderId) {
     viewBuy(orderId);
   };
   $('#issueBtn', root).onclick = async () => {
-    const shortBars = (plan.rows || []).reduce((a, r) => a + Math.max(0, Number(r.barsNeeded) - Number(r.barsFromStock || 0)), 0);
-    if (shortBars > 0 && !window.confirm(`المخزون مش كفاية: ناقص ${shortBars} ${arPlural(shortBars, ['عود', 'عودين', 'أعواد', 'عود'])}. الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل. متأكد؟`)) return;
-    // بنصرف الفرق بس: اللي الخطة بتطلبه ناقص اللي اتصرف قبل كده لنفس الأمر
-    const alreadyIssued = issuedForOrder(state.issues || [], orderId);
-    const newLines = issueLinesFromPlan(plan, alreadyIssued);
-    if (!newLines.length) { toast('الأمر ده اتصرف له كل اللي محتاجه'); return; }
-    const rec = issueRecord({
-      orderId, orderLabel: `${order.customer && order.customer.name ? order.customer.name + ' · ' : ''}${order.date || ''}`,
-      date: todayISO(), lines: newLines, warehouseId: MAIN_WAREHOUSE_ID
-    });
-    rec.workshopId = wid();
-    await db.put('issues', rec);
-    state.issues = upsertIssue(state.issues || [], rec);
-    // البواكي اللي الخطة حسبتها بتتعلّم مستخدمة بالأمر ده، فما تتعرضش لأمر تاني
-    const usedIds = (plan.rows || []).flatMap((r) => r.offcutIds || []);
-    if (usedIds.length) {
-      const before = new Map((state.offcuts || []).map((o) => [o.id, o]));
-      const after = markOffcutsUsed(state.offcuts || [], usedIds, orderId, todayISO());
-      for (const o of after) {
-        if (before.get(o.id) !== o) await db.put('offcuts', o);
-      }
-      state.offcuts = after;
-    }
-    // باقي الباقات المستخدمة بيرجع للمخزون كباقة أصغر (بدل ما يضيع)
-    for (const d of plan.offcutRemainders || []) {
-      const rec = offcutRecord({ profileSystem: d.profileSystem, role: d.role, color: d.color, lengthMm: d.lengthMm, orderId: null, date: todayISO(), warehouseId: MAIN_WAREHOUSE_ID });
-      rec.remainderOf = d.remainderOf || null;
-      await db.put('offcuts', rec);
-      state.offcuts = [...(state.offcuts || []), rec];
-    }
-    toast(usedIds.length ? `اتصرف من المخزون · اتستخدم ${usedIds.length} باقة` : 'اتصرف من المخزون');
+    await issueMaterialsForOrder(orderId);
     viewBuy(orderId);
   };
   const accIssueBtn = $('#accIssueBtn', root);
