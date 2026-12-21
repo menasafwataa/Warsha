@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v614 · 2026-12-21';
+const APP_VERSION = 'v615 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v614'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v615'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2034,6 +2034,44 @@ function customersListHTML(query) {
 }
 
 // ===== قايمة الأوامر =====
+/** لافتة فوق رقم الربح لما التكلفة فيها مدخلات تقديرية. */
+/** شارة «تقديري» + تاريخ آخر تحديث — على أي مدخل تكلفة لسه تقدير. */
+/** اسم المستند اللي المستخدم يشوفه: «#o1» مش المعرّف الخام («demo-o1»).
+ *  القوايم كانت بتعرض «#o1» وشاشات الإنتاج والزجاج والتسليم والهالك بتعرض demo-o1 —
+ *  نفس الأمر برقمين. */
+function orderLabel(o) {
+  if (!o) return '';
+  if (o.label) return o.label;
+  const id = String(o.id || '');
+  if (!id) return '';
+  return '#' + id.replace(/^demo-/, '');
+}
+
+function estimateBadge(isEstimate, at) {
+  if (!isEstimate) return '';
+  const when = at ? ' · ' + arDate(String(at).slice(0, 10)) : '';
+  return `<span class="badge warn" style="font-size:11px">${esc(t('est.tag2'))}${esc(when)}</span>`;
+}
+
+function estimateBannerHtml(settings) {
+  let est = { any: false, prices: [], weights: false, labour: null };
+  try { est = estimateInputs(settings || {}); } catch (e) { void e; }
+  if (!est.any) return '';
+  const bits = [];
+  if (est.prices.length) {
+    const kg = est.prices.map((p) => p.pricePerKg).sort((a, b) => a - b);
+    const range = kg[0] === kg[kg.length - 1] ? String(kg[0]) : `${kg[0]}–${kg[kg.length - 1]}`;
+    bits.push(t('estb.price', { kg: arDigits(range) }));
+  }
+  if (est.weights) bits.push(t('estb.weights'));
+  if (est.labour != null) bits.push(t('estb.labour', { n: arDigits(Math.round(est.labour)) }));
+  return `<div class="card" style="border:1px solid var(--warn);background:#fff7e8">
+    <b style="color:var(--warn)">${esc(t('estb.title'))}</b>
+    <div class="muted" style="font-size:12.5px;margin-top:4px">${esc(t('estb.body', { list: bits.join(' · ') }))}</div>
+    <a class="btn" href="#/settings/costs" style="margin-top:8px;display:inline-block">${esc(t('estb.fix'))}</a>
+  </div>`;
+}
+
 function viewOrders() {
   setHeader(t('ord.title'), null);
   const filter = state.orderFilter || 'all';
@@ -2059,7 +2097,6 @@ function viewOrders() {
   });
   bindListSearch();
 }
-
 
 // ===== العملاء =====
 function viewCustomers() {
@@ -4243,10 +4280,6 @@ async function shareOrder(o) {
   } catch (e) { toast(e.message || 'المشاركة مش متاحة — استخدم الطباعة'); }
 }
 
-
-
-
-
 // ===== مطبخ سريع (بسيط): شكل المطبخ، وكل ضلع فيه درف فوق ودرف تحت، كل سطر عرض وارتفاع =====
 function kitchenForm() {
   if (!state.kitchenForm || typeof state.kitchenForm !== 'object') state.kitchenForm = {};
@@ -6029,8 +6062,6 @@ function viewCollections() {
   });
 }
 
-
-
 // ===== الموردين: حساب لكل مورد وكشف حركة =====
 // ===== مقارنة أسعار الموردين: نفس القطاع عند كل مورد، والأرخص والفرق =====
 function viewPrices() {
@@ -7658,44 +7689,9 @@ function viewAttendance() {
 }
 
 // ===== المصاريف والتقارير =====
+  
+
 function workshopMonthProfit(month) {
-  /** لافتة فوق رقم الربح لما التكلفة فيها مدخلات تقديرية. */
-/** شارة «تقديري» + تاريخ آخر تحديث — على أي مدخل تكلفة لسه تقدير. */
-/** اسم المستند اللي المستخدم يشوفه: «#o1» مش المعرّف الخام («demo-o1»).
- *  القوايم كانت بتعرض «#o1» وشاشات الإنتاج والزجاج والتسليم والهالك بتعرض demo-o1 —
- *  نفس الأمر برقمين. */
-function orderLabel(o) {
-  if (!o) return '';
-  if (o.label) return o.label;
-  const id = String(o.id || '');
-  if (!id) return '';
-  return '#' + id.replace(/^demo-/, '');
-}
-
-function estimateBadge(isEstimate, at) {
-  if (!isEstimate) return '';
-  const when = at ? ' · ' + arDate(String(at).slice(0, 10)) : '';
-  return `<span class="badge warn" style="font-size:11px">${esc(t('est.tag2'))}${esc(when)}</span>`;
-}
-
-function estimateBannerHtml(settings) {
-  let est = { any: false, prices: [], weights: false, labour: null };
-  try { est = estimateInputs(settings || {}); } catch (e) { void e; }
-  if (!est.any) return '';
-  const bits = [];
-  if (est.prices.length) {
-    const kg = est.prices.map((p) => p.pricePerKg).sort((a, b) => a - b);
-    const range = kg[0] === kg[kg.length - 1] ? String(kg[0]) : `${kg[0]}–${kg[kg.length - 1]}`;
-    bits.push(t('estb.price', { kg: arDigits(range) }));
-  }
-  if (est.weights) bits.push(t('estb.weights'));
-  if (est.labour != null) bits.push(t('estb.labour', { n: arDigits(Math.round(est.labour)) }));
-  return `<div class="card" style="border:1px solid var(--warn);background:#fff7e8">
-    <b style="color:var(--warn)">${esc(t('estb.title'))}</b>
-    <div class="muted" style="font-size:12.5px;margin-top:4px">${esc(t('estb.body', { list: bits.join(' · ') }))}</div>
-    <a class="btn" href="#/settings/costs" style="margin-top:8px;display:inline-block">${esc(t('estb.fix'))}</a>
-  </div>`;
-}
 
 // ربح الشهر — أساس واحد: تاريخ الفاتورة (زي التقارير).
   // قبل كده كان بياخد أوامر الشغل بتاريخ الأمر، والتقارير بتاخد الفواتير بتاريخ الفاتورة،
@@ -9657,7 +9653,6 @@ function viewProfileEdit(id) {
   });
 }
 
-
 // ===== ترقية الإعدادات: الجديد في النسخة بيتضاف من غير ما يمس اللي الورشة عدّلته =====
 /**
  * أوزان المورد: بتتطبق مرة واحدة على PS صغير. لو الورشة سجلت أوزان مورد بنفسها، مش بنلمسها.
@@ -9821,7 +9816,6 @@ function mergeNewDefaults(settings) {
   mergeMap('glass', D.glass);
   return changed;
 }
-
 
 // ===== الربح: للورشة بس، مابيظهرش في ورقة العميل ولا الفاتورة =====
 // التكلفة بتتحسب من نفس دالة الأمر (مش حساب تاني هنا) عشان الورشة تشوف الرقم جاي منين،
@@ -17607,7 +17601,6 @@ function viewDesignRecord(id) {
   renderRoomPlan(design.room, { back: '#/designs', save: saveDesign, topHtml: () => priceCard() + versionsCard(), afterRender: bindCard });
 }
 
-
 // ===== البدائل: نسخ من نفس التصميم جنب بعض =====
 // كل بديل تصميم كامل، والأرقام من نفس حساب التصميم — مفيش حساب تاني للمقارنة.
 // تاريخ الإصدار: تاريخ مقروء + وقت ٢٤ ساعة. سلسلة ISO خام كانت بتتقلب في RTL
@@ -18410,7 +18403,6 @@ function renderRoomPlan(room, opts = {}) {
   if (typeof opts.afterRender === 'function') opts.afterRender();
 }
 
-
 /** مقابض الوحدة على المسقط (بالمقاسات الحقيقية): طرفي العرض + مقبض العمق. */
 function unitHandles(room) {
   const out = [];
@@ -19101,7 +19093,6 @@ function bindBranding() {
   };
 }
 
-
 // ===== المعاينة الميدانية: قياس الفتحة على الطبيعة =====
 // القياس بيتسجل جانب الأمر، والأمر (ومعه القص والسعر) مش بيتغيّر غير بزرار «طبّق».
 function viewOrderField(id) {
@@ -19208,7 +19199,6 @@ function viewOrderField(id) {
     viewOrderField(id);
   };
 }
-
 
 // ===== التقسيمات الحرة: أي تقسيم للفتحة — صفوف فوق بعض، كل صف درف أو ثابت =====
 let divDraft = null;
@@ -19323,7 +19313,6 @@ function viewOrderDivisions(id) {
   draw();
 }
 
-
 // ===== الأقساط: جدول دفعات بيتحسب من إجمالي الأمر، وحالته من مستندات الدفع =====
 function viewOrderInstalments(id) {
   const order = state.orders.find((o) => o.id === id);
@@ -19397,7 +19386,6 @@ function viewOrderInstalments(id) {
   };
   draw(null);
 }
-
 
 // ===== العملات: الجنيه أساس الحساب، والباقي بسعر تحويل =====
 function currenciesCard() {
