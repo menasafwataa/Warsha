@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v630 · 2026-12-21';
+const APP_VERSION = 'v631 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v630'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v631'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6766,10 +6766,20 @@ function viewHome() {
   const snapBroken = storageFailed() || !!state.snapshotError;
   view().innerHTML = `
     ${licenseNotice()}
-    ${snapBroken ? `<a class="stalebar" href="#/settings">${t('home.snapshotFailed')}</a>` : ''}
-    ${stale.show ? `<a class="stalebar" href="#/settings">${t('home.backupStale')}</a>` : ''}
-    ${dupHomes.count ? `<a class="stalebar" href="#/settings/danger">${esc(t('dup.banner', { n: arDigits(dupHomes.count), total: egp(dupHomes.total) }))}</a>` : ''}
-    ${cashFixHome.count ? `<a class="stalebar" href="#/treasury">${esc(t('cashfix.banner', { n: arDigits(cashFixHome.count), total: egp(cashFixHome.total) }))}</a>` : ''}
+    ${(() => {
+      // تنبيهات الرئيسية كانت بتطلع ٣ أشرطة فوق بعض وتزق الشاشة لتحت.
+      // دلوقتي: شريط واحد بأهم تنبيه، وتحته سطر «+N حاجة كمان» بيفتح الشاشة اللي فيها الباقي.
+      const alerts = [];
+      if (snapBroken) alerts.push({ href: '#/settings', text: t('home.snapshotFailed') });
+      if (stale.show) alerts.push({ href: '#/settings', text: t('home.backupStale') });
+      if (dupHomes.count) alerts.push({ href: '#/settings/danger', text: t('dup.banner', { n: arDigits(dupHomes.count), total: egp(dupHomes.total) }) });
+      if (cashFixHome.count) alerts.push({ href: '#/treasury', text: t('cashfix.banner', { n: arDigits(cashFixHome.count), total: egp(cashFixHome.total) }) });
+      if (!alerts.length) return '';
+      const first = alerts[0];
+      const more = alerts.length - 1;
+      return `<a class="stalebar" href="${esc(first.href)}" style="display:block">${esc(first.text)}</a>`
+        + (more > 0 ? `<a class="stalebar" href="#/settings/danger" style="display:block;margin-top:-4px;font-size:12px">${esc(t('home.alertsBar', { n: arDigits(more) }))}</a>` : '');
+    })()}
     ${(() => {
       // تشيك ليست التجهيز على الرئيسية: ورشة لسه بتظبط نفسها كانت بتشوف شبكة أدوات
       // ومفيش حاجة تقولها «ابدأ منين». بنعرض أول ٣ نواقص بزرار يوصل مكانها.
