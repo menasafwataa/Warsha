@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v619 · 2026-12-21';
+const APP_VERSION = 'v620 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v619'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v620'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -892,6 +892,22 @@ async function takeSnapshot(kind = 'auto') {
   return rec;
 }
 
+/**
+ * نسخة أمان موثوقة قبل أي عملية بتمسح: بتتكتب، وبتتقرا تاني، وبتتحقق إن فيها سجلات.
+ * البرنامج مش قادر يعرف إن المتصفح منع تنزيل ملف، فالتنزيل مش دليل — القراءة التانية هي الدليل.
+ * بترجع {id, records, bytes} أو null لو التخزين مش سامح.
+ */
+async function safetySnapshot(kind) {
+  let rec = null;
+  try { rec = await takeSnapshot(kind); } catch (e) { rec = null; }
+  if (!rec || !rec.id) return null;
+  let back = null;
+  try { back = await getSnapshot(rec.id); } catch (e) { back = null; }
+  const records = back ? Number(back.records) || 0 : 0;
+  if (!back || !back.payload || records <= 0) return null;
+  return { id: rec.id, records, bytes: rec.bytes };
+}
+
 /** عند فتح البرنامج: نسخة واحدة كل يوم، لو التخزين سامح. */
 async function autoSnapshot() {
   try {
@@ -927,7 +943,7 @@ async function localCounts() {
   return out;
 }
 
-async function restorePayload(obj) {
+async function restorePayload(obj, opts = {}) {
   const c = checkBackup(obj);
   if (!c.ok) return { ok: false, error: c.error };
   const missing = backupMissingStores(obj);
@@ -955,8 +971,13 @@ async function restorePayload(obj) {
     });
     if (badPhotos) warn += `\n${arDigits(badPhotos)} صورة في النسخة تالفة (نسخة محلية قديمة) — هتتخطى.`;
   }
-  // نسخة أمان من الوضع الحالي قبل المسح — ترجع من النسخ اليومية لو حصل غلط
-  try { await takeSnapshot('before-restore'); } catch (e) { void e; }
+  // نسخة أمان من الوضع الحالي قبل الاستبدال — وبتتقرا تاني للتأكد إنها اتكتبت.
+  // لو المصدر نفسه نسخة داخلية على الجهاز، النسخة موجودة أصلًا ومش بتتشال غير بعد النجاح،
+  // فمش شرط نعمل نسخة تانية. غير كده (ملف أو سحابة): مفيش نسخة = مفيش استبدال.
+  const safety = await safetySnapshot('before-restore');
+  if (!safety && !opts.sourceIsSnapshot) {
+    return { ok: false, error: 'مش قادر أحفظ نسخة أمان على الجهاز قبل الاسترجاع — مفيش حاجة اتغيرت. فضّي مساحة على الجهاز وجرّب تاني.' };
+  }
   // معاملة واحدة: يا الاسترجاع كله يتم يا مايحصلش حاجة. قبل كده كان مسح وبعدين كتابة
   // بـtry/catch فاضي — لو الكتابة وقفت في النص، الشغل يضيع والنص يقول «تم».
   try {
@@ -5529,7 +5550,8 @@ function viewSettings() {
           b.onclick = async () => {
             const obj = await getSnapshot(b.dataset.snaprestore);
             if (!obj) { toast('النسخة مش موجودة'); return; }
-            const r = await restorePayload(obj);
+            // المصدر نسخة على الجهاز: مش بتتشال غير بعد نجاح الاسترجاع، فهي نفسها نسخة الأمان
+            const r = await restorePayload(obj, { sourceIsSnapshot: true });
             if (r.ok) { toast('رجعت النسخة'); viewSettings(); }
             else if (!r.canceled) toast(r.error);
           };
@@ -16226,7 +16248,7 @@ function viewDanger() {
   if (undoReset) undoReset.onclick = async () => {
     const obj = await getSnapshot(state.justReset.id);
     if (!obj) { toast(t('saf.missing')); return; }
-    const r = await restorePayload(obj);
+    const r = await restorePayload(obj, { sourceIsSnapshot: true });
     if (r.ok) {
       // نسخة واحدة بس: اللي اترجع بيها تتشال بعد النجاح
       try { await deleteSnapshot(state.justReset.id); } catch (e) { void e; }
