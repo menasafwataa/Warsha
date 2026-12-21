@@ -171,6 +171,14 @@ export const moneyCurrency = () => MONEY_CUR;
 // العملة بتبدّل مع لغة المستند: الورقة اللي بتتطبع بالإنجليزي بتطلع EGP مش «ج»
 /** مبلغ بعملة مستند معيّن (أمر/فاتورة/سند/مصروف/شراء).
  *  المستند بيتعرض بعملته هو — مش بعملة الورشة الحالية — عشان رقم قديم ما يتلبسش بعملة تانية. */
+/** رمز العملة للعرض: «ج» في العربي وEGP في الإنجليزي — مش الكود الخام على طول.
+ *  كشف الحساب وأعمار الديون كانوا بيكتبوا عنوان العمود «EGP» والمبالغ تحته «ج»:
+ *  مسارين تنسيق في نفس الشاشة. */
+export const curLabel = (code) => {
+  const c = workshopCurrency(code || MONEY_CUR.code);
+  return LANG === 'en' ? c.en : c.ar;
+};
+
 export const egpIn = (doc, n, code = null) => {
   const c = workshopCurrency((doc && doc.currency) || MONEY_CUR.code);
   return fmtMoneyIn(c, n, code || LANG);
