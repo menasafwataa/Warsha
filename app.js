@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v613 · 2026-12-21';
+const APP_VERSION = 'v614 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v613'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v614'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7661,6 +7661,17 @@ function viewAttendance() {
 function workshopMonthProfit(month) {
   /** لافتة فوق رقم الربح لما التكلفة فيها مدخلات تقديرية. */
 /** شارة «تقديري» + تاريخ آخر تحديث — على أي مدخل تكلفة لسه تقدير. */
+/** اسم المستند اللي المستخدم يشوفه: «#o1» مش المعرّف الخام («demo-o1»).
+ *  القوايم كانت بتعرض «#o1» وشاشات الإنتاج والزجاج والتسليم والهالك بتعرض demo-o1 —
+ *  نفس الأمر برقمين. */
+function orderLabel(o) {
+  if (!o) return '';
+  if (o.label) return o.label;
+  const id = String(o.id || '');
+  if (!id) return '';
+  return '#' + id.replace(/^demo-/, '');
+}
+
 function estimateBadge(isEstimate, at) {
   if (!isEstimate) return '';
   const when = at ? ' · ' + arDate(String(at).slice(0, 10)) : '';
@@ -15318,7 +15329,7 @@ function viewInstalls() {
       ${pending.length ? pending.map((o) => {
         const d = deliveryOf(o);
         return `<div class="item">
-          <div class="grow"><div class="name">${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
+          <div class="grow"><div class="name">${esc(orderLabel(o))}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
             <div class="sub">${esc(stageName(d.stage))}${d.scheduledFor ? ` · مجدول ${esc(d.scheduledFor)}` : ''}${d.crewId ? ` · ${esc((crews.find((c) => c.id === d.crewId) || {}).name || '')}` : ''}</div>
             <div class="row" style="margin-top:6px">
               <div style="flex:1">${dmyField('dmyescoid13', esc(d.scheduledFor || ''), { target: '#dmyescoid13' })}<input id="dmyescoid13" type="hidden" data-date="${esc(o.id)}" value="${esc(d.scheduledFor || '')}"></div>
@@ -16717,13 +16728,13 @@ function viewProduction() {
         const p = productionOf(o);
         const r = risk.rows.find((x) => x.orderId === o.id) || {};
         return `<div class="item">
-          <div class="grow"><div class="name">${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
+          <div class="grow"><div class="name">${esc(orderLabel(o))}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
             <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · وعد ' + esc(arDate(p.dueDate)) : ''} · ${t('prod.steps', { done: arDigits(p.doneCount), total: arDigits(4) })}</div>
-            <div class="row" style="margin-top:6px">
-              <div style="flex:1">${dmyField('dmyescoid16', esc(p.dueDate || ''), { target: '#dmyescoid16' })}<input id="dmyescoid16" type="hidden" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
-              <div style="flex:1"><select data-bench="${esc(o.id)}"><option value="">بنش</option>
+            <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px">
+              <div style="flex:1 1 170px;min-width:150px">${dmyField('dmyescoid16', esc(p.dueDate || ''), { target: '#dmyescoid16' })}<input id="dmyescoid16" type="hidden" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
+              <div style="flex:1 1 120px;min-width:110px"><select data-bench="${esc(o.id)}"><option value="">بنش</option>
                 ${benches.map((b) => `<option value="${esc(b.id)}" ${p.bench === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>
-              <button class="btn" data-save="${esc(o.id)}">حفظ</button>
+              <button class="btn" data-save="${esc(o.id)}" style="flex:0 0 auto;white-space:nowrap">حفظ</button>
             </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px">
@@ -16894,7 +16905,7 @@ function viewRemakes() {
       <h2>ريميك جديد</h2>
       <div class="field"><label>أمر الشغل</label><select id="rmOrder">
         <option value="">— اختار أمر —</option>
-        ${orders.slice(0, 60).map((o) => `<option value="${esc(o.id)}" ${draft.orderId === o.id ? 'selected' : ''}>${esc(o.label || o.id)}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</option>`).join('')}
+        ${orders.slice(0, 60).map((o) => `<option value="${esc(o.id)}" ${draft.orderId === o.id ? 'selected' : ''}>${esc(orderLabel(o))}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</option>`).join('')}
       </select></div>
       <div class="row">
         <div style="flex:2"><label>القطعة</label><input id="rmName" placeholder="درفة شباك"></div>
@@ -16915,7 +16926,7 @@ function viewRemakes() {
         const c = remakeCost(r);
         const o = orders.find((x) => x.id === r.orderId);
         return `<div class="item"><div class="grow">
-          <div class="name">${esc((o && (o.label || o.id)) || r.orderId || '—')}${o && o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
+          <div class="name">${esc(o ? orderLabel(o) : (r.orderId ? '#' + String(r.orderId).replace(/^demo-/, '') : '—'))}${o && o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
           <div class="sub">${esc(arDate(r.date))} · ${esc(c.pieces)} قطعة · ${c.total != null ? egp(c.total) : 'التكلفة مش متسجلة'}</div>
           <div class="sub" style="font-size:12px">${(r.lines || []).map((l) => esc(l.name) + ' (' + esc(l.reason) + ')').join(' · ')}</div>
         </div></div>`;
@@ -18697,7 +18708,7 @@ function viewWaste() {
           || `${x.label} · ${x.roleName}${x.color ? ' · ' + x.color : ''}` === key) || {};
         groups.push({ profileSystem: g.profileSystem || g.psId || '', color: g.color || '', bars });
       }
-      rows.push({ orderId: o.id, label: o.label || o.id, date: o.date, groups });
+      rows.push({ orderId: o.id, label: orderLabel(o), date: o.date, groups });
     } catch (e) { void e; }
   }
   const rep = wasteReport(rows, { from: from || undefined, to: to || undefined });
