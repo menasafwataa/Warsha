@@ -110,6 +110,7 @@ import { altGroupOf, altSiblings, altName, makeAlternative, approveAlternative, 
 import { planImage, renderImage } from './design-print.js';
 import { previewImport, importCustomers, importItems, reconcileReport } from './importing.js';
 import { dashboardData } from './dashboard.js';
+import { orderConsumptionCost } from './costing.js';
 import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit } from './arcs.js';
 import { wasteReport, wasteFromCut } from './waste.js';
 import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
@@ -148,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v627 · 2026-12-21';
+const APP_VERSION = 'v628 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v627'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v628'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7766,21 +7767,47 @@ function workshopMonthProfit(month) {
   // فأمر اتفرّط في نوفمبر وفاتورته في ديسمبر كان يطلع ٠ في اللوحة و١٥٬٧٠٠ في التقارير.
   const docs = billingDocs();
   const invs = (docs.invoices || []).filter((i) => String(i.date || '').slice(0, 7) === month);
+  const costDocs = { issues: state.issues || [], deliveries: state.deliveries || [], returns: state.returns || [] };
   const rows = invs.map((i) => {
     const o = (state.orders || []).find((x) => x.id === i.orderId) || {};
     const rets = (docs.returns || []).filter((r) => r && r.kind === 'sale' && r.invoiceId === i.id)
       .reduce((a, r) => a + (Number(r.amount) || 0), 0);
+    const estTotal = Number(o.costTotal) || 0;
+    // سعر العود التقديري من تكلفة الأمر نفسها: التكلفة ÷ عدد الأعواد اللي فيها.
+    const orderBars = (o.lines || []).reduce((a, l) => a + (Number(l.bars) || 0), 0);
+    const estPerBar = orderBars > 0 ? estTotal / orderBars : null;
+    const cons = orderConsumptionCost({
+      orderId: i.orderId, issues: costDocs.issues, deliveries: costDocs.deliveries,
+      returns: costDocs.returns, method: 'fifo', estimatePerBar: estPerBar
+    });
+    // التكلفة المباشرة: استهلاك فعلي من فواتير الشراء + تقديري للي مالهوش طبقات.
+    // أمر مالوش أي صرف مسجّل: بيفضل على التكلفة التقديرية المحفوظة عليه (مش صفر).
+    const direct = cons.hasIssues ? (Number(cons.actualCost) || 0) + (Number(cons.estimatedCost) || 0) : estTotal;
     return {
       name: (i.customer && i.customer.name) || (o.customer && o.customer.name) || '',
       date: i.date,
       sale: Math.round(((Number(i.total) || 0) - rets) * 100) / 100,
-      directCost: Number(o.costTotal) || 0,
-      m2: Number(o.areaM2) || 0
+      costTotal: null,
+      directCost: Math.round(direct * 100) / 100,
+      m2: Number(o.areaM2) || 0,
+      orderId: i.orderId,
+      basis: cons.hasIssues ? (cons.complete ? 'actual' : 'mixed') : 'estimated',
+      actualCost: Number(cons.actualCost) || 0,
+      estimatedCost: cons.hasIssues ? (Number(cons.estimatedCost) || 0) : estTotal,
+      unknownBars: Number(cons.unknownBars) || 0,
+      bars: Number(cons.bars) || 0
     };
   });
-  return monthlyProfit({
+  const out = monthlyProfit({
     orders: rows, expenses: payrollDocs().expenses, wageEntries: payrollDocs().wages, month
   });
+  // التفصيل: كل فاتورة وأساس تكلفتها — عشان الرقم يبان من إيه
+  out.costBasis = rows.map((r) => ({
+    orderId: r.orderId, name: r.name, date: r.date, m2: r.m2, sale: r.sale,
+    directCost: r.directCost, actualCost: r.actualCost, estimatedCost: r.estimatedCost,
+    unknownBars: r.unknownBars, bars: r.bars, basis: r.basis
+  }));
+  return out;
 }
 function viewExpenses() {
   const month = (state.expMonth || todayISO().slice(0, 7));
@@ -7827,6 +7854,17 @@ function viewExpenses() {
     ${estimateBannerHtml(state.settings)}
     <div class="card">
       <h2>ربح ${esc(monthLabel(month))}</h2>
+      ${(() => {
+        // سطر واحد يقول التكلفة اتحسبت إزاي — الرقم من غير أساسه مش رقم
+        const rowsB = profit.costBasis || [];
+        const estimated = rowsB.filter((r) => r.basis !== 'actual');
+        const mixed = rowsB.filter((r) => r.basis === 'mixed').length;
+        const est = rowsB.filter((r) => r.basis === 'estimated').length;
+        const line = estimated.length
+          ? `${arDigits(estimated.length)} فاتورة فيهم جزء بتكلفة تقديرية${mixed ? ` (${arDigits(mixed)} استهلاك فعلي + تقديري)` : ''}${est ? ` · ${arDigits(est)} من غير صرف مسجّل فاتحسبت على تكلفة الأمر التقديرية` : ''}`
+          : '';
+        return `<p class="muted" style="font-size:12px;margin:0 0 6px">التكلفة محسوبة بالاستهلاك الفعلي من فواتير الشراء (FIFO).${line ? ' · ' + line : ''}</p>`;
+      })()}
       <div class="sum"><span>الإيراد</span><span>${egp(profit.revenue)}</span></div>
       <div class="sum"><span>− تكلفة مباشرة</span><span>${egp(profit.directCost)}</span></div>
       <div class="sum"><span>= ربح قبل المصاريف</span><b>${egp(profit.grossProfit)}</b></div>
@@ -7834,6 +7872,21 @@ function viewExpenses() {
       <div class="sum" style="font-size:18px;font-weight:700"><span>صافي الربح <span class="muted" style="font-size:11px;font-weight:400">(${esc(t('profit.basisInvoice'))})</span></span><span style="color:${profit.netProfit >= 0 ? 'var(--ok)' : 'var(--accent)'}">${egp(profit.netProfit)}</span></div>
       <p class="muted">${profit.m2 ? `${profit.m2} م² · على المتر: ${egp(profit.perM2.revenue)} بيع، ناقص ${egp(profit.perM2.directCost)} تكلفة، ناقص ${egp(profit.perM2.overhead)} مصاريف (استرشادي)` : 'مفيش شغل في الشهر ده'}</p>
       ${profit.warnings.length ? `<p class="note">${profit.warnings.map(esc).join(' · ')}</p>` : ''}
+      ${(profit.costBasis || []).length ? `<details style="margin-top:8px"><summary>تفصيل التكلفة فاتورة فاتورة</summary>
+        <div style="overflow-x:auto;margin-top:6px">
+          <table style="width:100%;border-collapse:collapse;font-size:12px">
+            <tr class="muted"><th style="text-align:right;padding:4px">فاتورة</th><th style="text-align:right;padding:4px">م²</th><th style="text-align:right;padding:4px">بيع</th><th style="text-align:right;padding:4px">استهلاك فعلي</th><th style="text-align:right;padding:4px">تقديري</th><th style="text-align:right;padding:4px">ربح البند</th></tr>
+            ${(profit.costBasis || []).map((r) => `<tr style="border-top:1px solid var(--line)">
+              <td style="padding:4px">${esc(orderDocLabel(r.orderId))}${r.name ? ' · ' + esc(r.name) : ''}${r.basis === 'actual' ? '' : r.basis === 'mixed' ? ' · <span class="muted">فيه تقديري</span>' : ' · <span class="muted">تقديرية</span>'}</td>
+              <td style="padding:4px">${r.m2 ? esc(arDigits(r.m2)) : '—'}</td>
+              <td style="padding:4px">${egp(r.sale)}</td>
+              <td style="padding:4px">${r.actualCost ? egp(r.actualCost) : '—'}</td>
+              <td style="padding:4px">${r.estimatedCost ? egp(r.estimatedCost) : '—'}${r.unknownBars ? ` <span class="muted">(${esc(arDigits(r.unknownBars))} عود)</span>` : ''}</td>
+              <td style="padding:4px;color:${r.sale - r.directCost >= 0 ? 'var(--ok)' : 'var(--accent)'}">${egp(Math.round((r.sale - r.directCost) * 100) / 100)}</td>
+            </tr>`).join('')}
+          </table>
+        </div>
+      </details>` : ''}
     </div>`;
   $('#month').onchange = (e) => { state.expMonth = e.target.value || month; viewExpenses(); };
   const addRec = $('#addRec');
