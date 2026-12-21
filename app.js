@@ -7,7 +7,7 @@ import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogu
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight, mergeSettings, settingsLimitProblem, estimateInputs } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag, priceEstimateShort } from './steps.js';
-import { normalizeOrderRecord, normalizeInvoiceRecord, setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
+import { normalizeOrderRecord, normalizeInvoiceRecord, setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage, curLabel } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
 import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v610 · 2026-12-21';
+const APP_VERSION = 'v611 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v610'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v611'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5142,7 +5142,7 @@ function viewCustomer(id) {
     ${moneyVisible() ? curBlocks.map((b) => {
       const m = (n) => egpIn({ currency: b.code }, n);
       return `<div class="card">
-      <h2>${t('cust.account')}${curBlocks.length > 1 ? ' · ' + esc(b.code) : ''}</h2>
+      <h2>${t('cust.account')}${curBlocks.length > 1 ? ' · ' + esc(curLabel(b.code)) : ''}</h2>
       <div class="sum"><span>${t('cust.billed')}</span><span>${m(b.acc.billed)}</span></div>
       <div class="sum"><span>${t('cust.paid')}</span><span>${m(b.acc.paid)}</span></div>
       ${b.acc.opening ? `<div class="sum"><span>${t('cust.opening')}</span><span>${m(b.acc.opening)}</span></div>` : ''}
@@ -13085,7 +13085,7 @@ function viewCustomerStatement(id) {
     ${blocks.map((b) => {
       const st = b.statement, cur = b.currency, m = money(cur);
       return `<div class="card">
-        <h2>${esc(cur)}</h2>
+        <h2>${esc(curLabel(cur))}</h2>
         ${st.totals.orders ? `<div class="sum"><span>عدد الأوامر</span><span>${st.totals.orders}${st.totals.uninvoiced ? ` (${st.totals.uninvoiced} من غير فاتورة)` : ''}</span></div>` : ''}
         <div class="sum"><span>إجمالي الفواتير</span><span>${m(st.totals.invoices)}</span></div>
         <div class="sum"><span>مدفوع</span><span>${m(st.totals.paid + st.totals.collections)}</span></div>
@@ -15224,7 +15224,7 @@ function viewAging() {
         const rowOf = (code) => {
           const b = rep.mixed ? rep.byCurrency[code] : rep.totals;
           const money = (v) => egpIn({ currency: code === 'BASE' ? moneyCurrency().code : code }, v);
-          return `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(code === 'BASE' ? moneyCurrency().code : code)}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>`
+          return `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(curLabel(code === 'BASE' ? moneyCurrency().code : code))}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>`
             + BUCKETS.map((bk, i) => `<div class="sum"><span>${esc(t('ag.bucket.' + bk.key))}</span><b${i === 3 ? ' style="color:var(--accent)"' : ''}>${money(b[bk.key])}</b></div>`).join('')
             + `<div class="sum" style="font-weight:700"><span>${t('common.total')}</span><span>${money(b.total)}</span></div>`;
         };
