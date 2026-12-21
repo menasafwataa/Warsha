@@ -198,3 +198,65 @@ export function stockValuation(docs = {}, method = 'fifo') {
   }), { remainingValue: 0, consumedCost: 0, barsLeft: 0, unknownBars: 0, unknownConsumed: 0, unknownRemaining: 0 });
   return { method: method === 'lifo' ? 'lifo' : 'fifo', groups, totals };
 }
+
+/**
+ * تكلفة أمر بالاستهلاك الفعلي (FIFO من فواتير الشراء/التوريد).
+ *
+ * ليه: التكلفة اللي بتتحسب وقت إنشاء الأمر بتستخدم سعر الكيلو التقديري من الإعدادات —
+ * وده تخمين، مش فلوس اتدفعت. صاحب الورشة بيبني على الربح قرار شراء وتسعير، فلازم يشوف
+ * اللي دفعه فعلًا في البضاعة اللي خرجت.
+ *
+ * القاعدة: لكل مجموعة (قطاع/جزء/لون) بناخد اللي اتصرف للأمر من مستندات الصرف،
+ * ونستهلكه من طبقات الشراء بالترتيب. اللي مالهوش طبقة شراء (اتحرك من غير فاتورة)
+ * بيتحسب تقديري — ممنوع يطلع صفر أو يتشال، وبيتعَلَّم إنه تقديري.
+ */
+export function orderConsumptionCost({
+  orderId, issues = [], deliveries = [], returns = [], method = 'fifo', estimatePerBar = null
+} = {}) {
+  // اللي اتصرف للأمر ده تحديدًا، مجموع بالمفتاح (قطاع/جزء/لون)
+  const issued = new Map();
+  for (const doc of issues || []) {
+    if (!doc || doc.orderId !== orderId) continue;
+    for (const l of doc.lines || []) {
+      const k = `${l.profileSystem || ''}|${l.role || 'frame'}|${l.color || ''}`;
+      issued.set(k, (issued.get(k) || 0) + (Number(l.bars) || 0));
+    }
+  }
+  const layerGroups = costLayers({ deliveries, returns });
+  const byKey = new Map(layerGroups.map((g) => [g.key, g]));
+  const groups = [];
+  let actualCost = 0;
+  let bars = 0;
+  let unknownBars = 0;
+  for (const [k, outBars] of issued) {
+    const out = Number(outBars) || 0;
+    if (out <= 0) continue;
+    bars = r2(bars + out);
+    const g = byKey.get(k);
+    const parts = String(k).split('|');
+    const profileSystem = parts[0] || '';
+    const role = parts[1] || 'frame';
+    const color = parts[2] || '';
+    if (!g || !g.layers.length) {
+      unknownBars = r2(unknownBars + out);
+      groups.push({ key: k, profileSystem, role, color, bars: out, cost: 0, unknownBars: out, reason: 'no-purchase' });
+      continue;
+    }
+    const res = consumeLayers(g.layers, out, method);
+    actualCost = r2(actualCost + res.consumedCost);
+    const unknown = r2(res.unknownBars + (res.short || 0));
+    if (unknown > 0) unknownBars = r2(unknownBars + unknown);
+    groups.push({
+      key: k, profileSystem, role, color, bars: out,
+      cost: res.consumedCost, unknownBars: unknown,
+      reason: res.short > 0 ? 'over-issued' : (res.unknownBars > 0 ? 'no-price' : '')
+    });
+  }
+  const estimated = unknownBars > 0 && Number(estimatePerBar) > 0 ? r2(unknownBars * Number(estimatePerBar)) : 0;
+  return {
+    bars, actualCost, unknownBars, estimatedCost: estimated,
+    complete: unknownBars === 0 && bars > 0,
+    hasIssues: bars > 0,
+    groups
+  };
+}
