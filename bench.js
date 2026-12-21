@@ -73,7 +73,7 @@ export function benchBoard(orders = [], scans = [], opts = {}) {
   const open = orders.map((o) => {
     const stages = stagesFromScans(o.id, scans);
     const nextStage = BENCH_STAGES.find((s) => !stages[s]) || null;
-    return { orderId: o.id, label: o.label || o.id, customer: (o.customer && o.customer.name) || '', stages, nextStage, done: !nextStage };
+    return { orderId: o.id, label: orderDocLabel(o), customer: (o.customer && o.customer.name) || '', stages, nextStage, done: !nextStage };
   }).filter((r) => !r.done);
   const today = opts.today || new Date().toISOString().slice(0, 10);
   const todayScans = scans.filter((s) => String(s.at).slice(0, 10) === today);
