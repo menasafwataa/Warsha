@@ -7,7 +7,7 @@ import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogu
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight, mergeSettings, settingsLimitProblem, estimateInputs } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag, priceEstimateShort } from './steps.js';
-import { normalizeOrderRecord, normalizeInvoiceRecord, setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage, curLabel } from './model.js';
+import { normalizeOrderRecord, normalizeInvoiceRecord, setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, orderDocLabel, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage, curLabel } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
 import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -98,7 +98,7 @@ import { conflictRows, firstConflictIndex, conflictAt } from './syncconflicts.js
 import { orderDisplayTotal } from './orderdisplay.js';
 // قراءة دفاعية: لو المتصفح لقط نسخة قديمة من costsettings.js من كاشه (بيحصل في
 // أول دقايق بعد أي رفعة)، الموديول مايقعش والتطبيق يفتح عادي بالقيم الافتراضية.
-const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
+const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر 2026)';
 const DEFAULT_WAGES = COSTSET.DEFAULT_WAGES || { alu_tech: 650, helper: 325, painter: 550 };
 import { pendingProfiles, addProfile, profileAddWarning, NEW_PROFILES } from './newprofiles.js';
 import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v622 · 2026-12-21';
+const APP_VERSION = 'v623 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v622'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v623'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2061,10 +2061,8 @@ function customersListHTML(query) {
  *  القوايم كانت بتعرض «#o1» وشاشات الإنتاج والزجاج والتسليم والهالك بتعرض demo-o1 —
  *  نفس الأمر برقمين. */
 function orderLabel(o) {
-  const id = typeof o === 'string' ? o : String((o && o.id) || '');
-  if (!id) return '';
-  // \u200E (LRM): من غيرها «#o1» جوه سطر عربي بيتعرض «o1#» — العلامة بتلزق في آخر الرقم.
-  return '\u200E#' + id.replace(/^demo-/, '');
+  // مصدر واحد لشكل رقم الأمر — model.js — عشان مفيش شاشة تعرضه بشكل مختلف.
+  return orderDocLabel(o);
 }
 
 function estimateBadge(isEstimate, at) {
@@ -6223,6 +6221,9 @@ function viewSuppliers() {
       ${(() => {
         // مفيش أي رصيد مسجل؟ «مفيش حساب» — مش «٠ ج» كإنه رصيد حقيقي
         const any = Number(res.totalDue) !== 0 || Number(res.totalCredit) !== 0;
+        // مفيش موردين خالص: «مفيش حساب مسجل» بتبان بس لما يبقى فيه موردين فعلًا
+        // ومفيش أرصدة — غير كده كانت بتطلع مع «مفيش موردين لسه» في نفس الشاشة.
+        if (!list.length) return '';
         return any
           ? `<div class="sum"><span>علينا للموردين في النتيجة</span><b>${egp(res.totalDue)}</b></div>
       <div class="sum"><span>لينا عندهم في النتيجة</span><span>${egp(Math.abs(res.totalCredit))}</span></div>`
@@ -17264,7 +17265,15 @@ function viewDashboard() {
       <p class="muted">كل رقم هنا محسوب من المستندات في اللحظة، بنفس دوال الشاشات التانية.</p>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px">
-      ${d.cards.map((c) => `<a class="card" href="${esc(c.href)}" style="margin:0;text-decoration:none">
+      ${d.cards.map((c) => (!hasPro(state.settings, 'profits') && c.key === 'profit')
+        // نفس قرار شاشة التقارير: الربح مش بيتعرض على الباقة المجانية، واللوحة والتقارير
+        // لازم يقولوا نفس الكلام — باب مقفول في مكان ومفتوح في مكان تاني مش اتساق.
+        ? `<a class="card" href="#/subscribe" style="margin:0;text-decoration:none">
+            <div class="muted" style="font-size:12px">${esc(c.label)}</div>
+            <div style="font-size:14px;font-weight:600;color:#8a4b00">${esc(t('pro.lockedValue'))}</div>
+            <div class="muted" style="font-size:11px">${esc(t('pro.gateCta'))}</div>
+          </a>`
+        : `<a class="card" href="${esc(c.href)}" style="margin:0;text-decoration:none">
         <div class="muted" style="font-size:12px">${esc(c.label)}</div>
         <div style="font-size:20px;font-weight:700;color:${c.alert ? 'var(--accent)' : 'inherit'}">${c.parts && c.parts.length
           // أكتر من عملة: كل عملة بسطرها — ممنوع رقم واحد بيجمعهم

@@ -1,3 +1,4 @@
+import { orderDocLabel } from './model.js';
 // البنش: مسح الباركود بيسجل إن الخطوة خلصت.
 //
 // الملصق اللي بيطلع من `#/order/:id/labels` فيه كود الوحدة: آخر ٨ حروف من رقم الأمر + رقم
@@ -33,7 +34,7 @@ export function parseScan(raw, orders = []) {
     if (!code.startsWith(idTail)) continue;
     const rest = code.slice(idTail.length).replace(/^-/, '');
     const unit = rest ? num(rest, 0) : 0;
-    return { ok: true, orderId: o.id, orderLabel: o.label || o.id, unit: unit > 0 ? unit : null, code };
+    return { ok: true, orderId: o.id, orderLabel: orderDocLabel(o), unit: unit > 0 ? unit : null, code };
   }
   return { ok: false, reason: 'الكود مش بيخص أمر مفتوح', code };
 }

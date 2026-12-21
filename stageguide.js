@@ -1,3 +1,4 @@
+import { orderDocLabel } from './model.js';
 // ورقة تعليمات لكل مرحلة: كل صنايعي بياخد ورقة مطبوعة للمرحلة اللي شغال عليها،
 // فيها الخطوات، وقايمة اللي يتأكد منه، ومكان توقيعه، ورقم الوحدة.
 //
@@ -101,7 +102,7 @@ export function guideFor(stage, { guides = null, order = null, units = [] } = {}
     // رقم الأمر المسلسل اللي الصنايعي بيتكلم بيه — مش معرّف قاعدة البيانات
     orderLabel: (order && (order.number != null && String(order.number).trim() !== ''
       ? '#' + order.number
-      : (order.label || order.id))) || '',
+      : orderDocLabel(order))) || '',
     customer: (order && order.customer && order.customer.name) || '',
     steps: clone(steps),
     checks: clone(checks),
