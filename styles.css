@@ -676,3 +676,14 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 /* زرار الطباعة في شاشات الورق: ثابت تحت عشان ما يغيبش لو الورقة طويلة */
 #doPrint, #doPrintGuide { position: sticky; bottom: 10px; z-index: 30; box-shadow: 0 -2px 12px rgba(0,0,0,.12); }
 @media print { #doPrint, #doPrintGuide { display: none !important; } }
+
+/* الإنتاج والتركيب: كارت الأمر فيه خانة تاريخ (يوم/شهر/سنة) + اختيار بنش + زرار حفظ
+   في صف واحد جنب عمود المراحل. على الموبايل العمودين كانوا بيتزاحموا فخانة التاريخ
+   تتقص لـ«يو» و«ش» و«سن» والبنش لـ«ب». الحل: التاريخ سطر كامل، والعمود بيتنزّل تحت. */
+@media (max-width: 620px) {
+  .item.prod-item { flex-direction: column; align-items: stretch; }
+  .item.prod-item .prod-side { flex-direction: row !important; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .item.prod-item .prod-side > * { flex: 0 0 auto; }
+}
+/* أرضية مقروءة للخانة نفسها: مهما ضاق المكان، الخانة متبقاش أصغر من كلمة «يوم». */
+.dmy input { min-width: 42px; }
