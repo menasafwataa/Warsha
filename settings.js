@@ -10,6 +10,34 @@ import { catalogueProfile } from './deductions.js';
 // weightsSource: 'estimate' = وزن المتر تقدير سوقي لحد ما تدخل وزن المورد.
 // estimated: true جوه قاعدة = التخصيم ده مش منشور للقطاع، فاتاخد من القطاع المرجعي.
 
+/** المدخلات اللي التكلفة مبنية عليها ولسه تقديرية (مش سعر شراء مسجّل ولا رقم الورشة).
+ *  التقرير بيعرض الربح على الأرقام دي، فلازم يقول إنها تقدير — صاحب الورشة ما يبنيش
+ *  قرار على تقدير وهو فاكره سعر شراء. */
+export function estimateInputs(settings = {}) {
+  const out = { any: false, prices: [], weights: false, labour: null };
+  // القطاعات بتتسجل في مكانين حسب الإصدار: systems و profileSystems
+  const buckets = [settings.systems || {}, settings.profileSystems || {}];
+  for (const bucket of buckets) {
+    for (const [key, sys] of Object.entries(bucket)) {
+      if (!sys || typeof sys !== 'object') continue;
+      const kg = Number(sys.pricePerKg != null ? sys.pricePerKg : (sys.price && sys.price.perKg));
+      const src = sys.source || (sys.price && sys.price.source);
+      const verified = sys.verified != null ? sys.verified : (sys.price && sys.price.verified);
+      if (kg > 0 && (src === 'estimate' || verified === false)) {
+        if (!out.prices.some((p) => p.key === key)) out.prices.push({ key, name: sys.name || key, pricePerKg: kg });
+      }
+      if (sys.weightsSource === 'estimate') out.weights = true;
+    }
+  }
+  const L = settings.labour || {};
+  const labourTotal = ['fabricationPerM2', 'installPerM2', 'paintPerM2']
+    .reduce((a, k) => a + (Number(L[k]) || 0), 0);
+  // المصنعية تعتبر تقدير لحد ما الورشة تعدّلها وتحفظها (ساعتها labourSource = 'workshop')
+  if (labourTotal > 0 && settings.labourSource !== 'workshop') out.labour = labourTotal;
+  out.any = out.prices.length > 0 || out.weights || out.labour != null;
+  return out;
+}
+
 export const DEFAULT_SETTINGS = {
   currency: 'EGP',
   workshop: { name: 'ورشتي', phone: '' },
