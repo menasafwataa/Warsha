@@ -4,7 +4,7 @@ import DESIGN_CATALOGUE from './design-catalogue.js';
 import { GLASS_CATALOGUE, GLASS_USES, GLASS_NOTE, GLASS_CHECKED, glassSeeds, glassSeedExists } from './glass-catalogue.js';
 import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogueSeeds } from './accessories-catalogue.js';
 // واجهة التطبيق: شاشات عربية RTL، موبايل أولًا، وكل حاجة من غير نت.
-import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight, mergeSettings, settingsLimitProblem } from './settings.js';
+import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight, mergeSettings, settingsLimitProblem, estimateInputs } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag, priceEstimateShort } from './steps.js';
 import { normalizeOrderRecord, normalizeInvoiceRecord, setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage } from './model.js';
@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v606 · 2026-12-20';
+const APP_VERSION = 'v607 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v606'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v607'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7645,7 +7645,27 @@ function viewAttendance() {
 
 // ===== المصاريف والتقارير =====
 function workshopMonthProfit(month) {
-  // ربح الشهر — أساس واحد: تاريخ الفاتورة (زي التقارير).
+  /** لافتة فوق رقم الربح لما التكلفة فيها مدخلات تقديرية. */
+function estimateBannerHtml(settings) {
+  let est = { any: false, prices: [], weights: false, labour: null };
+  try { est = estimateInputs(settings || {}); } catch (e) { void e; }
+  if (!est.any) return '';
+  const bits = [];
+  if (est.prices.length) {
+    const kg = est.prices.map((p) => p.pricePerKg).sort((a, b) => a - b);
+    const range = kg[0] === kg[kg.length - 1] ? String(kg[0]) : `${kg[0]}–${kg[kg.length - 1]}`;
+    bits.push(t('estb.price', { kg: arDigits(range) }));
+  }
+  if (est.weights) bits.push(t('estb.weights'));
+  if (est.labour != null) bits.push(t('estb.labour', { n: arDigits(Math.round(est.labour)) }));
+  return `<div class="card" style="border:1px solid var(--warn);background:#fff7e8">
+    <b style="color:var(--warn)">${esc(t('estb.title'))}</b>
+    <div class="muted" style="font-size:12.5px;margin-top:4px">${esc(t('estb.body', { list: bits.join(' · ') }))}</div>
+    <a class="btn" href="#/settings/costs" style="margin-top:8px;display:inline-block">${esc(t('estb.fix'))}</a>
+  </div>`;
+}
+
+// ربح الشهر — أساس واحد: تاريخ الفاتورة (زي التقارير).
   // قبل كده كان بياخد أوامر الشغل بتاريخ الأمر، والتقارير بتاخد الفواتير بتاريخ الفاتورة،
   // فأمر اتفرّط في نوفمبر وفاتورته في ديسمبر كان يطلع ٠ في اللوحة و١٥٬٧٠٠ في التقارير.
   const docs = billingDocs();
@@ -7708,6 +7728,7 @@ function viewExpenses() {
       <div class="sum"><span>أجور من غير أمر شغل</span><span>${egp(oh.wages)}</span></div>
       <div class="sum" style="font-weight:700"><span>مصاريف الورشة</span><span>${egp(oh.total)}</span></div>
     </div>
+    ${estimateBannerHtml(state.settings)}
     <div class="card">
       <h2>ربح ${esc(monthLabel(month))}</h2>
       <div class="sum"><span>الإيراد</span><span>${egp(profit.revenue)}</span></div>
