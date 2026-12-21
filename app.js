@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v620 · 2026-12-21';
+const APP_VERSION = 'v621 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v620'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v621'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -10689,9 +10689,9 @@ async function viewDesign(orderId, guided = false) {
     </div>
     <div class="d3size">
       <span class="d3lab">${t('d3.length')}</span>
-      <button class="dsz" type="button" id="dMinus">−</button>
+      <button class="dsz" type="button" id="dMinus" aria-label="${esc(t('ui.less'))}" title="${esc(t('ui.less'))}">−</button>
       <b id="dLen">${esc(Math.round(style.lengthCm))}</b>
-      <button class="dsz" type="button" id="dPlus">+</button>
+      <button class="dsz" type="button" id="dPlus" aria-label="${esc(t('ui.more'))}" title="${esc(t('ui.more'))}">+</button>
     </div>
     <div id="designStage" class="d3stage">
       <canvas id="designCanvas" style="width:100%;display:block;border-radius:16px;touch-action:none"></canvas>
@@ -13483,9 +13483,9 @@ function viewUnitEntry() {
       <div class="row" style="gap:8px;align-items:center;margin-top:10px;justify-content:space-between">
         <span>${esc(t('uent.shelves'))}</span>
         <div class="row" style="gap:6px;align-items:center">
-          <button class="btn" type="button" id="uMinus" style="width:46px">−</button>
+          <button class="btn" type="button" id="uMinus" style="width:46px" aria-label="${esc(t('ui.less'))}" title="${esc(t('ui.less'))}">−</button>
           <b style="min-width:24px;text-align:center">${arDigits(u.shelves)}</b>
-          <button class="btn" type="button" id="uPlus" style="width:46px">+</button>
+          <button class="btn" type="button" id="uPlus" style="width:46px" aria-label="${esc(t('ui.more'))}" title="${esc(t('ui.more'))}">+</button>
         </div>
       </div>
     </div>
@@ -13574,8 +13574,8 @@ function viewCustomerLocation(id) {
         <div style="position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:10px;color:#555;background:#ffffffcc">© OpenStreetMap</div>
       </div>
       <div class="row" style="gap:6px;margin-top:8px">
-        <button class="btn" type="button" id="locMinus">−</button>
-        <button class="btn" type="button" id="locPlus">+</button>
+        <button class="btn" type="button" id="locMinus" aria-label="${esc(t('ui.zoomOut'))}" title="${esc(t('ui.zoomOut'))}">−</button>
+        <button class="btn" type="button" id="locPlus" aria-label="${esc(t('ui.zoomIn'))}" title="${esc(t('ui.zoomIn'))}">+</button>
         <button class="btn" type="button" id="locHere" style="flex:1">${esc(t('loc.myPlace'))}</button>
       </div>
       <div class="sum"><span>${esc(t('loc.coords'))}</span><b><bdi dir="ltr" data-latin>${d.lat.toFixed(5)} , ${d.lon.toFixed(5)}</bdi></b></div>
@@ -16719,11 +16719,11 @@ function viewProduction() {
   view().innerHTML = `
     <div class="card">
       <h2>حالة الإنتاج</h2>
-      <div class="sum"><span>أوامر مفتوحة</span><b>${esc(risk.totals.all - risk.totals.done)}</b></div>
-      <div class="sum"><span>متأخر</span><b style="color:var(--accent)">${esc(risk.totals.late)}</b></div>
-      <div class="sum"><span>في الخطر</span><span>${esc(risk.totals.atRisk)}</span></div>
-      <div class="sum"><span>مظبوط</span><span>${esc(risk.totals.onTrack)}</span></div>
-      <div class="sum"><span>من غير وعد</span><span>${esc(risk.totals.noDue)}</span></div>
+      <div class="sum"><span>أوامر مفتوحة</span><b>${arDigits(risk.totals.all - risk.totals.done)}</b></div>
+      <div class="sum"><span>متأخر</span><b style="color:var(--accent)">${arDigits(risk.totals.late)}</b></div>
+      <div class="sum"><span>في الخطر</span><span>${arDigits(risk.totals.atRisk)}</span></div>
+      <div class="sum"><span>مظبوط</span><span>${arDigits(risk.totals.onTrack)}</span></div>
+      <div class="sum"><span>من غير وعد</span><span>${arDigits(risk.totals.noDue)}</span></div>
       <p class="muted" style="font-size:12px">الوعد = التاريخ اللي وعدت بيه العميل. «في الخطر» يعني الخطة بتحسب إن الأمر هيخلص بعد الوعد.</p>
     </div>
     ${risk.late.length ? `<div class="card" style="border:1px solid #e0b4b4">
@@ -16734,7 +16734,7 @@ function viewProduction() {
       <h2>خطة البنشات</h2>
       <p class="muted">الترتيب بالأقرب وعد. الطاقة اليومية لكل بنش رقم في الإعدادات.</p>
       ${plan.days.length ? plan.days.map((d) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
-        <div class="sum"><span><b>${esc(arDate(d.date))}</b></span><span>${d.items.length} أمر</span></div>
+        <div class="sum"><span><b>${esc(arDate(d.date))}</b></span><span>${arDigits(d.items.length)} أمر</span></div>
         ${d.items.map((it) => `<div class="sum" style="font-size:13px"><span>${esc(it.label)} · ${esc((benches.find((b) => b.id === it.bench) || {}).name || it.bench)}</span><span>${it.dueDate ? 'وعد ' + esc(arDate(it.dueDate)) : 'من غير وعد'}</span></div>`).join('')}
       </div>`).join('') : '<p class="muted">مفيش أوامر مفتوحة.</p>'}
     </div>
@@ -16746,7 +16746,7 @@ function viewProduction() {
           <div class="grow"><div class="name">${esc(orderLabel(o))}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
             <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · وعد ' + esc(arDate(p.dueDate)) : ''} · ${t('prod.steps', { done: arDigits(p.doneCount), total: arDigits(4) })}</div>
             <div class="row prod-when" style="margin-top:6px;flex-wrap:wrap;gap:6px">
-              <div class="prod-due" style="flex:1 1 100%;min-width:0">${dmyField('dmyescoid16', esc(p.dueDate || ''), { target: '#dmyescoid16' })}<input id="dmyescoid16" type="hidden" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
+              <div class="prod-due" style="flex:1 1 100%;min-width:0"><label>${esc(t('prod.due'))}</label>${dmyField('dmyescoid16', esc(p.dueDate || ''), { target: '#dmyescoid16' })}<input id="dmyescoid16" type="hidden" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
               <div class="prod-bench" style="flex:1 1 140px;min-width:120px"><select data-bench="${esc(o.id)}"><option value="">بنش</option>
                 ${benches.map((b) => `<option value="${esc(b.id)}" ${p.bench === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>
               <button class="btn" data-save="${esc(o.id)}" style="flex:0 0 auto;white-space:nowrap">حفظ</button>
@@ -17927,7 +17927,7 @@ function drawDesignScene(box, design, settings) {
   mk('+', () => { zoom = Math.min(2.6, zoom * 1.2); paint(); });
   mk('−', () => { zoom = Math.max(0.5, zoom / 1.2); paint(); });
   mk(t('design.turn'), () => { turn += Math.PI / 3; paint(); });
-  mk('↺', () => { zoom = 1; panX = 0; panY = 0; turn = 0; paint(); });
+  mk('↺', () => { zoom = 1; panX = 0; panY = 0; turn = 0; paint(); }, t('ui.resetView'));
   box.appendChild(bar);
   let dragging = false, lx = 0, ly = 0;
   cv.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; cv.setPointerCapture(e.pointerId); });
