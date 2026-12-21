@@ -20,7 +20,7 @@ const mergeBody = dbSrc.slice(iMerge, dbSrc.indexOf('export const replaceBackupD
 ok(/if\(replace\)st\.clear\(\)/.test(mergeBody), 'كل مخزن بيتفضّى قبل الاسترجاع');
 ok(mergeBody.indexOf('st.clear()') < mergeBody.indexOf('st.put(item)'), 'المسح قبل الكتابة', 'ترتيب غلط');
 ok(/db\.transaction\(BACKUP_DATA_STORES,'readwrite'\)/.test(mergeBody), 'الكتابة كلها في معاملة واحدة');
-ok(/takeSnapshot\('before-restore'\)/.test(body), 'نسخة أمان قبل المسح');
+ok(/safetySnapshot\('before-restore'\)/.test(body), 'نسخة أمان موثوقة (بتتقرا تاني) قبل المسح');
 ok(/استبدال كامل، مش دمج/.test(body), 'التأكيد بيقول إنه استبدال');
 ok(/عندك/.test(body) && /الملف فيه/.test(body), 'التأكيد بيوري أرقام اللي عندك واللي في الملف');
 ok(/localCounts/.test(body), 'في عدّاد للبيانات الحالية');
