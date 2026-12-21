@@ -167,6 +167,13 @@ export function orphanDeliveries({ deliveries = [], purchases = [] } = {}) {
   return (deliveries || []).filter((d) => {
     if (!d || d.purchaseId && byId.has(d.purchaseId)) return false;
     if (linked.has(d.id)) return false;
+    // فاتورة قديمة اتعملت بالإيد (من غير deliveryId) لنفس المورد واليوم والمبلغ:
+    // المستند موجود أصلًا، فمفيش داعي لفاتورة تانية.
+    if (Number(d.amount) > 0 && (purchases || []).some((p) => p
+      && sameText(p.supplierId, d.supplierId)
+      && sameDay(p.date, d.date)
+      && sameMoney(p.amount, d.amount)
+      && sameCur(p.currency, d.currency))) return false;
     // مرتجع الدهان مالوش فلوس — مش فاتورة شراء
     if (d.source === 'painting') return false;
     if (!(Number(d.bars) > 0)) return false;
@@ -225,6 +232,17 @@ export function applyDeliveryPurchaseMigration({ deliveries = [], purchases = []
  */
 const sameMoney = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.01;
 const sameText = (a, b) => String(a == null ? '' : a) === String(b == null ? '' : b);
+/** نفس اليوم: بعض المستندات بتخزّن التاريخ مع الوقت («2026-11-05T00:00:00.000Z») وبعضها يوم بس. */
+const sameDay = (a, b) => String(a == null ? '' : a).slice(0, 10) === String(b == null ? '' : b).slice(0, 10);
+/** نفس العملة: الفاتورة اللي اتكتبت قبل وجود حقل العملة مالهاش `currency` خالص،
+ *  والحركة اللي جاية من شاشة الموردين مكتوب عليها «EGP». المقارنة الحرفية كانت بتقول
+ *  «مش نفس المستند» فالترحيل يعمل فاتورة تانية — ده سبب مضاعفة المشتريات
+ *  (١٢ فاتورة ← ٢٣، والإجمالي ١٠٨٫٨٠٠ ← ٢١٩٫٦٠٠). الفراغ = العملة الأساسية. */
+const sameCur = (a, b) => {
+  const x = String(a == null ? '' : a).trim();
+  const y = String(b == null ? '' : b).trim();
+  return !x || !y || x === y;
+};
 
 /** هل الحركة دي ليها فاتورة شراء أصلًا؟ الربط المباشر مش دايماً موجود:
  *  الفواتير اللي جاية من التوريد (`source: 'delivery'`) مربوطة بـ deliveryId،
@@ -239,9 +257,9 @@ export function moveCoveredByPurchase(m = {}, purchases = []) {
     if (p.moveId && p.moveId === m.id) return true;
     if (p.sourcePurchaseId && p.sourcePurchaseId === m.id) return true;
     if (!sameText(p.supplierId, m.supplierId)) return false;
-    if (!sameText(p.date, m.date)) return false;
+    if (!sameDay(p.date, m.date)) return false;
     if (!sameMoney(p.amount, m.amount)) return false;
-    if (!sameText(p.currency, m.currency)) return false;
+    if (!sameCur(p.currency, m.currency)) return false;
     // نفس المبلغ والتاريخ والمورد مرتين = حركتين مختلفين فعلًا؛ من غير رقم فاتورة
     // بنعتبرهم واحد إلا لو الفاتورة بتقول رقم مورد مختلف وموجود في الحركة.
     const a = String(p.supplierInvoiceNo || '').trim();
@@ -275,9 +293,9 @@ export function orphanCashPurchaseMoves({ purchases = [], supplierMoves = [] } =
     if (!m || m.kind !== 'payment') return false;
     if (m.sourcePurchaseId && m.sourcePurchaseId === p.id) return true;
     return sameText(m.supplierId, p.supplierId || '')
-      && sameText(m.date, p.date)
+      && sameDay(m.date, p.date)
       && sameMoney(m.amount, p.amountIn != null ? p.amountIn : p.amount)
-      && sameText(m.currency, p.currency || '');
+      && sameCur(m.currency, p.currency || '');
   });
   return (purchases || []).filter((p) => p && p.terms === 'cash' && Number(p.amount) > 0 && !covered(p));
 }
@@ -322,9 +340,9 @@ export function duplicatePurchaseRepairPlan({ purchases = [] } = {}) {
       && o.source !== 'supplier-move'
       && !taken.has(o.id)
       && sameText(o.supplierId, p.supplierId)
-      && sameText(o.date, p.date)
+      && sameDay(o.date, p.date)
       && sameMoney(o.amount, p.amount)
-      && sameText(o.currency, p.currency));
+      && sameCur(o.currency, p.currency));
     if (twin) { rows.push({ remove: p, keep: twin }); taken.add(twin.id); }
   }
   return {
