@@ -1,3 +1,4 @@
+import { orderDocLabel } from './model.js';
 // تقرير الهالك: كام راح هالك وفين — بالقطاع واللون والأمر، وبفترة.
 //
 // الهالك نوعين وبيتفصلوا:
@@ -82,7 +83,7 @@ export function wasteReport(rows = [], { from, to } = {}) {
       totals.wasteMm = r2(totals.wasteMm + w.wasteMm);
     }
     byOrder.push({
-      orderId: r.orderId, label: r.label || r.orderId, date: r.date,
+      orderId: r.orderId, label: r.label || orderDocLabel(r.orderId), date: r.date,
       bars: oBars, usedMm: r2(oUsed), wasteMm: r2(oWaste), reusableMm: r2(oReusable),
       wastePct: oUsed > 0 ? r2((oWaste / oUsed) * 100) : 0
     });

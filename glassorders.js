@@ -1,3 +1,4 @@
+import { orderDocLabel } from './model.js';
 // تجميع طلب الزجاج لأكتر من أمر شغل.
 //
 // الزجاج بيتقص من ألواح، وسعر اللوح بيتقسم على مساحته. لو طلبنا لكل أمر لوحده، بندفع قصاصات
@@ -27,7 +28,7 @@ export function glassOfOrder(order = {}, report = {}, settings = {}) {
     const area = g.areaM2 != null ? r2(num(g.areaM2)) : r2(cm2m(wCm) * cm2m(hCm) * qty);
     return {
       orderId: order.id || null,
-      orderLabel: order.label || order.id || '',
+      orderLabel: orderDocLabel(order),
       customer: (order.customer && order.customer.name) || '',
       glassKey: key || 'glass',
       glassName: g.name || def.name || key || 'زجاج',

@@ -8,9 +8,9 @@
 // ٤) أي رقم تقديري مستخدم في التكلفة لازم يبان في كارت الربح.
 
 export const WAGE_KINDS = [
-  { key: 'alu_tech', name: 'صنايعي ألوميتال', published: 650, min: 500, max: 800, unit: 'يوم', source: 'أرقام منشورة — القاهرة (ديسمبر ٢٠٢٦)' },
-  { key: 'helper', name: 'مساعد/عامل', published: 325, min: 250, max: 400, unit: 'يوم', source: 'أرقام منشورة — القاهرة (ديسمبر ٢٠٢٦)' },
-  { key: 'painter', name: 'نقاش', published: 550, min: 400, max: 700, unit: 'يوم', source: 'أرقام منشورة — القاهرة (ديسمبر ٢٠٢٦)' }
+  { key: 'alu_tech', name: 'صنايعي ألوميتال', published: 650, min: 500, max: 800, unit: 'يوم', source: 'أرقام منشورة — القاهرة (ديسمبر 2026)' },
+  { key: 'helper', name: 'مساعد/عامل', published: 325, min: 250, max: 400, unit: 'يوم', source: 'أرقام منشورة — القاهرة (ديسمبر 2026)' },
+  { key: 'painter', name: 'نقاش', published: 550, min: 400, max: 700, unit: 'يوم', source: 'أرقام منشورة — القاهرة (ديسمبر 2026)' }
 ];
 
 // الحد الأدنى الرسمي للأجر (شهري) — بيتطبّق من تاريخه
@@ -23,7 +23,7 @@ export const DEFAULT_WORK_DAYS = 26;
 
 // الأجور الافتراضية: من أرقام منشورة، ومكتوب عليها «تقديري» لحد ما الورشة تعدّلها
 export const DEFAULT_WAGES = { alu_tech: 650, helper: 325, painter: 550 };
-export const DEFAULT_WAGE_LABEL = 'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)';
+export const DEFAULT_WAGE_LABEL = 'تقديري — أرقام منشورة (القاهرة، ديسمبر 2026)';
 
 /** الأجور السارية: المسجّل، وإلا الافتراضي المنشور. */
 export function wagesOf(settings = {}) {
