@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v626 · 2026-12-21';
+const APP_VERSION = 'v627 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v626'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v627'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3652,6 +3652,27 @@ async function saveDraftInner(existing) {
       }
       // بيحفظ نسخته: نسجّل نسخة المخزن في سجل الإصدارات قبل الكتابة — مفيش حاجة تختفي
       try { await logDesignRevision(stored, saveDraftDoc, { kind: 'conflict' }); } catch (e) { void e; }
+    }
+  }
+  // وعد التسليم: مينا طلبه على كل أمر. مش إجباري، بس الأمر مايعديش في السكوت —
+  // أمر من غير وعد بيطلع «من غير وعد» في الإنتاج، ومحدش يعرف يسلم إمتى.
+  if (!known && !String(saveDraftDoc.deliveryDate || '').trim()
+      && !String((saveDraftDoc.production || {}).dueDate || '').trim()) {
+    const pickDate = await confirmSheet(t('ord.noDueAsk'), {
+      okText: t('ord.noDueSet'), cancelText: t('ord.noDueSkip'), danger: false
+    });
+    if (pickDate) {
+      // نفتح القسم اللي فيه الخانة ونوديه عليها، ومفيش حفظ لحد ما يحدد أو يقول كمّل
+      const box = document.querySelector('details[data-step-card="all"]');
+      if (box) box.open = true;
+      const span = document.querySelector('[data-dmy="dmydeliveryDate1"]');
+      if (span) {
+        span.scrollIntoView({ block: 'center' });
+        const day = span.querySelector('[data-d]');
+        if (day) { try { day.focus(); } catch (e) { void e; } }
+      }
+      toast(t('ord.noDueWhere'));
+      return;
     }
   }
   const rec = orderRecord({ ...saveDraftDoc, id: orderIdForSave, status: known ? known.status : 'new' }, c, state.settings);
