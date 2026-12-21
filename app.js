@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v631 · 2026-12-21';
+const APP_VERSION = 'v632 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v631'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v632'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3896,7 +3896,7 @@ function viewOrder(id) {
     <div class="row" style="margin-bottom:8px;gap:6px;align-items:center">
       <button class="btn primary" type="button" id="orderThermal" style="flex:2;height:46px">${t('print.thermal')}</button>
       <button class="btn" type="button" id="orderPrint" style="flex:1;height:46px">${t('print.workOrderA4')}</button>
-      <select id="orderPaper" aria-label="${esc(t('print.paper'))}" style="flex:1;height:46px">
+      <select id="orderPaper" aria-label="${esc(t('print.paper'))}" style="flex:1;height:46px;min-width:94px;font-size:13px;padding:0 4px">
         ${PAPER_WIDTHS.map((mm) => `<option value="${mm}" ${paperMmOf(state.settings) === mm ? 'selected' : ''}>${arDigits(mm)} مم</option>`).join('')}
       </select>
     </div>
@@ -13337,8 +13337,8 @@ function viewReports() {
     <div class="card">
       <h2>الفترة</h2>
       <div class="row">
-        <div style="flex:1"><label>من</label>${dmyField('repFrom', esc(from), { target: '#repFrom' })}<input id="repFrom" type="hidden" value="${esc(from)}"></div>
-        <div style="flex:1"><label>إلى</label>${dmyField('repTo', esc(to), { target: '#repTo' })}<input id="repTo" type="hidden" value="${esc(to)}"></div>
+        <div style="flex:1"><label>من <span class="muted" style="font-weight:400;font-size:11px">يوم · شهر · سنة</span></label>${dmyField('repFrom', esc(from), { target: '#repFrom' })}<input id="repFrom" type="hidden" value="${esc(from)}"></div>
+        <div style="flex:1"><label>إلى <span class="muted" style="font-weight:400;font-size:11px">يوم · شهر · سنة</span></label>${dmyField('repTo', esc(to), { target: '#repTo' })}<input id="repTo" type="hidden" value="${esc(to)}"></div>
       </div>
       <div class="row no-print" style="margin-top:8px">
         <button class="btn" data-q="month">الشهر الحالي</button>
