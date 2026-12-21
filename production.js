@@ -14,6 +14,12 @@
 //   مظبوط     = الخطة بتخلص قبل الوعد
 
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+/** اسم الأمر اللي المستخدم بيشوفه: «#o1» مش المعرّف الخام «demo-o1».
+ *  القوايم كانت بتعرض «#o1» وخطة البنشات بتعرض «demo-o1» — نفس الأمر برقمين. */
+const docLabel = (o) => {
+  const id = typeof o === 'string' ? o : String((o && o.id) || '');
+  return id ? '#' + id.replace(/^demo-/, '') : '';
+};
 const dayMs = 24 * 60 * 60 * 1000;
 const iso = (d) => new Date(d).toISOString().slice(0, 10);
 const parse = (d) => new Date(`${String(d).slice(0, 10)}T00:00:00Z`).getTime();
@@ -111,7 +117,7 @@ export function benchPlan(orders = [], benches = [], opts = {}) {
       guard += 1;
     }
     const date = iso(parse(today) + slot.day * dayMs);
-    const entry = { orderId: q.order.id, label: q.order.label || q.order.id, customer: (q.order.customer && q.order.customer.name) || '', dueDate: q.p.dueDate, bench: slot.id, date, nextStage: q.p.nextStage };
+    const entry = { orderId: q.order.id, label: docLabel(q.order), customer: (q.order.customer && q.order.customer.name) || '', dueDate: q.p.dueDate, bench: slot.id, date, nextStage: q.p.nextStage };
     slot.items.push(entry);
     slot.used += 1;
     const day = days.find((d) => d.date === date);
@@ -151,7 +157,7 @@ export function deliveryRisk(orders = [], plan = null, opts = {}) {
       else state = 'on-track';
     }
     return {
-      orderId: o.id, label: o.label || o.id, customer: (o.customer && o.customer.name) || '',
+      orderId: o.id, label: docLabel(o), customer: (o.customer && o.customer.name) || '',
       dueDate: p.dueDate, plannedDate, daysLeft, state, doneCount: p.doneCount, nextStage: p.nextStage
     };
   });

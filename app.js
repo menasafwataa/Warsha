@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v615 · 2026-12-21';
+const APP_VERSION = 'v616 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v615'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v616'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2040,9 +2040,7 @@ function customersListHTML(query) {
  *  القوايم كانت بتعرض «#o1» وشاشات الإنتاج والزجاج والتسليم والهالك بتعرض demo-o1 —
  *  نفس الأمر برقمين. */
 function orderLabel(o) {
-  if (!o) return '';
-  if (o.label) return o.label;
-  const id = String(o.id || '');
+  const id = typeof o === 'string' ? o : String((o && o.id) || '');
   if (!id) return '';
   return '#' + id.replace(/^demo-/, '');
 }
@@ -15326,7 +15324,7 @@ function viewInstalls() {
           <div class="grow"><div class="name">${esc(orderLabel(o))}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
             <div class="sub">${esc(stageName(d.stage))}${d.scheduledFor ? ` · مجدول ${esc(d.scheduledFor)}` : ''}${d.crewId ? ` · ${esc((crews.find((c) => c.id === d.crewId) || {}).name || '')}` : ''}</div>
             <div class="row" style="margin-top:6px">
-              <div style="flex:1">${dmyField('dmyescoid13', esc(d.scheduledFor || ''), { target: '#dmyescoid13' })}<input id="dmyescoid13" type="hidden" data-date="${esc(o.id)}" value="${esc(d.scheduledFor || '')}"></div>
+              <div class="prod-due" style="flex:1 1 100%;min-width:0">${dmyField('dmyescoid13', esc(d.scheduledFor || ''), { target: '#dmyescoid13' })}<input id="dmyescoid13" type="hidden" data-date="${esc(o.id)}" value="${esc(d.scheduledFor || '')}"></div>
               <div style="flex:1"><select data-crew="${esc(o.id)}">
                 <option value="">فريق</option>
                 ${crews.map((c) => `<option value="${esc(c.id)}" ${d.crewId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
@@ -16721,17 +16719,17 @@ function viewProduction() {
       ${open.length ? open.map((o) => {
         const p = productionOf(o);
         const r = risk.rows.find((x) => x.orderId === o.id) || {};
-        return `<div class="item">
+        return `<div class="item prod-item">
           <div class="grow"><div class="name">${esc(orderLabel(o))}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
             <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · وعد ' + esc(arDate(p.dueDate)) : ''} · ${t('prod.steps', { done: arDigits(p.doneCount), total: arDigits(4) })}</div>
-            <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px">
-              <div style="flex:1 1 170px;min-width:150px">${dmyField('dmyescoid16', esc(p.dueDate || ''), { target: '#dmyescoid16' })}<input id="dmyescoid16" type="hidden" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
-              <div style="flex:1 1 120px;min-width:110px"><select data-bench="${esc(o.id)}"><option value="">بنش</option>
+            <div class="row prod-when" style="margin-top:6px;flex-wrap:wrap;gap:6px">
+              <div class="prod-due" style="flex:1 1 100%;min-width:0">${dmyField('dmyescoid16', esc(p.dueDate || ''), { target: '#dmyescoid16' })}<input id="dmyescoid16" type="hidden" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
+              <div class="prod-bench" style="flex:1 1 140px;min-width:120px"><select data-bench="${esc(o.id)}"><option value="">بنش</option>
                 ${benches.map((b) => `<option value="${esc(b.id)}" ${p.bench === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>
               <button class="btn" data-save="${esc(o.id)}" style="flex:0 0 auto;white-space:nowrap">حفظ</button>
             </div>
           </div>
-          <div style="display:flex;flex-direction:column;gap:6px">
+          <div class="prod-side" style="display:flex;flex-direction:column;gap:6px">
             ${p.nextStage ? `<button class="btn" data-stage="${esc(o.id)}|${esc(p.nextStage)}">خلص ${esc(prodStageName(p.nextStage))}</button>` : ''}
             ${PROD_STAGES.map((s) => `<span class="muted" style="font-size:11px">${esc(s.name)}: ${p.stages[s.key] ? '✓' : '—'}</span>`).join('')}
           </div>
