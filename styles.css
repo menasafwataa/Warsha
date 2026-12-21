@@ -695,3 +695,13 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
    على الموبايل كل زرار كان 78px فالنص بيتكسر في نص الكلمة ويطلع 98px طول.
    nowrap + الصف بيلف = الزرار بسطر واحد، والصفوف بتترتب تحت بعض. */
 .row > .btn { white-space: nowrap; }
+
+/* شريط «فيه نسخة جديدة»: ثابت فوق شريط التنقل، واضح، وضغطة واحدة بتحدّث.
+   بيظهر بس لما يكون فيه نسخة جديدة فعلًا (service worker جديد جاهز). */
+.updatebar {
+  position: fixed; left: 8px; right: 8px; bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  z-index: 60; display: block; width: auto; border: 0; border-radius: 12px;
+  padding: 12px 14px; font: inherit; font-weight: 700; font-size: 14px;
+  background: #1f5f5a; color: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .22);
+  cursor: pointer; text-align: center;
+}
