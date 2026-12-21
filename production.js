@@ -18,7 +18,8 @@ const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
  *  القوايم كانت بتعرض «#o1» وخطة البنشات بتعرض «demo-o1» — نفس الأمر برقمين. */
 const docLabel = (o) => {
   const id = typeof o === 'string' ? o : String((o && o.id) || '');
-  return id ? '#' + id.replace(/^demo-/, '') : '';
+  // \u200E (LRM): من غيرها «#o1» جوه سطر عربي بيتعرض «o1#».
+  return id ? '\u200E#' + id.replace(/^demo-/, '') : '';
 };
 const dayMs = 24 * 60 * 60 * 1000;
 const iso = (d) => new Date(d).toISOString().slice(0, 10);
