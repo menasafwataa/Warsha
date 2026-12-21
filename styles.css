@@ -520,10 +520,10 @@ body:has(#designPriceBar) #toast { bottom:auto; top:calc(64px + env(safe-area-in
 #view[data-focus] .totalbar { display: none; }
 #view[data-focus] #save { position: fixed; inset-inline: 12px; bottom: 68px; z-index: 41; box-shadow: 0 -2px 14px rgba(0,0,0,.14); }
 /* مساحة سفلية في وضع الخطوة الواحدة عشان الحقول ما تتقطعش تحت الشريط الثابت */
-#view[data-focus] { padding-bottom: 200px; }
+#view[data-focus] { padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
 /* الهيدر ملزوق فوق وزرار الحفظ ملزوق تحت: أي حقل بيتعمله scrollIntoView
    (أو بيتفتح بالكيبورد) لازم يقع بينهم، مش تحت واحد منهم. */
-html { scroll-padding-top: 72px; scroll-padding-bottom: 210px; }
+html { scroll-padding-top: 72px; scroll-padding-bottom: calc(210px + env(safe-area-inset-bottom)); }
 /* آخر حاجة في الشاشة ليها مساحة تساوي الشريطين، عشان آخر حقل يتشاف كامل */
 #view { scroll-margin-bottom: 210px; }
 
