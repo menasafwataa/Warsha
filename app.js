@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v607 · 2026-12-21';
+const APP_VERSION = 'v608 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v607'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v608'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7017,7 +7017,7 @@ function viewTypeEdit(material, key) {
       </div>
       <div class="card">
         <h2>المصنعية للمتر</h2>
-        <div class="field"><label>مصنعية</label><input name="labF" type="text" inputmode="decimal" value="${d.labour && d.labour.fabricationPerM2 != null ? esc(d.labour.fabricationPerM2) : ''}"></div>
+        <div class="field"><label>مصنعية ${estimateBadge(S.labourSource !== 'workshop', S.labourUpdatedAt)}</label><input name="labF" type="text" inputmode="decimal" value="${d.labour && d.labour.fabricationPerM2 != null ? esc(d.labour.fabricationPerM2) : ''}"></div>
         <div class="field"><label>تركيب</label><input name="labI" type="text" inputmode="decimal" value="${d.labour && d.labour.installPerM2 != null ? esc(d.labour.installPerM2) : ''}"></div>
         <div class="field"><label>دهان</label><input name="labP" type="text" inputmode="decimal" value="${d.labour && d.labour.paintPerM2 != null ? esc(d.labour.paintPerM2) : ''}"></div>
       </div>
@@ -7128,7 +7128,7 @@ function viewMaterialEdit(key) {
   const roleNames = { frame: 'قايم/حلق', sash: 'درفة', bead: 'كعب', threshold: 'عتبة' };
   const psCards = Object.entries(ps).map(([k, p], i) => `<div class="card" data-ps="${esc(k)}">
     <div class="field"><label>اسم القطاع</label><input data-psf="${esc(k)}" data-f="name" value="${esc(p.name || k)}"></div>
-    <div class="field"><label>سعر الكيلو (فاضي = مش متسجل)</label><input data-psf="${esc(k)}" data-f="pricePerKg" type="text" inputmode="decimal" value="${p.pricePerKg != null ? esc(p.pricePerKg) : ''}"></div>
+    <div class="field"><label>سعر الكيلو (فاضي = مش متسجل) ${estimateBadge(ps.source === 'estimate' || ps.verified === false, ps.priceUpdatedAt)}</label><input data-psf="${esc(k)}" data-f="pricePerKg" type="text" inputmode="decimal" value="${p.pricePerKg != null ? esc(p.pricePerKg) : ''}"></div>
     ${Object.entries(p.weights || {}).map(([role, w]) => `<div class="field"><label>وزن ${esc(roleNames[role] || role)} كجم/م</label><input data-psw="${esc(k)}" data-role="${esc(role)}" type="text" inputmode="decimal" value="${esc(w)}"></div>`).join('')}
   </div>`).join('');
   view().innerHTML = `
@@ -7136,7 +7136,7 @@ function viewMaterialEdit(key) {
       <div class="card">
         <div class="field"><label>اسم الخامة</label><input name="name" value="${esc(m.name || key)}"></div>
         <div class="field"><label>سعر المتر للورشة (فاضي = مش متسجل)</label><input name="salePerM2" type="text" inputmode="decimal" value="${m.salePerM2 > 0 ? esc(m.salePerM2) : ''}"></div>
-        <div class="field"><label>سعر الكيلو (فاضي = مش متسجل)</label><input name="pricePerKg" type="text" inputmode="decimal" value="${m.pricePerKg != null ? esc(m.pricePerKg) : ''}"></div>
+        <div class="field"><label>سعر الكيلو (فاضي = مش متسجل) ${estimateBadge(m.source === 'estimate' || m.verified === false, m.priceUpdatedAt)}</label><input name="pricePerKg" type="text" inputmode="decimal" value="${m.pricePerKg != null ? esc(m.pricePerKg) : ''}"></div>
         <div class="field"><label>أرقام تقديرية؟</label><select name="estimated"><option value="1" ${m.estimated ? 'selected' : ''}>تقديري</option><option value="0" ${!m.estimated ? 'selected' : ''}>مضبوط</option></select></div>
       </div>
       <div class="card">
@@ -7160,6 +7160,9 @@ function viewMaterialEdit(key) {
     m.pricePerKg = num(f.get('pricePerKg'));
     m.estimated = f.get('estimated') === '1';
     const labour = { fabricationPerM2: num(f.get('labF')), installPerM2: num(f.get('labI')), paintPerM2: num(f.get('labP')) };
+    // الورشة كتبت مصنعيتها بنفسها = مش تقدير
+    state.settings.labourSource = 'workshop';
+    state.settings.labourUpdatedAt = todayISO();
     m.labour = Object.values(labour).every((v) => v == null) ? undefined : labour;
     for (const card of root.querySelectorAll('[data-ps]')) {
       const k = card.dataset.ps;
@@ -7646,6 +7649,13 @@ function viewAttendance() {
 // ===== المصاريف والتقارير =====
 function workshopMonthProfit(month) {
   /** لافتة فوق رقم الربح لما التكلفة فيها مدخلات تقديرية. */
+/** شارة «تقديري» + تاريخ آخر تحديث — على أي مدخل تكلفة لسه تقدير. */
+function estimateBadge(isEstimate, at) {
+  if (!isEstimate) return '';
+  const when = at ? ' · ' + arDate(String(at).slice(0, 10)) : '';
+  return `<span class="badge warn" style="font-size:11px">${esc(t('est.tag2'))}${esc(when)}</span>`;
+}
+
 function estimateBannerHtml(settings) {
   let est = { any: false, prices: [], weights: false, labour: null };
   try { est = estimateInputs(settings || {}); } catch (e) { void e; }
@@ -8201,7 +8211,14 @@ function viewCosts() {
   view().innerHTML = `
     <div class="card">
       <p class="note" style="margin:0 4px 8px">${t('cost2.intro')}</p>
-      ${flags.estimated ? `<p class="muted" style="font-size:12px;color:#b45309">${t('cost2.flag')}</p>` : ''}
+      ${flags.estimated ? `<p class="muted" style="font-size:12px;color:var(--warn);font-weight:700">${esc(t('cost2.flag'))}</p>
+      ${(() => { const est = estimateInputs(S); if (!est.any) return '';
+        const bits = [];
+        if (est.prices.length) bits.push(t('estb.price', { kg: arDigits(est.prices.map((p) => p.pricePerKg).sort((x, y) => x - y).filter((v, i, a) => a.indexOf(v) === i).join('–')) }));
+        if (est.weights) bits.push(t('estb.weights'));
+        if (est.labour != null) bits.push(t('estb.labour', { n: arDigits(Math.round(est.labour)) }));
+        return `<p class="muted" style="font-size:12px;margin:2px 4px 8px">${esc(t('estb.body', { list: bits.join(' · ') }))}</p>`;
+      })()}` : ''}
     </div>
     <div class="card">
       <h2>${t('cost2.wages')}</h2>
