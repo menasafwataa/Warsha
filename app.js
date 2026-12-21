@@ -148,13 +148,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v625 · 2026-12-21';
+const APP_VERSION = 'v626 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v625'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v626'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1457,6 +1457,27 @@ function netDot() {
   window.addEventListener('offline', netDot);
 }
 
+/**
+ * شريط «فيه نسخة جديدة — اضغط تحديث».
+ * السبب: على نت بطيء أو كاش قديم، المستخدم يقعد على نسخة قديمة أيام من غير ما يعرف،
+ * فأي إصلاح منا ما يوصلوش. الشريط بيظهر بس لما يبقى فيه نسخة جديدة فعلًا، وضغطة واحدة بتحدّث.
+ */
+function showUpdateBar(worker) {
+  if (document.getElementById('updateBar')) return;
+  const bar = document.createElement('button');
+  bar.id = 'updateBar';
+  bar.type = 'button';
+  bar.className = 'updatebar';
+  bar.textContent = t('app.updateBar');
+  bar.onclick = () => {
+    bar.textContent = '…';
+    try { if (worker) worker.postMessage({ type: 'SKIP_WAITING' }); } catch (e) { void e; }
+    // لو الرسالة ما وصلتش (عامل قديم اتشال)، إعادة تحميل عادية بتجيب النسخة الجديدة
+    setTimeout(() => { location.reload(); }, 2500);
+  };
+  document.body.appendChild(bar);
+}
+
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('./sw.js').then((reg) => {
@@ -1467,10 +1488,14 @@ function registerSW() {
       const w = reg.installing;
       if (!w) return;
       w.addEventListener('statechange', () => {
-        if (w.state === 'installed' && navigator.serviceWorker.controller) {
-          try { w.postMessage({ type: 'SKIP_WAITING' }); } catch (e) { void e; }
-        }
+        // نسخة جديدة جاهزة وفيه نسخة قديمة شغالة: بنعرض شريط، مش بنعمل تحديث صامت.
+        // الصامت كان بياخد اللي مكتوب في الهوا (خانة التاريخ بتفضل فاضية من غير رسالة).
+        if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdateBar(w);
       });
+    });
+    // فحص دوري: رجوع للبرنامج من الخلفية = فرصة نشوف لو فيه نسخة جديدة
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') { try { reg.update().catch(() => {}); } catch (e) { void e; } }
     });
   }).catch(() => {});
   // لما نسخة جديدة تمسك الصفحة، بنعمل تحديث واحد عشان مينا مايفضلش على كاش قديم.
