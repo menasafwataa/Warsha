@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v629 · 2026-12-21';
+const APP_VERSION = 'v630 · 2026-12-21';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v629'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v630'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16170,6 +16170,18 @@ function viewDanger() {
   // ما يفضلش شايف عملاء وأوامر مش بتاعته في الاستخدام العادي.
   const demoCount = ['customers', 'orders', 'invoices', 'payments'].reduce((a, k) => a + (state[k] || []).filter(isDemoRecord).length, 0);
   view().innerHTML = `
+    ${(() => {
+      // نسخة الأمان اللي على الجهاز لازم تبان هنا: قبل أي ترحيل أو مسح، المستخدم يعرف
+      // فيه نسخة بتاريخ كذا، ولا لأ.
+      const snap = state.lastSnapshot || null;
+      const at = state.migrationSafety && state.migrationSafety.at ? state.migrationSafety.at : (snap && snap.at);
+      return `<div class="card" style="margin-bottom:8px">
+        <h2>${esc(t('saf.cardTitle'))}</h2>
+        <p class="muted" style="font-size:12px;margin:0 0 4px">${esc(t('saf.cardBody'))}</p>
+        <div class="sum"><span>${esc(t('saf.lastSnap'))}</span><b>${at ? esc(revDate(at)) + ' · ' + arDigits(Number((snap && snap.records) || (state.migrationSafety && state.migrationSafety.records) || 0)) + ' سجل' : esc(t('saf.noSnap'))}</b></div>
+        <a class="btn block" href="#/settings" style="margin-top:6px;text-align:center">${esc(t('saf.open'))}</a>
+      </div>`;
+    })()}
     ${demoCount ? `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
       <h2>${t('demo.title')}</h2>
       <p class="muted">${t('demo.body', { n: arDigits(demoCount) })}</p>
@@ -16330,6 +16342,21 @@ function viewDanger() {
       viewDanger();
     };
   }
+  /**
+   * بوابة نسخة الأمان: قبل أي ترحيل/إصلاح بياخد نسخة داخلية ويتحقق منها.
+   * لو ما اتكتبتش، العملية بتتوقف ومفيش حاجة بتتغير.
+   */
+  const guardMigration = async (out, label) => {
+    const snap = await safetySnapshot('before-migration');
+    if (!snap) {
+      if (out) out.textContent = t('saf.stopped');
+      toast(t('saf.stopped'));
+      return null;
+    }
+    state.migrationSafety = { at: new Date().toISOString(), id: snap.id, records: snap.records, label };
+    state.lastSnapshot = { at: state.migrationSafety.at, records: snap.records, id: snap.id };
+    return snap;
+  };
   const supMvBtn = root.querySelector('#supMvRun');
   if (supMvBtn) {
     supMvBtn.onclick = async () => {
@@ -16339,6 +16366,7 @@ function viewDanger() {
       supMvBtn.disabled = true;
       const out = root.querySelector('#supMvOut');
       if (out) out.textContent = t('supmv.working');
+      if (!await guardMigration(out, t('supmv.title'))) { supMvBtn.disabled = false; return; }
       const res = applySupplierMoveMigration({ supplierMoves: state.supplierMoves || [], purchases: state.purchases || [] }, { workshopId: wid(), currency: moneyCurrency().code });
       for (const inv of res.created) { await db.put('purchases', inv); state.purchases = [...(state.purchases || []), inv]; }
       for (const m of res.updated) { await db.put('supplierMoves', m); state.supplierMoves = (state.supplierMoves || []).map((x) => (x.id === m.id ? m : x)); }
@@ -16362,6 +16390,7 @@ function viewDanger() {
       migBtn.disabled = true;
       const out = root.querySelector('#migOut');
       if (out) out.textContent = 'بيتنفذ...';
+      if (!await guardMigration(out, 'ترحيل العربون')) { migBtn.disabled = false; return; }
       const result = applyDepositMigration({ invoices: billingDocs().invoices, payments: billingDocs().payments }, {
         accountId: defaultAccountId(state.settings), workshopId: wid()
       });
@@ -16391,11 +16420,24 @@ function viewDanger() {
       bc: arDigits(before.count), bt: egp(before.total), ac: arDigits(after.count), at: egp(after.total)
     }))) return;
     dupBtn.disabled = true;
+    if (!await guardMigration(out, t('dup.title'))) { dupBtn.disabled = false; return; }
     const res = applyDuplicatePurchaseRepair(plan, state.purchases || []);
     for (const p of res.removed) {
       try { await db.del('purchases', p.id); } catch (err) { void err; }
     }
     state.purchases = res.kept;
+    // سطر في سجل النشاط لكل فاتورة اتشالت: مين، إمتى، بكام، ورقمها — عشان يبقى فيه أثر
+    try {
+      state.settings.activity = addActivity(state.settings.activity || [], {
+        id: `duprem-${Date.now()}`, at: new Date().toISOString(), kind: 'duplicate-purchase-removed',
+        name: t('dup.title'), created: 0, totalDiff: res.total,
+        items: res.removed.map((p) => ({
+          id: p.id, number: p.number != null ? p.number : null, supplierId: p.supplierId || null,
+          date: p.date || null, amount: Number(p.amount) || 0, moveId: p.moveId || null
+        }))
+      });
+      await db.saveSettings(state.settings);
+    } catch (err) { void err; }
     const msg = t('dup.done', { n: arDigits(res.count), total: egp(res.total) });
     if (out) out.textContent = msg;
     toast(msg);
