@@ -719,3 +719,6 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 
 /* v695: رقم + رمز العملة ما يتقسمش على سطرين — «3,000 ج» كانت بتنزل و«ج» لوحدها */
 .sum > span:last-child, .sum > b { white-space: nowrap; }
+
+/* v703: نص البطاقة ما يطلعش بره خانته */
+.card .muted, .card h2 { overflow-wrap: anywhere; }
