@@ -1746,7 +1746,13 @@ export function translateDom(root, lang) {
   for (const node of nodes) {
     const raw = node.nodeValue || '';
     const trimmed = raw.trim();
-    if (!trimmed || !/[\u0600-\u06FF]/.test(trimmed)) continue;
+    if (!trimmed) continue;
+    // v707: تاريخ ISO خام ملهوش حروف عربية، فكان بيفلت من الترجمة
+    if (!/[\u0600-\u06FF]/.test(trimmed)) {
+      const fixed = enDates(trimmed);
+      if (fixed !== trimmed) { node.nodeValue = raw.replace(trimmed, fixed); changed++; }
+      continue;
+    }
     if (isUserData(node)) {
       if (NAME_SAFE[trimmed]) { node.nodeValue = raw.replace(trimmed, NAME_SAFE[trimmed]); changed++; continue; }
       // v705: اسم بيانات ما بيتترجمش، لكن أرقامه بتتحوّل لاتيني (مينا: الأرقام لاتينية دايماً)
