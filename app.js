@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v726 · 2026-12-22';
+const APP_VERSION = 'v728 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v726'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v728'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2090,7 +2090,10 @@ function curSym() {
 
 function trKind(kind) {
   const key = TR_KINDS[kind];
-  return key ? t(key) : kind;
+  if (key) { const v = t(key); if (v && v !== key) return v; }
+  // v727: أنواع الحركة اللي مش في الجدول كانت بتفضل عربي في الوضع الإنجليزي
+  if (getLang() === 'en' && KIND_EN[kind]) return KIND_EN[kind];
+  return kind;
 }
 
 function rememberLang(code) {
@@ -3922,8 +3925,8 @@ const colourTypeLabel = (key) => t(key === 'panel' ? 'colour.typePanel' : (key =
 // كارت جاهزية التنفيذ: كل بند من بيانات الأمر نفسه، والرابط بيفتح نفس الأمر على الخطوة اللي بتقفل البند
 function readinessCardHtml(r) {
   if (!r || !r.items.length) return '';
-  const icon = { done: '✓', partial: '◐', missing: '✕' };
-  const color = { done: '#1c7a4a', partial: '#b06a00', missing: '#b03030' };
+  const icon = { done: '✓', issued: '✓', partial: '◐', missing: '✕' };
+  const color = { done: '#1c7a4a', issued: '#1c7a4a', partial: '#b06a00', missing: '#b03030' };
   const detail = (it) => {
     const p = { ...it.params };
     if (p.list != null) p.list = String(p.list);
@@ -4027,7 +4030,7 @@ function viewOrder(id) {
         : ''}
       <div class="muted" style="font-size:12px;margin-top:6px">${t('ord.snapshot')}</div>
     </div>
-    ${readinessCardHtml((() => { try { return orderReadiness(o, { requests: state.purchaseRequests || [], deliveries: state.deliveries || [], settings: state.settings || {} }); } catch (e) { void e; return null; } })())}
+    ${readinessCardHtml((() => { try { return orderReadiness(o, { requests: state.purchaseRequests || [], deliveries: state.deliveries || [], issues: state.issues || [], settings: state.settings || {} }); } catch (e) { void e; return null; } })())}
     <a class="btn primary block" id="dwStart" href="#/order/${esc(o.id)}/design/wizard" style="margin-bottom:8px;text-align:center">${esc(t('dw.designBtn'))}</a>
     <div class="row" style="margin-bottom:8px">
       <a class="btn" href="#/order/${esc(o.id)}/agreement" style="flex:1">${t('ord.agreement')}${o.agreement && o.agreement.status === 'agreed' ? ' ✓' : ''}</a>
@@ -4314,9 +4317,22 @@ function viewOrder(id) {
     const info = orderIssuePlan(o.id);
     const pending = info ? info.lines.length : 0;
     if (issueNote) {
+      // v727: السطر لازم يقول الأرقام — «اتصرف كله» من غير رقم مش بتفيد الورشة،
+      // و«محتاج ٥ والمتاح ٣» هي الحالة اللي لازم تتقال قبل الصرف مش بعده.
+      const needBars = (info && info.lines ? info.lines : []).reduce((a2, l) => a2 + (Number(l.bars) || 0), 0);
+      const stockNow = stockBalances(stockDocs());
+      const availOf = (l) => {
+        const row = stockNow.find((b) => b.profileSystem === l.profileSystem && (b.role || 'frame') === (l.role || 'frame') && stockColourKey(b.color) === stockColourKey(l.color));
+        return Math.max(0, Number((row || {}).barsLeft) || 0);
+      };
+      const availBars = (info && info.lines ? info.lines : []).reduce((a2, l) => a2 + availOf(l), 0);
+      const doneIssue = (state.issues || []).find((i) => String(i.orderId || '') === String(o.id));
+      const doneLeft = doneIssue ? (doneIssue.lines || []).reduce((a2, l) => a2 + availOf(l), 0) : 0;
       issueNote.textContent = pending
-        ? t('ord.issuePending', { n: arDigits(pending) })
-        : t('ord.issueDone');
+        ? (availBars < needBars
+          ? `${t('ord.issuePending', { n: arDigits(pending) })} · ${getLang() === 'en' ? `needs ${needBars} bars, available ${availBars}` : `محتاج ${needBars} عود · المتاح ${availBars}`}`
+          : t('ord.issuePending', { n: arDigits(pending) }))
+        : `${t('ord.issueDone')} · ${getLang() === 'en' ? `balance ${doneLeft} bars` : `الرصيد ${doneLeft} عود`}`;
     }
     if (!pending) { issueBtn.disabled = true; issueBtn.style.opacity = '0.55'; }
     issueBtn.onclick = async () => {
@@ -19977,7 +19993,7 @@ function barsWord(n) {
 }
 function moveQty(n) { return `${moveNum(n)} ${barsWord(n)}`; }
 /** نوع مستند المخزون لفظ برنامج — بيتترجم في الوضع الإنجليزي، والاسم الحر يفضل. */
-const KIND_EN = { 'مرتجع عميل': 'Customer return', 'تسوية جرد': 'Stock count', 'توريد': 'Supply', 'صرف': 'Issue', 'تحويل': 'Transfer', 'تحويل داخل': 'Transfer in', 'تحويل خارج': 'Transfer out', 'رصيد افتتاحي': 'Opening balance', 'باقة قص': 'Offcut', 'مرتجع شراء': 'Purchase return' };
+const KIND_EN = { 'مرتجع عميل': 'Customer return', 'تسوية جرد': 'Stock count', 'توريد': 'Supply', 'صرف': 'Issue', 'تحويل': 'Transfer', 'تحويل داخل': 'Transfer in', 'تحويل خارج': 'Transfer out', 'رصيد افتتاحي': 'Opening balance', 'باقة قص': 'Offcut', 'مرتجع شراء': 'Purchase return', 'دفعة لمورد': 'Supplier payment', 'دفعة من عميل': 'Customer payment', 'قبض': 'Receipt', 'صرف نقدي': 'Cash out', 'إيداع': 'Deposit' };
 function kindLabel(k) {
   const s = String(k == null ? '' : k).trim();
   const key = TR_KINDS[s];

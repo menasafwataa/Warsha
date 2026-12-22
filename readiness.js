@@ -44,7 +44,7 @@ function orderedByKind(orderId, requests, deliveries) {
  * جاهزية الأمر. كل بند: { key, state: 'done'|'missing'|'partial', params, href }
  * href بيفتح نفس الأمر على الخطوة اللي بتقفل البند.
  */
-export function orderReadiness(order = {}, { requests = [], deliveries = [], settings = {} } = {}) {
+export function orderReadiness(order = {}, { requests = [], deliveries = [], settings = {}, issues = [] } = {}) {
   const id = order.id || '';
   const items = [];
   const add = (key, state, params = {}, href = '') => items.push({ key, state, params, href });
@@ -69,9 +69,21 @@ export function orderReadiness(order = {}, { requests = [], deliveries = [], set
       { kind: 'glass', key: 'glass', need: need.glassArea, unit: 'm2' },
       { kind: 'accessory', key: 'accessories', need: need.accessories, unit: 'pcs' }
     ];
+    // v727: الصرف من المخزن جاهزية كمان. قبل كده الشاشة كانت بتقول «لسه ما اتطلبتش»
+    // بعد ما ٣ عواد اتصرفوا فعلًا للأمر — «مش متصرف» مش زي «مش متشترى».
+    const issuedBars = (issues || [])
+      .filter((i) => String(i.orderId || '') === String(id))
+      .reduce((a2, i) => a2 + (i.lines || []).reduce((b, l) => b + (Number(l.bars) || 0), 0), 0);
     for (const row of rows) {
       if (!(row.need > 0)) continue; // الأمر مش مطالب بيه — مابيتقالش ناقص
       const g = got[row.kind];
+      if (row.kind === 'profile' && issuedBars > 0) {
+        const cover = g.received + issuedBars;
+        const p2 = { need: row.need, got: cover, left: r1(Math.max(0, row.need - cover)), issued: issuedBars };
+        if (cover + 0.05 >= row.need) add('materials', 'issued', p2, `#/order/${id}/materials`);
+        else add('materials', 'partial', p2, `#/order/${id}/materials`);
+        continue;
+      }
       const params = { need: row.need, got: g.received, left: r1(Math.max(0, row.need - g.received)) };
       if (!g.ordered) add(row.key, 'missing', params, `#/order/${id}/buy`);
       else if (g.received <= 0) add(row.key, 'ordered', params, g.openPoId ? `#/request/${g.openPoId}` : `#/order/${id}/buy`);
