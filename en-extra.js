@@ -1484,6 +1484,19 @@ Object.assign(AR_EN, {
   "زجاج سيكوريت (مقسّى)": "Tempered glass (toughened)"
 });
 
+// ===== v674: نصوص قصيرة من عندنا (مش بيانات) =====
+Object.assign(AR_EN, {
+  "المعدود": "Counted",
+  "حد أدنى": "Minimum",
+  "طباعة / مشاركة": "Print / share",
+  "إجمالي الكمية": "Total quantity",
+  "السبب (اختياري)": "Reason (optional)",
+  "المستودع اللي بتعدّه": "The store you are counting",
+  "احفظ الجرد والتسوية": "Save count and adjustment",
+  "الرصيد": "Balance",
+  "التفصيل لكل قطاع": "Breakdown per profile",
+});
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
