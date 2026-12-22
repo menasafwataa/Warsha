@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v731 · 2026-12-22';
+const APP_VERSION = 'v732 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v731'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v732'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -12436,7 +12436,9 @@ function orderIssuePlan(orderId) {
 /** سطر واحد لكل بند في قايمة الصرف: قطاع · جزء · لون — عدد الأعواد. */
 function issueLineText(l) {
   const name = ((state.settings.profileSystems || {})[l.profileSystem] || {}).name || l.profileSystem || '';
-  return `${name} · ${roleAr(l.role)}${l.color ? ' · ' + l.color : ''} — ${arDigits(l.bars)} ${arPlural(Number(l.bars) || 0, ['عود', 'عودين', 'أعواد', 'عود'])}`;
+  // v732: نفس اسم القطعة اللي في جدول المخزون (frame/upright في الإنجليزي)، ومش «6 عود» مكرر
+  const part = (typeof partsLabel === 'function' ? partsLabel(l.role, getLang()) : roleAr(l.role));
+  return `${name} · ${part}${l.color ? ' · ' + colourLabel(l.color) : ''} — ${arDigits(l.bars)} ${barsWord(Number(l.bars) || 0)}`;
 }
 
 /**
@@ -12451,7 +12453,14 @@ async function issueMaterialsForOrder(orderId, { ask = true } = {}) {
     toast('الأمر ده اتصرف له كل اللي محتاجه');
     return { ok: false, empty: true };
   }
-  const shortBars = (plan.rows || []).reduce((a, r) => a + Math.max(0, Number(r.barsNeeded) - Number(r.barsFromStock || 0)), 0);
+  // v732: «6 short» كان بيجمع ناقص خطة الشراء مع ناقص الصرف. الناقص الصح = المطلوب − المتاح.
+  const needAllBars = lines.reduce((a2, l) => a2 + (Number(l.bars) || 0), 0);
+  const availAllBars = lines.reduce((a2, l) => {
+    const row = stockBalances(stockDocs({ warehouseId: MAIN_WAREHOUSE_ID }))
+      .find((b) => b.profileSystem === l.profileSystem && (b.role || 'frame') === (l.role || 'frame') && stockColourKey(b.color) === stockColourKey(l.color));
+    return a2 + Math.max(0, Number((row || {}).barsLeft) || 0);
+  }, 0);
+  const shortBars = Math.max(0, needAllBars - availAllBars);
   if (ask) {
     // v730: الشيت كان بيقول «الرصيد هيسجّل بالسالب» — وده مش اللي بيحصل (بنصرف المتاح
     // والباقي يفضل مطلوب). كلام بيكدب على المستخدم في حاجة مالية = أسوأ من السكوت.
@@ -12921,6 +12930,22 @@ function viewSaleReturn(invoiceId) {
       const rec = (state.returns || []).find((x) => x.id === id);
       if (!rec) return;
       if (isLocked()) { toast(t('ret.locked')); return; }
+      // v732: الحذف بيمنع نفسه لو هيولّد رصيد سالب — العواد اللي رجعت للمخزون لو اتصرفت
+      // خلاص، حذف المرتجع بيشيلها من الوارد والرصيد يقع تحت الصفر. ممنوع من أي مسار.
+      const restockLines = rec.restock || [];
+      if (restockLines.length) {
+        const balNow = stockBalances(stockDocs());
+        const over = restockLines.map((l) => {
+          const row = balNow.find((b) => b.profileSystem === l.profileSystem && (b.role || 'frame') === (l.role || 'frame') && stockColourKey(b.color) === stockColourKey(l.color));
+          return { need: Number(l.bars) || 0, left: Number((row || {}).barsLeft) || 0 };
+        }).find((x) => x.left < x.need);
+        if (over) {
+          toast(getLang() === 'en'
+            ? `This return cannot be deleted: the bars it put back have already been issued (available ${over.left} · needs ${over.need}). Return the bars to stock first or delete the issue.`
+            : `مش ممكن نحذف المرتجع ده: العواد اللي رجعت للمخزون اتصرفت خلاص (المتاح ${over.left} · محتاج ${over.need}). رجّع العواد للمخزون الأول أو احذف الصرف.`, TOAST_MS_BLOCK);
+          return;
+        }
+      }
       const ok = await confirmSheet(t('ret.delAsk', { v: egp(rec.amount) }));
       if (!ok) return;
       b.disabled = true;
@@ -20028,7 +20053,7 @@ function barsWord(n) {
 }
 function moveQty(n) { return `${moveNum(n)} ${barsWord(n)}`; }
 /** نوع مستند المخزون لفظ برنامج — بيتترجم في الوضع الإنجليزي، والاسم الحر يفضل. */
-const KIND_EN = { 'مرتجع عميل': 'Customer return', 'تسوية جرد': 'Stock count', 'توريد': 'Supply', 'صرف': 'Issue', 'تحويل': 'Transfer', 'تحويل داخل': 'Transfer in', 'تحويل خارج': 'Transfer out', 'رصيد افتتاحي': 'Opening balance', 'باقة قص': 'Offcut', 'مرتجع شراء': 'Purchase return', 'دفعة لمورد': 'Supplier payment', 'دفعة من عميل': 'Customer payment', 'قبض': 'Receipt', 'صرف نقدي': 'Cash out', 'إيداع': 'Deposit' };
+const KIND_EN = { 'مرتجع عميل': 'Customer return', 'تسوية جرد': 'Stock count', 'توريد': 'Supply', 'صرف': 'Issue', 'تحويل': 'Transfer', 'تحويل داخل': 'Transfer in', 'تحويل خارج': 'Transfer out', 'رصيد افتتاحي': 'Opening balance', 'باقة قص': 'Offcut', 'مرتجع شراء': 'Purchase return', 'مرتجع': 'Return', 'جرد': 'Count', 'فاتورة': 'Invoice', 'توريد مورد': 'Supplier supply', 'مرتجع مورد': 'Supplier return', 'دفعة لمورد': 'Supplier payment', 'دفعة من عميل': 'Customer payment', 'قبض': 'Receipt', 'صرف نقدي': 'Cash out', 'إيداع': 'Deposit' };
 /** مرجع الحركة: «مرتجع #1» في الوضع الإنجليزي «Return #1» — النوع لوحده ما بيكفيش. */
 function refLabel(r) {
   const s = String(r == null ? '' : r).trim();
