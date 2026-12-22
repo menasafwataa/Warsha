@@ -15,7 +15,10 @@ import { MAIN_WAREHOUSE_ID } from './warehouses.js';
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const r1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
 const uid = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-const keyOf = (g) => `${g.profileSystem}|${g.role}|${g.color || ''}`;
+// v720: مفتاح المخزون لازم يتوحّد — «White» و«white» و« White » صنف واحد.
+// قبل كده الصرف من لون مكتوب بحرف صغير كان بيفتح سطر جديد ويطلع رصيد سالب.
+const normColor = (c) => String(c == null ? '' : c).trim().replace(/\s+/g, ' ').toLowerCase();
+const keyOf = (g) => `${g.profileSystem}|${g.role}|${normColor(g.color)}`;
 
 /** أسماء أجزاء القطاع بالعربي — مصدر واحد للشاشة والورق والتصدير. */
 export const ROLE_AR = {
@@ -221,7 +224,7 @@ export function stockMoves(docs = {}, key = {}, opts = {}) {
   const { deliveries = [], issues = [], returns = [], adjustments = [], stockTransfers = [] } = docs;
   const same = (x) => (x.profileSystem || '') === (key.profileSystem || '')
     && (x.role || 'frame') === (key.role || 'frame')
-    && (x.color || '') === (key.color || '');
+    && normColor(x.color) === normColor(key.color);
   const rows = [];
   const add = (date, time, type, ref, barsIn, barsOut) => rows.push({
     date: date || '', time: time || '', type, ref: ref || '',
