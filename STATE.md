@@ -63,3 +63,12 @@
 2. /order/new: تسمية المصدر («كتالوج الجامبو 100 ص.12») + سطور القواعد.
 3. /treasury 5 · /attendance 6 · /collections 6 · /waste 2 · /payroll 2.
 4. «ج» في /settings: مش موجودة كـ>ج< في الكود — ندور عليها بالصورة.
+
+## v680 (منشور — لسه متحققش على اللايف)
+- بيانات المستخدم ما بتعديش على القاموس: translateDom بيتخطى `[data-noi18n]` و`.name` (+ tests/user-data-untouched.mjs).
+- v679: أسماء الأشخاص اتشالت من القاموس (محمود عليان/أسطى محمد/أسطى سيد) + 53 placeholder + أعمدة السعر flex:0 0 + tabular-nums. متحقق على اللايف (السعر كامل، صفر قص).
+
+### v681
+1. صف الزجاج صف واحد: اسم (flex + min-width) · سعر · سماكة · حذف — مش سطرين.
+2. الـ٢٦ نص: /settings/danger 3 · /workshops 3 · /waste 2 · /order/new 2 · /payroll 2 · /workers 2 · والباقي واحد واحد.
+3. الـ2 placeholder الفاضلين أمثلة بيانات — ما تتلمسش.
