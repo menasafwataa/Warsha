@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v676 · 2026-12-22';
+const APP_VERSION = 'v677 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v676'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v677'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1988,8 +1988,15 @@ const TR_KINDS = {
   'مرتجع': 'tr.mv.return', 'شيك': 'tr.mv.cheque',
   'توريد': 'tr.mv.supply', 'صرف': 'tr.mv.issue', 'فاتورة': 'tr.mv.invoice',
   'تحويل داخل': 'tr.mv.transferIn', 'تحويل خارج': 'tr.mv.transferOut',
-  'تسوية': 'tr.mv.adjust'
+  'تسوية': 'tr.mv.adjust',
+  'خزنة': 'tr.kind.cash', 'بنك': 'tr.kind.bank'
 };
+/** رمز العملة بلغة الشاشة: «ج» عربي وEGP إنجليزي. */
+function curSym() {
+  const c = moneyCurrency();
+  return (getLang() === 'en' ? (c.en || c.code) : c.ar) || c.code;
+}
+
 function trKind(kind) {
   const key = TR_KINDS[kind];
   return key ? t(key) : kind;
@@ -4622,7 +4629,7 @@ function viewKitchenSimple() {
 /** نص جاهز للواتساب من الشاشة البسيطة. */
 function kitchenSimpleText(r) {
   if (!r) return '';
-  const egpNum = (n) => `${Math.round(Number(n) || 0).toLocaleString('en-US')} ${moneyCurrency().ar}`;
+  const egpNum = (n) => `${Math.round(Number(n) || 0).toLocaleString('en-US')} ${curSym()}`;
   const lines = ['مطبخ سريع — قايمة القطع', ''];
   lines.push(`شكل المطبخ: ${r.shapeLabel}`);
   for (const run of r.runs) {
@@ -6539,7 +6546,7 @@ function openMoveSheet(supplier, kind) {
       <div class="field"><label>بنود المشتريات (الكمية × سعر الوحدة)</label></div>
       <div id="mvItems"></div>
       <button class="btn block" id="mvAddItem" style="margin:2px 0 10px">+ بند</button>
-      <div class="sum" style="margin-bottom:10px"><span>إجمالي البنود</span><span id="mvTotal">٠ ${esc(moneyCurrency().ar)}</span></div>
+      <div class="sum" style="margin-bottom:10px"><span>إجمالي البنود</span><span id="mvTotal">٠ ${esc(curSym())}</span></div>
       <div class="field"><label>أو اكتب المبلغ على طول (من غير بنود)</label><input id="mvAmount" type="text" inputmode="decimal"></div>
     ` : `
       <div class="field"><label>المبلغ</label><input id="mvAmount" type="text" inputmode="decimal"></div>
@@ -7698,7 +7705,7 @@ function viewWorker(id) {
   const typeName = (state.settings.wageTypes.find((t) => t.key === w.wageType) || {}).name || '';
   view().innerHTML = `
     <div class="card">
-      <div class="muted">${esc(typeName)} · ${esc(w.rate)}${w.wageType === 'percent' ? '٪' : ' ' + moneyCurrency().ar} ${esc(w.phone || '')}</div>
+      <div class="muted">${esc(typeName)} · ${esc(w.rate)}${w.wageType === 'percent' ? '٪' : ' ' + curSym()} ${esc(w.phone || '')}</div>
       <div class="sum" style="margin-top:10px"><span>مستحق</span><span>${egp(st.due)}</span></div>
       <div class="sum"><span>دفعات</span><span>${egp(st.paid)}</span></div>
       <div class="sum"><span>سلف</span><span>${egp(st.advances)}</span></div>
@@ -13103,10 +13110,10 @@ function viewTreasury() {
         return ledger.accounts.map((a) => (a.mixed
           // حساب فيه أكتر من عملة: سطر لكل عملة بأرقامها. مفيش رصيد واحد يجمعهم،
           // ومفيش تحويل — نفس قاعدة التقارير وأعمار الديون.
-          ? a.split.map((c) => `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))} · <b>${esc(c.code)}</b></span>
+          ? a.split.map((c) => `<div class="sum"><span>${esc(a.name)} · ${esc(trKind(kindOfAccount(a.kind)))} · <b>${esc(c.code)}</b></span>
         <b style="${c.balance < 0 ? 'color:#a33' : ''}">${moneySignedIn(c.code, c.balance)}</b></div>
         <div class="muted" style="font-size:12px;margin:0 2px 6px">${esc(t('tr.acctLine', { o: moneySignedIn(c.code, c.opening), i: moneySignedIn(c.code, c.in), x: moneySignedIn(c.code, c.out) }))}</div>`).join('')
-          : `<div class="sum"><span>${esc(a.name)} · ${esc(kindOfAccount(a.kind))}${a.currency && a.currency !== moneyCurrency().code ? ` · <b>${esc(a.currency)}</b>` : ''}</span>
+          : `<div class="sum"><span>${esc(a.name)} · ${esc(trKind(kindOfAccount(a.kind)))}${a.currency && a.currency !== moneyCurrency().code ? ` · <b>${esc(a.currency)}</b>` : ''}</span>
         <b style="${a.balance < 0 ? 'color:#a33' : ''}">${a.currency ? moneySignedIn(a.currency, a.balance) : moneySigned(a.balance)}</b></div>
         ${!a.mixed && a.balance < 0 ? `<div class="muted" style="font-size:11px;color:#a33;margin:0 2px 6px">${t('tr.negative')}</div>` : ''}
         ${a.mixed ? '' : `<div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: a.currency ? moneySignedIn(a.currency, a.opening) : egp(a.opening), i: a.currency ? moneySignedIn(a.currency, a.in) : egp(a.in), x: a.currency ? moneySignedIn(a.currency, a.out) : egp(a.out) })}</div>`}
