@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v649 · 2026-12-22';
+const APP_VERSION = 'v650 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v649'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v650'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5050,7 +5050,7 @@ function viewInvoice(id, draft = null) {
       <table>
         <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
         <tbody>
-          ${(inv.lines || []).map((l) => `<tr><td class="c0" data-label="البند">${esc(l.name)}</td><td class="c1" data-label="المقاس سم">${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td class="num c2" data-label="م²">${l.areaM2}<span class="mob-unit"> ${t('common.m2')}</span></td><td class="num c3" data-label="سعر المتر المربع">${egp(l.pricePerM2)}<span class="mob-unit">/م²</span></td><td class="num c4" data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
+          ${(inv.lines || []).map((l) => `<tr><td class="c0" data-label="البند">${esc(l.name)}</td><td class="c1" data-label="المقاس سم">${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td class="num c2" data-label="م²">${l.areaM2}<span class="mob-unit"> ${t('common.m2')}</span></td><td class="num c3" data-label="سعر المتر المربع">${egp(l.pricePerM2)}<span class="mob-unit">${t('unit.perM2')}</span></td><td class="num c4" data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
           ${(inv.extras || []).map((e) => `<tr><td data-label="البند">${esc(e.name)}</td><td data-label="المقاس سم">${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td class="num" data-label="م²">—</td><td class="num" data-label="سعر المتر المربع">—</td><td class="num" data-label="الإجمالي">${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
@@ -6985,7 +6985,7 @@ function barDiagram(plan) {
 function barRow(plan) {
   return `<div class="bar-row">
     <div class="bar-meta"><span>عود ${esc(plan.index)}</span>
-      <span class="muted">${esc(plan.method)} · ${plan.pieces.length} قطعة · هالك ${plan.wastePct}٪${plan.reusable ? ' · باقي ينفع' : ''}</span></div>
+      <span class="muted">${esc(plan.method)} · ${plan.pieces.length} ${t('unit.piece')} · هالك ${plan.wastePct}٪${plan.reusable ? ' · باقي ينفع' : ''}</span></div>
     ${barDiagram(plan)}
   </div>`;
 }
@@ -7048,7 +7048,7 @@ function viewCut(orderId) {
     ${sheetItems.map((it) => `<div class="card">
       <h2>${esc(it.name)} — ${esc(it.materialName)}</h2>
       <div class="sum"><span>مقاس الوحدة</span><span>${it.sheetPlan.pieceWCm} × ${it.sheetPlan.pieceHCm} سم</span></div>
-      <div class="sum"><span>القطع</span><span>${it.pieceCount} قطعة</span></div>
+      <div class="sum"><span>القطع</span><span>${it.pieceCount} ${t('unit.piece')}</span></div>
       <div class="sum"><span>الألواح</span><b>${it.sheets} × ${cmOf(it.sheetPlan.sheetW)} × ${cmOf(it.sheetPlan.sheetH)} سم</b></div>
       <div class="sum"><span>هالك التقطيع</span><b>${it.sheetPlan.wastePct}٪</b></div>
       ${it.sheetPlan.wastePct > 0 ? sheetDiagram(it.sheetPlan) : ''}
@@ -7134,7 +7134,7 @@ function viewTypes() {
     </div>
     ${Object.entries(systems).map(([k, d]) => `<a class="item" href="#/settings/type/${esc(cur)}/${esc(k)}" style="margin-bottom:6px">
       <div class="grow"><div class="name">${esc(d.name)}</div>
-      <div class="sub">${esc(t('calc.t.' + (d.calc || 'pieces'))) }${d.material ? ' · ' + esc(d.material) : ''}${d.wastePct ? ' · ' + esc(t('calc.wasteShort', { n: arDigits(d.wastePct) })) : ''} · ${d.pricePerM2 > 0 ? egp(d.pricePerM2) + '/م²' : ((state.settings.pricing || {}).salePerM2 > 0 ? 'سعر الورشة ' + egp(state.settings.pricing.salePerM2) + '/م²' : 'السعر مش متسجل')}</div></div>
+      <div class="sub">${esc(t('calc.t.' + (d.calc || 'pieces'))) }${d.material ? ' · ' + esc(d.material) : ''}${d.wastePct ? ' · ' + esc(t('calc.wasteShort', { n: arDigits(d.wastePct) })) : ''} · ${d.pricePerM2 > 0 ? egp(d.pricePerM2) + t('unit.perM2') : ((state.settings.pricing || {}).salePerM2 > 0 ? 'سعر الورشة ' + egp(state.settings.pricing.salePerM2) + t('unit.perM2') : 'السعر مش متسجل')}</div></div>
       <div class="amt">›</div></a>`).join('') || '<div class="muted">مفيش أنواع</div>'}
     <a class="btn block" href="#/settings/type/${esc(cur)}/new" style="margin-top:10px">+ نوع شغل جديد</a>`;
   $('#matSel').onchange = (e) => { state.typesMaterial = e.target.value; route(); };
