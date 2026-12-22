@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v738 · 2026-12-22';
+const APP_VERSION = 'v739 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v738'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v739'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -12083,7 +12083,9 @@ function viewStock() {
       ${(() => {
         const low = lowStock(bal, S);
         return low.length
-          ? low.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>باقي ${l.barsLeft} · الحد ${l.min} · <b>ناقص ${l.short}</b></span></div>`).join('')
+          ? low.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${getLang() === 'en'
+            ? `left ${l.barsLeft} · minimum ${l.min} · <b>short ${l.short}</b>`
+            : `باقي ${l.barsLeft} · الحد ${l.min} · <b>ناقص ${l.short}</b>`}</span></div>`).join('')
           : '<p class="muted">مفيش صنف تحت الحد الأدنى (الحد بيتسجل من الجرد تحت).</p>';
       })()}
     </div>
