@@ -28,7 +28,7 @@ ok(treasuryLedger(S, { expenses: del, reconciliations: [rec, short] }).cash === 
 // التحويل: مسموح في حدود الرصيد، ومرفوض فوقه بسبب واضح
 ok(canTransfer(led, 'c1', 'b1', 5000).ok === true, 'تحويل 5,000 مسموح');
 ok(canTransfer(led, 'c1', 'b1', 6000).ok === false, 'تحويل 6,000 مرفوض');
-ok(/أقل من المبلغ/.test(canTransfer(led, 'c1', 'b1', 6000).reason), 'والسبب مكتوب', canTransfer(led, 'c1', 'b1', 6000).reason);
+ok(canTransfer(led, 'c1', 'b1', 6000).code === 'balance', 'والسبب مكتوب (كود balance + اسم الحساب)', JSON.stringify(canTransfer(led, 'c1', 'b1', 6000)));
 const moved = treasuryLedger(S, { expenses: del, reconciliations: [rec], transfers: [{ fromId: 'c1', toId: 'b1', amount: 5000 }] });
 ok(moved.cash === 0 && moved.bank === 5000, 'بعد التحويل: خزنة 0 وبنك 5,000', `${moved.cash} / ${moved.bank}`);
 

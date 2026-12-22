@@ -1493,6 +1493,7 @@ Object.assign(AR_EN, {
   "تحصيل من العملاء": "Collected from customers",
   "العرض والارتفاع مش متسجلين": "Width and height not entered",
   "الجامبو": "Jumbo",
+  "وزن المتر مش متسجل": "metre weight not recorded",
   "حد أدنى": "Minimum",
   "طباعة / مشاركة": "Print / share",
   "إجمالي الكمية": "Total quantity",
@@ -1645,6 +1646,7 @@ const ROLE_EN = { 'درفة': 'sash', 'حلق': 'frame', 'تشابك': 'interloc
 const PAINT_EN = { 'عند الدهان': 'At the painter', 'رجع جزئي': 'Partly back', 'خلص ورجع': 'Done and back', 'متأخر': 'Late' };
 
 const PATTERNS = [
+  [/^(.*)وزن المتر مش متسجل$/, (m) => `${m[1]}metre weight not recorded`],
   [/^(.*?)كتالوج (.+?) ص\.(\d+)(.*)$/, (m) => `${m[1]}Catalogue ${String(m[2]).split(' ').map((w) => AR_EN[w] || w).join(' ')} p.${m[3]}${m[4]}`],
   [/^تحصيل من العملاء$/, () => 'Collected from customers'],
   [/^مرتجع بيع( \(.+\))?$/, (m) => `Sales return${m[1] || ''}`],
