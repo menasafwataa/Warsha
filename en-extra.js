@@ -1965,6 +1965,11 @@ Object.assign(AR_EN, {
   "عليها باقي": "Balance due",
   "فاتورة بدون بنود": "Invoice with no lines",
   "مفوتَرة": "invoiced",
+  "طريقة الدفع": "Payment method",
+  "تسجيل": "Record",
+  "إلغاء": "Cancel",
+  "الفاتورة مدفوعة": "Invoice paid",
+  "تم تسجيل الدفعة": "Payment recorded",
   "السلسلة": "Series",
   "الشكل": "Shape",
   "المقاس": "Size",
@@ -1993,6 +1998,7 @@ PATTERNS.push(
   [/^(.*\d)\s+موبايل$/, (m) => `${m[1]} Mobile`],
   [/^موبايل\s+(.*)$/, (m) => `Mobile ${m[1]}`],
   [/^فاتورة (\d+)$/, (m) => `Invoice ${m[1]}`],
+  [/^تحصيل من (.*)$/, (m) => `Collect from ${m[1]}`],
   [/^(\d+) وحدة( · .*)?$/, (m) => `${m[1]} ${m[1] === '1' ? 'unit' : 'units'}${m[2] ? ' · ' + (AR_EN[m[2].replace(/^\s*·\s*/, '').trim()] || m[2].replace(/^\s*·\s*/, '')) : ''}`],
 );
 
