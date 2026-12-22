@@ -1698,6 +1698,10 @@ export function extraEnLine(text) {
   return changed ? cur : null;
 }
 
+// ألفاظ البرنامج اللي بتظهر جوه خانة الاسم (اللي بنسيبها لبيانات المستخدم):
+// «من غير مورد» مش اسم مورد كتبه مينا — دي كلمة البرنامج لما مفيش مورد.
+const NAME_SAFE = { 'من غير مورد': 'No supplier' };
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
@@ -1708,7 +1712,10 @@ export function translateDom(root, lang) {
     const raw = node.nodeValue || '';
     const trimmed = raw.trim();
     if (!trimmed || !/[\u0600-\u06FF]/.test(trimmed)) continue;
-    if (isUserData(node)) continue;
+    if (isUserData(node)) {
+      if (NAME_SAFE[trimmed]) { node.nodeValue = raw.replace(trimmed, NAME_SAFE[trimmed]); changed++; }
+      continue;
+    }
     // علامة ✓ بتلزق في نفس النص («2. الشكل ✓») فالمطابقة كانت بتفشل —
     // بنطابق النص من غير العلامة، وبنسيب العلامة في مكانها.
     const bare = trimmed.replace(/\s*✓\s*/g, ' ').replace(/[\s·]+$/, '').trim();
