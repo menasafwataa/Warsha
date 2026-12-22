@@ -1957,6 +1957,7 @@ Object.assign(AR_EN, {
   "هيتشال: مفيش مستندات مرتبطة": "Will be removed: no linked documents",
   "مفيش مستندات مرتبطة": "no linked documents",
   "حذف العميل": "Delete customer",
+  "هيتشال: مفيش مستندات مرتبطة. الأول بتتنزّل نسخة احتياطية، وبعدها تكتب «احذف».": "Will be removed: no linked documents. A backup is downloaded first, then you type “delete”.",
   "احذف العميل ومستنداته": "Delete the customer and their documents",
   "حذف العميل ومستنداته": "Delete the customer and their documents",
   "هننزّل نسخة احتياطية الأول. نكمل؟": "We will download a backup first. Continue?",
@@ -1972,3 +1973,34 @@ PATTERNS.push(
   [/^(.*\d)\s+موبايل$/, (m) => `${m[1]} Mobile`],
   [/^موبايل\s+(.*)$/, (m) => `Mobile ${m[1]}`],
 );
+
+// ===== v709: تاريخ واحد لكل لغة، ومافيش ISO خام للمستخدم =====
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+export function localizeDates(text, lang) {
+  const s = String(text == null ? '' : text);
+  if (s.indexOf('-') < 0) return s;
+  const months = lang === 'en' ? EN_MONTHS : AR_MONTHS;
+  return s.replace(/(\d{4})-(\d{2})-(\d{2})/g, (m, y, mo, d) => {
+    const mi = Number(mo) - 1;
+    if (mi < 0 || mi > 11) return m;
+    return `${Number(d)} ${months[mi]} ${y}`;
+  });
+}
+
+/** بيمشي على الشاشة بعد الرسم ويحوّل أي تاريخ ISO لصيغة اللغة (عربي أو إنجليزي). */
+export function localizeDatesDom(root, lang) {
+  if (!root) return 0;
+  const doc = root.ownerDocument || document;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  let n = 0;
+  for (const node of nodes) {
+    const raw = node.nodeValue || '';
+    if (raw.indexOf('-') < 0 || !/\d{4}-\d{2}-\d{2}/.test(raw)) continue;
+    if (node.parentElement && node.parentElement.closest && node.parentElement.closest('[data-noi18n]')) continue;
+    const fixed = localizeDates(raw, lang);
+    if (fixed !== raw) { node.nodeValue = fixed; n += 1; }
+  }
+  return n;
+}
