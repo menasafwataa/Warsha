@@ -75,8 +75,13 @@ const settings = await render('#/settings', 'اسم الورشة');
 assert.ok(settings.length > 500, 'شاشة الإعدادات مرجعتش نص (طول=' + settings.length + ')');
 assert.ok(!ISO_DATE.test(settings), 'الإعدادات فيها تاريخ ISO: ' + (settings.match(ISO_DATE) || [])[0]);
 
-// ٤. الرئيسية: مفيش ISO
+// ٤. كارت العملات: العملة الأساسية برمزها مش رقم عريان، واللوجو بزرار عربي
+assert.ok(/عملة الحساب\s*1\s*ج/.test(settings), 'عملة الحساب لازم تطلع «1 ج» مش «1» لوحدها');
+assert.ok(settings.includes('اختار صورة اللوجو'), 'زرار اختيار اللوجو لازم يكون عربي مش زرار المتصفح');
+assert.ok(settings.includes('مفيش صورة مختارة'), 'لازم يبان حالة اختيار صورة اللوجو');
+
+// ٥. الرئيسية: مفيش ISO
 const home = await render('#/', 'ورشتك');
 assert.ok(!ISO_DATE.test(home), 'الرئيسية فيها تاريخ ISO: ' + (home.match(ISO_DATE) || [])[0]);
 
-console.log('\n✓ 5 اختبار ناجح (الشاشات على الصفحة نفسها: أرقام وتواريخ)');
+console.log('\n✓ 8 اختبار ناجح (الشاشات على الصفحة نفسها: أرقام وتواريخ وعملة ولوجو)');
