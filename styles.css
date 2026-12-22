@@ -81,6 +81,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--teal-2); ou
    كانت بتتقص (زجاج سيكوريت ١٠ مم ← «زجاج سيكوريت ٠»). الاتجاه رجع زي ما كان،
    والحل بقى في العرض: كل خانة اسم ليها حد أدنى للعرض فما تتضغطش. */
 .row { flex-wrap: wrap; }
+/* خانة فلوس ما تتضغطش: الرقم المقصوص في خانة سعر = رقم غلط. */
+input[inputmode="decimal"], input[inputmode="numeric"] { font-variant-numeric: tabular-nums; }
 
 /* المفاتيح (checkbox): حجم صغير بلون الواجهة زي باقي البرنامج، مش شكل المتصفح الافتراضي */
 input[type="checkbox"] { width: 17px; height: 17px; min-height: 0; padding: 0; margin: 0; flex: 0 0 auto; accent-color: var(--teal); cursor: pointer; }
