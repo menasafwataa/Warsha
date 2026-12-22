@@ -56,11 +56,11 @@ export function wageWarning(daily, opts = {}) {
 
 // نسب الورشة: الافتراضي صفر (مش متسجل). الأمثلة للعرض فقط.
 export const OVERHEAD_KINDS = [
-  { key: 'power', name: 'كهربا', examplePct: 12, exampleNote: 'مثال منشور على تكلفة 50 ألف: 6000 ج' },
-  { key: 'rent', name: 'إيجار', examplePct: 16, exampleNote: 'مثال منشور على تكلفة 50 ألف: 8000 ج' },
-  { key: 'maintenance', name: 'صيانة', examplePct: null, exampleNote: 'مفيش نسبة منشورة' },
-  { key: 'transport', name: 'نقل', examplePct: null, exampleNote: 'مفيش نسبة منشورة' },
-  { key: 'scrap', name: 'هالك', examplePct: null, exampleNote: 'بيتحسب من بواقي القص الفعلية، مش نسبة ثابتة' }
+  { key: 'power', name: 'كهربا', nameEn: 'Electricity', examplePct: 12, exampleNote: 'مثال منشور على تكلفة 50 ألف: 6000 ج', noteEn: 'Published example on a 50k cost: 6,000 EGP' },
+  { key: 'rent', name: 'إيجار', nameEn: 'Rent', examplePct: 16, exampleNote: 'مثال منشور على تكلفة 50 ألف: 8000 ج', noteEn: 'Published example on a 50k cost: 8,000 EGP' },
+  { key: 'maintenance', name: 'صيانة', nameEn: 'Maintenance', examplePct: null, exampleNote: 'مفيش نسبة منشورة', noteEn: 'No published percentage' },
+  { key: 'transport', name: 'نقل', nameEn: 'Transport', examplePct: null, exampleNote: 'مفيش نسبة منشورة', noteEn: 'No published percentage' },
+  { key: 'scrap', name: 'هالك', nameEn: 'Scrap', examplePct: null, exampleNote: 'بيتحسب من بواقي القص الفعلية، مش نسبة ثابتة', noteEn: 'Calculated from actual offcuts, not a fixed percentage' }
 ];
 
 /**
