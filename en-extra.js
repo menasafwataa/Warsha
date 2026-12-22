@@ -6,6 +6,16 @@
 // مفيش ترجمة لبيانات المستخدم (أسماء عملاء، عناوين) — دي بتفضل زي ما هو كتبها.
 
 export const AR_EN = {
+  'السعر مش متسجل': 'price not recorded',
+  'الصنف اللي بتربطه ببند تكلفة (مفصلة، مقبض، نوع زجاج) سعره هنا هو اللي بيتحسب في أمر الشغل، والمخزون بيتقارن بالمطلوب في «الشراء والقص».': 'An item you link to a cost line (hinge, handle, glass type) is priced here for the work order, and stock is compared with what is needed in Buying and cutting.',
+  'الكود على ملصق الوحدة. المسح بيسجل إن المرحلة اللي بعد آخر مسحة خلصت. لو مفيش كاميرا، اكتب الكود بإيدك أو استخدم سكانر USB (بيكتب ويدوس Enter).': 'The code is on the unit label. A scan marks the stage after the last scan as done. With no camera, type the code or use a USB scanner (it types and presses Enter).',
+  'لسه مفيش صور في المعرض. من أمر شغل → تصميم الغرفة → «صورة التصميم للعميل»: الصورة بتتحفظ هنا لوحدها مع اسم العميل والمقاسات.': 'No photos in the gallery yet. From a work order → room design → “design image for the customer”: the image is saved here by itself with the customer name and sizes.',
+  'مفيش أدراج مسجلة على الوحدات (بتتسجل من إكسسوارات الوحدة). · مفيش وحدات مطبخ أرضية — الرخامة صفر.': 'No drawers recorded on the units (they are recorded from the unit accessories). · No base kitchen units — the marble is zero.',
+  'مستحق الشهر = حضور الشهر (لليومية) + حركات الاستحقاق المرتبطة بأوامر الشغل. السلف والدفعات بتتخصم. الحضور اللي اترحّل لحركة استحقاق مايتحسبش مرتين. رصيد كل صنايعي من أول الشغل بيظهر في كشف حسابه.': 'Due for the month = the month attendance (for daily wages) + dues linked to work orders. Advances and payments are deducted. Attendance already posted to a due is not counted twice. Each worker balance since the start shows on his statement.',
+  'فرصة بتبدأ عميل محتمل، وبتتنقل عرض ← تفاوض ← فوز أو خسارة. كل نقلة بتتسجل بتاريخها، والفرصة اللي فازت بتتحوّل أمر شغل بضغطة.': 'An opportunity starts as a lead and moves quote → negotiation → won or lost. Every move is recorded with its date, and a won opportunity turns into a work order in one tap.',
+  'التوزيع على الأرخص بيتعمل جوه أمر الشغل: افتح الأمر → «الشراء والقص» → «توزيع النواقص على الأرخص»، وتقدر تطبّقه على أمر الشراء بضغطة.': 'Allocation to the cheapest happens inside the work order: open the order → Buying and cutting → Allocate shortages to the cheapest, and you can apply it to the purchase order in one tap.',
+  'الكمية × متوسط سعر التوريد الفعلي. الصنف اللي من غير توريد بسعر قيمته مش معروفة — مابيتحسبش صفر.': 'Quantity × the actual average supply price. An item with no priced supply has an unknown value — it is not counted as zero.',
+  'كل باقة باقية من أمر شغل بتنفع لأمر تاني بنفس القطاع والجزء واللون، وبتتعرض الأول في أمر الشراء قبل أي عود جديد. الباقة اللي أقل من الحد ما تتسجلش.': 'Every bundle left from a work order works for another order with the same profile, part and colour, and is offered first in the purchase order before any new bar. A bundle below the minimum is not recorded.',
   'أكريليك': 'Acrylic',
   'تندة': 'Awning',
   'خشب أبيض': 'White wood',
