@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v652 · 2026-12-22';
+const APP_VERSION = 'v653 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v652'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v653'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6720,7 +6720,7 @@ function setupGaps() {
   if (noPrice.length) gaps.push({ name: `${noPrice.length} قطاع من غير سعر`, href: '#/settings/profiles', why: 'سعر المتر أو الكيلو' });
   const acc = Object.values(s.accessories || {});
   const accNo = acc.filter((a) => !(pnum(a.price) > 0));
-  if (accNo.length) gaps.push({ name: `${accNo.length} مستهلك من غير سعر`, href: '#/settings/consumables', why: 'مسامير وكاوتش وحشو' });
+  if (accNo.length) gaps.push({ name: t('gap.consumablesNoPrice', { n: accNo.length }), href: '#/settings/consumables', why: t('gap.consumablesWhy') });
   const glassNo = Object.values(s.glass || {}).filter((g) => !(pnum(g.pricePerM2) > 0));
   if (glassNo.length) gaps.push({ name: `${glassNo.length} نوع زجاج من غير سعر`, href: '#/settings/materials', why: 'سعر المتر' });
   return gaps;
@@ -17000,7 +17000,7 @@ function viewProduction() {
         const r = risk.rows.find((x) => x.orderId === o.id) || {};
         return `<div class="item prod-item">
           <div class="grow"><div class="name">${esc(orderLabel(o))}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
-            <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · ' + t('prod.dueOn', { d: esc(arDate(p.dueDate)) }) : ''} · ${t('prod.steps', { done: arDigits(p.doneCount), total: arDigits(4) })}</div>
+            <div class="sub">${esc(t('risk.' + r.state) || RISK_LABEL[r.state] || '')}${p.dueDate ? ' · ' + t('prod.dueOn', { d: esc(arDate(p.dueDate)) }) : ''} · ${t('prod.steps', { done: arDigits(p.doneCount), total: arDigits(4) })}</div>
             <div class="row prod-when" style="margin-top:6px;flex-wrap:wrap;gap:6px">
               <div class="prod-due" style="flex:1 1 100%;min-width:0"><label>${esc(t('prod.due'))}</label>${dmyField('dmyescoid16', esc(p.dueDate || ''), { target: '#dmyescoid16' })}<input id="dmyescoid16" type="hidden" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
               <div class="prod-bench" style="flex:1 1 140px;min-width:120px"><select data-bench="${esc(o.id)}"><option value="">${t('prod.bench')}</option>
@@ -17517,11 +17517,11 @@ function viewDashboard() {
     },
     benchBoard: () => benchBoard(openForProduction(state.orders || []), state.scans || [], { today: todayISO() }),
     remakeReport: () => remakeReport(state.remakes || [], { from: `${month}-01`, to: todayISO() })
-  }, { today: todayISO(), month, monthLabel: monthLabel(month) });
+  }, { today: todayISO(), month, monthLabel: monthLabel(month), t: (k, d) => t(k) || d });
   view().innerHTML = `
     <div class="card">
       <h2>${esc(t('dash.today'))} — ${esc(arDate(todayISO()))}</h2>
-      <p class="muted">كل رقم هنا محسوب من المستندات في اللحظة، بنفس دوال الشاشات التانية.</p>
+      <p class="muted">${t('dash.note')}</p>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px">
       ${d.cards.map((c) => (!hasPro(state.settings, 'profits') && c.key === 'profit')
