@@ -6,6 +6,18 @@
 // مفيش ترجمة لبيانات المستخدم (أسماء عملاء، عناوين) — دي بتفضل زي ما هو كتبها.
 
 export const AR_EN = {
+  'صنايعي ألوميتال': 'Aluminium technician',
+  'مساعد/عامل': 'Helper / labourer',
+  'نقاش': 'Painter',
+  'أرقام منشورة — القاهرة (ديسمبر 2026)': 'Published figures — Cairo (December 2026)',
+  'أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)': 'Published figures (Cairo, December 2026)',
+  'مفيش سعر متسجل': 'No price recorded',
+  'مفيش سعر — حدّد سعر المتر الأول في الإعدادات': 'No price — set the price per m² first in settings',
+  'مثال منشور على تكلفة 50 ألف: 6000 ج': 'Published example on a 50k cost: 6000 EGP',
+  'مثال منشور على تكلفة 50 ألف: 8000 ج': 'Published example on a 50k cost: 8000 EGP',
+  'مفيش نسبة منشورة': 'No published percentage',
+  'بيتحسب من بواقي القص الفعلية، مش نسبة ثابتة': 'Calculated from actual offcuts, not a fixed percentage',
+  'كهربا': 'Electricity',
   'مش متسجل': 'Not recorded',
   'عرف ورش': 'Workshop standard',
   'عرف ورش — مش متسجل': 'Workshop standard — not recorded',
