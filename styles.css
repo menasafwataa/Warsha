@@ -725,3 +725,14 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 
 /* v705: في إيصال ٨٠/٥٨ مللي صف العناوين ظاهر، فلازمات data-label كانت بتتطبع تاني — بنخفيها */
 body.print-receipt .paper td::before, body.print-receipt .paper td::after { content: none !important; }
+
+/* v718: في الطباعة مفيش تسميات خانات خالص — لا ::before ولا ::after، ولا خلايا كارت.
+   ده حزام أمان فوق قاعدة print-receipt، بيغطي أي مقاس ورق ضيق بيفعّل قواعد الموبايل. */
+@media print {
+  .paper td::before, .paper td::after,
+  .doc-print td::before, .doc-print td::after { content: none !important; display: none !important; }
+  .paper table, .doc-print table { display: table !important; }
+  .paper thead, .doc-print thead { display: table-header-group !important; }
+  .paper tr, .doc-print tr { display: table-row !important; }
+  .paper td, .paper th, .doc-print td, .doc-print th { display: table-cell !important; }
+}
