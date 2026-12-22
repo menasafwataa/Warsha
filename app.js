@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v716 · 2026-12-22';
+const APP_VERSION = 'v717 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v716'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v717'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1460,6 +1460,27 @@ function syncAdSlot() {
   document.body.classList.remove('has-ad');
 }
 
+/** مراقب: أي عنصر جديد في الصفحة بيتمر عليه الترجمة (إنجليزي بس). */
+let __i18nObs = null;
+function watchI18n() {
+  if (__i18nObs || getLang() !== 'en') return;
+  __i18nObs = new MutationObserver((muts) => {
+    if (window.__i18nBusy) return;
+    const roots = [];
+    for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) roots.push(n);
+    if (!roots.length) return;
+    window.__i18nBusy = true;
+    try {
+      for (const r of roots) {
+        if (r.closest && r.closest('[data-noi18n]')) continue;
+        try { translateDom(r, 'en'); } catch (e) { void e; }
+        try { localizeDatesDom(r, 'en'); } catch (e) { void e; }
+      }
+    } finally { window.__i18nBusy = false; }
+  });
+  __i18nObs.observe(document.body, { childList: true, subtree: true });
+}
+
 function netDot() {
   const d = $('#net');
   const on = navigator.onLine;
@@ -1978,6 +1999,9 @@ function route() {
       try { translateDom(view(), getLang()); } catch (err) { void err; }
       // التواريخ: صيغة اللغة في الوضعين، مفيش ISO خام للمستخدم
       try { localizeDatesDom(view(), getLang()); } catch (err) { void err; }
+      // v717: كتير من الشاشات بتحقن محتواها بعد الرسم (شيتات، توستات، قوايم بتتبني من بيانات)،
+      // فكانت بتفلت من الترجمة. بنراقب الإضافات ونترجمها أول ما تظهر.
+      try { watchI18n(); } catch (err) { void err; }
       return result;
     }
   }
