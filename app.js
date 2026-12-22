@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v643 · 2026-12-22';
+const APP_VERSION = 'v644 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v643'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v644'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -17499,10 +17499,10 @@ function viewDashboard() {
     },
     benchBoard: () => benchBoard(openForProduction(state.orders || []), state.scans || [], { today: todayISO() }),
     remakeReport: () => remakeReport(state.remakes || [], { from: `${month}-01`, to: todayISO() })
-  }, { today: todayISO(), month });
+  }, { today: todayISO(), month, monthLabel: monthLabel(month) });
   view().innerHTML = `
     <div class="card">
-      <h2>النهاردة — ${esc(arDate(todayISO()))}</h2>
+      <h2>${esc(t('dash.today'))} — ${esc(arDate(todayISO()))}</h2>
       <p class="muted">كل رقم هنا محسوب من المستندات في اللحظة، بنفس دوال الشاشات التانية.</p>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px">
@@ -19762,6 +19762,7 @@ function moveTime(t) {
 // اختيار الشهر: قايمة شهور عربية + سنة، بدل خانة المتصفح اللي بتفرض صيغة الجهاز.
 // بيكتب نفس الصيغة القديمة (YYYY-MM) في input مخفي بنفس الـid، فالكود ما بيتغيّرش.
 const MONTH_NAMES_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const MONTH_NAMES_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // خانة الوقت: ساعة ودقيقة وصباح/مساء بالعربي، بتكتب 24 ساعة في المخفي.
 // خانة المتصفح كانت بتفرض AM/PM على حسب لغة الجهاز.
@@ -19823,7 +19824,8 @@ function monthField(which, value = '', opts = {}) {
 function monthLabel(v) {
   const t = String(v || '').slice(0, 7);
   const i = Number(t.slice(5, 7));
-  return MONTH_NAMES_AR[i - 1] ? `${MONTH_NAMES_AR[i - 1]} ${t.slice(0, 4)}` : t;
+  const names = getLang() === 'en' ? MONTH_NAMES_EN : MONTH_NAMES_AR;
+  return names[i - 1] ? `${names[i - 1]} ${t.slice(0, 4)}` : t;
 }
 
 function dmyField(which, iso = '', opts = {}) {

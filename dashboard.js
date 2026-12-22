@@ -19,6 +19,8 @@ const r2 = (n) => Math.round(n * 100) / 100;
  */
 export function dashboardData(state = {}, helpers = {}, opts = {}) {
   const month = opts.month || String(opts.today || new Date().toISOString().slice(0, 10)).slice(0, 7);
+  // اسم الشهر باللغة الحالية («ديسمبر 2026» / «December 2026») — الخام بيتقلب في RTL
+  const mLabel = opts.monthLabel || month;
   const orders = state.orders || [];
   const risk = helpers.deliveryRisk ? helpers.deliveryRisk(orders) : { totals: {} };
   const bal = helpers.stockBalances || [];
@@ -68,18 +70,18 @@ export function dashboardData(state = {}, helpers = {}, opts = {}) {
         && String(p.method || '') === 'cheque' && String(p.chequeStatus || '') === 'pending'),
       (ds) => r2(ds.reduce((a, p) => a + num(p.amount), 0)))
     }] : []),
-    { key: 'collected', label: `محصّل ${month}`, value: mixedMoney ? null : r2(collectedMonth), kind: 'money', href: '#/collections',
+    { key: 'collected', label: `محصّل ${mLabel}`, value: mixedMoney ? null : r2(collectedMonth), kind: 'money', href: '#/collections',
       parts: mixedMoney ? partsOf(monthPays, (ds) => r2(ds.reduce((a, p) => a + num(p.amount), 0))) : null },
     // الرقم ده = فواتير مفتوحة (أعمار الديون)، مش مجموع أرصدة شاشة العملاء
     // (اللي بيشمل الافتتاحي والدفعات الزيادة). الاسم لازم يقول اللي الرقم بيقوله.
     { key: 'due', label: 'فواتير مفتوحة', value: mixedMoney ? null : r2(num(aging.totals && aging.totals.total)), kind: 'money', href: '#/aging', mixed: mixedMoney },
-    { key: 'expenses', label: `مصاريف ${month}`, value: mixedMoney ? null : r2(num(expenses.total)), kind: 'money', href: '#/expenses',
+    { key: 'expenses', label: `مصاريف ${mLabel}`, value: mixedMoney ? null : r2(num(expenses.total)), kind: 'money', href: '#/expenses',
       parts: mixedMoney ? partsOf(monthExpenses, (ds) => r2(num(helpers.monthlyReport ? helpers.monthlyReport(ds, month).total : 0))) : null },
-    { key: 'profit', label: `ربح ${month} (على تاريخ الفاتورة)`, value: mixedMoney ? null : (sales && sales.profit != null ? r2(num(sales.profit)) : null), kind: 'money', href: '#/reports', mixed: mixedMoney },
+    { key: 'profit', label: `ربح ${mLabel} (على تاريخ الفاتورة)`, value: mixedMoney ? null : (sales && sales.profit != null ? r2(num(sales.profit)) : null), kind: 'money', href: '#/reports', mixed: mixedMoney },
     { key: 'low', label: 'أصناف تحت الحد', value: low.length, kind: 'count', alert: low.length > 0, href: '#/stock' },
     { key: 'offcuts', label: 'بواكي متاحة', value: freeOffcuts, kind: 'count', href: '#/stock' },
     { key: 'scans', label: 'مسحات النهاردة', value: num(bench.totals && bench.totals.scansToday), kind: 'count', href: '#/bench' },
-    { key: 'remake', label: `تكلفة ريميك ${month}`, value: mixedMoney ? null : r2(num(remake.totals && remake.totals.cost)), kind: 'money', alert: num(remake.totals && remake.totals.cost) > 0, href: '#/remakes', mixed: mixedMoney }
+    { key: 'remake', label: `تكلفة ريميك ${mLabel}`, value: mixedMoney ? null : r2(num(remake.totals && remake.totals.cost)), kind: 'money', alert: num(remake.totals && remake.totals.cost) > 0, href: '#/remakes', mixed: mixedMoney }
   ];
   return {
     month,
