@@ -16,7 +16,7 @@ import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness,
 const DEFAULT_COLOUR = 'أبيض';
 import { applyPrice, priceAge, priceMetaOf, historyFor, num, priceOrNull, priceFieldValue, numInput } from './pricemeta.js';
 import { shareInvoiceImage } from './share.js';
-import { printThermal, printWorkOrderThermal, printerError, paperMmOf, PAPER_WIDTHS } from './thermal.js';
+import { printThermal, printWorkOrderThermal, workOrderPreview, printerError, paperMmOf, PAPER_WIDTHS } from './thermal.js';
 import { shareUnitVideo, videoSupported } from './video.js';
 import { wageAmount, workerStatement, workersSummary, wageSplit } from './workers.js';
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v736 · 2026-12-22';
+const APP_VERSION = 'v737 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v736'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v737'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3955,6 +3955,22 @@ function cloudPasswordSheet({ title, confirmLabel, onSubmit }) {
 const colourTypeLabel = (key) => t(key === 'panel' ? 'colour.typePanel' : (key === 'cladding' ? 'colour.typeCladding' : (key === 'fabric' ? 'colour.typeFabric' : 'colour.typeProfile')));
 
 // كارت جاهزية التنفيذ: كل بند من بيانات الأمر نفسه، والرابط بيفتح نفس الأمر على الخطوة اللي بتقفل البند
+/** معاينة ورقة حرارية كصورة — مخرج واضح لما الطابعة البلوتوث مش متاحة. */
+function showPreviewDialog(dataUrl, paperMm) {
+  const d = document.createElement('dialog');
+  d.className = 'card no-print';
+  d.style.cssText = 'max-width:min(94vw,460px);width:100%';
+  d.innerHTML = `<h2>${getLang() === 'en' ? `Preview — ${paperMm} mm` : `معاينة — ${paperMm} مم`}</h2>
+    <img src="${esc(dataUrl)}" style="width:100%;border:1px solid var(--line);border-radius:8px;background:#fff" alt="">
+    <p class="muted" style="font-size:12px">${getLang() === 'en'
+      ? 'This is exactly what the thermal sheet looks like. To send it to a Bluetooth printer, open this screen in Chrome on the phone with the printer paired.'
+      : 'دي الورقة زي ما هتطلع بالظبط. للإرسال لطابعة بلوتوث، افتح الشاشة دي في كروم على الموبايل والطابعة متقترنة.'}</p>
+    <button class="btn primary block" type="button">${getLang() === 'en' ? 'Close' : 'قفل'}</button>`;
+  document.body.append(d);
+  d.querySelector('button').onclick = () => d.remove();
+  try { d.showModal(); } catch (e) { void e; d.setAttribute('open', ''); }
+}
+
 function readinessCardHtml(r) {
   if (!r || !r.items.length) return '';
   const icon = { done: '✓', issued: '✓', partial: '◐', missing: '✕' };
@@ -4377,13 +4393,24 @@ function viewOrder(id) {
     };
   }
   const thermal = $('#orderThermal');
-  if (thermal) thermal.onclick = () => {
-    if (incompleteToast(o)) return;
-    const paper = $('#orderPaper');
-    const paperMm = num(paper && paper.value) || paperMmOf(state.settings);
-    printWorkOrderThermal(o, state.settings, { paperMm })
-      .then(() => toast(t('print.sent')))
-      .catch((e) => toast(printerError(e)));
+  // v737: الزرار كان بيسكت خالص (مفيش نافذة، مفيش كانفس، مفيش رسالة). بقى:
+  // أي فشل بيطلع رسالة، ولو المتصفح مايدعمش بلوتوث بنعرض معاينة الورقة كصورة.
+  if (thermal) thermal.onclick = async () => {
+    try {
+      if (incompleteToast(o)) return;
+      const paper = $('#orderPaper');
+      const paperMm = num(paper && paper.value) || paperMmOf(state.settings);
+      if (typeof navigator === 'undefined' || !('bluetooth' in navigator)) {
+        const url = workOrderPreview(o, state.settings, { paperMm });
+        if (!url) { toast(getLang() === 'en' ? 'Could not draw the 80 mm sheet.' : 'مش قادر أرسم ورقة 80 مم.', TOAST_MS_BLOCK); return; }
+        showPreviewDialog(url, paperMm);
+        return;
+      }
+      await printWorkOrderThermal(o, state.settings, { paperMm });
+      toast(t('print.sent'));
+    } catch (e) {
+      toast(printerError(e), TOAST_MS_BLOCK);
+    }
   };
   const paperSel = $('#orderPaper');
   if (paperSel) paperSel.onchange = async () => {
@@ -13409,10 +13436,10 @@ function viewTreasury() {
       <h2>${t('tr.transfer')}</h2>
       <form id="trf">
         <div class="row">
-          <div style="flex:1"><label>${t('tr.from')}</label><select name="fromId" id="trFrom">
+          <div style="flex:1 1 45%;min-width:150px"><label>${t('tr.from')}</label><select name="fromId" id="trFrom">
             ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(accountLabel(a.name))}</option>`).join('')}
           </select></div>
-          <div style="flex:1"><label>${t('tr.to')}</label><select name="toId" id="trTo">
+          <div style="flex:1 1 45%;min-width:150px"><label>${t('tr.to')}</label><select name="toId" id="trTo">
             <option value="">${t('tr.pickTo')}</option>
             ${accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === secondAccountId ? 'selected' : ''}>${esc(accountLabel(a.name))}</option>`).join('')}
           </select></div>
@@ -13526,7 +13553,14 @@ function viewTreasury() {
     const amount = num(fd.get('amount')) || 0;
     if (!fd.get('toId') || fd.get('fromId') === fd.get('toId')) { toast(t('tr.sameAccount')); return; }
     const check = canTransfer(ledger, fd.get('fromId'), fd.get('toId'), amount);
-    if (!check.ok) { toast(check.reason); return; }
+    if (!check.ok) {
+      // v737: رسالة المنع بلغة الشاشة — كانت «Balance في خزنة الورشة أقل من المبلغ»
+      const msg = check.code === 'balance' ? t('tr.shortBalance', { a: check.account, b: check.balance })
+        : check.code === 'amount' ? t('tr.needAmount')
+          : check.code === 'same' ? t('tr.pickTwo') : t('tr.noAccount');
+      toast(msg, TOAST_MS_BLOCK);
+      return;
+    }
     const rec = transferRecord({ fromId: fd.get('fromId'), toId: fd.get('toId'), amount, date: fd.get('date'), note: fd.get('note') });
     rec.workshopId = wid();
     await db.put('transfers', rec);
@@ -18402,8 +18436,8 @@ function viewQuick3D() {
           <span class="colsw" style="background:${esc(f.hex || '#f2f2f2')}"></span><span class="colname">${esc(finishLabel(f))}</span></button>`).join('')}</div>
       </div>
     </div>
-    <div class="card" style="display:flex;gap:8px;align-items:flex-end">
-      <div style="flex:1"><label>${esc(t('q3.nameLabel'))}</label><input id="q3Name" value="${esc(q.name)}" placeholder="${esc(t('q3.name'))}"></div>
+    <div class="card" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+      <div style="flex:1 1 100%;min-width:0"><label>${esc(t('q3.nameLabel'))}</label><input id="q3Name" value="${esc(q.name)}" placeholder="${esc(t('q3.name'))}"></div>
       <div style="text-align:center"><div class="muted" style="font-size:11px">${esc(t('design.unitsCount'))}</div><b>${esc(arDigits((design.units || []).length))}</b></div>
       <button class="btn primary" type="button" id="q3Save">${esc(t('q3.save'))}</button>
     </div>

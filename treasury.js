@@ -320,11 +320,12 @@ export function lastReconcile(reconciliations = [], accountId) {
 
 /** هل التحويل ممكن؟ (مبلغ موجب وحسابين مختلفين ومتاح في المصدر) */
 export function canTransfer(ledger, fromId, toId, amount) {
-  if (!(Number(amount) > 0)) return { ok: false, reason: 'المبلغ لازم أكبر من صفر' };
-  if (!fromId || !toId || fromId === toId) return { ok: false, reason: 'اختار حسابين مختلفين' };
+  // v737: الكود والبيانات بيرجعوا للمنطق، والصياغة بلغة الشاشة في app.js
+  if (!(Number(amount) > 0)) return { ok: false, code: 'amount' };
+  if (!fromId || !toId || fromId === toId) return { ok: false, code: 'same' };
   const from = ledger.accounts.find((a) => a.id === fromId);
   const to = ledger.accounts.find((a) => a.id === toId);
-  if (!from || !to) return { ok: false, reason: 'حساب غير موجود' };
-  if (r2(amount) > from.balance) return { ok: false, reason: `الرصيد في ${from.name} أقل من المبلغ (${from.balance})` };
+  if (!from || !to) return { ok: false, code: 'missing' };
+  if (r2(amount) > from.balance) return { ok: false, code: 'balance', account: from.name, balance: from.balance };
   return { ok: true };
 }

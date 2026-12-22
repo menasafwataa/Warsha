@@ -275,6 +275,14 @@ export function workOrderCanvas(order, settings, dots = 576) {
 }
 
 /** طباعة أمر الشغل على الطابعة الحرارية. */
+/** معاينة الورقة الحرارية كصورة — عشان الورشة تشوف الورقة قبل الطباعة،
+ *  ولما المتصفح مايدعمش البلوتوث يبقى فيه مخرج بدل زرار بيسكت. */
+export function workOrderPreview(order, settings, opts = {}) {
+  const dots = WIDTHS[opts.paperMm || paperMmOf(settings)] || 576;
+  const cv = workOrderCanvas(order, settings, dots);
+  try { return cv.toDataURL('image/png'); } catch (e) { void e; return ''; }
+}
+
 export async function printWorkOrderThermal(order, settings, opts = {}) {
   const dots = WIDTHS[opts.paperMm || paperMmOf(settings)] || 576;
   return sendCanvas(workOrderCanvas(order, settings, dots), opts);
