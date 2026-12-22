@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v721 · 2026-12-22';
+const APP_VERSION = 'v722 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v721'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v722'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -12415,10 +12415,27 @@ async function issueMaterialsForOrder(orderId, { ask = true } = {}) {
       + '\n\nالكميات دي من قايمة القص بتاعة الأمر. تعديلها من شاشة «الشراء والقص».';
     if (!await confirmSheet(body, { okText: 'اصرف على الأمر', cancelText: 'رجوع', danger: shortBars > 0 })) return { ok: false, canceled: true };
   }
+  // v722: ممنوع رصيد سالب — بنصرف المتاح بس، والناقص بيتقال بالاسم.
+  const balMap = new Map((stockBalances(stockDocs({ warehouseId: MAIN_WAREHOUSE_ID })) || [])
+    .map((b) => [`${b.profileSystem}|${b.role || 'frame'}|${String(b.color || '').trim().replace(/\s+/g, ' ').toLowerCase()}`, Number(b.barsLeft) || 0]));
+  const issueLines = [];
+  let shortTotal = 0;
+  for (const l of lines) {
+    const k = `${l.profileSystem}|${l.role || 'frame'}|${String(l.color || '').trim().replace(/\s+/g, ' ').toLowerCase()}`;
+    const avail = Math.max(0, balMap.get(k) || 0);
+    const want = Number(l.bars) || 0;
+    const take = Math.min(want, avail);
+    if (want > take) shortTotal += want - take;
+    if (take > 0) issueLines.push({ ...l, bars: take });
+  }
+  if (!issueLines.length) {
+    toast(`مفيش رصيد في المخزن للأصناف دي — سجّل توريد الأول (ناقص ${arDigits(shortTotal)}).`, TOAST_MS_BLOCK);
+    return { ok: false, short: true };
+  }
   const rec = issueRecord({
     orderId,
     orderLabel: `${(planInfo.order.customer && planInfo.order.customer.name ? planInfo.order.customer.name + ' · ' : '')}${planInfo.order.date || ''}`,
-    date: todayISO(), lines, warehouseId: MAIN_WAREHOUSE_ID
+    date: todayISO(), lines: issueLines, warehouseId: MAIN_WAREHOUSE_ID
   });
   rec.workshopId = wid();
   await db.put('issues', rec);
