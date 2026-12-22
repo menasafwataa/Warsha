@@ -1584,6 +1584,49 @@ Object.assign(AR_EN, {
   "قطاع مرجعي (مثال منشور)": "Reference profile (published example)"
 });
 
+// ===== v688: أسماء سجلات النسخة الاحتياطية (نصوص واجهة) =====
+Object.assign(AR_EN, {
+  "عميل": "Customer",
+  "أمر شغل": "Work order",
+  "فاتورة": "Invoice",
+  "صنايعي": "Worker",
+  "أجر": "Wage",
+  "حضور": "Attendance",
+  "مصروف": "Expense",
+  "صيانة": "Maintenance",
+  "تحصيل": "Collection",
+  "مورد": "Supplier",
+  "حركة مورد": "Supplier movement",
+  "ورشة": "Workshop",
+  "إعداد": "Settings",
+  "استلام": "Receipt",
+  "مشكلة": "Issue",
+  "فضلة": "Offcut",
+  "سعر مورد": "Supplier price",
+  "مرتجع": "Return",
+  "مشتريات": "Purchases",
+  "تحويل": "Transfer",
+  "مطابقة": "Reconciliation",
+  "جرد": "Count",
+  "تسوية": "Adjustment",
+  "طلب شراء": "Purchase request",
+  "دهان": "Painting",
+  "مرتجع دهان": "Paint return",
+  "عرض سعر": "Quote",
+  "مقايسة": "Measurement",
+  "مسقط": "Floor plan",
+  "تصميم": "Design",
+  "سكان": "Scan",
+  "إعادة عمل": "Remake",
+  "صورة": "Photo",
+  "معرض": "Gallery",
+  "مخزن": "Store",
+  "تحويل مخزن": "Store transfer",
+  "استلام إكسسوار": "Accessory receipt",
+  "صرف إكسسوار": "Accessory issue",
+  "تسوية إكسسوار": "Accessory adjustment",
+});
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
