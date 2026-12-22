@@ -6,11 +6,14 @@
 // مفيش ترجمة لبيانات المستخدم (أسماء عملاء، عناوين) — دي بتفضل زي ما هو كتبها.
 
 const WORD_EN = [
-  ['خزنة الورشة', 'workshop cash box'], ['رصيد افتتاحي', 'opening balance'], ['دفعة من عميل', 'payment from a customer'],
-  ['دفعة من مورد', 'payment to a supplier'], ['عرض سعر', 'Quote'], ['بالقطعة', 'per piece'], ['البنك', 'bank'],
-  ['خزنة', 'cash box'], ['بنك', 'bank'], ['يومية', 'daily'], ['تفاوض', 'Negotiation'], ['فوز', 'Won'],
-  ['خسارة', 'Lost'], ['تجميع', 'Assembly'], ['فحص', 'Inspection'], ['قص', 'Cutting'], ['مورد', 'supplier'],
-  ['مخزون', 'stock'], ['صورة', 'photo'], ['فاتورة', 'invoice'], ['صنف', 'item'],
+  ['خزنة الورشة', 'workshop cash box'], ['رصيد افتتاحي', 'opening balance'],
+  ['دفعة من عميل', 'payment from a customer'], ['دفعة من مورد', 'payment to a supplier'],
+  ['سجل الحركة', 'Movement log'], ['آخر رصيد', 'last balance'],
+  ['عرض سعر', 'Quote'], ['بالقطعة', 'per piece'], ['يومية', 'daily'],
+  ['تفاوض', 'Negotiation'], ['فوز', 'Won'], ['خسارة', 'Lost'],
+  ['تجميع', 'Assembly'], ['فحص', 'Inspection'], ['قص', 'Cutting'],
+  ['مصروف', 'Expense'], ['صنايعي', 'worker'], ['البنك', 'bank'], ['خزنة', 'cash box'], ['بنك', 'bank'],
+  ['مورد', 'supplier'], ['مخزون', 'stock'], ['صورة', 'photo'], ['فاتورة', 'invoice'], ['صنف', 'item'],
 ];
 
 /** كلمات مخلوطة جوه سطر فيه أرقام/إنجليزي: بتتترجم كلمة كلمة. النص العربي الصافي (أسماء بيانات) ما بيتلمسش. */
