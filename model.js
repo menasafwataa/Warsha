@@ -598,6 +598,8 @@ export function orderRecord(draft, computed, settings = null) {
     deposit: draft.deposit === '' ? null : (Number.isFinite(moneyNum(draft.deposit)) ? moneyNum(draft.deposit) : null),
     // الخصم بيتحفظ مع الأمر: تعديل سعر أو نسبة بعدين ما بيغيّرش أمر متفق عليه
     discount: computed.discount || { type: 'amount', value: 0, amount: 0 },
+    // v716: الفاتورة والأمر بيقروا discountAmount — من غيره الخصم كان بيضيع عند الحفظ
+    discountAmount: Number(computed.discountAmount) || 0,
     discountAmount: Number(computed.discountAmount) || 0,
     note: draft.note || '',
     deliveryDate: draft.deliveryDate || '',

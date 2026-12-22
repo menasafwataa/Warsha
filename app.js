@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v715 · 2026-12-22';
+const APP_VERSION = 'v716 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v715'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v716'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5357,7 +5357,8 @@ function viewCustomer(id) {
     const ret = myRet.filter((r) => codeOf(r) === code);
     const a = customerAccount(c.id, isBase ? (state.orders || []) : [], inv, isBase ? c.openingBalance : 0, pay);
     const n = netCustomerOutstanding(a, ret, c.id);
-    return { code, acc: a, net: n };
+    const retTotal = Math.round(ret.reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100;
+    return { code, acc: a, net: n, retTotal };
   });
   setHeader(c.name, '#/customers');
   const phones = [c.phone && `موبايل ${c.phone}`, c.phone2 && `أرضي ${c.phone2}`, c.whatsapp && `واتساب ${c.whatsapp}`].filter(Boolean);
@@ -5398,6 +5399,7 @@ function viewCustomer(id) {
       return `<div class="card">
       <h2>${t('cust.account')}${curBlocks.length > 1 ? ' · ' + esc(curLabel(b.code)) : ''}</h2>
       <div class="sum"><span>${t('cust.billed')}</span><span>${m(b.acc.billed)}</span></div>
+      ${b.retTotal > 0 ? `<div class="sum"><span>${t('inv.returnsLine')}</span><span>${m(-b.retTotal)}</span></div>` : ''}
       <div class="sum"><span>${t('cust.paid')}</span><span>${m(b.acc.paid)}</span></div>
       ${b.acc.opening ? `<div class="sum"><span>${t('cust.opening')}</span><span>${m(b.acc.opening)}</span></div>` : ''}
       ${b.net.outstanding < 0
