@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v686 · 2026-12-22';
+const APP_VERSION = 'v687 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v686'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v687'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7672,7 +7672,7 @@ function viewWorkers() {
     <div class="list">
       ${state.workers.length ? sum.workers.map((r) => `<a class="item" href="#/worker/${esc(r.worker.id)}">
         <div class="grow"><div class="name">${esc(r.worker.name)}</div>
-          <div class="sub">${esc((state.settings.wageTypes.find((t) => t.key === r.worker.wageType) || {}).name || '')}${moneyVisible() ? ` · ${esc(r.worker.rate)}${r.worker.wageType === 'percent' ? '٪' : ' ' + moneyCurrency().ar}` : ''}</div></div>
+          <div class="sub">${esc((state.settings.wageTypes.find((t) => t.key === r.worker.wageType) || {}).name || '')}${moneyVisible() ? ` · ${esc(r.worker.rate)}${r.worker.wageType === 'percent' ? '٪' : ' ' + curSym()}` : ''}</div></div>
         ${moneyVisible() ? `<div class="amt" style="color:${r.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(r.balance)}</div>` : ''}</a>`).join('')
         : '<div class="empty">مفيش صنايعية لسه.</div>'}
     </div>
@@ -16268,7 +16268,7 @@ function viewDanger() {
       return `<div class="card" style="margin-bottom:8px">
         <h2>${esc(t('saf.cardTitle'))}</h2>
         <p class="muted" style="font-size:12px;margin:0 0 4px">${esc(t('saf.cardBody'))}</p>
-        <div class="sum"><span>${esc(t('saf.lastSnap'))}</span><b>${at ? esc(revDate(at)) + ' · ' + arDigits(Number((snap && snap.records) || (state.migrationSafety && state.migrationSafety.records) || 0)) + ' سجل' : esc(t('saf.noSnap'))}</b></div>
+        <div class="sum"><span>${esc(t('saf.lastSnap'))}</span><b>${at ? esc(revDate(at)) + ' · ' + esc(t('dng.records', { n: arDigits(Number((snap && snap.records) || (state.migrationSafety && state.migrationSafety.records) || 0)) })) : esc(t('saf.noSnap'))}</b></div>
         <a class="btn block" href="#/settings" style="margin-top:6px;text-align:center">${esc(t('saf.open'))}</a>
       </div>`;
     })()}
