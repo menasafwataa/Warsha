@@ -118,7 +118,7 @@ import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDoc
 import { quoteSheet } from './quote-sheet.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins } from './access.js';
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
-import { translateDom, uiLabel, partsLabel } from './en-extra.js';
+import { translateDom, uiLabel, partsLabel, localizeDatesDom } from './en-extra.js';
 import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
 import { miterAllowanceMm } from './miter.js';
 import { SHUTTER_TYPES, SLAT_TYPES, shutterSettings, slatCount, shutterReport } from './shutter.js';
@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v708 · 2026-12-22';
+const APP_VERSION = 'v710 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v708'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v710'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1974,6 +1974,8 @@ function route() {
       baselines(view());
       // الوضع الإنجليزي: النصوص اللي مكتوبة بالإيد جوه الشاشة بتترجم بعد الرسم
       try { translateDom(view(), getLang()); } catch (err) { void err; }
+      // التواريخ: صيغة اللغة في الوضعين، مفيش ISO خام للمستخدم
+      try { localizeDatesDom(view(), getLang()); } catch (err) { void err; }
       return result;
     }
   }
@@ -7241,6 +7243,7 @@ function viewTypeEdit(material, key) {
     : systems[key];
   if (!d) { toast('نوع الشغل مش موجود'); location.hash = '#/settings/types'; return; }
   setHeader(isNew ? 'نوع شغل جديد' : d.name, '#/settings/types');
+  const S = state.settings;
   const acc = state.settings.accessories || {};
   const accRows = (d.accessories || []).map((a, i) => `<div style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #eee" data-accrow="${i}">
     <div class="row">
@@ -7514,7 +7517,9 @@ function showFatal(e) {
   console.error('fatal', e);
   const v = document.getElementById('view');
   const recordProblem = /reading 'map'|undefined|null/i.test(msg);
-  if (v) v.innerHTML = `<div class="card"><b>${esc(t(recordProblem ? 'fatal.record' : 'fatal.title'))}</b><div class="muted" style="margin-top:6px;direction:ltr;text-align:left">${esc(msg)}</div>
+  // v709: تفاصيل الخطأ للمطوّر بس — المستخدم بيشوف جملة مفيدة وزرار رجوع،
+  // مش مسار الباندل وأرقام السطور.
+  if (v) v.innerHTML = `<div class="card"><b>${esc(t(recordProblem ? 'fatal.record' : 'fatal.title'))}</b>
     <p class="muted">${esc(t('fatal.hint'))}</p>
     <a class="btn primary block" href="#/orders" style="margin-top:8px;text-align:center">${esc(t('fatal.back'))}</a></div>`;
 }
