@@ -1702,6 +1702,18 @@ export function extraEnLine(text) {
 // «من غير مورد» مش اسم مورد كتبه مينا — دي كلمة البرنامج لما مفيش مورد.
 const NAME_SAFE = { 'من غير مورد': 'No supplier' };
 
+// v698: نص الخانة لازم يبان كامل — الاختصار هنا بس (الليبل بياخد الترجمة العادية).
+const PLACEHOLDER_EN = {
+  'اختياري': 'opt.',
+  'سعر الكيلو': 'EGP/kg',
+  'سعر العود': 'EGP/bar',
+  'العرض': 'W',
+  'الارتفاع': 'H',
+  'العرض (سم)': 'W (cm)',
+  'الارتفاع (سم)': 'H (cm)',
+  'قطاع مرجعي (مثال منشور)': 'Reference profile',
+};
+
 
 /** سطر أجزاء مكتوب «حلق + درفة عرض»: بنقسم على + وبنترجم كل جزء لوحده.
  *  القسمة على الفاصل بس — مفيش أي استبدال جوه كلمة. */
@@ -1776,7 +1788,7 @@ export function translateDom(root, lang) {
       if (!/[\u0600-\u06FF]/.test(t)) continue;
       // نفس منطق النص: زي ما هو، وبعد تحويل الأرقام (٦٠٠٠ ← 6000)
       const norm = enNormalize(t);
-      const en = AR_EN[t] || AR_EN[norm];
+      const en = (attr === 'placeholder' ? PLACEHOLDER_EN[t] : null) || AR_EN[t] || AR_EN[norm];
       if (en && en !== t) { el.setAttribute(attr, en); changed++; }
     }
   }
@@ -1806,6 +1818,7 @@ Object.assign(AR_EN, {
   "كعب": "Kick",
   "عتبة": "Threshold",
   "تشابك": "Interlock",
+  "قائم درفة": "sash upright",
   "مقبض": "Handle",
   "وزرة": "Apron",
   "تاني": "Other",
