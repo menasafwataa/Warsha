@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v675 · 2026-12-22';
+const APP_VERSION = 'v676 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v675'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v676'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5513,7 +5513,7 @@ function viewSettings() {
         <h2>الزجاج</h2>
         <p class="muted">${t('set.l39')}</p>
         ${Object.entries(s.glass || {}).map(([k, g], i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end" data-glassrow="${esc(k)}">
-          <div style="flex:2"><label${i ? ' class="sr"' : ''}>النوع</label><input data-glass="${esc(k)}" data-gf="name" value="${esc(g.name)}"></div>
+          <div style="flex:2;min-width:170px"><label${i ? ' class="sr"' : ''}>النوع</label><input data-glass="${esc(k)}" data-gf="name" value="${esc(g.name)}"></div>
           <div style="width:110px"><label${i ? ' class="sr"' : ''}>سعر المتر م²</label><input data-glass="${esc(k)}" data-gf="pricePerM2" type="text" inputmode="decimal" value="${Number(g.pricePerM2) > 0 ? esc(g.pricePerM2) : ''}"></div>
           <div style="width:92px"><label${i ? ' class="sr"' : ''}>${t('glass.thickness')}</label><input data-glass="${esc(k)}" data-gf="thicknessMm" type="text" inputmode="decimal" value="${g.thicknessMm == null ? '' : esc(g.thicknessMm)}" placeholder="مم"></div>
           <button type="button" class="x" data-glassDel="${esc(k)}" aria-label="مسح">✕</button>
@@ -6191,7 +6191,7 @@ function viewCollections() {
         const isRev = p.kind === 'reversal';
         const undone = isRev ? null : reversalOf(state.payments || [], p.id);
         return `<div class="item">
-          <div class="grow"><div class="name">${isRev ? t('common.reversal') + ' · ' : ''}${esc(methodName(state.settings, p.method))}${inv ? ` · فاتورة ${esc(String(inv.number))}` : ''}</div>
+          <div class="grow"><div class="name">${isRev ? t('common.reversal') + ' · ' : ''}${esc(methodName(state.settings, p.method))}${inv ? ' · ' + t('col.invoiceNo', { n: String(inv.number) }) : ''}</div>
           <div class="sub">${esc(arDate(p.date))}${inv ? ' · ' + esc((inv.customer || {}).name || '') : ''}${p.note ? ' · ' + esc(p.note) : ''}${undone ? ' · <b>' + esc(t('common.reversed')) + '</b>' : ''}</div></div>
           <div class="amt"${isRev ? ' style="color:#b3261e"' : ''}>${egp(p.amount)}</div>
           ${isRev || undone ? '' : `<button class="btn" data-reverse="${esc(p.id)}" title="${esc(t('common.reversal'))}">${esc(t('common.reverse'))}</button>`}</div>`;
@@ -7781,7 +7781,7 @@ function viewAttendance() {
       </div>
     </div>
     <div class="card">
-      <h2>تسجيل ${esc(state.day)}</h2>
+      <h2>${esc(t('att.record', { d: state.day }))}</h2>
       ${sheet.rows.length ? sheet.rows.map((r) => `<div class="row" style="align-items:center;margin-bottom:8px">
         <div style="flex:1.2"><b>${esc(r.name)}</b></div>
         <div style="flex:1.4"><select data-att="${esc(r.workerId)}">
@@ -7793,13 +7793,13 @@ function viewAttendance() {
       ${sheet.rows.length ? '<button class="btn primary block" id="saveAtt" style="margin-top:8px">حفظ اليوم</button>' : ''}
     </div>
     <div class="card">
-      <h2>مستحقات ${esc(monthLabel(month))}</h2>
+      <h2>${esc(t('att.dues', { m: monthLabel(month) }))}</h2>
       ${rep.rows.filter((r) => r.applies).map((r) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
-        <span>${esc(r.name)}<br><span class="muted">حاضر ${r.days.present} · نص ${r.days.half} · غايب ${r.days.absent} · أجازة ${r.days.leave}${r.overtimeHours ? ` · إضافي ${r.overtimeHours} س` : ''}</span></span>
+        <span>${esc(r.name)}<br><span class="muted">${r.overtimeHours ? t('att.tallyOt', { p: r.days.present, h: r.days.half, a: r.days.absent, l: r.days.leave, o: r.overtimeHours }) : t('att.tally', { p: r.days.present, h: r.days.half, a: r.days.absent, l: r.days.leave })}</span></span>
         <b>${egp(r.amount)}</b></div>`).join('') || '<div class="muted">مفيش تسجيل في الشهر ده</div>'}
       ${rep.warnings.length ? `<p class="note">${rep.warnings.map(esc).join(' · ')}</p>` : ''}
       ${state.workers.filter((w) => !(Number(w.rate) > 0)).length
-        ? `<p class="note">ناقص: ${state.workers.filter((w) => !(Number(w.rate) > 0)).map((w) => esc(w.name)).join(' · ')} — اليومية مش متسجلة</p>` : ''}
+        ? `<p class="note">${esc(t('att.missing', { names: state.workers.filter((w) => !(Number(w.rate) > 0)).map((w) => w.name).join(' · ') }))}</p>` : ''}
       ${rep.rows.some((r) => r.applies) ? `<button class="btn block" id="genWages" style="margin-top:10px">توليد المستحقات في حساب الصنايعية</button>` : ''}
     </div>`;
 
@@ -13228,7 +13228,9 @@ function viewTreasury() {
     const box = $('#trAvail', root);
     if (!box || !fromSel) return;
     const a = ledger.accounts.find((x) => x.id === fromSel.value);
-    box.textContent = a ? t('tr.availableIn', { n: a.name, m: moneySigned(a.balance) }) : '';
+    // اسم الحساب عربي جوه جملة إنجليزي — بنعزله عشان الترتيب ما يتقلبش
+    // («Available in 2,000− :خزنة الورشة EGP» كان غلط).
+    box.textContent = a ? t('tr.availableIn', { n: '\u2067' + a.name + '\u2069', m: '\u2066' + moneySigned(a.balance) + '\u2069' }) : '';
   };
   root.querySelectorAll('[data-out-ok]').forEach((b) => {
     b.onclick = async () => {

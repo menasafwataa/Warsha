@@ -77,10 +77,10 @@ input, select, textarea {
   padding: 12px 10px; min-height: 46px;
 }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--teal-2); outline-offset: 1px; }
-/* الخانة بتاخد اتجاهها من محتواها: العربي يبدأ من اليمين فما يتقصّش أوله،
-   واللاتيني يفضل شمال زي ما هو. قبل كده الاتجاه كان ltr دايمًا، فالنص العربي
-   الطويل كان بيتقصّ من أوله (زجاج سنجل ٦ مم كانت تطلع «جاج سنجل ٦ مم»). */
-input:not([type="checkbox"]):not([type="radio"]), textarea { unicode-bidi: plaintext; text-align: start; }
+/* ملاحظة: جرّبنا unicode-bidi:plaintext هنا ونكّس — الأرقام في آخر الاسم
+   كانت بتتقص (زجاج سيكوريت ١٠ مم ← «زجاج سيكوريت ٠»). الاتجاه رجع زي ما كان،
+   والحل بقى في العرض: كل خانة اسم ليها حد أدنى للعرض فما تتضغطش. */
+.row { flex-wrap: wrap; }
 
 /* المفاتيح (checkbox): حجم صغير بلون الواجهة زي باقي البرنامج، مش شكل المتصفح الافتراضي */
 input[type="checkbox"] { width: 17px; height: 17px; min-height: 0; padding: 0; margin: 0; flex: 0 0 auto; accent-color: var(--teal); cursor: pointer; }
