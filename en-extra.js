@@ -1258,7 +1258,7 @@ export const AR_EN = {
   'سقف معلق (تقديري)': 'Suspended ceiling (estimate)',
   'تندة (تقديري)': 'Awning (estimate)',
   'PVC (تقديري)': 'PVC (estimate)',
-  'قطاع مرجعي (مثال منشور)': 'Reference profile (published example)',
+  'قطاع مرجعي (مثال منشور)': 'Reference profile',
   'زجاج سنجل ٦ مم · 6 mm · 375 EGP للمتر': 'Single glass 6 mm · 6 mm · 375 EGP per m²',
   'زجاج عاكس ٦ مم · 6 mm · 750 EGP للمتر': 'Reflective glass 6 mm · 6 mm · 750 EGP per m²',
   'زجاج مصنفر ٦ مم · 6 mm · 700 EGP للمتر': 'Frosted glass 6 mm · 6 mm · 700 EGP per m²',
