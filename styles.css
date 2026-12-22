@@ -713,4 +713,6 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 }
 
 /* سطر مراحل البنش: أربع مراحل + شرطات — ما يتقسمش في نصه ويسيب «—» لوحده. */
-.stagesline { white-space: nowrap; overflow-x: auto; font-size: 11px; }
+.stagesline { font-size: 11px; }
+/* كل مرحلة مع شرطتها وحدة واحدة ما تتقسمش؛ اللف بين المراحل بس، فمافيش «—» لوحدها ولا حرف بيتقص. */
+.stagesline .stg { white-space: nowrap; }
