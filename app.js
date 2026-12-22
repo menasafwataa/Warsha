@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v664 · 2026-12-22';
+const APP_VERSION = 'v665 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v664'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v665'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -10096,7 +10096,7 @@ function viewAccessories() {
   const empty = items.filter((i) => !(Number(i.stock) > 0)).length;
   view().innerHTML = `
     <div class="card">
-      <div class="sum"><span>${arDigits(items.length)} صنف · ${arDigits(linked)} داخل التكلفة</span><span class="muted">${arDigits(empty)} مخزونه صفر</span></div>
+      <div class="sum"><span>${t('acc.counts', { n: arDigits(items.length), l: arDigits(linked) })}</span><span class="muted">${t('acc.zeroStock', { n: arDigits(empty) })}</span></div>
       <div class="field" style="margin-top:8px"><label>دوّر بالاسم أو الكود</label>
         <input id="accq" value="${esc(state.accQuery || '')}" placeholder="مفصلة"></div>
       <div class="chips" style="margin-top:8px">
@@ -10223,7 +10223,7 @@ function viewAccessory(id) {
         const move = [r.in ? 'داخل ' + arDigits(r.in) + ' ' + unit : '', r.out ? 'خارج ' + arDigits(r.out) + ' ' + unit : ''].filter(Boolean).join(' · ');
         return `<div class="sum" style="font-size:12px">
           <span>${esc(when)}</span>
-          <span>${esc(move)} · <b>الرصيد ${arDigits(r.balance)} ${esc(unit)}</b></span>
+          <span>${esc(move)} · <b>${t('tr.balance', { m: arDigits(r.balance) + ' ' + esc(unit) })}</b></span>
         </div>`;
       }).join('') : '<p class="muted">مفيش حركة لسه.</p>'}
       <p class="muted" style="font-size:12px;margin:6px 0 0">آخر رصيد ${arDigits(mv.closing)} ${esc(unit)}</p>
@@ -13096,7 +13096,7 @@ function viewTreasury() {
             <summary class="muted" style="font-size:12px;cursor:pointer">سجل الحركة (${mv.rows.length - 1}) — آخر رصيد ${esc(egp(mv.closing))}</summary>
             ${mv.closing !== a.balance ? `<p style="color:#b00020;font-weight:700;font-size:12px;margin:4px 0">⚠ السجل بيقول ${esc(egp(mv.closing))} والحساب بيقول ${esc(egp(a.balance))}</p>` : ''}
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
-            ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(x.kind)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>داخل ${x.in ? esc(moneySigned(x.in)) : '—'} · خارج ${x.out ? esc(moneySigned(x.out)) : '—'} · <b>الرصيد ${esc(moneySigned(x.balance))}</b></span></div>`).join('')}
+            ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(x.kind)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>${t('tr.inOutBal', { a: x.in ? moneySigned(x.in) : '—', b: x.out ? moneySigned(x.out) : '—', c: moneySigned(x.balance) })}</span></div>`).join('')}
           </details>`;
         })()}`)).join('')
           + (ledger.mixed
@@ -13207,7 +13207,7 @@ function viewTreasury() {
     const box = $('#trAvail', root);
     if (!box || !fromSel) return;
     const a = ledger.accounts.find((x) => x.id === fromSel.value);
-    box.textContent = a ? `المتاح في ${a.name}: ${moneySigned(a.balance)}` : '';
+    box.textContent = a ? t('tr.availableIn', { n: a.name, m: moneySigned(a.balance) }) : '';
   };
   root.querySelectorAll('[data-out-ok]').forEach((b) => {
     b.onclick = async () => {
@@ -14928,8 +14928,8 @@ function viewPayroll() {
       ${p.rows.length ? p.rows.map((r) => `<div class="item" data-row="${esc(r.workerId)}">
         <div class="grow">
           <div class="name">${esc(r.name)}</div>
-          <div class="sub">${esc(r.wageTypeName)} · أيام ${esc(r.days.present)}${r.days.half ? ` + نص ${esc(r.days.half)}` : ''}${r.days.overtime ? ` · إضافي ${esc(r.overtimeHours)} س` : ''}${r.days.absent ? ` · غياب ${esc(r.days.absent)}` : ''}</div>
-          <div class="sub">مستحق ${egp(r.dueTotal)} · سلف ${egp(r.advances)} · مدفوع ${egp(r.paid)}</div>
+          <div class="sub">${esc(r.wageTypeName)} · ${t('pay.daysLine', { p: esc(r.days.present), h: r.days.half ? ' + ' + t('pay.halfN', { n: esc(r.days.half) }) : '', o: r.days.overtime ? ' · ' + t('pay.overtimeN', { n: esc(r.overtimeHours) }) : '', a: r.days.absent ? ' · ' + t('pay.absentN', { n: esc(r.days.absent) }) : '' })}</div>
+          <div class="sub">${t('pay.dueLine', { d: egp(r.dueTotal), a: egp(r.advances), p: egp(r.paid) })}</div>
           ${r.note ? `<div class="sub muted">${esc(r.note)}</div>` : ''}
           ${r.warnings && r.warnings.length ? `<div class="sub" style="color:var(--danger,#c00)">${esc(r.warnings[0])}</div>` : ''}
         </div>
