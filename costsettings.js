@@ -56,8 +56,8 @@ export function wageWarning(daily, opts = {}) {
 
 // نسب الورشة: الافتراضي صفر (مش متسجل). الأمثلة للعرض فقط.
 export const OVERHEAD_KINDS = [
-  { key: 'power', name: 'كهربا', examplePct: 12, exampleNote: 'مثال منشور على تكلفة ٥٠ ألف: ٦٠٠٠ ج' },
-  { key: 'rent', name: 'إيجار', examplePct: 16, exampleNote: 'مثال منشور على تكلفة ٥٠ ألف: ٨٠٠٠ ج' },
+  { key: 'power', name: 'كهربا', examplePct: 12, exampleNote: 'مثال منشور على تكلفة 50 ألف: 6000 ج' },
+  { key: 'rent', name: 'إيجار', examplePct: 16, exampleNote: 'مثال منشور على تكلفة 50 ألف: 8000 ج' },
   { key: 'maintenance', name: 'صيانة', examplePct: null, exampleNote: 'مفيش نسبة منشورة' },
   { key: 'transport', name: 'نقل', examplePct: null, exampleNote: 'مفيش نسبة منشورة' },
   { key: 'scrap', name: 'هالك', examplePct: null, exampleNote: 'بيتحسب من بواقي القص الفعلية، مش نسبة ثابتة' }

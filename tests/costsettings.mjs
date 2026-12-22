@@ -41,7 +41,7 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
   ok(overheadRates({ overheads: { rent: 16, power: 12 } }).filter((r) => r.recorded).length === 2, 'المسجل بس');
   ok(overheadTotal({ overheads: { rent: 16, power: 12 } }) === 28, 'الإجمالي ٢٨٪');
   const ex = OVERHEAD_KINDS.find((k) => k.key === 'rent');
-  ok(ex.examplePct === 16 && ex.exampleNote.includes('٨٠٠٠'), 'مثال الإيجار مرجعي بس', ex.exampleNote);
+  ok(ex.examplePct === 16 && ex.exampleNote.includes('8000'), 'مثال الإيجار مرجعي بس', ex.exampleNote);
 }
 
 // ٤) اقتراح الهالك من البواقي الفعلية (مش نسبة ثابتة)
