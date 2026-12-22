@@ -5,27 +5,7 @@
 // الترجمة بتحصل بعد الرسم وبس لما اللغة إنجليزي — العربي ما بيتغيّرش حرف.
 // مفيش ترجمة لبيانات المستخدم (أسماء عملاء، عناوين) — دي بتفضل زي ما هو كتبها.
 
-const WORD_EN = [
-  ['خزنة الورشة', 'workshop cash box'], ['رصيد افتتاحي', 'opening balance'],
-  ['دفعة من عميل', 'payment from a customer'], ['دفعة من مورد', 'payment to a supplier'],
-  ['سجل الحركة', 'Movement log'], ['آخر رصيد', 'last balance'],
-  ['عرض سعر', 'Quote'], ['بالقطعة', 'per piece'], ['يومية', 'daily'],
-  ['تفاوض', 'Negotiation'], ['فوز', 'Won'], ['خسارة', 'Lost'],
-  ['تجميع', 'Assembly'], ['فحص', 'Inspection'], ['قص', 'Cutting'],
-  ['مصروف', 'Expense'], ['صنايعي', 'worker'], ['البنك', 'bank'], ['خزنة', 'cash box'], ['بنك', 'bank'],
-  ['مورد', 'supplier'], ['مخزون', 'stock'], ['صورة', 'photo'], ['فاتورة', 'invoice'], ['صنف', 'item'],
-];
 
-/** كلمات مخلوطة جوه سطر فيه أرقام/إنجليزي: بتتترجم كلمة كلمة. النص العربي الصافي (أسماء بيانات) ما بيتلمسش. */
-export function mixedWordEn(text) {
-  let s = String(text == null ? '' : text);
-  if (!/[\u0600-\u06FF]/.test(s)) return s;
-  if (!/[A-Za-z0-9\u2014\u2013]/.test(s)) return s; // سطر مخلوط: فيه لاتيني/رقم/شرطة
-  for (const [ar, en] of WORD_EN) {
-    s = s.split(ar).join(en);
-  }
-  return s;
-}
 
 export const AR_EN = {
   'السعر مش متسجل': 'price not recorded',
@@ -1471,8 +1451,7 @@ export function translateDom(root, lang) {
     const en = key ? AR_EN[key] : null;
     if (en && en !== key) { node.nodeValue = raw.replace(key, en); changed++; continue; }
     const norm = enNormalize(raw);
-    const mixed = mixedWordEn(norm);
-    if (mixed !== raw) { node.nodeValue = mixed; changed++; }
+    if (norm !== raw) { node.nodeValue = norm; changed++; }
   }
   for (const el of root.querySelectorAll('[placeholder],[title],[aria-label]')) {
     for (const attr of ['placeholder', 'title', 'aria-label']) {
