@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v672 · 2026-12-22';
+const APP_VERSION = 'v673 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v672'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v673'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1981,6 +1981,17 @@ function route() {
 // بيضيع مع الرندر اللي بعده — والنتيجة إن الكتابة كانت بتاكل حروف والقايمة ما تتفلترش.
 // الحل: مستمع واحد على المستند بيتعامل مع الحقل وقت الحدث، مش وقت الرسم.
 /** نسخة صغيرة من لغة الشاشة في localStorage — شاشة الانتظار في index.html بتقراها قبل ما التطبيق يفتح. */
+/** نوع الحركة في الخزنة لفظ برنامج مش بيانات مينا — بيتترجم في الوضع الإنجليزي. */
+const TR_KINDS = {
+  'دفعة من عميل': 'tr.mv.customer', 'مصروف': 'tr.mv.expense', 'تسوية جرد': 'tr.mv.reconcile',
+  'رصيد افتتاحي': 'tr.mv.opening', 'تحويل': 'tr.mv.transfer', 'مورد': 'tr.mv.supplier',
+  'مرتجع': 'tr.mv.return', 'شيك': 'tr.mv.cheque'
+};
+function trKind(kind) {
+  const key = TR_KINDS[kind];
+  return key ? t(key) : kind;
+}
+
 function rememberLang(code) {
   try { localStorage.setItem('warsha.lang', code === 'en' ? 'en' : 'ar'); } catch (err) { void err; }
 }
@@ -2591,9 +2602,9 @@ function viewEditor(orderId) {
       : kind === 'estimate' ? 'تقدير محسوب' : (kind && SOURCES[kind] ? SOURCES[kind].label : '');
     return `<div class="muted" style="font-size:12px;margin:6px 2px">
       <b>التخصيم المستخدم (${esc(String(leaves))} درفة):</b>${chip ? ` <span style="background:#eef4f3;border-radius:6px;padding:1px 6px">${esc(chip)}</span>` : ''}
-      <div style="margin-top:2px">النظام: ${esc(sysName)}</div>
+      <div style="margin-top:2px">${esc(t('sys.label'))}: ${esc(sysName)}</div>
       ${lines.map((l) => `<div>• ${esc(l.text)}</div>`).join('')}
-      <div style="margin-top:2px">المصدر: ${esc(practice&&!rs?.label?'عرف ورش — مش متسجل':src)}</div>
+      <div style="margin-top:2px">${esc(t('src.label'))}: ${esc(practice&&!rs?.label?t('src.practice'):src)}</div>
       ${lines.some(l=>l.missing)?`<a href="#/settings/profile/${esc(u.profileSystem)}" class="btn">${t('ded.enter')}</a>`:''}
       <div>${esc(basisNote({ basis: ps.basis || (lib && lib.basis) || 'frame', frameGrowMm: ps.frameGrowMm || (lib && lib.frameGrowMm) || 0 }))}</div>
     </div>`;
@@ -2614,7 +2625,7 @@ function viewEditor(orderId) {
     return `<div class="muted" style="font-size:12px;margin:6px 2px">
       <b>حشو الدرفة وركوبها على القائم:</b>
       <div style="margin-top:4px">الحشو ${k.panelW != null ? `= ${esc(String(k.panelW))} × ${esc(String(k.panelH))} ${t('unit.cm')}` : 'مش متسجل'} · الفتحة ${k.openingW != null ? esc(String(k.openingW)) + ' سم' : 'مش متسجل'} · خلوص ${k.gapMm != null ? esc(String(k.gapMm)) + ' مم' : '—'}</div>
-      <div>المصدر: ${esc(k.sourceLabel)}</div>
+      <div>${esc(t('src.label'))}: ${esc(k.sourceLabel)}</div>
       ${k.missing.length ? `<div style="color:#a35">ناقص: ${k.missing.map((m) => esc(m)).join(' · ')}</div>` : ''}
       ${k.notes.length ? `<div>${k.notes.map((n) => esc(n)).join(' · ')}</div>` : ''}
       <details style="margin-top:4px"><summary>تعديل أرقام الحشو</summary>
@@ -13100,10 +13111,10 @@ function viewTreasury() {
           const mv = treasuryMoves(S, treasuryDocs(), a.id);
           if (mv.rows.length < 2) return '';
           return `<details class="tmoves" style="margin:0 2px 8px">
-            <summary class="muted" style="font-size:12px;cursor:pointer">سجل الحركة (${mv.rows.length - 1}) — آخر رصيد ${esc(egp(mv.closing))}</summary>
+            <summary class="muted" style="font-size:12px;cursor:pointer">${t('tr.ledger', { n: arDigits(mv.rows.length - 1), b: esc(egp(mv.closing)) })}</summary>
             ${mv.closing !== a.balance ? `<p style="color:#b00020;font-weight:700;font-size:12px;margin:4px 0">⚠ السجل بيقول ${esc(egp(mv.closing))} والحساب بيقول ${esc(egp(a.balance))}</p>` : ''}
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
-            ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(x.kind)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>${t('tr.inOutBal', { a: x.in ? moneySigned(x.in) : '—', b: x.out ? moneySigned(x.out) : '—', c: moneySigned(x.balance) })}</span></div>`).join('')}
+            ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(trKind(x.kind))}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>${t('tr.inOutBal', { a: x.in ? moneySigned(x.in) : '—', b: x.out ? moneySigned(x.out) : '—', c: moneySigned(x.balance) })}</span></div>`).join('')}
           </details>`;
         })()}`)).join('')
           + (ledger.mixed
@@ -13183,7 +13194,7 @@ function viewTreasury() {
         <div class="row">
           <div style="flex:1"><label>${t('tr.name')}</label><input name="name" placeholder="${t('tr.nameHint')}" required></div>
           <div style="width:110px"><label>${t('tr.kind')}</label><select name="kind">
-            ${ACCOUNT_KINDS.map((k) => `<option value="${k.key}">${esc(k.name)}</option>`).join('')}
+            ${ACCOUNT_KINDS.map((k) => `<option value="${k.key}">${esc(t('tr.kind.' + k.key))}</option>`).join('')}
           </select></div>
           <div style="width:120px"><label>${t('tr.opening')}</label><input name="opening" type="text" inputmode="decimal" value=""></div>
         </div>
@@ -17600,7 +17611,7 @@ function viewPipeline() {
       <button class="btn primary block" id="leadAdd">+ أضف الفرصة</button>
     </div>
     ${PIPE_STAGES.map((st) => `<div class="card">
-      <h2>${esc(st.name)} (${esc((by[st.key] || []).length)})</h2>
+      <h2>${esc(t('pipe.stage.' + st.key))} (${esc((by[st.key] || []).length)})</h2>
       ${(by[st.key] || []).length ? (by[st.key] || []).map(card).join('') : '<p class="muted">مفيش فرص في المرحلة دي.</p>'}
     </div>`).join('')}
     <div style="height:12px"></div>`;

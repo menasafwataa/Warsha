@@ -1475,6 +1475,15 @@ for (const k of Object.keys(AR_EN)) {
   }
 }
 
+// ===== v673: أسماء أنواع الزجاج المدمجة في الإعدادات =====
+Object.assign(AR_EN, {
+  "زجاج سيكوريت 6 mm": "Tempered glass 6 mm",
+  "زجاج سيكوريت 8 mm": "Tempered glass 8 mm",
+  "زجاج سيكوريت 10 mm": "Tempered glass 10 mm",
+  "زجاج سيكوريت 12 mm": "Tempered glass 12 mm",
+  "زجاج سيكوريت (مقسّى)": "Tempered glass (toughened)"
+});
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
