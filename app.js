@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v691 · 2026-12-22';
+const APP_VERSION = 'v692 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v691'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v692'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6794,15 +6794,15 @@ function homeItems() {
 function setupGaps() {
   const s = state.settings || {};
   const gaps = [];
-  if (!((s.pricing || {}).salePerM2 > 0)) gaps.push({ name: 'سعر الورشة للمتر', href: '#/settings', why: 'من غيره مفيش سعر عميل' });
+  if (!((s.pricing || {}).salePerM2 > 0)) gaps.push({ name: t('gap.salePerM'), href: '#/settings', why: t('gap.salePerMWhy') });
   const profiles = Object.values(s.profileSystems || {});
   const noPrice = profiles.filter((ps) => !(pnum(ps.pricePerM) > 0) && !(pnum(ps.pricePerKg) > 0));
-  if (noPrice.length) gaps.push({ name: `${noPrice.length} قطاع من غير سعر`, href: '#/settings/profiles', why: 'سعر المتر أو الكيلو' });
+  if (noPrice.length) gaps.push({ name: t('gap.profileNoPrice', { n: noPrice.length }), href: '#/settings/profiles', why: t('gap.profileWhy') });
   const acc = Object.values(s.accessories || {});
   const accNo = acc.filter((a) => !(pnum(a.price) > 0));
   if (accNo.length) gaps.push({ name: t('gap.consumablesNoPrice', { n: accNo.length }), href: '#/settings/consumables', why: t('gap.consumablesWhy') });
   const glassNo = Object.values(s.glass || {}).filter((g) => !(pnum(g.pricePerM2) > 0));
-  if (glassNo.length) gaps.push({ name: `${glassNo.length} نوع زجاج من غير سعر`, href: '#/settings/materials', why: 'سعر المتر' });
+  if (glassNo.length) gaps.push({ name: t('gap.glassNoPrice', { n: glassNo.length }), href: '#/settings/materials', why: t('gap.glassWhy') });
   return gaps;
 }
 
@@ -17164,7 +17164,7 @@ function viewBench() {
     <div class="list">
       ${board.open.length ? board.open.map((r) => `<div class="item">
         <div class="grow"><div class="name">${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
-          <div class="sub stagesline">${BENCH_STAGES.map((s) => `${esc(prodLabel(s))}: ${r.stages[s] ? '✓' : '—'}`).join(' · ')}</div></div>
+          <div class="sub stagesline">${BENCH_STAGES.map((s) => `<span class="stg">${esc(prodLabel(s))}: ${r.stages[s] ? '✓' : '—'}</span>`).join(' · ')}</div></div>
         ${r.nextStage ? `<span class="muted" style="font-size:12px">بعدها: ${esc(prodStageName(r.nextStage))}</span>` : ''}
       </div>`).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
     </div>

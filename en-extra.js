@@ -1409,6 +1409,9 @@ export function enNormalize(text) {
   let s = String(text == null ? '' : text);
   if (!/[\u0600-\u06FF]/.test(s)) return s;
   s = s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/٪/g, '%');
+  // v692: فاصلة الكسر العربية «٫» والفاصلة الألفية «٬» — رقم واحد بيتعرض بشكل واحد.
+  // في الإنجليزي 22٫5 بتبقى 22.5 وفي العربي بتفضل 22٫5 زي ما هي.
+  s = s.replace(/\u066B/g, '.').replace(/\u066C/g, ',');
   // وحدات بعد الشرطة: «182–196 EGP/كجم» → «182–196 EGP/kg»
   s = s.replace(/\/كجم/g, '/kg').replace(/\/م²/g, '/m²').replace(/\/مم/g, '/mm').replace(/\/سم/g, '/cm');
   s = s.replace(/\/م(?![²\u0621-\u064A])/g, '/m');
@@ -1627,6 +1630,70 @@ Object.assign(AR_EN, {
   "تسوية إكسسوار": "Accessory adjustment",
 });
 
+// ===== v692: سطور مركّبة (نص نظام + رقم أو بيانات) =====
+// القاعدة اللي بنمشي عليها: الباترن مربوط بأول السطر وآخره (^...$)، واللي جوّاه
+// (اسم قطاع، اسم عميل، رقم، مبلغ) بيفضل زي ما هو. مفيش استبدال جوه كلمة.
+const KIND_EN = { 'توريد': 'Supply', 'صرف': 'Issue', 'تحويل داخل': 'Transfer in', 'تحويل خارج': 'Transfer out', 'جرد': 'Count', 'تسوية': 'Adjustment', 'رصيد افتتاحي': 'Opening balance', 'مورد': 'Supplier', 'مرتجع': 'Return' };
+const COLOUR_EN = { 'أبيض': 'white', 'رصاصي': 'grey', 'أسود': 'black', 'خشبي': 'wood', 'ذهبي': 'gold' };
+const ROLE_EN = { 'درفة': 'sash', 'حلق': 'frame', 'تشابك': 'interlock', 'كعب': 'kick', 'حماية': 'screen' };
+const PAINT_EN = { 'عند الدهان': 'At the painter', 'رجع جزئي': 'Partly back', 'خلص ورجع': 'Done and back', 'متأخر': 'Late' };
+
+const PATTERNS = [
+  // --- المخزون ---
+  [/^سجل الحركة \((\d+)\) — آخر رصيد (.+)$/, (m) => `Movement log (${m[1]}) — last balance ${m[2]}`],
+  [/^التفصيل لكل قطاع \((\d+)\)$/, (m) => `Breakdown per profile (${m[1]})`],
+  [/^— · رصيد افتتاحي$/, () => '— · Opening balance'],
+  [/^داخل (.+) · خارج (.+) ·$/, (m) => `In ${m[1]} · Out ${m[2]} ·`],
+  [/^الرصيد (.+)$/, (m) => `Balance ${m[1]}`],
+  [/^المحسوب (.+)$/, (m) => `Counted ${m[1]}`],
+  [/^فرع (\d+)$/, (m) => `Branch ${m[1]}`],
+  [/^اتصرف (.+) من (\d+) صنف من غير رصيد — الصافي في المخزن (.+)$/, (m) => `Issued ${m[1]} from ${m[2]} ${m[2] === '1' ? 'item' : 'items'} with no balance — net in store ${m[3]}`],
+  // نوع الحركة: في وسط السطر («01/12/2026 · توريد · توريد #1») وفي آخره («... · تحويل خارج»)
+  [/^(.* · )(توريد|صرف|تحويل داخل|تحويل خارج|جرد|تسوية) · (.*)$/, (m) => `${m[1]}${KIND_EN[m[2]]} · ${m[3]}`],
+  [/^(.* · )(توريد|صرف|تحويل داخل|تحويل خارج|جرد|تسوية)((?: #\d+)?)$/, (m) => `${m[1]}${KIND_EN[m[2]]}${m[3] || ''}`],
+  // --- الدهان ---
+  [/^(\d{4}-\d{2}-\d{2}) · (عند الدهان|رجع جزئي|خلص ورجع|متأخر)$/, (m) => `${m[1]} · ${PAINT_EN[m[2]]}`],
+  [/^مرسل (\d+) · رجع (\d+) · مرفوض (\d+) · عند الدهان (\d+)( · .+)?$/, (m) => `Sent ${m[1]} · Back ${m[2]} · Rejected ${m[3]} · At the painter ${m[4]}${m[5] || ''}`],
+  // --- التقادم: «عميل · تاريخ · باقي 700 EGP» (اسم العميل بيانات ويفضل زي ما هو) ---
+  [/^(.* · )باقي (.+)$/, (m) => `${m[1]}due ${m[2]}`],
+  // --- الإكسسوارات ---
+  [/^(\d[\d.,]* [A-Z]{3}) · مخزون (\d+)$/, (m) => `${m[1]} · stock ${m[2]}`],
+  [/^أخرى( · .*)$/, (m) => `Other${m[1]}`],
+  // --- وحدات القياس في آخر السطر ---
+  [/^(.*) · قطعة$/, (m) => `${m[1]} · piece`],
+  [/^(.*) · أنبوبة$/, (m) => `${m[1]} · tube`],
+  [/^(.*) · م²$/, (m) => `${m[1]} · m²`],
+  [/^(.*) · أعواد$/, (m) => `${m[1]} · bars`],
+  [/^(.*) · م$/, (m) => `${m[1]} · m`],
+  // «الرصيد 8 أعواد» — الوحدة بعد رقم فيه علامات اتجاه مخفية، فمش بتتحوّل بالـnormalize
+  [/^(.*) أعواد$/, (m) => `${m[1]} bars`],
+  [/^(.*) عود$/, (m) => `${m[1]} bars`],
+  // --- اسم الجزء واللون في سطور المخزون والتقارير ---
+  [/^(.*) · (درفة|حلق|تشابك|كعب|حماية)( · .*)?$/, (m) => `${m[1]} · ${ROLE_EN[m[2]]}${m[3] || ''}`],
+  [/^(.*) · قايم\/حلق( · .*)?$/, (m) => `${m[1]} · frame${m[2] || ''}`],
+  [/^(.*) · (أبيض|رصاصي|أسود|خشبي|ذهبي)( · .*)?$/, (m) => `${m[1]} · ${COLOUR_EN[m[2]]}${m[3] || ''}`],
+  [/^قطاع مرجعي \(مثال منشور\)(.*)$/, (m) => `Reference profile (published example)${m[1]}`],
+];
+
+/** ترجمة سطر مركّب بباترن مربوط بالسطر كله، أو null لو مفيش باترن بيطبّق. */
+export function extraEnLine(text) {
+  let cur = String(text == null ? '' : text).trim();
+  if (!cur) return null;
+  let changed = false;
+  // السطر ممكن يحمل أكتر من حاجة (جزء + لون + نوع حركة) — بنعيد لحد ما يثبت.
+  for (let pass = 0; pass < 4; pass++) {
+    let hit = false;
+    for (const [re, fn] of PATTERNS) {
+      const m = cur.match(re);
+      if (!m) continue;
+      const out = fn(m);
+      if (out && out !== cur) { cur = out; hit = true; changed = true; break; }
+    }
+    if (!hit) break;
+  }
+  return changed ? cur : null;
+}
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
@@ -1652,6 +1719,10 @@ export function translateDom(root, lang) {
     let key = null;
     for (const c of cands) if (AR_EN[c]) { key = c; break; }
     const en = key ? AR_EN[key] : null;
+    if (!en) {
+      const pat = extraEnLine(trimmed);
+      if (pat) { node.nodeValue = raw.replace(trimmed, pat); changed++; continue; }
+    }
     if (en && en !== key) {
       node.nodeValue = raw.indexOf(key) >= 0 ? raw.replace(key, en) : raw.replace(trimmed, en);
       changed++; continue;
@@ -1668,7 +1739,7 @@ export function translateDom(root, lang) {
     if (txt.length < 12 || !/[\u0600-\u06FF]/.test(txt)) continue;
     const norm = enNormalize(txt);
     const plain = norm.replace(/\*\*/g, '');
-    const en = AR_EN[txt] || AR_EN[norm] || AR_EN[plain];
+    const en = AR_EN[txt] || AR_EN[norm] || AR_EN[plain] || extraEnLine(norm);
     if (!en || en === txt) continue;
     el.textContent = en; changed++;
   }
@@ -1687,3 +1758,70 @@ export function translateDom(root, lang) {
   }
   return changed;
 }
+
+// ===== v692: نصوص نظام لسه كانت عربي في الوضع الإنجليزي =====
+// من مسح لكل الشاشات. كل مفتاح = النص العربي بالحرف زي ما هو معروض.
+// اللي هو بيانات (اسم عميل، اسم قطاع، اسم مورد، صنف، لون كتبه مينا) مش هنا.
+Object.assign(AR_EN, {
+  // الإكسسوارات
+  "الحركة والرصيد": "Movement and balance",
+  "مخزون صفر": "Zero stock",
+  "من غير مصدر": "No source",
+  "تاريخ التحديث مش متسجل · المصدر مش متسجل": "Update date not recorded · Source not recorded",
+  "أخرى": "Other",
+  "أبيض": "White",
+  "رصاصي": "Grey",
+  "أسود": "Black",
+  "خشبي": "Wood",
+  "ذهبي": "Gold",
+  // الدهان
+  "من غير مورد": "No supplier",
+  "عند الدهان": "At the painter",
+  "رجع جزئي": "Partly back",
+  "خلص ورجع": "Done and back",
+  "متأخر": "Late",
+  // أسباب الريماك الافتراضية — لو مينا كتب سبب بنفسه بيفضل عربي زي ما هو
+  "غلط قص": "Wrong cut",
+  "غلط مقاس": "Wrong size",
+  "تلف خامة": "Material damaged",
+  "غلط تركيب": "Wrong fitting",
+  "شغل عميل": "Customer work",
+  "غير معروف": "Unknown",
+  // التقادم
+  "اربط": "Link",
+  // المخزون
+  "لـ": "to",
+  "عدد الأصناف": "Number of items",
+  "المحسوب تحت برصيد المستودع ده لوحده، عشان التحويل بين المستودعات مايتحسبش مرتين.": "Counted against this store's balance alone, so a transfer between stores is not counted twice.",
+  "قطاع مرجعي (مثال منشور)": "Reference profile (published example)",
+  // مطبخ سريع — بسيط
+  "شكل المطبخ": "Kitchen shape",
+  "مستقيم": "Straight",
+  "الضلع": "Run",
+  "العرض (سم)": "Width (cm)",
+  "الارتفاع (سم)": "Height (cm)",
+  "+ درفة فوق": "+ top sash",
+  "+ درفة تحت": "+ bottom sash",
+  "مطبخ بالتفصيل (قايمة درف وحشو)": "Kitchen in detail (list of sashes and infill)",
+  // مطبخ سريع — كامل
+  "طريقة الإدخال": "Input method",
+  "مطبخ كامل — درف فوق ودرف تحت": "Full kitchen — top and bottom sashes",
+  "الطول ÷ عرض الدرفة": "Length ÷ sash width",
+  "الحشو": "Infill",
+  "زجاج وكلادينج": "Glass and cladding",
+  "الدرف — فوق": "Sashes — top",
+  "الدرف — تحت": "Sashes — bottom",
+  "سطر لكل درفة: العرض والارتفاع (سم)": "One line per sash: width and height (cm)",
+  "عدد درف فوق = عدد السطور.": "Number of top sashes = number of lines.",
+  "عدد درف تحت = عدد السطور.": "Number of bottom sashes = number of lines.",
+  "اكتب عرض الدرفة نفسها (بعد خصم القطاع) وارتفاعها.": "Type the sash's own width (after the profile deduction) and its height.",
+  "الطول والارتفاع": "Length and height",
+  "الطول (سم)": "Length (cm)",
+  "عرض الدرفة المطلوب (سم)": "Required sash width (cm)",
+  "الارتفاع (سم) — الدرفة = الارتفاع − 2": "Height (cm) — sash = height − 2",
+  "وحدات زيادة في وسط الطول (عرض كل واحدة، اختياري)": "Extra units in the middle of the run (width of each, optional)",
+  "سعر المتر المربع": "Price per m²",
+  "سعر المتر (شامل كل حاجة)": "Price per metre (all in)",
+  "بيتحفظ في الإعدادات ويستخدم بعد كده في كل مطبخ سريع.": "Saved in settings and used from then on for every quick kitchen.",
+  "احسب واعرض": "Calculate and show",
+});
