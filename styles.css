@@ -716,3 +716,6 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .stagesline { font-size: 11px; }
 /* كل مرحلة مع شرطتها وحدة واحدة ما تتقسمش؛ اللف بين المراحل بس، فمافيش «—» لوحدها ولا حرف بيتقص. */
 .stagesline .stg { white-space: nowrap; }
+
+/* v695: رقم + رمز العملة ما يتقسمش على سطرين — «3,000 ج» كانت بتنزل و«ج» لوحدها */
+.sum > span:last-child, .sum > b { white-space: nowrap; }
