@@ -49,7 +49,7 @@ export function brandHeader(settings = {}, lang = 'ar') {
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
-const arNum = (s) => String(s).replace(/[0-9]/g, (d) => AR_DIGITS[Number(d)]);
+const arNum = (s) => String(s == null ? '' : s); // v729: لاتيني دايماً
 /** تاريخ ISO في ترويسة المستند: 19/12/2026 إنجليزي · ١٩/١٢/٢٠٢٦ عربي. أي حاجة تانية زي ما هي. */
 export function docDate(value, lang = 'ar') {
   const m = ISO_DATE.exec(String(value == null ? '' : value).trim());

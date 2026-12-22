@@ -35,7 +35,7 @@ function limitsOf(unit, S) {
  * بعد التأكيد بيرجع null ويختفي لوحده.
  */
 const AR_D = '٠١٢٣٤٥٦٧٨٩';
-const arNum = (n) => String(Math.round(Number(n) * 10) / 10).replace(/[0-9]/g, (d) => AR_D[d]);
+const arNum = (n) => String(Math.round(Number(n) * 10) / 10); // v729: لاتيني دايماً
 
 export function profileEstimateTag(settings) {
   const S = settings || {};

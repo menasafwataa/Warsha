@@ -84,7 +84,7 @@ export function diffSnapshots(before, after) {
 
 /** سطر عربي قصير يلخّص الفرق (للشاشة والسجل). */
 const AR = '٠١٢٣٤٥٦٧٨٩';
-const arNum = (n) => String(n).replace(/[0-9]/g, (d) => AR[Number(d)]);
+const arNum = (n) => String(n == null ? '' : n); // v729: لاتيني دايماً
 export function summarize(diff = [], { max = 3 } = {}) {
   if (!diff.length) return 'مفيش تغيير في الرسم';
   const parts = diff.slice(0, max).map((d) => {

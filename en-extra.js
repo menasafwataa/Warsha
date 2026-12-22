@@ -1491,6 +1491,7 @@ Object.assign(AR_EN, {
   "تسوية جرد": "Stock count",
   "مرتجع عميل": "Customer return",
   "تحصيل من العملاء": "Collected from customers",
+  "العرض والارتفاع مش متسجلين": "Width and height not entered",
   "حد أدنى": "Minimum",
   "طباعة / مشاركة": "Print / share",
   "إجمالي الكمية": "Total quantity",

@@ -93,7 +93,8 @@ export function dayPay(worker, record, settings = {}) {
 }
 
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
-const arHours = (n) => String(Math.round(Number(n) * 10) / 10).replace('.', '٫').replace(/[0-9]/g, (d) => AR_DIGITS[d]);
+// v729: أرقام لاتينية في كل حاجة — قرار مينا: «300 كيلو» مش «٣٠٠ كيلو»
+const arHours = (n) => String(Math.round(Number(n) * 10) / 10);
 
 export function attendancePay(worker, records = [], settings = {}, month, opts = {}) {
   const A = settings.attendance || {};

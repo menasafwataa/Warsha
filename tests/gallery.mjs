@@ -20,13 +20,13 @@ const order = {
   eq(rec.imageId, 'gal-img-1', 'معرّف الصورة محفوظ');
   eq(rec.orderId, 'o-1', 'الأمر مربوط بالصورة');
   eq(rec.date, '2026-12-10', 'التاريخ من الأمر');
-  eq(rec.sizes, '٢ وحدات · غرفة ٤٠٠×٣٥٠ سم', 'المقاسات بأرقام عربية');
+  eq(rec.sizes, '2 وحدات · غرفة 400×350 سم', 'المقاسات بأرقام لاتينية (قرار v729)');
   ok(rec.id && rec.id.startsWith('gal-'), 'لكل صورة معرّف لوحده');
   eq(rec.total, 45000, 'قيمة الأمر محفوظة');
 }
 
 {
-  ok(gallerySizes({ units: [] }) === '٠ وحدات', 'أمر من غير وحدات لسه بيوصف', gallerySizes({ units: [] }));
+  ok(gallerySizes({ units: [] }) === '0 وحدات', 'أمر من غير وحدات لسه بيوصف', gallerySizes({ units: [] }));
   ok(gallerySizes({ units: [{ id: 'u' }], design: { room: {} } }).includes('وحدة'), 'وحدة واحدة بصيغة المفرد');
 }
 

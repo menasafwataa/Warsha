@@ -8,7 +8,7 @@ const after = { units: [{ id: 'u-mxuhbpd0-wnp57', widthCm: 120 }, { id: 'u-b', w
 const diff = diffSnapshots(before, after);
 const line = summarize(diff);
 assert.ok(!/u-mxuhbpd0/.test(line), 'الكود الداخلي لسه بيطلع: ' + line);
-assert.ok(/وحدة ١/.test(line), 'الوحدة بتتسمى برقمها: ' + line);
+assert.ok(/وحدة 1/.test(line), 'الوحدة بتتسمى برقمها: ' + line);
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 assert.ok(app.includes("t('ver.needTwo')"), 'مفيش رسالة للنسخة الواحدة');

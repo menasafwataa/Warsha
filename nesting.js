@@ -13,7 +13,7 @@ const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const r1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
 
 const AR = '٠١٢٣٤٥٦٧٨٩';
-export const arNum = (n) => String(n).replace(/[0-9]/g, (d) => AR[Number(d)]).replace(/\./g, '٫');
+export const arNum = (n) => String(n == null ? '' : n); // v729: لاتيني دايماً
 
 /** زاوية الطرف بكلام الورشة: ٩٠ = قص مستقيم. */
 export function endMethod(deg) {
