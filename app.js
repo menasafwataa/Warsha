@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v724 · 2026-12-22';
+const APP_VERSION = 'v726 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v724'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v726'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7674,7 +7674,7 @@ function viewShop() {
   // وكان بيطلع له بانر «النسخة الاحتياطية متأخرة» قبل ما يعمل أي حاجة.
   const realRec = (x) => x && !/^demo-/.test(String(x.id || ''));
   const hasWork = [...(state.orders || []), ...(state.customers || []), ...(state.invoices || [])].some(realRec);
-  view().innerHTML = `${stale.show && hasWork ? `<a class="stalebar" href="#/settings">${esc(stale.text)} ${t('backup.tapSave')}</a>` : ''}
+  view().innerHTML = `${stale.show && hasWork ? `<a class="stalebar" href="#/settings">${esc(getLang() === 'en' ? t('backup.noneYet') : stale.text)} ${t('backup.tapSave')}</a>` : ''}
     ${homeGrid()}
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -11859,7 +11859,7 @@ function viewStock() {
       ${bal.length ? `<div class="sum"><span>القطاع / الجزء / اللون</span><span>وارد · صرف · باقي</span></div>
         ${bal.map((r) => `<div class="sum">
           <span>${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(roleLabel(r.role))}${r.color ? ' · ' + esc(r.color) : ''}</span>
-          <span>${moveNum(r.barsIn)} · ${moveNum(r.barsOut)} · <b>${moveNum(r.barsLeft)}</b> ${arPlural(r.barsLeft, ['عود', 'عودين', 'أعواد', 'عود'])}${(() => {
+          <span>${moveNum(r.barsIn)} · ${moveNum(r.barsOut)} · <b>${moveNum(r.barsLeft)}</b> ${barsWord(r.barsLeft)}${(() => {
             const a = (resAvail || []).find((x) => x.profileSystem === r.profileSystem && x.role === r.role && (x.color || '') === (r.color || ''));
             return a && a.reserved ? ` · ${t('resv.reserved')} ${a.reserved} · ${t('resv.available')} ${a.available}` : '';
           })()}${r.kgLeft ? ' · ' + moveNum(r.kgLeft) + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
@@ -11872,7 +11872,7 @@ function viewStock() {
             <summary class="muted" style="font-size:12px;cursor:pointer">سجل الحركة (${mv.rows.length - 1}) — آخر رصيد ${esc(moveQty(mv.closing))}</summary>
             <div class="tabs" style="margin:6px 2px">
               <button class="btn" data-mfilter="all" aria-pressed="true">الكل</button>
-              ${types.map((t) => `<button class="btn" data-mfilter="${esc(t)}" aria-pressed="false">${esc(t)}</button>`).join('')}
+              ${types.map((t) => `<button class="btn" data-mfilter="${esc(t)}" aria-pressed="false">${esc(kindLabel(t))}</button>`).join('')}
             </div>
             <div style="margin:0 2px 6px">
               <div style="display:flex;gap:6px;align-items:center;margin-bottom:4px">
@@ -11887,7 +11887,7 @@ function viewStock() {
             </div>
             ${mv.balanced === false ? `<p style="color:#b00020;font-weight:700;margin:6px 2px;font-size:12px">⚠ السجل مش مطابق لرصيد الصنف: السجل بيقول ${esc(moveQty(mv.closing))} والجدول بيقول ${esc(moveQty(mv.tableBalance))}</p>` : ''}
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
-            ${mv.rows.map((x) => `<div class="sum mrow" data-mtype="${esc(x.type)}" data-mdate="${esc(x.date)}" style="font-size:12px"><span>${esc(moveDate(x.date))}${x.time ? ' · ' + esc(moveTime(x.time)) : ''} · ${esc(x.type)}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>داخل ${x.in ? esc(String(x.in)) : '—'} · خارج ${x.out ? esc(String(x.out)) : '—'} · <b>الرصيد ${esc(moveQty(x.balance))}</b></span></div>`).join('')}
+            ${mv.rows.map((x) => `<div class="sum mrow" data-mtype="${esc(x.type)}" data-mdate="${esc(x.date)}" style="font-size:12px"><span>${esc(moveDate(x.date))}${x.time ? ' · ' + esc(moveTime(x.time)) : ''} · ${esc(kindLabel(x.type))}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>داخل ${x.in ? esc(String(x.in)) : '—'} · خارج ${x.out ? esc(String(x.out)) : '—'} · <b>الرصيد ${esc(moveQty(x.balance))}</b></span></div>`).join('')}
             <button class="btn" data-mprint style="margin:6px 2px">طباعة / مشاركة</button>
           </details>`;
         })()}`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
@@ -12838,17 +12838,17 @@ function viewSaleReturn(invoiceId) {
         </select></div>
         <div class="field"><label>السبب</label><input name="reason" placeholder="مقاس غلط، عيب، إلغاء..."></div>
         <div class="field"><label>أعواد رجعت للمخزون (لو الوحدة اتفكّت)</label>
-          <div class="row">
-            <div style="flex:1"><select name="profileSystem">
+          <div class="row" style="flex-wrap:wrap">
+            <div style="flex:1 1 45%;min-width:130px"><select name="profileSystem">
               ${Object.entries(S.profileSystems || {}).map(([k, p]) => `<option value="${esc(k)}">${esc(p.name || k)}</option>`).join('')}
             </select></div>
-            <div style="flex:1"><select name="role">
-              <option value="frame">حلق</option><option value="sash">درفة</option><option value="interlock">تشابك</option>
+            <div style="flex:1 1 45%;min-width:110px"><select name="role">
+              ${['frame', 'sash', 'interlock', 'kick', 'screen'].map((k) => `<option value="${esc(k)}">${esc(roleAr(k))}</option>`).join('')}
             </select></div>
-            <div style="flex:1"><input name="color" list="retColours" value="${esc(colourDefault)}" placeholder="${t('ret.colour')}" aria-label="${t('ret.colour')}"></div>
-            <div style="width:90px"><input name="bars" type="text" inputmode="decimal" placeholder="عدد"></div>
+            <div style="flex:1 1 45%;min-width:110px"><input name="color" list="retColours" value="${esc(colourLabel(colourDefault))}" placeholder="${t('ret.colour')}" aria-label="${t('ret.colour')}"></div>
+            <div style="flex:0 0 90px"><input name="bars" type="text" inputmode="decimal" placeholder="عدد"></div>
           </div>
-          <datalist id="retColours">${colourChoices.map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>
+          <datalist id="retColours">${colourChoices.map((c) => `<option value="${esc(colourLabel(c))}"></option>`).join('')}</datalist>
           <div class="muted" style="font-size:12px;margin-top:4px">${t('ret.colourNote')}</div>
         </div>
         <div class="muted" role="status" id="returnTaxPreview" style="white-space:pre-line;line-height:1.7"></div>
@@ -12857,11 +12857,33 @@ function viewSaleReturn(invoiceId) {
     </div>
     <div class="card">
       <h2>مرتجعات الفاتورة</h2>
-      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(r.reason || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · رجّع ' + r.restock.map((x) => x.bars).join('+') + ' عود' : ''}${r.taxAppliedFromInvoice || Number(r.taxAmount) > 0 ? ' · ' + t('ret.paperSplit', { base:egp(r.taxBase ?? (Number(r.amount)-Number(r.taxAmount))), vat:egp(r.taxAmount), r:arDigits(r.taxRate || inv.taxRate) }) : ''}</span><b>${egp(r.amount)}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(r.reason || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · ' + (getLang() === 'en' ? 'back to stock ' : 'رجّع ') + r.restock.map((x) => x.bars).join('+') + ' ' + barsWord(r.restock.reduce((s2, x) => s2 + (Number(x.bars) || 0), 0)) : ''}${r.taxAppliedFromInvoice || Number(r.taxAmount) > 0 ? ' · ' + t('ret.paperSplit', { base:egp(r.taxBase ?? (Number(r.amount)-Number(r.taxAmount))), vat:egp(r.taxAmount), r:arDigits(r.taxRate || inv.taxRate) }) : ''}</span><span style="display:flex;align-items:center;gap:6px"><b>${egp(r.amount)}</b><button class="btn" data-delret="${esc(r.id)}" style="font-size:11px;padding:2px 8px">${t('ret.del')}</button></span></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
     </div>
     <button class="btn block no-print" id="returnPrint">${t('ret.print')}</button>`;
   $('#returnPrint').onclick=()=>printReport(view());
   const root = view();
+  // v725: حذف مرتجع مسجّل — المستند بيتشال والأرصدة والفلوس بترجع تتحسب منه،
+  // بس بعد تأكيد بيكتب المبلغ، ولو الشاشة مقفولة ما بنحذفش.
+  root.querySelectorAll('[data-delret]').forEach((b) => {
+    b.onclick = async () => {
+      const id = b.getAttribute('data-delret');
+      const rec = (state.returns || []).find((x) => x.id === id);
+      if (!rec) return;
+      if (isLocked()) { toast(t('ret.locked')); return; }
+      const ok = await confirmSheet(t('ret.delAsk', { v: egp(rec.amount) }));
+      if (!ok) return;
+      b.disabled = true;
+      try {
+        await db.del('returns', id);
+        state.returns = (state.returns || []).filter((x) => x.id !== id);
+        toast(t('ret.delDone'));
+        route();
+      } catch (err) {
+        b.disabled = false;
+        toast(t('ret.delFail', { e: String((err && err.message) || err) }));
+      }
+    };
+  });
   const f = $('#retf', root);
   if (!f) return;
   const amountField=f.elements.namedItem('amount');
@@ -12904,7 +12926,7 @@ function viewSaleReturn(invoiceId) {
         const row=saleReturnRecord({invoiceId,orderId:fresh.orderId,customerId:fresh.customerId,date:fd.get('date'),
           method:fd.get('method'),reason:fd.get('reason'),refund:fd.get('refund'),
           lines:[{name:`مرتجع فاتورة ${fresh.number}`,qty:1,amount:rt.gross}],
-          restock:bars>0?[{profileSystem:fd.get('profileSystem'),role:fd.get('role'),color:String(fd.get('color')||'').trim()||'أبيض',bars}]:[]});
+          restock:bars>0?[{profileSystem:fd.get('profileSystem'),role:fd.get('role'),color:String(fd.get('color')||'').trim()||DEFAULT_COLOUR,bars}]:[]});
         row.workshopId=workshop;row.taxBase=rt.base;row.taxRate=rt.rate;row.taxAppliedFromInvoice=rt.applied;row.taxAmount=rt.amount;
         // الكاش المسموح = المدفوع فعليًا (ناقص اللي اترد قبل كده). الباقي رصيد للعميل.
         if(row.refund==='cash'){
@@ -19948,15 +19970,33 @@ function moveNum(n) {
   const v = Number(n) || 0;
   return v < 0 ? `\u2066−${Math.abs(v)}\u2069` : String(v);
 }
-function moveQty(n) { return `${moveNum(n)} ${arPlural(n, ['عود', 'عودين', 'أعواد', 'عود'])}`; }
+function barsWord(n) {
+  // v725: الإنجليزي «2 two bars» و«1 bars» — الجمع العربي كان بيتترجم مع الرقم
+  if (getLang() === 'en') return Number(n) === 1 ? 'bar' : 'bars';
+  return arPlural(n, ['عود', 'عودين', 'أعواد', 'عود']);
+}
+function moveQty(n) { return `${moveNum(n)} ${barsWord(n)}`; }
+/** نوع مستند المخزون لفظ برنامج — بيتترجم في الوضع الإنجليزي، والاسم الحر يفضل. */
+const KIND_EN = { 'مرتجع عميل': 'Customer return', 'تسوية جرد': 'Stock count', 'توريد': 'Supply', 'صرف': 'Issue', 'تحويل': 'Transfer', 'تحويل داخل': 'Transfer in', 'تحويل خارج': 'Transfer out', 'رصيد افتتاحي': 'Opening balance', 'باقة قص': 'Offcut', 'مرتجع شراء': 'Purchase return' };
+function kindLabel(k) {
+  const s = String(k == null ? '' : k).trim();
+  const key = TR_KINDS[s];
+  if (key) { const v = t(key); if (v && v !== key) return v; }
+  if (getLang() === 'en' && KIND_EN[s]) return KIND_EN[s];
+  return s;
+}
+const MOVE_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 function moveDate(d) {
   const t = String(d || '').split('-');
-  return t.length === 3 ? `${t[2]}/${t[1]}/${t[0]}` : '—';
+  if (t.length !== 3) return '—';
+  if (getLang() === 'en') return `${Number(t[2])} ${MOVE_MONTHS[Number(t[1]) - 1] || t[1]} ${t[0]}`;
+  return `${t[2]}/${t[1]}/${t[0]}`;
 }
 function moveTime(t) {
   const p = String(t || '').split(':');
   const H = Number(p[0]);
   if (Number.isNaN(H)) return '';
+  if (getLang() === 'en') return `${String(H).padStart(2, '0')}:${p[1] || '00'}`;
   const ap = H < 12 ? 'ص' : 'م';
   const h12 = H % 12 === 0 ? 12 : H % 12;
   return `${String(h12).padStart(2, '0')}:${p[1] || '00'} ${ap}`;
