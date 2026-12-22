@@ -18,7 +18,10 @@ export const COST_METHODS = [
 
 export const costMethodName = (key) => (COST_METHODS.find((m) => m.key === key) || COST_METHODS[0]).name;
 
-const keyOf = (g = {}) => `${g.profileSystem || ''}|${g.role || 'frame'}|${g.color || ''}`;
+// v725: نفس مفتاح المخزون بالحرف — التقييم كان بيفصل «أبيض» عن «White»
+// فالصرف ما كانش بيتخصم من طبقات التوريد، والتقييم يقول ٦ عود والجدول يقول ٣.
+import { stockColourKey } from './stock.js';
+const keyOf = (g = {}) => `${g.profileSystem || ''}|${g.role || 'frame'}|${stockColourKey(g.color)}`;
 
 /** سعر العود من مستند التوريد: بالمتر/العود لو مسجل، وإلا المبلغ ÷ العدد. */
 export function pricePerBarOf(delivery = {}) {
@@ -218,7 +221,7 @@ export function orderConsumptionCost({
   for (const doc of issues || []) {
     if (!doc || doc.orderId !== orderId) continue;
     for (const l of doc.lines || []) {
-      const k = `${l.profileSystem || ''}|${l.role || 'frame'}|${l.color || ''}`;
+      const k = keyOf(l);
       issued.set(k, (issued.get(k) || 0) + (Number(l.bars) || 0));
     }
   }

@@ -1488,6 +1488,9 @@ Object.assign(AR_EN, {
 Object.assign(AR_EN, {
   "المعدود": "Counted",
   "المحسوب": "On hand",
+  "تسوية جرد": "Stock count",
+  "مرتجع عميل": "Customer return",
+  "تحصيل من العملاء": "Collected from customers",
   "حد أدنى": "Minimum",
   "طباعة / مشاركة": "Print / share",
   "إجمالي الكمية": "Total quantity",
@@ -1640,6 +1643,11 @@ const ROLE_EN = { 'درفة': 'sash', 'حلق': 'frame', 'تشابك': 'interloc
 const PAINT_EN = { 'عند الدهان': 'At the painter', 'رجع جزئي': 'Partly back', 'خلص ورجع': 'Done and back', 'متأخر': 'Late' };
 
 const PATTERNS = [
+  [/^تحصيل من العملاء$/, () => 'Collected from customers'],
+  [/^مرتجع بيع( \(.+\))?$/, (m) => `Sales return${m[1] || ''}`],
+  [/^⚠ التقييم بيقول (.+) عود وجدول الأرصدة بيقول (.+) عود — مينفعش يختلفوا$/, (m) => `⚠ Valuation says ${m[1]} bars and the balance table says ${m[2]} bars — they must not differ`],
+  [/^⚠ السجل مش مطابق لرصيد الصنف: السجل بيقول (.+) والجدول بيقول (.+)$/, (m) => `⚠ The log does not match the item balance: log says ${m[1]}, table says ${m[2]}`],
+  [/^آخر جرد: (.+) · (\d+) صنف$/, (m) => `Last count: ${m[1]} · ${m[2]} ${Number(m[2]) === 1 ? 'item' : 'items'}`],
   // --- المخزون ---
   [/^سجل الحركة \((\d+)\) — آخر رصيد (.+)$/, (m) => `Movement log (${m[1]}) — last balance ${m[2]}`],
   [/^التفصيل لكل قطاع \((\d+)\)$/, (m) => `Breakdown per profile (${m[1]})`],
