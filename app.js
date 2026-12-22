@@ -118,7 +118,7 @@ import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDoc
 import { quoteSheet } from './quote-sheet.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins } from './access.js';
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
-import { translateDom } from './en-extra.js';
+import { translateDom, uiLabel } from './en-extra.js';
 import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
 import { miterAllowanceMm } from './miter.js';
 import { SHUTTER_TYPES, SLAT_TYPES, shutterSettings, slatCount, shutterReport } from './shutter.js';
@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v677 · 2026-12-22';
+const APP_VERSION = 'v678 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v677'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v678'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6199,7 +6199,7 @@ function viewCollections() {
         const undone = isRev ? null : reversalOf(state.payments || [], p.id);
         return `<div class="item">
           <div class="grow"><div class="name">${isRev ? t('common.reversal') + ' · ' : ''}${esc(methodName(state.settings, p.method))}${inv ? ' · ' + t('col.invoiceNo', { n: String(inv.number) }) : ''}</div>
-          <div class="sub">${esc(arDate(p.date))}${inv ? ' · ' + esc((inv.customer || {}).name || '') : ''}${p.note ? ' · ' + esc(p.note) : ''}${undone ? ' · <b>' + esc(t('common.reversed')) + '</b>' : ''}</div></div>
+          <div class="sub">${esc(arDate(p.date))}${inv ? ' · ' + esc((inv.customer || {}).name || '') : ''}${p.note ? ' · ' + esc(uiLabel(p.note, getLang())) : ''}${undone ? ' · <b>' + esc(t('common.reversed')) + '</b>' : ''}</div></div>
           <div class="amt"${isRev ? ' style="color:#b3261e"' : ''}>${egp(p.amount)}</div>
           ${isRev || undone ? '' : `<button class="btn" data-reverse="${esc(p.id)}" title="${esc(t('common.reversal'))}">${esc(t('common.reverse'))}</button>`}</div>`;
       }).join('') : '<div class="muted">مفيش حركات</div>'}
@@ -15520,7 +15520,7 @@ function viewAging() {
       <h2>${t('ag.unlinkedTitle', { n: rep.unlinked.length })}</h2>
       <p class="muted">${t('ag.unlinkedNote')}</p>
       ${rep.unlinked.length ? rep.unlinked.map((p) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
-        <div class="sum"><span>${esc(arDate(p.date))} · ${esc(methodName(state.settings, p.method))}${p.note ? ' · ' + esc(p.note) : ''}</span><b>${egpIn(p, p.amount)}</b></div>
+        <div class="sum"><span>${esc(arDate(p.date))} · ${esc(methodName(state.settings, p.method))}${p.note ? ' · ' + esc(uiLabel(p.note, getLang())) : ''}</span><b>${egpIn(p, p.amount)}</b></div>
         <div class="row" style="margin-top:6px">
           <div style="flex:1"><select data-pay="${esc(p.id)}">
             <option value="">${t('ag.pickInvoice')}</option>

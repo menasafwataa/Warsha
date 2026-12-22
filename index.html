@@ -70,7 +70,7 @@
 // السبب: ملفات الموديولات مالهاش رقم نسخة في اسمها، فالمتصفح ممكن يلقط نسخة قديمة
 // من كاشه في أول دقايق بعد أي رفعة، وساعتها الموديول بيفشل والتطبيق يطلع شاشة بيضا.
 // هنا بنجيب ملفات الكود من الشبكة بالإجبار ونجرب تاني مرة واحدة قبل ما نستسلم.
-const V = '677';
+const V = '678';
 // شاشة انتظار بدل صفحة فاضية: التحميل الأول بعد أي رفعة بيجيب ١٢٥ موديول، ولو النت بطيء
 // أو فيه ملف قديم في الكاش، الشاشة الفاضية بتقرا «البرنامج باظ» وهو لسه بيحمّل.
 (() => {
@@ -104,8 +104,15 @@ const V = '677';
   // ١٢٥ طلب كمان (المراجع شاف الحزمة وapp.js الاتنين بيتحمّلوا) — أبطأ وأثقل.
   // للتطوير بس: زوّد ?dev=1 في العنوان.
   const DEV = new URLSearchParams(location.search).has('dev');
+  // النسخة العادية بتطلب الحزمة برقم النسخة عشان ما تاخدش كود قديم من الكاش.
+  // بس بعد أي رفعة في دقايق تكون الحافة (CDN) لسه ما وصلتهاش الحزمة الجديدة،
+  // فبيرجع 404 والبرنامج كان بيقف على شاشة «التحميل واقف» — والمستخدم شايف
+  // إن البرنامج باظ. عشان كده فيه محاولة تالتة بالمسار من غير رقم نسخة:
+  // بتاخد النسخة القديمة من الكاش، والبرنامج بيفتح، وأول ما الحافة تتحدّث
+  // فحص النسخة (version.json) بينقله للجديدة في الزيارة اللي بعدها.
   const start = (q) => (DEV ? import('./app.js?v=' + V + q) : import('./app.bundle.js?v=' + V + q))
     .then((m) => { done(); return m; });
+  const startCached = () => import('./app.bundle.js').then((m) => { done(); return m; });
 // فحص النسخة: الحافة (CDN) ممكن تخدم index.html قديم لدقايق بعد أي رفعة،
 // فالمستخدم يفضل على كود قديم وهو فاكر إنه حدّث. بنسأل version.json بلا كاش.
 try {
@@ -128,23 +135,26 @@ try {
     const urls = (sw.match(/'\.[^']+\.js'/g) || []).map((u) => u.slice(1, -1));
     await Promise.all(urls.map((u) => fetch(u, { cache: 'reload' }).catch(() => null)));
   };
-  const attempt = (n) => start(n ? '&r=' + n : '').catch(async () => {
+  const attempt = (n) => (n === 2 ? startCached() : start(n ? '&r=' + n : '')).catch(async () => {
     if (n === 0) { try { await warm(); } catch (e) { void e; } return attempt(1); }
-    if (n < 2) { await new Promise((r) => setTimeout(r, 900)); return attempt(n + 1); }
+    if (n === 1) { await new Promise((r) => setTimeout(r, 900)); return attempt(2); }
+    if (n < 4) { await new Promise((r) => setTimeout(r, 1200 * (n - 1))); return attempt(n + 1); }
     if (v) v.innerHTML = '<div class="card"><p>' + L('التطبيق مالوش نفس يفتح. اقفل الصفحة وافتحها تاني.', 'The app could not open. Close the page and open it again.') + '</p><button class="btn block" id="bootRetry" style="margin-top:10px">' + L('جرّب تاني', 'Try again') + '</button></div>';
     const b = document.getElementById('bootRetry');
     if (b) b.onclick = () => location.reload();
   });
   attempt(0);
-  // حرس الفتح: لو التطبيق مرسمش في ٨ ثواني (كاش قديم/شبكة بطيئة) بنعرض زرار
+  // حرس الفتح: لو التطبيق مرسمش في ٢٠ ثانية (كاش قديم/شبكة بطيئة) بنعرض زرار
   // تحديث. ممنوع حد يقف قدام «بيحمّل…» للأبد — ده اللي حصل في بروفايل فيه كاش
   // قديم: ٩٠ ثانية على شاشة التحميل وصفر ملفات كود.
   setTimeout(() => {
     const w = document.getElementById('bootWait');
     if (!w || !w.isConnected) return;
-    w.innerHTML = '<p>' + L('التحميل واقف — غالبًا فيه نسخة قديمة محفوظة على الجهاز.', 'Loading is stuck — there is probably an old copy saved on this device.') + '</p>'
-      + '<button class="btn primary block" id="bootHard" style="margin-top:10px">' + L('نظّف النسخة القديمة وافتح تاني', 'Clear the old copy and open again') + '</button>'
-      + '<button class="btn block" id="bootSoft" style="margin-top:8px">' + L('جرّب تاني', 'Try again') + '</button>';
+    // الكلام هنا ما يقولش للمستخدم إن فيه «نسخة قديمة محفوظة» — إحنا بنكمل تحميل.
+    // الزرار الأول بيعيد المحاولة، والتاني (اختياري) بينضّف الكاش لو المحاولات فشلت.
+    w.innerHTML = '<p>' + L('التحميل بياخد وقت — النت بطيء أو فيه نسخة جديدة بتنزل. بنحاول تاني.', 'This is taking a while — the connection is slow or a new version is downloading. Still trying.') + '</p>'
+      + '<button class="btn primary block" id="bootSoft" style="margin-top:10px">' + L('جرّب تاني', 'Try again') + '</button>'
+      + '<button class="btn block" id="bootHard" style="margin-top:8px">' + L('نظّف النسخة القديمة وافتح تاني', 'Clear the old copy and open again') + '</button>';
     const hard = document.getElementById('bootHard');
     if (hard) hard.onclick = async () => {
       hard.disabled = true;
@@ -163,7 +173,7 @@ try {
     };
     const soft = document.getElementById('bootSoft');
     if (soft) soft.onclick = () => location.reload();
-  }, 8000);
+  }, 20000);
 })();
 </script>
 </body>

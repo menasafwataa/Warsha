@@ -1496,6 +1496,16 @@ Object.assign(AR_EN, {
   "التفصيل لكل قطاع": "Breakdown per profile",
 });
 
+/** لفظ برنامج اتخزّن في البيانات (زي «عربون مسجل على الفاتورة») — بيتترجم في الإنجليزي بس.
+ *  بيانات المستخدم الحرة ما بتمرّش من هنا؛ دي ألفاظ البرنامج نفسه. */
+export function uiLabel(text, lang) {
+  if (String(lang || 'ar') !== 'en') return text;
+  const k = String(text == null ? '' : text).trim();
+  if (!k) return text;
+  const norm = enNormalize(k);
+  return AR_EN[k] || AR_EN[norm] || text;
+}
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
