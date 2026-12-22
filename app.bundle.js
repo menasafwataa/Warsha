@@ -294,7 +294,7 @@ ${A(m)} \u0635\u0648\u0631\u0629 \u0641\u064A \u0627\u0644\u0646\u0633\u062E\u06
       <button type="button" class="btn block" id="addExtra" style="margin-top:8px">+ \u0628\u0646\u062F (\u0646\u0642\u0644\u060C \u062A\u062D\u0645\u064A\u0644\u060C \u0639\u0645\u0627\u0644\u0629...)</button>
       <div class="field" style="margin-top:10px"><label>${i("inv.discount")}</label>
         <div class="row" style="gap:6px">
-          <input data-draft="discountValue" type="text" inputmode="decimal" placeholder="0" value="${l(a.discountValue)}" style="flex:2">
+          <input data-draft="discountValue" type="text" inputmode="decimal" value="${l(a.discountValue)}" style="flex:2">
           <select data-draft="discountType" style="flex:1">
             <option value="amount" ${a.discountType==="pct"?"":"selected"}>${i("disc.amount")}</option>
             <option value="pct" ${a.discountType==="pct"?"selected":""}>${i("disc.pct")}</option>

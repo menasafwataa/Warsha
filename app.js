@@ -2604,7 +2604,7 @@ function viewEditor(orderId) {
       <button type="button" class="btn block" id="addExtra" style="margin-top:8px">+ بند (نقل، تحميل، عمالة...)</button>
       <div class="field" style="margin-top:10px"><label>${t('inv.discount')}</label>
         <div class="row" style="gap:6px">
-          <input data-draft="discountValue" type="text" inputmode="decimal" placeholder="0" value="${esc(draft.discountValue)}" style="flex:2">
+          <input data-draft="discountValue" type="text" inputmode="decimal" value="${esc(draft.discountValue)}" style="flex:2">
           <select data-draft="discountType" style="flex:1">
             <option value="amount" ${draft.discountType === 'pct' ? '' : 'selected'}>${t('disc.amount')}</option>
             <option value="pct" ${draft.discountType === 'pct' ? 'selected' : ''}>${t('disc.pct')}</option>
