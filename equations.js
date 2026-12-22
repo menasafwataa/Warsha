@@ -1,29 +1,36 @@
 // معادلة التخصيم بالنص: من نفس أرقام القواعد اللي المحرك بيستخدمها، عشان الورشة تشوف
 // الرقم جاي من فين بدل ما يبقى صندوق أسود. الأرقام بالمليمتر زي الكتالوجات.
 import { arDigits } from './model.js';
+import { getLang } from './i18n.js';
 
 const BASE_AR = { W: 'العرض', H: 'الارتفاع', sashW: 'عرض الضرفة', sashH: 'ارتفاع الضرفة' };
 const TARGET_AR = { sashW: 'عرض الضرفة', sashH: 'ارتفاع الضرفة', glassW: 'عرض الزجاج', glassH: 'ارتفاع الزجاج' };
+// الوضع الإنجليزي: نفس المعادلة بكلمات إنجليزي — الأرقام والرموز زي ما هي.
+const BASE_EN = { W: 'width', H: 'height', sashW: 'sash width', sashH: 'sash height' };
+const TARGET_EN = { sashW: 'sash width', sashH: 'sash height', glassW: 'glass width', glassH: 'glass height' };
+const isEn = () => { try { return getLang() === 'en'; } catch (e) { return false; } };
 const num = (n) => arDigits(String(Math.round(Math.abs(Number(n)) * 10) / 10).replace('.', '٫'));
 
 /** معادلة قاعدة واحدة كنص: «عرض الضرفة = (العرض ÷ ٢) + (٥ مم × نقاط التشابك) − ٧ مم» */
 export function equationFor(key, rule) {
   if (!rule) return null;
-  const target = TARGET_AR[key] || key;
-  const base = BASE_AR[rule.base] || rule.base || '—';
+  const en = isEn();
+  const target = (en ? TARGET_EN[key] : TARGET_AR[key]) || key;
+  const base = (en ? BASE_EN[rule.base] : BASE_AR[rule.base]) || rule.base || '—';
+  const mmUnit = en ? 'mm' : 'مم';
   // الأرقام في القواعد بالسنتيمتر، والعرض في الشاشة بالمليمتر زي الكتالوجات
   const mm = (cm) => num((Number(cm) || 0) * 10);
   const parts = [base];
-  const plus=n=>`${n>0?'+':'−'} ${mm(n)} مم`;
+  const plus=n=>`${n>0?'+':'−'} ${mm(n)} ${mmUnit}`;
   if(rule.preAdd)parts.push(plus(rule.preAdd));
   const off=Number(rule.offset)||0;
   if(off)parts.push(plus(off));
-  if(rule.perJoint)parts.push(`${rule.perJoint>0?'+':'−'} (${mm(rule.perJoint)} مم × نقاط التشابك)`);
+  if(rule.perJoint)parts.push(`${rule.perJoint>0?'+':'−'} (${mm(rule.perJoint)} ${mmUnit} × ${en ? 'interlock points' : 'نقاط التشابك'})`);
   let head=parts.join(' ');
-  if(rule.div)head=`(${head}) ÷ ${rule.div==='leaves'?'عدد الدرف':num(rule.div)}`;
+  if(rule.div)head=`(${head}) ÷ ${rule.div==='leaves'?(en ? 'number of leaves' : 'عدد الدرف'):num(rule.div)}`;
   const post=Number(rule.postAdd)||0;
   if(post)head+=` ${plus(post)}`;
-  if(rule.addPerLeaf)head+=` ${plus(rule.addPerLeaf)} (لو أكتر من درفة)`;
+  if(rule.addPerLeaf)head+=` ${plus(rule.addPerLeaf)} ${en ? '(if more than one leaf)' : '(لو أكتر من درفة)'}`;
   return { key, target, text: `${target} = ${head}`, offsetMm: (off + post) * 10 };
 }
 
@@ -35,7 +42,7 @@ export function equationLines(profile, type, leaves) {
   const strict=profile?.strictDeductions || ['kitchen','sliding_door'].includes(type) || profile?.deductionId==='ps_large';
   return Object.keys(TARGET_AR).flatMap(k=>{
     const spec=pick[k];
-    if (strict && (!spec||spec.estimated)) return [{key:k,text:`${TARGET_AR[k]}: مش متسجل`,missing:true}];
+    if (strict && (!spec||spec.estimated)) return [{key:k,text:`${(isEn()?TARGET_EN[k]:TARGET_AR[k])}: ${isEn() ? 'not recorded' : 'مش متسجل'}`,missing:true}];
     return spec?[equationFor(k,spec)]:[];
   });
 }
