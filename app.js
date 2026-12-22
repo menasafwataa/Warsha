@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v669 · 2026-12-22';
+const APP_VERSION = 'v670 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v669'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v670'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -11721,7 +11721,7 @@ function viewStock() {
           <span>${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(roleLabel(r.role))}${r.color ? ' · ' + esc(r.color) : ''}</span>
           <span>${moveNum(r.barsIn)} · ${moveNum(r.barsOut)} · <b>${moveNum(r.barsLeft)}</b> ${arPlural(r.barsLeft, ['عود', 'عودين', 'أعواد', 'عود'])}${(() => {
             const a = (resAvail || []).find((x) => x.profileSystem === r.profileSystem && x.role === r.role && (x.color || '') === (r.color || ''));
-            return a && a.reserved ? ` · محجوز ${a.reserved} · متاح ${a.available}` : '';
+            return a && a.reserved ? ` · ${t('resv.reserved')} ${a.reserved} · ${t('resv.available')} ${a.available}` : '';
           })()}${r.kgLeft ? ' · ' + moveNum(r.kgLeft) + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
         </div>
         ${(() => {
@@ -16271,7 +16271,7 @@ function viewDanger() {
           </table>
         </div>
         ${migPlan.anomalies.length ? `<p class="muted" style="color:#a8681b">${migPlan.anomalies.length} فاتورة مستنداتها أكبر من المدفوع المخزّن — بتتعرض للمراجعة ومش بتتعدل.</p>` : ''}
-        <button class="btn primary block" id="migRun" style="margin-top:10px" ${migPlan.count ? '' : 'disabled'}>نفّذ الترحيل (${migPlan.count} فاتورة)</button>
+        <button class="btn primary block" id="migRun" style="margin-top:10px" ${migPlan.count ? '' : 'disabled'}>${t('mig.run', { n: migPlan.count })}</button>
       ` : `<p class="muted">مفيش فواتير محتاجة ترحيل — كل مدفوع على الفواتير ليه مستند دفعة.</p>`}
       <div class="muted" id="migOut" style="margin-top:6px"></div>
       ${migLog.length ? `<div class="muted" style="font-size:12px;margin-top:8px">آخر تشغيل: ${migLog.map((e) => `${esc(arDate(e.at))} — ${esc(e.created)} مستند · ${egp(e.totalDiff)}`).join(' · ')}</div>` : ''}
@@ -17269,7 +17269,7 @@ function viewReps() {
       <button class="btn primary block" id="rpAdd" style="margin-top:8px">+ أضف</button>
     </div>
     ${rep.unassigned.length ? `<div class="card">
-      <h2>دفعات مش منسوبة (${rep.unassigned.length})</h2>
+      <h2>${t('rep.unassignedN', { n: rep.unassigned.length })}</h2>
       ${rep.unassigned.slice(0, 20).map((p) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
         <div class="sum"><span>${esc(arDate(p.date))} · ${esc(methodName(state.settings, p.method))}</span><b>${egp(p.amount)}</b></div>
         <div class="row" style="margin-top:4px"><div style="flex:1"><select data-pr="${esc(p.id)}">

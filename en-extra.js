@@ -1446,7 +1446,7 @@ export function translateDom(root, lang) {
     if (!trimmed || !/[\u0600-\u06FF]/.test(trimmed)) continue;
     // علامة ✓ بتلزق في نفس النص («2. الشكل ✓») فالمطابقة كانت بتفشل —
     // بنطابق النص من غير العلامة، وبنسيب العلامة في مكانها.
-    const bare = trimmed.replace(/\s*✓\s*/g, ' ').trim();
+    const bare = trimmed.replace(/\s*✓\s*/g, ' ').replace(/[\s·]+$/, '').trim();
     const key = AR_EN[trimmed] ? trimmed : (AR_EN[bare] ? bare : null);
     const en = key ? AR_EN[key] : null;
     if (en && en !== key) { node.nodeValue = raw.replace(key, en); changed++; continue; }
