@@ -2293,6 +2293,8 @@ const DICT = {
     'gc.added': "اتضاف {n} نوع",
     'ac.title': "كتالوج الإكسسوارات",
     'ac.already': "موجود عندك",
+    'acc.cash': "خزنة الورشة",
+    'acc.bank': "البنك",
     'prof.reference': "قطاع مرجعي (مثال منشور)",
     'exp.type.rent': "إيجار",
     'exp.type.power': "كهربا",
@@ -2447,6 +2449,8 @@ const DICT = {
   },
   en: {
     'app.name': 'Sanaie',
+    'acc.cash': 'Workshop cash box',
+    'acc.bank': 'Bank',
     'prof.reference': 'Reference profile (published example)',
     'exp.type.rent': 'Rent',
     'exp.type.power': 'Electricity',
