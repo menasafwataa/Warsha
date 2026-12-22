@@ -29,3 +29,15 @@
 3. `for f in tests/*.mjs; do node "$f"; done` — لازم صفر فشل (فيه بوابة نسخة: version-sync + first-load + stale-cache)
 4. commit + push main بالتوكن من الـvault (`/tmp/tok.txt` + `/tmp/gitcred.sh` بصيغة username=/password=)
 5. rsync إلى /workspace/ghw **من غير --delete** (الـ--delete مسح apk/videos/.nojekyll مرة) → `git add -u` → commit → push gh-pages → استنى ٢–٥ دقايق → اتأكد `version.json`
+
+## v671 (live, متحقق)
+- مطابقة القاموس بعد تحويل الأرقام (translateDom: cands = [trimmed, bare, norm, norm-bare]) — فكّ فقرات /settings/profiles و/settings/catalog.
+- شاشة الانتظار «بيحمّل…» بلغة الورشة (localStorage `warsha.lang` + rememberLang في app.js).
+- سطور توزيع المخزون t() بمتغيّرات (resv.*).
+- 410 اختبار + tests/en-digits-match.mjs، كلهم ناجحين.
+
+### الدفعة الجاية v672 (من remaining-v670-4935cd07.csv)
+- /order/new: 4 سطور القواعد «• عرض الضرفة = (العرض − 7 mm) ÷ 2» + «النظام:» + «المصدر:» → t() بمتغيّرات.
+- /treasury: أنواع الحركة (دفعة من عميل، مصروف، تسوية جرد، رصيد افتتاحي) + «سجل الحركة (n) — آخر رصيد X» → t().
+- /settings: أسماء أنواع الزجاج المدمجة (سيكوريت 6/8/10/12 mm).
+- /settings/catalog: فقرة «كل الأسعار المنشورة اللي لقيناها…» (النص متقسّم على أكتر من عقدة → t()).
