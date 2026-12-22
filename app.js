@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v680 · 2026-12-22';
+const APP_VERSION = 'v681 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v680'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v681'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7569,20 +7569,20 @@ function viewShop() {
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <div><div class="name" style="font-weight:700">${esc(state.settings.workshop.name)}</div>
-        <div class="muted">${state.workshops.length > 1 ? `${state.workshops.length} ورش` : 'الورشة الحالية'}</div></div>
+        <div class="muted">${state.workshops.length > 1 ? `${state.workshops.length} ${t('shop.workshopsCount')}` : t('shop.current')}</div></div>
         <a class="btn" href="#/workshops">الورش</a>
       </div>
     </div>
     <div class="list">
-    <a class="item" href="#/payroll"><div class="grow"><div class="name">شهريات الصنايعية</div>
-      <div class="sub">مستحق الشهر · سلف · مدفوع · صافي</div></div></a>
-    <a class="item" href="#/workers"><div class="grow"><div class="name">الصنايعية</div>
+    <a class="item" href="#/payroll"><div class="grow"><div class="name">${esc(t('shop.payroll'))}</div>
+      <div class="sub">${esc(t('shop.payrollSub'))}</div></div></a>
+    <a class="item" href="#/workers"><div class="grow"><div class="name">${esc(t('shop.workers'))}</div>
       <div class="sub">${esc(t('hub.workers', { n: arDigits(state.workers.length) }))}${moneyVisible() ? ` · ${esc(t('hub.owed', { amount: egp(wsum.totalBalance) }))}` : ''}</div></div></a>
-    <a class="item" href="#/attendance"><div class="grow"><div class="name">الحضور والغياب</div>
+    <a class="item" href="#/attendance"><div class="grow"><div class="name">${esc(t('shop.attendance'))}</div>
       <div class="sub">${todayRec ? esc(t('hub.todayRecorded', { n: todayRec })) : esc(t('hub.todayNone'))}</div></div></a>
-    <a class="item" href="#/maintenance"><div class="grow"><div class="name">الصيانة</div>
+    <a class="item" href="#/maintenance"><div class="grow"><div class="name">${esc(t('shop.maintenance'))}</div>
       <div class="sub">${esc(t('hub.openRequests', { n: arDigits((state.maintenance || []).filter((m) => m.status !== 'done').length) }))}</div></div></a>
-    <a class="item" href="#/expenses"><div class="grow"><div class="name">المصاريف والتقارير</div>
+    <a class="item" href="#/expenses"><div class="grow"><div class="name">${esc(t('shop.expenses'))}</div>
       <div class="sub">${moneyVisible() ? esc(t('hub.expenses', { month: monthLabel(month), amount: egp(rep.total) })) : esc(t('hub.expensesReports'))}</div></div></a>
     <a class="item" href="#/unit"><div class="grow"><div class="name">${esc(t('uent.title'))}</div>
       <div class="sub">${esc(t('uent.add'))} · ${esc(t('uent.door'))} · ${esc(t('uent.area'))}</div></div></a>
@@ -7596,62 +7596,62 @@ function viewShop() {
       <div class="sub">${esc(t('tpl.hint')).slice(0, 60)}…</div></div></a>
     <a class="item" href="#/sheets"><div class="grow"><div class="name">${esc(t('sheet.title'))}</div>
       <div class="sub">${esc(t('sheet.hint')).slice(0, 60)}…</div></div></a>
-    <a class="item" href="#/reports"><div class="grow"><div class="name">التقارير</div>
-      <div class="sub">مبيعات وأرباح بفترة · ضريبة · مخزون دوري</div></div></a>
-    <a class="item" href="#/treasury"><div class="grow"><div class="name">الخزنة والبنك</div>
-      <div class="sub">أرصدة وحركة · تحويل وتسوية</div></div></a>
-    <a class="item" href="#/purchases"><div class="grow"><div class="name">فواتير الشراء</div>
+    <a class="item" href="#/reports"><div class="grow"><div class="name">${esc(t('shop.reports'))}</div>
+      <div class="sub">${esc(t('shop.reportsSub'))}</div></div></a>
+    <a class="item" href="#/treasury"><div class="grow"><div class="name">${esc(t('shop.treasury'))}</div>
+      <div class="sub">${esc(t('shop.treasurySub'))}</div></div></a>
+    <a class="item" href="#/purchases"><div class="grow"><div class="name">${esc(t('shop.purchases'))}</div>
       <div class="sub">${esc(t('hub.purchases', { n: arDigits((state.purchases || []).length) }))}</div></div></a>
-    <a class="item" href="#/glass"><div class="grow"><div class="name">طلب الزجاج</div>
-      <div class="sub">تجميع زجاج كل الأوامر المفتوحة في طلب واحد</div></div></a>
-    <a class="item" href="#/reps"><div class="grow"><div class="name">المندوبين والعمولات</div>
+    <a class="item" href="#/glass"><div class="grow"><div class="name">${esc(t('shop.glassOrder'))}</div>
+      <div class="sub">${esc(t('shop.glassOrderSub'))}</div></div></a>
+    <a class="item" href="#/reps"><div class="grow"><div class="name">${esc(t('shop.reps'))}</div>
       <div class="sub">${esc(t('hub.reps', { n: arDigits((repsOf(state.settings) || []).length) }))}</div></div></a>
-    <a class="item" href="#/remakes"><div class="grow"><div class="name">الريميك</div>
+    <a class="item" href="#/remakes"><div class="grow"><div class="name">${esc(t('shop.remakes'))}</div>
       <div class="sub">${esc(t('hub.remakes', { n: arDigits((state.remakes || []).length) }))}</div></div></a>
-    <a class="item" href="#/bench"><div class="grow"><div class="name">البنش</div>
-      <div class="sub">امسح الباركود وسجّل المرحلة</div></div></a>
-    <a class="item" href="#/waste"><div class="grow"><div class="name">تقرير الهالك</div>
-      <div class="sub">كام راح هالك وفين · بالقطاع واللون والأمر</div></div></a>
-    <a class="item" href="#/arcs"><div class="grow"><div class="name">الأقواس والدورانات</div>
-      <div class="sub">طول القوس · زوايا القص · هدر الدرفلة · زجاج منحني</div></div></a>
-    <a class="item" href="#/dashboard"><div class="grow"><div class="name">لوحة القيادة</div>
-      <div class="sub">الإنتاج والمتأخر والفلوس والمخزون في شاشة</div></div></a>
-    <a class="item" href="#/production"><div class="grow"><div class="name">الإنتاج والجدولة</div>
-      <div class="sub">وعد العميل · مراحل · بنشات · مين هيتأخر</div></div></a>
-    <a class="item" href="#/painting"><div class="grow"><div class="name">الدهان</div>
+    <a class="item" href="#/bench"><div class="grow"><div class="name">${esc(t('shop.bench'))}</div>
+      <div class="sub">${esc(t('shop.benchSub'))}</div></div></a>
+    <a class="item" href="#/waste"><div class="grow"><div class="name">${esc(t('shop.waste'))}</div>
+      <div class="sub">${esc(t('shop.wasteSub'))}</div></div></a>
+    <a class="item" href="#/arcs"><div class="grow"><div class="name">${esc(t('shop.arcs'))}</div>
+      <div class="sub">${esc(t('shop.arcsSub'))}</div></div></a>
+    <a class="item" href="#/dashboard"><div class="grow"><div class="name">${esc(t('shop.dashboard'))}</div>
+      <div class="sub">${esc(t('shop.dashboardSub'))}</div></div></a>
+    <a class="item" href="#/production"><div class="grow"><div class="name">${esc(t('shop.production'))}</div>
+      <div class="sub">${esc(t('shop.productionSub'))}</div></div></a>
+    <a class="item" href="#/painting"><div class="grow"><div class="name">${esc(t('shop.painting'))}</div>
       <div class="sub">${esc(t('hub.paintBatches', { n: arDigits((state.paintings || []).filter((b) => !(b.done)).length) }))}</div></div></a>
-    <a class="item" href="#/installs"><div class="grow"><div class="name">التسليم والتركيب</div>
-      <div class="sub">مراحل الأوامر · جدول التركيب · حمل كل فريق</div></div></a>
-    <a class="item" href="#/help"><div class="grow"><div class="name">المساعدة</div>
-      <div class="sub">شرح كل شاشة · فيديوهات اختيارية</div></div></a>
-    <a class="item" href="#/export"><div class="grow"><div class="name">تصدير Excel</div>
-      <div class="sub">كل تقرير في ملف CSV بيفتح في Excel</div></div></a>
-    <a class="item" href="#/aging"><div class="grow"><div class="name">أعمار الديون</div>
-      <div class="sub">فلوسك عند العملاء بقالها قد إيه · دفعات مش مربوطة</div></div></a>
-    <a class="item" href="#/colors"><div class="grow"><div class="name">الألوان والتشطيبات</div>
-      <div class="sub">سعر ومخزون لكل لون جوه كل قطاع</div></div></a>
-    <a class="item" href="#/requests"><div class="grow"><div class="name">طلبيات المشتريات</div>
+    <a class="item" href="#/installs"><div class="grow"><div class="name">${esc(t('shop.installs'))}</div>
+      <div class="sub">${esc(t('shop.installsSub'))}</div></div></a>
+    <a class="item" href="#/help"><div class="grow"><div class="name">${esc(t('shop.help'))}</div>
+      <div class="sub">${esc(t('shop.helpSub'))}</div></div></a>
+    <a class="item" href="#/export"><div class="grow"><div class="name">${esc(t('shop.export'))}</div>
+      <div class="sub">${esc(t('shop.exportSub'))}</div></div></a>
+    <a class="item" href="#/aging"><div class="grow"><div class="name">${esc(t('shop.aging'))}</div>
+      <div class="sub">${esc(t('shop.agingSub'))}</div></div></a>
+    <a class="item" href="#/colors"><div class="grow"><div class="name">${esc(t('shop.colors'))}</div>
+      <div class="sub">${esc(t('shop.colorsSub'))}</div></div></a>
+    <a class="item" href="#/requests"><div class="grow"><div class="name">${esc(t('shop.requests'))}</div>
       <div class="sub">${esc(t('hub.requests', { n: arDigits((state.purchaseRequests || []).length) }))}</div></div></a>
-    <a class="item" href="#/reservations"><div class="grow"><div class="name">المتاح والمحجوز</div>
-      <div class="sub">توزيع المخزون على الأوامر · مين جاهز ومين ناقص</div></div></a>
-    <a class="item" href="#/stock"><div class="grow"><div class="name">المخزون والمشتريات</div>
+    <a class="item" href="#/reservations"><div class="grow"><div class="name">${esc(t('shop.reservations'))}</div>
+      <div class="sub">${esc(t('shop.reservationsSub'))}</div></div></a>
+    <a class="item" href="#/stock"><div class="grow"><div class="name">${esc(t('shop.stock'))}</div>
       <div class="sub">${esc(t('hub.supplies', { n: arDigits((state.deliveries || []).length), offcuts: arDigits((state.offcuts || []).filter((o) => !o.usedBy).length) }))}</div></div></a>
-    <a class="item" href="#/gallery"><div class="grow"><div class="name">معرض الأعمال</div>
+    <a class="item" href="#/gallery"><div class="grow"><div class="name">${esc(t('shop.gallery'))}</div>
       <div class="sub">${esc(t('hub.gallery', { n: arDigits((state.gallery || []).length) }))}</div></div></a>
-    <a class="item" href="#/accessories"><div class="grow"><div class="name">الإكسسوارات والزجاج</div>
+    <a class="item" href="#/accessories"><div class="grow"><div class="name">${esc(t('shop.accessories'))}</div>
       <div class="sub">${esc(t('hub.catalog', { n: arDigits(catalogOf(state.settings).length) }))}</div></div></a>
-    <a class="item" href="#/prices"><div class="grow"><div class="name">مقارنة أسعار الموردين</div>
-      <div class="sub">الأرخص لكل قطاع والفرق بالنسبة</div></div></a>
-    <a class="item" href="#/suppliers"><div class="grow"><div class="name">الموردين</div>
+    <a class="item" href="#/prices"><div class="grow"><div class="name">${esc(t('shop.priceCompare'))}</div>
+      <div class="sub">${esc(t('shop.priceCompareSub'))}</div></div></a>
+    <a class="item" href="#/suppliers"><div class="grow"><div class="name">${esc(t('shop.suppliers'))}</div>
       <div class="sub">${esc(t('hub.suppliers', { n: arDigits((state.suppliers || []).length) }))}</div></div></a>
     <a class="item" href="#/settings/kitchen"><div class="grow"><div class="name">${esc(t('kitset.title'))}</div>
       <div class="sub">${esc(t('kitset.type'))} · ${esc(t('kitset.doorTrim'))}</div></div></a>
     <a class="item" href="#/subscribe"><div class="grow"><div class="name">${esc(t('pro.current'))}</div>
       <div class="sub">${licenseState(state.settings).pro ? esc(t('pro.paid')) : esc(t('pro.free'))} · ${esc(t('pro.activateShort'))}</div></div></a>
-    <a class="item" href="#/settings/users"><div class="grow"><div class="name">المستخدمين والصلاحيات</div>
+    <a class="item" href="#/settings/users"><div class="grow"><div class="name">${esc(t('shop.users'))}</div>
       <div class="sub">${lockEnabled(state.settings) ? `${esc(t('acc.lockOn'))} · ${esc(roleLabel(session.role))}` : esc(t('acc.lockSettings'))}</div></div></a>
-    <a class="item" href="#/settings"><div class="grow"><div class="name">الإعدادات</div>
-      <div class="sub">سعر المتر، الهامش، بيانات الورشة</div></div></a>
+    <a class="item" href="#/settings"><div class="grow"><div class="name">${esc(t('shop.settings'))}</div>
+      <div class="sub">${esc(t('shop.settingsSub'))}</div></div></a>
   </div>`;
 }
 
