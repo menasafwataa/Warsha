@@ -1957,6 +1957,14 @@ Object.assign(AR_EN, {
   "هيتشال: مفيش مستندات مرتبطة": "Will be removed: no linked documents",
   "مفيش مستندات مرتبطة": "no linked documents",
   "حذف العميل": "Delete customer",
+  "اسم نوع الشغل": "Work type name",
+  "الهالك ٪": "Waste %",
+  "نسبة الهالك ٪ (على القطاعات بس)": "Waste % (profiles only)",
+  "مدفوعة": "Paid",
+  "مدفوعة جزئياً": "Partly paid",
+  "عليها باقي": "Balance due",
+  "فاتورة بدون بنود": "Invoice with no lines",
+  "مفوتَرة": "invoiced",
   "هيتشال: مفيش مستندات مرتبطة. الأول بتتنزّل نسخة احتياطية، وبعدها تكتب «احذف».": "Will be removed: no linked documents. A backup is downloaded first, then you type “delete”.",
   "احذف العميل ومستنداته": "Delete the customer and their documents",
   "حذف العميل ومستنداته": "Delete the customer and their documents",
@@ -1972,6 +1980,8 @@ PATTERNS.push(
   [/^استيراد (\d+) سطر؟$/, (m) => `Import ${m[1]} lines?`],
   [/^(.*\d)\s+موبايل$/, (m) => `${m[1]} Mobile`],
   [/^موبايل\s+(.*)$/, (m) => `Mobile ${m[1]}`],
+  [/^فاتورة (\d+)$/, (m) => `Invoice ${m[1]}`],
+  [/^(\d+) وحدة( · .*)?$/, (m) => `${m[1]} ${m[1] === '1' ? 'unit' : 'units'}${m[2] ? ' · ' + (AR_EN[m[2].replace(/^\s*·\s*/, '').trim()] || m[2].replace(/^\s*·\s*/, '')) : ''}`],
 );
 
 // ===== v709: تاريخ واحد لكل لغة، ومافيش ISO خام للمستخدم =====
