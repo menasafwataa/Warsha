@@ -6,6 +6,14 @@
 // مفيش ترجمة لبيانات المستخدم (أسماء عملاء، عناوين) — دي بتفضل زي ما هو كتبها.
 
 export const AR_EN = {
+  '1-قطاعات': '1-Profiles',
+  '2-إكسسوارات': '2-Accessories',
+  '3-زجاج': '3-Glass',
+  '4-أنظمة وماركات': '4-Systems and brands',
+  'سحاب: Volcano 70 / 120، Ultra Slim Anox، TV200 عزل حراري — مفصلي: Volcano 44، Volcano 55 للمداخل، TV400 عزل حراري': 'Sliding: Volcano 70 / 120, Ultra Slim Anox, TV200 thermal break — Hinged: Volcano 44, Volcano 55 for entrances, TV400 thermal break',
+  'سحاب: PS-6600, 8000, 9000, 9600, 9900 — مفصلي: PS-4800, PS-5600 — كرتن وول': 'Sliding: PS-6600, 8000, 9000, 9600, 9900 — Hinged: PS-4800, PS-5600 — curtain wall',
+  'سحاب: E105 Super Track، E777 Super Track (3 سكك) — مفصلي: E47 (أبواب وشبابيك)، E37 (شبابيك)': 'Sliding: E105 Super Track, E777 Super Track (3 tracks) — Hinged: E47 (doors and windows), E37 (windows)',
+  'سحاب: V170، V140 Royal، MV100 — مفصلي: V120، MV200 — كرتن وول وسكاي لايت': 'Sliding: V170, V140 Royal, MV100 — Hinged: V120, MV200 — curtain wall and skylight',
   '· طن': '· ton',
   '· كيلو': '· kilo',
   'أسعار الكيلو اللي لقيناها سوقية عامة (أبيض/ملون/ثقيل) مش لكل ماركة. مفيش مصنع ناشر قايمة كيلو باسمه.': 'The kilo prices we found are general market figures (white / coloured / heavy), not per brand. No factory publishes a kilo list under its name.',
