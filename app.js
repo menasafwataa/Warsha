@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v637 · 2026-12-22';
+const APP_VERSION = 'v638 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v637'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v638'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1041,7 +1041,7 @@ function encryptedBackupSheet(raw = null) {
         const count=Object.values(data).reduce((n,rows)=>n+rows.length,0);
         if(!active())return;
         plan=data;restore.hidden=false;
-        status.textContent=`${t('backup.review',{n:count})} ${payload.exportedAt?.slice(0,10)||''}`;
+        status.textContent=`${t('backup.review',{n:count})} ${arDate(payload.exportedAt)||''}`;
       } else {
         const payload=await backupRecordsWithMedia(await db.readBackupData());
         const bytes=await encryptBackup(payload,password);
@@ -2105,10 +2105,10 @@ function estimateBannerHtml(settings) {
   if (est.prices.length) {
     const kg = est.prices.map((p) => p.pricePerKg).sort((a, b) => a - b);
     const range = kg[0] === kg[kg.length - 1] ? String(kg[0]) : `${kg[0]}–${kg[kg.length - 1]}`;
-    bits.push(t('estb.price', { kg: arDigits(range) }));
+    bits.push(t('estb.price', { kg: arDigits(range), cur: curLabel() }));
   }
   if (est.weights) bits.push(t('estb.weights'));
-  if (est.labour != null) bits.push(t('estb.labour', { n: arDigits(Math.round(est.labour)) }));
+  if (est.labour != null) bits.push(t('estb.labour', { n: arDigits(Math.round(est.labour)), cur: curLabel() }));
   return `<div class="card" style="border:1px solid var(--warn);background:#fff7e8">
     <b style="color:var(--warn)">${esc(t('estb.title'))}</b>
     <div class="muted" style="font-size:12.5px;margin-top:4px">${esc(t('estb.body', { list: bits.join(' · ') }))}</div>
@@ -7497,7 +7497,10 @@ function viewShop() {
   // تحذير النسخة الاحتياطية لازم يبان على الشاشة اللي بيفتحها كل يوم — مش على شاشة جانبية
   const lastFile = (state.settings.backup || {}).lastFileAt || null;
   const stale = backupWarning(lastFile ? { at: lastFile } : null, { days: 7 });
-  const hasWork = (state.orders || []).length + (state.customers || []).length + (state.invoices || []).length > 0;
+  // بيانات العرض التجريبية مش شغل حقيقي: بروفايل جديد بيتزرع له عمال تجريبيين،
+  // وكان بيطلع له بانر «النسخة الاحتياطية متأخرة» قبل ما يعمل أي حاجة.
+  const realRec = (x) => x && !/^demo-/.test(String(x.id || ''));
+  const hasWork = [...(state.orders || []), ...(state.customers || []), ...(state.invoices || [])].some(realRec);
   view().innerHTML = `${stale.show && hasWork ? `<a class="stalebar" href="#/settings">${esc(stale.text)} ${t('backup.tapSave')}</a>` : ''}
     ${homeGrid()}
     <div class="card">
@@ -8387,9 +8390,9 @@ function viewCosts() {
       ${flags.estimated ? `<p class="muted" style="font-size:12px;color:var(--warn);font-weight:700">${esc(t('cost2.flag'))}</p>
       ${(() => { const est = estimateInputs(S); if (!est.any) return '';
         const bits = [];
-        if (est.prices.length) bits.push(t('estb.price', { kg: arDigits((() => { const v = est.prices.map((p) => p.pricePerKg).sort((x, y) => x - y).filter((n, i, a) => a.indexOf(n) === i); return v.length > 1 ? `${v[0]}–${v[v.length - 1]}` : String(v[0]); })()) }));
+        if (est.prices.length) bits.push(t('estb.price', { cur: curLabel(), kg: arDigits((() => { const v = est.prices.map((p) => p.pricePerKg).sort((x, y) => x - y).filter((n, i, a) => a.indexOf(n) === i); return v.length > 1 ? `${v[0]}–${v[v.length - 1]}` : String(v[0]); })()) }));
         if (est.weights) bits.push(t('estb.weights'));
-        if (est.labour != null) bits.push(t('estb.labour', { n: arDigits(Math.round(est.labour)) }));
+        if (est.labour != null) bits.push(t('estb.labour', { n: arDigits(Math.round(est.labour)), cur: curLabel() }));
         return `<p class="muted" style="font-size:12px;margin:2px 4px 8px">${esc(t('estb.body', { list: bits.join(' · ') }))}</p>`;
       })()}` : ''}
     </div>
@@ -19639,7 +19642,7 @@ function currenciesCard() {
     <p class="muted" style="margin:0 0 8px;font-size:12px">${t('cur.sub')}</p>
     ${list.map((c) => `<div class="row" style="align-items:flex-end;margin-top:6px">
       <div style="flex:1"><label>${esc(c.name)} (${esc(c.code)})</label>
-        ${c.base ? `<div class="sum"><span>${t('cur.base')}</span><b>1</b></div>`
+        ${c.base ? `<div class="sum"><span>${t('cur.base')}</span><b>1 ${esc(c.ar)}</b></div>`
           : `<input data-cur="${esc(c.code)}" type="text" inputmode="decimal" value="${esc(c.rate)}">`}
       </div>
     </div>`).join('')}
