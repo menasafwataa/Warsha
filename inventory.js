@@ -19,7 +19,9 @@ export function countRecord({ date, lines, note, warehouseId } = {}) {
   const rows = (lines || [])
     .filter((l) => l && l.counted != null && String(l.counted).trim() !== '')
     .map((l) => {
-      const n = Number(String(l.counted).trim());
+      // v720: الرقم ممكن يتكتب بالأرقام العربية-الهندية (٤) — Number() بترجّع NaN فكانت بترمي استثناء وتوقّع الشاشة
+      const raw = String(l.counted).trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/٫/g, '.').replace(/[٬,]/g, '');
+      const n = Number(raw);
       if (!Number.isFinite(n) || n < 0) throw new Error('الجرد لازم رقم ٠ أو أكتر');
       return { profileSystem: l.profileSystem, role: l.role || 'frame', color: l.color || '', counted: n };
     })
