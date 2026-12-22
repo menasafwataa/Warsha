@@ -1645,7 +1645,7 @@ const ROLE_EN = { 'درفة': 'sash', 'حلق': 'frame', 'تشابك': 'interloc
 const PAINT_EN = { 'عند الدهان': 'At the painter', 'رجع جزئي': 'Partly back', 'خلص ورجع': 'Done and back', 'متأخر': 'Late' };
 
 const PATTERNS = [
-  [/^كتالوج (.+) ص\.(\d+)(.*)$/, (m) => `Catalogue ${String(m[1]).split(' ').map((w) => AR_EN[w] || w).join(' ')} p.${m[2]}${m[3]}`],
+  [/^(.*?)كتالوج (.+?) ص\.(\d+)(.*)$/, (m) => `${m[1]}Catalogue ${String(m[2]).split(' ').map((w) => AR_EN[w] || w).join(' ')} p.${m[3]}${m[4]}`],
   [/^تحصيل من العملاء$/, () => 'Collected from customers'],
   [/^مرتجع بيع( \(.+\))?$/, (m) => `Sales return${m[1] || ''}`],
   [/^⚠ التقييم بيقول (.+) عود وجدول الأرصدة بيقول (.+) عود — مينفعش يختلفوا$/, (m) => `⚠ Valuation says ${m[1]} bars and the balance table says ${m[2]} bars — they must not differ`],
