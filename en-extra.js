@@ -651,7 +651,6 @@ export const AR_EN = {
   'إيجار الورشة': 'Workshop rent',
   'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)': 'Estimated — published figures (Cairo, December 2026)',
   'الورشة: ': 'Workshop: ',
-  'وليد عادل': 'Walid Adel',
   'المعادي': 'Maadi',
   'محمود عليان': 'Mahmoud Alyan',
   'الشيخ زايد': 'Sheikh Zayed',
