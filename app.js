@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v670 · 2026-12-22';
+const APP_VERSION = 'v671 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v670'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v671'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -668,6 +668,7 @@ async function boot() {
   }
   // اللغة: بتتقرا من إعدادات الورشة، وبتتطبق على الصفحة (اتجاه + تسميات)
   setLang((state.settings && state.settings.lang) || 'ar');
+  rememberLang((state.settings && state.settings.lang) || 'ar');
   // لغة الأرقام والتواريخ: «ج» عربي وEGP إنجليزي — من نفس إعداد اللغة
   setMoneyLang((state.settings && state.settings.lang) || 'ar');
   // عملة الورشة: بتتقرا من إعداداتها مرة عند الفتح، وكل الأرقام بتطلع بيها
@@ -1934,7 +1935,7 @@ function route() {
   try {
     const want = (state.settings && state.settings.lang) || 'ar';
     if (getLang() !== want) {
-      setLang(want); setMoneyLang(want); applyDocumentLang(want);
+      setLang(want); setMoneyLang(want); applyDocumentLang(want); rememberLang(want);
       try { applyNavLabels(); } catch (e) { void e; }
     }
   } catch (e) { void e; }
@@ -1979,6 +1980,11 @@ function route() {
 // الشاشة بتترسم أكتر من مرة (هيكل تحميل وبعدين المحتوى)، فأي مستمع بيتربط بالحقل جوه رندر
 // بيضيع مع الرندر اللي بعده — والنتيجة إن الكتابة كانت بتاكل حروف والقايمة ما تتفلترش.
 // الحل: مستمع واحد على المستند بيتعامل مع الحقل وقت الحدث، مش وقت الرسم.
+/** نسخة صغيرة من لغة الشاشة في localStorage — شاشة الانتظار في index.html بتقراها قبل ما التطبيق يفتح. */
+function rememberLang(code) {
+  try { localStorage.setItem('warsha.lang', code === 'en' ? 'en' : 'ar'); } catch (err) { void err; }
+}
+
 let listSearchBound = false;
 function bindListSearch() {
   if (listSearchBound) return;
@@ -5573,6 +5579,7 @@ function viewSettings() {
       setLang(el.value);
       setMoneyLang(el.value);
       applyDocumentLang(el.value);
+      rememberLang(el.value);
       applyNavLabels();
       await saveGlass();
       viewSettings();
@@ -14981,7 +14988,7 @@ function viewReservations() {
   view().innerHTML = `
     <div class="card">
       <h2>توزيع المخزون على الأوامر</h2>
-      <p class="muted">الأوامر بالترتيب: الأقدم بيحجز الأول من المخزون والبواكي، واللي بعده ياخد اللي فضل. عشان كده رقم «المتاح» هنا هو اللي فعلًا متاح للأمر ده، مش رصيد المخزن كله.</p>
+      <p class="muted">${t('resv.intro')}</p>
       <div class="sum"><span>${t('prod.openOrders')}</span><b>${esc(tot.orders)}</b></div>
       <div class="sum"><span>أوامر جاهزة بالكامل</span><span>${esc(tot.ready)}</span></div>
       <div class="sum"><span>أوامر جزئية</span><span>${esc(tot.partial)}</span></div>
@@ -14995,8 +15002,8 @@ function viewReservations() {
       ${res.rows.length ? res.rows.map((r) => `<div class="item">
         <div class="grow">
           <div class="name">${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
-          <div class="sub">${esc(r.date || '')} · مطلوب ${esc(r.need)} · محجوز ${esc(r.reserved)} · ${r.short > 0 ? `ناقص ${esc(r.short)}` : 'جاهز'}${r.offcutsUsed ? ` · ${esc(r.offcutsUsed)} باقة` : ''}</div>
-          ${r.groups.map((g) => `<div class="sub" style="font-size:12px">${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem)} · ${esc(g.roleName || g.role)}${g.color ? ' · ' + esc(g.color) : ''} — متاح ${esc(g.available)} · محجوز ${esc(g.reserved)}${g.short ? ` · ناقص ${esc(g.short)}` : ''}</div>`).join('')}
+          <div class="sub">${t('resv.orderLine', { date: esc(r.date || ''), need: esc(r.need), res: esc(r.reserved), short: r.short > 0 ? t('resv.short', { n: esc(r.short) }) : t('resv.ready') })}${r.offcutsUsed ? ' · ' + t('resv.bundles', { n: esc(r.offcutsUsed) }) : ''}</div>
+          ${r.groups.map((g) => `<div class="sub" style="font-size:12px">${t('resv.groupLine', { ps: esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem), role: esc(g.roleName || g.role), color: g.color ? ' · ' + esc(g.color) : '', av: esc(g.available), res: esc(g.reserved), short: g.short ? t('resv.groupShort', { n: esc(g.short) }) : '' })}</div>`).join('')}
         </div>
         <a class="btn" href="#/order/${esc(r.orderId)}/buy">الشراء</a>
       </div>`).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}

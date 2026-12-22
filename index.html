@@ -70,13 +70,17 @@
 // السبب: ملفات الموديولات مالهاش رقم نسخة في اسمها، فالمتصفح ممكن يلقط نسخة قديمة
 // من كاشه في أول دقايق بعد أي رفعة، وساعتها الموديول بيفشل والتطبيق يطلع شاشة بيضا.
 // هنا بنجيب ملفات الكود من الشبكة بالإجبار ونجرب تاني مرة واحدة قبل ما نستسلم.
-const V = '670';
+const V = '671';
 // شاشة انتظار بدل صفحة فاضية: التحميل الأول بعد أي رفعة بيجيب ١٢٥ موديول، ولو النت بطيء
 // أو فيه ملف قديم في الكاش، الشاشة الفاضية بتقرا «البرنامج باظ» وهو لسه بيحمّل.
 (() => {
   const v = document.getElementById('view');
+  // لغة الشاشة محفوظة في قاعدة البيانات، ومش متاحة هنا قبل ما التطبيق يفتح —
+  // فبنحتفظ بنسخة صغيرة في localStorage عشان شاشة الانتظار تطلع بلغة الورشة.
+  const EN = (() => { try { return localStorage.getItem('warsha.lang') === 'en'; } catch (e) { return false; } })();
+  const L = (ar, en) => (EN ? en : ar);
   const wait = () => {
-    if (v && !v.textContent.trim()) v.innerHTML = '<div class="card" id="bootWait"><p>بيحمّل…</p></div>';
+    if (v && !v.textContent.trim()) v.innerHTML = '<div class="card" id="bootWait"><p>' + L('بيحمّل…', 'Loading…') + '</p></div>';
   };
   const done = () => { const w = document.getElementById('bootWait'); if (w) w.remove(); };
   wait();
@@ -113,7 +117,7 @@ try {
   const attempt = (n) => start(n ? '&r=' + n : '').catch(async () => {
     if (n === 0) { try { await warm(); } catch (e) { void e; } return attempt(1); }
     if (n < 2) { await new Promise((r) => setTimeout(r, 900)); return attempt(n + 1); }
-    if (v) v.innerHTML = '<div class="card"><p>التطبيق مالوش نفس يفتح. اقفل الصفحة وافتحها تاني.</p><button class="btn block" id="bootRetry" style="margin-top:10px">جرّب تاني</button></div>';
+    if (v) v.innerHTML = '<div class="card"><p>' + L('التطبيق مالوش نفس يفتح. اقفل الصفحة وافتحها تاني.', 'The app could not open. Close the page and open it again.') + '</p><button class="btn block" id="bootRetry" style="margin-top:10px">' + L('جرّب تاني', 'Try again') + '</button></div>';
     const b = document.getElementById('bootRetry');
     if (b) b.onclick = () => location.reload();
   });
@@ -124,9 +128,9 @@ try {
   setTimeout(() => {
     const w = document.getElementById('bootWait');
     if (!w || !w.isConnected) return;
-    w.innerHTML = '<p>التحميل واقف — غالبًا فيه نسخة قديمة محفوظة على الجهاز.</p>'
-      + '<button class="btn primary block" id="bootHard" style="margin-top:10px">نظّف النسخة القديمة وافتح تاني</button>'
-      + '<button class="btn block" id="bootSoft" style="margin-top:8px">جرّب تاني</button>';
+    w.innerHTML = '<p>' + L('التحميل واقف — غالبًا فيه نسخة قديمة محفوظة على الجهاز.', 'Loading is stuck — there is probably an old copy saved on this device.') + '</p>'
+      + '<button class="btn primary block" id="bootHard" style="margin-top:10px">' + L('نظّف النسخة القديمة وافتح تاني', 'Clear the old copy and open again') + '</button>'
+      + '<button class="btn block" id="bootSoft" style="margin-top:8px">' + L('جرّب تاني', 'Try again') + '</button>';
     const hard = document.getElementById('bootHard');
     if (hard) hard.onclick = async () => {
       hard.disabled = true;
