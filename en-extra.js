@@ -1569,6 +1569,13 @@ function isUserData(node) {
   return !!(el.classList && el.classList.contains('name'));
 }
 
+// ===== v683: ألفاظ التقدير في سطور التكلفة =====
+Object.assign(AR_EN, {
+  "فيه تقديري": "partly estimated",
+  "تقديرية": "estimated",
+  "تقديري": "estimated"
+});
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
