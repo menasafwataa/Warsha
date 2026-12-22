@@ -35,7 +35,7 @@ ok('صفحة العميل وكشف الحساب واللوحة بيعرضوا ب
   // كشف الحساب بقى صف لكل عملة (مفيش جمع بين عملتين)، فالمتحان بيتأكد إن التقسيم موجود
   assert.ok(/const blocks = statementCurrencies\(/.test(src), 'كشف الحساب لسه بيجمع عملات');
   // v701: قرار مينا — اللوحة بتعرض الرقم من غير رمز عملة، والوحدة مرة واحدة في العنوان.
-  assert.ok(/const dashMoney = \(n\) => \(dashCur === 'mixed' \? t\('money\.mixed', \{ amt: egp\(n\) \}\) : fmtNum\(n\)\)/.test(src), 'لوحة القيادة مش من غير رمز');
+  assert.ok(/const dashMoney = \(n\) => \(dashCur === 'mixed' \? t\('money\.mixed', \{ amt: egp\(n\) \}\) : dashNum\(n\)\)/.test(src), 'لوحة القيادة مش من غير رمز');
   assert.ok(/money\.mixed/.test(src), 'المجموع المختلط مش متعلّم');
 });
 
