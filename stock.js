@@ -17,7 +17,21 @@ const r1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
 const uid = (p) => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 // v720: مفتاح المخزون لازم يتوحّد — «White» و«white» و« White » صنف واحد.
 // قبل كده الصرف من لون مكتوب بحرف صغير كان بيفتح سطر جديد ويطلع رصيد سالب.
-const normColor = (c) => String(c == null ? '' : c).trim().replace(/\s+/g, ' ').toLowerCase();
+// v723: كود لون واحد لكل الأسماء — «أبيض» (من قايمة الأمر) و«White» (مكتوب في الشراء)
+// و«white» لازم يبقوا نفس الصنف. قبل كده كانوا ٣ أصناف والرصيد بيطلع سالب.
+const COLOUR_CODES = {
+  'أبيض': 'white', 'white': 'white',
+  'رصاصي': 'grey', 'رمادي': 'grey', 'grey': 'grey', 'gray': 'grey',
+  'أسود': 'black', 'black': 'black',
+  'خشبي': 'wood', 'wood': 'wood',
+  'ذهبي': 'gold', 'gold': 'gold',
+};
+export const stockColourKey = (c) => {
+  const raw = String(c == null ? '' : c).trim().replace(/\s+/g, ' ');
+  const low = raw.toLowerCase();
+  return COLOUR_CODES[raw] || COLOUR_CODES[low] || low;
+};
+const normColor = stockColourKey;
 const keyOf = (g) => `${g.profileSystem}|${g.role}|${normColor(g.color)}`;
 
 /** أسماء أجزاء القطاع بالعربي — مصدر واحد للشاشة والورق والتصدير. */

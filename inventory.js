@@ -72,17 +72,22 @@ export function adjustmentsFromCount(count, balances = []) {
     }));
 }
 
+// v724: الحد الأدنى لكل قطاع/جزء — مش لكل لون. قبل كده الحفظ كان بيكتب المفتاح
+// من غير اللون والقراية بتدور على المفتاح باللون، فخانة «حد أدنى» كانت تفضل فاضية دايمًا.
+export const minKeyOf = (g) => `${g.profileSystem}|${g.role || 'frame'}`;
+
 /** الحد الأدنى: من الإعدادات، وإلا صفر (مفيش تنبيه). */
 export function minOf(settings = {}, g) {
   const min = (settings.stock && settings.stock.min) || {};
-  const v = min[keyOf(g)];
+  const k = minKeyOf(g);
+  const v = min[k] != null ? min[k] : min[keyOf(g)];
   return Number(v) || 0;
 }
 
 export function setMin(settings, g, bars) {
   settings.stock = settings.stock || {};
   settings.stock.min = settings.stock.min || {};
-  const k = keyOf(g);
+  const k = minKeyOf(g);
   const v = Number(bars) || 0;
   if (v > 0) settings.stock.min[k] = v; else delete settings.stock.min[k];
   return settings.stock.min;
