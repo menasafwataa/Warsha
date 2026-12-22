@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v683 · 2026-12-22';
+const APP_VERSION = 'v684 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v683'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v684'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7961,16 +7961,16 @@ function viewExpenses() {
         const mixed = rowsB.filter((r) => r.basis === 'mixed').length;
         const est = rowsB.filter((r) => r.basis === 'estimated').length;
         const line = estimated.length
-          ? `${arDigits(estimated.length)} فاتورة فيهم جزء بتكلفة تقديرية${mixed ? ` (${arDigits(mixed)} استهلاك فعلي + تقديري)` : ''}${est ? ` · ${arDigits(est)} من غير صرف مسجّل فاتحسبت على تكلفة الأمر التقديرية` : ''}`
+          ? t('exp.fifoLine', { n: arDigits(estimated.length) }) + (mixed ? t('exp.fifoMixed', { m: arDigits(mixed) }) : '') + (est ? t('exp.fifoEst', { e: arDigits(est) }) : '')
           : '';
-        return `<p class="muted" style="font-size:12px;margin:0 0 6px">التكلفة محسوبة بالاستهلاك الفعلي من فواتير الشراء (FIFO).${line ? ' · ' + line : ''}</p>`;
+        return `<p class="muted" style="font-size:12px;margin:0 0 6px">${t('exp.fifoNote')}${line ? ' · ' + line : ''}</p>`;
       })()}
       <div class="sum"><span>الإيراد</span><span>${egp(profit.revenue)}</span></div>
       <div class="sum"><span>− تكلفة مباشرة</span><span>${egp(profit.directCost)}</span></div>
       <div class="sum"><span>= ربح قبل المصاريف</span><b>${egp(profit.grossProfit)}</b></div>
       <div class="sum"><span>− مصاريف الورشة</span><span>${egp(profit.overhead.total)}</span></div>
       <div class="sum" style="font-size:18px;font-weight:700"><span>صافي الربح <span class="muted" style="font-size:11px;font-weight:400">(${esc(t('profit.basisInvoice'))})</span></span><span style="color:${profit.netProfit >= 0 ? 'var(--ok)' : 'var(--accent)'}">${egp(profit.netProfit)}</span></div>
-      <p class="muted">${profit.m2 ? `${profit.m2} ${t('common.m2')} · على المتر: ${egp(profit.perM2.revenue)} بيع، ناقص ${egp(profit.perM2.directCost)} تكلفة، ناقص ${egp(profit.perM2.overhead)} مصاريف (استرشادي)` : 'مفيش شغل في الشهر ده'}</p>
+      <p class="muted">${profit.m2 ? t('exp.perM2', { m2: profit.m2, rev: egp(profit.perM2.revenue), cost: egp(profit.perM2.directCost), oh: egp(profit.perM2.overhead) }) : t('exp.noWork')}</p>
       ${profit.warnings.length ? `<p class="note">${profit.warnings.map(esc).join(' · ')}</p>` : ''}
       ${(profit.costBasis || []).length ? `<details style="margin-top:8px"><summary>تفصيل التكلفة فاتورة فاتورة</summary>
         <div style="overflow-x:auto;margin-top:6px">
