@@ -8,6 +8,15 @@
 
 
 export const AR_EN = {
+  'من خريطة القص نفسها. البواقي الصالحة (≥ الحد) مش هالك — بترجع مخزون. الهالك = اللي مش هينفع تاني.': 'Taken from the cut map itself. Usable offcuts (≥ the limit) are not waste — they go back to stock. Waste is what cannot be used again.',
+  'صدّر من Excel ملف CSV (UTF-8) وحطه هنا، أو الزق المحتوى. البرنامج بيعرض معاينة الأول، وما بيكتبش حاجة غير لما تدوس «استورد».': 'Export a CSV file (UTF-8) from Excel and put it here, or paste the content. The app shows a preview first and writes nothing until you press «Import».',
+  'الطلبية مستند للمورد. لما البضاعة توصل بتسجّل استلام، والاستلام بيعمل توريد بيدخل المخزون — الرصيد مايتكتبش بإيد.': 'A purchase request is a document for the supplier. When the goods arrive you record a receipt, and the receipt creates a supply that goes into stock — the balance is never typed by hand.',
+  'من عرض الفتحة (الوتر) وارتفاع القوس بنحسب نصف القطر والزاوية وطول القوس — هندسة دايرة معروفة، مش رقم من عندنا.': 'From the opening width (the chord) and the arc height we work out the radius, the angle and the arc length — standard circle geometry, not a number of ours.',
+  'الطلبية مستند للمورد. لما البضاعة توصل بتسجّل استلام، والاستلام بيعمل توريد بيدخل المخزون — الرصيد مايتكتبش بإيد.': 'A request is a document for the supplier. When goods arrive you record a receipt, and the receipt creates stock in — the balance is never typed by hand.',
+  'القفل ده قفل استخدام: بيمنع اللي واقف على الجهاز من إنه يفتح شاشات مش من شغله. مش تشفير — البيانات محفوظة على الجهاز، وأي حد بيفتح أدوات المتصفح يقدر يشوفها. لو عايز سرية حقيقية، دي حاجة تانية.': 'This lock is a usage lock: it stops whoever is on the device from opening screens that are not theirs. It is not encryption — the data sits on the device.',
+  'صدّر من Excel ملف CSV (UTF-8) وحطه هنا، أو الزق المحتوى. البرنامج بيعرض معاينة الأول، وما بيكتبش حاجة غير لما تدوس «استورد».': 'Export a CSV (UTF-8) from Excel and put it here, or paste the content.',
+  'من خريطة القص نفسها. البواقي الصالحة (≥ الحد) مش هالك — بترجع مخزون. الهالك = اللي مش هينفع تاني.': 'From the cut map itself. Usable offcuts (≥ the minimum) are not waste — they go back to stock. Waste = what is unusable.',
+  'من عرض الفتحة (الوتر) وارتفاع القوس بنحسب نصف القطر والزاوية وطول القوس — هندسة دايرة معروفة، مش رقم من عندنا.': 'From the opening width (the chord) and the arc height we work out the radius, angle and arc length — plain circle geometry, not an invented number.',
   'السعر مش متسجل': 'price not recorded',
   'الصنف اللي بتربطه ببند تكلفة (مفصلة، مقبض، نوع زجاج) سعره هنا هو اللي بيتحسب في أمر الشغل، والمخزون بيتقارن بالمطلوب في «الشراء والقص».': 'An item you link to a cost line (hinge, handle, glass type) is priced here for the work order, and stock is compared with what is needed in Buying and cutting.',
   'الكود على ملصق الوحدة. المسح بيسجل إن المرحلة اللي بعد آخر مسحة خلصت. لو مفيش كاميرا، اكتب الكود بإيدك أو استخدم سكانر USB (بيكتب ويدوس Enter).': 'The code is on the unit label. A scan marks the stage after the last scan as done. With no camera, type the code or use a USB scanner (it types and presses Enter).',
@@ -44,7 +53,6 @@ export const AR_EN = {
   'نوع الأجر': 'Wage type',
   'القيمة (جنيه في اليوم / للقطعة / للمتر / %)': 'Value (EGP per day / per piece / per metre / %)',
   'عدّ اللي في المخزن فعلًا. الفرق بيتسجل مستند تسوية، والرصيد بيتظبط بيه — مش بنكتب رقم على طول.': 'Count what is actually in stock. The difference is recorded as an adjustment document and the balance is corrected with it — no number is simply typed in.',
-  'من خريطة القص نفسها. البواقي الصالحة (≥ الحد) مش هالك — بترجع مخزون. الهالك = اللي مش هينفع.': 'From the cut map itself. Usable offcuts (≥ the minimum) are not waste — they go back to stock. Waste = what is unusable.',
   '+ صنف جديد': '+ New item',
   'سيليكون': 'Silicone',
   'مسامير': 'Screws',
@@ -88,7 +96,6 @@ export const AR_EN = {
   'حفظ الطلبية': 'Save the request',
   'سعر العود': 'Bar price',
   'لسه مفيش بنود.': 'No lines yet.',
-  'الطلبية مستند للمورد. لما البضاعة توصل بتسجّل استلام، والاستلام بيعمل توريد بيدخل المخزون — الرصيد مش بيتكتب بإيد.': 'A request is a document for the supplier. When goods arrive you record a receipt, and the receipt creates stock in — the balance is never typed by hand.',
   '3 · 4 · 5 · 6 mm · شبابيك · أبواب': '3 · 4 · 5 · 6 mm · windows · doors',
   '4 · 6 mm · شبابيك · أبواب': '4 · 6 mm · windows · doors',
   '4 · 6 mm · شبابيك · أبواب · كبائن شاور': '4 · 6 mm · windows · doors · shower cabins',
@@ -118,7 +125,6 @@ export const AR_EN = {
   'زاوية القص لكل طرف': 'Cut angle per end',
   'طول القوس المفرود': 'Unrolled arc length',
   'طول القوس للقطعة الواحدة': 'Arc length per piece',
-  'من عرض الفتحة (الوتر) وارتفاع القوس بنحسب نصف القطر والزاوية وطول القوس — هندسة دايرة معروفة، مش رقم مخترع.': 'From the opening width (the chord) and the arc height we work out the radius, angle and arc length — plain circle geometry, not an invented number.',
   'نسبة هدر الدرفلة مش متسجلة في الإعدادات — الطول المطلوب مش محسوب — سجّل نسبة هدر الدرفلة من الإعدادات.': 'The rolling waste percentage is not recorded in settings — the required length is not calculated — record it in settings.',
   'هدر الدرفلة %': 'Rolling waste %',
   'تجميع: —': 'Assembly: —',
@@ -316,7 +322,6 @@ export const AR_EN = {
   'الخامة بُعد في البرنامج: قطاعاتها، أنواع شغلها، وسعر مترها. الأمر بيتحسب بخامة واحدة.': 'Material is a dimension in the app: its profiles, job types and metre price. An order is costed with one material.',
   'أي قطاع بيتضاف من هنا أو بلزق قايمة أسعار، وبيدخل التخصيم وتقرير المواد على طول.': 'Any profile is added here or by pasting a price list, and goes straight into deduction and the materials report.',
   'تعدد المستخدمين': 'Multiple users',
-  'القفل ده قفل استخدام: بيمنع اللي واقف على الجهاز من إنه يفتح شاشات مش من شغله. مش تشفير — البيانات على الجهاز.': 'This lock is a usage lock: it stops whoever is on the device from opening screens that are not theirs. It is not encryption — the data sits on the device.',
   'الكمية × متوسط سعر التوريد الفعلي. الصنف اللي من غير توريد بسعر قيمته مش معروفة — مابيتحسبش صفر': 'Quantity × the actual average supply price. An item with no priced supply has an unknown value — it is not counted as zero',
   'مثال: 6000': 'e.g. 6000',
   'طباعة طلب الزجاج': 'Print the glass order',
@@ -365,10 +370,8 @@ export const AR_EN = {
   'بالقطاع واللون': 'By profile and colour',
   'بواقي صالحة': 'Usable offcuts',
   'طباعة': 'Print',
-  'من خريطة القص نفسها. البواقي الصالحة (≥ الحد) مش هالك — بترجع مخزون.': 'From the cut map itself. Usable offcuts (≥ the minimum) are not waste — they go back to stock.',
   '+ طلبية جديدة': '+ New request',
   'الطلبيات': 'Requests',
-  'الطلبية مستند للمورد. لما البضاعة توصل بتسجّل استلام، والاستلام بيعمل توريد بيدخل المخزون.': 'A request is a document for the supplier. When goods arrive you record a receipt, and the receipt creates stock in.',
   'متبقي': 'Remaining',
   'مستلم': 'Received',
   'مفتوحة (لسه فيها متبقي)': 'Open (still has a balance)',
@@ -409,7 +412,6 @@ export const AR_EN = {
   'أو الزق المحتوى': 'Or paste the content',
   'اختار ملف CSV': 'Choose a CSV file',
   'استيراد': 'Import',
-  'صدّر من Excel ملف CSV (UTF-8) وحطه هنا، أو الزق المحتوى.': 'Export a CSV (UTF-8) from Excel and put it here, or paste the content.',
   'عملاء': 'Customers',
   'معاينة': 'Preview',
   'مفيش ملف مختار': 'No file chosen',
@@ -512,7 +514,6 @@ export const AR_EN = {
   'عدد القطع في القوس': 'Pieces in the arc',
   'عرض الفتحة (مم)': 'Opening width (mm)',
   'فتحة مقوّسة': 'Arched opening',
-  'من عرض الفتحة (الوتر) وارتفاع القوس بنحسب نصف القطر والزاوية وطول القوس — هندسة دايرة معروفة، مفيش تقدير.': 'From the opening width (the chord) and the arc height we work out the radius, angle and arc length — plain circle geometry, nothing estimated.',
   'نصف القطر': 'Radius',
   'دوّر بالاسم أو الكود': 'Search by name or code',
   'مفصلات': 'Hinges',
@@ -1574,6 +1575,13 @@ Object.assign(AR_EN, {
   "فيه تقديري": "partly estimated",
   "تقديرية": "estimated",
   "تقديري": "estimated"
+});
+
+// ===== v685: أمثلة الخانات (من قايمة المراجع) =====
+Object.assign(AR_EN, {
+  "كاوتش متر 12.5\nشريط لاصق 45\nمسامير كيلو 38": "Rubber per metre 12.5\nAdhesive tape 45\nScrews per kilo 38",
+  "9642\tPS صغير\t40\t145\t1.1\t6000": "9642\tPS small\t40\t145\t1.1\t6000",
+  "قطاع مرجعي (مثال منشور)": "Reference profile (published example)"
 });
 
 export function translateDom(root, lang) {

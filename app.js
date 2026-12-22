@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v684 · 2026-12-22';
+const APP_VERSION = 'v686 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v684'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v686'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1992,6 +1992,14 @@ const TR_KINDS = {
   'خزنة': 'tr.kind.cash', 'بنك': 'tr.kind.bank'
 };
 /** رمز العملة بلغة الشاشة: «ج» عربي وEGP إنجليزي. */
+/** اسم نوع الأجر: الأسماء المدمجة («يومية»/«بالقطعة») تتترجم، واسم الورشة الحر يفضل زي ما هو. */
+function wageTypeLabel(name) {
+  const k = String(name || '').trim();
+  if (k === 'يومية') return t('wt.daily');
+  if (k === 'بالقطعة') return t('wt.piece');
+  return k;
+}
+
 function curSym() {
   const c = moneyCurrency();
   return (getLang() === 'en' ? (c.en || c.code) : c.ar) || c.code;
@@ -6229,12 +6237,12 @@ function viewPrices() {
   const best = Object.entries(cheapestCount).sort((a, b) => b[1] - a[1])[0];
   view().innerHTML = `
     <div class="card">
-      <div class="sum"><span>${arDigits(priced.length)} قطاع فيه أسعار موردين</span><span class="muted">${arDigits(suppliers.length)} مورد</span></div>
+      <div class="sum"><span>${esc(t('sup.profilesPriced', { n: arDigits(priced.length) }))}</span><span class="muted">${esc(t('sup.suppliersN', { n: arDigits(suppliers.length) }))}</span></div>
       ${best ? `<div class="sum"><span>الأرخص في أكتر قطاعات</span><b>${esc((suppliers.find((s) => s.id === best[0]) || {}).name || '')} · ${arDigits(best[1])} قطاع</b></div>` : ''}
       <p class="muted" style="margin-top:8px">المقارنة على سعر المتر: سعر العود ÷ طول العود، أو سعر الكيلو × وزن المتر — عشان الأسعار تبقى على نفس الأساس. الأسعار بتتسجل من شاشة المورد، والبرنامج ما بيخترعش سعر مكان اللي مش متسجل.</p>
     </div>
     ${priced.length ? priced.map((c) => `<div class="card">
-      <div class="sum"><span><b>${esc(c.name)}</b></span><span class="muted">${arDigits(c.pricedCount)} مورد بسعر</span></div>
+      <div class="sum"><span><b>${esc(c.name)}</b></span><span class="muted">${esc(t('sup.pricedN', { n: arDigits(c.pricedCount) }))}</span></div>
       ${c.cheapestId ? `<div class="sum"><span>الأرخص</span><b>${esc((suppliers.find((s) => s.id === c.cheapestId) || {}).name || '')} · ${egp(c.cheapestPerM)}${t('unit.perM')}</b></div>` : ''}
       ${c.spreadPct != null ? `<div class="sum"><span>الفرق بين الأرخص والأغلى</span><span>${arDigits(c.spreadPct)}٪</span></div>` : ''}
       <div style="margin-top:8px">
@@ -6351,7 +6359,7 @@ function viewSuppliers() {
           <option value="zero" ${sel('zero', f.balance)}>مصفّر</option>
         </select></div>
       </div>
-      <div class="sum"><span>النتيجة</span><span>${esc(res.total)} من ${esc(res.all)}</span></div>
+      <div class="sum"><span>${esc(t('sup.result'))}</span><span>${esc(t('common.ofN', { a: res.total, b: res.all }))}</span></div>
       ${(() => {
         // مفيش أي رصيد مسجل؟ «مفيش حساب» — مش «٠ ج» كإنه رصيد حقيقي
         const any = Number(res.totalDue) !== 0 || Number(res.totalCredit) !== 0;
@@ -14958,7 +14966,7 @@ function viewPayroll() {
       ${p.rows.length ? p.rows.map((r) => `<div class="item" data-row="${esc(r.workerId)}">
         <div class="grow">
           <div class="name">${esc(r.name)}</div>
-          <div class="sub">${esc(r.wageTypeName)} · ${t('pay.daysLine', { p: esc(r.days.present), h: r.days.half ? ' + ' + t('pay.halfN', { n: esc(r.days.half) }) : '', o: r.days.overtime ? ' · ' + t('pay.overtimeN', { n: esc(r.overtimeHours) }) : '', a: r.days.absent ? ' · ' + t('pay.absentN', { n: esc(r.days.absent) }) : '' })}</div>
+          <div class="sub">${esc(wageTypeLabel(r.wageTypeName))} · ${t('pay.daysLine', { p: esc(r.days.present), h: r.days.half ? ' + ' + t('pay.halfN', { n: esc(r.days.half) }) : '', o: r.days.overtime ? ' · ' + t('pay.overtimeN', { n: esc(r.overtimeHours) }) : '', a: r.days.absent ? ' · ' + t('pay.absentN', { n: esc(r.days.absent) }) : '' })}</div>
           <div class="sub">${t('pay.dueLine', { d: egp(r.dueTotal), a: egp(r.advances), p: egp(r.paid) })}</div>
           ${r.note ? `<div class="sub muted">${esc(r.note)}</div>` : ''}
           ${r.warnings && r.warnings.length ? `<div class="sub" style="color:var(--danger,#c00)">${esc(r.warnings[0])}</div>` : ''}
@@ -16358,7 +16366,7 @@ function viewDanger() {
       <h2>تصفير الدفتر</h2>
       <p class="muted">بيشيل كل المستندات ويسيب الإعدادات (الأسعار والقطاعات والألوان والصنايعية والموردين والمستخدمين). قبل التنفيذ بتنزّل نسخة احتياطية إجبارية.</p>
       ${plan.rows.map((r) => `<div class="sum"><span>${esc(BACKUP_STORE_NAMES[r.store] || r.store)}</span><span>${esc(r.count)}</span></div>`).join('') || '<p class="muted">مفيش مستندات أصلاً.</p>'}
-      <div class="sum" style="font-weight:700"><span>الإجمالي</span><span>${esc(plan.total)} سجل</span></div>
+      <div class="sum" style="font-weight:700"><span>${esc(t('common.total'))}</span><span>${esc(t('dng.records', { n: plan.total }))}</span></div>
       <p class="muted" style="font-size:12px">بيتبقى: ${esc(plan.kept.join(' · '))}</p>
       <button class="btn block" id="resetBtn" ${plan.total ? '' : 'disabled'}>نزّل نسخة احتياطية وابدأ من جديد</button>
       <div class="muted" id="resetOut" style="margin-top:6px"></div>
@@ -17040,7 +17048,7 @@ function viewProduction() {
           </div>
           <div class="prod-side" style="display:flex;flex-direction:column;gap:6px">
             ${p.nextStage ? `<button class="btn" data-stage="${esc(o.id)}|${esc(p.nextStage)}">خلص ${esc(prodStageName(p.nextStage))}</button>` : ''}
-            ${PROD_STAGES.map((s) => `<span class="muted" style="font-size:11px">${esc(s.name)}: ${p.stages[s.key] ? '✓' : '—'}</span>`).join('')}
+            ${PROD_STAGES.map((s) => `<span class="muted" style="font-size:11px">${esc(t('prod.stage.' + s.key))}: ${p.stages[s.key] ? '✓' : '—'}</span>`).join('')}
           </div>
         </div>`;
       }).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
