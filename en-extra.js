@@ -1956,6 +1956,9 @@ Object.assign(AR_EN, {
   "موبايل": "Mobile",
   "هيتشال: مفيش مستندات مرتبطة": "Will be removed: no linked documents",
   "مفيش مستندات مرتبطة": "no linked documents",
+  "حذف العميل": "Delete customer",
+  "احذف العميل ومستنداته": "Delete the customer and their documents",
+  "حذف العميل ومستنداته": "Delete the customer and their documents",
   "هننزّل نسخة احتياطية الأول. نكمل؟": "We will download a backup first. Continue?",
 });
 // نوافذ فيها أرقام أو أسماء — باترن مربوط بالسطر كله، واللي جوّاه بيفضل زي ما هو.
@@ -1967,4 +1970,5 @@ PATTERNS.push(
   [/^أمر شغل جديد من عرض نسخة (\d+)؟$/, (m) => `New work order from quote version ${m[1]}?`],
   [/^استيراد (\d+) سطر؟$/, (m) => `Import ${m[1]} lines?`],
   [/^(.*\d)\s+موبايل$/, (m) => `${m[1]} Mobile`],
+  [/^موبايل\s+(.*)$/, (m) => `Mobile ${m[1]}`],
 );
