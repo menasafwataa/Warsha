@@ -70,7 +70,7 @@
 // السبب: ملفات الموديولات مالهاش رقم نسخة في اسمها، فالمتصفح ممكن يلقط نسخة قديمة
 // من كاشه في أول دقايق بعد أي رفعة، وساعتها الموديول بيفشل والتطبيق يطلع شاشة بيضا.
 // هنا بنجيب ملفات الكود من الشبكة بالإجبار ونجرب تاني مرة واحدة قبل ما نستسلم.
-const V = '671';
+const V = '672';
 // شاشة انتظار بدل صفحة فاضية: التحميل الأول بعد أي رفعة بيجيب ١٢٥ موديول، ولو النت بطيء
 // أو فيه ملف قديم في الكاش، الشاشة الفاضية بتقرا «البرنامج باظ» وهو لسه بيحمّل.
 (() => {
@@ -79,6 +79,17 @@ const V = '671';
   // فبنحتفظ بنسخة صغيرة في localStorage عشان شاشة الانتظار تطلع بلغة الورشة.
   const EN = (() => { try { return localStorage.getItem('warsha.lang') === 'en'; } catch (e) { return false; } })();
   const L = (ar, en) => (EN ? en : ar);
+  // اللغة والاتجاه والتنقل قبل ما التطبيق يفتح — كان في فلاش عربي ثانية ونص على
+  // بروفايل محفوظ عليه الإنجليزي (الشريط تحت بيتكتب بالإيد في الصفحة دي).
+  if (EN) {
+    document.documentElement.lang = 'en';
+    document.documentElement.dir = 'ltr';
+    const NAV = { 'الرئيسية': 'Home', 'الأوامر': 'Orders', 'العملاء': 'Customers', 'الورشة': 'Workshop', 'الإعدادات': 'Settings' };
+    document.querySelectorAll('nav a[data-tab]').forEach((a) => {
+      const k = (a.textContent || '').trim();
+      if (NAV[k]) a.textContent = NAV[k];
+    });
+  }
   const wait = () => {
     if (v && !v.textContent.trim()) v.innerHTML = '<div class="card" id="bootWait"><p>' + L('بيحمّل…', 'Loading…') + '</p></div>';
   };

@@ -1434,6 +1434,47 @@ export function extraEn(text) {
  * بتشتغل على عُقد النص وسمات placeholder/title/aria-label، وبس لما اللغة إنجليزي.
  * النص العربي اللي مش في الجدول بيفضل زي ما هو (مش بنخترع ترجمة).
  */
+// ===== v672: فقرات الشرح الطويلة (كتالوج السوق + تخصيم البروفايلات) =====
+Object.assign(AR_EN, {
+  'سعر المتر الطولي لقطاعات الألوميتال (مصري/تركي)': "Per-metre price of aluminium profiles (Egyptian / Turkish)",
+  'أسعار قطاعات UPVC من ماركات غير Premier': "UPVC profile prices from brands other than Premier",
+  'مفصلات شباك ألوميتال (بالقطعة)': "Aluminium window hinges (per piece)",
+  'شريط/فرش قطاع ألوميتال بالمتر': "Aluminium profile strip / weatherstrip per metre",
+  'عجل سحاب مفرد (مش طقم)': "Single sliding roller (not a set)",
+  'شبك ناموس بالمتر المربع': "Insect screen per square metre",
+  'سعر الكيلو لكل ماركة ألومنيوم على حدة': "Kilo price for each aluminium brand separately",
+  'أسعار جملة للموردين (بخصم كمية)': "Wholesale supplier prices (quantity discount)",
+  'مفيش قايمة سعر بالمتر منشورة لأي مصنع قطاعات مصري. السوق بيسعّر بالكيلو، ولقينا أسعار الكيلو بس (فوق). سعر المتر = وزن المتر × سعر الكيلو، والوزن مش منشور على النت.': "No published per-metre price list from any Egyptian profile factory. The market prices by the kilo, and we only found kilo prices (above). Metre price = weight per metre × kilo price, and the weight is not published online.",
+  'KOMPEN / FIRATPEN / POLYWIN / NEW LINE / KRAFT LINE / EMAPEN: كريتف بيسرد أسماءها ويقول ترتيب الجودة بس مفيش سعر منشور لأي قطاع منهم.': "KOMPEN / FIRATPEN / POLYWIN / NEW LINE / KRAFT LINE / EMAPEN: Creatif lists their names and the quality order, but no published price for any of them.",
+  'لقينا «طقم مفصلة باب متحركة كروم 148 EGP» و«طقم مفصلة الأهرام باب أرو 5 بوصة» بس التاني من غير سعر منشور. مفصلة شباك ألوميتال مفردة مش معلنة.': "We found “chrome sliding door hinge set 148 EGP” and “Al-Ahram arrow door hinge set 5 inch”, but the second has no published price. A single aluminium window hinge is not published.",
+  'لقينا «فرش باب مانع أتربة 1 متر بـ151 EGP» وهو فرش باب مش شريط قطاع. الشريط المطاطي للقطاع مش معلن.': "We found “door draft brush 1 metre for 151 EGP”, but that is a door brush, not profile weatherstrip. The rubber strip for profiles is not published.",
+  'لقينا طقم 4 قطع تركي بـ226 EGP بس. القطعة الواحدة مش معلنة.': "We only found a Turkish 4-piece set for 226 EGP. A single piece is not published.",
+  'لقينا «سلك ناموس» بـ1,500 EGP بس الصفحة مش بتقول الوحدة (لفة ولا متر) ولا المقاس، فمينفعش يتحول لسعر متر.': "We found “insect screen wire” for 1,500 EGP, but the page does not say the unit (roll or metre) or the size, so it cannot be turned into a metre price.",
+  'أسعار الكيلو اللي لقيناها سوقية عامة (أبيض/ملون/ثقيل) مش لكل ماركة. مفيش مصنع ناشر قايمة كيلو باسمه.': "The kilo prices we found are general market figures (white / coloured / heavy), not per brand. No factory publishes a kilo list under its name.",
+  'كل الأسعار المنشورة اللي لقيناها إما تجزئة (شبانة/أوسكار) أو سعر مورد على الموقع (Premier). مفيش قايمة جملة بخصم كمية منشورة.': "All the published prices we found are either retail (Shabana / Oscar) or a supplier price on a site (Premier). No wholesale list with a quantity discount is published.",
+  'التخصيم مش موجود في أي مصدر عام (كتالوج الدولية 21، إكستروكوت 21، M-Square، منتديات، مواقع ورش).': "Deductions are not in any public source (the El-Dawlia 21 catalogue, Extrucut 21, M-Square, forums, workshop sites).",
+  'التخصيم مش موجود في أي مصدر عام.': "Deductions are not in any public source.",
+  'الموجود حاسبات عامة بالمليمتر (خطوة الشريحة، وزن الشريحة، خصم المجاري) مش خاصة بقطاع مصري. البطاقة بتتضاف فاضية.': "What exists are general millimetre calculators (runner pitch, runner weight, drainage deduction), not specific to an Egyptian profile. The card is added empty.",
+  'مفيش معادلات تخصيم منشورة لكل قطاع. الموجود حاسبات عامة بالمليمتر (خطوة الشريحة، وزن الشريحة، خصم المجاري) مش خاصة بقطاع مصري.': "No published deduction formulas for every profile. What exists are general millimetre calculators (runner pitch, runner weight, drainage deduction), not specific to an Egyptian profile.",
+  'كاترا بيخصم من **الفتحة**، والحلق نفسه = الفتحة + 116 mm في العرض والارتفاع. لو البرنامج بياخد مقاس الحلق كأساس، الأرقام دي هتطلع غلط 58 mm في كل اتجاه.': "Catra deducts from the **opening**, and the frame itself = opening + 116 mm in width and height. If the program uses the frame size as the base, these numbers come out wrong by 58 mm each way.",
+  'نفس أساس كاترا: الخصم من الفتحة والحلق = الفتحة + 116 mm.': "Same basis as Catra: deduct from the opening and the frame = opening + 116 mm.",
+  'مفيش جدول تخصيم منشور ليه في اللي جمعناه. اتضاف كاسم وخامة بس — سجّل أرقامه من الكتالوج اللي معاك أو من أرقام ورشتك، والبرنامج هيقول «مش متسجل» لحد ما تسجلها.': "No published deduction table for it in what we gathered. It was added as a name and material only — record its numbers from the catalogue you have or from your workshop numbers, and the program says “not recorded” until you do.",
+  'مفيش جدول تخصيم منشور. اتضاف كاسم وخامة بس، والأرقام تتسجل من الورشة.': "No published deduction table. It was added as a name and material only, and the numbers are recorded from the workshop.",
+  'مفيش جدول تخصيم منشور — دليل التصنيع من الدولية 21 أو إكستروكوت': "No published deduction table — the manufacturing guide is from El-Dawlia 21 or Extrucut",
+  'دليل تخصيمات كاترا برو المعتمد (تطوير 2025-07-27)': "The approved Catra Pro deduction guide (developed 2025-07-27)",
+  'كل سطر قطاع. لو فيه عناوين (كود، اسم، عرض، سعر المتر، وزن المتر، طول العود) البرنامج بيفهم ترتيبها، ومن غير عناوين الترتيب: كود، اسم، عرض، سعر المتر، وزن المتر، طول العود.': "One line per profile. With headers (code, name, width, metre price, metre weight, bar length) the program understands their order; without headers the order is: code, name, width, metre price, metre weight, bar length.",
+  'التخصيم مش موجود في أي مصدر عام. عرض الحلق 118 mm رقم ورشي. البطاقة بتتضاف فاضية وأرقامها من الورشة.': "Deductions are not in any public source. The 118 mm frame width is a workshop number. The card is added empty and its numbers come from the workshop.",
+  'التخصيم مش موجود في أي مصدر عام. عرض الحلق 92 mm رقم ورشي والمصدر نفسه بيحذّر إنه مش من الكتالوج. البطاقة بتتضاف فاضية وأرقامها من الورشة.': "Deductions are not in any public source. The 92 mm frame width is a workshop number, and the source itself warns it is not from the catalogue. The card is added empty and its numbers come from the workshop.",
+});
+// نسخة من غير نجوم التوكيد: النص في الشاشة بيتقسم على <b> فبيطلع من غير **،
+// والقواميس مكتوبة بالنجمتين — بنسجّل الشكلين عشان المطابقة تشتغل في الحالتين.
+for (const k of Object.keys(AR_EN)) {
+  if (k.indexOf('**') >= 0) {
+    const plain = k.replace(/\*\*/g, '');
+    if (!AR_EN[plain]) AR_EN[plain] = AR_EN[k];
+  }
+}
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
@@ -1464,6 +1505,18 @@ export function translateDom(root, lang) {
     }
     const normRaw = enNormalize(raw);
     if (normRaw !== raw) { node.nodeValue = normRaw; changed++; }
+  }
+  // فقرة طويلة متقسّمة على أكتر من عنصر (علامة ** أو <b> جوّاها): بنطابق نص العنصر
+  // كله — لسه سطر كامل، مفيش أي استبدال جوه كلمة.
+  for (const el of root.querySelectorAll('p,div,li,summary,label,td')) {
+    if (!el.children.length) continue;
+    const txt = (el.textContent || '').trim();
+    if (txt.length < 12 || !/[\u0600-\u06FF]/.test(txt)) continue;
+    const norm = enNormalize(txt);
+    const plain = norm.replace(/\*\*/g, '');
+    const en = AR_EN[txt] || AR_EN[norm] || AR_EN[plain];
+    if (!en || en === txt) continue;
+    el.textContent = en; changed++;
   }
   for (const el of root.querySelectorAll('[placeholder],[title],[aria-label]')) {
     for (const attr of ['placeholder', 'title', 'aria-label']) {
