@@ -10,14 +10,14 @@ const WORD_EN = [
   ['دفعة من مورد', 'payment to a supplier'], ['عرض سعر', 'Quote'], ['بالقطعة', 'per piece'], ['البنك', 'bank'],
   ['خزنة', 'cash box'], ['بنك', 'bank'], ['يومية', 'daily'], ['تفاوض', 'Negotiation'], ['فوز', 'Won'],
   ['خسارة', 'Lost'], ['تجميع', 'Assembly'], ['فحص', 'Inspection'], ['قص', 'Cutting'], ['مورد', 'supplier'],
-  ['مخزون', 'stock'], ['صورة', 'photo'], ['عميل', 'customer'], ['الورشة', 'workshop'],
+  ['مخزون', 'stock'], ['صورة', 'photo'], ['فاتورة', 'invoice'], ['صنف', 'item'],
 ];
 
 /** كلمات مخلوطة جوه سطر فيه أرقام/إنجليزي: بتتترجم كلمة كلمة. النص العربي الصافي (أسماء بيانات) ما بيتلمسش. */
 export function mixedWordEn(text) {
   let s = String(text == null ? '' : text);
   if (!/[\u0600-\u06FF]/.test(s)) return s;
-  if (!/[A-Za-z0-9]/.test(s)) return s;
+  if (!/[A-Za-z0-9\u2014\u2013]/.test(s)) return s; // سطر مخلوط: فيه لاتيني/رقم/شرطة
   for (const [ar, en] of WORD_EN) {
     s = s.split(ar).join(en);
   }
