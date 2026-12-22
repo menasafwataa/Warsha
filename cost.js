@@ -462,6 +462,11 @@ export function quote(items, settings, ctx = {}) {
   });
   // تحذيرات التكلفة المكررة: أجور حقيقية + مصنعية تقديرية على نفس الشغل
   const warnings = [...extras.warnings];
+  // السعر أخد آخر حل (سعر الورشة العام) لأن النوع نفسه سعره مش متسجل —
+  // البرنامج ما بيسكتش على ده: بيقول السعر جاي منين. (قرار مينا ٦:٢٥ م)
+  if (priceLines.some((l) => l.source === 'الورشة')) {
+    warnings.push('السعر من سعر الورشة العام، مش من النوع — سجّل سعر النوع عشان يبقى رقمه هو.');
+  }
   if (wagesTotal > 0 && (labour.fabrication > 0 || labour.install > 0)) {
     warnings.push(`الأمر فيه أجور صنايعية ${wagesTotal} ج، والمصنعية فيها تقدير ${S.labour.fabricationPerM2 + S.labour.installPerM2} ج/م² — لو الأجور دي هي المصنعية الحقيقية، صفّر مصنعية المصنعية والتركيب في الإعدادات.`);
   }
