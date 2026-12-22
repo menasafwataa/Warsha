@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v673 · 2026-12-22';
+const APP_VERSION = 'v674 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v673'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v674'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1985,7 +1985,10 @@ function route() {
 const TR_KINDS = {
   'دفعة من عميل': 'tr.mv.customer', 'مصروف': 'tr.mv.expense', 'تسوية جرد': 'tr.mv.reconcile',
   'رصيد افتتاحي': 'tr.mv.opening', 'تحويل': 'tr.mv.transfer', 'مورد': 'tr.mv.supplier',
-  'مرتجع': 'tr.mv.return', 'شيك': 'tr.mv.cheque'
+  'مرتجع': 'tr.mv.return', 'شيك': 'tr.mv.cheque',
+  'توريد': 'tr.mv.supply', 'صرف': 'tr.mv.issue', 'فاتورة': 'tr.mv.invoice',
+  'تحويل داخل': 'tr.mv.transferIn', 'تحويل خارج': 'tr.mv.transferOut',
+  'تسوية': 'tr.mv.adjust'
 };
 function trKind(kind) {
   const key = TR_KINDS[kind];
@@ -8343,7 +8346,7 @@ function viewMaterialsReport(orderId) {
       ${u.kind === 'sheets'
         ? `<div class="muted" style="margin-top:8px">${esc(u.sheets.material)} — ${u.sheets.sheets} لوح · هالك ${u.sheets.wastePct}٪</div>`
         : u.groups.map((g) => `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
-            <div class="row" style="justify-content:space-between"><b>${esc(g.psName)}${g.code ? ' — ' + esc(g.code) : ' — كود مش متسجل'}</b>
+            <div class="row" style="justify-content:space-between"><b>${esc(g.psName)}${g.code ? ' — ' + esc(g.code) : ' — ' + t('ps.codeMissing')}</b>
             <span class="muted">${esc(g.roleName)} · ${g.count} قطعة · ${g.bars} عود ${g.barLengthMm}</span></div>
             ${pieceRows(g.pieces)}
           </div>`).join('')}
@@ -8353,7 +8356,7 @@ function viewMaterialsReport(orderId) {
       <div class="prow">
         ${profileSvg(g, 42)}
         <div class="pinfo"><div class="pname">${esc(g.psName)}</div>
-          <div class="muted">${g.code ? 'كود ' + esc(g.code) : 'كود مش متسجل'} · ${esc(g.materialName)}</div></div>
+          <div class="muted">${g.code ? t('ps.code', { c: esc(g.code) }) : t('ps.codeMissing')} · ${esc(g.materialName)}</div></div>
         <div class="pamt">${g.bars} عود</div>
       </div>
       <div class="sum"><span>${esc(g.roleName)}</span><span>${g.count} قطعة · ${esc(g.method)}</span></div>
@@ -9311,7 +9314,7 @@ function viewProfiles() {
         ${profileSvg(ps, 40)}
         <div class="pinfo">
           <div class="pname">${esc(ps.name)}</div>
-          <div class="muted">${esc(materialName(ps.material || 'aluminium'))}${ps.code ? ' · كود ' + esc(ps.code) : ' · كود مش متسجل'}${ps.widthMm ? ' · ' + ps.widthMm + ' مم' : ''}${ps.verified === false ? ' · <b style="color:#b45309">تقدير</b>' : ''}</div>
+          <div class="muted">${esc(materialName(ps.material || 'aluminium'))}${ps.code ? ' · ' + t('ps.code', { c: esc(ps.code) }) : ' · ' + t('ps.codeMissing')}${ps.widthMm ? ' · ' + ps.widthMm + ' ' + t('unit.mm') : ''}${ps.verified === false ? ' · <b style="color:#b45309">' + t('ps.estimated') + '</b>' : ''}</div>
         </div>
         <div class="pamt">${pnum(ps.pricePerM) > 0 ? egp(ps.pricePerM) + t('unit.perM') : (pnum(ps.pricePerKg) > 0 ? egp(ps.pricePerKg) + t('unit.perKg') : 'مش متسجل')}
           <div class="muted" style="font-size:11px;font-weight:400">${esc(priceSourceLabel(ps))}${ps.priceAsOf ? ' · ' + esc(arDate(ps.priceAsOf)) : ''}</div>
