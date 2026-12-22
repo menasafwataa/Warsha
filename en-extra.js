@@ -1560,6 +1560,15 @@ Object.assign(AR_EN, {
   "سنة": "year",
 });
 
+/** النص ده جاي من بيانات المستخدم (اسم عميل/صنايعي/مورد/صنف)؟ ساعتها ما يعديش على القاموس.
+ *  العلامة الصريحة data-noi18n، أو عنصر .name اللي البرنامج بيحط فيه أسماء الكيانات. */
+function isUserData(node) {
+  const el = node && node.parentElement;
+  if (!el) return false;
+  if (el.closest && el.closest('[data-noi18n]')) return true;
+  return !!(el.classList && el.classList.contains('name'));
+}
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
@@ -1570,6 +1579,7 @@ export function translateDom(root, lang) {
     const raw = node.nodeValue || '';
     const trimmed = raw.trim();
     if (!trimmed || !/[\u0600-\u06FF]/.test(trimmed)) continue;
+    if (isUserData(node)) continue;
     // علامة ✓ بتلزق في نفس النص («2. الشكل ✓») فالمطابقة كانت بتفشل —
     // بنطابق النص من غير العلامة، وبنسيب العلامة في مكانها.
     const bare = trimmed.replace(/\s*✓\s*/g, ' ').replace(/[\s·]+$/, '').trim();
@@ -1595,6 +1605,7 @@ export function translateDom(root, lang) {
   // كله — لسه سطر كامل، مفيش أي استبدال جوه كلمة.
   for (const el of root.querySelectorAll('p,div,li,summary,label,td')) {
     if (!el.children.length) continue;
+    if (el.closest('[data-noi18n]') || (el.classList && el.classList.contains('name'))) continue;
     const txt = (el.textContent || '').trim();
     if (txt.length < 12 || !/[\u0600-\u06FF]/.test(txt)) continue;
     const norm = enNormalize(txt);
@@ -1605,6 +1616,7 @@ export function translateDom(root, lang) {
   }
   for (const el of root.querySelectorAll('[placeholder],[title],[aria-label]')) {
     for (const attr of ['placeholder', 'title', 'aria-label']) {
+      if (el.closest && el.closest('[data-noi18n]')) continue;
       const v = el.getAttribute(attr);
       if (!v) continue;
       const t = v.trim();
