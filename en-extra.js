@@ -1584,7 +1584,7 @@ Object.assign(AR_EN, {
 Object.assign(AR_EN, {
   "كاوتش متر 12.5\nشريط لاصق 45\nمسامير كيلو 38": "Rubber per metre 12.5\nAdhesive tape 45\nScrews per kilo 38",
   "9642\tPS صغير\t40\t145\t1.1\t6000": "9642\tPS small\t40\t145\t1.1\t6000",
-  "قطاع مرجعي (مثال منشور)": "Reference profile (published example)"
+  "قطاع مرجعي (مثال منشور)": "Reference profile"
 });
 
 // ===== v688: أسماء سجلات النسخة الاحتياطية (نصوص واجهة) =====
@@ -1676,7 +1676,7 @@ const PATTERNS = [
   [/^(.*) · (درفة|حلق|تشابك|كعب|حماية)( · .*)?$/, (m) => `${m[1]} · ${ROLE_EN[m[2]]}${m[3] || ''}`],
   [/^(.*) · قايم\/حلق( · .*)?$/, (m) => `${m[1]} · frame/upright${m[2] || ''}`],
   [/^(.*) · (أبيض|رصاصي|أسود|خشبي|ذهبي)( · .*)?$/, (m) => `${m[1]} · ${COLOUR_EN[m[2]]}${m[3] || ''}`],
-  [/^قطاع مرجعي \(مثال منشور\)(.*)$/, (m) => `Reference profile (published example)${m[1]}`],
+  [/^قطاع مرجعي \(مثال منشور\)(.*)$/, (m) => `Reference profile${m[1]}`],
 ];
 
 /** ترجمة سطر مركّب بباترن مربوط بالسطر كله، أو null لو مفيش باترن بيطبّق. */
@@ -1848,7 +1848,7 @@ Object.assign(AR_EN, {
   "لـ": "to",
   "عدد الأصناف": "Number of items",
   "المحسوب تحت برصيد المستودع ده لوحده، عشان التحويل بين المستودعات مايتحسبش مرتين.": "Counted against this store's balance alone, so a transfer between stores is not counted twice.",
-  "قطاع مرجعي (مثال منشور)": "Reference profile (published example)",
+  "قطاع مرجعي (مثال منشور)": "Reference profile",
   // مطبخ سريع — بسيط
   "شكل المطبخ": "Kitchen shape",
   "مستقيم": "Straight",

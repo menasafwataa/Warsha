@@ -2459,7 +2459,7 @@ const DICT = {
     'app.name': 'Sanaie',
     'acc.cash': 'Workshop cash box',
     'acc.bank': 'Bank',
-    'prof.reference': 'Reference profile (published example)',
+    'prof.reference': 'Reference profile',
     'exp.type.rent': 'Rent',
     'exp.type.power': 'Electricity',
     'exp.type.water': 'Water',
