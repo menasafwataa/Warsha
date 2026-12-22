@@ -652,10 +652,7 @@ export const AR_EN = {
   'تقديري — أرقام منشورة (القاهرة، ديسمبر ٢٠٢٦)': 'Estimated — published figures (Cairo, December 2026)',
   'الورشة: ': 'Workshop: ',
   'المعادي': 'Maadi',
-  'محمود عليان': 'Mahmoud Alyan',
   'الشيخ زايد': 'Sheikh Zayed',
-  'أسطى محمد': 'Ustaa Mohamed',
-  'أسطى سيد': 'Ustaa Sayed',
   'التطبيق مفتوح كملف من الجهاز، والوضع ده مايسمحش بالحفظ. لازم يتفتح من لينك https.': 'The app is open as a local file, which cannot save. Open it from an https link.',
   'المتصفح ده قديم ومابيدعمش التخزين اللي التطبيق بيحتاجه.': 'This browser is too old for the storage the app needs.',
   'المتصفح رافض يحفظ البيانات — غالبًا وضع تصفح خفي، أو التخزين مقفول من إعدادات الموقع.': 'The browser refuses to store data — usually private mode, or storage blocked in site settings.',
@@ -1506,6 +1503,63 @@ export function uiLabel(text, lang) {
   return AR_EN[k] || AR_EN[norm] || text;
 }
 
+// ===== v679: نصوص الخانات (placeholders) =====
+Object.assign(AR_EN, {
+  "اسم البند": "Item name",
+  "عدد": "Count",
+  "مبلغ": "Amount",
+  "70 للعلوي · 90 للسفلي": "70 for top · 90 for bottom",
+  "مثال: 70 45": "e.g. 70 45",
+  "مثال: كليبس": "e.g. clip",
+  "قطعة": "piece",
+  "مم": "mm",
+  "مثال: زجاج حليبي ٦ مم": "e.g. frosted glass 6 mm",
+  "اسم، تليفون، عنوان، نشاط": "Name, phone, address, activity",
+  "قطاعات، زجاج، إكسسوار...": "Profiles, glass, accessories…",
+  "سعر العود": "Bar price",
+  "سعر الكيلو": "Kilo price",
+  "سعر": "Price",
+  "مثال: شريط لاصق": "e.g. adhesive tape",
+  "الكمية": "Quantity",
+  "اسم القطعة": "Part name",
+  "مثال: مكسم": "e.g. Maxem",
+  "فاضي = مش متسجل": "empty = not recorded",
+  "مثلاً ٦٠٠٠": "e.g. 6000",
+  "مثال: كتالوج الجامبو ١٠٠ ص.١٢": "e.g. Jumbo 100 catalogue p.12",
+  "مثال: خشبي فاتح": "e.g. light wood",
+  "وزن العود كجم": "Bar weight kg",
+  "مفصلة": "Hinge",
+  "جرد، تالف...": "count, damaged…",
+  "مثال: مفصلة هيدروليك": "e.g. hydraulic hinge",
+  "اسم العميل": "Customer name",
+  "أبيض": "White",
+  "وزن التوريد": "Supply weight",
+  "جرد شهري، تالف، فرق عد...": "monthly count, damaged, count difference…",
+  "سيبها فاضية = مفيش صرف جديد": "leave empty = no new issue",
+  "مقاس غلط، عيب، إلغاء...": "wrong size, defect, cancellation…",
+  "عيب في العود، مقاس غلط...": "defect in the bar, wrong size…",
+  "اختياري": "optional",
+  "مثال: محمود المحاسب": "e.g. Mahmoud the accountant",
+  "مثال: تسليم يوم الأحد": "e.g. delivery on Sunday",
+  "سعر المتر (ج)": "Metre price (EGP)",
+  "مثال: رمادي مطفي": "e.g. matte grey",
+  "مقبول": "accepted",
+  "مرفوض": "rejected",
+  "مثال: مين عليه فلوس؟": "e.g. who owes me?",
+  "رابط فيديو يوتيوب (اختياري)": "YouTube video link (optional)",
+  "درفة شباك": "Window sash",
+  "مثال: منى": "e.g. Mona",
+  "الاسم,التليفون,الرصيد": "Name,Phone,Balance",
+  "مش متسجلة": "not recorded",
+  "توصية / واتساب / معرض": "referral / WhatsApp / showroom",
+  "اللي العميل عايزه": "what the customer wants",
+  "من كتالوج المورد": "from the supplier catalogue",
+  "مثال: الأسعار سارية ١٥ يوم": "e.g. prices valid 15 days",
+  "يوم": "day",
+  "شهر": "month",
+  "سنة": "year",
+});
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
@@ -1555,7 +1609,9 @@ export function translateDom(root, lang) {
       if (!v) continue;
       const t = v.trim();
       if (!/[\u0600-\u06FF]/.test(t)) continue;
-      const en = AR_EN[t];
+      // نفس منطق النص: زي ما هو، وبعد تحويل الأرقام (٦٠٠٠ ← 6000)
+      const norm = enNormalize(t);
+      const en = AR_EN[t] || AR_EN[norm];
       if (en && en !== t) { el.setAttribute(attr, en); changed++; }
     }
   }
