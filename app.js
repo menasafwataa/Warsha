@@ -90,7 +90,7 @@ import { LASER_PROFILES, LASER_STATUS, bluetoothSupported, parseReading, reading
 import { countRefs, movedTotal, PROFILE_MERGES, findProfileKey } from './profilemerge.js';
 import * as COSTSET from './costsettings.js';
 import { WAGE_KINDS, OVERHEAD_KINDS, overheadRates, overheadTotal, wageWarning, minWageFor, scrapSuggestion, suggestedLabour, costFlags, DEFAULT_WORK_DAYS, wagesOf } from './costsettings.js';
-import { installArabicInputs } from './digits.js';
+import { installArabicInputs, toLatinDigits } from './digits.js';
 import { DEFAULT_TAX_RATE, grossReturnTax, taxApplies, computeTax } from './tax.js';
 import { OFFLINE_ONLY, OFFLINE_NOTE } from './offline-mode.js';
 import { syncBoot, noteLocalWrite, syncNow, syncInfo, statusText, syncConfigured, pairDevice, createPairing, remoteDevices, revokeDevice, signOutSync, setAutoSync, startAutoSync, conflictsList, resolveConflict, activateDevice, cloudSnapshotUpload, cloudSnapshotList, cloudSnapshotGet } from './synclocal.js';
@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v728 · 2026-12-22';
+const APP_VERSION = 'v730 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v728'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v730'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -175,6 +175,24 @@ const view = () => $('#view');
 // ===== الأرقام في الواجهة: كل رقم معروض عربي، واللي بيتكتب في الخانة بيفضل زي ما هو =====
 // مكان واحد بيمشي عليه كل شاشة وكل شيت وكل رسالة، فمستحيل شاشة تطلع أرقام إنجليزي وسط عربي.
 const NO_LOCALIZE = new Set(['INPUT', 'TEXTAREA', 'SCRIPT', 'STYLE']);
+/** v729: أرقام لاتينية في كل حاجة — أي رقم عربي-هندي في نص معروض بيتحول لاتيني،
+ *  في العربي والإنجليزي (قرار مينا: «300 كيلو» مش «٣٠٠ كيلو»، و«2D / 3D»). */
+function latinizeDigitsDom(root) {
+  if (!root) return;
+  const doc = root.ownerDocument || document;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const text = node.nodeValue || '';
+    if (!/[٠-٩۰-۹]/.test(text)) continue;
+    try {
+      const el = node.parentElement;
+      if (!el || NO_LOCALIZE.has(el.tagName) || el.closest('svg')) continue;
+      node.nodeValue = toLatinDigits(text);
+    } catch (e) { void e; }
+  }
+}
 function localizeDigits(root) {
   // الأرقام بقت لاتينية في كل البرنامج — التحويل للعربي اتشال (الصفر العربي بيترسم نقطة)
   if (root) return;
@@ -341,7 +359,7 @@ function watchDigits() {
         continue;
       }
       for (const n of m.addedNodes) {
-        if (n.nodeType === 1) { localizeDigits(n); localizeDateInputs(n); }
+        if (n.nodeType === 1) { localizeDigits(n); localizeDateInputs(n); latinizeDigitsDom(n); }
         else if (n.nodeType === 3 && n.parentElement) localizeDigits(n.parentElement);
       }
     }
@@ -1999,6 +2017,8 @@ function route() {
       try { translateDom(view(), getLang()); } catch (err) { void err; }
       // التواريخ: صيغة اللغة في الوضعين، مفيش ISO خام للمستخدم
       try { localizeDatesDom(view(), getLang()); } catch (err) { void err; }
+      // أرقام لاتينية في الوضعين
+      try { latinizeDigitsDom(view()); } catch (err) { void err; }
       // v717: كتير من الشاشات بتحقن محتواها بعد الرسم (شيتات، توستات، قوايم بتتبني من بيانات)،
       // فكانت بتفلت من الترجمة. بنراقب الإضافات ونترجمها أول ما تظهر.
       try { watchI18n(); } catch (err) { void err; }
@@ -11903,7 +11923,7 @@ function viewStock() {
             </div>
             ${mv.balanced === false ? `<p style="color:#b00020;font-weight:700;margin:6px 2px;font-size:12px">⚠ السجل مش مطابق لرصيد الصنف: السجل بيقول ${esc(moveQty(mv.closing))} والجدول بيقول ${esc(moveQty(mv.tableBalance))}</p>` : ''}
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
-            ${mv.rows.map((x) => `<div class="sum mrow" data-mtype="${esc(x.type)}" data-mdate="${esc(x.date)}" style="font-size:12px"><span>${esc(moveDate(x.date))}${x.time ? ' · ' + esc(moveTime(x.time)) : ''} · ${esc(kindLabel(x.type))}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>داخل ${x.in ? esc(String(x.in)) : '—'} · خارج ${x.out ? esc(String(x.out)) : '—'} · <b>الرصيد ${esc(moveQty(x.balance))}</b></span></div>`).join('')}
+            ${mv.rows.map((x) => `<div class="sum mrow" data-mtype="${esc(x.type)}" data-mdate="${esc(x.date)}" style="font-size:12px"><span>${esc(moveDate(x.date))}${x.time ? ' · ' + esc(moveTime(x.time)) : ''} · ${esc(kindLabel(x.type))}${x.ref ? ' · ' + esc(refLabel(x.ref)) : ''}</span><span>داخل ${x.in ? esc(String(x.in)) : '—'} · خارج ${x.out ? esc(String(x.out)) : '—'} · <b>الرصيد ${esc(moveQty(x.balance))}</b></span></div>`).join('')}
             <button class="btn" data-mprint style="margin:6px 2px">طباعة / مشاركة</button>
           </details>`;
         })()}`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
@@ -12433,10 +12453,25 @@ async function issueMaterialsForOrder(orderId, { ask = true } = {}) {
   }
   const shortBars = (plan.rows || []).reduce((a, r) => a + Math.max(0, Number(r.barsNeeded) - Number(r.barsFromStock || 0)), 0);
   if (ask) {
-    const body = 'الصرف من المخزون على الأمر ده:\n' + lines.map((l) => '• ' + issueLineText(l)).join('\n')
-      + (shortBars > 0 ? `\n\nالمخزون مش كفاية: ناقص ${arDigits(shortBars)} — الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل.` : '')
-      + '\n\nالكميات دي من قايمة القص بتاعة الأمر. تعديلها من شاشة «الشراء والقص».';
-    if (!await confirmSheet(body, { okText: 'اصرف على الأمر', cancelText: 'رجوع', danger: shortBars > 0 })) return { ok: false, canceled: true };
+    // v730: الشيت كان بيقول «الرصيد هيسجّل بالسالب» — وده مش اللي بيحصل (بنصرف المتاح
+    // والباقي يفضل مطلوب). كلام بيكدب على المستخدم في حاجة مالية = أسوأ من السكوت.
+    const en = getLang() === 'en';
+    const needAll = lines.reduce((a2, l) => a2 + (Number(l.bars) || 0), 0);
+    const willIssue = Math.max(0, needAll - shortBars);
+    const lineTxt = (l) => (en
+      ? `• ${(state.settings.profileSystems[l.profileSystem] || {}).name || l.profileSystem} — ${roleAr(l.role)} · ${colourLabel(l.color)} · ${Number(l.bars) || 0} bars`
+      : '• ' + issueLineText(l));
+    const body = (en ? 'Issue to this order from stock:' : 'الصرف من المخزون على الأمر ده:') + '\n'
+      + lines.map(lineTxt).join('\n')
+      + (shortBars > 0
+        ? (en
+          ? `\n\nNot enough stock: ${willIssue} of ${needAll} bars will be issued · ${shortBars} short until a supply arrives.`
+          : `\n\nالمخزون مش كفاية: هيتصرف ${willIssue} من ${needAll} عود · ناقص ${shortBars} هيفضل مطلوب لحد ما التوريد يوصل.`)
+        : '')
+      + (en
+        ? '\n\nThese quantities come from the order cut list. Edit them on the Buying and cutting screen.'
+        : '\n\nالكميات دي من قايمة القص بتاعة الأمر. تعديلها من شاشة «الشراء والقص».');
+    if (!await confirmSheet(body, { okText: en ? 'Issue to the order' : 'اصرف على الأمر', cancelText: en ? 'Back' : 'رجوع', danger: shortBars > 0 })) return { ok: false, canceled: true };
   }
   // v722: ممنوع رصيد سالب — بنصرف المتاح بس، والناقص بيتقال بالاسم.
   const balMap = new Map((stockBalances(stockDocs({ warehouseId: MAIN_WAREHOUSE_ID })) || [])
@@ -12548,7 +12583,7 @@ function viewBuy(orderId) {
       ${(() => {
         const need = (plan.rows || []).reduce((a, r) => a + Math.max(0, Number(r.barsNeeded) - Number(r.barsFromStock || 0)), 0);
         if (!(need > 0)) return '';
-        return `<p style="color:#b00020;font-size:12px;margin:6px 0">⚠ المخزون مش كفاية: ناقص ${need} ${arPlural(need, ['عود', 'عودين', 'أعواد', 'عود'])}. الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل.</p>`;
+        return `<p style="color:#b00020;font-size:12px;margin:6px 0">⚠ ${getLang() === 'en' ? `Not enough stock: ${need} bars short — only what is available will be issued, the rest stays needed until a supply arrives.` : `المخزون مش كفاية: ناقص ${need} عود — هنصرف المتاح بس، والناقص يفضل مطلوب لحد ما التوريد يوصل.`}</p>`;
       })()}
       <div class="row" style="margin-top:10px">
         <button class="btn" id="issueBtn">${issued ? 'حدّث صرف المخزون' : 'اخصم من المخزون (صرف)'}</button>
@@ -12758,7 +12793,7 @@ function viewBuy(orderId) {
           const r = accNeed.rows.find((x) => x.id === l.itemId) || {};
           return `${r.name || ''}: متاح ${accBal.get(l.itemId) || 0} من ${l.qty}`;
         }).join(' · ');
-        if (!window.confirm(`المخزون مش كفاية (${txt}). الصرف هيسجّل الرصيد بالسالب لحد ما التوريد يوصل. متأكد؟`)) return;
+        if (!window.confirm(getLang() === 'en' ? `Not enough stock (${txt}). Only what is available will be issued. Continue?` : `المخزون مش كفاية (${txt}). هنصرف المتاح بس. نكمل؟`)) return;
       }
       const rec = accessoryIssueRecord({
         orderId,
@@ -13305,7 +13340,7 @@ function viewTreasury() {
             <summary class="muted" style="font-size:12px;cursor:pointer">${t('tr.ledger', { n: arDigits(mv.rows.length - 1), b: esc(egp(mv.closing)) })}</summary>
             ${mv.closing !== a.balance ? `<p style="color:#b00020;font-weight:700;font-size:12px;margin:4px 0">⚠ السجل بيقول ${esc(egp(mv.closing))} والحساب بيقول ${esc(egp(a.balance))}</p>` : ''}
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
-            ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(trKind(x.kind))}${x.ref ? ' · ' + esc(uiLabel(x.ref, getLang())) : ''}</span><span>${t('tr.inOutBal', { a: x.in ? moneySigned(x.in) : '—', b: x.out ? moneySigned(x.out) : '—', c: moneySigned(x.balance) })}</span></div>`).join('')}
+            ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(trKind(x.kind))}${x.ref ? ' · ' + esc(refLabel(x.ref)) : ''}</span><span>${t('tr.inOutBal', { a: x.in ? moneySigned(x.in) : '—', b: x.out ? moneySigned(x.out) : '—', c: moneySigned(x.balance) })}</span></div>`).join('')}
           </details>`;
         })()}`)).join('')
           + (ledger.mixed
@@ -19994,6 +20029,14 @@ function barsWord(n) {
 function moveQty(n) { return `${moveNum(n)} ${barsWord(n)}`; }
 /** نوع مستند المخزون لفظ برنامج — بيتترجم في الوضع الإنجليزي، والاسم الحر يفضل. */
 const KIND_EN = { 'مرتجع عميل': 'Customer return', 'تسوية جرد': 'Stock count', 'توريد': 'Supply', 'صرف': 'Issue', 'تحويل': 'Transfer', 'تحويل داخل': 'Transfer in', 'تحويل خارج': 'Transfer out', 'رصيد افتتاحي': 'Opening balance', 'باقة قص': 'Offcut', 'مرتجع شراء': 'Purchase return', 'دفعة لمورد': 'Supplier payment', 'دفعة من عميل': 'Customer payment', 'قبض': 'Receipt', 'صرف نقدي': 'Cash out', 'إيداع': 'Deposit' };
+/** مرجع الحركة: «مرتجع #1» في الوضع الإنجليزي «Return #1» — النوع لوحده ما بيكفيش. */
+function refLabel(r) {
+  const s = String(r == null ? '' : r).trim();
+  if (!s || getLang() !== 'en') return s;
+  const m = s.match(/^(\S+) #(\d+)$/);
+  if (!m) return s;
+  return `${KIND_EN[m[1]] || m[1]} #${m[2]}`;
+}
 function kindLabel(k) {
   const s = String(k == null ? '' : k).trim();
   const key = TR_KINDS[s];

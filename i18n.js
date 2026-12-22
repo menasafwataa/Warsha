@@ -857,7 +857,7 @@ const DICT = {
     'ord.workOrder': 'أمر تشغيل',
     'ord.guideSheet': 'ورقة تعليمات',
     'ord.materialsReport': 'تقرير المواد الخام (نماذج ومشروع)',
-    'ord.designRoom': 'تصميم الغرفة (٢D / ٣D)',
+    'ord.designRoom': 'تصميم الغرفة (2D / 3D)',
     'ord.changedAfterApproval': 'تعديل بعد الاعتماد',
     'ord.drawingVersion': 'نسخة الرسم',
     'ord.drawingNote': 'كل حفظ للتصميم بيعمل إصدار برقمه ووقته واللي عدّله، والفرق مكتوب بالتفصيل. تقدر ترجع أي إصدار.',

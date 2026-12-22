@@ -3,7 +3,7 @@
 // والسطر هنا بيانات بس — البحث والفلتر بيشتغلوا أوف لاين على السطور دي.
 export const GALLERY_STORE = 'gallery';
 
-const ar = (v) => String(v == null ? '' : v).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+const ar = (v) => String(v == null ? '' : v); // v729: لاتيني دايماً
 const r0 = (n) => Math.round(Number(n) || 0);
 
 /** مقاسات الأمر في سطر: عدد الوحدات ومقاس الغرفة. */

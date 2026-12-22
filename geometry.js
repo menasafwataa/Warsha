@@ -34,7 +34,7 @@ const gtx = () => GTX[GLANG] || GTX.ar;
 
 export const MM_PER_CM = 10;
 const r1 = (n) => Math.round(n * 10) / 10;
-const toArabic = (n) => String(n).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+const toArabic = (n) => String(n == null ? '' : n); // v729: لاتيني دايماً
 const r2 = (n) => Math.round(n * 100) / 100;
 const r3 = (n) => Math.round(n * 1000) / 1000;
 const toMm = (v) => Math.round(v * MM_PER_CM);
