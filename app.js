@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v689 · 2026-12-22';
+const APP_VERSION = 'v690 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v689'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v690'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1995,6 +1995,28 @@ const TR_KINDS = {
 /** اسم نوع الأجر: الأسماء المدمجة («يومية»/«بالقطعة») تتترجم، واسم الورشة الحر يفضل زي ما هو. */
 /** اسم مرحلة إنتاج بلغة الشاشة (مفاتيح prod.stage.*)، وأي مرحلة مش معروفة تفضل زي ما هي. */
 /** اسم نوع وحدة المطبخ بلغة الشاشة (مفاتيح unit.type.*). */
+/** اسم بروفايل: البروفايل المرجعي اللي البرنامج بيزرعه بيتترجم، وأي بروفايل من الورشة يفضل زي ما هو.
+ *  (اسم مختلف عن profileLabel المستورد من profiles.js) */
+function builtInProfileLabel(name) {
+  const k = String(name || '').trim();
+  if (k === 'قطاع مرجعي (مثال منشور)') return t('prof.reference');
+  return name;
+}
+
+/** نوع مصروف: الأنواع المزروعة في البرنامج (rent/power/…) بتتترجم، وأي نوع كتبه مينا يفضل زي ما هو. */
+function expTypeLabel(key, name) {
+  const k = String(key || '');
+  const v = t('exp.type.' + k);
+  return v === 'exp.type.' + k ? (name || k) : v;
+}
+
+/** لون من قايمة البرنامج الثابتة (أبيض/رصاصي/أسود/خشبي/ذهبي) بيتترجم، واللون اللي الورشة سمّته يفضل. */
+function colourLabel(name) {
+  const k = String(name || '').trim();
+  const KEY = { 'أبيض': 'colour.white', 'رصاصي': 'colour.grey', 'أسود': 'colour.black', 'خشبي': 'colour.wood', 'ذهبي': 'colour.gold' };
+  return KEY[k] ? t(KEY[k]) : name;
+}
+
 function unitTypeLabel(key, fallback) {
   const k = 'unit.type.' + key;
   const v = t(k);
@@ -7089,7 +7111,7 @@ function viewCut(orderId) {
       <p class="muted">${esc(t('waste.note'))}</p>
     </div>` : `<div class="card">${sheetsSummary}</div>`}
     ${cut ? cut.packs.filter((pk) => pk.barCount > 0).map((pk) => `<div class="card">
-      <h2>${esc(pk.psName || '')} — ${esc(rolesLabel(pk))}${pk.color ? ' · ' + esc(pk.color) : ''}</h2>
+      <h2>${esc(builtInProfileLabel(pk.psName || ''))} — ${esc(rolesLabel(pk))}${pk.color ? ' · ' + esc(pk.color) : ''}</h2>
       <div class="sum"><span>الأعواد</span><span>${pk.barCount} × ${cmOf(pk.barLengthMm)} سم</span></div>
       <div class="sum"><span>طريقة القص</span><span>${esc([...new Set((pk.plans || []).map((x) => x.method))].join(' · ') || '—')}</span></div>
       <div class="sum"><span>هالك القطاع</span><b>${pk.wastePct}٪</b></div>
@@ -7962,7 +7984,7 @@ function viewExpenses() {
     ${recurringDues.length ? `<div class="card">
       <h2>${esc(t('exp.recurringTitle'))}</h2>
       <p class="muted">${esc(t('exp.recurringNote'))}</p>
-      ${recurringDues.map((r) => `<div class="sum"><span>${esc(r.typeName || r.typeKey)}${r.note ? ' · ' + esc(r.note) : ''}</span><span>${egp(r.amount)}</span></div>`).join('')}
+      ${recurringDues.map((r) => `<div class="sum"><span>${esc(expTypeLabel(r.typeKey, r.typeName))}${r.note ? ' · ' + esc(r.note) : ''}</span><span>${egp(r.amount)}</span></div>`).join('')}
       <button class="btn block" id="addRec" style="margin-top:8px">${esc(t('exp.recurringAdd'))}</button>
     </div>` : ''}
     <div class="card">
@@ -8375,7 +8397,7 @@ function viewMaterialsReport(orderId) {
       ${u.kind === 'sheets'
         ? `<div class="muted" style="margin-top:8px">${esc(u.sheets.material)} — ${u.sheets.sheets} لوح · هالك ${u.sheets.wastePct}٪</div>`
         : u.groups.map((g) => `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
-            <div class="row" style="justify-content:space-between"><b>${esc(g.psName)}${g.code ? ' — ' + esc(g.code) : ' — ' + t('ps.codeMissing')}</b>
+            <div class="row" style="justify-content:space-between"><b>${esc(builtInProfileLabel(g.psName))}${g.code ? ' — ' + esc(g.code) : ' — ' + t('ps.codeMissing')}</b>
             <span class="muted">${esc(g.roleName)} · ${g.count} قطعة · ${g.bars} عود ${g.barLengthMm}</span></div>
             ${pieceRows(g.pieces)}
           </div>`).join('')}
@@ -8384,7 +8406,7 @@ function viewMaterialsReport(orderId) {
     body = report.groups.map((g) => `<div class="card">
       <div class="prow">
         ${profileSvg(g, 42)}
-        <div class="pinfo"><div class="pname">${esc(g.psName)}</div>
+        <div class="pinfo"><div class="pname">${esc(builtInProfileLabel(g.psName))}</div>
           <div class="muted">${g.code ? t('ps.code', { c: esc(g.code) }) : t('ps.codeMissing')} · ${esc(g.materialName)}</div></div>
         <div class="pamt">${g.bars} عود</div>
       </div>
@@ -15048,7 +15070,7 @@ function viewReservations() {
         <div class="grow">
           <div class="name">${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
           <div class="sub">${t('resv.orderLine', { date: esc(r.date || ''), need: esc(r.need), res: esc(r.reserved), short: r.short > 0 ? t('resv.short', { n: esc(r.short) }) : t('resv.ready') })}${r.offcutsUsed ? ' · ' + t('resv.bundles', { n: esc(r.offcutsUsed) }) : ''}</div>
-          ${r.groups.map((g) => `<div class="sub" style="font-size:12px">${t('resv.groupLine', { ps: esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem), role: esc(g.roleName || g.role), color: g.color ? ' · ' + esc(g.color) : '', av: esc(g.available), res: esc(g.reserved), short: g.short ? t('resv.groupShort', { n: esc(g.short) }) : '' })}</div>`).join('')}
+          ${r.groups.map((g) => `<div class="sub" style="font-size:12px">${t('resv.groupLine', { ps: esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem), role: esc(g.roleName || g.role), color: g.color ? ' · ' + esc(colourLabel(g.color)) : '', av: esc(g.available), res: esc(g.reserved), short: g.short ? t('resv.groupShort', { n: esc(g.short) }) : '' })}</div>`).join('')}
         </div>
         <a class="btn" href="#/order/${esc(r.orderId)}/buy">الشراء</a>
       </div>`).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
@@ -17134,7 +17156,7 @@ function viewBench() {
     <div class="list">
       ${board.open.length ? board.open.map((r) => `<div class="item">
         <div class="grow"><div class="name">${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
-          <div class="sub">${BENCH_STAGES.map((s) => `${esc(prodLabel(s))}: ${r.stages[s] ? '✓' : '—'}`).join(' · ')}</div></div>
+          <div class="sub stagesline">${BENCH_STAGES.map((s) => `${esc(prodLabel(s))}: ${r.stages[s] ? '✓' : '—'}`).join(' · ')}</div></div>
         ${r.nextStage ? `<span class="muted" style="font-size:12px">بعدها: ${esc(prodStageName(r.nextStage))}</span>` : ''}
       </div>`).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
     </div>

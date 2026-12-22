@@ -711,3 +711,6 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
   background: #1f5f5a; color: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, .22);
   cursor: pointer; text-align: center;
 }
+
+/* سطر مراحل البنش: أربع مراحل + شرطات — ما يتقسمش في نصه ويسيب «—» لوحده. */
+.stagesline { white-space: nowrap; overflow-x: auto; font-size: 11px; }
