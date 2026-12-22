@@ -5,7 +5,9 @@ const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
 
 const startCust = app.indexOf('function viewCustomer(id) {');
-const bodyCust = app.slice(startCust, app.indexOf('// نص حالة العميل الضريبية', startCust));
+const endCustA = app.indexOf('// نص حالة العميل الضريبية', startCust);
+const endCustB = app.indexOf('function viewDashboard(', startCust);
+const bodyCust = app.slice(startCust, Math.min(...[endCustA, endCustB].filter((i) => i > 0)));
 assert.ok(bodyCust.includes('curBlocks'), 'كارت العميل مش مقسوم على عملات');
 assert.ok(!/custMoney\(/.test(bodyCust), 'لسه بيستخدم الرقم المختلط في كارت العميل');
 assert.ok(!/docsCurrency\(/.test(bodyCust), 'لسه بيجمع عملات');

@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v700 · 2026-12-22';
+const APP_VERSION = 'v701 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v700'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v701'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1999,6 +1999,13 @@ const TR_KINDS = {
 /** اسم نوع وحدة المطبخ بلغة الشاشة (مفاتيح unit.type.*). */
 /** اسم بروفايل: البروفايل المرجعي اللي البرنامج بيزرعه بيتترجم، وأي بروفايل من الورشة يفضل زي ما هو.
  *  (اسم مختلف عن profileLabel المستورد من profiles.js) */
+/** اسم القطاع جوه قايمة منسدلة: بيقص بسرعة، فبنكتب الاسم القصير والكامل في title. */
+function profileOptionLabel(name) {
+  const k = String(name || '').trim();
+  if (k === 'قطاع مرجعي (مثال منشور)') return t('prof.referenceShort');
+  return name;
+}
+
 function builtInProfileLabel(name) {
   const k = String(name || '').trim();
   if (k === 'قطاع مرجعي (مثال منشور)') return t('prof.reference');
@@ -12950,7 +12957,7 @@ function viewPurchaseNew() {
   const line = (i, v = {}) => `<div style="border:1px solid #e6eceb;border-radius:10px;padding:8px;margin-bottom:8px" data-line="${i}">
     <div class="row">
       <div style="flex:1.4"><label>القطاع</label><select data-lf="profileSystem" data-i="${i}">
-        ${Object.entries(S.profileSystems || {}).map(([k, p]) => `<option value="${esc(k)}" ${k === (v.profileSystem || S.defaultProfileSystem) ? 'selected' : ''}>${esc(p.name || k)}</option>`).join('')}
+        ${Object.entries(S.profileSystems || {}).map(([k, p]) => `<option value="${esc(k)}" title="${esc(builtInProfileLabel(p.name || k))}" ${k === (v.profileSystem || S.defaultProfileSystem) ? 'selected' : ''}>${esc(profileOptionLabel(p.name || k))}</option>`).join('')}
       </select></div>
       <div style="flex:1"><label>الجزء</label><select data-lf="role" data-i="${i}">
         ${roles.map(([k, n]) => `<option value="${k}" ${k === (v.role || 'frame') ? 'selected' : ''}>${esc(n)}</option>`).join('')}
@@ -17583,7 +17590,10 @@ function viewDashboard() {
   const benches = (S.benches && S.benches.length ? S.benches : [{ id: 'b1', name: 'بنش ١', perDay: 2 }]);
   const plan = benchPlan(state.orders || [], benches, { today: todayISO() });
   // عملة اللوحة: من مستندات الورشة نفسها — لو مختلطة بيتعلّم، مش بيتلوّن بعملة الورشة الحالية
-  const dashMoney = groupMoney([...(state.orders || []), ...(state.invoices || [])]);
+  // v701: قرار مينا — الرقم في اللوحة من غير رمز عملة. الرمز الصغير جنب الرقم
+  // كان بينزل سطر لوحده ويتقري «٢». الوحدة بتتكتب مرة واحدة في عنوان اللوحة.
+  const dashCur = docsCurrency([...(state.orders || []), ...(state.invoices || [])]);
+  const dashMoney = (n) => (dashCur === 'mixed' ? t('money.mixed', { amt: egp(n) }) : fmtNum(n));
   const d = dashboardData(state, {
     deliveryRisk: () => deliveryRisk(state.orders || [], plan, { today: todayISO() }),
     stockBalances: bal,
@@ -17604,7 +17614,7 @@ function viewDashboard() {
   }, { today: todayISO(), month, monthLabel: monthLabel(month), t: (k, d) => t(k) || d });
   view().innerHTML = `
     <div class="card">
-      <h2>${esc(t('dash.today'))} — ${esc(arDate(todayISO()))}</h2>
+      <h2>${esc(t('dash.today'))} — ${esc(arDate(todayISO()))}${dashCur && dashCur !== 'mixed' ? ` · <span style="font-size:13px;font-weight:600">${esc(dashCur)}</span>` : ''}</h2>
       <p class="muted">${t('dash.note')}</p>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px">
