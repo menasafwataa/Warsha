@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v644 · 2026-12-22';
+const APP_VERSION = 'v645 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v644'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v645'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2607,7 +2607,7 @@ function viewEditor(orderId) {
     void ps;
     return `<div class="muted" style="font-size:12px;margin:6px 2px">
       <b>حشو الدرفة وركوبها على القائم:</b>
-      <div style="margin-top:4px">الحشو ${k.panelW != null ? `= ${esc(String(k.panelW))} × ${esc(String(k.panelH))} سم` : 'مش متسجل'} · الفتحة ${k.openingW != null ? esc(String(k.openingW)) + ' سم' : 'مش متسجل'} · خلوص ${k.gapMm != null ? esc(String(k.gapMm)) + ' مم' : '—'}</div>
+      <div style="margin-top:4px">الحشو ${k.panelW != null ? `= ${esc(String(k.panelW))} × ${esc(String(k.panelH))}${t('unit.cm')}` : 'مش متسجل'} · الفتحة ${k.openingW != null ? esc(String(k.openingW)) + ' سم' : 'مش متسجل'} · خلوص ${k.gapMm != null ? esc(String(k.gapMm)) + ' مم' : '—'}</div>
       <div>المصدر: ${esc(k.sourceLabel)}</div>
       ${k.missing.length ? `<div style="color:#a35">ناقص: ${k.missing.map((m) => esc(m)).join(' · ')}</div>` : ''}
       ${k.notes.length ? `<div>${k.notes.map((n) => esc(n)).join(' · ')}</div>` : ''}
@@ -3914,7 +3914,7 @@ function viewOrder(id) {
       <button class="btn primary" type="button" id="orderThermal" style="flex:2;height:46px">${t('print.thermal')}</button>
       <button class="btn" type="button" id="orderPrint" style="flex:1;height:46px">${t('print.workOrderA4')}</button>
       <select id="orderPaper" aria-label="${esc(t('print.paper'))}" style="flex:1;height:46px;min-width:94px;font-size:13px;padding:0 4px">
-        ${PAPER_WIDTHS.map((mm) => `<option value="${mm}" ${paperMmOf(state.settings) === mm ? 'selected' : ''}>${arDigits(mm)} مم</option>`).join('')}
+        ${PAPER_WIDTHS.map((mm) => `<option value="${mm}" ${paperMmOf(state.settings) === mm ? 'selected' : ''}>${arDigits(mm)}${t('unit.mm')}</option>`).join('')}
       </select>
     </div>
     <button class="btn primary block" type="button" id="orderIssue" data-order="${esc(o.id)}" style="margin-bottom:8px">${esc(t('ord.issueBtn'))}</button>
@@ -4590,16 +4590,16 @@ function kitchenSimpleText(r) {
   for (const run of r.runs) {
     if (!run.sections.some((s) => s.rows.length)) continue;
     lines.push('');
-    lines.push(`${run.label} — ${run.lengthCm} سم:`);
+    lines.push(`${run.label} — ${run.lengthCm}${t('unit.cm')}:`);
     for (const sec of run.sections) {
       if (!sec.rows.length) continue;
       lines.push(` ${sec.label}:`);
       for (const row of sec.rows) {
-        lines.push(`  • ${row.w}×${row.h} سم${row.doors === 2 ? ' (درفتين)' : ''}`);
+        lines.push(`  • ${row.w}×${row.h}${t('unit.cm')}${row.doors === 2 ? ' (درفتين)' : ''}`);
         for (const p of row.pieces) {
-          const parts = [`قايم ${p.jambMm} مم ×${p.jambCount}`, `عارضة ${p.railMm} مم ×${p.railCount}`];
-          if (p.cladCount) parts.push(`كلادينج ${p.cladWMm}×${p.cladHMm} مم`);
-          if (p.glassCount) parts.push(`زجاج ${p.glassWMm}×${p.glassHMm} مم`);
+          const parts = [`قايم ${p.jambMm}${t('unit.mm')} ×${p.jambCount}`, `عارضة ${p.railMm}${t('unit.mm')} ×${p.railCount}`];
+          if (p.cladCount) parts.push(`كلادينج ${p.cladWMm}×${p.cladHMm}${t('unit.mm')}`);
+          if (p.glassCount) parts.push(`زجاج ${p.glassWMm}×${p.glassHMm}${t('unit.mm')}`);
           lines.push(`    ${parts.join(' · ')}`);
         }
       }
@@ -4713,12 +4713,12 @@ function kitchenSimpleDrawing(r) {
   if (right) outline.push(`M${rightX.toFixed(1)},${baseY} L${rightX.toFixed(1)},${(baseY - rightLen * s).toFixed(1)} L${(rightX + depthPx).toFixed(1)},${(baseY - rightLen * s).toFixed(1)} L${(rightX + depthPx).toFixed(1)},${baseY}`);
 
   const labels = [];
-  labels.push(`<text x="${(x0 + (main.len * s) / 2).toFixed(1)}" y="${(baseY + depthPx + 14).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="600" fill="#0f4c5c">${esc(main.label)} ${arDigits(Math.round(main.len * 100) / 100)} سم</text>`);
-  if (left) labels.push(`<text transform="translate(${(x0 - 8).toFixed(1)},${(baseY - (leftLen * s) / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f4c5c">${esc(left.label)} ${arDigits(Math.round(left.len * 100) / 100)} سم</text>`);
+  labels.push(`<text x="${(x0 + (main.len * s) / 2).toFixed(1)}" y="${(baseY + depthPx + 14).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="600" fill="#0f4c5c">${esc(main.label)} ${arDigits(Math.round(main.len * 100) / 100)}${t('unit.cm')}</text>`);
+  if (left) labels.push(`<text transform="translate(${(x0 - 8).toFixed(1)},${(baseY - (leftLen * s) / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0f4c5c">${esc(left.label)} ${arDigits(Math.round(left.len * 100) / 100)}${t('unit.cm')}</text>`);
   if (right) {
     const labelRight = plans.length > 2;
     const lx = labelRight ? (rightX + depthPx + 8) : (rightX - 8);
-    labels.push(`<text x="${lx.toFixed(1)}" y="${(baseY - (rightLen * s) / 2).toFixed(1)}" text-anchor="${labelRight ? 'start' : 'end'}" dominant-baseline="central" font-size="9.5" font-weight="600" fill="#0f4c5c">${esc(right.label)} ${arDigits(Math.round(right.len * 100) / 100)} سم</text>`);
+    labels.push(`<text x="${lx.toFixed(1)}" y="${(baseY - (rightLen * s) / 2).toFixed(1)}" text-anchor="${labelRight ? 'start' : 'end'}" dominant-baseline="central" font-size="9.5" font-weight="600" fill="#0f4c5c">${esc(right.label)} ${arDigits(Math.round(right.len * 100) / 100)}${t('unit.cm')}</text>`);
   }
 
   const width = W;
@@ -4737,7 +4737,7 @@ function kitchenSimpleResult(r) {
       ${run.sections.filter((sec) => sec.rows.length).map((sec) => `<div style="margin-bottom:10px">
         <div class="muted" style="font-size:13px;margin:2px 0 4px">${esc(sec.label)}</div>
         ${sec.rows.map((row) => `<div style="padding:8px 0;border-bottom:1px solid var(--line)">
-          <div style="display:flex;justify-content:space-between"><b>${arDigits(row.w)} × ${arDigits(row.h)} سم</b>${row.doors === 2 ? `<span class="muted" style="font-size:12px">درفتين · عرض الدرفة ${arDigits(row.doorW)} سم</span>` : ''}</div>
+          <div style="display:flex;justify-content:space-between"><b>${arDigits(row.w)} × ${arDigits(row.h)}${t('unit.cm')}</b>${row.doors === 2 ? `<span class="muted" style="font-size:12px">درفتين · عرض الدرفة ${arDigits(row.doorW)}${t('unit.cm')}</span>` : ''}</div>
           ${row.pieces.map((p) => `<div style="margin-top:6px;padding:6px 8px;background:#f7f9f9;border-radius:8px">
             ${qkLine('قايم', arDigits(p.jambCount), arDigits(p.jambMm), 'مم')}
             ${qkLine('عارضة', arDigits(p.railCount), arDigits(p.railMm), 'مم')}
@@ -6954,12 +6954,12 @@ function barDiagram(plan) {
   plan.pieces.forEach((p, i) => {
     if (!byLen.has(p.lengthMm)) byLen.set(p.lengthMm, byLen.size % CUT_COLORS.length);
     const pct = (p.lengthMm / L) * 100;
-    parts.push(`<span class="bar-seg" style="flex:0 0 ${pct}%;background:${CUT_COLORS[byLen.get(p.lengthMm)]}" title="${cmOf(p.lengthMm)} سم">${pct > 6 ? cmOf(p.lengthMm) : ''}</span>`);
+    parts.push(`<span class="bar-seg" style="flex:0 0 ${pct}%;background:${CUT_COLORS[byLen.get(p.lengthMm)]}" title="${cmOf(p.lengthMm)}${t('unit.cm')}">${pct > 6 ? cmOf(p.lengthMm) : ''}</span>`);
     if (i < n - 1 && perKerf > 0) parts.push(`<span class="bar-kerf" style="flex:0 0 ${(perKerf / L) * 100}%"></span>`);
   });
   const offPct = ((Number(plan.offcutMm) || 0) / L) * 100;
   if (offPct > 0) {
-    parts.push(`<span class="bar-seg off${plan.reusable ? ' use' : ''}" style="flex:0 0 ${offPct}%" title="باقي ${cmOf(plan.offcutMm)} سم">${offPct > 6 ? cmOf(plan.offcutMm) : ''}</span>`);
+    parts.push(`<span class="bar-seg off${plan.reusable ? ' use' : ''}" style="flex:0 0 ${offPct}%" title="باقي ${cmOf(plan.offcutMm)}${t('unit.cm')}">${offPct > 6 ? cmOf(plan.offcutMm) : ''}</span>`);
   }
   return `<div class="bar-strip" dir="ltr">${parts.join('')}</div>`;
 }
@@ -7003,7 +7003,7 @@ function viewCut(orderId) {
     ...cut.rows.map((r) => `${r.label} ${roleAr(r.role)} | صافي ${r.netMm} ${t('calc.mm')} | زاوية ${r.angleDeg}° | طول القص ${r.cutMm} ${t('calc.mm')} | عدد ${r.count}`),
     ...(order.units || []).filter((u) => u.openDir).map((u) => t('open.cutLine', { dir: openDirName(u.openDir), n: u.leaves || 1 })),
     `إجمالي القص ${cut.totalCutM} م (صافي ${cut.totalNetM} م، بدلات ${cut.allowanceM} م) — ${cut.bars} عود`,
-    `الهالك ${cut.wastePct}٪ (${cmOf(cut.wasteMm)} سم قطاعات) — بواقي تنفع ${cmOf(cut.reusableMm)} سم`
+    `الهالك ${cut.wastePct}٪ (${cmOf(cut.wasteMm)}${t('unit.cm')} قطاعات) — بواقي تنفع ${cmOf(cut.reusableMm)}${t('unit.cm')}`
   ].join('\n') : '';
   const sheetsSummary = sheetItems.length
     ? `<div class="sum"><span>ألواح</span><b>${sheetItems.reduce((a, s) => a + s.sheets, 0)} لوح</b></div>`
@@ -7040,7 +7040,7 @@ function viewCut(orderId) {
       ${cut.rows.map((r) => `<div class="item" style="margin-bottom:6px">
         <div class="grow"><div class="name">${esc(r.label)} — ${esc(roleAr(r.role))}</div>
         <div class="sub">صافي ${r.netMm} ${t('calc.mm')} · طول القص ${r.cutMm} ${t('calc.mm')} (زاوية ${r.angleDeg}°${r.trimMm > 0 ? ` + سماحية ${r.trimMm} ${t('calc.mm')} لكل طرف` : ''}) · عدد ${r.count}</div></div>
-        <div class="amt">${r.cutMm} مم</div></div>`).join('')}
+        <div class="amt">${r.cutMm}${t('unit.mm')}</div></div>`).join('')}
     </div>` : ''}
     ${cut ? `<button class="btn block" id="printCut">طبع</button>
     <button class="btn primary block" id="xlsxCut" style="margin-top:8px">تصدير Excel</button>
@@ -8291,8 +8291,8 @@ function viewMaterialsReport(orderId) {
 
   const pieceRows = (pieces) => pieces.map((p) => `<div class="item" style="margin-bottom:6px">
       <div class="grow"><div class="name">${p.count} × ${p.netMm} مم</div>
-      <div class="sub">${esc(p.method)} · قص ${p.cutMm} مم${p.allowanceMm ? ` · بدل ${p.allowanceMm}` : ''}</div></div>
-      <div class="amt">${p.cutMm} مم</div></div>`).join('');
+      <div class="sub">${esc(p.method)} · قص ${p.cutMm}${t('unit.mm')}${p.allowanceMm ? ` · بدل ${p.allowanceMm}` : ''}</div></div>
+      <div class="amt">${p.cutMm}${t('unit.mm')}</div></div>`).join('');
 
   let body = '';
   if (!report.units.length) {
@@ -8301,7 +8301,7 @@ function viewMaterialsReport(orderId) {
     body = report.units.map((u) => `<div class="card">
       <div class="prow">
         <div class="pinfo"><div class="pname">${esc(u.name)}</div>
-        <div class="muted">${esc(u.size)} سم × ${u.count} · ${u.areaM2} ${t('common.m2')}${u.kind === 'sheets' ? '' : ` · <b>${u.weightKg != null ? arDigits(u.weightKg) + ' كجم' : t('rep.weightUnknown')}</b>`}${u.handleCm ? ` · ${esc(t('rep.handle'))} ${arDigits(u.handleCm)} ${esc(t('rep.cm'))}` : ''}</div></div>
+        <div class="muted">${esc(u.size)}${t('unit.cm')} × ${u.count} · ${u.areaM2} ${t('common.m2')}${u.kind === 'sheets' ? '' : ` · <b>${u.weightKg != null ? arDigits(u.weightKg) + ' كجم' : t('rep.weightUnknown')}</b>`}${u.handleCm ? ` · ${esc(t('rep.handle'))} ${arDigits(u.handleCm)} ${esc(t('rep.cm'))}` : ''}</div></div>
         <div class="pamt">${u.kind === 'sheets' ? u.sheets.sheets + ' لوح' : u.bars + ' عود'}</div>
       </div>
       ${u.kind === 'sheets'
@@ -10959,13 +10959,13 @@ async function viewDesign(orderId, guided = false) {
 
   // ٤) الارتفاع والعمق: قيم جاهزة بضغطة، مفيش حقول كتابة
   $('#dHeight', root).onclick = () => {
-    openSheet(`<div class="d3presets">${[85, 90, 100].map((v) => `<button class="dpreset" type="button" data-hgt="${v}">${arDigits(v)} سم</button>`).join('')}</div>`);
+    openSheet(`<div class="d3presets">${[85, 90, 100].map((v) => `<button class="dpreset" type="button" data-hgt="${v}">${arDigits(v)}${t('unit.cm')}</button>`).join('')}</div>`);
     sheetIn.querySelectorAll('[data-hgt]').forEach((b) => {
       b.onclick = () => { closeSheet(); rebuild({ baseHCm: Number(b.dataset.hgt) }, true).catch(() => {}); };
     });
   };
   $('#dDepth', root).onclick = () => {
-    openSheet(`<div class="d3presets">${[60, 40, 35].map((v) => `<button class="dpreset" type="button" data-dpt="${v}">${arDigits(v)} سم</button>`).join('')}</div>`);
+    openSheet(`<div class="d3presets">${[60, 40, 35].map((v) => `<button class="dpreset" type="button" data-dpt="${v}">${arDigits(v)}${t('unit.cm')}</button>`).join('')}</div>`);
     sheetIn.querySelectorAll('[data-dpt]').forEach((b) => {
       b.onclick = async () => {
         const d = Number(b.dataset.dpt);
@@ -11198,7 +11198,7 @@ async function viewDesign(orderId, guided = false) {
       meta: [
         { label: t('d3.customer'), value: c.name || '' },
         { label: t('d3.date'), value: arDate(new Date().toISOString()) },
-        { label: t('d3.roomSize'), value: `${Math.round(style.lengthCm)} سم` }
+        { label: t('d3.roomSize'), value: `${Math.round(style.lengthCm)}${t('unit.cm')}` }
       ],
       head: [t('d3.no'), t('d3.kind'), t('d3.size'), t('d3.colour'), t('d3.drawers')],
       rows,
@@ -11875,7 +11875,7 @@ function viewStock() {
       <div class="sum"><span>اتستخدمت قبل كده</span><span>${esc(os.used)}</span></div>
       ${freeOffcuts.length ? freeOffcuts
         .sort((a, b) => b.lengthMm - a.lengthMm)
-        .map((o) => `<div class="sum"><span>${esc((S.profileSystems[o.profileSystem] || {}).name || o.profileSystem)} · ${esc(roleAr(o.role))}${o.color ? ' · ' + esc(o.color) : ''}<br><span class="muted" style="font-size:12px">${o.orderId ? 'من أمر ' + esc(String(o.orderId).slice(-6)) + ' · ' : ''}${esc(o.date || '')}</span></span><span>${Math.round(o.lengthMm / 10)} سم</span></div>`).join('')
+        .map((o) => `<div class="sum"><span>${esc((S.profileSystems[o.profileSystem] || {}).name || o.profileSystem)} · ${esc(roleAr(o.role))}${o.color ? ' · ' + esc(o.color) : ''}<br><span class="muted" style="font-size:12px">${o.orderId ? 'من أمر ' + esc(String(o.orderId).slice(-6)) + ' · ' : ''}${esc(o.date || '')}</span></span><span>${Math.round(o.lengthMm / 10)}${t('unit.cm')}</span></div>`).join('')
         : '<p class="muted">مفيش بواقي متاحة.</p>'}
       ${(state.offcuts || []).filter((o) => o.usedBy).length ? `<p class="muted" style="font-size:12px">فيه ${(state.offcuts || []).filter((o) => o.usedBy).length} باقة اتستخدمت في أوامر تانية.</p>` : ''}
     </div>
@@ -11889,7 +11889,7 @@ function viewStock() {
     S.cut.minOffcutMm = cm > 0 ? Math.round(cm * 10) : 500;
     await saveWorkshop();
     await db.saveSettings(state.settings);
-    toast(`أقل باقة ${Math.round(S.cut.minOffcutMm / 10)} سم`);
+    toast(`أقل باقة ${Math.round(S.cut.minOffcutMm / 10)}${t('unit.cm')}`);
     viewStock();
   };
   const cntWhSel = $('#cntWh', root);
@@ -12379,7 +12379,7 @@ function viewBuy(orderId) {
         return `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
           <div class="sum"><span>${esc(sup.name || 'من غير مورد')}</span><b>${o.bars} عود${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
           ${(o.lines || []).map((l) => `<div class="sum"><span>${esc(l.profileName || '')}${l.code ? ' (' + esc(l.code) + ')' : ''} · ${esc(l.roleName)}${l.color ? ' · ' + esc(l.color) : ''}</span>
-            <span>${l.barsToBuy} عود × ${esc(l.barLengthMm / 10)} سم${l.pricePerBar ? ' · ' + egp(l.pricePerBar) : ' · السعر مش متسجل'}</span></div>`).join('')}
+            <span>${l.barsToBuy} عود × ${esc(l.barLengthMm / 10)}${t('unit.cm')}${l.pricePerBar ? ' · ' + egp(l.pricePerBar) : ' · السعر مش متسجل'}</span></div>`).join('')}
         </div>`;
       }).join('') : '<p class="muted">مفيش نواقص — المخزون والبواقي كافيين.</p>'}
       <p class="muted">${esc(po.note)}</p>
@@ -12414,7 +12414,7 @@ function viewBuy(orderId) {
 
     <div class="card">
       <h2>قايمة الزجاج</h2>
-      ${gl.rows.length ? gl.rows.map((g) => `<div class="sum"><span>${esc(g.name)}</span><span>${esc(g.wCm)} × ${esc(g.hCm)} سم · ${g.qty} قطعة · ${g.areaM2} ${t('common.m2')}</span></div>`).join('') : '<p class="muted">مفيش زجاج في الأمر.</p>'}
+      ${gl.rows.length ? gl.rows.map((g) => `<div class="sum"><span>${esc(g.name)}</span><span>${esc(g.wCm)} × ${esc(g.hCm)}${t('unit.cm')} · ${g.qty} قطعة · ${g.areaM2} ${t('common.m2')}</span></div>`).join('') : '<p class="muted">مفيش زجاج في الأمر.</p>'}
       ${gl.totalAreaM2 ? `<div class="sum"><span>إجمالي الزجاج</span><b>${gl.totalAreaM2} ${t('common.m2')}</b></div>` : ''}
     </div>
 
@@ -12481,7 +12481,7 @@ function viewBuy(orderId) {
 
     <div class="card">
       <h2>خريطة القص (${cm.count} عود · هالك ${cm.wastePct}٪)</h2>
-      ${cm.bars.slice(0, 60).map((b) => `<div class="sum"><span>${esc(b.group)} · عود ${b.index} · ${esc(b.method || '')}</span><span>${b.pieces.map((p) => Math.round(p / 10)).join(' · ')} سم · هالك ${b.wastePct}٪${b.offcutUsableMm >= 30 ? ' · باقي ' + Math.round(b.offcutUsableMm / 10) + ' سم' : ''}</span></div>`).join('')}
+      ${cm.bars.slice(0, 60).map((b) => `<div class="sum"><span>${esc(b.group)} · عود ${b.index} · ${esc(b.method || '')}</span><span>${b.pieces.map((p) => Math.round(p / 10)).join(' · ')}${t('unit.cm')} · هالك ${b.wastePct}٪${b.offcutUsableMm >= 30 ? ' · باقي ' + Math.round(b.offcutUsableMm / 10) + ' سم' : ''}</span></div>`).join('')}
       ${cm.count > 60 ? `<p class="muted">وفيه ${cm.count - 60} عود كمان — بتطلع في الطباعة كاملة.</p>` : ''}
       <a class="btn block" href="#/order/${esc(orderId)}/cut" style="margin-top:8px">الرسمة الكاملة في قايمة القص</a>
     </div>
@@ -12600,7 +12600,7 @@ function viewBuy(orderId) {
       rec.workshopId = wid();
       return rec;
     });
-    if (!made.length) { toast(`مفيش بواقي ≥ ${Math.round(minOffcutMm(S) / 10)} سم في الأمر ده`); return; }
+    if (!made.length) { toast(`مفيش بواقي ≥ ${Math.round(minOffcutMm(S) / 10)}${t('unit.cm')} في الأمر ده`); return; }
     for (const r of made) await db.put('offcuts', r);
     state.offcuts = [...(state.offcuts || []), ...made];
     toast(`اتسجل ${made.length} باقة`);
@@ -15408,7 +15408,7 @@ function viewOrderLabels(orderId) {
           const bc = barcodeSvg(l.code, { narrow: 2, height: 44, label: l.codeLabel || l.code });
           return `<div style="border:1px dashed #9bb;border-radius:8px;padding:8px;width:46%;min-width:150px;page-break-inside:avoid">
             <div style="font-weight:700;font-size:13px">${esc(l.customer || 'من غير عميل')}</div>
-            <div style="font-size:12px">${esc(l.unitName)} ${l.wCm ? `· ${esc(l.wCm)}×${esc(l.hCm)} سم` : ''}</div>
+            <div style="font-size:12px">${esc(l.unitName)} ${l.wCm ? `· ${esc(l.wCm)}×${esc(l.hCm)}${t('unit.cm')}` : ''}</div>
             <div style="font-size:12px">${esc(l.colour || '')}${l.profileCode ? ' · ' + esc(l.profileCode) : ''}</div>
             <div style="font-size:11px" class="muted">${esc(l.orderLabel)} · ${esc(arDate(l.date))}</div>
             <div style="margin-top:4px">${bc.svg}</div>
@@ -15421,7 +15421,7 @@ function viewOrderLabels(orderId) {
       <p class="muted">كل قطعة برقم متسلسل ورقم العود اللي بتتقص منه. الصنايعي بيمشي بالترتيب، ولو حصل غلط نعرف رقم القطعة.</p>
       ${cut.byBar.length ? cut.byBar.map((b) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
         <div class="sum"><span>عود ${esc(b.bar)} · ${esc(b.group)}</span><span>${b.rows.length} قطعة</span></div>
-        ${b.rows.map((r) => `<div class="sum" style="font-size:13px"><span>#${esc(r.seq)} · قطعة ${esc(r.piece)}</span><span>${esc(r.lengthCm)} سم</span></div>`).join('')}
+        ${b.rows.map((r) => `<div class="sum" style="font-size:13px"><span>#${esc(r.seq)} · قطعة ${esc(r.piece)}</span><span>${esc(r.lengthCm)}${t('unit.cm')}</span></div>`).join('')}
       </div>`).join('') : '<p class="muted">مفيش قطع محسوبة للأمر ده.</p>'}
     </div>
     <button class="btn primary block" id="lblPrint">طباعة الملصقات والقايمة</button>
@@ -16022,7 +16022,7 @@ function viewGlassOrder() {
     </div>
     <div class="card">
       <h2>التفصيل بالمقاس</h2>
-      ${g.lines.length ? g.lines.map((l) => `<div class="sum"><span>${esc(l.glassName)} · ${esc(l.wCm)}×${esc(l.hCm)} سم<br><span class="muted" style="font-size:12px">${l.orders.map((o) => esc(o.orderLabel) + ' (' + esc(o.qty) + ')').join(' · ')}</span></span><span>${esc(l.qty)} قطعة · ${esc(l.areaM2)} ${t('common.m2')}</span></div>`).join('')
+      ${g.lines.length ? g.lines.map((l) => `<div class="sum"><span>${esc(l.glassName)} · ${esc(l.wCm)}×${esc(l.hCm)}${t('unit.cm')}<br><span class="muted" style="font-size:12px">${l.orders.map((o) => esc(o.orderLabel) + ' (' + esc(o.qty) + ')').join(' · ')}</span></span><span>${esc(l.qty)} قطعة · ${esc(l.areaM2)} ${t('common.m2')}</span></div>`).join('')
         : '<p class="muted">مفيش بنود.</p>'}
     </div>
     ${buy.rows.length ? `<div class="card">
@@ -18899,10 +18899,10 @@ function viewArcs() {
     <div class="card">
       <h2>القطاع المطلوب قبل الدرفلة</h2>
       ${unit.roll.neededMm != null
-        ? `<div class="sum"><span>طول القوس</span><span>${esc(Math.round(unit.roll.arcLengthMm / 10))} سم</span></div>
+        ? `<div class="sum"><span>طول القوس</span><span>${esc(Math.round(unit.roll.arcLengthMm / 10))}${t('unit.cm')}</span></div>
            <div class="sum"><span>هدر الدرفلة (${esc(unit.roll.wastePct)}٪)</span><span>${esc(Math.round(unit.roll.wasteMm / 10))} سم</span></div>
            <div class="sum"><span>أطراف الربط</span><span>${esc(Math.round(unit.roll.endsMm / 10))} سم</span></div>
-           <div class="sum" style="font-weight:700"><span>المطلوب</span><span>${esc(Math.round(unit.roll.neededMm / 10))} سم</span></div>`
+           <div class="sum" style="font-weight:700"><span>المطلوب</span><span>${esc(Math.round(unit.roll.neededMm / 10))}${t('unit.cm')}</span></div>`
         : `<p class="muted">${esc(unit.roll.note)} — سجّل نسبة هدر الدرفلة من الإعدادات.</p>`}
     </div>
     <div class="card">
@@ -18998,11 +18998,11 @@ function viewWaste() {
     </div>
     <div class="card">
       <h2>بالقطاع واللون</h2>
-      ${rep.groups.length ? rep.groups.map((g) => `<div class="sum"><span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem || '—')}${g.color ? ' · ' + esc(g.color) : ''}</span><span>${esc(Math.round(g.wasteMm / 10))} سم · ${esc(g.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش بيانات.</p>'}
+      ${rep.groups.length ? rep.groups.map((g) => `<div class="sum"><span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem || '—')}${g.color ? ' · ' + esc(g.color) : ''}</span><span>${esc(Math.round(g.wasteMm / 10))}${t('unit.cm')} · ${esc(g.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش بيانات.</p>'}
     </div>
     <div class="card">
       <h2>بالأمر (الأسوأ الأول)</h2>
-      ${rep.byOrder.length ? rep.byOrder.slice(0, 20).map((o) => `<div class="sum"><span>${esc(o.label)} · ${esc(arDate(o.date))}</span><span>${esc(Math.round(o.wasteMm / 10))} سم · ${esc(o.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش أوامر في الفترة.</p>'}
+      ${rep.byOrder.length ? rep.byOrder.slice(0, 20).map((o) => `<div class="sum"><span>${esc(o.label)} · ${esc(arDate(o.date))}</span><span>${esc(Math.round(o.wasteMm / 10))}${t('unit.cm')} · ${esc(o.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش أوامر في الفترة.</p>'}
     </div>
     <button class="btn block" id="wsPrint">طباعة</button>
     <div style="height:12px"></div>`;
