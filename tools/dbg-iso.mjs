@@ -1,0 +1,26 @@
+import { JSDOM } from 'jsdom';
+import { readFileSync } from 'node:fs';
+import { webcrypto } from 'node:crypto';
+import { build } from 'esbuild';
+
+const built = await build({ entryPoints: ['/workspace/Warsha/app.js'], bundle: true, format: 'iife', write: false, logLevel: 'error' });
+const code = built.outputFiles[0].text;
+const html = readFileSync('/workspace/Warsha/index.html', 'utf8');
+const dom = new JSDOM(html, { url: 'https://warsha.test/#/settings', runScripts: 'outside-only', pretendToBeVisual: true });
+const w = dom.window;
+w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+w.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+w.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+w.HTMLCanvasElement.prototype.getContext = () => null;
+w.scrollTo = () => {};
+w.structuredClone = (v) => structuredClone(v);
+Object.defineProperty(w.navigator, 'serviceWorker', { value: { register: async () => ({}), getRegistrations: async () => [], ready: Promise.resolve({ controller: null }), addEventListener() {}, removeEventListener() {}, controller: null }, configurable: true });
+const { indexedDB, IDBKeyRange } = await import('fake-indexeddb');
+w.indexedDB = indexedDB;
+w.IDBKeyRange = IDBKeyRange;
+w.eval(code);
+await new Promise((r) => setTimeout(r, 6000));
+const text = (w.document.querySelector('#view').textContent || '').replace(/\s+/g, ' ');
+const m = text.match(/.{0,90}\d{4}-\d{2}-\d{2}.{0,50}/g) || [];
+console.log('ISO count', m.length);
+for (const x of m.slice(0, 5)) console.log('CTX:', x);

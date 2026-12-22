@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v635 · 2026-12-22';
+const APP_VERSION = 'v636 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v635'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v636'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5371,7 +5371,7 @@ function viewSettings() {
             const age = priceAge(meta, todayISO());
             if (!meta) return `<p class="note" style="margin:4px 0 0">${t('price.never')}</p>`;
             const when = t('price.updatedAt', { d: arDate(meta.at) });
-            return `<p class="note" style="margin:4px 0 0">${esc(when)}${age.stale ? ` · <b style="color:#b06a00">${t('price.stale')}</b>` : ''}${meta.estimated ? ' · ' + t('price.estimated') : ''}${meta.source ? ` · ${esc(meta.source)}` : ''}</p>`;
+            return `<p class="note" style="margin:4px 0 0">${esc(when)}${age.stale ? ` · <b style="color:#b06a00">${t('price.stale')}</b>` : ''}${meta.estimated ? ' · ' + t('price.estimated') : ''}${meta.source ? ` · ${esc(arDatesInText(meta.source))}` : ''}</p>`;
           })()}
         </div>
         ${(() => {
@@ -5382,7 +5382,7 @@ function viewSettings() {
             ${rows.map((e) => `<div style="padding:7px 0;border-bottom:1px solid rgba(0,0,0,.07)">
               <div class="muted" style="font-size:12px">${esc(priceKeyLabel(e.key))}</div>
               <div style="margin-top:2px;line-height:1.6;overflow-wrap:anywhere"><bdi>${e.from == null || e.from === 0 ? t('price.firstEntry') : egp(e.from)} ← ${e.to == null ? t('price.never') : egp(e.to)}</bdi>
-                <span class="muted" style="font-size:12px">· ${esc(arDate(e.at))}${e.source ? ' · ' + esc(e.source) : ''}</span></div>
+                <span class="muted" style="font-size:12px">· ${esc(arDate(e.at))}${e.source ? ' · ' + esc(arDatesInText(e.source)) : ''}</span></div>
             </div>`).join('')}
           </div>`;
         })()}
@@ -5514,9 +5514,9 @@ function viewSettings() {
         if (!est || !(est.rows || []).length) return '';
         return `<div class="card" style="border-color:#e8c9a0;background:#fff9f0">
           <h2>${t('est.title')}</h2>
-          <p class="muted" style="font-size:12px">${t('est.note', { d: est.checkedAt })}</p>
+          <p class="muted" style="font-size:12px">${arDatesInText(t('est.note', { d: est.checkedAt }))}</p>
           ${est.rows.map((r) => `<div class="sum"><span>${esc(uiText(r.label, getLang()))}</span><span><b>${esc(r.value)}</b> <span class="badge warn">${t('est.tag')}</span></span></div>
-            <div class="muted" style="font-size:11px;margin:0 0 6px">${esc(r.source)}</div>`).join('')}
+            <div class="muted" style="font-size:11px;margin:0 0 6px">${esc(arDatesInText(r.source))}</div>`).join('')}
           ${(est.unknown || []).length ? `<p class="muted" style="font-size:12px;margin-top:6px">${t('est.unknown', { list: est.unknown.map((x) => uiText(x, getLang())).join(' · ') })}</p>` : ''}
         </div>`;
       })()}
@@ -5529,7 +5529,7 @@ function viewSettings() {
       <button class="btn primary block" type="submit">حفظ الإعدادات</button>
     </form>
     <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>
-    <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">${esc(t('set.version', { v: APP_VERSION }))}</p>`;
+    <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">${esc(arDatesInText(t('set.version', { v: APP_VERSION })))}</p>`;
   // الزجاج: سعر المتر لكل نوع، بيتحفظ أول ما تخرج من الخانة
   const saveGlass = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
   root0.querySelectorAll('input[name="langPick"]').forEach((el) => {
@@ -8387,7 +8387,7 @@ function viewCosts() {
       ${flags.estimated ? `<p class="muted" style="font-size:12px;color:var(--warn);font-weight:700">${esc(t('cost2.flag'))}</p>
       ${(() => { const est = estimateInputs(S); if (!est.any) return '';
         const bits = [];
-        if (est.prices.length) bits.push(t('estb.price', { kg: arDigits(est.prices.map((p) => p.pricePerKg).sort((x, y) => x - y).filter((v, i, a) => a.indexOf(v) === i).join('–')) }));
+        if (est.prices.length) bits.push(t('estb.price', { kg: arDigits((() => { const v = est.prices.map((p) => p.pricePerKg).sort((x, y) => x - y).filter((n, i, a) => a.indexOf(n) === i); return v.length > 1 ? `${v[0]}–${v[v.length - 1]}` : String(v[0]); })()) }));
         if (est.weights) bits.push(t('estb.weights'));
         if (est.labour != null) bits.push(t('estb.labour', { n: arDigits(Math.round(est.labour)) }));
         return `<p class="muted" style="font-size:12px;margin:2px 4px 8px">${esc(t('estb.body', { list: bits.join(' · ') }))}</p>`;
@@ -15273,7 +15273,7 @@ function viewColours() {
       ${m.rows.map((r) => `<div class="item">
         <div class="grow"><div class="name">${esc(r.profileName)} · ${esc(r.colour)}</div>
           <div class="sub">${r.missing ? 'سعر القطاع مش متسجل' : `${egp(r.pricePerM2)}/م² (${r.base ? egp(r.base) : '—'} + ${egp(r.extraPerM2)})`} · ${r.hasStock ? `${esc(r.barsLeft)} عود` : 'مفيش رصيد'}</div>
-          ${r.missing ? '' : `<div class="sub muted" style="font-size:12px">مصدر الزيادة: ${esc(r.source)}</div>`}
+          ${r.missing ? '' : `<div class="sub muted" style="font-size:12px">مصدر الزيادة: ${esc(arDatesInText(r.source))}</div>`}
         </div>
         <div style="width:96px"><input type="text" inputmode="decimal" data-ex="${esc(r.profileSystem)}|${esc(r.colour)}" value="${esc(r.extraPerM2)}"></div>
       </div>`).join('')}
