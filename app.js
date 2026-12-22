@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v737 · 2026-12-22';
+const APP_VERSION = 'v739 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v737'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v739'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1030,7 +1030,18 @@ async function restorePayload(obj, opts = {}) {
   // v734: إعدادات الورشة بتيجي من الملف نفسه — مش من مستند الورشة المخزّن،
   // اللي بيفضل على قيمته القديمة لو الإعدادات اتغيّرت بعد كده. ده اللي كان بيخلّي
   // سعر المتر يرجع للافتراضي (3000) بعد أي استرجاع.
-  const fileSettings = obj.settings && !Array.isArray(obj.settings) ? obj.settings : null;
+  // v738: buildBackupPayload بيحط صفوف المخزن في data.settings (مصفوفة)، فاللقطة بتحتفظ
+  // بالإعدادات كـ صفوف settings مش ككائن. الكود كان بيرفض المصفوفة → fileSettings = null
+  // → الاسترجاع ياخد مستند الورشة القديم. هنا بنقرا صف 'main' من محتوى اللقطة نفسه.
+  const rowsOf = (v) => (Array.isArray(v) ? v : []);
+  const fromRows = (rows) => {
+    const main = rows.find((r) => r && r.key === 'main');
+    const val = main && main.value;
+    return val && typeof val === 'object' && !Array.isArray(val) ? val : null;
+  };
+  const fileSettings = Array.isArray(obj.settings)
+    ? (fromRows(obj.settings) || fromRows(rowsOf((obj.stores || {}).settings)))
+    : (obj.settings && typeof obj.settings === 'object' ? obj.settings : fromRows(rowsOf((obj.stores || {}).settings)));
   const restoredWs = await db.getAll('workshops');
   if (restoredWs.length) {
     const keep = restoredWs.find((x) => x.id === state.current) || restoredWs[0];
@@ -12072,7 +12083,9 @@ function viewStock() {
       ${(() => {
         const low = lowStock(bal, S);
         return low.length
-          ? low.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>باقي ${l.barsLeft} · الحد ${l.min} · <b>ناقص ${l.short}</b></span></div>`).join('')
+          ? low.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${getLang() === 'en'
+            ? `left ${l.barsLeft} · minimum ${l.min} · <b>short ${l.short}</b>`
+            : `باقي ${l.barsLeft} · الحد ${l.min} · <b>ناقص ${l.short}</b>`}</span></div>`).join('')
           : '<p class="muted">مفيش صنف تحت الحد الأدنى (الحد بيتسجل من الجرد تحت).</p>';
       })()}
     </div>
@@ -13566,7 +13579,11 @@ function viewTreasury() {
     await db.put('transfers', rec);
     state.transfers = [...(state.transfers || []), rec];
     actionDiag('transfer-saved', { id: rec.id, amount: rec.amount });
-    toast(t('tr.saved'));
+    toast(t('tr.savedFull', {
+      v: egp(rec.amount),
+      f: accountLabel((accounts.find((x) => x.id === rec.fromId) || {}).name || ''),
+      to: accountLabel((accounts.find((x) => x.id === rec.toId) || {}).name || '')
+    }), TOAST_MS_BLOCK);
     viewTreasury();
   };
   // تسوية الجرد: الهاندلر مربوط على الفورم نفسه، وكل رجوع بيقول سببه.
