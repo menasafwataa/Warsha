@@ -2293,6 +2293,8 @@ const DICT = {
     'gc.added': "اتضاف {n} نوع",
     'ac.title': "كتالوج الإكسسوارات",
     'ac.already': "موجود عندك",
+    'gal.count': "{p} photos · {c} customers",
+    'gal.onDevice': "saved on this device",
     'ws.new': "ورشة جديدة",
     'ws.newNote': "الورشة الجديدة بتبدأ بإعداداتها لوحدها (سعر متر وهامش فاضيين) — كل ورشة بياناتها منفصلة.",
     'ws.add': "إضافة الورشة",
@@ -2407,6 +2409,8 @@ const DICT = {
   },
   en: {
     'app.name': 'Sanaie',
+    'gal.count': '{p} photos · {c} customers',
+    'gal.onDevice': 'saved on this device',
     'ws.new': 'New workshop',
     'ws.newNote': 'A new workshop starts with its own settings (metre price and margin empty) — every workshop has separate data.',
     'ws.add': 'Add workshop',
