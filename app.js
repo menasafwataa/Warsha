@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v640 · 2026-12-22';
+const APP_VERSION = 'v641 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v640'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v641'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -720,6 +720,17 @@ async function boot() {
   window.addEventListener('hashchange', route);
   installUnsavedGuard();
 installFormMessages();
+// اسم الملف المختار بيتكتب جنب زرار الاختيار العربي (المتصفح بيرسم الاسم بلغته هو)
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (!el || el.type !== 'file') return;
+  const box = { catFile: 'catFileName', imFile: 'imFileName', logoFile: 'logoPickName' }[el.id];
+  if (!box) return;
+  const out = document.getElementById(box);
+  if (!out) return;
+  const f = el.files && el.files[0];
+  out.textContent = f ? `الملف المختار: ${f.name}` : 'مفيش ملف مختار';
+});
   if (!db.isPersistent() && !new URLSearchParams(location.search).has('nodb')) storageGate();
   netDot();
   registerSW();
@@ -861,6 +872,12 @@ function applyNavLabels() {
   }
   const title = document.getElementById('title');
   if (title && !title.dataset.keep) title.textContent = t('nav.home');
+  // زرار المساعد وحالة الشبكة نصوصهم بتتحط من الكود، فلو اللغة اتغيرت من غير reload
+  // كانوا بيفضلوا بلغة قديمة (اتشافوا عربي في وضع إنجليزي).
+  const ga = document.getElementById('globalAsst');
+  if (ga) ga.textContent = t('asst.label');
+  const netLabel = document.getElementById('netLabel');
+  if (netLabel && netLabel.textContent) netLabel.textContent = t('net.offline');
 }
 
 // ===== نسخ محلية تلقائية =====
@@ -4294,7 +4311,7 @@ function viewSheet(id) {
           ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
-      <div class="sum"><span>إجمالي الشغل</span><span>${egp(o.itemsTotal)}</span></div>
+      <div class="sum"><span>${t('ord.itemsTotal')}</span><span>${egp(o.itemsTotal)}</span></div>
       ${o.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(o.extrasTotal)}</span></div>` : ''}
       ${Number(o.discountAmount) > 0 ? `<div class="sum"><span>${t('sheet.discount')}</span><span>${egpMinusIn(o, o.discountAmount)}</span></div>` : ''}
       ${(() => {
@@ -5027,7 +5044,7 @@ function viewInvoice(id, draft = null) {
         const discount = Number(inv.discountAmount || (inv.discount && inv.discount.amount)) || 0;
         const plain = !extras && !tax && !discount;
         if (plain) return '';
-        return `<div class="sum"><span>إجمالي الشغل</span><span>${egp(inv.itemsTotal)}</span></div>`
+        return `<div class="sum"><span>${t('ord.itemsTotal')}</span><span>${egp(inv.itemsTotal)}</span></div>`
           + (extras ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(extras)}</span></div>` : '')
           + (discount ? `<div class="sum"><span>${t('inv.discount')}</span><span>${egpMinusIn(inv, discount)}</span></div>` : '')
           + (tax ? `<div class="sum"><span>${t('inv.taxLine', { r: arDigits(inv.taxRate) })}</span><span>${egp(tax)}</span></div>` : '');
@@ -9310,7 +9327,11 @@ function viewProfiles() {
         <button class="btn" id="catExport" style="flex:1">صدّر كتالوجي</button>
         <button class="btn" id="catExportAll" style="flex:1">صدّر الكل</button>
       </div>
-      <div class="field" style="margin-top:10px"><label>استيراد ملف كتالوج</label><input type="file" id="catFile" accept=".json,application/json"></div>
+      <div class="field" style="margin-top:10px"><label>استيراد ملف كتالوج</label>
+        <input type="file" id="catFile" accept=".json,application/json" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+        <label for="catFile" class="btn block" style="margin:0">اختار ملف الكتالوج</label>
+        <div class="muted" id="catFileName" style="font-size:12px;margin-top:4px">مفيش ملف مختار</div>
+      </div>
       <div id="catOut" class="muted" style="margin-top:8px"></div>
     </div>
     <div class="card">
@@ -17359,7 +17380,11 @@ function viewImport() {
         <option value="customers" ${st.kind === 'customers' ? 'selected' : ''}>عملاء</option>
         <option value="items" ${st.kind === 'items' ? 'selected' : ''}>أصناف (إكسسوارات/زجاج)</option>
       </select></div>
-      <div class="field"><label>ملف CSV</label><input id="imFile" type="file" accept=".csv,text/csv"></div>
+      <div class="field"><label>ملف CSV</label>
+        <input id="imFile" type="file" accept=".csv,text/csv" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+        <label for="imFile" class="btn block" style="margin:0">اختار ملف CSV</label>
+        <div class="muted" id="imFileName" style="font-size:12px;margin-top:4px">مفيش ملف مختار</div>
+      </div>
       <div class="field"><label>أو الزق المحتوى</label><textarea id="imText" rows="6" placeholder="الاسم,التليفون,الرصيد">${esc(st.text || '')}</textarea></div>
       <button class="btn primary block" id="imPreview" style="margin-top:8px">معاينة</button>
     </div>
