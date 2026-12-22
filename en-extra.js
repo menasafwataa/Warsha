@@ -1727,6 +1727,16 @@ export function partsLabel(text, lang) {
   }).join(' + ');
 }
 
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** تاريخ ISO خام (2026-12-22) بيتكتب «22 December 2026» في الإنجليزي. */
+export function enDates(text) {
+  return String(text == null ? '' : text).replace(/(\d{4})-(\d{2})-(\d{2})/g, (m, y, mo, d) => {
+    const mi = Number(mo) - 1;
+    if (mi < 0 || mi > 11) return m;
+    return `${Number(d)} ${EN_MONTHS[mi]} ${y}`;
+  });
+}
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
@@ -1738,7 +1748,10 @@ export function translateDom(root, lang) {
     const trimmed = raw.trim();
     if (!trimmed || !/[\u0600-\u06FF]/.test(trimmed)) continue;
     if (isUserData(node)) {
-      if (NAME_SAFE[trimmed]) { node.nodeValue = raw.replace(trimmed, NAME_SAFE[trimmed]); changed++; }
+      if (NAME_SAFE[trimmed]) { node.nodeValue = raw.replace(trimmed, NAME_SAFE[trimmed]); changed++; continue; }
+      // v705: اسم بيانات ما بيتترجمش، لكن أرقامه بتتحوّل لاتيني (مينا: الأرقام لاتينية دايماً)
+      const digitsOnly = enDates(enNormalize(raw));
+      if (digitsOnly !== raw) { node.nodeValue = digitsOnly; changed++; }
       continue;
     }
     // علامة ✓ بتلزق في نفس النص («2. الشكل ✓») فالمطابقة كانت بتفشل —
@@ -1763,7 +1776,7 @@ export function translateDom(root, lang) {
       node.nodeValue = raw.indexOf(key) >= 0 ? raw.replace(key, en) : raw.replace(trimmed, en);
       changed++; continue;
     }
-    const normRaw = enNormalize(raw);
+    const normRaw = enDates(enNormalize(raw));
     if (normRaw !== raw) { node.nodeValue = normRaw; changed++; }
   }
   // فقرة طويلة متقسّمة على أكتر من عنصر (علامة ** أو <b> جوّاها): بنطابق نص العنصر
@@ -1785,7 +1798,12 @@ export function translateDom(root, lang) {
       const v = el.getAttribute(attr);
       if (!v) continue;
       const t = v.trim();
-      if (!/[\u0600-\u06FF]/.test(t)) continue;
+      // v705: العنوان ممكن يكون كله لاتيني وفيه أرقام عربية-هندية أو تاريخ ISO
+      if (!/[\u0600-\u06FF]/.test(t)) {
+        const fixed = enDates(enNormalize(t));
+        if (fixed !== t) { el.setAttribute(attr, fixed); changed++; }
+        continue;
+      }
       // نفس منطق النص: زي ما هو، وبعد تحويل الأرقام (٦٠٠٠ ← 6000)
       const norm = enNormalize(t);
       const en = (attr === 'placeholder' ? PLACEHOLDER_EN[t] : null) || AR_EN[t] || AR_EN[norm];

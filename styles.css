@@ -722,3 +722,6 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 
 /* v703: نص البطاقة ما يطلعش بره خانته */
 .card .muted, .card h2 { overflow-wrap: anywhere; }
+
+/* v705: في إيصال ٨٠/٥٨ مللي صف العناوين ظاهر، فلازمات data-label كانت بتتطبع تاني — بنخفيها */
+body.print-receipt .paper td::before, body.print-receipt .paper td::after { content: none !important; }
