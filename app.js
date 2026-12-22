@@ -142,20 +142,20 @@ import {
 import { buildItem,evalLen,setGeometryLang } from './geometry.js';
 import { kitchenFittings, fittingsOf, FITTING_FIELDS } from './fittings.js';
 import {
-  deliveryRecord, issueRecord, offcutRecord, stockBalances, stockMoves, planOrder, purchaseOrder,
+  deliveryRecord, issueRecord, offcutRecord, stockBalances, stockMoves, planOrder, purchaseOrder, stockColourKey,
   glassList, cutMap, issueLinesFromPlan, issuedForOrder, upsertIssue, termsName, TERMS, actualWeight, supplierPrice, roleAr
 } from './stock.js';
 
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v722 · 2026-12-22';
+const APP_VERSION = 'v724 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v722'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v724'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -12013,7 +12013,7 @@ function viewStock() {
         ${cntBal.map((b, i) => `<div class="row" style="margin-bottom:8px;align-items:flex-end">
           <div style="flex:2"><label>${esc((S.profileSystems[b.profileSystem] || {}).name || b.profileSystem)} · ${esc(roleAr(b.role))}${b.color ? ' · ' + esc(b.color) : ''}</label>
             <div class="muted" style="font-size:12px">المحسوب ${b.barsLeft}</div></div>
-          <div style="width:80px"><label>المعدود</label><input data-cnt="${i}" type="text" inputmode="decimal" value="${b.barsLeft}"></div>
+          <div style="width:80px"><label>المعدود</label><input data-cnt="${i}" type="text" inputmode="decimal" value="${Math.max(0, Number(b.barsLeft) || 0)}"></div>
           <div style="width:80px"><label>حد أدنى</label><input data-min="${i}" type="text" inputmode="decimal" value="${minOf(S, b) || ''}" placeholder="—"></div>
         </div>`).join('')}
         <div class="field" style="margin-top:8px"><label>السبب (اختياري)</label><input id="cntReason" placeholder="جرد شهري، تالف، فرق عد..."></div>
@@ -12056,40 +12056,47 @@ function viewStock() {
   if (cntForm) cntForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const lines = [];
+    const badLines = [];
     cntBal.forEach((b, i) => {
       const el = root.querySelector(`[data-cnt="${i}"]`);
       const minEl = root.querySelector(`[data-min="${i}"]`);
       // الحد الأدنى بيتكتب بس لو المستخدم عدّله — حفظ الجرد مش بيمسحه
       if (minEl) {
-        const before = (S.stock && S.stock.min ? S.stock.min[`${b.profileSystem}|${b.role || 'frame'}`] : null);
+        const before = minOf(S, b);
         const now = String(minEl.value == null ? '' : minEl.value).trim();
         if (now !== '' && Number(now) !== Number(before == null ? 0 : before)) setMin(S, b, now);
       }
       // الخانة الفاضية مش بتدخل الجرد خالص (مش صفر)
-      if (el && String(el.value == null ? '' : el.value).trim() !== '') {
-        lines.push({ profileSystem: b.profileSystem, role: b.role, color: b.color, counted: el.value });
+      const rawCount = el ? String(el.value == null ? '' : el.value).trim() : '';
+      if (rawCount !== '') {
+        // v724: العدّ الفعلي مستحيل يبقى سالب. السطر السالب بيتسقط برسالة، والباقي بيتحفظ
+        const parsed = num(rawCount);
+        if (!Number.isFinite(parsed) || parsed < 0) { badLines.push(`${(S.profileSystems[b.profileSystem] || {}).name || b.profileSystem} · ${b.color || ''}`); return; }
+        lines.push({ profileSystem: b.profileSystem, role: b.role, color: b.color, counted: parsed });
       }
     });
-    let count;
+    if (badLines.length) {
+      toast(`العدّ مينفعش يبقى سالب أو مش رقم: ${badLines.join(' · ')} — السطر ده مش هيتسجل`, TOAST_MS_BLOCK);
+      if (!lines.length) return;
+    }
     try {
-      count = countRecord({ date: todayISO(), lines, warehouseId: countWhId });
+      const count = countRecord({ date: todayISO(), lines, warehouseId: countWhId });
+      const reason = String((root.querySelector('#cntReason') || {}).value || '').trim();
+      if (reason) count.note = reason;
+      count.workshopId = wid();
+      await db.put('counts', count);
+      state.counts = [...(state.counts || []), count];
+      const adj = adjustmentsFromCount(count, cntBal).map((a) => ({ ...a, workshopId: wid() }));
+      for (const a of adj) await db.put('adjustments', a);
+      state.adjustments = [...(state.adjustments || []), ...adj];
+      await saveWorkshop();
+      await db.saveSettings(S);
+      toast(adj.length ? `اتسجل ${adj.length} تسوية` : 'الجرد مطابق — مفيش تسوية');
     } catch (err) {
-      // خطأ في الإدخال = رسالة واضحة، مش وقوع الشاشة
-      toast(String((err && err.message) || 'الجرد مش مقروء'), TOAST_MS_BLOCK);
+      // أي فشل في الحفظ لازم يتقال — السكوت معناه إن حد يفتكر إن الجرد اتسجل وهو ما اتسجلش
+      toast(`الجرد ما اتسجلش: ${String((err && err.message) || err || 'خطأ غير معروف')}`, TOAST_MS_BLOCK);
       return;
     }
-    // السبب بيتسجل على مستند الجرد وعلى كل تسوية ناتجة عنه — عشان الحركة تبقى مفهومة بعد شهر
-    const reason = String((root.querySelector('#cntReason') || {}).value || '').trim();
-    if (reason) count.note = reason;
-    count.workshopId = wid();
-    await db.put('counts', count);
-    state.counts = [...(state.counts || []), count];
-    const adj = adjustmentsFromCount(count, cntBal).map((a) => ({ ...a, workshopId: wid() }));
-    for (const a of adj) await db.put('adjustments', a);
-    state.adjustments = [...(state.adjustments || []), ...adj];
-    await saveWorkshop();
-    await db.saveSettings(S);
-    toast(adj.length ? `اتسجل ${adj.length} تسوية` : 'الجرد مطابق — مفيش تسوية');
     viewStock();
   });
   const whAdd = root.querySelector('#whAdd');
@@ -12417,11 +12424,11 @@ async function issueMaterialsForOrder(orderId, { ask = true } = {}) {
   }
   // v722: ممنوع رصيد سالب — بنصرف المتاح بس، والناقص بيتقال بالاسم.
   const balMap = new Map((stockBalances(stockDocs({ warehouseId: MAIN_WAREHOUSE_ID })) || [])
-    .map((b) => [`${b.profileSystem}|${b.role || 'frame'}|${String(b.color || '').trim().replace(/\s+/g, ' ').toLowerCase()}`, Number(b.barsLeft) || 0]));
+    .map((b) => [`${b.profileSystem}|${b.role || 'frame'}|${stockColourKey(b.color)}`, Number(b.barsLeft) || 0]));
   const issueLines = [];
   let shortTotal = 0;
   for (const l of lines) {
-    const k = `${l.profileSystem}|${l.role || 'frame'}|${String(l.color || '').trim().replace(/\s+/g, ' ').toLowerCase()}`;
+    const k = `${l.profileSystem}|${l.role || 'frame'}|${stockColourKey(l.color)}`;
     const avail = Math.max(0, balMap.get(k) || 0);
     const want = Number(l.bars) || 0;
     const take = Math.min(want, avail);
