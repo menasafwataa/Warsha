@@ -1447,11 +1447,23 @@ export function translateDom(root, lang) {
     // علامة ✓ بتلزق في نفس النص («2. الشكل ✓») فالمطابقة كانت بتفشل —
     // بنطابق النص من غير العلامة، وبنسيب العلامة في مكانها.
     const bare = trimmed.replace(/\s*✓\s*/g, ' ').replace(/[\s·]+$/, '').trim();
-    const key = AR_EN[trimmed] ? trimmed : (AR_EN[bare] ? bare : null);
+    // الأرقام العربية بتتحوّل لاتيني قبل ما تتعرض، والقواميس مكتوبة لاتيني.
+    // فبنطابق كذا شكل للنص: زي ما هو، من غير ✓، وبعد تحويل الأرقام — وإلا السطر
+    // اللي فيه ٣٠٠ كان ما يطابقش القاموس المكتوب فيه 300.
+    const norm = enNormalize(trimmed);
+    const cands = [];
+    const add = (s) => { if (s && cands.indexOf(s) < 0) cands.push(s); };
+    add(trimmed); add(bare);
+    add(norm); add(norm.replace(/\s*✓\s*/g, ' ').replace(/[\s·]+$/, '').trim());
+    let key = null;
+    for (const c of cands) if (AR_EN[c]) { key = c; break; }
     const en = key ? AR_EN[key] : null;
-    if (en && en !== key) { node.nodeValue = raw.replace(key, en); changed++; continue; }
-    const norm = enNormalize(raw);
-    if (norm !== raw) { node.nodeValue = norm; changed++; }
+    if (en && en !== key) {
+      node.nodeValue = raw.indexOf(key) >= 0 ? raw.replace(key, en) : raw.replace(trimmed, en);
+      changed++; continue;
+    }
+    const normRaw = enNormalize(raw);
+    if (normRaw !== raw) { node.nodeValue = normRaw; changed++; }
   }
   for (const el of root.querySelectorAll('[placeholder],[title],[aria-label]')) {
     for (const attr of ['placeholder', 'title', 'aria-label']) {

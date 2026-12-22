@@ -2292,9 +2292,28 @@ const DICT = {
     'gc.added': "اتضاف {n} نوع",
     'ac.title': "كتالوج الإكسسوارات",
     'ac.already': "موجود عندك",
+    // ===== v671: سطور مركّبة (توزيع المخزون) =====
+    'resv.intro': "الأوامر بالترتيب: الأقدم بيحجز الأول من المخزون والبواكي، واللي بعده ياخد اللي فضل. عشان كده رقم «المتاح» هنا هو اللي فعلًا متاح للأمر ده، مش رصيد المخزن كله.",
+    'resv.orderLine': "{date} · مطلوب {need} · محجوز {res} · {short}",
+    'resv.ready': "جاهز",
+    'resv.short': "ناقص {n}",
+    'resv.bundles': "{n} باقة",
+    'resv.groupLine': "{ps} · {role}{color} — متاح {av} · محجوز {res}{short}",
+    'resv.groupShort': " · ناقص {n}",
+    'common.loading': "بيحمّل…",
   },
   en: {
     'app.name': 'Sanaie',
+    // ===== v671 =====
+    'resv.intro': 'Orders in order: the oldest reserves first from stock and offcuts, the next takes what is left. So the Available number here is what is actually available for this order, not the whole store balance.',
+    'resv.orderLine': '{date} · needed {need} · reserved {res} · {short}',
+    'resv.ready': 'ready',
+    'resv.short': 'short {n}',
+    'resv.bundles': '{n} bundles',
+    'resv.groupLine': '{ps} · {role}{color} — available {av} · reserved {res}{short}',
+    'resv.groupShort': ' · short {n}',
+    'common.loading': 'Loading…',
+
     'cost2.defaultWage': '{l}',
     'inv.taxLine': 'VAT {r}%',
     'inv.totalWithTax': 'Total including VAT',
