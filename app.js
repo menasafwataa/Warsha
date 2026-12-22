@@ -1993,6 +1993,20 @@ const TR_KINDS = {
 };
 /** رمز العملة بلغة الشاشة: «ج» عربي وEGP إنجليزي. */
 /** اسم نوع الأجر: الأسماء المدمجة («يومية»/«بالقطعة») تتترجم، واسم الورشة الحر يفضل زي ما هو. */
+/** اسم مرحلة إنتاج بلغة الشاشة (مفاتيح prod.stage.*)، وأي مرحلة مش معروفة تفضل زي ما هي. */
+/** اسم نوع وحدة المطبخ بلغة الشاشة (مفاتيح unit.type.*). */
+function unitTypeLabel(key, fallback) {
+  const k = 'unit.type.' + key;
+  const v = t(k);
+  return v === k ? (fallback || key) : v;
+}
+
+function prodLabel(key) {
+  const k = 'prod.stage.' + key;
+  const v = t(k);
+  return v === k ? prodStageName(key) : v;
+}
+
 function wageTypeLabel(name) {
   const k = String(name || '').trim();
   if (k === 'يومية') return t('wt.daily');
@@ -7672,7 +7686,7 @@ function viewWorkers() {
     <div class="list">
       ${state.workers.length ? sum.workers.map((r) => `<a class="item" href="#/worker/${esc(r.worker.id)}">
         <div class="grow"><div class="name">${esc(r.worker.name)}</div>
-          <div class="sub">${esc((state.settings.wageTypes.find((t) => t.key === r.worker.wageType) || {}).name || '')}${moneyVisible() ? ` · ${esc(r.worker.rate)}${r.worker.wageType === 'percent' ? '٪' : ' ' + curSym()}` : ''}</div></div>
+          <div class="sub">${esc(wageTypeLabel((state.settings.wageTypes.find((t) => t.key === r.worker.wageType) || {}).name || ''))}${moneyVisible() ? ` · ${esc(r.worker.rate)}${r.worker.wageType === 'percent' ? '٪' : ' ' + curSym()}` : ''}</div></div>
         ${moneyVisible() ? `<div class="amt" style="color:${r.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(r.balance)}</div>` : ''}</a>`).join('')
         : '<div class="empty">مفيش صنايعية لسه.</div>'}
     </div>
@@ -7710,7 +7724,7 @@ function viewWorker(id) {
   if (!w) { location.hash = '#/workers'; return; }
   const st = workerStatement(w, state.wages);
   setHeader(w.name, '#/workers');
-  const typeName = (state.settings.wageTypes.find((t) => t.key === w.wageType) || {}).name || '';
+  const typeName = wageTypeLabel((state.settings.wageTypes.find((t) => t.key === w.wageType) || {}).name || '');
   view().innerHTML = `
     <div class="card">
       <div class="muted">${esc(typeName)} · ${esc(w.rate)}${w.wageType === 'percent' ? '٪' : ' ' + curSym()} ${esc(w.phone || '')}</div>
@@ -13703,7 +13717,7 @@ function viewUnitEntry() {
   view().innerHTML = `
     <div class="card">
       <div class="row" style="gap:6px;flex-wrap:wrap">
-        ${UNIT_TYPES.map((ty) => `<button class="btn${u.type === ty.key ? ' primary' : ''}" type="button" data-utype="${esc(ty.key)}" style="flex:1;min-width:88px">${esc(ty.name)}</button>`).join('')}
+        ${UNIT_TYPES.map((ty) => `<button class="btn${u.type === ty.key ? ' primary' : ''}" type="button" data-utype="${esc(ty.key)}" style="flex:1;min-width:88px">${esc(unitTypeLabel(ty.key, ty.name))}</button>`).join('')}
       </div>
     </div>
     <div class="card">
@@ -13716,7 +13730,7 @@ function viewUnitEntry() {
             return `<div style="position:absolute;${pos};background:#c9b98f"></div>`;
           })()}
         </div>` : ''}
-        <div class="muted" style="font-size:12px">${esc(t('uent.cm'))} · ${esc((UNIT_TYPES.find((x) => x.key === u.type) || UNIT_TYPES[0]).name)}</div>
+        <div class="muted" style="font-size:12px">${esc(t('uent.cm'))} · ${esc(unitTypeLabel((UNIT_TYPES.find((x) => x.key === u.type) || UNIT_TYPES[0]).key, (UNIT_TYPES.find((x) => x.key === u.type) || UNIT_TYPES[0]).name))}</div>
       </div>
       <div class="row" style="gap:6px;margin-top:10px">
         <div style="flex:1"><label>${esc(t('uent.w'))}</label><input data-uf="w" type="text" inputmode="numeric" value="${esc(u.w)}"></div>
@@ -13749,7 +13763,7 @@ function viewUnitEntry() {
     <button class="btn primary block" type="button" id="uAdd">${esc(t('uent.add'))}</button>
     ${state.unitList.length ? `<div class="card" style="margin-top:12px">
       <h2>${esc(t('uent.added'))}</h2>
-      ${state.unitList.map((x, i) => `<div class="item"><div class="grow"><div class="name">${esc((UNIT_TYPES.find((ty) => ty.key === x.type) || UNIT_TYPES[0]).name)} ${arDigits(x.w)}×${arDigits(x.h)}×${arDigits(x.d)}</div>
+      ${state.unitList.map((x, i) => `<div class="item"><div class="grow"><div class="name">${esc(unitTypeLabel((UNIT_TYPES.find((ty) => ty.key === x.type) || UNIT_TYPES[0]).key, (UNIT_TYPES.find((ty) => ty.key === x.type) || UNIT_TYPES[0]).name))} ${arDigits(x.w)}×${arDigits(x.h)}×${arDigits(x.d)}</div>
         <div class="sub">${esc(t('uent.shelves'))}: ${arDigits(x.shelves)}${x.fixed && x.fixed.on ? ' · ' + esc(unitFixedPiece(x) ? unitFixedPiece(x).label + ' ' + arDigits(x.fixed.sizeCm) : '') : ''}</div></div>
         <button class="x" type="button" data-udel="${i}" aria-label="${esc(t('common.delete'))}">✕</button></div>`).join('')}
       <div class="sum"><span>${esc(t('uent.total'))}</span><b>${arDigits(Math.round(totalCm2 / 100) / 10)} ${esc(t('uent.m2'))}</b></div>
@@ -17096,7 +17110,7 @@ function viewBench() {
         <div style="flex:2"><input id="scanIn" placeholder="ABC12345-01" autocomplete="off"></div>
         <div style="flex:1"><select id="scanStage">
           <option value="">المرحلة اللي بعد الأخيرة</option>
-          ${BENCH_STAGES.map((s) => `<option value="${esc(s)}">${esc(prodStageName(s))}</option>`).join('')}
+          ${BENCH_STAGES.map((s) => `<option value="${esc(s)}">${esc(prodLabel(s))}</option>`).join('')}
         </select></div>
       </div>
       <button class="btn primary block" id="scanGo" style="margin-top:8px">سجّل المسحة</button>
@@ -17110,7 +17124,7 @@ function viewBench() {
         const rows = BENCH_STAGES.map((s) => ({ s, n: Number(board.totals.byStage[s] || 0) }));
         const live = rows.filter((r) => r.n > 0);
         if (!live.length) return '<p class="muted">مفيش مسحات النهاردة — أول مسحة بتبدأ العد.</p>';
-        return live.map((r) => `<div class="sum"><span>${esc(prodStageName(r.s))}</span><span>${esc(r.n)}</span></div>`).join('');
+        return live.map((r) => `<div class="sum"><span>${esc(prodLabel(r.s))}</span><span>${esc(r.n)}</span></div>`).join('');
       })()}
     </div>
     <div class="card">
@@ -17120,7 +17134,7 @@ function viewBench() {
     <div class="list">
       ${board.open.length ? board.open.map((r) => `<div class="item">
         <div class="grow"><div class="name">${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
-          <div class="sub">${BENCH_STAGES.map((s) => `${esc(prodStageName(s))}: ${r.stages[s] ? '✓' : '—'}`).join(' · ')}</div></div>
+          <div class="sub">${BENCH_STAGES.map((s) => `${esc(prodLabel(s))}: ${r.stages[s] ? '✓' : '—'}`).join(' · ')}</div></div>
         ${r.nextStage ? `<span class="muted" style="font-size:12px">بعدها: ${esc(prodStageName(r.nextStage))}</span>` : ''}
       </div>`).join('') : '<div class="empty">مفيش أوامر مفتوحة.</div>'}
     </div>
