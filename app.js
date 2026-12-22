@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v655 · 2026-12-22';
+const APP_VERSION = 'v656 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v655'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v656'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6997,7 +6997,7 @@ function sheetDiagram(plan) {
   return `<div class="sheet-map" dir="ltr">
     ${plan.sheets.map((sh) => `<div class="sheet-box" style="aspect-ratio:${W} / ${H}">
       ${sh.pieces.map((p) => `<span class="sheet-piece" style="left:${(p.x / W) * 100}%;top:${(p.y / H) * 100}%;width:${(p.wMm / W) * 100}%;height:${(p.hMm / H) * 100}%">${cmOf(p.wMm)}×${cmOf(p.hMm)}</span>`).join('')}
-      <span class="sheet-tag">لوح ${esc(sh.index)} · هالك ${sh.wastePct}٪</span>
+      <span class="sheet-tag">${t('sheet.tag', { n: esc(sh.index), p: sh.wastePct })}</span>
     </div>`).join('')}
   </div>`;
 }
@@ -8434,12 +8434,12 @@ function viewCosts() {
     <div class="card">
       <h2>${t('cost2.wages')}</h2>
       ${warns.map(({ w, warn }) => `<div class="field">
-        <label>${esc(w.name)} — ${t('cost2.perDay')}</label>
+        <label>${esc(getLang() === 'en' && w.nameEn ? w.nameEn : w.name)} — ${t('cost2.perDay')}</label>
         <div class="row">
           <input data-wage="${esc(w.key)}" type="text" inputmode="decimal" value="${esc(w.value)}" placeholder="${t('cost2.notRecorded')}" style="flex:1">
           <button class="btn" data-pub="${esc(w.key)}">${t('cost2.usePublished', { p: egp(w.published) })}</button>
         </div>
-        <div class="muted" style="font-size:12px">${t('cost2.range', { a: egp(w.min), b: egp(w.max) })} · ${esc(w.source)}</div>
+        <div class="muted" style="font-size:12px">${t('cost2.range', { a: egp(w.min), b: egp(w.max) })} · ${esc(getLang() === 'en' && w.sourceEn ? w.sourceEn : w.source)}</div>
         ${w.isDefault ? `<div class="muted" style="font-size:12px">${t('cost2.defaultWage', { l: DEFAULT_WAGE_LABEL })}</div>` : ''}
         ${warn.below ? `<div class="muted" style="font-size:11px;color:var(--accent,#c00)">${t('cost2.belowFloor', { m: egp(warn.monthly), f: egp(warn.floor) })}</div>` : ''}
       </div>`).join('')}
@@ -8447,7 +8447,7 @@ function viewCosts() {
         <input id="m2PerDay" type="text" inputmode="decimal" value="${esc(m2PerDay)}" placeholder="${t('cost2.m2PerDayHint')}">
         <div class="muted" style="font-size:11px">${t('cost2.m2PerDayNote')}</div>
       </div>
-      <div class="sum"><span>${t('cost2.suggestedFab')}</span><b>${sug.ready ? egp(sug.fabricationPerM2) + ' ' + ' ' + t('unit.perM2') : t('cost2.notRecorded')}</b></div>
+      <div class="sum"><span>${t('cost2.suggestedFab')}</span><b>${sug.ready ? egp(sug.fabricationPerM2) + ' ' + t('unit.perM2') : t('cost2.notRecorded')}</b></div>
       ${sug.ready ? `<button class="btn block" id="applyFab" style="margin-top:8px">${t('cost2.applyFab', { p: egp(sug.fabricationPerM2) })}</button>` : ''}
     </div>
     <div class="card">
@@ -11662,7 +11662,7 @@ function viewStock() {
   view().innerHTML = `
     <div class="card">
       <h2>توريد جديد</h2>
-      <p class="muted">سجّل اللي وصل من المورد: عدد الأعواد، وزنها الفعلي، وسعرها. الوزن الفعلي هو اللي بيحسب التكلفة، مش الوزن المرجعي.</p>
+      <p class="muted">${t('stock.receiveNote')}</p>
       <form id="dlvf">
         <div class="row">
           <div style="flex:1"><label>المورد</label><select name="supplierId">
@@ -16024,22 +16024,22 @@ function viewGlassOrder() {
   const buy = g.purchase;
   view().innerHTML = `
     <div class="card">
-      <h2>زجاج كل الأوامر المفتوحة</h2>
-      <p class="muted">نفس النوع والمقاس بيتجمعوا في سطر واحد بعدد إجمالي، عشان تتشرى مرة واحدة. الهالك ${esc(buy.wastePct)}٪ (رقم في الإعدادات).</p>
-      <div class="sum"><span>أوامر</span><span>${esc(g.orders)}</span></div>
-      <div class="sum"><span>قطع زجاج</span><span>${esc(g.totals.pieces)}</span></div>
-      <div class="sum"><span>مساحة</span><b>${esc(g.totals.areaM2)} م²</b></div>
-      <div class="sum"><span>المطلوب شراؤه (+هالك)</span><b>${esc(buy.totalBuy)} م²</b></div>
-      ${buy.totalAmount != null ? `<div class="sum"><span>تقدير المبلغ</span><b>${egp(buy.totalAmount)}</b></div>` : '<p class="muted">فيه نوع زجاج من غير سعر مسجل.</p>'}
+      <h2>${t('glass.allOpen')}</h2>
+      <p class="muted">${t('glass.allOpenNote', { p: esc(buy.wastePct) })}</p>
+      <div class="sum"><span>${t('glass.orders')}</span><span>${esc(g.orders)}</span></div>
+      <div class="sum"><span>${t('glass.pieces')}</span><span>${esc(g.totals.pieces)}</span></div>
+      <div class="sum"><span>${t('glass.area')}</span><b>${esc(g.totals.areaM2)} ${t('common.m2')}</b></div>
+      <div class="sum"><span>${t('glass.toBuy')}</span><b>${esc(buy.totalBuy)} ${t('common.m2')}</b></div>
+      ${buy.totalAmount != null ? `<div class="sum"><span>${t('glass.amount')}</span><b>${egp(buy.totalAmount)}</b></div>` : '<p class="muted">فيه نوع زجاج من غير سعر مسجل.</p>'}
     </div>
     <div class="card">
-      <h2>قايمة الشراء</h2>
+      <h2>${t('glass.buyList')}</h2>
       ${buy.rows.length ? buy.rows.map((r) => `<div class="sum"><span>${esc(r.glassName)}</span>
         <span>${esc(r.pieces)} ${t(r.pieces === 1 ? 'unit.piece' : 'unit.piecePlural')} · ${esc(r.areaM2)} ${t('common.m2')} · ${t('glass.buy')} ${esc(r.buyM2)} ${t('common.m2')}${r.pricePerM2 ? ' · ' + egp(r.pricePerM2) + ' ' + t('unit.perM2') : ' · ' + t('price.notSet')}</span></div>`).join('')
         : '<p class="muted">مفيش زجاج في الأوامر المفتوحة.</p>'}
     </div>
     <div class="card">
-      <h2>التفصيل بالمقاس</h2>
+      <h2>${t('glass.bySize')}</h2>
       ${g.lines.length ? g.lines.map((l) => `<div class="sum"><span>${esc(l.glassName)} · ${esc(l.wCm)}×${esc(l.hCm)} ${t('unit.cm')}<br><span class="muted" style="font-size:12px">${l.orders.map((o) => esc(o.orderLabel) + ' (' + esc(o.qty) + ')').join(' · ')}</span></span><span>${esc(l.qty)} قطعة · ${esc(l.areaM2)} ${t('common.m2')}</span></div>`).join('')
         : '<p class="muted">مفيش بنود.</p>'}
     </div>
