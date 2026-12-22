@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v641 · 2026-12-22';
+const APP_VERSION = 'v643 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v641'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v643'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2963,8 +2963,8 @@ function viewEditor(orderId) {
       const reason = (c.problems.find((p) => p.unitId === u.id) || {}).reason;
       el.innerHTML = line
         ? (line.missingPrice
-          ? `${line.areaM2} م² · <b>السعر مش متسجل — سجّله في الإعدادات</b>`
-          : `${line.areaM2} م² × ${egp(line.pricePerM2)} = <b>${egp(line.total)}</b>`)
+          ? `${line.areaM2} ${t('common.m2')} · <b>السعر مش متسجل — سجّله في الإعدادات</b>`
+          : `${line.areaM2} ${t('common.m2')} × ${egp(line.pricePerM2)} = <b>${egp(line.total)}</b>`)
         : (unitSizeState(u) === 'empty'
           ? '<span class="muted">اكتب العرض والارتفاع بالسنتيمتر</span>'
           : `<span class="muted">${esc(reason || '—')}</span>`);
@@ -4024,7 +4024,7 @@ function viewOrder(id) {
         // الفني وأمين المخزن بيفتحوا الأمر، بس مش من حقهم يشوفوا سعر المتر ولا الإجمالي
         const price = canSeeMoney ? ` × ${noPrice ? t('ord.priceUnknown') : egp(l.pricePerM2)}` : '';
         return `<div class="sum" style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
-        <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}<br><span class="muted">${l.areaM2} م²${price}</span></span>
+        <span>${esc(l.name)} ${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}<br><span class="muted">${l.areaM2} ${t('common.m2')}${price}</span></span>
         ${canSeeMoney ? `<b>${noPrice ? t('ord.priceUnknown') : egp(l.total)}</b>` : ''}</div>`;
       }).join('')}
       ${canSeeMoney ? (o.extraLines || []).map((e) => `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(e.name)}</span><b>${egp(e.amount)}</b></div>`).join('') : ''}
@@ -4609,10 +4609,10 @@ function kitchenSimpleText(r) {
   }
   lines.push('');
   lines.push(`عدد الدرف: ${r.totals.doors} · القايم ${r.totals.jambM} م · العارضة ${r.totals.railM} م`);
-  if (r.totals.cladM2) lines.push(`مساحة الكلادينج ${r.totals.cladM2} م²`);
-  if (r.totals.glassM2) lines.push(`مساحة الزجاج ${r.totals.glassM2} م²`);
-  lines.push(`المساحة ${r.totals.areaM2} م²`);
-  if (r.cost != null) lines.push(`التكلفة: ${r.totals.areaM2} م² × ${egpNum(r.pricePerM2)} = ${egpNum(r.cost)}`);
+  if (r.totals.cladM2) lines.push(`مساحة الكلادينج ${r.totals.cladM2} ${t('common.m2')}`);
+  if (r.totals.glassM2) lines.push(`مساحة الزجاج ${r.totals.glassM2} ${t('common.m2')}`);
+  lines.push(`المساحة ${r.totals.areaM2} ${t('common.m2')}`);
+  if (r.cost != null) lines.push(`التكلفة: ${r.totals.areaM2} ${t('common.m2')} × ${egpNum(r.pricePerM2)} = ${egpNum(r.cost)}`);
   return lines.join('\n');
 }
 
@@ -4748,8 +4748,8 @@ function kitchenSimpleResult(r) {
         <div class="sum"><span>عدد الدرف</span><b>${arDigits(sec.totals.doors)}</b></div>
         <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(sec.totals.jambM)}</bdi> م</span></div>
         <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(sec.totals.railM)}</bdi> م</span></div>
-        ${sec.totals.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(sec.totals.cladM2)}</bdi> م²</span></div>` : ''}
-        ${sec.totals.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(sec.totals.glassM2)}</bdi> م²</span></div>` : ''}
+        ${sec.totals.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(sec.totals.cladM2)}</bdi> ${t('common.m2')}</span></div>` : ''}
+        ${sec.totals.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(sec.totals.glassM2)}</bdi> ${t('common.m2')}</span></div>` : ''}
       </div>`).join('')}
     </div>`).join('')}
     ${kitchenSimpleDrawing(r)}
@@ -4758,8 +4758,8 @@ function kitchenSimpleResult(r) {
       <div class="sum"><span>عدد الدرف كله</span><b id="ksDoors">${arDigits(r.totals.doors)}</b></div>
       <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(r.totals.jambM)}</bdi> م</span></div>
       <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(r.totals.railM)}</bdi> م</span></div>
-      ${r.totals.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(r.totals.cladM2)}</bdi> م²</span></div>` : ''}
-      ${r.totals.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(r.totals.glassM2)}</bdi> م²</span></div>` : ''}
+      ${r.totals.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(r.totals.cladM2)}</bdi> ${t('common.m2')}</span></div>` : ''}
+      ${r.totals.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(r.totals.glassM2)}</bdi> ${t('common.m2')}</span></div>` : ''}
       <div class="sum"><span>مساحة الدرف</span><span><bdi dir="ltr">${arDigits(r.totals.areaM2)}</bdi> م²</span></div>
       <div class="sum"><span>سعر المتر</span><span>${egp(r.pricePerM2)}</span></div>
       ${r.cost != null ? `<div class="sum"><span>التكلفة</span><b id="ksCost">${egp(r.cost)}</b></div>` : ''}
@@ -4915,9 +4915,9 @@ const qkDoorRows = (pieces) => pieces.map((p, i) => `<div style="border-bottom:1
 const qkGroupTotals = (t) => `
       <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(t.jambM)}</bdi> م</span></div>
       <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(t.railM)}</bdi> م</span></div>
-      ${t.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(t.glassM2)}</bdi> م²</span></div>` : ''}
-      ${t.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(t.cladM2)}</bdi> م²</span></div>` : ''}
-      <div class="sum"><span>مساحة الدرف</span><b><bdi dir="ltr">${arDigits(t.areaM2)}</bdi> م²</b></div>`;
+      ${t.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(t.glassM2)}</bdi> ${t('common.m2')}</span></div>` : ''}
+      ${t.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(t.cladM2)}</bdi> ${t('common.m2')}</span></div>` : ''}
+      <div class="sum"><span>مساحة الدرف</span><b><bdi dir="ltr">${arDigits(t.areaM2)}</bdi> ${t('common.m2')}</b></div>`;
 
 /** كارت النتيجة: الأرقام اللي البرنامج حسبها الأول، وبعدها القطع والتكلفة. */
 function quickKitchenResultCard(r) {
@@ -4940,8 +4940,8 @@ function quickKitchenResultCard(r) {
         <h2>التكلفة</h2>
         <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(r.totals.jambM)}</bdi> م</span></div>
         <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(r.totals.railM)}</bdi> م</span></div>
-        ${r.totals.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(r.totals.glassM2)}</bdi> م²</span></div>` : ''}
-        ${r.totals.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(r.totals.cladM2)}</bdi> م²</span></div>` : ''}
+        ${r.totals.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(r.totals.glassM2)}</bdi> ${t('common.m2')}</span></div>` : ''}
+        ${r.totals.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(r.totals.cladM2)}</bdi> ${t('common.m2')}</span></div>` : ''}
         <div class="sum"><span>مساحة الدرف فوق وتحت</span><b><bdi dir="ltr">${arDigits(r.totals.areaM2)}</bdi> م²</b></div>
         <div class="sum"><span>سعر المتر</span><span>${egp(r.pricePerM2)}</span></div>
         ${r.cost != null ? `<div class="sum"><span>التكلفة الإجمالية</span><b id="qkCost">${egp(r.cost)}</b></div>` : ''}
@@ -5032,7 +5032,7 @@ function viewInvoice(id, draft = null) {
       <table>
         <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
         <tbody>
-          ${(inv.lines || []).map((l) => `<tr><td class="c0" data-label="البند">${esc(l.name)}</td><td class="c1" data-label="المقاس سم">${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td class="num c2" data-label="م²">${l.areaM2}<span class="mob-unit"> م²</span></td><td class="num c3" data-label="سعر المتر المربع">${egp(l.pricePerM2)}<span class="mob-unit">/م²</span></td><td class="num c4" data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
+          ${(inv.lines || []).map((l) => `<tr><td class="c0" data-label="البند">${esc(l.name)}</td><td class="c1" data-label="المقاس سم">${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td class="num c2" data-label="م²">${l.areaM2}<span class="mob-unit"> ${t('common.m2')}</span></td><td class="num c3" data-label="سعر المتر المربع">${egp(l.pricePerM2)}<span class="mob-unit">/م²</span></td><td class="num c4" data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
           ${(inv.extras || []).map((e) => `<tr><td data-label="البند">${esc(e.name)}</td><td data-label="المقاس سم">${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td class="num" data-label="م²">—</td><td class="num" data-label="سعر المتر المربع">—</td><td class="num" data-label="الإجمالي">${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
@@ -7924,7 +7924,7 @@ function viewExpenses() {
       <div class="sum"><span>= ربح قبل المصاريف</span><b>${egp(profit.grossProfit)}</b></div>
       <div class="sum"><span>− مصاريف الورشة</span><span>${egp(profit.overhead.total)}</span></div>
       <div class="sum" style="font-size:18px;font-weight:700"><span>صافي الربح <span class="muted" style="font-size:11px;font-weight:400">(${esc(t('profit.basisInvoice'))})</span></span><span style="color:${profit.netProfit >= 0 ? 'var(--ok)' : 'var(--accent)'}">${egp(profit.netProfit)}</span></div>
-      <p class="muted">${profit.m2 ? `${profit.m2} م² · على المتر: ${egp(profit.perM2.revenue)} بيع، ناقص ${egp(profit.perM2.directCost)} تكلفة، ناقص ${egp(profit.perM2.overhead)} مصاريف (استرشادي)` : 'مفيش شغل في الشهر ده'}</p>
+      <p class="muted">${profit.m2 ? `${profit.m2} ${t('common.m2')} · على المتر: ${egp(profit.perM2.revenue)} بيع، ناقص ${egp(profit.perM2.directCost)} تكلفة، ناقص ${egp(profit.perM2.overhead)} مصاريف (استرشادي)` : 'مفيش شغل في الشهر ده'}</p>
       ${profit.warnings.length ? `<p class="note">${profit.warnings.map(esc).join(' · ')}</p>` : ''}
       ${(profit.costBasis || []).length ? `<details style="margin-top:8px"><summary>تفصيل التكلفة فاتورة فاتورة</summary>
         <div style="overflow-x:auto;margin-top:6px">
@@ -8301,7 +8301,7 @@ function viewMaterialsReport(orderId) {
     body = report.units.map((u) => `<div class="card">
       <div class="prow">
         <div class="pinfo"><div class="pname">${esc(u.name)}</div>
-        <div class="muted">${esc(u.size)} سم × ${u.count} · ${u.areaM2} م²${u.kind === 'sheets' ? '' : ` · <b>${u.weightKg != null ? arDigits(u.weightKg) + ' كجم' : t('rep.weightUnknown')}</b>`}${u.handleCm ? ` · ${esc(t('rep.handle'))} ${arDigits(u.handleCm)} ${esc(t('rep.cm'))}` : ''}</div></div>
+        <div class="muted">${esc(u.size)} سم × ${u.count} · ${u.areaM2} ${t('common.m2')}${u.kind === 'sheets' ? '' : ` · <b>${u.weightKg != null ? arDigits(u.weightKg) + ' كجم' : t('rep.weightUnknown')}</b>`}${u.handleCm ? ` · ${esc(t('rep.handle'))} ${arDigits(u.handleCm)} ${esc(t('rep.cm'))}` : ''}</div></div>
         <div class="pamt">${u.kind === 'sheets' ? u.sheets.sheets + ' لوح' : u.bars + ' عود'}</div>
       </div>
       ${u.kind === 'sheets'
@@ -12414,8 +12414,8 @@ function viewBuy(orderId) {
 
     <div class="card">
       <h2>قايمة الزجاج</h2>
-      ${gl.rows.length ? gl.rows.map((g) => `<div class="sum"><span>${esc(g.name)}</span><span>${esc(g.wCm)} × ${esc(g.hCm)} سم · ${g.qty} قطعة · ${g.areaM2} م²</span></div>`).join('') : '<p class="muted">مفيش زجاج في الأمر.</p>'}
-      ${gl.totalAreaM2 ? `<div class="sum"><span>إجمالي الزجاج</span><b>${gl.totalAreaM2} م²</b></div>` : ''}
+      ${gl.rows.length ? gl.rows.map((g) => `<div class="sum"><span>${esc(g.name)}</span><span>${esc(g.wCm)} × ${esc(g.hCm)} سم · ${g.qty} قطعة · ${g.areaM2} ${t('common.m2')}</span></div>`).join('') : '<p class="muted">مفيش زجاج في الأمر.</p>'}
+      ${gl.totalAreaM2 ? `<div class="sum"><span>إجمالي الزجاج</span><b>${gl.totalAreaM2} ${t('common.m2')}</b></div>` : ''}
     </div>
 
     <div class="card" id="poAllCard">
@@ -16017,12 +16017,12 @@ function viewGlassOrder() {
     <div class="card">
       <h2>قايمة الشراء</h2>
       ${buy.rows.length ? buy.rows.map((r) => `<div class="sum"><span>${esc(r.glassName)}</span>
-        <span>${esc(r.pieces)} قطعة · ${esc(r.areaM2)} م² · يتشرى ${esc(r.buyM2)} م²${r.pricePerM2 ? ' · ' + egp(r.pricePerM2) + '/م²' : ' · السعر مش متسجل'}</span></div>`).join('')
+        <span>${esc(r.pieces)} قطعة · ${esc(r.areaM2)} ${t('common.m2')} · يتشرى ${esc(r.buyM2)} ${t('common.m2')}${r.pricePerM2 ? ' · ' + egp(r.pricePerM2) + '/م²' : ' · السعر مش متسجل'}</span></div>`).join('')
         : '<p class="muted">مفيش زجاج في الأوامر المفتوحة.</p>'}
     </div>
     <div class="card">
       <h2>التفصيل بالمقاس</h2>
-      ${g.lines.length ? g.lines.map((l) => `<div class="sum"><span>${esc(l.glassName)} · ${esc(l.wCm)}×${esc(l.hCm)} سم<br><span class="muted" style="font-size:12px">${l.orders.map((o) => esc(o.orderLabel) + ' (' + esc(o.qty) + ')').join(' · ')}</span></span><span>${esc(l.qty)} قطعة · ${esc(l.areaM2)} م²</span></div>`).join('')
+      ${g.lines.length ? g.lines.map((l) => `<div class="sum"><span>${esc(l.glassName)} · ${esc(l.wCm)}×${esc(l.hCm)} سم<br><span class="muted" style="font-size:12px">${l.orders.map((o) => esc(o.orderLabel) + ' (' + esc(o.qty) + ')').join(' · ')}</span></span><span>${esc(l.qty)} قطعة · ${esc(l.areaM2)} ${t('common.m2')}</span></div>`).join('')
         : '<p class="muted">مفيش بنود.</p>'}
     </div>
     ${buy.rows.length ? `<div class="card">
