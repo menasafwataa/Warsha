@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v674 · 2026-12-22';
+const APP_VERSION = 'v675 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v674'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v675'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -19354,11 +19354,11 @@ function brandingCard() {
   const b = S.branding || {};
   return `<div class="card" id="brandCard">
     <h2>البراند والطباعة</h2>
-    <div class="sum"><span>اللوجو</span><span>${b.logo ? 'مرفوع' : 'مش مرفوع'}</span></div>
+    <div class="sum"><span>${esc(t('logo.title'))}</span><span>${b.logo ? esc(t('logo.uploaded')) : esc(t('logo.notUploaded'))}</span></div>
     <div class="field"><label>لوجو الورشة (PNG/JPG، أقل من ٣٠٠ كيلو)</label>
       <input id="logoFile" type="file" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
-      <label for="logoFile" class="btn block" style="margin:0">اختار صورة اللوجو</label>
-      <div class="muted" id="logoPickName" style="font-size:12px;margin-top:4px">مفيش صورة مختارة</div>
+      <label for="logoFile" class="btn block" style="margin:0">${esc(t('logo.pick'))}</label>
+      <div class="muted" id="logoPickName" style="font-size:12px;margin-top:4px">${esc(t('logo.none'))}</div>
     </div>
     ${b.logo ? `<img src="${esc(b.logo)}" alt="logo" style="height:60px;object-fit:contain;margin-bottom:8px">` : ''}
     <div class="field"><label>عنوان الورشة (بيظهر في الترويسة)</label><input id="brandAddr" value="${esc(b.address || '')}"></div>
@@ -19381,7 +19381,7 @@ function bindBranding() {
   const pickName = root.querySelector('#logoPickName');
   if (file) file.onchange = () => {
     const f = file.files && file.files[0];
-    if (pickName) pickName.textContent = f ? `الصورة المختارة: ${f.name}` : 'مفيش صورة مختارة';
+    if (pickName) pickName.textContent = f ? t('logo.picked', { n: f.name }) : t('logo.none');
     if (!f) return;
     const chk = checkLogoFile(f);
     if (!chk.ok) { toast(chk.reason); return; }
