@@ -87,7 +87,7 @@ export function arTime(hhmm) {
   const m = String(hhmm || '').match(/^(\d{1,2}):(\d{2})/);
   if (!m) return String(hhmm || '');
   const h = Number(m[1]);
-  const suffix = h < 12 ? 'ص' : 'م';
+  const suffix = LANG === 'en' ? (h < 12 ? 'AM' : 'PM') : (h < 12 ? 'ص' : 'م');
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${arDigits(h12)}:${arDigits(m[2])} ${suffix}`;
 }
