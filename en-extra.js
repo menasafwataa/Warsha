@@ -6,6 +6,29 @@
 // مفيش ترجمة لبيانات المستخدم (أسماء عملاء، عناوين) — دي بتفضل زي ما هو كتبها.
 
 export const AR_EN = {
+  'يوم · شهر · سنة': 'day · month · year',
+  'خلص قص': 'Cut done',
+  'تلقائية': 'Automatic',
+  'يدوية': 'Manual',
+  'سجّل اللي وصل من المورد: عدد الأعواد، وزنها الفعلي، وسعرها. الوزن الفعلي هو اللي بيحسب التكلفة، مش الوزن المرجعي.': 'Record what arrived from the supplier: number of bars, actual weight and price. Actual weight is what drives the cost, not the reference weight.',
+  'أرقام منشورة — القاهرة (ديسمبر 2026)': 'Published figures — Cairo (December 2026)',
+  'تقديري — أرقام منشورة (القاهرة، ديسمبر 2026)': 'Estimated — published figures (Cairo, December 2026)',
+  'زجاج كل الأوامر المفتوحة': 'Glass for all open orders',
+  'قطع زجاج': 'Glass pieces',
+  'المطلوب شراؤه (+هالك)': 'To buy (+waste)',
+  'تقدير المبلغ': 'Estimated amount',
+  'قايمة الشراء': 'Purchase list',
+  'التفصيل بالمقاس': 'Detail by size',
+  'سعر المتر لكل مورد لكل قطاع، والأرخص والفرق بالنسبة — من نفس أسعار شاشة المورد.': 'Metre price per supplier per profile, the cheapest and the difference — from the same prices as the supplier screen.',
+  'الرصيد = التوريد − الصرف لأوامر الشغل. مفيش رقم مخزّن بيتعدّل في مكانه.': 'Balance = received − issued to work orders. No stored number is edited in place.',
+  'القطاع / الجزء / اللون': 'Profile / part / colour',
+  'وارد · صرف · باقي': 'In · out · left',
+  'التاريخ · النوع · المرجع': 'Date · type · reference',
+  'داخل · خارج · الرصيد بعد': 'In · out · balance after',
+  'تحويل خارج': 'Transfer out',
+  'تحويل داخل': 'Transfer in',
+  'رصيد افتتاحي': 'Opening balance',
+  'من غير وعد': 'No promise date',
   'صنايعي ألوميتال': 'Aluminium technician',
   'مساعد/عامل': 'Helper / labourer',
   'نقاش': 'Painter',
@@ -834,6 +857,23 @@ export const AR_EN = {
   'وحدات على الورقة': 'Units on the sheet',
 };
 
+// ===== توحيد الوحدات والأرقام في الوضع الإنجليزي =====
+// الأرقام العربية-الهندية والأرقام اللي جوه أسماء البيانات بتتحول لاتيني، والوحدة الملزوقة
+// برقم بتتكتب لاتيني («45 مم» → «45 mm»). النص العربي التاني ما بيتغيّرش.
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const UNIT_EN = [['مم', 'mm'], ['سم', 'cm'], ['م²', 'm²'], ['كجم', 'kg'], ['م', 'm'], ['ج', 'EGP'], ['أعواد', 'bars'], ['عود', 'bars'], ['قطعة', 'pieces']];
+
+export function enNormalize(text) {
+  let s = String(text == null ? '' : text);
+  if (!/[\u0600-\u06FF]/.test(s)) return s;
+  s = s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d))).replace(/٪/g, '%');
+  for (const [ar, en] of UNIT_EN) {
+    const esc = ar.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    s = s.replace(new RegExp('(\\d[\\d.,]*\\s*)' + esc + '(?![\\u0621-\\u064A])', 'g'), '$1' + en);
+  }
+  return s;
+}
+
 /** النص الإنجليزي لنص عربي مكتوب بالإيد، أو نفس النص لو مش مترجَم. */
 export function extraEn(text) {
   if (!text) return text;
@@ -861,9 +901,9 @@ export function translateDom(root, lang) {
     const bare = trimmed.replace(/\s*✓\s*/g, ' ').trim();
     const key = AR_EN[trimmed] ? trimmed : (AR_EN[bare] ? bare : null);
     const en = key ? AR_EN[key] : null;
-    if (!en || en === key) continue;
-    node.nodeValue = raw.replace(key, en);
-    changed++;
+    if (en && en !== key) { node.nodeValue = raw.replace(key, en); changed++; continue; }
+    const norm = enNormalize(raw);
+    if (norm !== raw) { node.nodeValue = norm; changed++; }
   }
   for (const el of root.querySelectorAll('[placeholder],[title],[aria-label]')) {
     for (const attr of ['placeholder', 'title', 'aria-label']) {

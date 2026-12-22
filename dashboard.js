@@ -59,29 +59,30 @@ export function dashboardData(state = {}, helpers = {}, opts = {}) {
     return codes.map((code) => ({ currency: code, value: fn(docs.filter((d) => curOf(d) === code)) }));
   };
 
+  const tr = (k, d) => ((opts && typeof opts.t === 'function') ? opts.t(k, d) : d);
   const cards = [
-    { key: 'open', label: 'أوامر مفتوحة', value: num(risk.totals.all) - num(risk.totals.done), kind: 'count', href: '#/production' },
-    { key: 'late', label: 'أوامر متأخرة', value: num(risk.totals.late), kind: 'count', alert: num(risk.totals.late) > 0, href: '#/production' },
-    { key: 'risk', label: 'في الخطر', value: num(risk.totals.atRisk), kind: 'count', alert: num(risk.totals.atRisk) > 0, href: '#/production' },
+    { key: 'open', label: tr('dash.openOrders', 'أوامر مفتوحة'), value: num(risk.totals.all) - num(risk.totals.done), kind: 'count', href: '#/production' },
+    { key: 'late', label: tr('dash.lateOrders', 'أوامر متأخرة'), value: num(risk.totals.late), kind: 'count', alert: num(risk.totals.late) > 0, href: '#/production' },
+    { key: 'risk', label: tr('dash.atRisk', 'في الخطر'), value: num(risk.totals.atRisk), kind: 'count', alert: num(risk.totals.atRisk) > 0, href: '#/production' },
     // «تحت التحصيل» بعملة كل شيك — مش بعملة الورشة الحالية (شيك جنيه ما يظهرش دولار)
     ...(pendingMonth > 0 ? [{
-      key: 'pendingCheques', label: 'تحت التحصيل (شيكات معلّقة)', value: null, kind: 'money', href: '#/treasury',
+      key: 'pendingCheques', label: tr('dash.pendingCheques', 'تحت التحصيل (شيكات معلّقة)'), value: null, kind: 'money', href: '#/treasury',
       parts: partsOf((state.payments || []).filter((p) => String(p.date || '').slice(0, 7) === month
         && String(p.method || '') === 'cheque' && String(p.chequeStatus || '') === 'pending'),
       (ds) => r2(ds.reduce((a, p) => a + num(p.amount), 0)))
     }] : []),
-    { key: 'collected', label: `محصّل ${mLabel}`, value: mixedMoney ? null : r2(collectedMonth), kind: 'money', href: '#/collections',
+    { key: 'collected', label: `${tr('dash.collected', 'محصّل')} ${mLabel}`, value: mixedMoney ? null : r2(collectedMonth), kind: 'money', href: '#/collections',
       parts: mixedMoney ? partsOf(monthPays, (ds) => r2(ds.reduce((a, p) => a + num(p.amount), 0))) : null },
     // الرقم ده = فواتير مفتوحة (أعمار الديون)، مش مجموع أرصدة شاشة العملاء
     // (اللي بيشمل الافتتاحي والدفعات الزيادة). الاسم لازم يقول اللي الرقم بيقوله.
-    { key: 'due', label: 'فواتير مفتوحة', value: mixedMoney ? null : r2(num(aging.totals && aging.totals.total)), kind: 'money', href: '#/aging', mixed: mixedMoney },
-    { key: 'expenses', label: `مصاريف ${mLabel}`, value: mixedMoney ? null : r2(num(expenses.total)), kind: 'money', href: '#/expenses',
+    { key: 'due', label: tr('dash.openInvoices', 'فواتير مفتوحة'), value: mixedMoney ? null : r2(num(aging.totals && aging.totals.total)), kind: 'money', href: '#/aging', mixed: mixedMoney },
+    { key: 'expenses', label: `${tr('dash.expenses', 'مصاريف')} ${mLabel}`, value: mixedMoney ? null : r2(num(expenses.total)), kind: 'money', href: '#/expenses',
       parts: mixedMoney ? partsOf(monthExpenses, (ds) => r2(num(helpers.monthlyReport ? helpers.monthlyReport(ds, month).total : 0))) : null },
-    { key: 'profit', label: `ربح ${mLabel} (على تاريخ الفاتورة)`, value: mixedMoney ? null : (sales && sales.profit != null ? r2(num(sales.profit)) : null), kind: 'money', href: '#/reports', mixed: mixedMoney },
-    { key: 'low', label: 'أصناف تحت الحد', value: low.length, kind: 'count', alert: low.length > 0, href: '#/stock' },
-    { key: 'offcuts', label: 'بواكي متاحة', value: freeOffcuts, kind: 'count', href: '#/stock' },
-    { key: 'scans', label: 'مسحات النهاردة', value: num(bench.totals && bench.totals.scansToday), kind: 'count', href: '#/bench' },
-    { key: 'remake', label: `تكلفة ريميك ${mLabel}`, value: mixedMoney ? null : r2(num(remake.totals && remake.totals.cost)), kind: 'money', alert: num(remake.totals && remake.totals.cost) > 0, href: '#/remakes', mixed: mixedMoney }
+    { key: 'profit', label: `${tr('dash.profit', 'ربح')} ${mLabel} ${tr('dash.profitNote', '(على تاريخ الفاتورة)')}`, value: mixedMoney ? null : (sales && sales.profit != null ? r2(num(sales.profit)) : null), kind: 'money', href: '#/reports', mixed: mixedMoney },
+    { key: 'low', label: tr('dash.lowItems', 'أصناف تحت الحد'), value: low.length, kind: 'count', alert: low.length > 0, href: '#/stock' },
+    { key: 'offcuts', label: tr('dash.offcuts', 'بواكي متاحة'), value: freeOffcuts, kind: 'count', href: '#/stock' },
+    { key: 'scans', label: tr('dash.scansToday', 'مسحات النهاردة'), value: num(bench.totals && bench.totals.scansToday), kind: 'count', href: '#/bench' },
+    { key: 'remake', label: `${tr('dash.remake', 'تكلفة ريميك')} ${mLabel}`, value: mixedMoney ? null : r2(num(remake.totals && remake.totals.cost)), kind: 'money', alert: num(remake.totals && remake.totals.cost) > 0, href: '#/remakes', mixed: mixedMoney }
   ];
   return {
     month,
