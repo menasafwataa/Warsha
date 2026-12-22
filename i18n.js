@@ -337,7 +337,8 @@ const DICT = {
     'stock.barDefault': 'فاضية = {v} مم',
     'rep.noSales': 'مفيش مبيعات مسجلة لسه.',
     'rep.perCurrency': 'بعملة المستندات',
-    'dash.mixed': 'أكتر من عملة — شوف التقارير',
+    'dash.mixed': 'أكثر من عملة',
+    'dash.mixedHint': 'أرقام بأكتر من عملة — التفاصيل في التقارير',
     'dmy.badDate': 'التاريخ غلط — اكتب اليوم والشهر والسنة صح',
     'app.updateReady': 'فيه نسخة جديدة — احفظ شغلك، والتحديث هيتم أول ما تسيب الشاشة',
     // عناوين الشاشات: العربي هو العنوان نفسه، والإنجليزي تحت
@@ -4587,7 +4588,8 @@ const DICT = {
     'stock.barDefault': 'empty = {v} mm',
     'rep.noSales': 'No sales recorded yet.',
     'rep.perCurrency': 'in document currency',
-    'dash.mixed': 'More than one currency — see reports',
+    'dash.mixed': 'Mixed currencies',
+    'dash.mixedHint': 'Figures in more than one currency — see reports',
     'dmy.badDate': 'That date is not valid — check the day, month and year',
     'app.updateReady': 'A new version is ready — save your work; it updates when you leave this screen',
     // عناوين الشاشات: العنوان العربي زي ما هو، والإنجليزي من هنا (مفتاح hdr:)
