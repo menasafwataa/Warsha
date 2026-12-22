@@ -1702,6 +1702,19 @@ export function extraEnLine(text) {
 // «من غير مورد» مش اسم مورد كتبه مينا — دي كلمة البرنامج لما مفيش مورد.
 const NAME_SAFE = { 'من غير مورد': 'No supplier' };
 
+
+/** سطر أجزاء مكتوب «حلق + درفة عرض»: بنقسم على + وبنترجم كل جزء لوحده.
+ *  القسمة على الفاصل بس — مفيش أي استبدال جوه كلمة. */
+export function partsLabel(text, lang) {
+  if (String(lang || 'ar') !== 'en') return text;
+  const s = String(text == null ? '' : text);
+  if (!/[\u0600-\u06FF]/.test(s)) return text;
+  return s.split(/\s*\+\s*/).map((part) => {
+    const k = part.trim();
+    return AR_EN[k] || k;
+  }).join(' + ');
+}
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
@@ -1793,6 +1806,12 @@ Object.assign(AR_EN, {
   "كعب": "Kick",
   "عتبة": "Threshold",
   "تشابك": "Interlock",
+  "مقبض": "Handle",
+  "وزرة": "Apron",
+  "تاني": "Other",
+  "بالمتر": "Per metre",
+  "نسبة من الشغل": "% of the job",
+  "بالقطعة": "Per piece",
   "أسود": "Black",
   "خشبي": "Wood",
   "ذهبي": "Gold",
