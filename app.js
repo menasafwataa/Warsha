@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v690 · 2026-12-22';
+const APP_VERSION = 'v691 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v690'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v691'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2004,6 +2004,14 @@ function builtInProfileLabel(name) {
 }
 
 /** نوع مصروف: الأنواع المزروعة في البرنامج (rent/power/…) بتتترجم، وأي نوع كتبه مينا يفضل زي ما هو. */
+/** اسم حساب خزنة/بنك: الأسماء اللي البرنامج بيزرعها بتتترجم، وأي اسم غيّره مينا يفضل زي ما هو. */
+function accountLabel(name) {
+  const k = String(name || '').trim();
+  if (k === 'خزنة الورشة') return t('acc.cash');
+  if (k === 'البنك') return t('acc.bank');
+  return name;
+}
+
 function expTypeLabel(key, name) {
   const k = String(key || '');
   const v = t('exp.type.' + k);
@@ -13154,10 +13162,10 @@ function viewTreasury() {
         return ledger.accounts.map((a) => (a.mixed
           // حساب فيه أكتر من عملة: سطر لكل عملة بأرقامها. مفيش رصيد واحد يجمعهم،
           // ومفيش تحويل — نفس قاعدة التقارير وأعمار الديون.
-          ? a.split.map((c) => `<div class="sum"><span>${esc(a.name)} · ${esc(trKind(kindOfAccount(a.kind)))} · <b>${esc(c.code)}</b></span>
+          ? a.split.map((c) => `<div class="sum"><span>${esc(accountLabel(a.name))} · ${esc(trKind(kindOfAccount(a.kind)))} · <b>${esc(c.code)}</b></span>
         <b style="${c.balance < 0 ? 'color:#a33' : ''}">${moneySignedIn(c.code, c.balance)}</b></div>
         <div class="muted" style="font-size:12px;margin:0 2px 6px">${esc(t('tr.acctLine', { o: moneySignedIn(c.code, c.opening), i: moneySignedIn(c.code, c.in), x: moneySignedIn(c.code, c.out) }))}</div>`).join('')
-          : `<div class="sum"><span>${esc(a.name)} · ${esc(trKind(kindOfAccount(a.kind)))}${a.currency && a.currency !== moneyCurrency().code ? ` · <b>${esc(a.currency)}</b>` : ''}</span>
+          : `<div class="sum"><span>${esc(accountLabel(a.name))} · ${esc(trKind(kindOfAccount(a.kind)))}${a.currency && a.currency !== moneyCurrency().code ? ` · <b>${esc(a.currency)}</b>` : ''}</span>
         <b style="${a.balance < 0 ? 'color:#a33' : ''}">${a.currency ? moneySignedIn(a.currency, a.balance) : moneySigned(a.balance)}</b></div>
         ${!a.mixed && a.balance < 0 ? `<div class="muted" style="font-size:11px;color:#a33;margin:0 2px 6px">${t('tr.negative')}</div>` : ''}
         ${a.mixed ? '' : `<div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: a.currency ? moneySignedIn(a.currency, a.opening) : egp(a.opening), i: a.currency ? moneySignedIn(a.currency, a.in) : egp(a.in), x: a.currency ? moneySignedIn(a.currency, a.out) : egp(a.out) })}</div>`}
@@ -13168,7 +13176,7 @@ function viewTreasury() {
             <summary class="muted" style="font-size:12px;cursor:pointer">${t('tr.ledger', { n: arDigits(mv.rows.length - 1), b: esc(egp(mv.closing)) })}</summary>
             ${mv.closing !== a.balance ? `<p style="color:#b00020;font-weight:700;font-size:12px;margin:4px 0">⚠ السجل بيقول ${esc(egp(mv.closing))} والحساب بيقول ${esc(egp(a.balance))}</p>` : ''}
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
-            ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(trKind(x.kind))}${x.ref ? ' · ' + esc(x.ref) : ''}</span><span>${t('tr.inOutBal', { a: x.in ? moneySigned(x.in) : '—', b: x.out ? moneySigned(x.out) : '—', c: moneySigned(x.balance) })}</span></div>`).join('')}
+            ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(trKind(x.kind))}${x.ref ? ' · ' + esc(uiLabel(x.ref, getLang())) : ''}</span><span>${t('tr.inOutBal', { a: x.in ? moneySigned(x.in) : '—', b: x.out ? moneySigned(x.out) : '—', c: moneySigned(x.balance) })}</span></div>`).join('')}
           </details>`;
         })()}`)).join('')
           + (ledger.mixed
@@ -13201,11 +13209,11 @@ function viewTreasury() {
       <form id="trf">
         <div class="row">
           <div style="flex:1"><label>${t('tr.from')}</label><select name="fromId" id="trFrom">
-            ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
+            ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(accountLabel(a.name))}</option>`).join('')}
           </select></div>
           <div style="flex:1"><label>${t('tr.to')}</label><select name="toId" id="trTo">
             <option value="">${t('tr.pickTo')}</option>
-            ${accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === secondAccountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+            ${accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === secondAccountId ? 'selected' : ''}>${esc(accountLabel(a.name))}</option>`).join('')}
           </select></div>
         </div>
         <div class="muted" id="trWarn" style="font-size:12px;color:var(--danger,#c00);margin-top:4px"></div>
@@ -13228,7 +13236,7 @@ function viewTreasury() {
       <form id="recf" novalidate>
         <div class="row">
           <div style="flex:1"><label>${t('tr.account')}</label><select name="accountId">
-            ${ledger.accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)} · ${egp(a.balance)}</option>`).join('')}
+            ${ledger.accounts.map((a) => `<option value="${esc(a.id)}">${esc(accountLabel(a.name))} · ${egp(a.balance)}</option>`).join('')}
           </select></div>
           <div style="flex:1"><label>${t('tr.counted')}</label><input name="counted" type="text" inputmode="decimal"></div>
           <div style="flex:1"><label>${t('common.date')}</label>
@@ -13281,7 +13289,7 @@ function viewTreasury() {
     const a = ledger.accounts.find((x) => x.id === fromSel.value);
     // اسم الحساب عربي جوه جملة إنجليزي — بنعزله عشان الترتيب ما يتقلبش
     // («Available in 2,000− :خزنة الورشة EGP» كان غلط).
-    box.textContent = a ? t('tr.availableIn', { n: '\u2067' + a.name + '\u2069', m: '\u2066' + moneySigned(a.balance) + '\u2069' }) : '';
+    box.textContent = a ? t('tr.availableIn', { n: '\u2067' + accountLabel(a.name) + '\u2069', m: '\u2066' + moneySigned(a.balance) + '\u2069' }) : '';
   };
   root.querySelectorAll('[data-out-ok]').forEach((b) => {
     b.onclick = async () => {
