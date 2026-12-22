@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v703 · 2026-12-22';
+const APP_VERSION = 'v704 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v703'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v704'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -427,6 +427,8 @@ function toast(msg, ms) {
   const t = $('#toast');
   if (!t) return;
   t.textContent = msg; t.hidden = false;
+  // v704: التوست بيعيش بره #view، فكان بيطلع عربي في الوضع الإنجليزي
+  try { translateDom(t, getLang()); } catch (e) { /* الترجمة مش حرجة */ }
   clearTimeout(toast._t);
   toast._t = setTimeout(() => { t.hidden = true; }, ms || TOAST_MS);
 }
@@ -11715,6 +11717,8 @@ function confirmSheet(body, { okText = 'تمام، كمّل', cancelText = 'رج
       <button class="btn ${danger ? 'danger' : 'primary'} block" id="cOk">${esc(okText)}</button>
       <button class="btn block" id="cNo" style="margin-top:8px">${esc(cancelText)}</button>`;
     document.body.append(d);
+    // v704: النوافذ كمان بره #view — بنترجمها هي بس، مش الصفحة كلها
+    try { translateDom(d, getLang()); } catch (e) { /* الترجمة مش حرجة */ }
     let done = false;
     const finish = (v) => { if (done) return; done = true; if (d.open) d.close(); d.remove(); resolve(v); };
     d.__finish = finish; // عشان حارس التنقل يقدر يقفله بالرفض
