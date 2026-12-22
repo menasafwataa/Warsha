@@ -1727,6 +1727,16 @@ export function partsLabel(text, lang) {
   }).join(' + ');
 }
 
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** تاريخ ISO خام (2026-12-22) بيتكتب «22 December 2026» في الإنجليزي. */
+export function enDates(text) {
+  return String(text == null ? '' : text).replace(/(\d{4})-(\d{2})-(\d{2})/g, (m, y, mo, d) => {
+    const mi = Number(mo) - 1;
+    if (mi < 0 || mi > 11) return m;
+    return `${Number(d)} ${EN_MONTHS[mi]} ${y}`;
+  });
+}
+
 export function translateDom(root, lang) {
   if (!root || lang !== 'en') return 0;
   let changed = 0;
@@ -1738,7 +1748,10 @@ export function translateDom(root, lang) {
     const trimmed = raw.trim();
     if (!trimmed || !/[\u0600-\u06FF]/.test(trimmed)) continue;
     if (isUserData(node)) {
-      if (NAME_SAFE[trimmed]) { node.nodeValue = raw.replace(trimmed, NAME_SAFE[trimmed]); changed++; }
+      if (NAME_SAFE[trimmed]) { node.nodeValue = raw.replace(trimmed, NAME_SAFE[trimmed]); changed++; continue; }
+      // v705: اسم بيانات ما بيتترجمش، لكن أرقامه بتتحوّل لاتيني (مينا: الأرقام لاتينية دايماً)
+      const digitsOnly = enDates(enNormalize(raw));
+      if (digitsOnly !== raw) { node.nodeValue = digitsOnly; changed++; }
       continue;
     }
     // علامة ✓ بتلزق في نفس النص («2. الشكل ✓») فالمطابقة كانت بتفشل —
@@ -1763,7 +1776,7 @@ export function translateDom(root, lang) {
       node.nodeValue = raw.indexOf(key) >= 0 ? raw.replace(key, en) : raw.replace(trimmed, en);
       changed++; continue;
     }
-    const normRaw = enNormalize(raw);
+    const normRaw = enDates(enNormalize(raw));
     if (normRaw !== raw) { node.nodeValue = normRaw; changed++; }
   }
   // فقرة طويلة متقسّمة على أكتر من عنصر (علامة ** أو <b> جوّاها): بنطابق نص العنصر
@@ -1785,7 +1798,12 @@ export function translateDom(root, lang) {
       const v = el.getAttribute(attr);
       if (!v) continue;
       const t = v.trim();
-      if (!/[\u0600-\u06FF]/.test(t)) continue;
+      // v705: العنوان ممكن يكون كله لاتيني وفيه أرقام عربية-هندية أو تاريخ ISO
+      if (!/[\u0600-\u06FF]/.test(t)) {
+        const fixed = enDates(enNormalize(t));
+        if (fixed !== t) { el.setAttribute(attr, fixed); changed++; }
+        continue;
+      }
       // نفس منطق النص: زي ما هو، وبعد تحويل الأرقام (٦٠٠٠ ← 6000)
       const norm = enNormalize(t);
       const en = (attr === 'placeholder' ? PLACEHOLDER_EN[t] : null) || AR_EN[t] || AR_EN[norm];
@@ -1880,3 +1898,67 @@ Object.assign(AR_EN, {
   "بيتحفظ في الإعدادات ويستخدم بعد كده في كل مطبخ سريع.": "Saved in settings and used from then on for every quick kitchen.",
   "احسب واعرض": "Calculate and show",
 });
+
+// ===== v704: التوستات والنوافذ المنبثقة وصفحات التفاصيل =====
+// دي كانت بتطلع عربي لأنها بتترسم بره #view. دلوقتي translateDom بتمشي عليها،
+// والمفاتيح دي هي اللي كانت ناقصة.
+Object.assign(AR_EN, {
+  "اتحذف": "Deleted",
+  "اتحفظ رقم الحشو": "Infill number saved",
+  "اتحفظت أرقام التخصيم": "Deduction numbers saved",
+  "اتسجلت": "Recorded",
+  "اتشالت": "Removed",
+  "اتضاف:": "Added:",
+  "اتعمل سند عكسي — الأصل لسه في السجل": "Reversing entry made — the original stays in the log",
+  "اتمسح": "Cleared",
+  "احذف الأمر": "Delete the order",
+  "اصرف على الأمر": "Issue to the order",
+  "اعمل السند العكسي": "Make the reversing entry",
+  "اكتب عدد الدرف": "Type the number of sashes",
+  "الأمر ده اتصرف له كل اللي محتاجه": "Everything this order needs has been issued",
+  "الأمر ليه فاتورة بالفعل": "The order already has an invoice",
+  "الإصدار ده مش فيه نسخة محفوظة": "This version has no saved copy",
+  "البراند اتحفظ": "Brand saved",
+  "التخصيم اتعاير": "Deductions calibrated",
+  "التصدير مش متاح:": "Export not available:",
+  "الحذف لصاحب الورشة بس": "Only the workshop owner can delete",
+  "الدفتر اتفضّى — نسخة الأمان على الجهاز": "Ledger emptied — the safety copy is on the device",
+  "الدفعة اتحفظت وخرجت من المخزون": "Batch saved and taken out of stock",
+  "الرجوع اتسجل — المرفوض رجع المخزون": "Return recorded — the rejected items are back in stock",
+  "الرجوع مش اتعمل:": "Return not done:",
+  "الصورة اتحفظت": "Photo saved",
+  "اللوجو اتحفظ": "Logo saved",
+  "المشاركة مش اتعملت:": "Share failed:",
+  "النسخة مش اتعملت:": "Copy not made:",
+  "النسخة مش اتنزّلت:": "Copy not downloaded:",
+  "الورشة:": "Workshop:",
+  "امسح الصنف": "Delete the item",
+  "تحذف أمر الشغل ده؟": "Delete this work order?",
+  "تشيل اللون ده من القطاع؟ الأوامر القديمة هتفضل باسمه.": "Remove this colour from the profile? Old orders keep its name.",
+  "تم إنشاء الفاتورة": "Invoice created",
+  "تم حفظ الأمر": "Order saved",
+  "تمسح الصنف ده من الكتالوج؟": "Delete this item from the catalogue?",
+  "رجعت لإصدار": "Went back to a version",
+  "صورة اللون اتحفظت": "Colour photo saved",
+  "عدد الأعواد لازم أكبر من صفر": "The number of bars must be more than zero",
+  "مفيش أرقام تتحفظ": "No numbers to save",
+  "نضيف النظام؟": "Add the system?",
+  "كشف حساب مطبوع": "Printed statement",
+  "اتصال": "Call",
+  "رقم الموبايل مش مظبوط": "The mobile number is not valid",
+  "تم حفظ العميل": "Customer saved",
+  "موبايل": "Mobile",
+  "هيتشال: مفيش مستندات مرتبطة": "Will be removed: no linked documents",
+  "مفيش مستندات مرتبطة": "no linked documents",
+  "هننزّل نسخة احتياطية الأول. نكمل؟": "We will download a backup first. Continue?",
+});
+// نوافذ فيها أرقام أو أسماء — باترن مربوط بالسطر كله، واللي جوّاه بيفضل زي ما هو.
+PATTERNS.push(
+  [/^هيتشال: ([\s\S]*)\n\nهننزّل نسخة احتياطية الأول\. نكمل؟$/, (m) => `Will be removed: ${AR_EN[m[1].trim()] || m[1]}\n\nWe will download a backup first. Continue?`],
+  [/^هيتشال (\d+) سجل من (\d+) نوع\.\nهنحفظ نسخة أمان على الجهاز الأول\. نكمل؟$/, (m) => `${m[1]} records out of ${m[2]} types will be removed.\nWe will save a safety copy on the device first. Continue?`],
+  [/^هيتعمل (\d+) مستند دفعة بإجمالي (.*)\. نكمل؟$/, (m) => `${m[1]} payment documents totalling ${m[2]} will be created. Continue?`],
+  [/^رجوع لإصدار (.*)؟\nهيترجع الرسم \(الوحدات والغرف\) والفرق هيتسجل كإصدار جديد\.$/, (m) => `Go back to the version of ${m[1]}?\nThe drawing (units and rooms) will be restored and the difference recorded as a new version.`],
+  [/^أمر شغل جديد من عرض نسخة (\d+)؟$/, (m) => `New work order from quote version ${m[1]}?`],
+  [/^استيراد (\d+) سطر؟$/, (m) => `Import ${m[1]} lines?`],
+  [/^(.*\d)\s+موبايل$/, (m) => `${m[1]} Mobile`],
+);
