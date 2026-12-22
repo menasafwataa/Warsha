@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v648 · 2026-12-22';
+const APP_VERSION = 'v649 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v648'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v649'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6207,7 +6207,7 @@ function viewPrices() {
     </div>
     ${priced.length ? priced.map((c) => `<div class="card">
       <div class="sum"><span><b>${esc(c.name)}</b></span><span class="muted">${arDigits(c.pricedCount)} مورد بسعر</span></div>
-      ${c.cheapestId ? `<div class="sum"><span>الأرخص</span><b>${esc((suppliers.find((s) => s.id === c.cheapestId) || {}).name || '')} · ${egp(c.cheapestPerM)}/م</b></div>` : ''}
+      ${c.cheapestId ? `<div class="sum"><span>الأرخص</span><b>${esc((suppliers.find((s) => s.id === c.cheapestId) || {}).name || '')} · ${egp(c.cheapestPerM)}${t('unit.perM')}</b></div>` : ''}
       ${c.spreadPct != null ? `<div class="sum"><span>الفرق بين الأرخص والأغلى</span><span>${arDigits(c.spreadPct)}٪</span></div>` : ''}
       <div style="margin-top:8px">
         ${c.rows.map((r) => `<div class="sum">
@@ -7028,9 +7028,9 @@ function viewCut(orderId) {
     : '';
   view().innerHTML = `
     ${cut ? `<div class="card">
-      <div class="sum"><span>إجمالي القص</span><b>${cut.totalCutM} م</b></div>
-      <div class="sum"><span>صافي</span><span>${cut.totalNetM} م</span></div>
-      <div class="sum"><span>بدلات الزاويه</span><span>${cut.allowanceM} م</span></div>
+      <div class="sum"><span>إجمالي القص</span><b>${cut.totalCutM} ${t('unit.m')}</b></div>
+      <div class="sum"><span>صافي</span><span>${cut.totalNetM} ${t('unit.m')}</span></div>
+      <div class="sum"><span>بدلات الزاويه</span><span>${cut.allowanceM} ${t('unit.m')}</span></div>
       <div class="sum"><span>أعواد</span><span>${cut.bars} عود</span></div>
       <div class="sum"><span>${esc(t('waste.total'))}</span><b>${arDigits(cut.wastePct)}٪</b></div>
       <div class="sum"><span>${esc(t('waste.reusable'))}</span><span>${arDigits(cut.reusablePct != null ? cut.reusablePct : 0)}٪ · ${arDigits(cmOf(cut.reusableMm))} ${esc(t('waste.cm'))}</span></div>
@@ -8294,7 +8294,7 @@ function viewMaterialsReport(orderId) {
     <div class="sum"><span>القطع</span><span>${report.totals.pieces}</span></div>
     <div class="sum"><span>الأعواد</span><span>${report.totals.bars}</span></div>
     <div class="sum"><span>الهالك</span><span>${report.totals.wastePct}٪</span></div>
-    <div class="sum"><span>الأمتار</span><span>${report.totals.meters} م</span></div>
+    <div class="sum"><span>الأمتار</span><span>${report.totals.meters} ${t('unit.m')}</span></div>
     <div class="sum"><span>الكيلو</span><span>${report.totals.kg}</span></div>
     <div class="sum"><span>${esc(t('rep.unitWeight'))}</span><b>${(() => {
       const known = report.units.filter((u) => u.weightKg != null);
@@ -14982,7 +14982,7 @@ function viewReservations() {
     <div class="card">
       <h2>توزيع المخزون على الأوامر</h2>
       <p class="muted">الأوامر بالترتيب: الأقدم بيحجز الأول من المخزون والبواكي، واللي بعده ياخد اللي فضل. عشان كده رقم «المتاح» هنا هو اللي فعلًا متاح للأمر ده، مش رصيد المخزن كله.</p>
-      <div class="sum"><span>أوامر مفتوحة</span><b>${esc(tot.orders)}</b></div>
+      <div class="sum"><span>${t('prod.openOrders')}</span><b>${esc(tot.orders)}</b></div>
       <div class="sum"><span>أوامر جاهزة بالكامل</span><span>${esc(tot.ready)}</span></div>
       <div class="sum"><span>أوامر جزئية</span><span>${esc(tot.partial)}</span></div>
       <div class="sum"><span>أوامر واقفة (مفيش حاجة متاحة)</span><span>${esc(tot.blocked)}</span></div>
@@ -16974,25 +16974,25 @@ function viewProduction() {
   const open = openForProduction(orders);
   view().innerHTML = `
     <div class="card">
-      <h2>حالة الإنتاج</h2>
+      <h2>${t('prod.title')}</h2>
       <div class="sum"><span>أوامر مفتوحة</span><b>${arDigits(risk.totals.all - risk.totals.done)}</b></div>
-      <div class="sum"><span>متأخر</span><b style="color:var(--accent)">${arDigits(risk.totals.late)}</b></div>
-      <div class="sum"><span>في الخطر</span><span>${arDigits(risk.totals.atRisk)}</span></div>
-      <div class="sum"><span>مظبوط</span><span>${arDigits(risk.totals.onTrack)}</span></div>
-      <div class="sum"><span>من غير وعد</span><span>${arDigits(risk.totals.noDue)}</span></div>
-      <p class="muted" style="font-size:12px">الوعد = التاريخ اللي وعدت بيه العميل. «في الخطر» يعني الخطة بتحسب إن الأمر هيخلص بعد الوعد.</p>
+      <div class="sum"><span>${t('prod.late')}</span><b style="color:var(--accent)">${arDigits(risk.totals.late)}</b></div>
+      <div class="sum"><span>${t('prod.atRisk')}</span><span>${arDigits(risk.totals.atRisk)}</span></div>
+      <div class="sum"><span>${t('prod.onTrack')}</span><span>${arDigits(risk.totals.onTrack)}</span></div>
+      <div class="sum"><span>${t('prod.noDue')}</span><span>${arDigits(risk.totals.noDue)}</span></div>
+      <p class="muted" style="font-size:12px">${t('prod.promiseNote')}</p>
     </div>
     ${risk.late.length ? `<div class="card" style="border:1px solid #e0b4b4">
-      <h2>فات وعده (${risk.late.length})</h2>
+      <h2>${t('prod.overdue', { n: arDigits(risk.late.length) })}</h2>
       ${risk.late.map((r) => `<div class="sum"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span><span>وعد ${esc(arDate(r.dueDate))} · ${esc(t('prod.steps', { done: arDigits(r.doneCount), total: arDigits(4) }))}</span></div>`).join('')}
     </div>` : ''}
     <div class="card">
-      <h2>خطة البنشات</h2>
-      <p class="muted">الترتيب بالأقرب وعد. الطاقة اليومية لكل بنش رقم في الإعدادات.</p>
+      <h2>${t('prod.benchPlan')}</h2>
+      <p class="muted">${t('prod.benchPlanNote')}</p>
       ${plan.days.length ? plan.days.map((d) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
-        <div class="sum"><span><b>${esc(arDate(d.date))}</b></span><span>${arDigits(d.items.length)} أمر</span></div>
-        ${d.items.map((it) => `<div class="sum" style="font-size:13px"><span>${esc(it.label)} · ${esc((benches.find((b) => b.id === it.bench) || {}).name || it.bench)}</span><span>${it.dueDate ? 'وعد ' + esc(arDate(it.dueDate)) : 'من غير وعد'}</span></div>`).join('')}
-      </div>`).join('') : '<p class="muted">مفيش أوامر مفتوحة.</p>'}
+        <div class="sum"><span><b>${esc(arDate(d.date))}</b></span><span>${t('prod.ordersCount', { n: arDigits(d.items.length) })}</span></div>
+        ${d.items.map((it) => `<div class="sum" style="font-size:13px"><span>${esc(it.label)} · ${esc((benches.find((b) => b.id === it.bench) || {}).name || it.bench)}</span><span>${it.dueDate ? t('prod.dueOn', { d: esc(arDate(it.dueDate)) }) : t('prod.noDue')}</span></div>`).join('')}
+      </div>`).join('') : `<p class="muted">${t('prod.none')}</p>`}
     </div>
     <div class="list">
       ${open.length ? open.map((o) => {
@@ -17000,12 +17000,12 @@ function viewProduction() {
         const r = risk.rows.find((x) => x.orderId === o.id) || {};
         return `<div class="item prod-item">
           <div class="grow"><div class="name">${esc(orderLabel(o))}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
-            <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · وعد ' + esc(arDate(p.dueDate)) : ''} · ${t('prod.steps', { done: arDigits(p.doneCount), total: arDigits(4) })}</div>
+            <div class="sub">${esc(RISK_LABEL[r.state] || '')}${p.dueDate ? ' · ' + t('prod.dueOn', { d: esc(arDate(p.dueDate)) }) : ''} · ${t('prod.steps', { done: arDigits(p.doneCount), total: arDigits(4) })}</div>
             <div class="row prod-when" style="margin-top:6px;flex-wrap:wrap;gap:6px">
               <div class="prod-due" style="flex:1 1 100%;min-width:0"><label>${esc(t('prod.due'))}</label>${dmyField('dmyescoid16', esc(p.dueDate || ''), { target: '#dmyescoid16' })}<input id="dmyescoid16" type="hidden" data-due="${esc(o.id)}" value="${esc(p.dueDate || '')}"></div>
-              <div class="prod-bench" style="flex:1 1 140px;min-width:120px"><select data-bench="${esc(o.id)}"><option value="">بنش</option>
+              <div class="prod-bench" style="flex:1 1 140px;min-width:120px"><select data-bench="${esc(o.id)}"><option value="">${t('prod.bench')}</option>
                 ${benches.map((b) => `<option value="${esc(b.id)}" ${p.bench === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>
-              <button class="btn" data-save="${esc(o.id)}" style="flex:0 0 auto;white-space:nowrap">حفظ</button>
+              <button class="btn" data-save="${esc(o.id)}" style="flex:0 0 auto;white-space:nowrap">${t('prod.save')}</button>
             </div>
           </div>
           <div class="prod-side" style="display:flex;flex-direction:column;gap:6px">
