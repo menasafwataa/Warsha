@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v718 · 2026-12-22';
+const APP_VERSION = 'v719 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v718'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v719'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2602,15 +2602,7 @@ function viewEditor(orderId) {
       <h2>مصاريف إضافية</h2>
       <div id="extras"></div>
       <button type="button" class="btn block" id="addExtra" style="margin-top:8px">+ بند (نقل، تحميل، عمالة...)</button>
-    </div>
-    <details class="card" data-step-card="all">
-      <summary>سعر المتر للأمر ده</summary>
-      <div class="field" style="margin-top:8px">
-        <label>سعر المتر (فاضي = سعر العميل أو النوع)</label>
-        <input data-draft="pricePerM2" type="text" inputmode="decimal" value="${esc(draft.pricePerM2)}">
-      </div>
-      <div class="field"><label>العربون</label><input data-draft="deposit" type="text" inputmode="decimal" value="${esc(draft.deposit)}"></div>
-      <div class="field"><label>${t('inv.discount')}</label>
+      <div class="field" style="margin-top:10px"><label>${t('inv.discount')}</label>
         <div class="row" style="gap:6px">
           <input data-draft="discountValue" type="text" inputmode="decimal" value="${esc(draft.discountValue)}" style="flex:2">
           <select data-draft="discountType" style="flex:1">
@@ -2619,6 +2611,14 @@ function viewEditor(orderId) {
           </select>
         </div>
       </div>
+    </div>
+    <details class="card" data-step-card="all">
+      <summary>سعر المتر للأمر ده</summary>
+      <div class="field" style="margin-top:8px">
+        <label>سعر المتر (فاضي = سعر العميل أو النوع)</label>
+        <input data-draft="pricePerM2" type="text" inputmode="decimal" value="${esc(draft.pricePerM2)}">
+      </div>
+      <div class="field"><label>العربون</label><input data-draft="deposit" type="text" inputmode="decimal" value="${esc(draft.deposit)}"></div>
       <div class="field"><label>ملاحظة</label><input data-draft="note" value="${esc(draft.note)}"></div>
       <div class="row">
         <div style="flex:2"><label>ميعاد التسليم</label>${dmyField('dmydeliveryDate1', esc(draft.deliveryDate || ''), { target: '#dmydeliveryDate1' })}<input id="dmydeliveryDate1" type="hidden" data-draft="deliveryDate" value="${esc(draft.deliveryDate || '')}"></div>
@@ -2627,6 +2627,7 @@ function viewEditor(orderId) {
     </details>
     <a class="btn block" data-step-card="all" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
     ${existing ? `<a class="btn block" href="#/order/${esc(existing.id)}/buy" style="margin-top:8px">الشراء والقص (نواقص · أمر شراء · زجاج · خريطة)</a>` : ''}
+    <div class="sum" id="discRow" data-step-card="all" hidden><span>${t('inv.discount')}</span><b id="discAmt"></b></div>
     <div class="totalbar" data-step-card="all"><span>الإجمالي</span><b id="total">—</b></div>
     <p class="note" id="estPriceTag" style="margin:4px 2px 0;color:#8a4b00" hidden></p>
     ${profileEstimateTag(state.settings)?`<p class="note" id="estTag" style="margin:4px 2px 0;color:#8a4b00">${esc(profileEstimateTag(state.settings))}</p>`:''}
@@ -3095,6 +3096,14 @@ function viewEditor(orderId) {
       totalEl.textContent = blocked ? t('ded.unset') : c.error ? 'خطأ'
         // مفيش رقم لسه؟ بنقول كده بكلام — ممنوع صفر مكان رقم حقيقي
         : (c.priceLocked ? 'السعر مش متسجل' : c.total == null ? t('steps.notYet') : egp(c.total));
+    }
+    // v719: سطر الخصم — المستخدم لازم يشوف إن الخصم نزل من الإجمالي قبل ما يحفظ
+    const discRow = $('#discRow', root);
+    if (discRow) {
+      const dAmt = Number(c.discountAmount) || 0;
+      discRow.hidden = !(dAmt > 0);
+      const dEl = $('#discAmt', root);
+      if (dEl) dEl.textContent = dAmt > 0 ? egpMinus(dAmt) : '';
     }
     // وسم السعر التقديري: لو الإجمالي محسوب من التكلفة + الهامش، لازم يبان جنبه
     const tagEl = $('#estPriceTag', root);
