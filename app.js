@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v711 · 2026-12-22';
+const APP_VERSION = 'v712 · 2026-12-22';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v711'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v712'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2676,7 +2676,7 @@ function viewEditor(orderId) {
     const chip = kind === 'practice' ? 'عرف ورش' : kind === 'workshop' ? 'مخصص للورشة'
       : kind === 'estimate' ? 'تقدير محسوب' : (kind && SOURCES[kind] ? SOURCES[kind].label : '');
     return `<div class="muted" style="font-size:12px;margin:6px 2px">
-      <b>التخصيم المستخدم (${esc(String(leaves))} درفة):</b>${chip ? ` <span style="background:#eef4f3;border-radius:6px;padding:1px 6px">${esc(chip)}</span>` : ''}
+      <b>${getLang() === 'en' ? `Deductions used (${leaves} ${leaves === 1 ? 'sash' : 'sashes'}):` : `التخصيم المستخدم (${esc(String(leaves))} درفة):`}</b>${chip ? ` <span style="background:#eef4f3;border-radius:6px;padding:1px 6px">${esc(chip)}</span>` : ''}
       <div style="margin-top:2px">${esc(t('sys.label'))}: ${esc(sysName)}</div>
       ${lines.map((l) => `<div>• ${esc(l.text)}</div>`).join('')}
       <div style="margin-top:2px">${esc(t('src.label'))}: ${esc(practice&&!rs?.label?t('src.practice'):src)}</div>
@@ -2906,7 +2906,7 @@ function viewEditor(orderId) {
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         ${sum.map((x, i) => `<button type="button" class="btn" data-step="${esc(x.key)}"
             style="flex:1 1 45%;min-width:0;padding:8px 6px;font-size:13px;${x.done ? 'background:#e8f3ef;border-color:#2f6f5f' : 'background:#fff6e6;border-color:#b06a00'}">
-            ${arDigits(i + 1)}. ${esc(x.label)} ${x.done && !x.warn.length ? '✓' : `<span style="font-size:11px;font-weight:400">${esc(t('steps.needsConfirm'))}</span>`}
+            ${getLang() === 'en' ? i + 1 : arDigits(i + 1)}. ${esc(uiLabel(x.label, getLang()))} ${x.done && !x.warn.length ? '✓' : `<span style="font-size:11px;font-weight:400">${esc(t('steps.needsConfirm'))}</span>`}
           </button>`).join('')}
       </div>
       ${(() => {
