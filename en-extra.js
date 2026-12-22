@@ -5,6 +5,25 @@
 // الترجمة بتحصل بعد الرسم وبس لما اللغة إنجليزي — العربي ما بيتغيّرش حرف.
 // مفيش ترجمة لبيانات المستخدم (أسماء عملاء، عناوين) — دي بتفضل زي ما هو كتبها.
 
+const WORD_EN = [
+  ['خزنة الورشة', 'workshop cash box'], ['رصيد افتتاحي', 'opening balance'], ['دفعة من عميل', 'payment from a customer'],
+  ['دفعة من مورد', 'payment to a supplier'], ['عرض سعر', 'Quote'], ['بالقطعة', 'per piece'], ['البنك', 'bank'],
+  ['خزنة', 'cash box'], ['بنك', 'bank'], ['يومية', 'daily'], ['تفاوض', 'Negotiation'], ['فوز', 'Won'],
+  ['خسارة', 'Lost'], ['تجميع', 'Assembly'], ['فحص', 'Inspection'], ['قص', 'Cutting'], ['مورد', 'supplier'],
+  ['مخزون', 'stock'], ['صورة', 'photo'], ['عميل', 'customer'], ['الورشة', 'workshop'],
+];
+
+/** كلمات مخلوطة جوه سطر فيه أرقام/إنجليزي: بتتترجم كلمة كلمة. النص العربي الصافي (أسماء بيانات) ما بيتلمسش. */
+export function mixedWordEn(text) {
+  let s = String(text == null ? '' : text);
+  if (!/[\u0600-\u06FF]/.test(s)) return s;
+  if (!/[A-Za-z0-9]/.test(s)) return s;
+  for (const [ar, en] of WORD_EN) {
+    s = s.split(ar).join(en);
+  }
+  return s;
+}
+
 export const AR_EN = {
   'السعر مش متسجل': 'price not recorded',
   'الصنف اللي بتربطه ببند تكلفة (مفصلة، مقبض، نوع زجاج) سعره هنا هو اللي بيتحسب في أمر الشغل، والمخزون بيتقارن بالمطلوب في «الشراء والقص».': 'An item you link to a cost line (hinge, handle, glass type) is priced here for the work order, and stock is compared with what is needed in Buying and cutting.',
@@ -1449,7 +1468,8 @@ export function translateDom(root, lang) {
     const en = key ? AR_EN[key] : null;
     if (en && en !== key) { node.nodeValue = raw.replace(key, en); changed++; continue; }
     const norm = enNormalize(raw);
-    if (norm !== raw) { node.nodeValue = norm; changed++; }
+    const mixed = mixedWordEn(norm);
+    if (mixed !== raw) { node.nodeValue = mixed; changed++; }
   }
   for (const el of root.querySelectorAll('[placeholder],[title],[aria-label]')) {
     for (const attr of ['placeholder', 'title', 'aria-label']) {
