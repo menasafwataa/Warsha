@@ -80,7 +80,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--teal-2); ou
 /* ملاحظة: جرّبنا unicode-bidi:plaintext هنا ونكّس — الأرقام في آخر الاسم
    كانت بتتقص (زجاج سيكوريت ١٠ مم ← «زجاج سيكوريت ٠»). الاتجاه رجع زي ما كان،
    والحل بقى في العرض: كل خانة اسم ليها حد أدنى للعرض فما تتضغطش. */
-.row { flex-wrap: wrap; }
 /* خانة فلوس ما تتضغطش: الرقم المقصوص في خانة سعر = رقم غلط. */
 input[inputmode="decimal"], input[inputmode="numeric"] { font-variant-numeric: tabular-nums; }
 
