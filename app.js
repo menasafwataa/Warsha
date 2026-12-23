@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v801 · 2026-12-23';
+const APP_VERSION = 'v803 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v801'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v803'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2704,7 +2704,14 @@ function whyNoLines(c, doc) {
 
 function viewEditor(orderId) {
   const existing = orderId ? state.orders.find((o) => o.id === orderId) : null;
-  if (existing && existing.invoiceId) { toast('الأمر اتحوّل لفاتورة — مينفعش يتعدّل'); location.hash = `#/order/${orderId}`; return; }
+  if (existing && existing.invoiceId) {
+    // مش «ممنوع» وخلاص: بنقول المسار. التعديل بعد الفاتورة بيمشي من الفاتورة نفسها
+    // (مرتجع أو إلغاء) — من غير المسار ده المستخدم بيقف.
+    const inv = (state.invoices || []).find((i) => i.id === existing.invoiceId) || {};
+    toast(t('ord.editInvoiced', { n: arDigits(inv.number || '') }), TOAST_MS_BLOCK);
+    location.hash = `#/invoice/${existing.invoiceId}`;
+    return;
+  }
   const orderDraftKey=`unfinished-order:${wid()}:${orderId||'new'}`;
   editorDraftKey = orderDraftKey;
   const savedDraft = state.unfinishedOrders?.[orderDraftKey] ? structuredClone(state.unfinishedOrders[orderDraftKey]) : null;
@@ -4638,7 +4645,11 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/field">${t('field.title')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/divisions">${t('div.title')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/instalments">${t('inst.title')}</a>
-      ${['owner', 'acc'].includes(session.role) ? `<a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>` : ''}
+      ${['owner', 'acc'].includes(session.role)
+        ? (o.invoiceId
+          ? `<a class="btn" href="#/invoice/${esc(o.invoiceId)}">${esc(t('ord.editViaInvoice'))}</a>`
+          : `<a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>`)
+        : ''}
     </div>
     ${(o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>${videoSupported() ? '' : `<p class="muted" style="font-size:11.5px;margin:-4px 2px 8px">${esc(t('vid.unsupported'))}</p>`}` : ''}
     ${!canAccess(session.role, '/invoice') ? '' : inv
@@ -13281,6 +13292,14 @@ async function issueMaterialsForOrder(orderId, { ask = true } = {}) {
     return a2 + Math.max(0, Number((row || {}).barsLeft) || 0);
   }, 0);
   const shortBars = Math.max(0, needAllBars - availAllBars);
+  // مخزون صفر: الصرف مش هيعمل حاجة. قبل كده كان بيسكت خالص — الصنايعي يدوس
+  // ويخرج من غير ما يعرف حصل إيه. دلوقتي بيقول الأرقام ويفتح مسار الشراء.
+  if (ask && availAllBars <= 0 && needAllBars > 0) {
+    const goBuy = await confirmSheet(t('ord.noStockAsk', { need: arDigits(needAllBars) }), { okText: t('ord.requestMats') });
+    if (goBuy) location.hash = `#/order/${orderId}/buy`;
+    else toast(t('ord.noStockToast', { need: arDigits(needAllBars) }));
+    return { ok: false, blocked: true };
+  }
   if (ask) {
     // v730: الشيت كان بيقول «الرصيد هيسجّل بالسالب» — وده مش اللي بيحصل (بنصرف المتاح
     // والباقي يفضل مطلوب). كلام بيكدب على المستخدم في حاجة مالية = أسوأ من السكوت.
@@ -13811,7 +13830,14 @@ function viewSaleReturn(invoiceId) {
     const enteredAmount=amountField.value;
     const bars=num(f.elements.namedItem('bars').value)||0;
     const requested=grossReturnTax(inv,enteredAmount,mine);
-    if(!requested||requested.legacyMismatch)return;
+    // قبل كده كان بيرجع بالسكوت: المستخدم يدوس «سجّل المرتجع» وما يحصلش حاجة ولا يعرف ليه.
+    if(!requested||requested.legacyMismatch){
+      const amt=num(enteredAmount);
+      toast(!(amt>0)
+        ? t('ret.needAmount')
+        : (amt>left+0.001 ? t('ret.overLeft',{ left: egp(left) }) : t('ret.badAmount')), TOAST_MS_BLOCK);
+      return;
+    }
     if(!await confirmSheet(totals(requested)+'\n'+t('ret.confirmSave')))return;
     submit.disabled=true;
     try{
