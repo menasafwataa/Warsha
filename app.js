@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v816 · 2026-12-23';
+const APP_VERSION = 'v817 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v816'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v817'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -13608,7 +13608,7 @@ function viewBuy(orderId) {
       })()}
       <div class="field" style="margin-top:8px"><label>${t('poAll.supplier')}</label>
         <select id="poAllSupplier"><option value="">${t('poAll.noSupplier')}</option>
-          ${(state.suppliers || []).map((sp) => `<option value="${esc(sp.id)}">${esc(sp.name || '')}</option>`).join('')}
+          ${(state.suppliers || []).map((sp) => `<option value="${esc(sp.id)}" ${((state.poAllSup || {})[orderId] === sp.id) ? 'selected' : ''}>${esc(sp.name || '')}</option>`).join('')}
         </select>
       </div>
       <button class="btn primary block" id="makePoAll">${t('poAll.make')}</button>
@@ -13740,11 +13740,18 @@ function viewBuy(orderId) {
     };
   }
   // أمر شراء واحد مجمّع: قطاعات + زجاج + إكسسوار
+  const poSelBind = $('#poAllSupplier');
+  if (poSelBind) poSelBind.onchange = () => {
+    state.poAllSup = { ...(state.poAllSup || {}), [orderId]: poSelBind.value };
+  };
   const makePoAll = $('#makePoAll');
   if (makePoAll) makePoAll.onclick = async () => {
     if (makePoAll.disabled) return;
     makePoAll.disabled = true; // ضغطة واحدة = مستند واحد
-    const supId = ($('#poAllSupplier') || {}).value || '';
+    // المورد المختار بيتحفظ في الذاكرة كمان: الكارت بيتعاد رسمه (معاينة الأصناف)
+    // وأي إعادة رسم بتصفّر الاختيار — وده اللي كان بيسجّل الطلبية «من غير مورد».
+    const poSelEl = $('#poAllSupplier');
+    const supId = (poSelEl && poSelEl.value) || (state.poAllSup || {})[orderId] || '';
     const rec = purchaseFromOrder(order, S, { supplierId: supId });
     if (!rec.lines.length) { makePoAll.disabled = false; toast(t('po.empty')); return; }
     rec.workshopId = wid();
