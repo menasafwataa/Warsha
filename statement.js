@@ -2,6 +2,7 @@
 // المصادر: رصيد افتتاحي + فواتير − مدفوعات − مرتجعات. مفيش رقم بيتحسب من غير مستنده.
 
 import { egp, egpIn, arDigits, arDatesInText } from './model.js';
+import { reasonShown } from './returns.js';
 import { liveInvoices } from './invoice.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -37,11 +38,9 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
   }
   for (const r of returns) {
     if (r.kind !== 'sale') continue;
-    // أسباب المرتجع المولّدة من البرنامج (زي «Bars back to stock») كانت بتطلع إنجليزي
-    // في كشف عربي. السبب اللي المستخدم كتبه بنفسه ما يتلمسش.
-    const KNOWN_REASONS = { 'Bars back to stock (if the unit was taken apart)': 'المرتجع رجع للمخزون' };
-    const why = String(r.reason || '').trim();
-    const shownWhy = KNOWN_REASONS[why] || why;
+    // أسباب المرتجع المولّدة من البرنامج كانت بتطلع إنجليزي في كشف عربي —
+    // reasonShown بيعرضها عربي حتى لو مخزَّنة من نسخة قديمة، وسيب اللي كتبه المستخدم.
+    const shownWhy = reasonShown(r.reason);
     rows.push({ date: r.date, kind: 'return', label: shownWhy ? `مرتجع — ${shownWhy}` : 'مرتجع بيع', debit: 0, credit: r2(r.amount), refId: r.id });
     // الكاش اللي رجع للعميل: ساب الورشة، فبيتسجل عليه تاني — والخزنة هي اللي اتحركت
     if (r.refund === 'cash') {

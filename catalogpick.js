@@ -1,3 +1,4 @@
+import { arDate } from './model.js';
 // اختيار قطاع/إكسسوار من كتالوج السوق جوه البرنامج (أوف لاين).
 //
 // قواعد صارمة:
@@ -35,7 +36,10 @@ export async function loadCatalog() {
 export const LISTED_SOURCE = 'listed';
 
 export function listedLabel(date) {
-  return `سعر معلن — ${date || ''}`.replace(/\s+$/, '');
+  // التاريخ كان بيطلع ISO خام («2026-12-12») في واجهة عربية — بيتنسّق زي باقي الشاشات
+  const d = String(date || '').trim();
+  const shown = /^\d{4}-\d{2}-\d{2}/.test(d) ? arDate(d.slice(0, 10)) : d;
+  return `سعر معلن — ${shown}`.replace(/\s+$/, '');
 }
 
 export function isSaleOnly(item = {}) {

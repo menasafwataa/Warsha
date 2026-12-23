@@ -136,7 +136,7 @@ import { arPlural } from './model.js';
 import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, accountForMethodCurrency, ACCOUNT_KINDS, isCheque, chequeStatus, countsInBank, pendingCheques, chequeMigration, chequeStatusName } from './treasury.js';
 import { duplicatePurchaseRepairPlan, applyDuplicatePurchaseRepair, planCashMoveRepair, applyCashMoveRepair, invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
 import {
-  saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice, cashRefundCap,
+  saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice, cashRefundCap, reasonShown,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
 } from './returns.js';
 import { buildItem,evalLen,setGeometryLang } from './geometry.js';
@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v753 · 2026-12-23';
+const APP_VERSION = 'v755 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v753'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v755'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4124,7 +4124,8 @@ function showPreviewDialog(dataUrl, paperMm) {
     <button class="btn primary block" type="button">${getLang() === 'en' ? 'Close' : 'قفل'}</button>`;
   document.body.append(d);
   d.querySelector('button').onclick = () => d.remove();
-  try { d.showModal(); } catch (e) { void e; d.setAttribute('open', ''); }
+  // مش مودال: المودال كان بيقفل الصفحة، فلما المستخدم يغيّر عرض الرول مايقدرش يدوس تاني
+  try { d.show(); } catch (e) { void e; d.setAttribute('open', ''); }
 }
 
 function readinessCardHtml(r) {
@@ -4255,6 +4256,7 @@ function viewOrder(id) {
       </select>
     </div>
     ${isIOS() ? `<p class="muted" style="font-size:11.5px;margin:-2px 2px 8px">${t('print.iosNote')}</p>` : ''}
+    <p class="muted" style="font-size:11.5px;margin:-4px 2px 8px">${t('print.paper')}</p>
     <button class="btn primary block" type="button" id="orderIssue" data-order="${esc(o.id)}" style="margin-bottom:8px">${esc(t('ord.issueBtn'))}</button>
     <p class="muted" id="orderIssueNote" style="font-size:11.5px;margin:-4px 2px 8px"></p>
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">${t('ord.materialsReport')}</a>
@@ -6905,8 +6907,8 @@ function viewSupplier(id) {
     </div>
     <div class="row" style="margin-bottom:10px">
       <button class="btn" id="stXlsx">Excel</button>
-      <button class="btn" id="stPrint">طباعة</button>
-      <button class="btn primary" id="stWa">إرسال نص واتساب</button>
+      <button class="btn" id="stPrint">${t('st.print')}</button>
+      <button class="btn primary" id="stWa">${t('st.sendText')}</button>
     </div>
     <p class="muted" style="font-size:11.5px;margin:-4px 2px 10px">${t('st.buttonsNote')}</p>`;
   const root = view();
@@ -7383,6 +7385,12 @@ function invoicesListRows(query, filter = state.invoiceFilter || 'all') {
     .map((i) => withDocumentedPaid(i, docs.payments, docs.returns))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)))
     .filter((i) => {
+      // البحث الأول: الملغاة كانت بتعدّي البحث كله لأن شرط «ملغاة» كان بيرجّع true فورًا
+      if (q) {
+        const hay = `${i.number || ''} ${(i.customer || {}).name || ''} ${i.date || ''}`.toLowerCase();
+        const numHit = digitsOf(i.number).includes(digitsOf(q));
+        if (!hay.includes(q) && !numHit) return false;
+      }
       if (i.voided) return filter === 'all';
       if (filter === 'paid' && i.status !== 'paid') return false;
       if (filter === 'partial' && i.status !== 'partial') return false;
@@ -7392,9 +7400,7 @@ function invoicesListRows(query, filter = state.invoiceFilter || 'all') {
         const due = String(i.dueDate || i.date || '').slice(0, 10);
         if (!(Number(i.remaining) > 0) || !due || due >= todayISO()) return false;
       }
-      if (!q) return true;
-      const hay = `${i.number || ''} ${(i.customer || {}).name || ''} ${i.date || ''}`.toLowerCase();
-      return hay.includes(q) || digitsOf(i.number).includes(digitsOf(q) || '\u0000');
+      return true;
     });
 }
 
@@ -8254,7 +8260,7 @@ function viewAttendance() {
       </div>
     </div>
     <div class="card">
-      <h2>${esc(t('att.record', { d: state.day }))}</h2>
+      <h2>${esc(t('att.record', { d: arDate(state.day) }))}</h2>
       ${sheet.rows.length ? sheet.rows.map((r) => `<div class="row" style="align-items:center;margin-bottom:8px">
         <div style="flex:1.2"><b>${esc(r.name)}</b></div>
         <div style="flex:1.4"><select data-att="${esc(r.workerId)}">
@@ -13256,7 +13262,7 @@ function viewSaleReturn(invoiceId) {
     </div>
     <div class="card">
       <h2>مرتجعات الفاتورة</h2>
-      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(r.reason || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · ' + (getLang() === 'en' ? 'back to stock ' : 'رجّع ') + r.restock.map((x) => x.bars).join('+') + ' ' + barsWord(r.restock.reduce((s2, x) => s2 + (Number(x.bars) || 0), 0)) : ''}${r.taxAppliedFromInvoice || Number(r.taxAmount) > 0 ? ' · ' + t('ret.paperSplit', { base:egp(r.taxBase ?? (Number(r.amount)-Number(r.taxAmount))), vat:egp(r.taxAmount), r:arDigits(r.taxRate || inv.taxRate) }) : ''}</span><span style="display:flex;align-items:center;gap:6px"><b>${egp(r.amount)}</b><button class="btn" data-delret="${esc(r.id)}" style="font-size:11px;padding:2px 8px">${t('ret.del')}</button></span></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(reasonShown(r.reason) || 'مرتجع')} · ${r.refund === 'cash' ? t('ret.tagCash') : t('ret.tagAccount')}${(r.restock || []).length ? ' · ' + (getLang() === 'en' ? 'back to stock ' : 'رجّع ') + r.restock.map((x) => x.bars).join('+') + ' ' + barsWord(r.restock.reduce((s2, x) => s2 + (Number(x.bars) || 0), 0)) : ''}${r.taxAppliedFromInvoice || Number(r.taxAmount) > 0 ? ' · ' + t('ret.paperSplit', { base:egp(r.taxBase ?? (Number(r.amount)-Number(r.taxAmount))), vat:egp(r.taxAmount), r:arDigits(r.taxRate || inv.taxRate) }) : ''}</span><span style="display:flex;align-items:center;gap:6px"><b>${egp(r.amount)}</b><button class="btn" data-delret="${esc(r.id)}" style="font-size:11px;padding:2px 8px">${t('ret.del')}</button></span></div>`).join('') : '<p class="muted">مفيش مرتجعات على الفاتورة دي.</p>'}
     </div>
     <button class="btn block no-print" id="returnPrint">${t('ret.print')}</button>`;
   $('#returnPrint').onclick=()=>printReport(view());
@@ -13398,7 +13404,7 @@ function viewPurchaseReturn(supplierId) {
     </div>
     <div class="card">
       <h2>مرتجعات المورد</h2>
-      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(r.reason || 'مرتجع')} · ${r.terms === 'cash' ? 'نقدي' : 'آجل'}</span><b>${r.amount != null ? egp(r.amount) : 'السعر مش متسجل'}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات.</p>'}
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(reasonShown(r.reason) || 'مرتجع')} · ${r.terms === 'cash' ? 'نقدي' : 'آجل'}</span><b>${r.amount != null ? egp(r.amount) : 'السعر مش متسجل'}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات.</p>'}
     </div>
     <div style="height:12px"></div>`;
   const root = view();
@@ -13963,8 +13969,8 @@ function viewCustomerStatement(id) {
       </div>`;
     }).join('')}
     <div class="row" style="margin-top:10px">
-      <button class="btn" id="csPrint">طباعة</button>
-      <button class="btn primary" id="csWa">إرسال نص واتساب</button>
+      <button class="btn" id="csPrint">${t('st.print')}</button>
+      <button class="btn primary" id="csWa">${t('st.sendText')}</button>
     </div>
     <p class="muted" style="font-size:11.5px;margin:-4px 2px 10px">${t('st.buttonsNote')}</p>
     <div style="height:12px"></div>`;

@@ -4,7 +4,7 @@
 // لو الجهاز أو المتصفح مابيدعمش Web Bluetooth، بنقول للمستخدم يطبع من الطباعة العادية.
 
 const WIDTHS = { 58: 384, 80: 576 };
-import { arDate, arDigitsKeepingPhones, arDatesInText, egp, egpMinus, moneyCurrency } from './model.js';
+import { arDate, arDigitsKeepingPhones, arDatesInText, egp, egpMinus, moneyCurrency, unitSize } from './model.js';
 
 /** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
 const digitsOn = (ctx) => {
@@ -206,10 +206,14 @@ export function workOrderRows(order = {}, settings = {}) {
   if ((order.customer || {}).address) rows.push({ text: (order.customer || {}).address, size: 14 });
   rows.push({ rule: true });
   for (const l of order.lines || []) {
+    // المقاس من الوحدة نفسها: السطر المحفوظ ممكن يكون فيه نص مقاس قديم (بترتيب مقلوب)
+    // من نسخة سابقة — الحراري بيطبع اللي الصنايعي بيشتغل بيه، فلازم ياخده من المصدر.
+    const u = (order.units || []).find((x) => x && x.id === l.unitId);
+    const sizeText = u ? unitSize(u) : (l.size || '');
     const colour = l.colourRef && (l.colourRef.code || l.colourRef.name)
       ? `${l.colourRef.code ? l.colourRef.code + ' ' : ''}${l.colourRef.name || ''}`.trim()
       : (l.color || '');
-    rows.push({ text: `${l.name || ''} ${l.size || ''}${Number(l.count) > 1 ? ' · عدد ' + l.count : ''}`, size: 15, bold: true });
+    rows.push({ text: `${l.name || ''} ${sizeText}${Number(l.count) > 1 ? ' · عدد ' + l.count : ''}`, size: 15, bold: true });
     if (colour) rows.push({ text: `اللون: ${colour}`, size: 14 });
     rows.push({ text: `مساحة ${l.areaM2 == null ? '—' : l.areaM2 + ' م²'} · ${egpNum(l.total)}`, size: 14 });
   }
