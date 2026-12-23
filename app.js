@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v817 · 2026-12-23';
+const APP_VERSION = 'v818 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v817'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v818'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -12634,7 +12634,7 @@ function askSheet({ title, label, value = '', placeholder = '', okText = 'حفظ
  * شيت مبلغ: عنوان + مبلغ + تاريخ + ملاحظة + حفظ. نفس أسلوب «تحصيل من عميل».
  * مفيش prompt بتاع المتصفح في البرنامج: النافذة بتغطي الشاشة، ومفيش فيها اسم ولا تاريخ ولا مراجعة.
  */
-function amountSheet({ title, amountLabel = 'المبلغ (ج)', amount = '', date = todayISO(), note = '', notePlaceholder = '', onSave }) {
+function amountSheet({ title, amountLabel = 'المبلغ (ج)', amount = '', date = todayISO(), note = '', notePlaceholder = '', cashChoice = false, onSave }) {
   const sheet = document.createElement('div');
   sheet.className = 'sheet';
   sheet.innerHTML = `<div class="sheetbox">
@@ -12642,6 +12642,8 @@ function amountSheet({ title, amountLabel = 'المبلغ (ج)', amount = '', da
     <div class="field"><label>${esc(amountLabel)}</label><input id="asAmount" type="text" inputmode="decimal" value="${esc(amount)}" placeholder="—"></div>
     <div class="field"><label>التاريخ</label>${dmyField('asDate', date, { target: '#asDate' })}<input id="asDate" type="hidden" value="${esc(date)}"></div>
     <div class="field"><label>ملاحظة (اختياري)</label><input id="asNote" value="${esc(note)}" placeholder="${esc(notePlaceholder)}"></div>
+    ${cashChoice ? `<div class="field"><label>${esc(t('pay.fromWhere'))}</label>
+      <select id="asCash"><option value="cash" selected>${esc(t('pay.fromCash'))}</option><option value="outside">${esc(t('pay.fromOutside'))}</option></select></div>` : ''}
     <button class="btn primary block" id="asSave">حفظ</button>
     <button class="btn block" id="asCancel" style="margin-top:8px">إلغاء</button>
   </div>`;
@@ -12657,7 +12659,8 @@ function amountSheet({ title, amountLabel = 'المبلغ (ج)', amount = '', da
     const dateEl = sheet.querySelector('#asDate');
     const noteEl = sheet.querySelector('#asNote');
     try {
-      await onSave({ amount: amt, date: (dateEl && dateEl.value) || todayISO(), note: String((noteEl && noteEl.value) || '').trim() });
+      const cashEl = sheet.querySelector('#asCash');
+      await onSave({ amount: amt, date: (dateEl && dateEl.value) || todayISO(), note: String((noteEl && noteEl.value) || '').trim(), fromCash: cashEl ? cashEl.value === 'cash' : true });
       close();
     } catch (e) {
       if (btn) btn.disabled = false;
@@ -14219,7 +14222,8 @@ function treasuryDocs() {
     expenses: state.expenses || [],
     returns: state.returns || [],
     transfers: state.transfers || [],
-    reconciliations: state.reconciliations || []
+    reconciliations: state.reconciliations || [],
+    wages: state.wages || []
   };
 }
 
@@ -14396,7 +14400,7 @@ function viewTreasury() {
         <div class="muted" style="font-size:12px;margin:0 2px 6px">${esc(t('tr.acctLine', { o: moneySignedIn(c.code, c.opening), i: moneySignedIn(c.code, c.in), x: moneySignedIn(c.code, c.out) }))}</div>`).join('')
           : `<div class="sum"><span>${esc(accountLabel(a.name))} · ${esc(trKind(kindOfAccount(a.kind)))}${a.currency && a.currency !== moneyCurrency().code ? ` · <b>${esc(a.currency)}</b>` : ''}</span>
         <b style="${a.balance < 0 ? 'color:#a33' : ''}">${a.currency ? moneySignedIn(a.currency, a.balance) : moneySigned(a.balance)}</b></div>
-        ${!a.mixed && a.balance < 0 ? `<div class="muted" style="font-size:11px;color:#a33;margin:0 2px 6px">${t('tr.negative')}</div>` : ''}
+        ${!a.mixed && a.balance < 0 ? `<div class="muted" style="font-size:11px;color:#a33;margin:0 2px 6px">${t(a.kind === 'bank' ? 'tr.negativeBank' : 'tr.negative')}</div>` : ''}
         ${a.mixed ? '' : `<div class="muted" style="font-size:12px;margin:0 2px 6px">${t('tr.acctLine', { o: a.currency ? moneySignedIn(a.currency, a.opening) : egp(a.opening), i: a.currency ? moneySignedIn(a.currency, a.in) : egp(a.in), x: a.currency ? moneySignedIn(a.currency, a.out) : egp(a.out) })}</div>`}
         ${a.mixed ? '' : (() => {
           const mv = treasuryMoves(S, treasuryDocs(), a.id);
@@ -16317,8 +16321,12 @@ function viewPayroll() {
         title: `دفعة — ${w.name}`,
         amountLabel: 'مبلغ الدفعة (ج)',
         note: 'من شاشة الشهريات',
-        onSave: async ({ amount, date, note }) => {
-          const entry = { id: uid('wg'), workerId: w.id, workerName: w.name, date, kind: 'payment', amount, note, workshopId: wid() };
+        cashChoice: true,
+        onSave: async ({ amount, date, note, fromCash }) => {
+          const entry = { id: uid('wg'), workerId: w.id, workerName: w.name, date, kind: 'payment', amount, note, workshopId: wid(),
+            fromCash: fromCash !== false,
+            accountId: fromCash !== false ? accountForMethod(state.settings, 'cash') : null,
+            currency: fromCash !== false ? moneyCurrency().code : null };
           await db.put('wages', entry);
           state.wages.push(entry);
           toast('اتسجلت الدفعة');

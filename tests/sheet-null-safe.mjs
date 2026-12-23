@@ -17,7 +17,7 @@ ok('askSheet بيمسك مراجع الأزرار مرة واحدة', () => {
 
 ok('amountSheet كمان ما بيكتبش على null', () => {
   const i = src.indexOf('function amountSheet(');
-  const body = src.slice(i, i + 2000);
+  const body = src.slice(i, i + 3200);
   assert.ok(/if \(btn\) btn\.disabled = true;/.test(body), 'لسه بيكتب على زرار ممكن يكون null');
   assert.ok(/if \(btn\) btn\.disabled = false;/.test(body), 'لسه بيكتب على زرار ممكن يكون null في الفشل');
 });
