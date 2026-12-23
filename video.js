@@ -55,6 +55,9 @@ export async function recordUnitVideo(unit, settings, opts = {}) {
   const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: opts.bitrate || 2200000 });
   const chunks = [];
   rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  // خطأ من المسجّل نفسه (جهاز/كوديك) لازم يوصل للمستخدم كرسالة، مش يسيب الزرار معلّق
+  let recError = null;
+  rec.onerror = (e) => { recError = (e && e.error && e.error.message) || 'recorder-error'; };
 
   const draw = (t) => {
     // رايحة جاية ±٧٥° — لفة كاملة على شباك مسطح بتدي نص الفيديو حرف جانبي فاضي
@@ -74,7 +77,11 @@ export async function recordUnitVideo(unit, settings, opts = {}) {
     ctx.fillText(extra ? `${dims} · ${extra}` : dims, W - 24, H - 16);
   };
 
-  rec.start();
+  try { rec.start(); } catch (e) {
+    // start() نفسه بيرمي على أجهزة كتير (كوديك مش متاح / مسار مش مسموح)
+    stream.getTracks().forEach((t) => t.stop());
+    throw new Error('الجهاز ده مش بيدعم تسجيل الفيديو — استخدم صورة أو طباعة بدلًا منه.');
+  }
   const t0 = performance.now();
   await new Promise((resolve) => {
     const loop = () => {
@@ -84,7 +91,7 @@ export async function recordUnitVideo(unit, settings, opts = {}) {
     };
     loop();
   });
-  rec.stop();
+  try { rec.stop(); } catch (e) { void e; }
   // الحارس ده مهم: لو المتصفح قال إنه بيدعم التسجيل لكن ما سجلش فعلًا (بيحصل على
   // أجهزة/متصفحات معيّنة)، الحدث onstop ما بيجيش أبدًا والزرار يفضل «بيسجل…» للأبد
   // من غير أي كلمة للمستخدم. بعد ٨ ثواني بنقولها صريحة بدل ما نسيب الشاشة ساكتة.
@@ -94,6 +101,7 @@ export async function recordUnitVideo(unit, settings, opts = {}) {
   ]);
   stream.getTracks().forEach((t) => t.stop());
 
+  if (recError) throw new Error('التسجيل ما كمّلش — جرّب تاني أو استخدم صورة.');
   const ext = mime.includes('mp4') ? 'mp4' : 'webm';
   const blob = new Blob(chunks, { type: mime });
   if (!blob.size) throw new Error('التسجيل طلع فاضي — جرّب تاني أو استخدم صورة.');
