@@ -1046,7 +1046,11 @@ export function mergeSettings(base, mine, theirs) {
     for (const k of Object.keys(m)) out[k] = walk(isObj(b) ? b[k] : undefined, m[k], isObj(t) ? t[k] : undefined);
     return out;
   };
-  return walk(base || {}, mine || {}, theirs || {});
+  const merged = walk(base || {}, mine || {}, theirs || {});
+  // «قطاع مرجعي (مثال منشور)» بيانات تعليمية: الدمج كان بيرجّعه من النسخة المخزّنة
+  // كل مرة، فالترحيل ماكانش بيثبت. هنا بنشيله من الناتج نفسه — قبل ما يتكتب.
+  if (isObj(merged.profileSystems) && merged.profileSystems.ref) delete merged.profileSystems.ref;
+  return merged;
 }
 
 /**
