@@ -108,13 +108,18 @@ export function benchPlan(orders = [], benches = [], opts = {}) {
   const days = [];
   let cursor = 0;
   for (const q of queue) {
-    let slot = slots[cursor % slots.length];
+    // البنش اللي المستخدم اختاره بنفسه هو اللي بيحكم. قبل كده الخطة كانت بتوزّع
+    // بالأدوار وتتجاهل الاختيار، فالكارت يفضل يقول «بنش ١» بعد الحفظ للبنش ٢.
+    const pinned = q.p.bench ? slots.find((s) => s.id === q.p.bench) : null;
+    let slot = pinned || slots[cursor % slots.length];
     let guard = 0;
     while (slot.used >= slot.perDay && guard < 1000) {
       slot.day += 1;
       slot.used = 0;
-      cursor += 1;
-      slot = slots[cursor % slots.length];
+      if (!pinned) {
+        cursor += 1;
+        slot = slots[cursor % slots.length];
+      }
       guard += 1;
     }
     const date = iso(parse(today) + slot.day * dayMs);
