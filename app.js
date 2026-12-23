@@ -133,7 +133,7 @@ import { nestSheets } from './sheets.js';
 import { customerStatement, statementCurrencies, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
-import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, accountForMethodCurrency, ACCOUNT_KINDS, isCheque, chequeStatus, countsInBank, pendingCheques, chequeMigration, chequeStatusName } from './treasury.js';
+import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, accountForMethodCurrency, ACCOUNT_KINDS, isCheque, chequeStatus, countsInBank, pendingCheques, pendingOutCheques, chequeMigration, chequeStatusName } from './treasury.js';
 import { duplicatePurchaseRepairPlan, applyDuplicatePurchaseRepair, planCashMoveRepair, applyCashMoveRepair, invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice, cashRefundCap, reasonShown,
@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v791 · 2026-12-23';
+const APP_VERSION = 'v792 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v791'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v792'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1549,6 +1549,11 @@ async function seedDemo() {
     pricePerBar: 250, pricePerKg: null, amount: 2500, amountIn: 2500, currency: moneyCurrency().code, qtyNote: ''
   };
   await db.put('deliveries', dlv); state.deliveries.push(dlv);
+  // حركة المورد: التوريد الآجل بيبقى «علينا» — من غيرها رصيد المورد بيقول صفر
+  // وشاشة صورة الفلوس ما تلاقيش حاجة في خانة «عليّا للموردين».
+  const supMove = { id: 'demo-mv1', supplierId: sup.id, kind: 'purchase', date: `${m}-02`, amount: 2500,
+    note: 'توريد قطاعات', workshopId: wid(), currency: moneyCurrency().code, deliveryId: dlv.id };
+  await db.put('supplierMoves', supMove); state.supplierMoves = [...(state.supplierMoves || []), supMove];
   const ret = {
     id: 'demo-ret1', workshopId: wid(), supplierId: sup.id, date: `${m}-03`, terms: 'credit',
     reason: 'عوج في عودين', noPurchasesConfirmed: true,
@@ -14091,7 +14096,9 @@ function moneyPicture() {
 
   // اللي ليّه عند الناس: نفس أعمار الديون، وبعملة الورشة بس (ممنوع جمع عملتين)
   const ag = agingOf();
-  const agOne = ag.mixed ? (ag.byCurrency[base] || { total: 0 }) : ag;
+  // الإجمالي في تقرير الأعمار تحت totals.total، ولما يكون فيه أكتر من عملة
+  // بناخد عملة الورشة بس (ممنوع جمع عملتين في رقم واحد).
+  const agOne = ag.mixed ? (ag.byCurrency[base] || { total: 0 }) : { total: (ag.totals || {}).total };
   const owedToMe = r2(agOne.total);
 
   // اللي عليّ: نفس رصيد المورد اللي شاشة المورد بتعرضه
