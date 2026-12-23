@@ -220,9 +220,13 @@ export function datasets(state = {}, helpers = {}) {
     push('tax', 'الضريبة',
       [{ key: 'label', name: 'البند' }, { key: 'value', name: 'القيمة' }],
       [
+        // الفواتير اللي من غير ضريبة مالهاش صف ضريبة، بس عددها لازم يبان —
+        // «عدد الفواتير 0» وفيه فاتورة على نفس البرنامج رقم كاذب.
+        { label: 'إجمالي الفواتير', value: helpers.taxTotals.allTotal },
+        { label: 'عدد الفواتير', value: helpers.taxTotals.allCount },
         { label: 'قبل الضريبة', value: helpers.taxTotals.base },
         { label: 'الضريبة', value: helpers.taxTotals.tax },
-        { label: 'عدد الفواتير', value: helpers.taxTotals.count }
+        { label: 'فواتير عليها ضريبة', value: helpers.taxTotals.count }
       ]);
   }
 
