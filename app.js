@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v757 · 2026-12-23';
+const APP_VERSION = 'v759 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v757'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v759'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4750,7 +4750,7 @@ function viewSheet(id) {
       <table>
         <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('sheet.profile'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
         <tbody>
-          ${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(profileShort(l))}</td><td>${esc(sizeTextFor(l.size, (o.units || []).find((u2) => u2 && u2.id === l.unitId)))}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
+          ${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(profileShort(l))}</td><td><bdi dir="ltr">${esc(sizeTextFor(l.size, (o.units || []).find((u2) => u2 && u2.id === l.unitId)))}</bdi>${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
           ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>—</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
@@ -5509,7 +5509,7 @@ function viewInvoice(id, draft = null) {
       <table>
         <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
         <tbody>
-          ${(inv.lines || []).map((l) => `<tr><td class="c0" data-label="البند">${esc(l.name)}</td><td class="c1" data-label="المقاس سم">${esc(sizeTextFor(l.size, (orderOf(inv).units || []).find((u2) => u2 && u2.id === l.unitId)))}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td class="num c2" data-label="م²">${l.areaM2}<span class="mob-unit"> ${t('common.m2')}</span></td><td class="num c3" data-label="سعر المتر المربع">${egp(l.pricePerM2)}<span class="mob-unit"> ${t('unit.perM2')}</span></td><td class="num c4" data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
+          ${(inv.lines || []).map((l) => `<tr><td class="c0" data-label="البند">${esc(l.name)}</td><td class="c1" data-label="المقاس سم"><bdi dir="ltr">${esc(sizeTextFor(l.size, (orderOf(inv).units || []).find((u2) => u2 && u2.id === l.unitId)))}</bdi>${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td class="num c2" data-label="م²">${l.areaM2}<span class="mob-unit"> ${t('common.m2')}</span></td><td class="num c3" data-label="سعر المتر المربع">${egp(l.pricePerM2)}<span class="mob-unit"> ${t('unit.perM2')}</span></td><td class="num c4" data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
           ${(inv.extras || []).map((e) => `<tr><td data-label="البند">${esc(e.name)}</td><td data-label="المقاس سم">${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td class="num" data-label="م²">—</td><td class="num" data-label="سعر المتر المربع">—</td><td class="num" data-label="الإجمالي">${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
@@ -7423,8 +7423,11 @@ function invoicesListRows(query, filter = state.invoiceFilter || 'all') {
     .filter((i) => {
       // البحث الأول: الملغاة كانت بتعدّي البحث كله لأن شرط «ملغاة» كان بيرجّع true فورًا
       if (q) {
-        const hay = `${i.number || ''} ${(i.customer || {}).name || ''} ${i.date || ''}`.toLowerCase();
-        const numHit = digitsOf(i.number).includes(digitsOf(q));
+        // البحث في رقم الفاتورة واسم العميل بس — التاريخ كان جوه البحث، فأي رقم
+        // (زي «2») كان بيلاقي نفسه في «2026-12-23» فماكانش بيفلتر حاجة.
+        const hay = `${i.number || ''} ${(i.customer || {}).name || ''}`.toLowerCase();
+        const numQ = digitsOf(q);
+        const numHit = numQ ? digitsOf(i.number).includes(numQ) : false;
         if (!hay.includes(q) && !numHit) return false;
       }
       if (i.voided) return filter === 'all';
