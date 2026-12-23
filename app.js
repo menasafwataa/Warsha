@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v787 · 2026-12-23';
+const APP_VERSION = 'v788 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v787'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v788'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16706,6 +16706,7 @@ function viewPainting() {
       <div class="sum"><span>رجع مقبول</span><span>${esc(sum.totals.accepted)} عود</span></div>
       <div class="sum"><span>مرفوض</span><span>${esc(sum.totals.rejected)} عود</span></div>
       <div class="sum"><span>تكلفة الدهان</span><b>${sum.totals.cost == null ? 'مش معروفة' : egp(sum.totals.cost)}</b></div>
+      ${sum.totals.pendingCost ? `<div class="sum"><span>منها لسه عند الدهان</span><span>${egp(sum.totals.pendingCost)}</span></div>` : ''}
       ${sum.totals.missingCost ? `<p class="muted" style="font-size:12px">${arDigits(sum.totals.missingCost)} دفعة من غير سعر مسجّل — الإجمالي مش معروف (المعروف ${egp(sum.totals.knownCost)}).</p>` : ''}
       ${draft.saveError ? `<div class="card" style="border:2px solid #b3261e;background:#fff5f5">
         <b style="color:#b3261e">الدفعة ما اتحفظتش</b>
@@ -16740,14 +16741,14 @@ function viewPainting() {
         <div style="width:130px"><label>التاريخ</label>${dmyField('pnDate', esc(draft.date), { target: '#pnDate' })}<input id="pnDate" type="hidden" value="${esc(draft.date)}"></div>
         <div style="width:130px"><label>وعد الرجوع</label>${dmyField('pnDue', esc(draft.dueDate || ''), { target: '#pnDue' })}<input id="pnDue" type="hidden" value="${esc(draft.dueDate || '')}"></div>
       </div>
-      <div class="field"><label>سعر العود (ج)</label><input id="pnPrice" type="text" inputmode="decimal"></div>
+      <div class="field"><label>سعر العود (ج)</label><input id="pnPrice" type="text" inputmode="decimal" value="${esc(draft.pricePerBar == null ? '' : draft.pricePerBar)}"></div>
       <div class="row">
-        <div style="flex:1.3"><label>القطاع</label><select id="pnPs">${Object.entries(S.profileSystems || {}).map(([k, d]) => `<option value="${esc(k)}">${esc(d.name || k)}</option>`).join('')}</select></div>
-        <div style="flex:1"><label>الجزء</label><select id="pnRole">${roles.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select></div>
+        <div style="flex:1.3"><label>القطاع</label><select id="pnPs">${Object.entries(S.profileSystems || {}).map(([k, d]) => `<option value="${esc(k)}" ${draft.profileSystem === k ? 'selected' : ''}>${esc(d.name || k)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>الجزء</label><select id="pnRole">${roles.map(([k, n]) => `<option value="${esc(k)}" ${draft.role === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
       </div>
       <div class="row">
-        <div style="flex:1"><label>اللون</label><input id="pnColor" value="أبيض"></div>
-        <div style="width:90px"><label>عدد الأعواد</label><input id="pnBars" type="text" inputmode="decimal" inputmode="numeric" value="1"></div>
+        <div style="flex:1"><label>اللون</label><input id="pnColor" value="${esc(draft.color || 'أبيض')}"></div>
+        <div style="width:90px"><label>عدد الأعواد</label><input id="pnBars" type="text" inputmode="decimal" inputmode="numeric" value="${esc(draft.bars || '1')}"></div>
       </div>
       <button class="btn block" id="pnAddLine" style="margin-top:8px">+ أضف بند</button>
       ${draft.lines.length ? `<div style="margin-top:8px">${draft.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))} · ${esc(l.color || '')}</span><span>${esc(l.bars)} عود</span></div>`).join('')}</div>` : ''}
@@ -16764,7 +16765,13 @@ function viewPainting() {
     }];
     draft.date = root.querySelector('#pnDate').value || draft.date;
     draft.dueDate = root.querySelector('#pnDue').value;
+    // السعر بيتقرا هنا وبيفضل في الفورم بعد إعادة الرسم — قبل كده كان بيتقرا من
+    // حقل فاضي بعد الرسم، فالدفعة تتحفظ «السعر مش متسجل» وتكلفتها صفر.
     draft.pricePerBar = root.querySelector('#pnPrice').value;
+    draft.profileSystem = root.querySelector('#pnPs').value;
+    draft.role = root.querySelector('#pnRole').value;
+    draft.color = root.querySelector('#pnColor').value.trim();
+    draft.bars = String(bars);
     viewPainting();
   };
   const save = root.querySelector('#pnSave');
@@ -16772,6 +16779,9 @@ function viewPainting() {
     // السطر المكتوب في الفورم ولسه ما اتضافش بيتحسب معاهم — الزرار كان معطّل
     // لما البنود فاضية، فالدوسة كانت بتسكت من غير أي رسالة (المستخدم فاكر إنه حفظ).
     const rowBars = num((root.querySelector('#pnBars') || {}).value);
+    // آخر قيمة مكتوبة في حقل السعر هي اللي بتتحفظ (حتى لو ما اتدوسش «+ أضف بند»)
+    const priceNow = (root.querySelector('#pnPrice') || {}).value;
+    if (priceNow != null && String(priceNow).trim() !== '') draft.pricePerBar = priceNow;
     if (!draft.lines.length && rowBars > 0) {
       draft.lines = [{
         profileSystem: (root.querySelector('#pnPs') || {}).value,
@@ -16807,7 +16817,7 @@ function viewPainting() {
       supplierId: root.querySelector('#pnSup').value || null,
       date: root.querySelector('#pnDate').value || todayISO(),
       dueDate: root.querySelector('#pnDue').value || null,
-      pricePerBar: root.querySelector('#pnPrice').value,
+      pricePerBar: draft.pricePerBar,
       lines: draft.lines
     });
     b.workshopId = wid();

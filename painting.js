@@ -83,7 +83,10 @@ export function batchProgress(batch, returns = [], opts = {}) {
 /** تكلفة الدفعة على المقبول (+ المرفوض لو متفق عليه). */
 export function batchCost(batch, returns = []) {
   const p = batchProgress(batch, returns);
-  const chargedBars = batch.chargeRejects ? p.accepted + p.rejected : p.accepted;
+  // الورشة بتدفع الدهان على كل عود طلع، مش على اللي رجع بس. قبل كده كانت التكلفة
+  // بتتحسب من المقبول، فأي دفعة لسه عند الدهان كانت بتطلع «0 ج.م» — يعني شغل
+  // مدفوع مش داخل في تكلفة الشغل. المرفوض بيتخصم لما يرجع (لو مش بيتحسب عليه).
+  const chargedBars = batch.chargeRejects ? p.sent : r2(Math.max(0, p.sent - p.rejected));
   if (batch.pricePerBar != null) {
     return { amount: r2(chargedBars * num(batch.pricePerBar)), basis: 'بالعود', pricePerBar: num(batch.pricePerBar), bars: chargedBars };
   }
@@ -100,7 +103,11 @@ export function paintingSummary(batches = [], returns = [], opts = {}) {
     const c = batchCost(b, returns);
     return { batch: b, ...p, cost: c.amount, costBasis: c.basis, dueDate: b.dueDate || null };
   });
-  const missingCost = rows.filter((r) => r.cost == null && r.accepted > 0).length;
+  const missingCost = rows.filter((r) => r.cost == null && r.sent > 0).length;
+  // الجزء اللي لسه عند الدهان: مدفوع/متعهد بيه، بس لسه ما رجعش.
+  const pendingCost = rows.every((r) => r.cost == null || r.batch.pricePerBar != null || r.batch.pricePerKg != null)
+    ? r2(rows.reduce((a, r) => a + (r.cost == null ? 0 : r.pending * num(r.batch.pricePerBar != null ? r.batch.pricePerBar : 0)), 0))
+    : null;
   const knownCost = r2(rows.reduce((a, r) => a + num(r.cost), 0));
   return {
     rows,
@@ -113,6 +120,7 @@ export function paintingSummary(batches = [], returns = [], opts = {}) {
       cost: missingCost ? null : knownCost,
       knownCost,
       missingCost,
+      pendingCost,
       // قيمة العود المرفوض: مادة ضاعت في الدهان — مش بتتحسب في تكلفة الدفعة (المقبول بس)
       rejectedValue: rows.every((r) => r.cost == null || r.batch.pricePerBar != null)
         ? r2(rows.reduce((a, r) => a + r.rejected * num(r.batch.pricePerBar), 0))
