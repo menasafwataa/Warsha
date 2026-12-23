@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v785 · 2026-12-23';
+const APP_VERSION = 'v786 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v785'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v786'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -17686,11 +17686,17 @@ function viewExport() {
       });
     })(),
     taxTotals: (() => {
-      const invs = (state.invoices || []).filter((i) => Number(i.taxAmount) > 0);
+      const all = state.invoices || [];
+      const invs = all.filter((i) => Number(i.taxAmount) > 0);
+      const r2 = (v) => Math.round(v * 100) / 100;
       return {
-        base: Math.round(invs.reduce((a, i) => a + (Number(i.taxBase != null ? i.taxBase : i.total) || 0), 0) * 100) / 100,
-        tax: Math.round(invs.reduce((a, i) => a + (Number(i.taxAmount) || 0), 0) * 100) / 100,
-        count: invs.length
+        base: r2(invs.reduce((a, i) => a + (Number(i.taxBase != null ? i.taxBase : i.total) || 0), 0)),
+        tax: r2(invs.reduce((a, i) => a + (Number(i.taxAmount) || 0), 0)),
+        count: invs.length,
+        // الفواتير كلها — عشان الملف يقول الحقيقة: فيه فواتير، بس مش عليها ضريبة
+        allCount: all.length,
+        allTotal: r2(all.reduce((a, i) => a + (Number(i.total) || 0), 0)),
+        rate: Number((state.settings.tax || {}).rate) || 0
       };
     })(),
     stockPeriodRows: (() => {
