@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v770 · 2026-12-23';
+const APP_VERSION = 'v772 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v770'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v772'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -14069,7 +14069,9 @@ function viewTreasury() {
     const check = canTransfer(ledger, fd.get('fromId'), fd.get('toId'), amount);
     if (!check.ok) {
       // v737: رسالة المنع بلغة الشاشة — كانت «Balance في خزنة الورشة أقل من المبلغ»
-      const msg = check.code === 'balance' ? t('tr.shortBalance', { a: check.account, b: check.balance })
+      // الرصيد بيتنسّق زي باقي الشاشة: «−2,250 ج.م» مش «(-2250)».
+      // t() بتحقن القيمة في النص، والتنسيق لازم يكون قبل الحقن.
+      const msg = check.code === 'balance' ? t('tr.shortBalance', { a: check.account, b: egpMinus(check.balance) })
         : check.code === 'amount' ? t('tr.needAmount')
           : check.code === 'same' ? t('tr.pickTwo') : t('tr.noAccount');
       toast(msg, TOAST_MS_BLOCK);
@@ -18347,6 +18349,16 @@ function viewImport() {
     viewImport();
   };
 }
+// ===== أرقام اللوحة وفرص البيع =====
+// قبل كده كانت dashNum/dashMoney معرّفة **جوّه** viewDashboard، و«فرص البيع» بتستخدمها
+// كمان — فالضغط على «أضف الفرصة» كان بيرمي dashMoney is not defined ويكسّر الشاشة كلها.
+// القاعدة (قرار مينا): أرقام لاتينية في الوضعين، و«مختلط» لما المستندات بعملات مختلفة.
+function dashNumber(n) {
+  return (n == null || n === '' || Number.isNaN(Number(n)) ? '—' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }));
+}
+function dashMoneyIn(cur, n) {
+  return cur === 'mixed' ? t('money.mixed', { amt: egp(n) }) : dashNumber(n);
+}
 // ===== لوحة القيادة =====
 function viewDashboard() {
   setHeader('لوحة القيادة', '#/shop');
@@ -18360,8 +18372,8 @@ function viewDashboard() {
   // كان بينزل سطر لوحده ويتقري «٢». الوحدة بتتكتب مرة واحدة في عنوان اللوحة.
   const dashCur = docsCurrency([...(state.orders || []), ...(state.invoices || [])]);
   // الأرقام لاتينية في الوضعين (قرار مينا): تنسيق ثابت en-US، مش locale اللغة.
-  const dashNum = (n) => (n == null || n === '' || Number.isNaN(Number(n)) ? '—' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }));
-  const dashMoney = (n) => (dashCur === 'mixed' ? t('money.mixed', { amt: egp(n) }) : dashNum(n));
+  const dashNum = dashNumber;
+  const dashMoney = (n) => dashMoneyIn(dashCur, n);
   const d = dashboardData(state, {
     deliveryRisk: () => deliveryRisk(state.orders || [], plan, { today: todayISO() }),
     stockBalances: bal,
@@ -18425,6 +18437,9 @@ function viewDashboard() {
 function viewPipeline() {
   setHeader('فرص البيع', '#/orders');
   const leads = state.leads || [];
+  // عملة المسار من مستندات الورشة (زي اللوحة) — و«مختلط» لو فيه أكتر من عملة
+  const pipeCur = docsCurrency([...(state.orders || []), ...(state.invoices || [])]);
+  const dashMoney = (n) => dashMoneyIn(pipeCur, n);
   const by = leadsByStage(leads);
   const tot = pipelineTotals(leads);
   const due = needsFollowUp(leads, { today: new Date(), days: 7 });
