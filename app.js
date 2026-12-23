@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v746 · 2026-12-23';
+const APP_VERSION = 'v747 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v746'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v747'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3985,6 +3985,52 @@ const colourTypeLabel = (key) => t(key === 'panel' ? 'colour.typePanel' : (key =
 
 // كارت جاهزية التنفيذ: كل بند من بيانات الأمر نفسه، والرابط بيفتح نفس الأمر على الخطوة اللي بتقفل البند
 /** معاينة ورقة حرارية كصورة — مخرج واضح لما الطابعة البلوتوث مش متاحة. */
+const DESIGN_ORDER_WORD = 'أمر';
+const DESIGN_UNIT_WORD = { one: 'وحدة', many: 'وحدات' };
+const DESIGN_M2 = 'م²';
+/** صورة التصميم جاهزة للعميل: هيدر بالورشة والأمر والعميل، وفوتر بمقاسات الوحدات. */
+async function designImageForCustomer(url, o) {
+  try {
+    const img = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i); i.onerror = rej; i.src = url;
+    });
+    const W = img.width || 1400;
+    const head = Math.round(W * 0.15);
+    const foot = Math.round(W * 0.15);
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = head + img.height + foot;
+    const c = cv.getContext('2d');
+    const S = state.settings || {};
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, cv.width, cv.height);
+    c.fillStyle = '#0f3d3a'; c.fillRect(0, 0, W, Math.round(head * 0.86));
+    c.fillStyle = '#ffffff';
+    c.direction = 'rtl'; c.textAlign = 'right';
+    c.font = `700 ${Math.round(W * 0.030)}px system-ui, -apple-system, sans-serif`;
+    c.fillText(String((S.workshop || {}).name || ''), W - 24, Math.round(head * 0.38));
+    c.font = `${Math.round(W * 0.020)}px system-ui, -apple-system, sans-serif`;
+    c.fillText(String((S.workshop || {}).phone || ''), W - 24, Math.round(head * 0.64));
+    c.textAlign = 'left';
+    c.fillText(`${DESIGN_ORDER_WORD} ${String(o.id || '').split('-').pop()}`, 24, Math.round(head * 0.38));
+    c.fillText(String((o.customer || {}).name || ''), 24, Math.round(head * 0.64));
+    c.drawImage(img, 0, head);
+    // المقاسات والعرض بيتكتبوا LTR جوه ورقة عربية — وإلا «90×85» تطلع «85×90»
+    // فوتر: مقاسات كل وحدة + إجمالي المساحة
+    const units = o.units || [];
+    c.fillStyle = '#0f3d3a'; c.fillRect(0, head + img.height, W, foot);
+    c.fillStyle = '#ffffff'; c.textAlign = 'right';
+    c.font = `700 ${Math.round(W * 0.020)}px system-ui, -apple-system, sans-serif`;
+    // الترتيب LTR للأرقام: العرض قبل الارتفاع زي ما الورشة بتكتبهم
+    c.direction = 'ltr';
+    const sizes = units.slice(0, 4).map((u) => `${Math.round(num(u.widthCm))}×${Math.round(num(u.heightCm))}`).join('  ·  ');
+    c.fillText(sizes, W - 24, head + img.height + Math.round(foot * 0.34));
+    c.font = `${Math.round(W * 0.017)}px system-ui, -apple-system, sans-serif`;
+    const area = units.reduce((a2, u) => a2 + (num(u.widthCm) * num(u.heightCm)) / 10000, 0);
+    c.fillText(`${units.length} ${units.length === 1 ? DESIGN_UNIT_WORD.one : DESIGN_UNIT_WORD.many} · ${area.toFixed(2)} ${DESIGN_M2}`, W - 24, head + img.height + Math.round(foot * 0.66));
+    return cv.toDataURL('image/png');
+  } catch (e) { void e; return url; }
+}
+
 function showPreviewDialog(dataUrl, paperMm) {
   const d = document.createElement('dialog');
   d.className = 'card no-print';
@@ -4531,46 +4577,6 @@ function viewOrder(id) {
     a.href = url; a.download = name; a.click();
     toast(t('export.saved'));
   };
-}
-
-/** صورة التصميم جاهزة للعميل: هيدر بالورشة والأمر والعميل، وفوتر بمقاسات الوحدات. */
-async function designImageForCustomer(url, o) {
-  try {
-    const img = await new Promise((res, rej) => {
-      const i = new Image();
-      i.onload = () => res(i); i.onerror = rej; i.src = url;
-    });
-    const W = img.width || 1400;
-    const head = Math.round(W * 0.15);
-    const foot = Math.round(W * 0.15);
-    const cv = document.createElement('canvas');
-    cv.width = W; cv.height = head + img.height + foot;
-    const c = cv.getContext('2d');
-    const S = state.settings || {};
-    c.fillStyle = '#ffffff'; c.fillRect(0, 0, cv.width, cv.height);
-    c.fillStyle = '#0f3d3a'; c.fillRect(0, 0, W, Math.round(head * 0.86));
-    c.fillStyle = '#ffffff';
-    c.direction = 'rtl'; c.textAlign = 'right';
-    c.font = `700 ${Math.round(W * 0.030)}px system-ui, -apple-system, sans-serif`;
-    c.fillText(String((S.workshop || {}).name || ''), W - 24, Math.round(head * 0.38));
-    c.font = `${Math.round(W * 0.020)}px system-ui, -apple-system, sans-serif`;
-    c.fillText(String((S.workshop || {}).phone || ''), W - 24, Math.round(head * 0.64));
-    c.textAlign = 'left';
-    c.fillText(`${t('ord.orderNo')} ${String(o.id || '').split('-').pop()}`, 24, Math.round(head * 0.38));
-    c.fillText(String((o.customer || {}).name || ''), 24, Math.round(head * 0.64));
-    c.drawImage(img, 0, head);
-    // فوتر: مقاسات كل وحدة + إجمالي المساحة
-    const units = o.units || [];
-    c.fillStyle = '#0f3d3a'; c.fillRect(0, head + img.height, W, foot);
-    c.fillStyle = '#ffffff'; c.textAlign = 'right';
-    c.font = `700 ${Math.round(W * 0.020)}px system-ui, -apple-system, sans-serif`;
-    const sizes = units.slice(0, 3).map((u) => `${(u.type && t('unit.type.' + u.type)) || ''} ${Math.round(num(u.widthCm))}×${Math.round(num(u.heightCm))}`.trim()).join('  ·  ');
-    c.fillText(sizes, W - 24, head + img.height + Math.round(foot * 0.34));
-    c.font = `${Math.round(W * 0.017)}px system-ui, -apple-system, sans-serif`;
-    const area = units.reduce((a2, u) => a2 + (num(u.widthCm) * num(u.heightCm)) / 10000, 0);
-    c.fillText(`${units.length} ${t('unit.unitsWord')} · ${area.toFixed(2)} ${t('common.m2')}`, W - 24, head + img.height + Math.round(foot * 0.66));
-    return cv.toDataURL('image/png');
-  } catch (e) { void e; return url; }
 }
 
 // ===== ورقة العميل =====

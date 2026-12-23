@@ -9,11 +9,11 @@ let pass = 0;
 const fails = [];
 const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };
 
-ok(plain(egpMinus(2000)) === '−2,000 ج', 'سطر الخصم بعلامة ناقص وعملة', plain(egpMinus(2000)));
-ok(plain(egpMinus(0)) === '0 ج', 'سطر خصم صفر من غير «−0»');
+ok(plain(egpMinus(2000)) === '−2,000 ج.م', 'سطر الخصم بعلامة ناقص وعملة', plain(egpMinus(2000)));
+ok(plain(egpMinus(0)) === '0 ج.م', 'سطر خصم صفر من غير «−0»');
 ok(plain(egp(null)) === '—', 'قيمة مش موجودة بتطلع شرطة مش صفر');
-ok(plain(egpMinus(-500)) === '−500 ج', 'سطر خصم مابيتحوّلش لموجب', plain(egpMinus(-500)));
-ok(plain(egp(-500)) === '−500 ج', 'الرصيد السالب بعلامة الطرح', plain(egp(-500)));
+ok(plain(egpMinus(-500)) === '−500 ج.م', 'سطر خصم مابيتحوّلش لموجب', plain(egpMinus(-500)));
+ok(plain(egp(-500)) === '−500 ج.م', 'الرصيد السالب بعلامة الطرح', plain(egp(-500)));
 
 const thermal = readFileSync(new URL('../thermal.js', import.meta.url), 'utf8');
 const share = readFileSync(new URL('../share.js', import.meta.url), 'utf8');

@@ -8,7 +8,7 @@ const ok = (n, f) => { f(); pass += 1; console.log('  ✓ ' + n); };
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 
 ok('الرمز بالعربي «ج» مش الكود', () => {
-  assert.equal(curLabel('EGP'), 'ج');
+  assert.equal(curLabel('EGP'), 'ج.م');
 });
 
 ok('مفيش عنوان عملة بيطبع الكود الخام في كشف الحساب', () => {
