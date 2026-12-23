@@ -3994,6 +3994,26 @@ function designShownName(d) {
   if (DESIGN_DEFAULT_NAMES.includes(nm)) return t('q3.name');
   return nm;
 }
+// النسخ: navigator.clipboard مش متاح جوه WebView على أندرويد (بيترفض من غير HTTPS
+// أو من غير صلاحية)، فبنقع على textarea + execCommand('copy') — الطريقة القديمة اللي شغالة هناك.
+async function copyToClipboard(text) {
+  const val = String(text == null ? '' : text);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(val); return true; }
+  } catch (e) { void e; }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = val;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { ta.setSelectionRange(0, val.length); } catch (e) { void e; }
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch (e) { void e; return false; }
+}
 const DESIGN_ORDER_WORD = 'أمر';
 const DESIGN_UNIT_WORD = { one: 'وحدة', many: 'وحدات' };
 const DESIGN_M2 = 'م²';
@@ -15229,7 +15249,9 @@ function viewSubscribe() {
     </div>`;
   const root = view();
   $('#copyFp', root).onclick = async () => {
-    try { await navigator.clipboard.writeText(fp); toast(t('pro.copied')); } catch (err) { void err; toast(shortCode(fp)); }
+    // v749: WebView مش بيدّي clipboard — بنقع على execCommand، ولو فشل بنعرض الكود ينسخه بإيده
+    const copied = await copyToClipboard(fp);
+    toast(copied ? t('pro.copied') : shortCode(fp));
   };
   $('#licGo', root).onclick = async () => {
     const out = $('#licOut', root);
