@@ -19,7 +19,7 @@ ok('شيت المبلغ وشيت النص موجودين');
 // ٣) الأجور بتتسجل من الشيت (مبلغ + تاريخ + ملاحظة)
 const wage = app.slice(app.indexOf("view().querySelectorAll('[data-add]')"), app.indexOf("view().querySelectorAll('[data-add]')") + 1400);
 assert.ok(/amountSheet\(\{/.test(wage), 'الاستحقاق/السلفة/الدفعة مش من الشيت');
-assert.ok(/onSave: async \(\{ amount, date, note \}\)/.test(wage), 'الشيت مش بيبعت المبلغ والتاريخ والملاحظة');
+assert.ok(/onSave: async \(\{ amount, date, note(, fromCash)? \}\)/.test(wage), 'الشيت مش بيبعت المبلغ والتاريخ والملاحظة');
 assert.ok(/db\.put\('wages', entry\)/.test(wage), 'مفيش تسجيل حركة');
 ok('الأجور من الشيت: مبلغ + تاريخ + ملاحظة → حركة');
 
