@@ -161,8 +161,8 @@ export function datasets(state = {}, helpers = {}) {
     (state.wages || []).map((w) => ({ date: iso(w.date), workerName: w.workerName || '', kind: lab(L.wageKind, w.kind || ''), amount: num(w.amount) })));
 
   push('attendance', 'الحضور',
-    [{ key: 'date', name: 'التاريخ' }, { key: 'workerId', name: 'الصنايعي' }, { key: 'status', name: 'الحالة' }, { key: 'hours', name: 'ساعات' }],
-    (state.attendance || []).map((a) => ({ date: iso(a.date), workerId: a.workerId || '', status: lab(L.attendance, a.status || ''), hours: num(a.hours) })));
+    [{ key: 'date', name: 'التاريخ' }, { key: 'workerName', name: 'الصنايعي' }, { key: 'status', name: 'الحالة' }, { key: 'hours', name: 'ساعات' }],
+    (state.attendance || []).map((a) => ({ date: iso(a.date), workerName: lab(L.worker, a.workerId || '') || a.workerId || '', status: lab(L.attendance, a.status || ''), hours: num(a.hours) })));
 
   if (helpers.aging) {
     push('aging', 'أعمار الديون',
