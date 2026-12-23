@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v795 · 2026-12-23';
+const APP_VERSION = 'v796 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v795'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v796'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7457,6 +7457,9 @@ function openMoveSheet(supplier, kind) {
       workshopId: wid()
     };
     if (kind === 'payment' && rec.method === 'cheque') {
+      // لو الورشة مفيهاش حساب بنكي، بنضيفه قبل الحفظ — الشيك مايخصمش من الخزنة أبدًا
+      try { await ensureBankAccount(); } catch (e) { void e; }
+      rec.accountId = accountForMethodCurrency(state.settings, rec.method, moneyCurrency().code);
       rec.chequeStatus = 'pending';
       rec.chequeNo = String((sheet.querySelector('#mvChequeNo') || {}).value || '').trim();
       rec.chequeDueDate = (sheet.querySelector('#mvChequeDue') || {}).value || rec.date;
