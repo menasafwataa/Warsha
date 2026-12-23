@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v739 · 2026-12-22';
+const APP_VERSION = 'v740 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v739'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v740'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -904,9 +904,24 @@ function applyNavLabels() {
 // ===== نسخ محلية تلقائية =====
 /** بيانات النسخة كاملة من الذاكرة/قاعدة البيانات. */
 async function buildBackupPayload() {
-  const data = { settings: state.settings, counters: state.counters };
+  // v740: الإعدادات بتتقرا من الستور لحظة الحفظ، مش من نسخة في الذاكرة.
+  // سبب المشكلة: `state.settings` ممكن يبقى قديم، واللوب تحت بيستبدل `data.settings`
+  // بصفوف الستور — فلازم نتأكد إن صف `main` اللي في النسخة هو الأحدث فعلًا.
+  const rowsNow = await db.getAll('settings').catch(() => []);
+  const storeMain = (rowsNow || []).find((r) => r && r.key === 'main');
+  const memSettings = state.settings || null;
+  const stamp = (v) => (v && v.savedAt ? Date.parse(v.savedAt) || 0 : 0);
+  const liveSettings = stamp(memSettings) >= stamp(storeMain && storeMain.value) ? memSettings : (storeMain && storeMain.value) || memSettings;
+  const data = { settings: liveSettings, counters: state.counters };
   for (const name of BACKUP_STORES) data[name] = await db.getAll(name);
-  return makeBackup(data, { workshop: (state.settings.workshop || {}).name || '' });
+  if (Array.isArray(data.settings)) {
+    const withMain = data.settings.map((r) => (r && r.key === 'main' ? { ...r, value: liveSettings } : r));
+    if (!withMain.some((r) => r && r.key === 'main')) withMain.push({ key: 'main', value: liveSettings });
+    data.settings = withMain;
+  } else {
+    data.settings = liveSettings;
+  }
+  return makeBackup(data, { workshop: ((liveSettings || {}).workshop || {}).name || '' });
 }
 
 /** نسخة جديدة (تلقائية أو يدوية) + تحديث «آخر نسخة». */
