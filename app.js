@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v806 · 2026-12-23';
+const APP_VERSION = 'v807 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v806'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v807'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5898,12 +5898,22 @@ function viewInvoice(id, draft = null) {
     ${draft ? `<div class="card no-print"><h2>راجع قبل الحفظ</h2><p>١. راجع العميل وأمر الشغل. ٢. راجع البنود والضريبة والإجمالي. ٣. أكد الحفظ لو كله تمام.</p><p>أمر الشغل بتاريخ ${esc(arDate(order?.date))}. ${draft.payment ? 'هيتسجل سند عربون من الأمر: '+esc(egp(draft.payment.amount)) : ''}</p><p class="muted">لسه ما اتحفظتش ومش هتتبعت لوحدها.</p></div>` : ''}
     ${voided ? `<div class="stalebar no-print" id="invVoidBar" style="display:block;background:#fdecec;border-color:#b03030;color:#8a1c1c">${esc(t('inv.voidedBar'))} ${order ? `<a href="#/order/${esc(order.id)}/edit">عدّل الأمر واعمل فاتورة جديدة</a>` : ''}</div>` : ''}
     ${!draft && !voided && canEditDocDate() ? `<div class="field no-print" style="margin:0 0 8px"><label>${esc(t('inv.dateLabel'))}</label>${dmyField('invdate', inv.date || todayISO(), { target: '#invDate' })}<input type="hidden" id="invDate" value="${esc(inv.date || todayISO())}"></div>` : ''}
+    ${(() => {
+      if (!inv.adjustmentOf) return '';
+      const orig = (state.invoices || []).find((x) => x.id === inv.adjustmentOf) || {};
+      return `<div class="card no-print" id="adjBanner" style="border-color:#e8c9a0;background:#fff9f0;margin-bottom:8px">
+        <b>${esc(t('inv.adjTitle', { n: arDigits(orig.number || '') }))}</b>
+        <div class="muted" style="font-size:12px;margin-top:4px">${esc(t('inv.adjNote'))}</div>
+        <a class="btn block" href="#/invoice/${esc(orig.id || '')}" style="margin-top:8px;text-align:center">${esc(t('inv.adjOpen'))}</a>
+      </div>`;
+    })()}
     <div class="paper${draft ? ' no-print' : ''}">
       <h2>${esc(state.settings.workshop.name || 'الورشة')}</h2>
       <div class="muted">${esc(state.settings.workshop.phone || '')}</div>
       <div style="display:flex;justify-content:space-between;margin-top:8px">
         <span>${esc(t('inv.noLabel'))} <b>${inv.number}</b></span><span>${esc(arDate(inv.date))}</span>
       </div>
+      ${inv.adjustmentOf ? `<div style="font-size:12px;margin-top:2px">${esc(t('inv.adjPrinted', { n: arDigits(((state.invoices || []).find((x) => x.id === inv.adjustmentOf) || {}).number || '') }))}</div>` : ''}
       <div>${esc(t('inv.customerLabel'))}: <b>${esc((inv.customer || {}).name || '—')}</b>${(inv.customer || {}).phone ? ' · ' + esc(inv.customer.phone) : ''}</div>
       <div id="invScenes" class="row" style="margin-top:10px"></div>
       <table>
