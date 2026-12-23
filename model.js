@@ -121,6 +121,15 @@ const arNumber = (n) => {
  * («٨٦٠-») وبتتقري غلط، والقوسين عُرف محاسبي ومقروء في العربي والإنجليزي وعلى الورق.
  * الصفر بيتعرض «٠» من غير أي علامة.
  */
+/** مقاس الوحدة في مكان واحد: العرض × الارتفاع دائمًا.
+ *  الحراري والـPDF والشاشة والورقة كلهم بياخدوا من هنا — بدل ما كل مسار يبني المقاس بنفسه. */
+export const unitSize = (u) => {
+  if (!u) return '';
+  const w = u.widthCm != null && u.widthCm !== '' ? u.widthCm : (u.width != null ? u.width : '—');
+  const h = u.heightCm != null && u.heightCm !== '' ? u.heightCm : (u.height != null ? u.height : '—');
+  return `${w} × ${h}`;
+};
+
 export const egpDigits = (n) => {
   const v = Number(n) || 0;
   const s = `${LRI}${arNumber(v)}${PDI}`;
@@ -477,7 +486,7 @@ export function computeOrder(draft, settings) {
     const u = priced[i];
     return {
       unitId: u.id, system: u.system, name: l.name, source: l.source,
-      size: `${u.widthCm} × ${u.heightCm}`,
+      size: unitSize(u),
       color: u.color || '',
       // نسخة اللون المختارة من الكتالوج وقت الأمر: الكود والماركة بيتطبعوا زي ما اتفق عليهم
       colourRef: u.colourRef ? { ...u.colourRef } : null,
