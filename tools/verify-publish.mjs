@@ -31,7 +31,23 @@ for (const ref of refs) {
   if (r.status !== 200 || r.size === 0) { console.log(`✗ ${ref} — ${r.status} · ${r.size} بايت`); bad += 1; }
   else console.log(`✓ ${ref} — ${r.size} بايت`);
 }
+// الحزمة اللي الصفحة بتستوردها لازم تكون **النسخة المطلوبة** جوّاها — مش بس موجودة.
+// عيب ٢٣ ديسمبر: index.html كان لسه بيشاور على باندل 770 وversion.json كان 772،
+// فكل المستخدمين واخدين نسخة قديمة والفحص القديم (200 بس) عدّاها.
+const wantBuild = `v${want}`;
+const gotBuild = (text.match(/__BUILD__\s*=\s*["'](v\d+)["']/) || [])[1] || '';
+console.log(`${gotBuild === wantBuild ? '✓' : '✗'} __BUILD__ جوّه ${bundleName} = ${gotBuild || '?'} (المطلوب ${wantBuild})`);
+if (gotBuild !== wantBuild) bad += 1;
+
+// اسم كاش الـservice worker: لو قديم، الكاش القديم يفضل يخدم نسخة قديمة بعد الريفريش
+const swText = await fetch(base + 'sw.js' + bust).then((r) => r.text());
+const swCache = (swText.match(/sanaie-v(\d+)/) || [])[1] || '';
+console.log(`${swCache === String(want) ? '✓' : '✗'} sw.js CACHE = sanaie-v${swCache || '?'}`);
+if (swCache !== String(want)) bad += 1;
+
 const idx = await fetch(base + bust).then((r) => r.text());
-console.log(`index.html — ${idx.length} بايت · V='${(idx.match(/'(\d{3,4})'/) || [])[1] || '?'}'`);
+const idxV = (idx.match(/const V = '(\d+)'/) || [])[1] || (idx.match(/'(\d{3,4})'/) || [])[1] || '';
+console.log(`${idxV === String(want) ? '✓' : '✗'} index.html — ${idx.length} بايت · V='${idxV || '?'}'`);
+if (idxV !== String(want)) bad += 1;
 if (bad) { console.log(`\n✗ النشر ناقص (${bad} مشكلة) — متقولش خلصت.`); process.exit(1); }
 console.log('\n✓ النشر كامل: الحزمة وكل ملفاتها موجودة والنسخة صح.');
