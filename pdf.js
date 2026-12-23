@@ -225,12 +225,15 @@ export function buildPdf(pages, meta = {}) {
     const imageNum = pageNum + 2;
     const iw = Math.max(1, Math.round(page.width || 1240));
     const ih = Math.max(1, Math.round(page.height || 1754));
-    // الصورة بتتمط على A4 مع الحفاظ على النسبة، وبتتوسّط
-    const scale = Math.min(A4.w / iw, A4.h / ih);
+    // مقاس الصفحة: A4 افتراضيًا، أو مقاس الرول (نقاط) لو الصفحة حددته —
+    // الورقة الحرارية ٥٨ مم = ١٦٤٫٤ نقطة، ٨٠ مم = ٢٢٦٫٨ نقطة
+    const pw = Number(page.wPt) > 0 ? Number(page.wPt) : A4.w;
+    const ph = Number(page.hPt) > 0 ? Number(page.hPt) : A4.h;
+    const scale = Math.min(pw / iw, ph / ih);
     const w = iw * scale;
     const h = ih * scale;
-    const x = (A4.w - w) / 2;
-    const y = (A4.h - h) / 2;
+    const x = (pw - w) / 2;
+    const y = (ph - h) / 2;
     const res = `<< /XObject << /Im0 ${imageNum} 0 R >>${font ? ` /Font << /F1 ${fontObj} 0 R >>` : ''} >>`;
 
     // طبقة النص: غير مرئية (3 Tr)، بترتيب منطقي عشان النسخ والبحث
@@ -243,7 +246,7 @@ export function buildPdf(pages, meta = {}) {
           if (!piece || !piece.hex) continue;
           // إحداثيات الصفحة (نقاط) من إحداثيات الصورة
           const px = (Number(piece.x) || 0) * scale + x;
-          const py = A4.h - ((Number(piece.y) || 0) * scale + y);
+          const py = ph - ((Number(piece.y) || 0) * scale + y);
           textOps += `/F1 ${(Number(piece.size) || 12).toFixed(2)} Tf\n1 0 0 1 ${px.toFixed(2)} ${py.toFixed(2)} Tm\n<${piece.hex}> Tj\n`;
         }
       }
@@ -251,7 +254,7 @@ export function buildPdf(pages, meta = {}) {
     }
     const stream = `q\n${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm\n/Im0 Do\nQ\n${textOps}`;
 
-    obj(pageNum, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4.w.toFixed(2)} ${A4.h.toFixed(2)}] /Resources ${res} /Contents ${contentNum} 0 R >>`);
+    obj(pageNum, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw.toFixed(2)} ${ph.toFixed(2)}] /Resources ${res} /Contents ${contentNum} 0 R >>`);
     obj(contentNum, `<< /Length ${latin1(stream).length} >>\nstream\n${stream}endstream`);
     offsets[imageNum] = length;
     push(`${imageNum} 0 obj\n`);

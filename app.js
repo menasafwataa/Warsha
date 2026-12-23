@@ -16,7 +16,7 @@ import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness,
 const DEFAULT_COLOUR = 'أبيض';
 import { applyPrice, priceAge, priceMetaOf, historyFor, num, priceOrNull, priceFieldValue, numInput } from './pricemeta.js';
 import { shareInvoiceImage } from './share.js';
-import { printThermal, printWorkOrderThermal, workOrderPreview, printerError, paperMmOf, PAPER_WIDTHS } from './thermal.js';
+import { printThermal, printWorkOrderThermal, workOrderPreview, printerError, paperMmOf, PAPER_WIDTHS, receiptCanvas } from './thermal.js';
 import { shareUnitVideo, videoSupported } from './video.js';
 import { wageAmount, workerStatement, workersSummary, wageSplit } from './workers.js';
 import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf } from './attendance.js';
@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v776 · 2026-12-23';
+const APP_VERSION = 'v777 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v776'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v777'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4151,18 +4151,96 @@ function viewAbout() {
     </div>`;
 }
 
-function showPreviewDialog(dataUrl, paperMm) {
+/**
+ * ملف PDF للورقة الحرارية بعرض الرول نفسه (٥٨ مم = ١٦٤٫٤ نقطة · ٨٠ مم = ٢٢٦٫٨ نقطة).
+ * قبل كده المعاينة كانت صورة على الشاشة بس — مفيش زرار يطبعها ولا يحفظها.
+ */
+async function receiptPdfFile(dataUrl, paperMm, name) {
+  const img = await new Promise((res, rej) => {
+    const i = new Image();
+    i.onload = () => res(i); i.onerror = rej; i.src = dataUrl;
+  });
+  const cv = document.createElement('canvas');
+  cv.width = img.width || 576;
+  cv.height = img.height || 800;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#ffffff'; c.fillRect(0, 0, cv.width, cv.height);
+  c.drawImage(img, 0, 0);
+  const mm = Number(paperMm) === 58 ? 58 : 80;
+  const wPt = mm * 72 / 25.4;
+  const hPt = wPt * (cv.height / cv.width);
+  const page = await pageFromCanvas(cv, 0.92, []);
+  page.wPt = wPt;
+  page.hPt = hPt;
+  // الورقة الحرارية صورة خالصة: مفيش نص يتحدد، فمش محتاجة الخط المضمّن
+  // (كان بيضيف ٧٠ كيلو لكل ورقة من غير أي فايدة)
+  const blob = buildPdfBlob([page], { title: name });
+  return new File([blob], name, { type: 'application/pdf' });
+}
+
+function showPreviewDialog(dataUrl, paperMm, onSend) {
+  const mm = Number(paperMm) === 58 ? 58 : 80;
   const d = document.createElement('dialog');
   d.className = 'card no-print';
   d.style.cssText = 'max-width:min(94vw,460px);width:100%';
-  d.innerHTML = `<h2>${getLang() === 'en' ? `Preview — ${paperMm} mm` : `معاينة — ${paperMm} مم`}</h2>
+  d.innerHTML = `<h2>${getLang() === 'en' ? `Preview — ${mm} mm` : `معاينة — ${mm} مم`}</h2>
     <img src="${esc(dataUrl)}" style="width:100%;border:1px solid var(--line);border-radius:8px;background:#fff" alt="">
     <p class="muted" style="font-size:12px">${t('print.previewNote')}</p>
-    <button class="btn primary block" type="button">${getLang() === 'en' ? 'Close' : 'قفل'}</button>`;
+    <button class="btn primary block" type="button" id="thPrint">${t('print.doPrint')}</button>
+    <button class="btn block" type="button" id="thPdf" style="margin-top:8px">${t('print.savePdf')}</button>
+    ${onSend ? `<button class="btn block" type="button" id="thSend" style="margin-top:8px">${t('print.sendThermal')}</button>` : ''}
+    <button class="btn block" type="button" id="thClose" style="margin-top:8px">${getLang() === 'en' ? 'Close' : 'قفل'}</button>`;
   document.body.append(d);
-  d.querySelector('button').onclick = () => d.remove();
   // مش مودال: المودال كان بيقفل الصفحة، فلما المستخدم يغيّر عرض الرول مايقدرش يدوس تاني
   try { d.show(); } catch (e) { void e; d.setAttribute('open', ''); }
+  d.querySelector('#thClose').onclick = () => d.remove();
+  const sendBtn = d.querySelector('#thSend');
+  if (sendBtn && onSend) sendBtn.onclick = async () => {
+    sendBtn.disabled = true;
+    try { await onSend(); toast(t('print.sent')); d.remove(); }
+    catch (e) { toast(printerError(e), TOAST_MS_BLOCK); }
+    sendBtn.disabled = false;
+  };
+  // طباعة: الورقة بتتحط لوحدها على الصفحة بعرض الرول، وكل واجهة البرنامج بتختفي
+  d.querySelector('#thPrint').onclick = () => {
+    const host = document.createElement('div');
+    host.id = 'thermalPrint';
+    host.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;overflow:auto';
+    host.innerHTML = `<img src="${esc(dataUrl)}" style="width:${mm}mm;display:block;margin:0 auto">`;
+    document.body.append(host);
+    document.body.classList.add('print-receipt');
+    if (mm === 58) document.body.classList.add('print-receipt-58');
+    const cleanup = () => {
+      host.remove();
+      document.body.classList.remove('print-receipt', 'print-receipt-58');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(() => {
+      try { window.print(); } catch (e) { toast(printerError(e), TOAST_MS_BLOCK); cleanup(); }
+      // احتياط: لو المتصفح ما بعتش afterprint
+      setTimeout(cleanup, 1500);
+    }, 60);
+  };
+  // حفظ/مشاركة: ملف PDF بعرض الرول — يتبعت على واتساب أو يتطبع من أي تطبيق
+  d.querySelector('#thPdf').onclick = async () => {
+    const btn = d.querySelector('#thPdf');
+    btn.disabled = true;
+    try {
+      const file = await receiptPdfFile(dataUrl, mm, `ورقة-${mm}مم.pdf`);
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: file.name });
+      } else {
+        const url = URL.createObjectURL(file);
+        const a = document.createElement('a');
+        a.href = url; a.download = file.name; a.rel = 'noopener';
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        toast(t('pdf.saved', { name: file.name }));
+      }
+    } catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); }
+    btn.disabled = false;
+  };
 }
 
 function readinessCardHtml(r) {
@@ -5870,10 +5948,18 @@ function viewInvoice(id, draft = null) {
     // v753: المعاينة كانت بتقرا العرض المحفوظ وقت التحميل — الاختيار الجديد كان بيتجاهل.
     // بنقرا قيمة الاختيار لحظة الضغط، ومنحفظهاش للاستخدام بعد كده بس.
     const pSel = $('#orderPaper');
-    return printThermal(inv, state.settings, { paperMm: num(pSel && pSel.value) || paperMmOf(state.settings) })
-    .then(() => toast(t('print.sent')))
-      .catch((e) => toast(printerError(e)))
-      .finally(() => setMoneyLang(prevLangInv));
+    const paperMm = num(pSel && pSel.value) || paperMmOf(state.settings);
+    // نفس مخرج أمر الشغل: جهاز من غير بلوتوث بيشوف الورقة كمعاينة ويطبعها/يحفظها PDF
+    // من نفس الشاشة. قبل كده كان بيطلع رسالة «مابيدعمش البلوتوث» وبس — طريق مسدود.
+    // المعاينة بتفتح دايمًا: الورقة تبان، ومنها «طباعة» و«حفظ PDF»، والإرسال للطابعة
+    // البلوتوث زرار زيادة لو الجهاز بيدعمها. قبل كده كان الجهاز من غير بلوتوث بيوصل
+    // لرسالة «مابيدعمش» وبس، والجهاز اللي فيه بلوتوث من غير طابعة بيوصل لطريق مسدود.
+    let cv = null;
+    try { cv = receiptCanvas(inv, state.settings, paperMm === 58 ? 384 : 576); } catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); return undefined; }
+    const canBt = typeof navigator !== 'undefined' && 'bluetooth' in navigator && !!navigator.bluetooth;
+    showPreviewDialog(cv.toDataURL('image/png'), paperMm, canBt ? () => printThermal(inv, state.settings, { paperMm }) : null);
+    setMoneyLang(prevLangInv);
+    return undefined;
   };
   drawScenes($('#invScenes'), order ? order.units : [], state.settings, {});
 }
