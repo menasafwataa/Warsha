@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v823 · 2026-12-23';
+const APP_VERSION = 'v825 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v823'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v825'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2417,7 +2417,7 @@ function docsCurrency(docs = []) {
 
 function customersListHTML(query) {
   const q = String(query || '').trim();
-  const rows = [...(state.customers || [])]
+  const rows = [...(state.customers || []).filter(inWs)]
     .filter((c) => !q || String(c.name || '').includes(q)
       || [c.phone, c.phone2, c.whatsapp].some((p) => p && (String(p).includes(q) || digitsOf(p).includes(digitsOf(q)))))
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
@@ -7274,7 +7274,9 @@ function viewSuppliers() {
   setHeader('الموردين', '#/');
   // مفيش فرع معروف = مفيش عرض. ممنوع نعرض كل الفروع بالغلط.
   if (!wid()) { view().innerHTML = `<div class="empty">${esc(t('branch.pick'))}</div>`; return; }
-  const list = state.suppliers || [];
+  // الفلتر بيتطبّق وقت الرسم كمان، مش بس وقت التحميل: أي سجل اتقرا والفرع اتغيّر
+  // بعده مايظهرش في الفرع الغلط.
+  const list = (state.suppliers || []).filter(inWs);
   const f = state.supplierFilter || (state.supplierFilter = { q: '', category: '', balance: '', sort: '' });
   // الفلتر والترتيب على نفس الرصيد الصافي اللي شاشة المورد بتوريه
   const movesOf = (s) => ({ ...supplierTotals(s, supplierMovesOf(s)), balance: supplierBalanceOf(s) });
@@ -20534,6 +20536,15 @@ function viewWaste() {
     } catch (e) { void e; }
   }
   const rep = wasteReport(rows, { from: from || undefined, to: to || undefined });
+  // الإجمالي = مجموع اللي المستخدم شايفه. قبل كده كان الإجمالي بيتقرّب من الملّيمتر
+  // مرة واحدة والتفصيل بيتقرّب سطر سطر، فـ٥٧ + ٢ يطلعوا ٥٩ والإجمالي مكتوب ٥٨.
+  const groupCm = (rep.groups || []).map((g) => Math.round(g.wasteMm / 10));
+  const totalCm = groupCm.length ? groupCm.reduce((x, y) => x + y, 0) : Math.round(rep.totals.wasteMm / 10);
+  // سطر الأمر = مجموع سطور قطاعاته المقرّبة، عشان لو المستخدم جمع بإيده يطلع نفس الرقم.
+  const orderCm = (rep.byOrder || []).map((o) => {
+    const mine = (rep.groups || []).filter((g) => g.orderId === o.orderId);
+    return mine.length ? mine.reduce((x, g) => x + Math.round(g.wasteMm / 10), 0) : Math.round(o.wasteMm / 10);
+  });
   const pScrap = paintingScrap(state.paintings || [], state.paintingReturns || [], { from: from || undefined, to: to || undefined });
   view().innerHTML = `
     <div class="card">
@@ -20545,7 +20556,7 @@ function viewWaste() {
       </div>
       <div class="sum"><span>أوامر</span><span>${esc(rep.totals.orders)}</span></div>
       <div class="sum"><span>أعواد</span><span>${esc(rep.totals.bars)}</span></div>
-      <div class="sum"><span>هالك</span><b>${esc(Math.round(rep.totals.wasteMm / 10))} سم · ${esc(rep.totals.wastePct)}٪</b></div>
+      <div class="sum"><span>هالك</span><b>${esc(totalCm)} سم · ${esc(rep.totals.wastePct)}٪</b></div>
       <div class="sum"><span>بواقي صالحة</span><span>${esc(Math.round(rep.totals.reusableMm / 10))} سم</span></div>
     </div>
     <div class="card">
@@ -20557,11 +20568,12 @@ function viewWaste() {
     </div>
     <div class="card">
       <h2>بالقطاع واللون</h2>
-      ${rep.groups.length ? rep.groups.map((g) => `<div class="sum"><span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem || '—')}${g.color ? ' · ' + esc(g.color) : ''}</span><span>${esc(Math.round(g.wasteMm / 10))} ${t('unit.cm')} · ${esc(g.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش بيانات.</p>'}
+      ${rep.groups.length ? rep.groups.map((g, i) => `<div class="sum"><span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem || '—')}${g.color ? ' · ' + esc(g.color) : ''}</span><span>${esc(groupCm[i])} ${t('unit.cm')} · ${esc(g.wastePct)}٪</span></div>`).join('')
+        + `<div class="sum" style="font-weight:700"><span>${esc(t('common.total'))}</span><span>${esc(totalCm)} ${t('unit.cm')}</span></div>` : `<p class="muted">${esc(t('waste.noData'))}</p>`}
     </div>
     <div class="card">
       <h2>بالأمر (الأسوأ الأول)</h2>
-      ${rep.byOrder.length ? rep.byOrder.slice(0, 20).map((o) => `<div class="sum"><span>${esc(o.label)} · ${esc(arDate(o.date))}</span><span>${esc(Math.round(o.wasteMm / 10))} ${t('unit.cm')} · ${esc(o.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش أوامر في الفترة.</p>'}
+      ${rep.byOrder.length ? rep.byOrder.slice(0, 20).map((o, i) => `<div class="sum"><span>${esc(o.label)} · ${esc(arDate(o.date))}</span><span>${esc(orderCm[i])} ${t('unit.cm')} · ${esc(o.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش أوامر في الفترة.</p>'}
     </div>
     <button class="btn block" id="wsPrint">طباعة</button>
     <div style="height:12px"></div>`;
