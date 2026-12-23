@@ -64,10 +64,10 @@ export function docPages(doc = {}) {
   const meta = (doc.meta || []).filter((m) => m && m.value != null && m.value !== '');
   const colCount = Math.max(1, head.length || (rows[0] || []).length || 1);
   const tableW = PAGE.w - PAD * 2;
-  // أول عمود (البند) بياخد الباقي، والباقي أعمدة ضيقة
-  const narrowW = Math.min(150, Math.floor((tableW * 0.55) / Math.max(1, colCount - 1)));
-  const colW = new Array(colCount).fill(narrowW);
-  colW[0] = tableW - narrowW * (colCount - 1);
+  // أول عمود (البند) بياخد الباقي. الأعمدة الرقمية أوسع عشان «11,576.25 ج.م» ما تتقصّش.
+  const numericW = colCount >= 6 ? 168 : 150;
+  const colW = new Array(colCount).fill(numericW);
+  colW[0] = Math.max(220, tableW - numericW * (colCount - 1));
 
   let page = newPage();
   let y = PAD;
@@ -79,10 +79,17 @@ export function docPages(doc = {}) {
     ctx.fillStyle = '#ffffff';
     cellText(ctx, doc.workshop || '', PAGE.w - PAD, PAD, 52, { bold: true, size: 30 });
     cellText(ctx, doc.workshopLine || '', PAGE.w - PAD, PAD, 92, { size: 20 });
-    cellText(ctx, doc.title || '', PAD, PAD, 52, { bold: true, size: 28 });
+    // العنوان والميتا على الشمال: محاذاة يسار من الهامش (اليمين كان بيطلّع النص بره الورقة)
+    ctx.direction = hasArabic(doc.title) ? 'rtl' : 'ltr';
+    ctx.textAlign = 'left';
+    ctx.font = FONT(28, true);
+    ctx.fillText(String(doc.title || ''), PAD, 52);
+    ctx.font = FONT(18, false);
     let my = 92;
     for (const m of meta.slice(0, 4)) {
-      cellText(ctx, `${m.label}: ${m.value}`, PAD, PAD, my, { size: 18 });
+      const line = `${m.label}: ${m.value}`;
+      ctx.direction = hasArabic(line) ? 'rtl' : 'ltr';
+      ctx.fillText(line, PAD, my);
       my += 24;
     }
     ctx.fillStyle = '#111111';
@@ -96,11 +103,21 @@ export function docPages(doc = {}) {
     ctx.fillStyle = '#111111';
     let x = PAGE.w - PAD;
     head.forEach((h, i) => {
-      const w = colW[i] || narrowW;
-      cellText(ctx, fitText(ctx, h, w - 12, 19, true), x - 6, x - w + 6, y, { bold: true, size: 19 });
+      const w = colW[i] || numericW;
+      const label = String(h || '');
+      ctx.font = FONT(18, true);
+      if (ctx.measureText(label).width > w - 10 && label.includes(' ')) {
+        // سطرين: «العرض × الارتفاع» / «(سم)»
+        const parts = label.split(' ');
+        const half = Math.ceil(parts.length / 2);
+        cellText(ctx, parts.slice(0, half).join(' '), x - 6, x - w + 6, y - 8, { bold: true, size: 17 });
+        cellText(ctx, parts.slice(half).join(' '), x - 6, x - w + 6, y + 14, { bold: true, size: 17 });
+      } else {
+        cellText(ctx, fitText(ctx, label, w - 10, 18, true), x - 6, x - w + 6, y, { bold: true, size: 18 });
+      }
       x -= w;
     });
-    y += 34;
+    y += 40;
   };
 
   const ensure = (need) => {
@@ -122,7 +139,7 @@ export function docPages(doc = {}) {
       const w = colW[i] || narrowW;
       const raw = row[i] == null ? '' : String(row[i]);
       const numeric = i > 0 && /^[\d.,\s×²\/-]+$/.test(raw) && /\d/.test(raw);
-      cellText(ctx, fitText(ctx, raw, w - 12, 20, false), x - 6, x - w + 6, y, { size: 20, numeric });
+      cellText(ctx, fitText(ctx, raw, w - 10, 19, false), x - 6, x - w + 6, y, { size: 19, numeric });
       x -= w;
     }
     ctx.strokeStyle = '#dddddd';
@@ -140,7 +157,11 @@ export function docPages(doc = {}) {
     for (const t of totals) {
       const big = !!t.big;
       cellText(ctx, t.label, PAGE.w - PAD, PAD, y, { bold: big, size: big ? 26 : 21 });
-      cellText(ctx, String(t.value == null ? '' : t.value), PAGE.w - PAD, PAD, y, { bold: big, size: big ? 26 : 21, numeric: true });
+      // القيمة جنب الليبل مباشرةً (مش على حرف الورقة) عشان العين تربطهم
+      ctx.direction = 'ltr';
+      ctx.textAlign = 'left';
+      ctx.font = FONT(big ? 26 : 21, big);
+      ctx.fillText(String(t.value == null ? '' : t.value), PAGE.w - PAD - (big ? 300 : 250), y);
       y += big ? 44 : 34;
     }
   }
