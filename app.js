@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v758 · 2026-12-23';
+const APP_VERSION = 'v759 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v758'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v759'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7423,8 +7423,11 @@ function invoicesListRows(query, filter = state.invoiceFilter || 'all') {
     .filter((i) => {
       // البحث الأول: الملغاة كانت بتعدّي البحث كله لأن شرط «ملغاة» كان بيرجّع true فورًا
       if (q) {
-        const hay = `${i.number || ''} ${(i.customer || {}).name || ''} ${i.date || ''}`.toLowerCase();
-        const numHit = digitsOf(i.number).includes(digitsOf(q));
+        // البحث في رقم الفاتورة واسم العميل بس — التاريخ كان جوه البحث، فأي رقم
+        // (زي «2») كان بيلاقي نفسه في «2026-12-23» فماكانش بيفلتر حاجة.
+        const hay = `${i.number || ''} ${(i.customer || {}).name || ''}`.toLowerCase();
+        const numQ = digitsOf(q);
+        const numHit = numQ ? digitsOf(i.number).includes(numQ) : false;
         if (!hay.includes(q) && !numHit) return false;
       }
       if (i.voided) return filter === 'all';
