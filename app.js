@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v774 · 2026-12-23';
+const APP_VERSION = 'v775 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v774'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v775'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4442,7 +4442,7 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/instalments">${t('inst.title')}</a>
       ${['owner', 'acc'].includes(session.role) ? `<a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>` : ''}
     </div>
-    ${videoSupported() && (o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>` : ''}
+    ${(o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>${videoSupported() ? '' : `<p class="muted" style="font-size:11.5px;margin:-4px 2px 8px">${esc(t('vid.unsupported'))}</p>`}` : ''}
     ${!canAccess(session.role, '/invoice') ? '' : inv
       ? `<a class="btn primary block" href="#/invoice/${esc(inv.id)}">${esc(t('inv.no', { n: arDigits(inv.number) }))} — ${esc(t('status.' + inv.status) || STATUS_LABEL[inv.status] || '')}</a>`
       : (() => {
@@ -4647,13 +4647,15 @@ function viewOrder(id) {
     } catch (err) { toast(err.message); toInv.disabled = false; }
   };
   const vb = $('#videoBtn');
-  if (vb && !hasPro(state.settings, 'video')) {
+  if (vb && !videoSupported()) {
+    // جهاز مش بيدعم التسجيل: نقولها صريحة عند الدوس بدل زرار ساكت أو خطأ من غير معنى
+    vb.onclick = () => toast(t('vid.unsupported'), TOAST_MS_BLOCK);
+  } else if (vb && !hasPro(state.settings, 'video')) {
     vb.onclick = () => { toast(t('pro.videoToast')); location.hash = '#/subscribe'; };
-  }
-  if (vb && hasPro(state.settings, 'video')) vb.onclick = async () => {
+  } else if (vb) vb.onclick = async () => {
     vb.disabled = true; vb.textContent = 'بيسجل…';
     try { await shareUnitVideo(o.units[0], state.settings, { seconds: 6 }); toast('تم'); }
-    catch (e) { toast(e.message || 'التسجيل مش متاح'); }
+    catch (e) { toast(e.message || t('vid.unsupported'), TOAST_MS_BLOCK); }
     vb.disabled = false; vb.textContent = 'فيديو للوحدة (٦ ثواني)';
   };
   // الزرار مش موجود لكل الأدوار (صاحب الورشة بس) — الشاشة ما تقعش لو مفيش
