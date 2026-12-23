@@ -200,7 +200,10 @@ export function docPages(doc = {}) {
       // الرقم الثابت (٢٥٠) كان بيخلي «12,276.25 EGP» يتراكب على «Total invoices».
       ctx.font = FONT(big ? 26 : 21, big);
       const labelW = ctx.measureText(String(t.label || '')).width;
-      const valueX = Math.max(PAD, PAGE.w - PAD - labelW - (big ? 28 : 24));
+      const valueW = ctx.measureText(String(t.value == null ? '' : t.value)).width;
+      // القيمة بتترسم LTR من الشمال، فبدايتها = نهاية التسمية − الفراغ − عرض القيمة.
+      // (من غير طرح عرض القيمة، الرقم كان بيرجع فوق التسمية.)
+      const valueX = Math.max(PAD, PAGE.w - PAD - labelW - (big ? 28 : 24) - valueW);
       ctx.direction = 'ltr';
       ctx.textAlign = 'left';
       ctx.fillText(String(t.value == null ? '' : t.value), valueX, y);
