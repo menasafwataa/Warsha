@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v788 · 2026-12-23';
+const APP_VERSION = 'v789 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v788'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v789'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16736,7 +16736,7 @@ function viewPainting() {
       <div class="row">
         <div style="flex:1"><label>ورشة/مورد الدهان</label><select id="pnSup">
           <option value="">— من غير —</option>
-          ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}
+          ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}" ${draft.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
         </select></div>
         <div style="width:130px"><label>التاريخ</label>${dmyField('pnDate', esc(draft.date), { target: '#pnDate' })}<input id="pnDate" type="hidden" value="${esc(draft.date)}"></div>
         <div style="width:130px"><label>وعد الرجوع</label>${dmyField('pnDue', esc(draft.dueDate || ''), { target: '#pnDue' })}<input id="pnDue" type="hidden" value="${esc(draft.dueDate || '')}"></div>
@@ -16768,6 +16768,7 @@ function viewPainting() {
     // السعر بيتقرا هنا وبيفضل في الفورم بعد إعادة الرسم — قبل كده كان بيتقرا من
     // حقل فاضي بعد الرسم، فالدفعة تتحفظ «السعر مش متسجل» وتكلفتها صفر.
     draft.pricePerBar = root.querySelector('#pnPrice').value;
+    draft.supplierId = root.querySelector('#pnSup').value || '';
     draft.profileSystem = root.querySelector('#pnPs').value;
     draft.role = root.querySelector('#pnRole').value;
     draft.color = root.querySelector('#pnColor').value.trim();
@@ -16782,6 +16783,16 @@ function viewPainting() {
     // آخر قيمة مكتوبة في حقل السعر هي اللي بتتحفظ (حتى لو ما اتدوسش «+ أضف بند»)
     const priceNow = (root.querySelector('#pnPrice') || {}).value;
     if (priceNow != null && String(priceNow).trim() !== '') draft.pricePerBar = priceNow;
+    // المورد كمان بيتقرا لحظة الحفظ — دفعة من غير مورد معناها تكلفة مش مربوطة بمين دفعها
+    const supNow = (root.querySelector('#pnSup') || {}).value;
+    if (supNow != null) draft.supplierId = supNow;
+    // السعر مطلوب: حفظ بسعر فاضي = تكلفة صفر على الشغل
+    if (!(num(draft.pricePerBar) > 0)) {
+      draft.saveError = t('paint.needPrice');
+      toast(t('paint.needPriceToast'));
+      viewPainting();
+      return;
+    }
     if (!draft.lines.length && rowBars > 0) {
       draft.lines = [{
         profileSystem: (root.querySelector('#pnPs') || {}).value,
@@ -16814,7 +16825,7 @@ function viewPainting() {
         }
       }
     const b = paintingBatch({
-      supplierId: root.querySelector('#pnSup').value || null,
+      supplierId: draft.supplierId || null,
       date: root.querySelector('#pnDate').value || todayISO(),
       dueDate: root.querySelector('#pnDue').value || null,
       pricePerBar: draft.pricePerBar,
