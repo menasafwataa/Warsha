@@ -4,7 +4,7 @@
 // لو الجهاز أو المتصفح مابيدعمش Web Bluetooth، بنقول للمستخدم يطبع من الطباعة العادية.
 
 const WIDTHS = { 58: 384, 80: 576 };
-import { arDate, arDigitsKeepingPhones, arDatesInText, egp, egpMinus } from './model.js';
+import { arDate, arDigitsKeepingPhones, arDatesInText, egp, egpMinus, moneyCurrency } from './model.js';
 
 /** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
 const digitsOn = (ctx) => {
@@ -187,7 +187,9 @@ export async function printThermal(inv, settings, opts = {}) {
 export function workOrderRows(order = {}, settings = {}) {
   const ws = settings.workshop || {};
   // بالقرش زي الشاشة والفاتورة — التقريب للجنيه كان بيخلي الحرارية أقل من الورقة بـ25 قرش
-  const egpNum = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج`);
+  // v748: الرمز من تعريف العملة نفسه (ج.م) مش حرف «ج» مكتوب جوه كود الطباعة —
+  // الشاشة كانت «ج.م» والورقة الحراري «ج».
+  const egpNum = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${moneyCurrency().ar}`);
   const rows = [];
   rows.push({ text: ws.name || 'الورشة', size: 24, bold: true, align: 'right' });
   if (ws.phone) rows.push({ text: ws.phone, size: 15 });
