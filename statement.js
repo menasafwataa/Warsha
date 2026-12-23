@@ -37,7 +37,12 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
   }
   for (const r of returns) {
     if (r.kind !== 'sale') continue;
-    rows.push({ date: r.date, kind: 'return', label: r.reason ? `مرتجع — ${r.reason}` : 'مرتجع بيع', debit: 0, credit: r2(r.amount), refId: r.id });
+    // أسباب المرتجع المولّدة من البرنامج (زي «Bars back to stock») كانت بتطلع إنجليزي
+    // في كشف عربي. السبب اللي المستخدم كتبه بنفسه ما يتلمسش.
+    const KNOWN_REASONS = { 'Bars back to stock (if the unit was taken apart)': 'المرتجع رجع للمخزون' };
+    const why = String(r.reason || '').trim();
+    const shownWhy = KNOWN_REASONS[why] || why;
+    rows.push({ date: r.date, kind: 'return', label: shownWhy ? `مرتجع — ${shownWhy}` : 'مرتجع بيع', debit: 0, credit: r2(r.amount), refId: r.id });
     // الكاش اللي رجع للعميل: ساب الورشة، فبيتسجل عليه تاني — والخزنة هي اللي اتحركت
     if (r.refund === 'cash') {
       rows.push({ date: r.date, kind: 'refund', label: 'كاش اترد للعميل', debit: r2(r.amount), credit: 0, refId: r.id });
