@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v794 · 2026-12-23';
+const APP_VERSION = 'v795 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v794'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v795'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4723,10 +4723,13 @@ function viewOrder(id) {
   const goStage = async (next) => {
     if (!next) return;
     const agreed = o.agreement && o.agreement.status === 'agreed';
-    if ((next === 'making' || next === 'done') && !agreed) {
-      toast(t('ord.needAgreement'));
-      return;
-    }
+    // التسليم (done) بيقفل تذكير ميعاد التسليم. كان مربوط بالاتفاق «متفق عليه» بس،
+    // فأمر شغال ومستني خامات ومش متفق عليه كان تذكيره مايتقفلش أبدًا.
+    // دلوقتي: «قيد التنفيذ» أو أي مرحلة بعده تقدر توصّل لـ«تم التسليم».
+    const stageNow = stageOf(o);
+    const canDeliver = agreed || stageNow === 'making' || ORDER_STAGES.indexOf(stageNow) > ORDER_STAGES.indexOf('making');
+    if (next === 'making' && !agreed) { toast(t('ord.needAgreement')); return; }
+    if (next === 'done' && !canDeliver) { toast(t('ord.needAgreement')); return; }
     Object.assign(o, moveOrderStage(o, next));
     await db.put('orders', o);
     viewOrder(o.id);
@@ -6036,7 +6039,11 @@ function viewInvoice(id, draft = null) {
       const method = getMethod();
       const isChq = method === 'cheque';
       const payDate = String((sheet.querySelector('#payDate') || {}).value || '').slice(0, 10);
-      if (payDate && payDate > todayISO()) { toast(t('doc.noFutureDate')); return; }
+      // الشيك المؤجل عادي في السوق: تاريخه في المستقبل مسموح، وبيتحصّل في تاريخه.
+      if (payDate && payDate > todayISO() && !isChq) { toast(t('doc.noFutureDate')); return; }
+      // الشيك بيتسدد من البنك دايمًا. لو الورشة مفيهاش حساب بنكي، بنضيفه بدل ما نخصم
+      // الشيك من الخزنة (كان بيخلّي «معايا كاش» ناقص وهو لسه مدفعش كاش).
+      if (isChq) { try { await ensureBankAccount(); } catch (e) { void e; } }
       const next = await saveCollection({
         date: /^\d{4}-\d{2}-\d{2}$/.test(payDate) ? payDate : todayISO(),
         amount, method, invoice: inv,
@@ -7444,7 +7451,8 @@ function openMoveSheet(supplier, kind) {
       items: kind === 'purchase' ? clean : undefined,
       date: todayISO(),
       method: kind === 'payment' ? getMethod() : null,
-      accountId: kind === 'payment' ? accountForMethod(state.settings, getMethod()) : null,
+      // الشيك بيتسدد من البنك مش من الخزنة — نفس قاعدة دفعات العملاء
+      accountId: kind === 'payment' ? accountForMethodCurrency(state.settings, getMethod(), moneyCurrency().code) : null,
       note: note || (clean.length ? purchaseSummary(clean) : ''),
       workshopId: wid()
     };
@@ -14188,6 +14196,16 @@ function viewMoney() {
       <h2>${esc(t('money.suppliers'))}</h2>
       ${m.suppliers.length ? m.suppliers.map((x) => `<div class="sum"><span>${esc(x.sup.name || '')}</span><span>${egp(x.balance)}</span></div>`).join('') : `<p class="muted">${esc(t('money.none'))}</p>`}
     </div>`;
+}
+
+/** حساب بنكي مضمون الوجود: الشيك مايتخصمش من الخزنة أبدًا. */
+async function ensureBankAccount() {
+  const S = state.settings || (state.settings = {});
+  const list = accountsOf(S);
+  if (list.some((a) => a.kind === 'bank')) return;
+  const acc = { id: 'acc-bank', name: 'البنك', kind: 'bank', opening: 0 };
+  S.treasury = { ...(S.treasury || {}), accounts: [...list, acc] };
+  try { await saveWorkshop(); } catch (e) { void e; }
 }
 
 function viewTreasury() {
