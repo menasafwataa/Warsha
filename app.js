@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v819 · 2026-12-23';
+const APP_VERSION = 'v821 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v819'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v821'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16945,12 +16945,12 @@ function viewInstalls() {
         const d = deliveryOf(o);
         return `<div class="item">
           <div class="grow"><div class="name">${esc(orderLabel(o))}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</div>
-            <div class="sub">${esc(stageName(d.stage))}${d.scheduledFor ? ` · مجدول ${esc(d.scheduledFor)}` : ''}${d.crewId ? ` · ${esc((crews.find((c) => c.id === d.crewId) || {}).name || '')}` : ''}</div>
+            <div class="sub">${esc(stageName(d.stage))}${d.scheduledFor ? ` · ${esc(t('inst.scheduledOn'))} ${esc(arDate(d.scheduledFor))}` : ''}${d.crewId ? ` · ${esc((crews.find((c) => c.id === d.crewId) || {}).name || '')}` : ''}</div>
             <div class="row" style="margin-top:6px">
               <div class="prod-due" style="flex:1 1 100%;min-width:0">${dmyField('dmyescoid13', esc(d.scheduledFor || ''), { target: '#dmyescoid13' })}<input id="dmyescoid13" type="hidden" data-date="${esc(o.id)}" value="${esc(d.scheduledFor || '')}"></div>
               <div style="flex:1"><select data-crew="${esc(o.id)}">
                 <option value="">فريق</option>
-                ${crews.map((c) => `<option value="${esc(c.id)}" ${d.crewId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+                ${crews.map((c) => `<option value="${esc(c.id)}" ${(d.crewId === c.id || (state.installCrew || {})[o.id] === c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
               </select></div>
               <button class="btn" data-sched="${esc(o.id)}">جدول</button>
             </div>
@@ -16985,12 +16985,18 @@ function viewInstalls() {
       viewInstalls();
     };
   });
+  // الفريق المختار بيتحفظ في الذاكرة: تحديد اليوم بيعيد رسم الشاشة، والاختيار
+  // كان بيضيع في السكوت والجدول يتسجل «من غير فريق» وهو فيه فريق.
+  root.querySelectorAll('[data-crew]').forEach((sel) => {
+    sel.onchange = () => { state.installCrew = { ...(state.installCrew || {}), [sel.dataset.crew]: sel.value }; };
+  });
   root.querySelectorAll('[data-sched]').forEach((b) => {
     b.onclick = async () => {
       const id = b.dataset.sched;
       const o = state.orders.find((x) => x.id === id);
       const date = root.querySelector(`[data-date="${id}"]`).value;
-      const crewId = root.querySelector(`[data-crew="${id}"]`).value;
+      const crewEl = root.querySelector(`[data-crew="${id}"]`);
+      const crewId = (crewEl && crewEl.value) || (state.installCrew || {})[id] || '';
       if (!date) { toast('اختار يوم التركيب'); return; }
       await saveOrder(scheduleInstall(o, { date, crewId }));
       toast('اتجدول');
