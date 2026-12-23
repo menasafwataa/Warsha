@@ -154,7 +154,7 @@ export function datasets(state = {}, helpers = {}) {
 
   push('workers', 'الصنايعية',
     [{ key: 'name', name: 'الاسم' }, { key: 'wageType', name: 'نوع الأجر' }, { key: 'rate', name: 'السعر' }, { key: 'phone', name: 'التليفون' }],
-    (state.workers || []).map((w) => ({ name: w.name || '', wageType: w.wageType || '', rate: num(w.rate), phone: w.phone || '' })));
+    (state.workers || []).map((w) => ({ name: w.name || '', wageType: lab(L.workerWage, w.wageType || ''), rate: num(w.rate), phone: w.phone || '' })));
 
   push('wages', 'حركات الأجور',
     [{ key: 'date', name: 'التاريخ' }, { key: 'workerName', name: 'الصنايعي' }, { key: 'kind', name: 'النوع' }, { key: 'amount', name: 'المبلغ' }],
