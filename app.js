@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v744 · 2026-12-23';
+const APP_VERSION = 'v745 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v744'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v745'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4429,6 +4429,11 @@ function viewOrder(id) {
       if (incompleteToast(o)) return;
       const paper = $('#orderPaper');
       const paperMm = num(paper && paper.value) || paperMmOf(state.settings);
+      // v745: الورقة الحرارية عربي دايمًا — كانت بتطبع العملة «ج» بدل «ج.م» والتاريخ
+      // بصيغة إنجليزي مقلوبة («December 2026 23») لأن لغة الفلوس كانت لغة الشاشة.
+      const prevLang = moneyLang();
+      setMoneyLang('ar');
+      try {
       if (typeof navigator === 'undefined' || !('bluetooth' in navigator)) {
         const url = workOrderPreview(o, state.settings, { paperMm });
         if (!url) { toast(getLang() === 'en' ? 'Could not draw the 80 mm sheet.' : 'مش قادر أرسم ورقة 80 مم.', TOAST_MS_BLOCK); return; }
@@ -4437,6 +4442,7 @@ function viewOrder(id) {
       }
       await printWorkOrderThermal(o, state.settings, { paperMm });
       toast(t('print.sent'));
+      } finally { setMoneyLang(prevLang); }
     } catch (e) {
       toast(printerError(e), TOAST_MS_BLOCK);
     }
@@ -5464,9 +5470,13 @@ function viewInvoice(id, draft = null) {
   };
   $('#thermalBtn').onclick = () => {
     if (incompleteToast(order || inv)) return;
+    // v745: نفس إصلاح الورقة الحرارية — عملة «ج.م» وتاريخ عربي بالترتيب الصح
+    const prevLangInv = moneyLang();
+    setMoneyLang('ar');
     return printThermal(inv, state.settings, { paperMm: paperMmOf(state.settings) })
     .then(() => toast(t('print.sent')))
-      .catch((e) => toast(printerError(e)));
+      .catch((e) => toast(printerError(e)))
+      .finally(() => setMoneyLang(prevLangInv));
   };
   drawScenes($('#invScenes'), order ? order.units : [], state.settings, {});
 }
