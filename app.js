@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v822 · 2026-12-23';
+const APP_VERSION = 'v823 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v822'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v823'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1211,7 +1211,16 @@ async function downloadBackupFile(payload, { share = false } = {}) {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   return { shared: false, name, skippedPhotos: encoded.skippedPhotos || 0 };
 }
-const inWs = (r) => (r.workshopId || (state.workshops[0] && state.workshops[0].id)) === wid();
+// فلتر الفرع: سجل من غير workshopId يروح للورشة الأصلية الثابتة (ws-main) — مش
+// لأول ورشة في القايمة. القايمة ترتيبها مش مضمون، فكان ممكن سجلات ورشة تظهر في
+// ورشة تانية بمجرد إن الترتيب اتغيّر. ولو الفرع الحالي مش معروف: مفيش عرض خالص
+// (ممنوع نعرض كل الفروع بالغلط).
+const LEGACY_WS = 'ws-main';
+const inWs = (r) => {
+  const cur = wid();
+  if (!cur) return false;
+  return (r.workshopId || LEGACY_WS) === cur;
+};
 
 // «آخر نسخة ملف» ممكن يكون متسجل في صف الإعدادات (settings/main) بس، ومستند الورشة أقدم —
 // بناخد الأحدث عشان الشريط مايقولش «مفيش نسخة» على ورشة عملت نسخ.
@@ -2506,6 +2515,7 @@ function viewOrders() {
 // ===== العملاء =====
 function viewCustomers() {
   setHeader(t('nav.customers'), null);
+  if (!wid()) { view().innerHTML = `<div class="empty">${esc(t('branch.pick'))}</div>`; return; }
   const q = (state.custQuery || '').trim();
   view().innerHTML = `
     <div class="card">
@@ -7262,6 +7272,8 @@ function waNumber(phone) {
 
 function viewSuppliers() {
   setHeader('الموردين', '#/');
+  // مفيش فرع معروف = مفيش عرض. ممنوع نعرض كل الفروع بالغلط.
+  if (!wid()) { view().innerHTML = `<div class="empty">${esc(t('branch.pick'))}</div>`; return; }
   const list = state.suppliers || [];
   const f = state.supplierFilter || (state.supplierFilter = { q: '', category: '', balance: '', sort: '' });
   // الفلتر والترتيب على نفس الرصيد الصافي اللي شاشة المورد بتوريه
