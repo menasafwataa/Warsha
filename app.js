@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v761 · 2026-12-23';
+const APP_VERSION = 'v762 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v761'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v762'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4735,6 +4735,48 @@ function closeOpenDialogs() {
   } catch (e) { void e; }
 }
 
+// ===== PDF من المستند المعروض نفسه =====
+// دالة واحدة لكل المستندات: بتقرا الجدول والإجماليات من الصفحة اللي المستخدم شايفها،
+// فمفيش «نسخة تانية» من أرقام المستند تقدر تختلف عن اللي على الشاشة.
+function docFromElement(el, title) {
+  const ws = (state.settings || {}).workshop || {};
+  const tables = el ? [...el.querySelectorAll('table')] : [];
+  const head = [];
+  const rows = [];
+  for (const table of tables) {
+    const ths = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    if (ths.length && !head.length) head.push(...ths);
+    for (const tr of table.querySelectorAll('tbody tr')) {
+      rows.push([...tr.children].map((td) => td.textContent.replace(/\s+/g, ' ').trim()));
+    }
+  }
+  const totals = el ? [...el.querySelectorAll('.sum')].map((s) => {
+    const spans = [...s.children];
+    if (spans.length < 2) return null;
+    const label = spans[0].textContent.trim();
+    const value = spans[spans.length - 1].textContent.trim();
+    if (!label || !value) return null;
+    return { label, value, big: s.classList.contains('big') };
+  }).filter(Boolean) : [];
+  const heading = (el && el.querySelector('h2') ? el.querySelector('h2').textContent : '') || title || '';
+  return {
+    title: String(title || heading || '').trim(),
+    workshop: ws.name || '',
+    workshopLine: [ws.phone, ws.address].filter(Boolean).join(' · '),
+    meta: [],
+    head,
+    rows,
+    totals,
+    note: ''
+  };
+}
+
+async function pdfFromElement(el, filename, title) {
+  const doc = docFromElement(el, title);
+  if (!doc.rows.length) { toast(t('pdf.empty'), TOAST_MS_BLOCK); return null; }
+  return saveDocPdf({ filename, doc, share: true });
+}
+
 // ===== ملف PDF حقيقي (مش نافذة طباعة) =====
 // بيرسم المستند على صفحات A4 في canvas ويحطها في PDF، وبعدين:
 // مشاركة كملف لو المتصفح بيقدر، وإلا تنزيل على الجهاز.
@@ -4843,9 +4885,17 @@ function viewSheet(id) {
     </div>
     <div class="need no-print" id="need" hidden></div>
     <div class="row no-print" style="margin-top:12px">
-      <button class="btn primary" id="printBtn">طباعة / PDF</button>
+      <button class="btn primary" id="pdfBtn2">${t('pdf.download')}</button>
+      <button class="btn" id="printBtn">${t('pdf.print')}</button>
       <button class="btn" id="shareBtn">مشاركة صورة</button>
     </div>`;
+  const sheetPdf = $('#pdfBtn2');
+  if (sheetPdf) sheetPdf.onclick = async () => {
+    sheetPdf.disabled = true;
+    try { await pdfFromElement(view().querySelector('.paper'), `ورقة-${(o.customer || {}).name || o.id}.pdf`, 'ورقة عميل'); }
+    catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); }
+    finally { sheetPdf.disabled = false; }
+  };
   $('#printBtn').onclick = () => printReport(view());
   $('#shareBtn').onclick = () => shareOrder(o);
   // نفس قايمة الناقص: ورقة العميل ما تطلعش وفيها سعر ناقص أو مقاس ناقص
@@ -14076,12 +14126,20 @@ function viewCustomerStatement(id) {
       </div>`;
     }).join('')}
     <div class="row" style="margin-top:10px">
+      <button class="btn primary" id="csPdf">${t('pdf.download')}</button>
       <button class="btn" id="csPrint">${t('st.print')}</button>
       <button class="btn primary" id="csWa">${t('st.sendText')}</button>
     </div>
     <p class="muted" style="font-size:11.5px;margin:-4px 2px 10px">${t('st.buttonsNote')}</p>
     <div style="height:12px"></div>`;
   const root = view();
+  const csPdf = $('#csPdf', root);
+  if (csPdf) csPdf.onclick = async () => {
+    csPdf.disabled = true;
+    try { await pdfFromElement(view(), `كشف-${c.name}.pdf`, `كشف حساب — ${c.name}`); }
+    catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); }
+    finally { csPdf.disabled = false; }
+  };
   $('#csPrint', root).onclick = () => printReport(view(), { title: `كشف حساب — ${c.name}` });
   $('#csWa', root).onclick = () => {
     const ws = (state.settings.workshop || {}).name || '';
@@ -20061,9 +20119,18 @@ function viewPrintDoc(orderId, kind) {
     ${photoDoc ? `<div class="card" id="docPaperPhoto" style="border-radius:8px;background:#fff;margin-top:10px">${photoDoc.html}</div>` : ''}
     ${glassDoc ? `<div class="card" id="docPaperGlass" style="border-radius:8px;background:#fff;margin-top:10px">${glassDoc.html}</div>` : ''}
     ${altDoc ? `<div class="card" id="docPaper2" style="border-radius:8px;background:#fff;margin-top:10px">${altDoc.html}</div>` : ''}
-    <button class="btn primary block no-print" id="doPrint">${esc(t('doc.print'))}</button>
+    <button class="btn primary block no-print" id="doPdf">${esc(t('pdf.download'))}</button>
+    <button class="btn block no-print" id="doPrint">${esc(t('doc.print'))}</button>
     <div class="no-print" style="height:12px"></div>
     <div class="no-print" style="height:12px"></div>`;
+  const doPdf = view().querySelector('#doPdf');
+  if (doPdf) doPdf.onclick = async () => {
+    doPdf.disabled = true;
+    try {
+      await pdfFromElement(view().querySelector('#docPaper'), `مستند-${(order.customer || {}).name || order.id}.pdf`, doc.title);
+    } catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); }
+    finally { doPdf.disabled = false; }
+  };
   view().querySelector('#doPrint').onclick = async () => {
     if (quotePricesUnknown && !await confirmSheet(t('doc.printNoPricesAsk'), { okText: t('common.print'), cancelText: t('common.back'), danger: false })) return;
     openPrintDoc(doc, [photoDoc, glassDoc, altDoc].filter(Boolean));
