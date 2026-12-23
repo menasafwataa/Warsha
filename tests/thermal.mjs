@@ -73,7 +73,8 @@ const order = {
 {
   const { readFileSync } = await import('node:fs');
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-  const view = app.slice(app.indexOf('function viewInvoice('), app.indexOf('function viewInvoice(') + 18000);
+  // النافذة ٢٤ ألف حرف: كود المعاينة/الطباعة في شاشة الفاتورة زاد، وكانت بتقطع قبل النداء
+  const view = app.slice(app.indexOf('function viewInvoice('), app.indexOf('function viewInvoice(') + 24000);
   ok(/const inv = invPaid\(found\)/.test(view), 'شاشة الفاتورة بتحسب المدفوع/المرتجعات من المستندات');
   ok(/printThermal\(inv, state\.settings/.test(view), 'الطباعة الحرارية بتاخد نفس الفاتورة المحسوبة');
   const th = readFileSync(new URL('../thermal.js', import.meta.url), 'utf8');
