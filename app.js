@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v807 · 2026-12-23';
+const APP_VERSION = 'v809 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v807'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v809'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3967,22 +3967,9 @@ async function saveDraftInner(existing) {
     saveMark('no-price');
     return;
   }
-  // أمر اتحوّل لفاتورة سارية: تعديله بيخلّي الأمر والفاتورة أرقام مختلفة،
-  // والفلوس بتتحصّل على الفاتورة. ممنوع حفظ صامت بيفرّق الرقمين.
-  {
-    const orderId = known ? known.id : draft.id;
-    const liveInv = (state.invoices || []).find((i) => i.orderId === orderId && i.voided !== true);
-    if (liveInv) {
-      const invTotal = Number(liveInv.total) || 0;
-      const newTotal = Number(c.sale != null ? c.sale : c.total) || 0;
-      if (Math.abs(newTotal - invTotal) > 0.01) {
-        blockSave(saveAnchor, t('ord.invoicedChange', {
-          n: arDigits(liveInv.number), a: egp(invTotal), b: egp(newTotal)
-        }));
-        return;
-      }
-    }
-  }
+  // أمر اتحوّل لفاتورة: الحفظ بيعدّي. الفرق مش بيتكتب في الفاتورة — بيظهر
+  // كارت على شاشة الأمر وزرار «حدّث الفاتورة بالفرق». (قبل كده كان الحفظ بيتقفل
+  // والرسالة تقول «عدّل الفاتورة الأول» — والفاتورة مفيهاش تعديل، فالمستخدم كان بيقف.)
   if (c.error || !c.lines.length) {
     const why = c.error || whyNoLines(c, saveDraftDoc);
     // رسالة التشخيص دي مش للمستخدم: «الحساب ما رجّعش سطور» و«missing sash size» إنجليزي
@@ -4062,6 +4049,14 @@ async function saveDraftInner(existing) {
   // نسخة الرسم: نسجّل الإصدار قبل الحفظ لو التصميم اتغير فعلًا
   try { await logDesignRevision(existing || null, rec, { kind: existing ? 'edit' : 'create' }); } catch (err) { console.warn('designlog', err); }
   if (existing) rec.status = existing.status;
+  // الأمر المحفوظ بيحمل ربطه بالفاتورة. الحفظ بيعيد بناء السجل، فمن غير السطر ده
+  // الربط بيضيع في السكوت — والفاتورة تفضل موجودة والأمر يبقى «مش مفوتَر».
+  const keepInv = existing || known;
+  if (keepInv) {
+    if (keepInv.invoiceId) rec.invoiceId = keepInv.invoiceId;
+    if (Array.isArray(keepInv.invoiceAdjustments) && keepInv.invoiceAdjustments.length) rec.invoiceAdjustments = keepInv.invoiceAdjustments;
+    if (keepInv.quoteApproved) rec.quoteApproved = keepInv.quoteApproved;
+  }
   rec.status = rec.status || 'new';
   saveMark('put-orders-start');
   await db.put('orders', rec);
