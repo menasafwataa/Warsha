@@ -8,7 +8,8 @@ export function storeProduct(fields = {}) {
   const name = String(fields.name || '').trim();
   if (!name) return { ok: false, reason: 'اسم المنتج مطلوب' };
   const price = num(fields.price);
-  if (price == null || price < 0) return { ok: false, reason: 'السعر لازم يكون رقم' };
+  if (price == null) return { ok: false, reason: 'السعر لازم يكون رقم' };
+  if (price <= 0) return { ok: false, reason: 'السعر لازم يكون أكبر من صفر' };
   return {
     ok: true,
     product: {
@@ -36,7 +37,9 @@ export function storeOrder(product, { qty = 1, customer = '', date = null } = {}
       qty: n,
       total: Math.round((Number(product.price) || 0) * n * 100) / 100,
       customer: String(customer || '').trim(),
-      date: date || new Date().toISOString()
+      // تاريخ الطلب = تاريخ الجهاز المحلي، مش UTC. طلب ١:٤١ ص كان بيتسجل ٢٣ ديسمبر
+      // لأن UTC لسه ٢٣ — وده بيلخبط أي حد بيطلب بعد نص الليل.
+      date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
     }
   };
 }
