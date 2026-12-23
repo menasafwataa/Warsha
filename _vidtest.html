@@ -1,0 +1,51 @@
+<!doctype html><html lang="ar"><head><meta charset="utf-8"><title>vid</title></head><body>
+<script type="module">
+const log = [];
+window.__log = log;
+// ===== ستَب: MediaRecorder + captureStream =====
+const MIME_OK = 'video/webm;codecs=vp9';
+class FakeRecorder {
+  static isTypeSupported(t) { log.push('isTypeSupported:' + t); return t === MIME_OK; }
+  constructor(stream, opts) {
+    this.stream = stream; this.opts = opts; this.state = 'inactive';
+    window.__rec = this;
+    log.push('ctor:mime=' + opts.mimeType + ',bps=' + opts.videoBitsPerSecond);
+  }
+  start() { this.state = 'recording'; log.push('start'); }
+  stop() {
+    log.push('stop');
+    this.state = 'inactive';
+    // بلوب فيه بايتات حقيقية زي ما المتصفح بيعمل
+    const bytes = new Uint8Array(2048).fill(7);
+    const data = new Blob([bytes], { type: this.opts.mimeType });
+    if (this.ondataavailable) this.ondataavailable({ data });
+    setTimeout(() => { if (this.onstop) this.onstop(); }, 10);
+  }
+}
+window.MediaRecorder = FakeRecorder;
+window.__streamCalls = [];
+HTMLCanvasElement.prototype.captureStream = function (fps) {
+  window.__streamCalls.push({ fps, w: this.width, h: this.height });
+  log.push('captureStream:' + fps);
+  return { getTracks: () => [{ stop: () => log.push('track.stop') }] };
+};
+let shared = null;
+navigator.canShare = () => false;               // نمشي على مسار التنزيل
+const origClick = HTMLAnchorElement.prototype.click;
+HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__dl = { name: this.download, href: this.href }; return; } return origClick.apply(this, arguments); };
+
+const mod = await import('./video.js');
+const unit = { id: 'u1', name: 'شباك تجربة', widthCm: 150, heightCm: 210, leaves: 2, color: 'أبيض' };
+const out = {};
+try {
+  const r = await mod.recordUnitVideo(unit, {}, { seconds: 0.3, fps: 12, width: 320 });
+  out.rec = { mime: r.mime, ext: r.ext, name: r.file.name, size: r.file.size, blobSize: r.blob.size };
+} catch (e) { out.recError = String(e && e.message); }
+try { out.share = await mod.shareUnitVideo(unit, {}, { seconds: 0.2, fps: 12, width: 320 }); }
+catch (e) { out.shareError = String(e && e.message); }
+out.dl = window.__dl || null;
+out.stream = window.__streamCalls;
+out.log = log;
+document.title = 'done';
+window.__result = JSON.stringify(out);
+</script></body></html>

@@ -12,7 +12,7 @@ const CODE_RE = /\.(?:js|mjs|css|html|webmanifest|json)$/i;
 // قبل كده كانت القايمة فيها ~١٣٠ موديول، فالتركيب الأول كان بينزّل البرنامج مرتين
 // (الحزمة + كل الموديولات) — على موبايل في مصر ده كان بيمنع البرنامج إنه يفتح أصلاً.
 const ASSETS = [
-  './', './index.html', './styles.css', './app.bundle.5ae7c0ab.js', './manifest.webmanifest',
+  './', './index.html', './styles.css', './app.bundle.2c4636c4.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   './icon-192-maskable.png', './icon-512-maskable.png',
   './fonts/cairo-arabic.woff2', './fonts/cairo-latin.woff2',

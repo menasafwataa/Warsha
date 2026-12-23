@@ -85,11 +85,18 @@ export async function recordUnitVideo(unit, settings, opts = {}) {
     loop();
   });
   rec.stop();
-  await new Promise((r) => { rec.onstop = r; });
+  // الحارس ده مهم: لو المتصفح قال إنه بيدعم التسجيل لكن ما سجلش فعلًا (بيحصل على
+  // أجهزة/متصفحات معيّنة)، الحدث onstop ما بيجيش أبدًا والزرار يفضل «بيسجل…» للأبد
+  // من غير أي كلمة للمستخدم. بعد ٨ ثواني بنقولها صريحة بدل ما نسيب الشاشة ساكتة.
+  await Promise.race([
+    new Promise((r) => { rec.onstop = r; }),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('التسجيل ما خلصش — المتصفح ده مش بيسجل فيديو. استخدم صورة أو طباعة.')), 8000))
+  ]);
   stream.getTracks().forEach((t) => t.stop());
 
   const ext = mime.includes('mp4') ? 'mp4' : 'webm';
   const blob = new Blob(chunks, { type: mime });
+  if (!blob.size) throw new Error('التسجيل طلع فاضي — جرّب تاني أو استخدم صورة.');
   const file = new File([blob], `وحدة-${unit.widthCm}x${unit.heightCm}.${ext}`, { type: mime });
   return { file, blob, mime, ext };
 }

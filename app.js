@@ -4442,7 +4442,7 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/instalments">${t('inst.title')}</a>
       ${['owner', 'acc'].includes(session.role) ? `<a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>` : ''}
     </div>
-    ${videoSupported() && (o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>` : ''}
+    ${(o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>${videoSupported() ? '' : `<p class="muted" style="font-size:11.5px;margin:-4px 2px 8px">${esc(t('vid.unsupported'))}</p>`}` : ''}
     ${!canAccess(session.role, '/invoice') ? '' : inv
       ? `<a class="btn primary block" href="#/invoice/${esc(inv.id)}">${esc(t('inv.no', { n: arDigits(inv.number) }))} — ${esc(t('status.' + inv.status) || STATUS_LABEL[inv.status] || '')}</a>`
       : (() => {
@@ -4647,13 +4647,15 @@ function viewOrder(id) {
     } catch (err) { toast(err.message); toInv.disabled = false; }
   };
   const vb = $('#videoBtn');
-  if (vb && !hasPro(state.settings, 'video')) {
+  if (vb && !videoSupported()) {
+    // جهاز مش بيدعم التسجيل: نقولها صريحة عند الدوس بدل زرار ساكت أو خطأ من غير معنى
+    vb.onclick = () => toast(t('vid.unsupported'), TOAST_MS_BLOCK);
+  } else if (vb && !hasPro(state.settings, 'video')) {
     vb.onclick = () => { toast(t('pro.videoToast')); location.hash = '#/subscribe'; };
-  }
-  if (vb && hasPro(state.settings, 'video')) vb.onclick = async () => {
+  } else if (vb) vb.onclick = async () => {
     vb.disabled = true; vb.textContent = 'بيسجل…';
     try { await shareUnitVideo(o.units[0], state.settings, { seconds: 6 }); toast('تم'); }
-    catch (e) { toast(e.message || 'التسجيل مش متاح'); }
+    catch (e) { toast(e.message || t('vid.unsupported'), TOAST_MS_BLOCK); }
     vb.disabled = false; vb.textContent = 'فيديو للوحدة (٦ ثواني)';
   };
   // الزرار مش موجود لكل الأدوار (صاحب الورشة بس) — الشاشة ما تقعش لو مفيش
