@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v786 · 2026-12-23';
+const APP_VERSION = 'v787 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v786'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v787'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16707,6 +16707,11 @@ function viewPainting() {
       <div class="sum"><span>مرفوض</span><span>${esc(sum.totals.rejected)} عود</span></div>
       <div class="sum"><span>تكلفة الدهان</span><b>${sum.totals.cost == null ? 'مش معروفة' : egp(sum.totals.cost)}</b></div>
       ${sum.totals.missingCost ? `<p class="muted" style="font-size:12px">${arDigits(sum.totals.missingCost)} دفعة من غير سعر مسجّل — الإجمالي مش معروف (المعروف ${egp(sum.totals.knownCost)}).</p>` : ''}
+      ${draft.saveError ? `<div class="card" style="border:2px solid #b3261e;background:#fff5f5">
+        <b style="color:#b3261e">الدفعة ما اتحفظتش</b>
+        <div style="white-space:pre-wrap;font-size:13px;margin-top:6px">${esc(draft.saveError)}</div>
+        <p class="muted" style="font-size:12px;margin-top:6px">سجّل توريد الأول، أو قلّل عدد الأعواد، وبعدين دوس «حفظ الدفعة» تاني.</p>
+      </div>` : ''}
 
     </div>
     <div class="list">
@@ -16775,7 +16780,8 @@ function viewPainting() {
         bars: rowBars, barLengthMm: 6000
       }];
     }
-    if (!draft.lines.length) { toast(t('paint.noLine')); return; }
+    if (!draft.lines.length) { draft.saveError = ''; toast(t('paint.noLine')); viewPainting(); return; }
+    draft.saveError = '';
     try {
       // صرف أكتر من المتاح = مخزون بالسالب. ما نمنعش (الورشة ممكن تكون عدّت غلط)،
       // بس لازم تقول وتاخد تأكيد صريح.
@@ -16789,7 +16795,13 @@ function viewPainting() {
       if (short.length) {
         const list = short.map((x) => `${(S.profileSystems[x.l.profileSystem] || {}).name || x.l.profileSystem} · ${roleAr(x.l.role)}${x.l.color ? ' · ' + x.l.color : ''}: متاح ${arDigits(x.left)} · مطلوب ${arDigits(x.l.bars)}`).join('\n');
         const ok = await confirmSheet(t('paint.overIssueAsk', { list }));
-        if (!ok) { toast(t('paint.overIssueStop')); return; }
+        if (!ok) {
+          // توست بيطير كان بيخلّي المستخدم فاكر إنه حفظ. الرسالة بتفضل على الشاشة.
+          draft.saveError = list;
+          toast(t('paint.overIssueStop'));
+          viewPainting();
+          return;
+        }
       }
     const b = paintingBatch({
       supplierId: root.querySelector('#pnSup').value || null,
