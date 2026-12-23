@@ -1,5 +1,6 @@
 import { unitColourLabel } from './colours.js';
 import { taxApplies } from './tax.js';
+import { sizeTextFor } from './model.js';
 
 // بنود ورقة عرض السعر: الورقة بتقرا السعر المحفوظ على الأمر، مش بتخترع رقم.
 // الترتيب: إجمالي البند المحفوظ ← سعر المتر المحفوظ × المساحة ← «مش متسجل».
@@ -16,11 +17,13 @@ export function quoteSheet(order = {}, opts = {}) {
   const nameOf = typeof opts.nameOf === 'function' ? opts.nameOf : (u) => (u && u.name) || '';
   const units = Array.isArray(order.units) ? order.units : [];
   const saved = Array.isArray(order.lines) && order.lines.length ? order.lines : null;
+  const unitById = new Map(units.map((u) => [u && u.id, u]));
   const rows = saved
     ? saved.map((l) => ({
       name: l.name || '',
       colour: l.colour || '',
-      size: l.size || '',
+      // المقاس من الوحدة نفسها: النص المحفوظ في سطر قديم ممكن يكون مقلوب
+      size: sizeTextFor(l.size, unitById.get(l && l.unitId)),
       qty: Number(l.count) || 1,
       pricePerM2: num(l.pricePerM2),
       total: num(l.total)

@@ -7,7 +7,7 @@ import { ACCESSORY_CATALOGUE, ACC_CATEGORIES, ACC_NOTE, ACC_CHECKED, accCatalogu
 import { DEFAULT_SETTINGS, cloneSettings, migrateCutAllowance, migrateRubberWeight, mergeSettings, settingsLimitProblem, estimateInputs } from './settings.js';
 import { quickRun, quickDoors, quickKitchen, quickUnits, quickText, KITCHEN_SHAPES, FILLS, runsOfShape, runCountOfShape, kitchenOrderSpecs } from './quickkitchen.js';
 import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice, canGoTo, stepsSummary, profileEstimateTag, priceEstimateTag, priceEstimateShort } from './steps.js';
-import { unitSize, normalizeOrderRecord, normalizeInvoiceRecord, setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, orderDocLabel, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage, curLabel } from './model.js';
+import { unitSize, sizeTextFor, normalizeOrderRecord, normalizeInvoiceRecord, setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, orderDocLabel, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage, curLabel } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
 import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid } from './invoice.js';
@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v755 · 2026-12-23';
+const APP_VERSION = 'v756 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v755'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v756'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4719,7 +4719,7 @@ function viewSheet(id) {
       <table>
         <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('sheet.profile'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
         <tbody>
-          ${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(profileShort(l))}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
+          ${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(profileShort(l))}</td><td>${esc(sizeTextFor(l.size, (o.units || []).find((u2) => u2 && u2.id === l.unitId)))}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
           ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>—</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
@@ -9371,7 +9371,7 @@ function viewCatalog() {
           <div class="grow">
             <div class="name">${esc(it.name_ar || it.name_en || it.id)}${warned ? ' ⚠' : ''}</div>
             <div class="sub">${esc(it.code || '')}${it.brand ? ' · ' + esc(it.brand) : ''}${it.unit ? ' · ' + esc(unitTextFor(it.unit)) : ''}</div>
-            <div class="sub" style="font-size:11px">${esc(label)}${it.source_name ? ' · ' + esc(it.source_name) : ''}</div>
+            <div class="sub" style="font-size:11px">${esc(arDatesInText(label))}${it.source_name ? ' · ' + esc(it.source_name) : ''}</div>
             ${it.note ? `<div class="sub" style="font-size:11px">${esc(it.note)}</div>` : ''}
           </div>
           <div class="amt">${(() => {
@@ -19824,7 +19824,8 @@ function viewPrintDoc(orderId, kind) {
       rows: items.map((it) => ({
         cells: [
           it.colour ? `${docItemName(it, docLang) || ''} · ${it.colour}` : (docItemName(it, docLang) || ''),
-          isoLtr(it.size || (it.wCm ? `${it.wCm}×${it.hCm}` : '')),
+          // العرض × الارتفاع من أرقام البند نفسها — النص المخزَّن ممكن يكون من نسخة قديمة مقلوبة
+          isoLtr(it.wCm != null && it.hCm != null ? `${it.wCm} × ${it.hCm}` : (it.size || '')),
           it.qty || 1,
           it.pricePerM2 != null ? egp(it.pricePerM2, docLang) : '',
           it.total != null ? egp(it.total, docLang) : ''

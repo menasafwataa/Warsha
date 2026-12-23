@@ -123,6 +123,19 @@ const arNumber = (n) => {
  */
 /** مقاس الوحدة في مكان واحد: العرض × الارتفاع دائمًا.
  *  الحراري والـPDF والشاشة والورقة كلهم بياخدوا من هنا — بدل ما كل مسار يبني المقاس بنفسه. */
+/** نص مقاس من سجل قديم: لو الرقمين مقلوبين بالنسبة للوحدة، بنرجّع العرض × الارتفاع.
+ *  السجلات القديمة فيها نص مقاس مكتوب بترتيب مقلوب — ما ينفعش نطبع بيه للصنايعي. */
+export const sizeTextFor = (text, u) => {
+  const w = u && u.widthCm != null ? Number(u.widthCm) : null;
+  const h = u && u.heightCm != null ? Number(u.heightCm) : null;
+  if (w == null || h == null) return String(text || '');
+  const nums = String(text || '').match(/\d+(?:\.\d+)?/g);
+  if (!nums || nums.length < 2) return unitSize(u);
+  const [a2, b2] = nums.map(Number);
+  if (a2 === h && b2 === w && w !== h) return unitSize(u);
+  return String(text || '') || unitSize(u);
+};
+
 export const unitSize = (u) => {
   if (!u) return '';
   const w = u.widthCm != null && u.widthCm !== '' ? u.widthCm : (u.width != null ? u.width : '—');
