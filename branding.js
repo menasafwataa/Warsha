@@ -127,7 +127,9 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
       <div>${esc(docDateAny(new Date().toISOString().slice(0, 10), lang))}</div>
     </div>
   </div>`;
-  return { title: title || kindName, html, template: tpl.key, lang, dir };
+  // meta بترجع مع المستند: مولّد الـPDF بياخدها من هنا عشان بيانات العميل
+  // (الاسم/التليفون/التاريخ) توصل للملف زي ما هي على الشاشة بالحرف.
+  return { title: title || kindName, html, template: tpl.key, lang, dir, meta };
 }
 
 /** صفوف أمر التشغيل: كل قطعة برقمها وطولها وزاويتها للصنايعي. */

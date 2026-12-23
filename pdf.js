@@ -95,7 +95,7 @@ let fontCache = null;
  * بيحمّل الخط المضمّن مرة واحدة. لو مش موجود، بيرجّع null وبنسيب الملف صور بس.
  * @returns {Promise<{bytes:Uint8Array, gidOf:Function, widthOf:Function}|null>}
  */
-export async function loadPdfFont(url = 'fonts/NotoSansArabic-Regular.ttf') {
+export async function loadPdfFont(url = 'fonts/DejaVuSans.ttf') {
   if (fontCache) return fontCache;
   try {
     const res = await fetch(url, { cache: 'force-cache' });
@@ -139,15 +139,34 @@ export function buildPdf(pages, meta = {}) {
 
   // خرائط الأشكال المستخدمة في الملف كله (للخط والـToUnicode)
   const used = new Map(); // gid -> char
+  // حروف الرسم مش دايمًا موجودة في الخط: «×» في المقاس و«−» في السالب. لو سبناها
+  // بتختفي من الطبقة النصية، فاللي بينسخ المقاس بيقرا «200 120». بنبدّلها بحرف
+  // عادي **في الطبقة غير المرئية بس** — الرسم ما بيتغيّرش.
+  const FALLBACK = {
+    '\u00d7': 'x', '\u2715': 'x', '\u2716': 'x', '\u2a2f': 'x', '\u00f7': '/',
+    '\u2212': '-', '\u2013': '-', '\u2014': '-', '\u2012': '-', '\u2010': '-',
+    '\u00a0': ' ', '\u200f': '', '\u200e': '', '\u061c': '', '\ufeff': ''
+  };
   const hexOf = (ch) => {
-    const gid = font.gidOf(ch.codePointAt(0));
+    const code = ch.codePointAt(0);
+    let use = ch;
+    let gid = font.gidOf(code);
+    if (!gid && Object.prototype.hasOwnProperty.call(FALLBACK, ch)) {
+      use = FALLBACK[ch];
+      if (!use) return '';
+      gid = font.gidOf(use.codePointAt(0));
+    }
     if (!gid) return '';
-    if (!used.has(gid)) used.set(gid, ch);
+    if (!used.has(gid)) used.set(gid, use);
     return gid.toString(16).padStart(4, '0').toUpperCase();
   };
   const widthOfText = (txt, size) => {
     let w = 0;
-    for (const ch of txt) { const g = font.gidOf(ch.codePointAt(0)); w += g ? font.widthOf(g) : 0; }
+    for (const ch of txt) {
+      const alt = Object.prototype.hasOwnProperty.call(FALLBACK, ch) ? FALLBACK[ch] : ch;
+      const g = font.gidOf((alt || ch).codePointAt(0));
+      w += g ? font.widthOf(g) : 0;
+    }
     return (w / 1000) * size;
   };
   // العربي في الـPDF بيتخزّن بترتيب الرؤية (زي ملفات وورد)، والقارئ بيرجّعه لترتيبه

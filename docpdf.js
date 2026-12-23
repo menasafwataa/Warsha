@@ -85,7 +85,10 @@ export function docPages(doc = {}) {
   // أول عمود (البند) بياخد الباقي. الأعمدة الرقمية أوسع عشان «11,576.25 ج.م» ما تتقصّش.
   const numericW = colCount >= 6 ? 168 : 150;
   const colW = new Array(colCount).fill(numericW);
-  colW[0] = Math.max(220, tableW - numericW * (colCount - 1));
+  // العمود العريض: البند في المستندات العادية، وفي كشف الحساب الحركة (مش التاريخ) —
+  // التاريخ عمود قصير، والحركة هي اللي بيتكتب فيها كلام طويل.
+  const wide = Number.isInteger(doc.wideCol) && doc.wideCol >= 0 && doc.wideCol < colCount ? doc.wideCol : 0;
+  colW[wide] = Math.max(220, tableW - numericW * (colCount - 1));
 
   let page = newPage();
   let y = PAD;
