@@ -3,9 +3,14 @@
 import assert from 'node:assert';
 import { defaultUnit, unitInput, orderRecord } from '../model.js';
 import { buildAny } from '../cost.js';
-import { cloneSettings } from '../settings.js';
+import { cloneSettings, DEFAULT_SETTINGS } from '../settings.js';
 
 const settings = cloneSettings();
+// الاختبار ده محتاج قطاع بسيط للحساب. cloneSettings بقى بيشيل القطاع المرجعي
+// (بيانات تعليمية)، فبنضيفه هنا صريح عشان الاختبار يفضل بيختبر الحساب مش الـseed.
+settings.profileSystems = settings.profileSystems || {};
+settings.profileSystems.ref = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.profileSystems.ref));
+settings.defaultProfileSystem = 'ref';
 settings.systems = settings.systems || {};
 settings.systems.sliding = { ...(settings.systems.sliding || {}), calc: 'pieces' };
 
