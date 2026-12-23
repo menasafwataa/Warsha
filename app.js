@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v790 · 2026-12-23';
+const APP_VERSION = 'v791 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v790'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v791'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1914,6 +1914,7 @@ const routes = [
   [/^\/request\/new$/, () => viewRequestNew()],
   [/^\/request\/([^/]+)$/, (m) => viewRequest(m[1])],
   [/^\/reports$/, () => viewReports()],
+  [/^\/money$/, () => viewMoney()],
   [/^\/export$/, () => viewExport()],
   [/^\/help$/, () => viewHelp()],
   [/^\/treasury$/, () => viewTreasury()],
@@ -14070,6 +14071,86 @@ async function runCashMoveRepair({ button = null, out = null } = {}) {
   if (out) out.textContent = msg;
   toast(msg);
   return true;
+}
+
+/**
+ * «صورة الفلوس» — رقم واحد لكل سؤال بيسأله صاحب الورشة كل يوم.
+ * كل رقم هنا من نفس الدالة اللي الشاشة الأصلية بتستخدمها: الخزنة من treasuryLedger،
+ * اللي ليّه عند الناس من agingOf، اللي عليّ للموردين من supplierBalanceOf،
+ * والأجور من workersSum. مفيش جمع مكرر في الشاشة.
+ */
+function moneyPicture() {
+  const S = state.settings || {};
+  const base = moneyCurrency().code;
+  const sameCur = (doc) => String((doc && doc.currency) || base).toUpperCase() === String(base).toUpperCase();
+  const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+
+  const ledger = treasuryLedger(S, treasuryDocs());
+  const cashRows = ledger.accounts.filter((a) => a.kind === 'cash');
+  const bankRows = ledger.accounts.filter((a) => a.kind === 'bank');
+
+  // اللي ليّه عند الناس: نفس أعمار الديون، وبعملة الورشة بس (ممنوع جمع عملتين)
+  const ag = agingOf();
+  const agOne = ag.mixed ? (ag.byCurrency[base] || { total: 0 }) : ag;
+  const owedToMe = r2(agOne.total);
+
+  // اللي عليّ: نفس رصيد المورد اللي شاشة المورد بتعرضه
+  const suppliers = (state.suppliers || [])
+    .map((sup) => ({ sup, balance: r2(supplierBalanceOf(sup)) }))
+    .filter((x) => x.balance > 0 && sameCur({ currency: x.sup.currency || base }));
+
+  // الأجور المستحقة للصنايعية: نفس ملخص الصنايعية
+  const wages = r2((workersSum() || {}).totalBalance);
+
+  // شيكات صادرة مستحقة النهاردة أو متأخرة (مش فلوس لسه — التزام)
+  const today = todayISO();
+  const cheques = pendingOutCheques(state.supplierMoves || [])
+    .filter((c) => String(c.chequeDueDate || c.date || '') <= today);
+  const chequeToday = r2(cheques.reduce((a, c) => a + (Number(c.amount) || 0), 0));
+
+  return {
+    base,
+    cash: { rows: cashRows, total: r2(cashRows.reduce((a, x) => a + (Number(x.balance) || 0), 0)) },
+    bank: { rows: bankRows, total: r2(bankRows.reduce((a, x) => a + (Number(x.balance) || 0), 0)) },
+    owedToMe,
+    suppliers,
+    owedByMe: r2(suppliers.reduce((a, x) => a + x.balance, 0)),
+    wages,
+    cheques: { count: cheques.length, total: chequeToday, rows: cheques },
+    dueToday: r2(chequeToday + wages)
+  };
+}
+
+function viewMoney() {
+  setHeader(t('money.title'), '#/shop');
+  const m = moneyPicture();
+  const line = (label, value, hint) => `<div class="sum"><span>${esc(label)}${hint ? `<br><span class="muted" style="font-size:11px">${esc(hint)}</span>` : ''}</span><b>${esc(value)}</b></div>`;
+  view().innerHTML = `
+    <div class="card">
+      <h2>${esc(t('money.h2'))}</h2>
+      <p class="muted">${esc(t('money.sub'))}</p>
+      ${line(t('money.cash'), egp(m.cash.total), t('money.cashHint'))}
+      ${line(t('money.bank'), egp(m.bank.total), t('money.bankHint'))}
+    </div>
+    <div class="card">
+      <h2>${esc(t('money.people'))}</h2>
+      ${line(t('money.owedToMe'), egp(m.owedToMe), t('money.owedToMeHint'))}
+      ${line(t('money.owedByMe'), egp(m.owedByMe), t('money.owedByMeHint'))}
+      ${line(t('money.wages'), egp(m.wages), t('money.wagesHint'))}
+    </div>
+    <div class="card">
+      <h2>${esc(t('money.today'))}</h2>
+      ${line(t('money.cheques'), egp(m.cheques.total), t('money.chequesHint', { n: arDigits(m.cheques.count) }))}
+      ${line(t('money.dueToday'), egp(m.dueToday), t('money.dueTodayHint'))}
+    </div>
+    <div class="card">
+      <h2>${esc(t('money.accounts'))}</h2>
+      ${[...m.cash.rows, ...m.bank.rows].map((a) => `<div class="sum"><span>${esc(accountLabel(a.name))}</span><span>${esc(kindOfAccount(a.kind))} · ${egp(a.balance)}</span></div>`).join('') || `<p class="muted">${esc(t('money.noAccounts'))}</p>`}
+    </div>
+    <div class="card">
+      <h2>${esc(t('money.suppliers'))}</h2>
+      ${m.suppliers.length ? m.suppliers.map((x) => `<div class="sum"><span>${esc(x.sup.name || '')}</span><span>${egp(x.balance)}</span></div>`).join('') : `<p class="muted">${esc(t('money.none'))}</p>`}
+    </div>`;
 }
 
 function viewTreasury() {

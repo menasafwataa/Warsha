@@ -204,7 +204,11 @@ export function datasets(state = {}, helpers = {}) {
       (helpers.painting.rows || []).map((r) => ({
         date: iso(r.batch.date),
         supplierName: lab(L.supplier, r.batch.supplierId || ''),
-        pricePerBar: r.batch.pricePerBar == null ? '' : num(r.batch.pricePerBar),
+        // دفعة قديمة من غير سعر محفوظ: السعر = التكلفة ÷ الأعواد. ومفيش سعر خالص = خانة
+        // فاضية، مش صفر — الصفر معناه «بلاش».
+        pricePerBar: r.batch.pricePerBar != null
+          ? num(r.batch.pricePerBar)
+          : (r.cost != null && Number(r.sent) > 0 ? num(Math.round((Number(r.cost) / Number(r.sent)) * 100) / 100) : ''),
         sent: r.sent, accepted: r.accepted, rejected: r.rejected, pending: r.pending,
         // التكلفة نفس رقم الكارت على الشاشة — مش حساب تاني
         cost: r.cost == null ? '' : num(r.cost)
