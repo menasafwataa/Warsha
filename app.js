@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v777 · 2026-12-23';
+const APP_VERSION = 'v778 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v777'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v778'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -601,6 +601,8 @@ async function boot() {
       }
     } catch (err) { void err; }
   }
+  // ورشة جديدة (فرع) على جهاز مفعّل: بتاخد كود الجهاز من غير ما تطلب من المستخدم تاني
+  try { await adoptDeviceLicense(); } catch (err) { void err; }
   state.license = licenseState(state.settings);
   // الورشة اللي استخدمت البرنامج قبل ما نضيف قطاعات/أنواع جديدة لازم تشوفها من غير ما تعدّل حاجة عندها
   const originsChanged = markOrigins(state.settings, BUNDLED_PROFILES, 1);
@@ -1342,11 +1344,39 @@ async function migrateInvoicePaidField() {
   } catch (e) { console.warn('invoice paid migration', e); }
 }
 
+// ===== ترخيص الجهاز (مش الورشة) =====
+// كود التنشيط بيتحط مرة على الجهاز، وكل ورشة على نفس الجهاز بتاخده. قبل كده كان
+// محفوظ جوه إعدادات الورشة، فأول ما المستخدم يعمل فرع جديد (ورشة تانية) كان البرنامج
+// بيطلب منه كود تاني — يعني ميزة «الفروع» اللي في الباقة المدفوعة مش بتشتغل.
+async function saveDeviceLicense(lic) {
+  try { await db.put('settings', { key: 'device-license', value: lic }); } catch (e) { void e; }
+}
+async function readDeviceLicense() {
+  try { const r = await db.get('settings', 'device-license'); return (r && r.value) || null; } catch (e) { return null; }
+}
+/** لو الورشة الحالية مفيهاش كود سليم، والجهاز عليه كود سليم — بتاخده. */
+async function adoptDeviceLicense() {
+  if (!state.fingerprint || !state.settings) return false;
+  const cur = state.settings.license;
+  if (cur && cur.code && cur.verified === true) return false;
+  const dev = await readDeviceLicense();
+  if (!dev || !dev.code) return false;
+  try {
+    const chk = await verifyCode(dev.code, state.fingerprint);
+    if (!chk.ok) return false;
+    state.settings.license = { code: dev.code, payload: chk.payload, verified: true, why: null, at: dev.at || new Date().toISOString() };
+    state.license = licenseState(state.settings);
+    try { await saveWorkshop(); } catch (e) { void e; }
+    return true;
+  } catch (e) { return false; }
+}
+
 async function switchWorkshop(id) {
   state.current = id;
   state.settings = state.workshops.find((w) => w.id === id).settings;
   await db.put('settings', { key: 'current', value: { workshopId: id } });
   await loadAll();
+  await adoptDeviceLicense();
   state.draft = null;
   toast('الورشة: ' + state.settings.workshop.name);
   location.hash = (state.settings.profileChoicesConfirmed===true||state.settings.profileSetupDismissed===true)?'#/shop':'#/settings/profile-setup';
@@ -15770,6 +15800,8 @@ function viewSubscribe() {
     // لحد ما الصفحة تتعمل لها reload (التحقق عند الفتح هو اللي كان بيحطها).
     state.settings.license = { code, payload: res.payload, verified: true, why: null, at: new Date().toISOString() };
     await saveWorkshop();
+    // الترخيص على الجهاز: أي ورشة/فرع تاني على نفس الجهاز بياخده تلقائيًا
+    await saveDeviceLicense({ code, payload: res.payload, at: state.settings.license.at });
     state.license = licenseState(state.settings);
     toast(t('pro.ok'));
     route();
@@ -17588,7 +17620,29 @@ function viewExport() {
         const v = stockValuation(stockDocs(), 'fifo');
         return (v.groups || []).map((g) => ({ profileSystem: g.profileSystem, role: g.role, color: g.color, barsIn: g.barsIn, barsOut: g.barsOut, barsLeft: g.barsLeft }));
       } catch (e) { return []; }
-    })()
+    })(),
+    // أي قيمة داخلية (status/kind/method) لازم تطلع باسمها اللي على الشاشة —
+    // الملف كان بيطلّع «making» والشاشة بتقول «تصنيع». التصدير يطابق الشاشة حرف بحرف.
+    label: {
+      stage: (k) => { try { return stageNameOf(k) || k; } catch (e) { return k; } },
+      method: (k) => {
+        try { return (methods(state.settings).find((m) => m.key === k) || {}).name || k; } catch (e) { return k; }
+      },
+      wageKind: (k) => {
+        try {
+          const w = (state.settings.wageTypes || []).find((x) => x.key === k);
+          return wageTypeLabel((w && w.name) || k);
+        } catch (e) { return k; }
+      },
+      expenseType: (k, n) => { try { return expTypeLabel(k, n || k); } catch (e) { return n || k; } },
+      // حالات الحضور من إعدادات الورشة نفسها — نفس اللي في القايمة المنسدلة
+      attendance: (k) => {
+        try {
+          const st = (state.settings.attendanceStatuses || []).find((x) => x.key === k);
+          return (st && st.name) || k;
+        } catch (e) { return k; }
+      }
+    }
   };
   const ds = datasets(state, helpers);
   view().innerHTML = `

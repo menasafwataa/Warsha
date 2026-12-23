@@ -60,6 +60,9 @@ export function docNo(rec = {}) {
  */
 export function datasets(state = {}, helpers = {}) {
   const S = state.settings || {};
+  // القيم الداخلية بتتكتب باسمها اللي على الشاشة — مش `making` و`cash` و`daily`
+  const L = helpers.label || {};
+  const lab = (fn, v) => { try { return fn ? fn(v) : v; } catch (e) { return v; } };
   const out = [];
   const push = (key, name, columns, rows) => out.push({ key, name, columns, rows: rows || [] });
 
@@ -75,7 +78,7 @@ export function datasets(state = {}, helpers = {}) {
       // الإجمالي اللي على الشاشة هو total (بعد الخصم). sale مش موجود في سجلات الأوامر،
       // فكان العمود بيطلع فاضي في كل أمر حقيقي.
       sale: o.total != null ? num(o.total) : (o.sale != null ? num(o.sale) : null),
-      status: o.status || ''
+      status: lab(L.stage, o.status || '')
     })));
 
   // الفواتير: كل رقم من **نفس دالة الشاشة** (withDocumentedPaid) — المدفوع من مستندات
@@ -104,7 +107,7 @@ export function datasets(state = {}, helpers = {}) {
     [{ key: 'id', name: 'رقم الدفعة' }, { key: 'date', name: 'التاريخ' }, { key: 'amount', name: 'المبلغ' }, { key: 'method', name: 'الطريقة' }, { key: 'invoiceId', name: 'الفاتورة' }],
     (state.payments || []).map((p) => {
       const inv = (state.invoices || []).find((i) => i && i.id === p.invoiceId) || null;
-      return { id: docNo(p), date: iso(p.date), amount: num(p.amount), method: p.method || '', invoiceId: inv ? docNo(inv) : (p.invoiceId || '') };
+      return { id: docNo(p), date: iso(p.date), amount: num(p.amount), method: lab(L.method, p.method || ''), invoiceId: inv ? docNo(inv) : (p.invoiceId || '') };
     }));
 
   // ===== الأرباح: شهر بشهر، من نفس دالة ربح الشهر اللي اللوحة بتقراها =====
@@ -147,7 +150,7 @@ export function datasets(state = {}, helpers = {}) {
 
   push('expenses', 'المصاريف',
     [{ key: 'date', name: 'التاريخ' }, { key: 'type', name: 'النوع' }, { key: 'amount', name: 'المبلغ' }, { key: 'note', name: 'ملاحظة' }],
-    (state.expenses || []).map((e) => ({ date: iso(e.date), type: e.type || e.typeName || '', amount: num(e.amount), note: e.note || '' })));
+    (state.expenses || []).map((e) => ({ date: iso(e.date), type: lab((k) => L.expenseType(k, e.typeName), e.type || e.typeName || ''), amount: num(e.amount), note: e.note || '' })));
 
   push('workers', 'الصنايعية',
     [{ key: 'name', name: 'الاسم' }, { key: 'wageType', name: 'نوع الأجر' }, { key: 'rate', name: 'السعر' }, { key: 'phone', name: 'التليفون' }],
@@ -155,11 +158,11 @@ export function datasets(state = {}, helpers = {}) {
 
   push('wages', 'حركات الأجور',
     [{ key: 'date', name: 'التاريخ' }, { key: 'workerName', name: 'الصنايعي' }, { key: 'kind', name: 'النوع' }, { key: 'amount', name: 'المبلغ' }],
-    (state.wages || []).map((w) => ({ date: iso(w.date), workerName: w.workerName || '', kind: w.kind || '', amount: num(w.amount) })));
+    (state.wages || []).map((w) => ({ date: iso(w.date), workerName: w.workerName || '', kind: lab(L.wageKind, w.kind || ''), amount: num(w.amount) })));
 
   push('attendance', 'الحضور',
     [{ key: 'date', name: 'التاريخ' }, { key: 'workerId', name: 'الصنايعي' }, { key: 'status', name: 'الحالة' }, { key: 'hours', name: 'ساعات' }],
-    (state.attendance || []).map((a) => ({ date: iso(a.date), workerId: a.workerId || '', status: a.status || '', hours: num(a.hours) })));
+    (state.attendance || []).map((a) => ({ date: iso(a.date), workerId: a.workerId || '', status: lab(L.attendance, a.status || ''), hours: num(a.hours) })));
 
   if (helpers.aging) {
     push('aging', 'أعمار الديون',
