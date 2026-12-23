@@ -146,7 +146,13 @@ export function datasets(state = {}, helpers = {}) {
 
   push('returns', 'المرتجعات',
     [{ key: 'date', name: 'التاريخ' }, { key: 'kind', name: 'النوع' }, { key: 'amount', name: 'المبلغ' }, { key: 'note', name: 'ملاحظة' }],
-    (state.returns || []).map((r) => ({ date: iso(r.date), kind: r.kind || '', amount: num(r.amount), note: r.note || '' })));
+    (state.returns || []).map((r) => ({
+      date: iso(r.date),
+      // النوع: سبب المرتجع اللي المستخدم كتبه، وإلا نوع المستند (شراء/بيع) — مفيش خانة فاضية
+      kind: String(r.reason || r.kind || '').trim() || lab(L.returnKind, r.terms === 'cash' ? 'cash' : 'credit'),
+      amount: num(r.amount),
+      note: String(r.note || r.reason || '').trim()
+    })));
 
   push('expenses', 'المصاريف',
     [{ key: 'date', name: 'التاريخ' }, { key: 'type', name: 'النوع' }, { key: 'amount', name: 'المبلغ' }, { key: 'note', name: 'ملاحظة' }],
@@ -158,7 +164,7 @@ export function datasets(state = {}, helpers = {}) {
 
   push('wages', 'حركات الأجور',
     [{ key: 'date', name: 'التاريخ' }, { key: 'workerName', name: 'الصنايعي' }, { key: 'kind', name: 'النوع' }, { key: 'amount', name: 'المبلغ' }],
-    (state.wages || []).map((w) => ({ date: iso(w.date), workerName: w.workerName || '', kind: lab(L.wageKind, w.kind || ''), amount: num(w.amount) })));
+    (state.wages || []).map((w) => ({ date: iso(w.date), workerName: w.workerName || '', kind: lab(L.wageMove, w.kind || ''), amount: num(w.amount) })));
 
   push('attendance', 'الحضور',
     [{ key: 'date', name: 'التاريخ' }, { key: 'workerName', name: 'الصنايعي' }, { key: 'status', name: 'الحالة' }, { key: 'hours', name: 'ساعات' }],

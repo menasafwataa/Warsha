@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v784 · 2026-12-23';
+const APP_VERSION = 'v785 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v784'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v785'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1539,6 +1539,35 @@ async function seedDemo() {
   const ex = { id: 'demo-e1', workshopId: wid(), date: `${m}-01`, typeKey: 'rent', typeName: 'إيجار', amount: 5000, note: 'إيجار الورشة', recurring: true };
   ex.currency = ex.currency || moneyCurrency().code;
   await db.put('expenses', ex); state.expenses.push(ex);
+
+  // ===== مورد + توريد + مرتجع: عشان شاشات الشراء والمرتجعات والتصدير يبقى فيها صفوف حقيقية =====
+  const sup = { id: 'demo-s1', name: 'مورد الألوميتال', phone: '01005556677', category: 'قطاعات', address: 'المنطقة الصناعية', openingBalance: 0, workshopId: wid() };
+  await db.put('suppliers', sup); state.suppliers.push(sup);
+  const dlv = {
+    id: 'demo-dlv1', workshopId: wid(), supplierId: sup.id, date: `${m}-02`, terms: 'credit',
+    profileSystem: 'mac_tango60', role: 'frame', color: 'أبيض', bars: 10, totalKg: 24,
+    pricePerBar: 250, pricePerKg: null, amount: 2500, amountIn: 2500, currency: moneyCurrency().code, qtyNote: ''
+  };
+  await db.put('deliveries', dlv); state.deliveries.push(dlv);
+  const ret = {
+    id: 'demo-ret1', workshopId: wid(), supplierId: sup.id, date: `${m}-03`, terms: 'credit',
+    reason: 'عوج في عودين', noPurchasesConfirmed: true,
+    lines: [{ profileSystem: 'mac_tango60', role: 'frame', color: 'أبيض', bars: 1, pricePerBar: 250 }],
+    amount: 250, currency: moneyCurrency().code
+  };
+  await db.put('returns', ret); state.returns.push(ret);
+
+  // ===== دفعة دهان مفتوحة: أمر شغل مرسل للمورد بأسعار، والزرار اللي بيقفلها =====
+  const pnt = paintingBatch({
+    supplierId: sup.id, date: `${m}-04`, dueDate: `${m}-10`, pricePerBar: 40,
+    lines: [{ profileSystem: 'mac_tango60', role: 'frame', color: 'أبيض', bars: 4 }]
+  });
+  pnt.workshopId = wid();
+  await db.put('paintings', pnt); state.paintings.push(pnt);
+
+  // ===== حركة أجور: استحقاق لصنايعي — عشان تصدير حركات الأجور وشاشة الشهريات =====
+  const wg = { id: 'demo-wg1', workshopId: wid(), workerId: 'demo-w1', workerName: 'أسطى محمد', date: `${m}-06`, kind: 'due', amount: 450, note: 'يومية زيادة' };
+  await db.put('wages', wg); state.wages.push(wg);
 }
 
 // بوابة التخزين: لو التطبيق مش قادر يحفظ، بنقوله قبل ما يدخل أي بيانات — مش تحذير صغير فوق.
@@ -17681,6 +17710,19 @@ function viewExport() {
       stage: (k) => { try { return stageNameOf(k) || k; } catch (e) { return k; } },
       method: (k) => {
         try { return (methods(state.settings).find((m) => m.key === k) || {}).name || k; } catch (e) { return k; }
+      },
+      // حركة الأجر (استحقاق/سلفة/دفعة) — مش نوع الأجر اليومي
+      wageMove: (k) => {
+        const map = { due: 'due', advance: 'advance', payment: 'payment' };
+        const key = 'wage.move.' + (map[k] || k);
+        const v = t(key);
+        return v === key ? (k || '') : v;
+      },
+      // نوع المرتجع (شراء آجل/نقدي) لما المستخدم ميكتبش سبب
+      returnKind: (k) => {
+        const key = 'ret.terms.' + k;
+        const v = t(key);
+        return v === key ? (k || '') : v;
       },
       // نوع أجر الصنايعي: اسم النوع من إعدادات الورشة، وإلا قاموس الأنواع الثابتة
       workerWage: (k) => {
