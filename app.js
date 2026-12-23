@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v767 · 2026-12-23';
+const APP_VERSION = 'v768 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v767'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v768'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -14159,15 +14159,15 @@ function viewCustomerStatement(id) {
       const st = b.statement, cur = b.currency, m = money(cur);
       return `<div class="card">
         <h2>${esc(curLabel(cur))}</h2>
-        ${st.totals.orders ? `<div class="sum doc-total"><span>عدد الأوامر</span><span>${st.totals.orders}${st.totals.uninvoiced ? ` (${st.totals.uninvoiced} من غير فاتورة)` : ''}</span></div>` : ''}
-        <div class="sum doc-total"><span>إجمالي الفواتير</span><span>${m(st.totals.invoices)}</span></div>
-        <div class="sum doc-total"><span>مدفوع</span><span>${m(st.totals.paid + st.totals.collections)}</span></div>
-        <div class="sum doc-total"><span>مرتجعات</span><span>${m(-st.totals.returns)}</span></div>
+        ${st.totals.orders ? `<div class="sum doc-total"><span>${t('st.orders')}</span><span>${st.totals.orders}${st.totals.uninvoiced ? ` (${st.totals.uninvoiced} ${t('st.uninvoiced')})` : ''}</span></div>` : ''}
+        <div class="sum doc-total"><span>${t('st.invTotal')}</span><span>${m(st.totals.invoices)}</span></div>
+        <div class="sum doc-total"><span>${t('st.paid')}</span><span>${m(st.totals.paid + st.totals.collections)}</span></div>
+        <div class="sum doc-total"><span>${t('st.returns')}</span><span>${m(-st.totals.returns)}</span></div>
         <div class="sum doc-total big"><span>${t('st.net')}</span><b>${m(st.totals.net)}</b></div>
         ${st.totals.refundsCash ? `<div class="sum doc-total"><span>${t('st.refundsCash')}</span><span>${m(st.totals.refundsCash)}</span></div>` : ''}
         ${st.closing < 0
           ? `<div class="sum doc-total big"><span>${t('st.creditLine')}</span><b>${m(Math.abs(st.closing))}</b></div>`
-          : `<div class="sum doc-total big"><span>المستحق</span><b>${m(st.closing)}</b></div>`}
+          : `<div class="sum doc-total big"><span>${t('st.due')}</span><b>${m(st.closing)}</b></div>`}
       </div>
       <div class="card">
         <h2>${t('st.moves')} · ${esc(curLabel(cur))}</h2>

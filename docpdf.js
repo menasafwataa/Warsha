@@ -95,8 +95,12 @@ export function docPages(doc = {}) {
 
   const header = () => {
     const { ctx } = page;
+    // ارتفاع الشريط بيتمدد مع عدد سطور البيانات: قبل كده كان ثابت ١٢٠، فلما بقى فيه
+    // ٣ سطور (العميل · التليفون · التاريخ) التالت كان بيتكتب أبيض على أبيض — مش ظاهر
+    // خالص على الورق، مع إنه موجود في طبقة النص. بيانات بتزيد = بلوك بيتمدد.
+    const bandH = 96 + Math.max(0, meta.length) * 24;
     ctx.fillStyle = '#0f3d3a';
-    ctx.fillRect(0, 0, PAGE.w, 120);
+    ctx.fillRect(0, 0, PAGE.w, bandH);
     ctx.fillStyle = '#ffffff';
     cellText(ctx, doc.workshop || '', PAGE.w - PAD, PAD, 52, { bold: true, size: 30 });
     cellText(ctx, doc.workshopLine || '', PAGE.w - PAD, PAD, 92, { size: 20 });
@@ -116,7 +120,7 @@ export function docPages(doc = {}) {
       my += 24;
     }
     ctx.fillStyle = '#111111';
-    y = 170;
+    y = bandH + 50;
   };
 
   const tableHead = () => {
