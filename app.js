@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v827 · 2026-12-23';
+const APP_VERSION = 'v828 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v827'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v828'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1864,6 +1864,7 @@ const routes = [
   [/^\/dashboard$/, () => viewDashboard()],
   [/^\/arcs$/, () => viewArcs()],
   [/^\/waste$/, () => viewWaste()],
+  [/^\/diag$/, () => viewDiag()],
   [/^\/order\/([^/]+)\/print\/([^/]+)$/, (m) => viewPrintDoc(m[1], m[2])],
   [/^\/production$/, () => viewProduction()],
   [/^\/bench$/, () => viewBench()],
@@ -3924,7 +3925,7 @@ try {
 } catch (e) { void e; }
 function saveDiagPanel(reason) {
   try {
-    const data = { reason, snapshot: saveDiagSnapshot(), trace: saveTrace };
+    const data = { reason, savedAt: new Date().toISOString(), snapshot: saveDiagSnapshot(), trace: saveTrace };
     try { localStorage.setItem('saveDiag', JSON.stringify(data)); } catch (e) { void e; }
     document.querySelectorAll('#saveDiagBox').forEach((d) => d.remove());
     const box = document.createElement('div');
@@ -3932,20 +3933,16 @@ function saveDiagPanel(reason) {
     box.className = 'card';
     box.style.cssText = 'border-color:#b06a00;background:#fff8ec;margin:10px 4px';
     const last = saveTrace && saveTrace.steps.length ? saveTrace.steps[saveTrace.steps.length - 1] : null;
-    box.innerHTML = `<h2 style="color:#8a4b00;font-size:15px">الحفظ ما خلصش — تشخيص</h2>
-      <p class="muted" style="font-size:12.5px;margin:0 0 8px">آخر خطوة: ${esc(last ? last.step + ' (+' + last.t + 'ms)' : 'ما بدأش')} · ${esc(reason || '')}</p>
-      <button class="btn primary block" id="saveDiagDl">نزّل ملف التشخيص</button>
-      <pre id="saveDiagPre" style="font-size:10.5px;white-space:pre-wrap;max-height:180px;overflow:auto;margin:8px 0 0"></pre>`;
+    // اللي بيتعرض للمستخدم سطر عربي واحد مفهوم. تفاصيل التشخيص (JSON) كانت
+    // بتتحط على الشاشة بالكامل — مستخدم عادي مش المفروض يشوف snapshot و trace.
+    // الملف بيتحفظ في التخزين المحلي وبينزل من الإعدادات → تشخيص.
+    box.innerHTML = `<h2 style="color:#8a4b00;font-size:15px">الحفظ ما خلصش</h2>
+      <p class="muted" style="font-size:12.5px;margin:0 0 8px">جرّب تاني. لو المشكلة فضلت، التفاصيل في الإعدادات ← تشخيص.</p>`;
     (document.getElementById('view') || document.body).prepend(box);
-    box.querySelector('#saveDiagPre').textContent = JSON.stringify(data, null, 1).slice(0, 4000);
-    box.querySelector('#saveDiagDl').onclick = () => {
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'save-diag.json';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    };
+    void last;
+    // مفيش زرار تنزيل على شاشة الأمر: التفاصيل بتتحفظ في localStorage وتنزل من
+    // الإعدادات ← تشخيص (viewDiag).
+    void data;
   } catch (e) { void e; }
 }
 
@@ -6532,7 +6529,8 @@ function viewSettings() {
     </form>
     <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>
     <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">${esc(arDatesInText(t('set.version', { v: APP_VERSION })))}</p>
-    <p style="text-align:center;margin-top:4px"><a href="#/about" style="font-size:13px">${t('about.open')}</a></p>`;
+    <p style="text-align:center;margin-top:4px"><a href="#/about" style="font-size:13px">${t('about.open')}</a></p>
+    <p style="text-align:center;margin-top:2px"><a href="#/diag" style="font-size:12px;color:#777">تشخيص</a></p>`;
   // الزجاج: سعر المتر لكل نوع، بيتحفظ أول ما تخرج من الخانة
   const saveGlass = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
   root0.querySelectorAll('input[name="langPick"]').forEach((el) => {
@@ -20589,6 +20587,34 @@ function viewWaste() {
   root.querySelector('#wsTo').onchange = (e) => { state.wasteTo = e.target.value; viewWaste(); };
   root.querySelector('#wsPrint').onclick = () => printReport(view());
 }
+
+// ===== تشخيص =====
+// مكان مخفي لملف التشخيص: مش على شاشة الأمر، ومش في وش المستخدم العادي.
+function viewDiag() {
+  setHeader('تشخيص', '#/settings');
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem('saveDiag') || 'null'); } catch (e) { data = null; }
+  const when = data && data.savedAt ? arDate(String(data.savedAt).slice(0, 10)) : '';
+  view().innerHTML = `
+    <div class="card">
+      <h2>ملف التشخيص</h2>
+      <p class="muted" style="font-size:12.5px">آخر محاولة حفظ سجّلت تفاصيل. الملف ده للدعم الفني — مفيش فيه أسماء عملاء ولا مبالغ.</p>
+      ${data ? `<div class="sum"><span>آخر تسجيل</span><span>${esc(when || '—')}</span></div>
+        <button class="btn primary block" id="diagDl">نزّل ملف التشخيص</button>` : '<p class="muted">مفيش ملف مسجل.</p>'}
+      <button class="btn block" id="diagClear" style="margin-top:8px">امسح الملف</button>
+    </div>`;
+  const dl = view().querySelector('#diagDl');
+  if (dl) dl.onclick = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'save-diag.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+  view().querySelector('#diagClear').onclick = () => { localStorage.removeItem('saveDiag'); toast('اتمسح'); viewDiag(); };
+}
+
 // ===== طباعة بالبراند: عرض سعر وأمر تشغيل =====
 function openPrintDoc(doc, extra = null) {
   const root = document.createElement('div');
