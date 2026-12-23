@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v800 · 2026-12-23';
+const APP_VERSION = 'v801 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v800'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v801'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7647,11 +7647,20 @@ function todayCardHtml() {
       ${rows.slice(0, 4).map((r) => `<a class="item" href="${href}" style="text-decoration:none;color:inherit">
         <div class="grow"><div class="name">${esc(detail(r).name)}</div><div class="sub">${esc(detail(r).sub)}</div></div><div class="amt">›</div></a>`).join('')}</div>`
     : '');
+  const promises = (state.purchaseRequests || [])
+    .filter((r) => r.promisedDate && !(r.receivedAll) )
+    .filter((r) => {
+      try { const pr = poProgress(r, state.deliveries || []); if (pr.received >= pr.ordered) return false; } catch (e) { void e; }
+      const d = String(r.promisedDate).slice(0, 10);
+      return isToday(d) || late(d);
+    });
+  const promiseG = commitGroup(t('today.promise'), promises,
+    (r) => ({ name: (state.suppliers.find((x) => x.id === r.supplierId) || {}).name || t('today.noSupplier'), sub: arDate(String(r.promisedDate)) }), '#/requests');
   const chequeG = commitGroup(t('today.cheques'), cheques,
     (c) => ({ name: t('today.chequeName', { a: egp(c.amount) }), sub: arDate(String(c.chequeDueDate || c.date || '')) }), '#/treasury');
   const paintG = commitGroup(t('today.paint'), paintDue,
     (r) => ({ name: (state.suppliers.find((x) => x.id === r.batch.supplierId) || {}).name || t('today.noSupplier'), sub: `${t('today.paintSub', { n: arDigits(r.pending) })} · ${arDate(String(r.dueDate))}` }), '#/painting');
-  const body = due + lateG + readyG + waitingG + chequeG + paintG;
+  const body = due + lateG + readyG + waitingG + promiseG + chequeG + paintG;
   return `<div class="card" id="todayCard">
     <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('today.title')}</h2><a href="#/orders" style="font-size:13px;color:var(--teal);text-decoration:none">${t('today.all')}</a></div>
     ${body || `<p class="muted" style="margin:8px 0 0">${t('today.none')}</p>`}
@@ -16271,7 +16280,7 @@ function viewRequestNew() {
   // القطاع المرجعي (مثال منشور) مش بيتعرض في قوايم القطاعات — بيانات تعليمية مش قطاع شغل
   const psList = Object.entries(S.profileSystems || {}).filter(([k]) => k !== 'ref');
   const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
-  const draft = state.poDraft || (state.poDraft = { supplierId: '', date: todayISO(), lines: [], note: '' });
+  const draft = state.poDraft || (state.poDraft = { supplierId: '', date: todayISO(), promisedDate: '', lines: [], note: '' });
   const rows = draft.lines.map((l, i) => `<div class="sum" data-line="${i}">
     <span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc((roles.find((r) => r[0] === l.role) || [0, l.role])[1])}${l.color ? ' · ' + esc(l.color) : ''}</span>
     <span>${esc(l.bars)} عود${l.pricePerBar ? ' · ' + egp(l.pricePerBar) : ' · السعر مش متسجل'} <button class="btn" data-del="${i}" style="margin-inline-start:6px">حذف</button></span>
@@ -16284,7 +16293,9 @@ function viewRequestNew() {
           ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}" ${draft.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
         </select></div>
         <div style="width:140px"><label>التاريخ</label>${dmyField('poDate', esc(draft.date), { target: '#poDate' })}<input id="poDate" type="hidden" value="${esc(draft.date)}"></div>
+        <div style="width:140px"><label>${esc(t('po.promise'))}</label>${dmyField('poPromise', esc(draft.promisedDate || ''), { target: '#poPromise' })}<input id="poPromise" type="hidden" value="${esc(draft.promisedDate || '')}"></div>
       </div>
+      <p class="muted" style="font-size:12px;margin:2px">${esc(t('po.promiseHint'))}</p>
       <div class="field"><label>ملاحظة</label><input id="poNote" value="${esc(draft.note)}" placeholder="مثال: تسليم يوم الأحد"></div>
     </div>
     <div class="card">
@@ -16311,6 +16322,7 @@ function viewRequestNew() {
     const bars = num(root.querySelector('#poBars').value);
     if (!(bars > 0)) { toast('عدد الأعواد لازم يكون أكبر من صفر'); return; }
     const price = root.querySelector('#poPrice').value;
+    draft.promisedDate = root.querySelector('#poPromise').value || '';
     draft.lines = [...draft.lines, {
       profileSystem: root.querySelector('#poPs').value,
       role: root.querySelector('#poRole').value,
@@ -16330,6 +16342,8 @@ function viewRequestNew() {
       note: root.querySelector('#poNote').value,
       lines: draft.lines
     });
+    // وعد المورد: حقل واحد على الطلبية، وبيغذّي تذكير «وعد مورد» في شاشة الورشة
+    po.promisedDate = root.querySelector('#poPromise').value || draft.promisedDate || '';
     po.workshopId = wid();
     await db.put('purchaseRequests', po);
     state.purchaseRequests = [...(state.purchaseRequests || []), po];
@@ -16356,6 +16370,7 @@ function viewRequest(id) {
     <div class="card">
       <div class="sum"><span>المورد</span><span>${esc(sup ? sup.name : 'من غير مورد')}</span></div>
       <div class="sum"><span>التاريخ</span><span>${esc(arDate(po.date))}</span></div>
+      ${po.promisedDate ? `<div class="sum"><span>وعد المورد</span><span>${esc(arDate(po.promisedDate))}</span></div>` : ''}
       <div class="sum"><span>الحالة</span><b>${esc(prog.statusName)}</b></div>
       <div class="sum"><span>مستلم من مطلوب</span><span>${esc(prog.received)} من ${esc(prog.ordered)} وحدة</span></div>
       ${prog.amount ? `<div class="sum"><span>المبلغ</span><span>${egp(prog.amount)}</span></div>` : '<div class="sum"><span>المبلغ</span><span>السعر مش متسجل</span></div>'}
