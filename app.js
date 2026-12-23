@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v804 · 2026-12-23';
+const APP_VERSION = 'v805 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v804'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v805'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4475,7 +4475,9 @@ function viewOrder(id) {
     ${(() => {
       const inv = (state.invoices || []).find((i) => i.id === o.invoiceId && i.voided !== true);
       if (!inv) return '';
-      const delta = Math.round(((Number(o.total) || 0) - (Number(inv.total) || 0)) * 100) / 100;
+      const adjs = (state.invoices || []).filter((i) => i.adjustmentOf === inv.id && i.voided !== true);
+      const invoiced = (Number(inv.total) || 0) + adjs.reduce((sm, i) => sm + (Number(i.total) || 0), 0);
+      const delta = Math.round(((Number(o.total) || 0) - invoiced) * 100) / 100;
       if (!(Math.abs(delta) > 0.009)) return '';
       const shown = (delta > 0 ? '+' : '−') + egp(Math.abs(delta));
       return `<div class="card" id="deltaCard" style="border:2px solid #b3261e">
@@ -4777,7 +4779,9 @@ function viewOrder(id) {
   if (deltaBtn) deltaBtn.onclick = async () => {
     const inv = (state.invoices || []).find((i) => i.id === o.invoiceId && i.voided !== true);
     if (!inv) return;
-    const delta = Math.round(((Number(o.total) || 0) - (Number(inv.total) || 0)) * 100) / 100;
+    const adjs = (state.invoices || []).filter((i) => i.adjustmentOf === inv.id && i.voided !== true);
+    const invoiced = (Number(inv.total) || 0) + adjs.reduce((sm, i) => sm + (Number(i.total) || 0), 0);
+    const delta = Math.round(((Number(o.total) || 0) - invoiced) * 100) / 100;
     if (!(Math.abs(delta) > 0.009)) return;
     deltaBtn.disabled = true;
     try {
