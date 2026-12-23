@@ -6,13 +6,13 @@
 // cache-first، لأنها نادرًا ما تتغير وأول تحميل لها هو اللي بيهم.
 //
 // ولما الشبكة تفشل (ورشة من غير نت)، بنرجع للكاش — فالتطبيق يفضل شغال أوف لاين زي الأول.
-const CACHE = 'sanaie-v789';
+const CACHE = 'sanaie-v790';
 const CODE_RE = /\.(?:js|mjs|css|html|webmanifest|json)$/i;
 // ملفات الأوف لاين: الحزمة الواحدة + الصفحة والستايل والأيقونات والخطوط.
 // قبل كده كانت القايمة فيها ~١٣٠ موديول، فالتركيب الأول كان بينزّل البرنامج مرتين
 // (الحزمة + كل الموديولات) — على موبايل في مصر ده كان بيمنع البرنامج إنه يفتح أصلاً.
 const ASSETS = [
-  './', './index.html', './styles.css', './app.bundle.7168f5b5.js', './manifest.webmanifest',
+  './', './index.html', './styles.css', './app.bundle.3a3e332f.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   './icon-192-maskable.png', './icon-512-maskable.png',
   './fonts/cairo-arabic.woff2', './fonts/cairo-latin.woff2',

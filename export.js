@@ -196,8 +196,19 @@ export function datasets(state = {}, helpers = {}) {
 
   if (helpers.painting) {
     push('painting', 'الدهان',
-      [{ key: 'date', name: 'التاريخ' }, { key: 'sent', name: 'مرسل' }, { key: 'accepted', name: 'رجع' }, { key: 'rejected', name: 'مرفوض' }, { key: 'pending', name: 'عند الدهان' }, { key: 'cost', name: 'التكلفة' }],
-      (helpers.painting.rows || []).map((r) => ({ date: iso(r.batch.date), sent: r.sent, accepted: r.accepted, rejected: r.rejected, pending: r.pending, cost: r.cost })));
+      // المورد وسعر العود لازم يبقوا في الملف: الملف ده بيتقارن بفاتورة المورد،
+      // وتكلفة من غير مورد = مش معروف مين اتدفعله كام.
+      [{ key: 'date', name: 'التاريخ' }, { key: 'supplierName', name: 'المورد' }, { key: 'pricePerBar', name: 'سعر العود' },
+       { key: 'sent', name: 'مرسل' }, { key: 'accepted', name: 'رجع' }, { key: 'rejected', name: 'مرفوض' },
+       { key: 'pending', name: 'عند الدهان' }, { key: 'cost', name: 'التكلفة' }],
+      (helpers.painting.rows || []).map((r) => ({
+        date: iso(r.batch.date),
+        supplierName: lab(L.supplier, r.batch.supplierId || ''),
+        pricePerBar: r.batch.pricePerBar == null ? '' : num(r.batch.pricePerBar),
+        sent: r.sent, accepted: r.accepted, rejected: r.rejected, pending: r.pending,
+        // التكلفة نفس رقم الكارت على الشاشة — مش حساب تاني
+        cost: r.cost == null ? '' : num(r.cost)
+      })));
   }
 
   // ===== الأرباح شهر بشهر: من نفس دالة ربح الشهر =====
