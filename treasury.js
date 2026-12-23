@@ -180,7 +180,7 @@ function settingsCurrency(settings = {}) {
 }
 
 export function treasuryLedger(settings = {}, documents = {}) {
-  const { payments = [], supplierMoves = [], expenses = [], returns = [], transfers = [], reconciliations = [] } = documents;
+  const { payments = [], supplierMoves = [], expenses = [], returns = [], transfers = [], reconciliations = [], wages = [] } = documents;
   const accounts = accountsOf(settings);
   const fallback = defaultAccountId(settings);
   const rows = new Map();
@@ -221,6 +221,14 @@ export function treasuryLedger(settings = {}, documents = {}) {
   // الشيك الصادر المعلّق مش خارج من البنك لسه — يتخصم لما يتحصّل
   for (const m of supplierMoves) if (m.kind === 'payment' && countsInBank(m)) add(accOf(m), 'out', m.amount, m);
   for (const e of expenses) add(e.accountId || fallback, 'out', e.amount, e);
+  // دفعة الأجر فلوس خرجت من الدرج: قبل كده كانت بتنقص «أجور مستحقة» وتفضل
+  // الخزنة زي ما هي، فشاشة الفلوس تقول فلوس موجودة وهي مش موجودة.
+  // اللي بيتدفع من بره الورشة (fromCash === false) ما بيلمسش الخزنة.
+  for (const w of wages) {
+    if (!w || (w.kind !== 'payment' && w.kind !== 'advance')) continue;
+    if (w.fromCash === false) continue;
+    add(w.accountId || fallback, 'out', w.amount, w);
+  }
   for (const r of returns) if (r.kind === 'purchase' && r.terms === 'cash') add(r.accountId || fallback, 'in', r.amount, r);
   // مرتجع بيع بكاش: الفلوس رجعت للعميل من الدرج. مرتجع بالحساب مابيمسّش الخزنة.
   for (const r of returns) if (r.kind === 'sale' && r.refund === 'cash') add(r.accountId || fallback, 'out', r.amount, r);
@@ -277,7 +285,7 @@ export function treasuryLedger(settings = {}, documents = {}) {
  * المصدر هو المستندات، وآخر رصيد لازم يساوي رصيد الحساب في جدول الأرصدة.
  */
 export function treasuryMoves(settings = {}, documents = {}, accountId = '') {
-  const { payments = [], supplierMoves = [], expenses = [], returns = [], transfers = [], reconciliations = [] } = documents;
+  const { payments = [], supplierMoves = [], expenses = [], returns = [], transfers = [], reconciliations = [], wages = [] } = documents;
   const accounts = accountsOf(settings);
   const acc = accounts.find((a) => a.id === accountId) || accounts.find((a) => a.id === defaultAccountId(settings));
   if (!acc) return { rows: [], closing: 0, account: null };
@@ -295,6 +303,11 @@ export function treasuryMoves(settings = {}, documents = {}, accountId = '') {
   for (const p of payments) if (mine(p) && countsInBank(p)) add(p.date, 'دفعة من عميل', p.customerName || p.ref || '', 'in', p.amount, p);
   for (const m of supplierMoves) if (m.kind === 'payment' && mine(m) && countsInBank(m)) add(m.date, 'دفعة لمورد', m.supplierName || '', 'out', m.amount, m);
   for (const e of expenses) if (mine(e)) add(e.date, 'مصروف', e.note || e.category || '', 'out', e.amount, e);
+  for (const w of wages) {
+    if (!w || (w.kind !== 'payment' && w.kind !== 'advance') || w.fromCash === false) continue;
+    if (!mine(w)) continue;
+    add(w.date, 'دفعة أجر', w.workerName || '', 'out', w.amount, w);
+  }
   for (const r of returns) {
     if (!mine(r)) continue;
     if (r.kind === 'purchase' && r.terms === 'cash') add(r.date, 'مرتجع مورد نقدي', r.reason || '', 'in', r.amount, r);
