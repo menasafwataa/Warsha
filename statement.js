@@ -2,6 +2,7 @@
 // المصادر: رصيد افتتاحي + فواتير − مدفوعات − مرتجعات. مفيش رقم بيتحسب من غير مستنده.
 
 import { egp, egpIn, arDigits, arDatesInText } from './model.js';
+import { t } from './i18n.js';
 import { reasonShown } from './returns.js';
 import { liveInvoices } from './invoice.js';
 
@@ -19,32 +20,32 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
   const opening = r2(customer.openingBalance);
   const rows = [];
   if (opening) {
-    rows.push({ date: '', kind: 'opening', label: 'رصيد افتتاحي', debit: opening > 0 ? opening : 0, credit: opening < 0 ? -opening : 0 });
+    rows.push({ date: '', kind: 'opening', label: t('stmt.opening'), debit: opening > 0 ? opening : 0, credit: opening < 0 ? -opening : 0 });
   }
   for (const inv of invoices) {
     rows.push({
       date: inv.date, kind: 'invoice',
-      label: `فاتورة ${inv.number}${inv.orderId ? '' : ''}`,
+      label: t('stmt.invoice', { n: inv.number }),
       debit: r2(inv.total), credit: 0, refId: inv.id
     });
     if (Number(inv.paid) > 0) {
-      rows.push({ date: inv.date, kind: 'payment', label: `دفعة على فاتورة ${inv.number}`, debit: 0, credit: r2(inv.paid), refId: inv.id });
+      rows.push({ date: inv.date, kind: 'payment', label: t('stmt.payment', { n: inv.number }), debit: 0, credit: r2(inv.paid), refId: inv.id });
     }
   }
   for (const p of payments) {
     // المدفوعات المستقلة (مش مربوطة بفاتورة) بتتحسب كتحصيل
     if (p.invoiceId && invoices.some((i) => i.id === p.invoiceId)) continue;
-    rows.push({ date: p.date, kind: 'collection', label: p.note ? `تحصيل — ${p.note}` : 'تحصيل', debit: 0, credit: r2(p.amount), refId: p.id });
+    rows.push({ date: p.date, kind: 'collection', label: p.note ? `${t('stmt.collection')} — ${p.note}` : t('stmt.collection'), debit: 0, credit: r2(p.amount), refId: p.id });
   }
   for (const r of returns) {
     if (r.kind !== 'sale') continue;
     // أسباب المرتجع المولّدة من البرنامج كانت بتطلع إنجليزي في كشف عربي —
     // reasonShown بيعرضها عربي حتى لو مخزَّنة من نسخة قديمة، وسيب اللي كتبه المستخدم.
     const shownWhy = reasonShown(r.reason);
-    rows.push({ date: r.date, kind: 'return', label: shownWhy ? `مرتجع — ${shownWhy}` : 'مرتجع بيع', debit: 0, credit: r2(r.amount), refId: r.id });
+    rows.push({ date: r.date, kind: 'return', label: shownWhy ? `${t('stmt.returnLabel')} — ${shownWhy}` : t('stmt.saleReturn'), debit: 0, credit: r2(r.amount), refId: r.id });
     // الكاش اللي رجع للعميل: ساب الورشة، فبيتسجل عليه تاني — والخزنة هي اللي اتحركت
     if (r.refund === 'cash') {
-      rows.push({ date: r.date, kind: 'refund', label: 'كاش اترد للعميل', debit: r2(r.amount), credit: 0, refId: r.id });
+      rows.push({ date: r.date, kind: 'refund', label: t('stmt.refundCash'), debit: r2(r.amount), credit: 0, refId: r.id });
     }
   }
   rows.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.kind).localeCompare(String(b.kind)));
