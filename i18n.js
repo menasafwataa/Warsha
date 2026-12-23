@@ -3415,6 +3415,8 @@ const DICT = {
     'paint.sub': 'Each batch sends bars to the painter, and records what came back accepted or rejected. Cost = bars × price per bar, counted from the moment they go out (not only when they come back). Rejected bars return to stock and are counted as waste; accepted bars stay out because they went into the job.',
     'paint.overIssueAsk': 'The quantity going out is more than the stock has:\n{list}\n\nIf you continue, the stock balance goes below zero. Continue?',
     'paint.overIssueStop': 'The batch was not saved — the quantity is more than what is available.',
+    'paint.needPrice': 'Price per bar is empty. Enter it first — without it the batch cost is not counted.',
+    'paint.needPriceToast': 'Batch not saved — enter the price per bar',
     'paint.savedNegative': 'The batch was saved, but the balance is now negative: {list}',
     'inst.moved': 'Order is now: {a} · {b}',
     'glass.word': 'Glass',
