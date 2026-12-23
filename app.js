@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v779 · 2026-12-23';
+const APP_VERSION = 'v780 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v779'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v780'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -569,9 +569,13 @@ async function boot() {
   }
   // خط الأساس للدمج: أي حقل يختلف عن النسخة دي بعد كده يبقى الشاشة هي اللي غيّرته
   state.settingsBase = structuredClone(state.settings);
-  // معرّف التثبيت: أساس بصمة الجهاز اللي كود التنشيط مربوط بيها — بيتولد مرة ويفضل مع الورشة
-  if (!state.settings.installId) {
-    state.settings.installId = `inst-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  // معرّف الجهاز: أساس بصمة الجهاز اللي كود التنشيط مربوط بيها.
+  // كان محفوظ جوّه إعدادات الورشة، فأول ورشة تانية (فرع) كانت بتطلع ببصمة مختلفة
+  // والترخيص يبان مجاني بعد ريفريش. دلوقتي مفتاح واحد على مستوى الجهاز،
+  // بيتولد مرة واحدة ومابيتغيّرش، وكل الورش بتقرا نفسه.
+  const devInstallId = deviceInstallId(state.settings);
+  if (state.settings.installId !== devInstallId) {
+    state.settings.installId = devInstallId;
     try { await saveWorkshop(); } catch (err) { void err; }
   }
   // ترحيلات الإعدادات: بتشتغل مرة عند الفتح، وبتحفظ بس لو غيّرت حاجة
@@ -581,7 +585,7 @@ async function boot() {
     if (changed) await saveWorkshop();
   } catch (err) { void err; }
 
-  try { state.fingerprint = await deviceFingerprint(state.settings.installId); } catch (err) { state.fingerprint = ''; void err; }
+  try { state.fingerprint = await deviceFingerprint(devInstallId); } catch (err) { state.fingerprint = ''; void err; }
   syncAdSlot();
   window.addEventListener('online', syncAdSlot);
   window.addEventListener('offline', syncAdSlot);
@@ -1342,6 +1346,27 @@ async function migrateInvoicePaidField() {
     await saveWorkshop();
     await db.saveSettings(state.settings);
   } catch (e) { console.warn('invoice paid migration', e); }
+}
+
+// ===== معرّف الجهاز =====
+// مفتاح واحد في localStorage لكل الجهاز. لو مش موجود: بناخد installId القديم
+// (اللي كان محفوظ في إعدادات الورشة) عشان ترخيص المستخدمين الحاليين ما يبوظش،
+// وإلا بنولّد واحد جديد.
+const DEVICE_ID_KEY = 'warsha:device:installId';
+function newInstallId() {
+  return `inst-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+function deviceInstallId(settings = {}) {
+  try {
+    const saved = localStorage.getItem(DEVICE_ID_KEY);
+    if (saved) return saved;
+    const id = String((settings || {}).installId || '') || newInstallId();
+    localStorage.setItem(DEVICE_ID_KEY, id);
+    return id;
+  } catch (e) {
+    // متصفح مقفول التخزين: البصمة هتبقى للجلسة دي بس — الترخيص مش هيفضل مفعّل
+    return String((settings || {}).installId || '') || newInstallId();
+  }
 }
 
 // ===== ترخيص الجهاز (مش الورشة) =====
@@ -15994,7 +16019,7 @@ function viewReservations() {
     <div class="list">
       ${res.rows.length ? res.rows.map((r) => `<div class="item">
         <div class="grow">
-          <div class="name">${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
+          <div class="name">${esc(orderDocLabel({ id: r.orderId, label: r.label }))}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
           <div class="sub">${t('resv.orderLine', { date: esc(r.date || ''), need: esc(r.need), res: esc(r.reserved), short: r.short > 0 ? t('resv.short', { n: esc(r.short) }) : t('resv.ready') })}${r.offcutsUsed ? ' · ' + t('resv.bundles', { n: esc(r.offcutsUsed) }) : ''}</div>
           ${r.groups.map((g) => `<div class="sub" style="font-size:12px">${t('resv.groupLine', { ps: esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem), role: esc(partsLabel(g.roleName || g.role, getLang())), color: g.color ? ' · ' + esc(colourLabel(g.color)) : '', av: esc(g.available), res: esc(g.reserved), short: g.short ? t('resv.groupShort', { n: esc(g.short) }) : '' })}</div>`).join('')}
         </div>
@@ -17587,11 +17612,16 @@ function viewExport() {
     stockBalances: bal,
     aging: agingOf(),
     payroll: monthPayroll(state.workers || [], state.wages || [], state.attendance || [], S, month),
-    reservations: allocateReservations((state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed'), {
-      reportOf: (o) => { try { return materialsOf(o).report; } catch (e) { return null; } },
-      deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
-      adjustments: state.adjustments || [], returns: state.returns || []
-    }),
+    reservations: (() => {
+      const r = allocateReservations((state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed'), {
+        reportOf: (o) => { try { return materialsOf(o).report; } catch (e) { return null; } },
+        deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [],
+        adjustments: state.adjustments || [], returns: state.returns || []
+      });
+      // رقم الأمر في الملف زي الشاشة بالحرف — مش المعرّف الداخلي (demo-o1)
+      r.rows = (r.rows || []).map((x) => ({ ...x, label: orderDocLabel({ id: x.orderId, label: x.label }) }));
+      return r;
+    })(),
     glass: glassOrderFor((state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed'),
       (o) => { try { return materialsOf(o).report; } catch (e) { return null; } }, S),
     painting: paintingSummary(state.paintings || [], state.paintingReturns || []),
@@ -17642,6 +17672,10 @@ function viewExport() {
         } catch (e) { return k; }
       },
       expenseType: (k, n) => { try { return expTypeLabel(k, n || k); } catch (e) { return n || k; } },
+      // اسم الصنايعي من نفس اللي الشاشة بتعرضه — مش معرّف زي demo-w1
+      worker: (id) => {
+        try { return (state.workers.find((w) => w.id === id) || {}).name || ''; } catch (e) { return ''; }
+      },
       // حالات الحضور من إعدادات الورشة نفسها — نفس اللي في القايمة المنسدلة
       attendance: (k) => {
         try {
