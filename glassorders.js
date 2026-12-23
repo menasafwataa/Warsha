@@ -92,12 +92,19 @@ function groupByType(lines = []) {
  */
 export function glassPurchaseList(agg = {}, settings = {}) {
   const wastePct = num(settings.glassWastePct, 10);
-  const rows = (agg.totals ? agg.totals.byType : []).map((t) => ({
-    ...t,
-    buyM2: r2(t.areaM2 * (1 + wastePct / 100)),
-    wastePct,
-    amount: t.pricePerM2 != null ? r2(t.areaM2 * (1 + wastePct / 100) * t.pricePerM2) : null
-  }));
+  // الرقم اللي الشاشة بتقوله هو نفس الرقم اللي الفاتورة بتتسجل بيه.
+  // قبل كده الشاشة كانت بتضرب المساحة الخام في السعر، والفاتورة بتضرب المساحة
+  // المقرّبة (٣.٤٨٧ ضد ٣.٤٩) — فرق قرشين على نفس الطلب. التقريب بيحصل مرة واحدة
+  // على الكمية اللي بتتشرى، وبعد كده الضرب.
+  const rows = (agg.totals ? agg.totals.byType : []).map((t) => {
+    const buyM2 = r2(num(t.areaM2) * (1 + wastePct / 100));
+    return {
+      ...t,
+      buyM2,
+      wastePct,
+      amount: t.pricePerM2 != null ? r2(buyM2 * num(t.pricePerM2)) : null
+    };
+  });
   const totalArea = r2(rows.reduce((a, r) => a + r.areaM2, 0));
   const totalBuy = r2(rows.reduce((a, r) => a + r.buyM2, 0));
   const totalAmount = rows.some((r) => r.amount != null) ? r2(rows.reduce((a, r) => a + num(r.amount), 0)) : null;
