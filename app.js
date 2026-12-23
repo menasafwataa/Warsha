@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v741 · 2026-12-23';
+const APP_VERSION = 'v742 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v741'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v742'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6003,7 +6003,7 @@ function viewSettings() {
     } catch (err) { if (cloudOut) cloudOut.textContent = err && err.message ? err.message : t('cloud.failed'); }
   };
   const settingsForm=$('#sf');
-  const saveSettingsForm=async(leave=false)=>{
+  const saveSettingsForm=async(leave=false, quiet=false)=>{
     if(!settingsForm.reportValidity())return false;
     const f=new FormData(settingsForm);
     // حدود المقاسات: الخانة كانت بتاخد أي رقم في السكوت (سالب، أو أقل حد أكبر من الأكبر).
@@ -6107,7 +6107,7 @@ function viewSettings() {
     await saveSettingsMerged();
     // لو العملة ما اتغيّرتش: الرسالة لازم تقول كده — قبل كده توست «تم حفظ الإعدادات»
     // كان بيغطّي رسالة الإلغاء، فاللي اختار عملة جديدة يفتكر إنها اتغيّرت.
-    toast(keepOldCurrency
+    if (!quiet) toast(keepOldCurrency
       ? t('cur.changeCancelled', { cur: nm(workshopCurrency(s.currency || DEFAULT_WORKSHOP_CURRENCY)) })
       : t('settings.saved'));
     // لو العملة ما اتغيّرتش: نفضل على الإعدادات عشان الرسالة تتقرا (كانت بتختفي مع الانتقال)
@@ -6115,6 +6115,13 @@ function viewSettings() {
     return true;
   };
   settingsForm.addEventListener('submit',e=>{e.preventDefault();saveSettingsForm().catch(()=>toast(departureCopy.failure));});
+  // v742: أي تعديل في الإعدادات بيتحفظ في المخزن فور ما الخانة تتغيّر — مش بس بزرار الحفظ.
+  // قبل كده: القيمة تبان على الشاشة وتفضل بعد ريفريش، لكن النسخة الاحتياطية تطلع من غيرها.
+  let settingsAutoT = null;
+  settingsForm.addEventListener('change', () => {
+    clearTimeout(settingsAutoT);
+    settingsAutoT = setTimeout(() => { saveSettingsForm(true, true).catch(() => {}); }, 400);
+  });
   registerScreenDraft({save:()=>{
     const other=[...view().querySelectorAll(watchedFields)].some(el=>!settingsForm.contains(el)&&rememberedFields.has(el)&&!el.disabled&&!el.readOnly&&rememberedFields.get(el)!==fieldStamp(el));
     return other?false:saveSettingsForm(true);
