@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v748 · 2026-12-23';
+const APP_VERSION = 'v749 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v748'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v749'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1745,6 +1745,7 @@ const routes = [
   [/^\/settings\/deduction-compare(?:\?.*)?$/, () => viewDeductionCompare()],
   [/^\/settings\/catalog$/, () => viewCatalog()],
   [/^\/settings\/costs$/, () => viewCosts()],
+  [/^\/about$/, () => viewAbout()],
   [/^\/settings\/tax$/, () => viewTaxSettings()],
   [/^\/settings\/sync$/, () => viewSyncSettings()],
   [/^\/settings\/marble$/, () => viewMarbleSettings()],
@@ -4068,15 +4069,51 @@ async function designImageForCustomer(url, o) {
   } catch (e) { void e; return url; }
 }
 
+// آيفون/آيباد: البلوتوث الحراري مش متاح فيه — بنقول للمستخدم البديل قبل ما يدوس
+function isIOS() {
+  try {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  } catch (e) { void e; return false; }
+}
+
+// ===== عن البرنامج: الأيقونة والاسم والنسخة من مكان واحد، واللينكات من إعدادات الورشة =====
+// ممنوع تخترع لينك: اللي مش متسجل في الإعدادات بيتكتب «الحساب لسه مش متصل».
+function viewAbout() {
+  setHeader(t('about.title'), '#/settings');
+  const SOCIALS = [
+    { key: 'tiktok', name: 'TikTok' },
+    { key: 'facebook', name: 'Facebook' },
+    { key: 'instagram', name: 'Instagram' },
+    { key: 'youtube', name: 'YouTube' }
+  ];
+  const socials = (state.settings && state.settings.socials) || {};
+  view().innerHTML = `
+    <div class="card" style="text-align:center">
+      <img src="./icon-192.png" alt="" style="width:96px;height:96px;border-radius:22px;margin:0 auto 10px;display:block;background:#f5f2ec">
+      <h2 style="margin:0">${esc(t('about.appName'))}</h2>
+      <p class="muted" style="margin:6px 0 0;font-size:12px">${esc(arDatesInText(t('set.version', { v: APP_VERSION })))}</p>
+      <p class="muted" style="margin:6px 0 0;font-size:12px">${t('about.tagline')}</p>
+    </div>
+    <div class="card">
+      <h2>${t('about.links')}</h2>
+      ${SOCIALS.map((s2) => {
+        const url = String(socials[s2.key] || '').trim();
+        return url
+          ? `<a class="item" href="${esc(url)}" target="_blank" rel="noopener"><div class="grow"><div class="name">${esc(s2.name)}</div><div class="sub" dir="ltr">${esc(url)}</div></div></a>`
+          : `<div class="item"><div class="grow"><div class="name">${esc(s2.name)}</div><div class="sub">${esc(t('about.notConnected'))}</div></div></div>`;
+      }).join('')}
+      <p class="muted" style="font-size:12px;margin:8px 4px 0">${t('about.linksNote')}</p>
+    </div>`;
+}
+
 function showPreviewDialog(dataUrl, paperMm) {
   const d = document.createElement('dialog');
   d.className = 'card no-print';
   d.style.cssText = 'max-width:min(94vw,460px);width:100%';
   d.innerHTML = `<h2>${getLang() === 'en' ? `Preview — ${paperMm} mm` : `معاينة — ${paperMm} مم`}</h2>
     <img src="${esc(dataUrl)}" style="width:100%;border:1px solid var(--line);border-radius:8px;background:#fff" alt="">
-    <p class="muted" style="font-size:12px">${getLang() === 'en'
-      ? 'This is exactly what the thermal sheet looks like. To send it to a Bluetooth printer, open this screen in Chrome on the phone with the printer paired.'
-      : 'دي الورقة زي ما هتطلع بالظبط. للإرسال لطابعة بلوتوث، افتح الشاشة دي في كروم على الموبايل والطابعة متقترنة.'}</p>
+    <p class="muted" style="font-size:12px">${t('print.previewNote')}</p>
     <button class="btn primary block" type="button">${getLang() === 'en' ? 'Close' : 'قفل'}</button>`;
   document.body.append(d);
   d.querySelector('button').onclick = () => d.remove();
@@ -4210,6 +4247,7 @@ function viewOrder(id) {
         ${PAPER_WIDTHS.map((mm) => `<option value="${mm}" ${paperMmOf(state.settings) === mm ? 'selected' : ''}>${arDigits(mm)} ${t('unit.mm')}</option>`).join('')}
       </select>
     </div>
+    ${isIOS() ? `<p class="muted" style="font-size:11.5px;margin:-2px 2px 8px">${t('print.iosNote')}</p>` : ''}
     <button class="btn primary block" type="button" id="orderIssue" data-order="${esc(o.id)}" style="margin-bottom:8px">${esc(t('ord.issueBtn'))}</button>
     <p class="muted" id="orderIssueNote" style="font-size:11.5px;margin:-4px 2px 8px"></p>
     <a class="btn block" href="#/order/${esc(o.id)}/materials" style="margin-bottom:8px">${t('ord.materialsReport')}</a>
@@ -4509,6 +4547,7 @@ function viewOrder(id) {
   // أي فشل بيطلع رسالة، ولو المتصفح مايدعمش بلوتوث بنعرض معاينة الورقة كصورة.
   if (thermal) thermal.onclick = async () => {
     try {
+      closeOpenDialogs();
       if (incompleteToast(o)) return;
       const paper = $('#orderPaper');
       const paperMm = num(paper && paper.value) || paperMmOf(state.settings);
@@ -4591,6 +4630,8 @@ function viewOrder(id) {
   // تصدير صورة التصميم للعميل (واتساب) — نفس المشهد اللي على الشاشة
   const expImg = $('#exportDesign');
   if (expImg) expImg.onclick = async () => {
+    // المعاينة المفتوحة كانت بتمنع أي حاجة تبان بعدها — بنقفلها الأول
+    closeOpenDialogs();
     const base = orderImage(o.units || [], state.settings, 1400);
     if (!base) { toast(t('export.none')); return; }
     // v746: الصورة كانت رسمة رمادية من غير أي نص — مش حاجة تتبعت لعميل.
@@ -4623,6 +4664,33 @@ function viewOrder(id) {
   };
 }
 
+// القطاع في ورقة العميل: الاسم المختصر في العمود، والوصف الكامل مرة واحدة تحت الجدول.
+// أسماء القطاعات بيانات الورشة — ما تتترجمش.
+function profileOf(line) {
+  const id = (line && line.profileSystem) || '';
+  const ps = (state.settings && state.settings.profileSystems && state.settings.profileSystems[id]) || null;
+  if (!ps) return null;
+  const full = String(ps.name || id).trim();
+  if (!full) return null;
+  const short = String(ps.shortName || ps.short || '').trim() || full.split(/[(\[·-]/)[0].trim().slice(0, 14);
+  return { key: id, short: short || full, full };
+}
+const profileShort = (line) => { const p2 = profileOf(line); return p2 ? p2.short : '—'; };
+
+// عزل اتجاهي للمقاس: «200×120» في مستند RTL بيتقلب في الـPDF لـ«120×200».
+// الحل: علامات LRI/PDI حوالين المقاس — نفس اللي بيعمله <bdi dir="ltr"> على الشاشة.
+const isoLtr = (s) => (s == null || s === '' ? '' : `\u2066${s}\u2069`);
+
+// أي نافذة معاينة مفتوحة بتتقفل قبل أي زرار تاني — وإلا المستخدم يدوس ومفيش حاجة بتحصل
+function closeOpenDialogs() {
+  try {
+    document.querySelectorAll('dialog[open]').forEach((d) => {
+      try { d.close(); } catch (e) { void e; }
+      d.remove();
+    });
+  } catch (e) { void e; }
+}
+
 // ===== ورقة العميل =====
 function viewSheet(id) {
   const o = state.orders.find((x) => x.id === id);
@@ -4638,12 +4706,23 @@ function viewSheet(id) {
       ${o.design && o.design.image ? `<img src="${o.design.image}" alt="تصميم الغرفة" style="width:100%;max-height:360px;object-fit:contain;border-radius:10px;margin:8px 0;background:#f5f2ec;border:1px solid #e3ded4">` : ''}
       <div id="sheetScenes" class="row" style="margin-top:10px;${o.design && o.design.image ? 'display:none' : ''}"></div>
       <table>
-        <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
+        <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('sheet.profile'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
         <tbody>
-          ${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
-          ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
+          ${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(profileShort(l))}</td><td>${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
+          ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>—</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
+      ${(() => {
+        // كل قطاع مرة واحدة تحت الجدول: الاسم المختصر فوق، والوصف الكامل هنا
+        const seen = new Map();
+        for (const l of (o.lines || [])) {
+          const ps = profileOf(l);
+          if (!ps) continue;
+          if (!seen.has(ps.key)) seen.set(ps.key, ps);
+        }
+        if (!seen.size) return '';
+        return `<div class="muted" style="font-size:11.5px;margin:4px 2px 8px">${[...seen.values()].map((ps) => `${esc(ps.short)}: ${esc(ps.full)}`).join(' · ')}</div>`;
+      })()}
       <div class="sum"><span>${t('ord.itemsTotal')}</span><span>${egp(o.itemsTotal)}</span></div>
       ${o.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(o.extrasTotal)}</span></div>` : ''}
       ${Number(o.discountAmount) > 0 ? `<div class="sum"><span>${t('sheet.discount')}</span><span>${egpMinusIn(o, o.discountAmount)}</span></div>` : ''}
@@ -5903,7 +5982,8 @@ function viewSettings() {
       <button class="btn primary block" type="submit">حفظ الإعدادات</button>
     </form>
     <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>
-    <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">${esc(arDatesInText(t('set.version', { v: APP_VERSION })))}</p>`;
+    <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">${esc(arDatesInText(t('set.version', { v: APP_VERSION })))}</p>
+    <p style="text-align:center;margin-top:4px"><a href="#/about" style="font-size:13px">${t('about.open')}</a></p>`;
   // الزجاج: سعر المتر لكل نوع، بيتحفظ أول ما تخرج من الخانة
   const saveGlass = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
   root0.querySelectorAll('input[name="langPick"]').forEach((el) => {
@@ -19597,7 +19677,7 @@ function viewPrintDoc(orderId, kind) {
         // مقاسات الوحدات على أمر الشغل: الصنايعي محتاج مقاس الفتحة، مش أطوال القص بس
         ...(units.length ? [{
           label: tl('doc.sizes'),
-          value: units.map((u) => `${u.widthCm != null ? u.widthCm : '—'}×${u.heightCm != null ? u.heightCm : '—'}${Number(u.count) > 1 ? ` ×${u.count}` : ''}`).join('  ·  ')
+          value: units.map((u) => `${isoLtr(`${u.widthCm != null ? u.widthCm : '—'}×${u.heightCm != null ? u.heightCm : '—'}`)}${Number(u.count) > 1 ? ` ×${u.count}` : ''}`).join('  ·  ')
         }] : [])
       ],
       head: docLang === 'en' ? WORK_ORDER_HEAD_EN : WORK_ORDER_HEAD,
@@ -19658,7 +19738,7 @@ function viewPrintDoc(orderId, kind) {
       rows: items.map((it) => ({
         cells: [
           it.colour ? `${docItemName(it, docLang) || ''} · ${it.colour}` : (docItemName(it, docLang) || ''),
-          it.size || (it.wCm ? `${it.wCm}×${it.hCm}` : ''),
+          isoLtr(it.size || (it.wCm ? `${it.wCm}×${it.hCm}` : '')),
           it.qty || 1,
           it.pricePerM2 != null ? egp(it.pricePerM2, docLang) : '',
           it.total != null ? egp(it.total, docLang) : ''
