@@ -21,7 +21,7 @@ ok('مفيش مسودة بيقول السبب', () => {
 
 ok('استثناء في الحفظ بيتبلّغ', () => {
   const i = src.indexOf('async function saveDraft(existing, btn = null)');
-  const body = src.slice(i, i + 1400);
+  const body = src.slice(i, i + 2400);
   assert.ok(/catch \(err\) \{[\s\S]*reportFailure\(err\);/.test(body), 'الاستثناء بيروح في الفراغ');
 });
 
@@ -39,7 +39,7 @@ ok('خطأ الحساب بيظهر جنب الزرار', () => {
 ok('التشخيص بيتكتب وبيتنزّل لو الحفظ وقف', () => {
   assert.ok(/function saveMark\(step, extra\)/.test(src), 'مفيش تسجيل خطوات');
   assert.ok(/function saveDiagPanel\(reason\)/.test(src), 'مفيش لوحة تشخيص');
-  assert.ok(/if \(saveTrace && !saveTrace\.done\) saveDiagPanel/.test(src), 'مفيش مؤقّت ٣ ثواني');
+  assert.ok(/if \(saveTrace && !saveTrace\.done && !waiting\) saveDiagPanel/.test(src), 'مفيش مؤقّت ٣ ثواني (أو بقى بيحترم سؤال مفتوح)');
   assert.ok(/save-diag\.json/.test(src), 'مفيش ملف يتنزّل');
   assert.ok(/الدوسة وصلت للصفحة والهاندلر ما اشتغلش/.test(src), 'مفيش كشف للدوسة اللي الهاندلر ما شفهاش');
   assert.ok(/saveMark\('put-orders-start'\)/.test(src) && /saveMark\('put-orders-done'\)/.test(src), 'مش بيسجل الكتابة على التخزين');

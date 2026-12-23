@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v750 · 2026-12-23';
+const APP_VERSION = 'v751 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v750'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v751'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3717,7 +3717,10 @@ async function saveDraft(existing, btn = null) {
   saveMark('click', { btnId: btn ? btn.id : null });
   // لو الحفظ ما خلصش في ٣ ثواني، بنطلّع التشخيص — مش نسكت
   const diagTimer = setTimeout(() => {
-    if (saveTrace && !saveTrace.done) saveDiagPanel('الحفظ واقف أكتر من ٣ ثواني');
+    // الحفظ مش «واقف» لما يكون مستني رد على سؤال — البانل كان بيطلع بشكل فشل
+    // والمراجع يفتكره عيب حفظ (أمر ١٩ وحدة). بنستنى الإجابة الأول.
+    const waiting = document.querySelector('dialog[open]') || document.querySelector('.sheet');
+    if (saveTrace && !saveTrace.done && !waiting) saveDiagPanel('الحفظ واقف أكتر من ٣ ثواني');
   }, 3000);
   const anchor = btn || $('#save');
   // أي مسار بيرجع من غير ما يقول حاجة = «الزرار بيسكت». كل رجوع هنا بيقول سببه.
@@ -3868,9 +3871,13 @@ async function saveDraftInner(existing) {
   // أمر من غير وعد بيطلع «من غير وعد» في الإنتاج، ومحدش يعرف يسلم إمتى.
   if (!known && !String(saveDraftDoc.deliveryDate || '').trim()
       && !String((saveDraftDoc.production || {}).dueDate || '').trim()) {
-    const pickDate = await confirmSheet(t('ord.noDueAsk'), {
-      okText: t('ord.noDueSet'), cancelText: t('ord.noDueSkip'), danger: false
-    });
+    saveHint(saveAnchor, t('ord.waitingAnswer'));
+    let pickDate = false;
+    try {
+      pickDate = await confirmSheet(t('ord.noDueAsk'), {
+        okText: t('ord.noDueSet'), cancelText: t('ord.noDueSkip'), danger: false
+      });
+    } finally { saveHint(saveAnchor, null); }
     if (pickDate) {
       // نفتح القسم اللي فيه الخانة ونوديه عليها، ومفيش حفظ لحد ما يحدد أو يقول كمّل
       const box = document.querySelector('details[data-step-card="all"]');
@@ -7359,19 +7366,66 @@ function viewConsumables() {
 }
 
 // ===== الفواتير =====
-function viewInvoices() {
-  setHeader(t('inv.title'), '#/');
-  // الحالة والمدفوع من المستندات زي شاشة الفاتورة — كان بيقرا الحالة المخزّنة على الصف،
-  // ودفعة بعد الإنشاء أو مرتجع كانوا بيخلّوا القايمة تقول «عليها باقي» والشاشة تقول «مدفوعة».
+// فلاتر الفواتير: نفس شرائح شاشة الأوامر (`.tabs` + `.btn` + aria-pressed) —
+// ورشة عندها ١٠٠ فاتورة كانت بتتمرّر لحد ما توصل. البحث برقم الفاتورة أو اسم العميل.
+const INVOICE_FILTERS = ['all', 'paid', 'partial', 'unpaid', 'late'];
+
+function invoicesListRows(query, filter = state.invoiceFilter || 'all') {
+  const q = String(query || '').trim().toLowerCase();
   const docs = billingDocs();
-  const list = [...state.invoices]
+  return [...state.invoices]
     .map((i) => withDocumentedPaid(i, docs.payments, docs.returns))
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  view().innerHTML = list.length ? `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    .filter((i) => {
+      if (i.voided) return filter === 'all';
+      if (filter === 'paid' && i.status !== 'paid') return false;
+      if (filter === 'partial' && i.status !== 'partial') return false;
+      if (filter === 'unpaid' && i.status !== 'unpaid') return false;
+      if (filter === 'late') {
+        // متأخرة = عليها باقي وميعادها فات (نفس معنى «متأخر» في الأوامر)
+        const due = String(i.dueDate || i.date || '').slice(0, 10);
+        if (!(Number(i.remaining) > 0) || !due || due >= todayISO()) return false;
+      }
+      if (!q) return true;
+      const hay = `${i.number || ''} ${(i.customer || {}).name || ''} ${i.date || ''}`.toLowerCase();
+      return hay.includes(q) || digitsOf(i.number).includes(digitsOf(q) || '\u0000');
+    });
+}
+
+function invoicesListHTML(query, filter) {
+  const list = invoicesListRows(query, filter);
+  if (!list.length) return `<div class="card"><p class="muted">${(state.invoices || []).length ? t('inv.noMatch') : t('inv.empty')}</p></div>`;
+  return `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
       <div class="grow"><div class="name">${t('inv.no', { n: esc(String(i.number)) })}</div>
       <div class="sub">${i.voided ? `<b style="color:#b03030">${esc(t('inv.voidedShort'))}</b> · ` : ''}${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')}${i.voided ? '' : ' · ' + esc(t('status.' + i.status, null) || STATUS_LABEL[i.status] || '') + (i.remaining ? ' · ' + egpIn(i, i.remaining) : '')}</div></div>
-      <div class="amt">${i.total == null ? '—' : egpIn(i, i.total)}</div></a>`).join('')}</div>`
-    : `<div class="card"><p class="muted">${t('inv.empty')}</p></div>`;
+      <div class="amt">${i.total == null ? '—' : egpIn(i, i.total)}</div></a>`).join('')}</div>`;
+}
+
+function viewInvoices() {
+  setHeader(t('inv.title'), '#/');
+  const filter = state.invoiceFilter || 'all';
+  const q = String(state.invoiceQuery || '').trim();
+  view().innerHTML = `
+    <div class="card">
+      <input id="invSearch" type="search" placeholder="${t('inv.search')}" value="${esc(q)}">
+      <div class="tabs" style="margin:10px 0 0">
+        <button class="btn" data-invfilter="all" aria-pressed="${filter === 'all'}">${t('ord.all')}</button>
+        <button class="btn" data-invfilter="paid" aria-pressed="${filter === 'paid'}">${t('status.paid')}</button>
+        <button class="btn" data-invfilter="partial" aria-pressed="${filter === 'partial'}">${t('status.partial')}</button>
+        <button class="btn" data-invfilter="unpaid" aria-pressed="${filter === 'unpaid'}">${t('status.unpaid')}</button>
+        <button class="btn" data-invfilter="late" aria-pressed="${filter === 'late'}">${t('ord.late')}</button>
+      </div>
+    </div>
+    <div id="invList">${invoicesListHTML(q, filter)}</div>`;
+  view().querySelectorAll('[data-invfilter]').forEach((b) => {
+    b.onclick = () => { state.invoiceFilter = b.dataset.invfilter; viewInvoices(); };
+  });
+  const box = view().querySelector('#invSearch');
+  if (box) box.addEventListener('input', () => {
+    state.invoiceQuery = box.value;
+    const listEl = view().querySelector('#invList');
+    if (listEl) listEl.innerHTML = invoicesListHTML(box.value, state.invoiceFilter || 'all');
+  });
 }
 
 // ===== قايمة القص: كل قطعة، طولها الصافي، زاويتها، والطول المطلوب قصه =====
@@ -12044,6 +12098,23 @@ function accQty(v) {
 }
 
 /** تأكيد في التطبيق بدل confirm بتاع المتصفح: نفس الكلام، وأزرار بتقول اللي هيحصل. */
+// سؤال مفتوح مستني رد: بنقولها جنب زرار الحفظ بدل ما الزرار يبان ميت.
+function saveHint(anchor, msg) {
+  try {
+    const host = (anchor && anchor.parentElement) || null;
+    if (!host) return;
+    let el = host.querySelector('.save-hint');
+    if (!msg) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'save-hint muted';
+      el.style.cssText = 'font-size:11.5px;margin:2px 2px 8px;color:#b06a00';
+      host.insertBefore(el, anchor.nextSibling);
+    }
+    el.textContent = msg;
+  } catch (e) { void e; }
+}
+
 function confirmSheet(body, { okText = 'تمام، كمّل', cancelText = 'رجوع', danger = true } = {}) {
   return new Promise((resolve) => {
     // كارت تأكيد واحد بس في الوقت نفسه. كارت قديم سايبه المستخدم من شاشة تانية
