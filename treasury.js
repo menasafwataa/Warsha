@@ -117,6 +117,12 @@ export function accountForMethodCurrency(settings = {}, method = '', currency = 
       const cash = /نقد|كاش|cash/i.test(m) || !m;
       const pick = cash ? sameKind.find((a) => a.kind === 'cash') : sameKind.find((a) => a.kind === 'bank');
       if (pick) return pick.id;
+      // الشيك/التحويل مايخصمش من الخزنة حتى لو الخزنة هي اللي بعملة المستند:
+      // أي حساب بنكي أفضل من خزنة كاش — الفلوس بتتحرك في البنك مش في الدرج.
+      if (!cash) {
+        const anyBank = list.find((a) => a.kind === 'bank');
+        if (anyBank) return anyBank.id;
+      }
       return sameKind[0].id;
     }
   }
