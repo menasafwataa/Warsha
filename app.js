@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v805 · 2026-12-23';
+const APP_VERSION = 'v806 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v805'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v806'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4420,19 +4420,9 @@ function viewOrder(id) {
       <div class="muted" style="font-size:12px;margin-top:4px">${esc(t('q.daysMismatchHint'))}</div>
     </div>`;
   })();
-  // الأمر والفاتورة مختلفين في الإجمالي: لازم يبان، مش يتساب في السكوت
-  const invoiceMismatch = (() => {
-    const live = (state.invoices || []).find((i) => i.orderId === o.id && i.voided !== true);
-    if (!live) return '';
-    const a = Number(o.total) || 0;
-    const b = Number(live.total) || 0;
-    if (Math.abs(a - b) < 0.01) return '';
-    return `<div class="card" id="invMismatch" style="border-color:#b03030;background:#fdecec">
-      <b style="color:#8a1c1c">${esc(t('ord.invMismatch', { n: arDigits(live.number), a: egp(a), b: egp(b) }))}</b>
-      <div class="muted" style="font-size:12px;margin-top:4px">${esc(t('ord.invMismatchHint'))}</div>
-      <a class="btn block" href="#/invoice/${esc(live.id)}" style="margin-top:8px;text-align:center">${esc(t('ord.openInvoice'))}</a>
-    </div>`;
-  })();
+  // لو الأمر والفاتورة مختلفين، شريط الفرق تحت هو اللي بيقولها وبيصلّحها.
+  // (الشريط القديم اللي كان بيقول «عدّل الفاتورة أو الغيها» اتشال — بقى بيقول حاجة غلط.)
+  const invoiceMismatch = '';
   const designLine = designNewer
     ? `<div class="card" id="designNewer" style="border-color:#e8c9a0;background:#fff9f0">
         <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
