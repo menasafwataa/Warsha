@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v747 · 2026-12-23';
+const APP_VERSION = 'v748 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v747'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v748'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3985,6 +3985,15 @@ const colourTypeLabel = (key) => t(key === 'panel' ? 'colour.typePanel' : (key =
 
 // كارت جاهزية التنفيذ: كل بند من بيانات الأمر نفسه، والرابط بيفتح نفس الأمر على الخطوة اللي بتقفل البند
 /** معاينة ورقة حرارية كصورة — مخرج واضح لما الطابعة البلوتوث مش متاحة. */
+// اسم التصميم: الاسم الافتراضي بيتخزن وقت الإنشاء بلغة الشاشة ساعتها،
+// فلازم يتبع لغة العرض الحالية. الاسم اللي المستخدم كتبه بنفسه ما يتلمسش.
+const DESIGN_DEFAULT_NAMES = ['New design', 'تصميم جديد'];
+function designShownName(d) {
+  const nm = String((d && d.name) || '').trim();
+  if (!nm) return t('design.untitled');
+  if (DESIGN_DEFAULT_NAMES.includes(nm)) return t('q3.name');
+  return nm;
+}
 const DESIGN_ORDER_WORD = 'أمر';
 const DESIGN_UNIT_WORD = { one: 'وحدة', many: 'وحدات' };
 const DESIGN_M2 = 'م²';
@@ -4026,7 +4035,15 @@ async function designImageForCustomer(url, o) {
     c.fillText(sizes, W - 24, head + img.height + Math.round(foot * 0.34));
     c.font = `${Math.round(W * 0.017)}px system-ui, -apple-system, sans-serif`;
     const area = units.reduce((a2, u) => a2 + (num(u.widthCm) * num(u.heightCm)) / 10000, 0);
-    c.fillText(`${units.length} ${units.length === 1 ? DESIGN_UNIT_WORD.one : DESIGN_UNIT_WORD.many} · ${area.toFixed(2)} ${DESIGN_M2}`, W - 24, head + img.height + Math.round(foot * 0.66));
+    // سطر الوحدات: كل مقطع بيترسم لوحده LTR — العربي والأرقام والـ«م²» في سطر واحد
+    // كانوا بيتقلبوا (الرقم يقفز لآخر السطر و«م²» تطلع «²م») لأن تشكيل الـbidi بيقلب الجملة.
+    const segs = [String(units.length), ' ', (units.length === 1 ? DESIGN_UNIT_WORD.one : DESIGN_UNIT_WORD.many), ' · ', area.toFixed(2), ' ', 'م', '²'];
+    c.direction = 'ltr'; c.textAlign = 'left';
+    const totalW = segs.reduce((w2, s2) => w2 + c.measureText(s2).width, 0);
+    let sx = W - 24 - totalW;
+    const unitsY = head + img.height + Math.round(foot * 0.66);
+    for (const s2 of segs) { c.fillText(s2, sx, unitsY); sx += c.measureText(s2).width; }
+    c.textAlign = 'right';
     return cv.toDataURL('image/png');
   } catch (e) { void e; return url; }
 }
@@ -4568,6 +4585,13 @@ function viewOrder(id) {
       toast(t('ord.designSaved'));
     } catch (e) { void e; }
     const blob = await (await fetch(url)).blob();
+    // v748: الشاشة كانت بتوعد بمعرض، والمعرض بيفضل فاضي. الصورة بقت بتتحفظ فيه فعلاً.
+    try {
+      const imageId = await putPhoto(mediaId('gal'), blob);
+      const rec = galleryRecord({ order: { ...o, workshopId: wid() }, imageId });
+      await db.put(GALLERY_STORE, rec);
+      state.gallery = [...(state.gallery || []), rec];
+    } catch (e) { void e; }
     const name = `تصميم-${(o.customer && o.customer.name) || 'أمر'}-${o.id.split('-').pop()}.png`;
     const file = new File([blob], name, { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
@@ -18132,7 +18156,7 @@ function viewDesigns() {
           const price = empty ? `<span class="badge">${esc(t('design.emptyPrice'))}</span>` : designPriceText(tot);
           return `<div class="item${isAlt ? ' altrow' : ''}"${isAlt ? ' style="padding-right:26px;font-size:13px"' : ''}>
           <a class="grow" href="#/design/${esc(d.id)}" style="text-decoration:none;color:inherit;display:block">
-            <div class="name">${isAlt ? '↳ ' : ''}${esc(isAlt ? (altName(d) || t('design.untitled')) : (d.name || t('design.untitled')))}${d.approved ? ` <span class="badge">${t('design.altApproved')}</span>` : ''}</div>
+            <div class="name">${isAlt ? '↳ ' : ''}${esc(isAlt ? (altName(d) || t('design.untitled')) : designShownName(d))}${d.approved ? ` <span class="badge">${t('design.altApproved')}</span>` : ''}</div>
             <div class="sub">${esc((d.customer && d.customer.name) || t('design.noCustomer'))} · ${arDigits(roomAreaM2(d.room))} ${t('unit.m2')} · ${d.orderId ? t('design.hasOrder') : t('design.noOrder')}</div>
           </a>
           <div class="amt">${price}</div>
@@ -18178,7 +18202,7 @@ function viewDesigns() {
       const d = (state.designs || []).find((x) => x.id === btn.dataset.designdel);
       if (!d) return;
       if (d.orderId) { toast(t('design.cantDelete')); return; }
-      if (!await confirmSheet(t('design.deleteAsk', { name: d.name || t('design.untitled') }), { okText: t('common.delete') })) return;
+      if (!await confirmSheet(t('design.deleteAsk', { name: designShownName(d) }), { okText: t('common.delete') })) return;
       try { await db.del('designs', d.id); } catch (err) { void err; }
       state.designs = (state.designs || []).filter((x) => x.id !== d.id);
       toast(t('design.deleted'));
@@ -18190,7 +18214,7 @@ function viewDesigns() {
 function viewDesignRecord(id) {
   const design = (state.designs || []).find((d) => d.id === id);
   if (!design) { location.hash = '#/designs'; return; }
-  setHeader(design.name || t('design.untitled'), '#/designs');
+  setHeader(designShownName(design), '#/designs');
   const saveDesign = async (room) => {
     const prevDesign = JSON.parse(JSON.stringify(design));
     design.room = room;

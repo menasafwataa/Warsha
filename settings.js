@@ -52,7 +52,7 @@ export const DEFAULT_SETTINGS = {
   stockCostMethod: 'fifo',
   // الأجور الافتراضية من أرقام منشورة (تقديري) — الورشة تعدّلها من إعدادات التكلفة
   costs: { wages: { alu_tech: 650, helper: 325, painter: 550 }, m2PerDay: null, overheads: {} },
-  currencies: [{ code: 'EGP', name: 'جنيه مصري', symbol: 'ج', rate: 1, base: true }, { code: 'USD', name: 'دولار أمريكي', symbol: '$', rate: 50 }, { code: 'EUR', name: 'يورو', symbol: '€', rate: 54 }],
+  currencies: [{ code: 'EGP', name: 'جنيه مصري', symbol: 'ج.م', rate: 1, base: true }, { code: 'USD', name: 'دولار أمريكي', symbol: '$', rate: 50 }, { code: 'EUR', name: 'يورو', symbol: '€', rate: 54 }],
 
   // Each workshop explicitly chooses its cutting profile by material and job type.
   defaultProfileSystem: null,
