@@ -16,11 +16,14 @@ console.log('version.json =', JSON.stringify(vj));
 let bad = 0;
 if (!vj || String(vj.version) !== String(want)) { console.log(`✗ النسخة المنشورة ${vj && vj.version} مش ${want}`); bad += 1; }
 
-const b = await head('app.bundle.js');
-console.log(`${b.status === 200 ? '✓' : '✗'} app.bundle.js — ${b.status} · ${b.size} بايت`);
+// الاسم المتغيّر (app.bundle.<hash>.js) هو اللي الصفحة بتستورده — بنتحقق منه هو
+const idxHtml = await fetch(base + bust).then((r) => r.text());
+const bundleName = (idxHtml.match(/app\.bundle\.[0-9a-f]{8}\.js/) || idxHtml.match(/app\.bundle\.js/) || ['app.bundle.js'])[0];
+const b = await head(bundleName);
+console.log(`${b.status === 200 ? '✓' : '✗'} ${bundleName} — ${b.status} · ${b.size} بايت`);
 if (b.status !== 200) bad += 1;
 
-const text = await fetch(base + 'app.bundle.js' + bust).then((r) => r.text());
+const text = await fetch(base + bundleName + bust).then((r) => r.text());
 const refs = [...new Set([...text.matchAll(/(?:from\s*|import\s*\(\s*)["']\.\/([^"']+)["']/g)].map((m) => m[1]))];
 console.log(`ملفات مستوردة: ${refs.length}`);
 for (const ref of refs) {

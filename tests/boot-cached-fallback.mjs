@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.ok(/startCached\s*=\s*\(\)\s*=>\s*import\('\.\/app\.bundle\.js'\)/.test(html), 'محاولة الكاش ناقصة');
+assert.ok(/startCached\s*=\s*\(\)\s*=>\s*import\('\.\/app\.bundle(\.[0-9a-f]{8})?\.js'\)/.test(html), 'محاولة الكاش ناقصة');
 assert.ok(/attempt\(2\)/.test(html), 'محاولة الكاش مش مربوطة');
 assert.ok(/\},\s*20000\);/.test(html), 'الحرس لسه ٨ ثواني');
 assert.ok(!/Loading is stuck/.test(html), 'كلام «التحميل واقف» رجع');
