@@ -95,7 +95,7 @@ let fontCache = null;
  * بيحمّل الخط المضمّن مرة واحدة. لو مش موجود، بيرجّع null وبنسيب الملف صور بس.
  * @returns {Promise<{bytes:Uint8Array, gidOf:Function, widthOf:Function}|null>}
  */
-export async function loadPdfFont(url = 'fonts/DejaVuSans.ttf') {
+export async function loadPdfFont(url = 'fonts/pdf-text.ttf') {
   if (fontCache) return fontCache;
   try {
     const res = await fetch(url, { cache: 'force-cache' });
