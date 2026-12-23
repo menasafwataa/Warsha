@@ -89,6 +89,18 @@ export function docPages(doc = {}) {
   // التاريخ عمود قصير، والحركة هي اللي بيتكتب فيها كلام طويل.
   const wide = Number.isInteger(doc.wideCol) && doc.wideCol >= 0 && doc.wideCol < colCount ? doc.wideCol : 0;
   colW[wide] = Math.max(220, tableW - numericW * (colCount - 1));
+  // عرض أدنى لعمود معيّن: عمود التاريخ في كشف الحساب لازم يشيل «19 December 2026»
+  // كامل — كان ١٥٠px فبيطلع «19 December …».
+  if (doc.colMin && typeof doc.colMin === 'object') {
+    for (const k of Object.keys(doc.colMin)) {
+      const i = Number(k);
+      const v = Number(doc.colMin[k]);
+      if (Number.isInteger(i) && i >= 0 && i < colCount && v > 0) colW[i] = Math.max(colW[i], v);
+    }
+    // لو الأعمدة الأدنى خدت مساحة أكبر من الجدول، البند العريض بيتقلّ عشان ما يطلعش بره
+    const sum = colW.reduce((a, b) => a + b, 0);
+    if (sum > tableW && colW[wide] > 220) colW[wide] = Math.max(220, colW[wide] - (sum - tableW));
+  }
 
   let page = newPage();
   let y = PAD;
@@ -184,12 +196,15 @@ export function docPages(doc = {}) {
     for (const t of totals) {
       const big = !!t.big;
       cellText(ctx, t.label, PAGE.w - PAD, PAD, y, { bold: big, size: big ? 26 : 21 });
-      // القيمة جنب الليبل مباشرةً (مش على حرف الورقة) عشان العين تربطهم
+      // القيمة جنب الليبل مباشرةً: المسافة بتتحسب من عرض الليبل نفسه، مش رقم ثابت.
+      // الرقم الثابت (٢٥٠) كان بيخلي «12,276.25 EGP» يتراكب على «Total invoices».
+      ctx.font = FONT(big ? 26 : 21, big);
+      const labelW = ctx.measureText(String(t.label || '')).width;
+      const valueX = Math.max(PAD, PAGE.w - PAD - labelW - (big ? 28 : 24));
       ctx.direction = 'ltr';
       ctx.textAlign = 'left';
-      ctx.font = FONT(big ? 26 : 21, big);
-      ctx.fillText(String(t.value == null ? '' : t.value), PAGE.w - PAD - (big ? 300 : 250), y);
-      rec(ctx, t.value, PAGE.w - PAD - (big ? 300 : 250), y, big ? 26 : 21, 'left');
+      ctx.fillText(String(t.value == null ? '' : t.value), valueX, y);
+      rec(ctx, t.value, valueX, y, big ? 26 : 21, 'left');
       y += big ? 44 : 34;
     }
   }
