@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v773 · 2026-12-23';
+const APP_VERSION = 'v774 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v773'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v774'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15612,6 +15612,11 @@ function viewSheets() {
   };
 }
 
+// مكان كل ميزة مدفوعة في البرنامج — الوعد لازم يقول للمستخدم هو فين
+const PRO_FEATURE_ROUTE = {
+  profits: '#/reports', users: '#/settings/users', excel: '#/export', branches: '#/workshops', video: '#/orders'
+};
+
 function viewSubscribe() {
   setHeader(t('pro.current'), '#/settings');
   const st = licenseState(state.settings);
@@ -15640,9 +15645,22 @@ function viewSubscribe() {
     </div>
     <div class="card">
       <h2>${esc(t('pro.features'))}</h2>
-      <ul style="margin:0;padding-inline-start:18px">
-        ${Object.values(PRO_FEATURES).map((n) => `<li>${esc(n)}</li>`).join('')}
-      </ul>
+      <p class="muted" style="font-size:12px;margin:0 0 6px">${esc(t('pro.gateBody'))}</p>
+      ${Object.entries(PRO_FEATURES).map(([key, name]) => {
+        // كارت لكل ميزة: اسمها + سطر واحد يعني إيه + مكانها في البرنامج.
+        // قبل كده كانت قايمة أسماء بس — وعد من غير ما المستخدم يعرف هو فين ولا بيدّي إيه.
+        const route = PRO_FEATURE_ROUTE[key] || '';
+        return `<div class="item" style="align-items:flex-start">
+          <div class="grow">
+            <div class="name">${esc(name)}</div>
+            <div class="sub muted" style="font-size:12px">${esc(t('pro.hint.' + key))}</div>
+          </div>
+          <div style="text-align:end">
+            ${st.pro ? `<b style="font-size:12px;color:#0f766e">${esc(t('pro.featureOpen'))}</b>`
+              : (route ? `<a class="btn" href="${esc(route)}">${esc(t('pro.featureSee'))}</a>` : '')}
+          </div>
+        </div>`;
+      }).join('')}
     </div>`;
   const root = view();
   $('#copyFp', root).onclick = async () => {
