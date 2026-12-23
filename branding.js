@@ -100,7 +100,8 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
   // <tr> عادي، فالصنايعي في الصفحة التانية كان بيشوف أرقام من غير عناوين أعمدة.
   const headHtml = head.length ? `<thead><tr>${head.map((c) => `<th style="text-align:right;padding:6px 4px;border-bottom:2px solid #333;font-size:12px">${esc(c)}</th>`).join('')}</tr></thead>` : '';
   const rowsHtml = `<tbody>${rows.map((r, i) => `<tr style="background:${i % 2 ? '#fafafa' : '#fff'}">${(r.cells || r).map((c, ci) => `<td class="c${ci}" data-label="${esc(head[ci] || '')}" style="padding:5px 4px;border-bottom:1px solid #ddd;font-size:12px">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>`;
-  const totalsHtml = totals.filter((t) => t && t.value != null).map((t) => `<div style="display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid #ddd;font-size:13px"><span>${esc(t.label)}</span><b>${esc(t.value)}</b></div>`).join('');
+  // class="sum" مقصود: مولّد الـPDF بيقرا الإجماليات من نفس الكلاس اللي في ورقة العميل
+  const totalsHtml = totals.filter((t) => t && t.value != null).map((t) => `<div class="sum doc-total" style="display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid #ddd;font-size:13px"><span>${esc(t.label)}</span><b>${esc(t.value)}</b></div>`).join('');
   const dir = lang === 'en' ? 'ltr' : 'rtl';
   const html = `<div class="doc-print" dir="${dir}" style="font-family:inherit;color:#111;max-width:190mm;margin:0 auto">
     <div style="display:flex;align-items:center;gap:12px;border-bottom:${big ? '3px' : '1px'} solid #0f3d3a;padding-bottom:${big ? 12 : 6}px;margin-bottom:12px">
