@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v792 · 2026-12-23';
+const APP_VERSION = 'v793 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v792'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v793'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7594,7 +7594,29 @@ function todayCardHtml() {
   // «مستني خامات» بتعرض بس اللي مش ظاهر فوقها، وبتقول قد إيه منها ظاهر فوق
   const above = s.waiting.filter((r) => shown.has(r.id)).length;
   const waitingG = group(t('today.waiting'), s.waiting.filter((r) => !shown.has(r.id)), (r) => t('today.open', { n: arDigits(r.open) }), above ? ' · ' + t('today.moreAbove', { n: arDigits(above) }) : '');
-  const body = due + lateG + readyG + waitingG;
+  // التزامات مالهاش شاشة أمر: شيك بيستحق، ورجوع دفعة دهان. «النهاردة» و«متأخر» بس —
+  // ده اللي بيحرج، مش جدول مواعيد كامل.
+  const today = todayISO();
+  const late = (d) => !!d && d < today;
+  const isToday = (d) => d === today;
+  const cheques = pendingOutCheques(state.supplierMoves || [])
+    .filter((c) => { const d = String(c.chequeDueDate || c.date || '').slice(0, 10); return isToday(d) || late(d); });
+  const paintDue = (() => {
+    try {
+      const sum = paintingSummary(state.paintings || [], state.paintingReturns || []);
+      return sum.rows.filter((r) => r.pending > 0 && r.dueDate && (isToday(String(r.dueDate).slice(0, 10)) || late(String(r.dueDate).slice(0, 10))));
+    } catch (e) { return []; }
+  })();
+  const commitGroup = (label, rows, detail, href) => (rows.length
+    ? `<div style="margin-top:8px"><div class="muted" style="font-size:12px">${esc(label)} (${arDigits(rows.length)})</div>
+      ${rows.slice(0, 4).map((r) => `<a class="item" href="${href}" style="text-decoration:none;color:inherit">
+        <div class="grow"><div class="name">${esc(detail(r).name)}</div><div class="sub">${esc(detail(r).sub)}</div></div><div class="amt">›</div></a>`).join('')}</div>`
+    : '');
+  const chequeG = commitGroup(t('today.cheques'), cheques,
+    (c) => ({ name: t('today.chequeName', { a: egp(c.amount) }), sub: arDate(String(c.chequeDueDate || c.date || '')) }), '#/treasury');
+  const paintG = commitGroup(t('today.paint'), paintDue,
+    (r) => ({ name: (state.suppliers.find((x) => x.id === r.batch.supplierId) || {}).name || t('today.noSupplier'), sub: `${t('today.paintSub', { n: arDigits(r.pending) })} · ${arDate(String(r.dueDate))}` }), '#/painting');
+  const body = due + lateG + readyG + waitingG + chequeG + paintG;
   return `<div class="card" id="todayCard">
     <div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${t('today.title')}</h2><a href="#/orders" style="font-size:13px;color:var(--teal);text-decoration:none">${t('today.all')}</a></div>
     ${body || `<p class="muted" style="margin:8px 0 0">${t('today.none')}</p>`}
@@ -8442,6 +8464,7 @@ function viewShop() {
   const realRec = (x) => x && !/^demo-/.test(String(x.id || ''));
   const hasWork = [...(state.orders || []), ...(state.customers || []), ...(state.invoices || [])].some(realRec);
   view().innerHTML = `${stale.show && hasWork ? `<a class="stalebar" href="#/settings">${esc(getLang() === 'en' ? t('backup.noneYet') : stale.text)} ${t('backup.tapSave')}</a>` : ''}
+    ${todayCardHtml()}
     ${homeGrid()}
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center">
