@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v752 · 2026-12-23';
+const APP_VERSION = 'v753 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v752'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v753'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5654,7 +5654,10 @@ function viewInvoice(id, draft = null) {
     // v745: نفس إصلاح الورقة الحرارية — عملة «ج.م» وتاريخ عربي بالترتيب الصح
     const prevLangInv = moneyLang();
     setMoneyLang('ar');
-    return printThermal(inv, state.settings, { paperMm: paperMmOf(state.settings) })
+    // v753: المعاينة كانت بتقرا العرض المحفوظ وقت التحميل — الاختيار الجديد كان بيتجاهل.
+    // بنقرا قيمة الاختيار لحظة الضغط، ومنحفظهاش للاستخدام بعد كده بس.
+    const pSel = $('#orderPaper');
+    return printThermal(inv, state.settings, { paperMm: num(pSel && pSel.value) || paperMmOf(state.settings) })
     .then(() => toast(t('print.sent')))
       .catch((e) => toast(printerError(e)))
       .finally(() => setMoneyLang(prevLangInv));
@@ -6902,9 +6905,10 @@ function viewSupplier(id) {
     </div>
     <div class="row" style="margin-bottom:10px">
       <button class="btn" id="stXlsx">Excel</button>
-      <button class="btn" id="stPrint">طبع / PDF</button>
-      <button class="btn primary" id="stWa">واتساب</button>
-    </div>`;
+      <button class="btn" id="stPrint">طباعة</button>
+      <button class="btn primary" id="stWa">إرسال نص واتساب</button>
+    </div>
+    <p class="muted" style="font-size:11.5px;margin:-4px 2px 10px">${t('st.buttonsNote')}</p>`;
   const root = view();
   root.querySelectorAll('[data-sp]').forEach((el) => {
     el.addEventListener('change', async () => {
@@ -6943,7 +6947,9 @@ function viewSupplier(id) {
     ])
   ].join('\n');
   $('#stXlsx', root).onclick = () => exportXlsx(`كشف-${s.name}`, [{ name: 'كشف الحساب', rows: stRows }]);
-  $('#stPrint', root).onclick = () => printPaper(`كشف حساب — ${s.name}`, stText);
+  // v753: كان بيفتح تاب جديد ويكتب <pre> — العنوان كان بيتكرر والعملة بتتقلب («م.ج»).
+  // بقى نفس مسار كشف العميل: الصفحة نفسها بتتطبع بـwindow.print.
+  $('#stPrint', root).onclick = () => printReport(view(), { title: `كشف حساب — ${s.name}` });
   $('#stWa', root).onclick = () => shareText(`كشف حساب — ${s.name}`, stText);
 }
 
@@ -13957,9 +13963,10 @@ function viewCustomerStatement(id) {
       </div>`;
     }).join('')}
     <div class="row" style="margin-top:10px">
-      <button class="btn" id="csPrint">طباعة / PDF</button>
-      <button class="btn primary" id="csWa">واتساب</button>
+      <button class="btn" id="csPrint">طباعة</button>
+      <button class="btn primary" id="csWa">إرسال نص واتساب</button>
     </div>
+    <p class="muted" style="font-size:11.5px;margin:-4px 2px 10px">${t('st.buttonsNote')}</p>
     <div style="height:12px"></div>`;
   const root = view();
   $('#csPrint', root).onclick = () => printReport(view(), { title: `كشف حساب — ${c.name}` });
