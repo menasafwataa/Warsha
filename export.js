@@ -141,7 +141,7 @@ export function datasets(state = {}, helpers = {}) {
   if (helpers.stockBalances) {
     push('stock', 'المخزون',
       [{ key: 'profileSystem', name: 'القطاع' }, { key: 'role', name: 'الجزء' }, { key: 'color', name: 'اللون' }, { key: 'barsLeft', name: 'أعواد' }, { key: 'offcutMmLeft', name: 'بواقي مم' }],
-      (helpers.stockBalances || []).map((b) => ({ profileSystem: b.profileSystem, role: roleAr(b.role), color: b.color || '', barsLeft: num(b.barsLeft), offcutMmLeft: num(b.offcutMmLeft) })));
+      (helpers.stockBalances || []).map((b) => ({ profileSystem: lab(L.profileSystem, b.profileSystem || ''), role: roleAr(b.role), color: b.color || '', barsLeft: num(b.barsLeft), offcutMmLeft: num(b.offcutMmLeft) })));
   }
 
   push('returns', 'المرتجعات',
