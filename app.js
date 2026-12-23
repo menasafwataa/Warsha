@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v830 · 2026-12-23';
+const APP_VERSION = 'v831 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v830'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v831'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3028,11 +3028,11 @@ function viewEditor(orderId) {
       <details ${u.deductionDetailsOpen?'open':''} data-deduction-details>
         <summary>القطاع والزجاج واللون${u.leaves ? ' والدرف' : ''}</summary>
         <div class="field"><label>القطاع</label>
-          <select data-unit="${esc(u.id)}" data-field="profileSystem" ${!configured&&!existing&&['aluminium','pvc'].includes(draft.material||'aluminium')?'disabled aria-disabled="true" title="'+esc(t('ded.noProfiles'))+'"':''}>
+          <select data-unit="${esc(u.id)}" data-field="profileSystem" ${!configured&&!existing&&!u.profileSystem&&['aluminium','pvc'].includes(draft.material||'aluminium')?'disabled aria-disabled="true" title="'+esc(t('ded.noProfiles'))+'"':''}>
             <option value="" ${!u.profileSystem?'selected':''}>${t('ded.unset')}</option>
             ${Object.entries(MS().profileSystems).map(([k, p]) => `<option value="${esc(k)}" ${k === u.profileSystem ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
           </select>
-          ${!configured&&!existing&&['aluminium','pvc'].includes(draft.material||'aluminium')?`<p class="note" style="margin:4px 0 0;color:#8a4b00">${esc(t('ded.noProfiles'))} <a href="#/settings/materials">${esc(t('ded.noProfilesLink'))}</a></p>`:''}
+          ${!configured&&!existing&&!u.profileSystem&&['aluminium','pvc'].includes(draft.material||'aluminium')?`<p class="note" style="margin:4px 0 0;color:#8a4b00">${esc(t('ded.noProfiles'))} <a href="#/settings/materials">${esc(t('ded.noProfilesLink'))}</a></p>`:''}
         </div>
         ${u.system === 'kitchen' ? `<div id="fit-${esc(u.id)}">${fittingsHtml(u)}</div>` : ''}
         ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
