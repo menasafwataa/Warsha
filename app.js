@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v797 · 2026-12-23';
+const APP_VERSION = 'v798 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v797'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v798'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -609,6 +609,14 @@ async function boot() {
       }
     } catch (err) { void err; }
   }
+  // ترحيل: تاريخ التسليم بقى حقل واحد على الأمر. الأوامر القديمة اللي التاريخ
+  // محفوظ عليها في الاتفاق بس بترحّل — من غير ما يتغيّر أي تاريخ.
+  try {
+    for (const o of state.orders || []) {
+      const fromAg = String(((o.agreement || {}).deliveryDate) || '').slice(0, 10);
+      if (!o.deliveryDate && fromAg) { o.deliveryDate = fromAg; await db.put('orders', o); }
+    }
+  } catch (err) { void err; }
   // ورشة جديدة (فرع) على جهاز مفعّل: بتاخد كود الجهاز من غير ما تطلب من المستخدم تاني
   try { await adoptDeviceLicense(); } catch (err) { void err; }
   state.license = licenseState(state.settings);
@@ -4733,7 +4741,9 @@ function viewOrder(id) {
     Object.assign(o, moveOrderStage(o, next));
     await db.put('orders', o);
     viewOrder(o.id);
-    toast(t('ord.stageToast', { stage: stageNameOf(o) }));
+    // stageNameOf بياخد مفتاح المرحلة، مش سجل الأمر — كان بياخد o فيرجّع «مقاس»
+    // على طول، والتوست يقول إن المرحلة رجعت لورا وهي اتقدّمت صح.
+    toast(t('ord.stageToast', { stage: stageNameOf(stageOf(o)) }));
   };
   view().querySelectorAll('[data-status]').forEach((b) => {
     b.onclick = () => goStage(b.dataset.status);
@@ -6791,7 +6801,7 @@ function viewAgreement(orderId) {
         </select>
       </div>
       <div class="field"><label>تاريخ الاتفاق</label>${dmyField('agDate', esc(a.date || todayISO()), { target: '#agDate' })}<input id="agDate" type="hidden" value="${esc(a.date || todayISO())}"></div>
-      <div class="field"><label>ميعاد التسليم</label>${dmyField('agDelivery', esc(a.deliveryDate || ''), { target: '#agDelivery' })}<input id="agDelivery" type="hidden" value="${esc(a.deliveryDate || '')}"></div>
+      <div class="field"><label>ميعاد التسليم</label>${dmyField('agDelivery', esc(o.deliveryDate || a.deliveryDate || ''), { target: '#agDelivery' })}<input id="agDelivery" type="hidden" value="${esc(o.deliveryDate || a.deliveryDate || '')}"></div>
       <div class="field"><label>اسم اللي استلم</label><input id="agBy" value="${esc(a.receivedBy || '')}"></div>
     </div>
     <div class="card">
@@ -6810,12 +6820,16 @@ function viewAgreement(orderId) {
   const scene = $('#sceneBoxAg', root);
   if (scene) drawScenes(scene, o.units || [], state.settings, {});
   $('#agSave', root).onclick = async () => {
+    // تاريخ التسليم حقل واحد للأمر: الاتفاق بيقرا من o.deliveryDate وبيعرض عليه،
+    // والحفظ بيكتب في المكانين عشان أي شاشة قديمة تفضل شايفة نفس التاريخ.
+    const agDue = $('#agDelivery', root).value || '';
     o.agreement = {
       status: $('#agStatus', root).value,
       date: $('#agDate', root).value || todayISO(),
-      deliveryDate: $('#agDelivery', root).value || null,
+      deliveryDate: agDue || null,
       receivedBy: $('#agBy', root).value || ''
     };
+    if (agDue) o.deliveryDate = agDue; else if (o.deliveryDate) o.deliveryDate = o.deliveryDate;
     await db.put('orders', o);
     toast(o.agreement.status === 'agreed' ? 'اتفقنا — الأمر يقدر يتصنّع' : 'محفوظ كمسودة');
     location.hash = `#/order/${o.id}`;
