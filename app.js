@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v762 · 2026-12-23';
+const APP_VERSION = 'v763 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v762'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v763'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4758,6 +4758,8 @@ function docFromElement(el, title) {
     if (!label || !value) return null;
     return { label, value, big: s.classList.contains('big') };
   }).filter(Boolean) : [];
+  const sigEl = el ? el.querySelector('.sig') : null;
+  const sigText = sigEl ? sigEl.textContent.replace(/\s+/g, ' ').trim() : '';
   const heading = (el && el.querySelector('h2') ? el.querySelector('h2').textContent : '') || title || '';
   return {
     title: String(title || heading || '').trim(),
@@ -4767,7 +4769,7 @@ function docFromElement(el, title) {
     head,
     rows,
     totals,
-    note: ''
+    note: sigText
   };
 }
 
@@ -4791,12 +4793,17 @@ async function saveDocPdf({ filename = 'مستند.pdf', doc = {}, share = false
     try { await navigator.share({ files: [file], title: filename }); return file; } catch (e) { void e; }
   }
   const url = URL.createObjectURL(blob);
+  // الاسم لازم ينتهي بـ.pdf — المتصفح بيسقط الامتداد لو مش موجود وبيسمّي الملف «download»
+  const safeName = /\.pdf$/i.test(filename) ? filename : `${filename}.pdf`;
   const link = document.createElement('a');
   link.href = url;
-  link.download = filename;
+  link.download = safeName;
+  link.rel = 'noopener';
+  document.body.append(link);
   link.click();
+  link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
-  toast(t('pdf.saved', { name: filename }));
+  toast(t('pdf.saved', { name: safeName }));
   return file;
 }
 
@@ -4815,11 +4822,18 @@ function invoicePdfDoc(inv) {
   for (const e of (inv.extras || [])) {
     rows.push([e.name || '', '', String(e.qty || 1), '—', '—', egpIn(inv, e.amount)]);
   }
+  // نفس سطور الشاشة بالترتيب: الإجمالي · المرتجعات · الصافي · المدفوع · الباقي
   const totals = [{ label: t('inv.total'), value: egpIn(inv, inv.total), big: true }];
+  const returned = Number(inv.returned) || 0;
+  if (returned > 0) {
+    totals.push({ label: t('inv.returnsLine'), value: `−${egpIn(inv, returned)}` });
+    totals.push({ label: t('inv.netLine'), value: egpIn(inv, inv.net != null ? inv.net : inv.total), big: true });
+  }
   if (Number(inv.paid) > 0) totals.push({ label: t('inv.paidLine'), value: egpIn(inv, inv.paid) });
   if (Number(inv.remaining) > 0) totals.push({ label: t('inv.dueLine'), value: egpIn(inv, inv.remaining) });
   return {
-    title: `${t('inv.title')} ${inv.number || ''}`.trim(),
+    // العنوان زي الشاشة بالحرف («فاتورة 1») — كان «الفواتير 1» لأن inv.title جمع
+    title: String(t('inv.no', { n: inv.number || '' }) || '').trim(),
     workshop: ws.name || '',
     workshopLine: [ws.phone, ws.address].filter(Boolean).join(' · '),
     meta: [
@@ -4830,7 +4844,7 @@ function invoicePdfDoc(inv) {
     head: [t('common.item'), t('inv.sizeCm'), t('common.count'), t('unit.m2'), t('inv.perM'), t('common.total')],
     rows,
     totals,
-    note: inv.note || ''
+    note: [inv.note || '', t('pdf.signLine')].filter(Boolean).join(' · ')
   };
 }
 
