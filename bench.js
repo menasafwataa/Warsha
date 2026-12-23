@@ -16,9 +16,21 @@ const norm = (v) => String(v == null ? '' : v).toUpperCase().replace(/[^0-9A-Z\-
 
 export const BENCH_STAGES = ['cut', 'assembly', 'glazing', 'qc'];
 
-/** كود الوحدة من رقم الأمر ورقم الوحدة — نفس اللي بيطبعه الملصق. */
-export function unitCodeOf(orderId, index) {
-  return norm(`${String(orderId || '').replace(/^o-/, '').slice(-8)}-${String(index + 1).padStart(2, '0')}`);
+/**
+ * رقم الأمر اللي بيتكتب في الكود: رقم الأمر التسلسلي، ولو مفيش، آخر جزء من المعرّف.
+ * نفس القاعدة اللي الملصق بيطبع بيها (labels.js:orderNumber) — الكود اللي بيتطبع
+ * هو الكود اللي بيتقبل، من غير نسختين من نفس الحسبة.
+ */
+export function orderNoOf(order) {
+  const o = order && typeof order === 'object' ? order : { id: order };
+  if (o.number != null && String(o.number).trim() !== '') return String(o.number).trim();
+  const id = String(o.id || '');
+  return id.includes('-') ? id.split('-').pop() : id;
+}
+
+/** كود الوحدة من الأمر ورقم الوحدة — نفس اللي بيطبعه الملصق. */
+export function unitCodeOf(order, index) {
+  return norm(`${orderNoOf(order)}-${String(index + 1).padStart(2, '0')}`);
 }
 
 /**
@@ -29,7 +41,8 @@ export function parseScan(raw, orders = []) {
   const code = norm(raw);
   if (!code) return { ok: false, reason: 'كود فاضي' };
   for (const o of orders) {
-    const idTail = norm(String(o.id || '').replace(/^o-/, '').slice(-8));
+    // الكود المطبوع على الملصق بيبدأ برقم الأمر (1-01)، مش بمعرّف القاعدة (demo-o1).
+    const idTail = norm(orderNoOf(o));
     if (!idTail) continue;
     if (!code.startsWith(idTail)) continue;
     const rest = code.slice(idTail.length).replace(/^-/, '');
