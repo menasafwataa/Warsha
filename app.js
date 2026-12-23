@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v809 · 2026-12-23';
+const APP_VERSION = 'v812 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v809'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v812'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2853,6 +2853,7 @@ function viewEditor(orderId) {
     ${existing ? `<a class="btn block" href="#/order/${esc(existing.id)}/buy" style="margin-top:8px">الشراء والقص (نواقص · أمر شراء · زجاج · خريطة)</a>` : ''}
     <div class="sum" id="discRow" data-step-card="all" hidden><span>${t('inv.discount')}</span><b id="discAmt"></b></div>
     <div class="totalbar" data-step-card="all"><span>الإجمالي</span><b id="total">—</b></div>
+    <div id="editorDelta" data-step-card="all" hidden style="border:2px solid #b3261e;border-radius:12px;padding:10px;margin:8px 0"></div>
     <p class="note" id="estPriceTag" style="margin:4px 2px 0;color:#8a4b00" hidden></p>
     ${profileEstimateTag(state.settings)?`<p class="note" id="estTag" style="margin:4px 2px 0;color:#8a4b00">${esc(profileEstimateTag(state.settings))}</p>`:''}
     <p class="note" id="warn" hidden></p>
@@ -3329,6 +3330,47 @@ function viewEditor(orderId) {
       const dEl = $('#discAmt', root);
       if (dEl) dEl.textContent = dAmt > 0 ? egpMinusIn({}, dAmt, getLang()) : '';
     }
+    // فرق التعديل جوه الفورم: العميل بيغيّر مقاس والسعر بيتحرك — الفرق لازم يبان
+    // هنا قبل الحفظ، والزرار بيحفظ الأمر الأول وبعدها بيعمل ورقة الفرق.
+    const edDelta = $('#editorDelta', root);
+    if (edDelta) {
+      const inv = existing && existing.invoiceId
+        ? (state.invoices || []).find((i) => i.id === existing.invoiceId && i.voided !== true) : null;
+      const liveTotal = (blocked || c.error || c.total == null) ? null : Number(c.total);
+      const delta = inv && liveTotal != null ? invoiceDeltaOf({ ...existing, total: liveTotal }, inv) : 0;
+      if (!inv || !(Math.abs(delta) > 0.009)) { edDelta.hidden = true; edDelta.innerHTML = ''; }
+      else {
+        const shown = (delta > 0 ? '+' : '−') + egp(Math.abs(delta));
+        edDelta.hidden = false;
+        edDelta.innerHTML = `<b style="color:#b3261e">${esc(t('ord.deltaTitle', { v: shown }))}</b>`
+          + `<div class="muted" style="font-size:12px;margin-top:4px">${esc(t('ord.deltaNote', { n: arDigits(inv.number || '') }))}</div>`
+          + `<button class="btn primary block" type="button" id="editorDeltaGo" style="margin-top:8px">${esc(t('ord.deltaMake'))}</button>`;
+        const go = edDelta.querySelector('#editorDeltaGo');
+        if (go) go.onclick = async () => {
+          go.disabled = true;
+          const saveBtn = $('#save', root);
+          const before = (state.orders || []).find((x) => x.id === existing.id);
+          const beforeTotal = Number(before && before.total) || 0;
+          if (Math.abs(beforeTotal - liveTotal) > 0.009) {
+            if (saveBtn) saveBtn.click();
+            for (let i = 0; i < 40; i += 1) {
+              await new Promise((r) => setTimeout(r, 200));
+              const now = (state.orders || []).find((x) => x.id === existing.id);
+              if (now && Math.abs((Number(now.total) || 0) - liveTotal) < 0.009) break;
+            }
+          }
+          const ord = (state.orders || []).find((x) => x.id === existing.id);
+          try {
+            const rec = await createDeltaInvoice(ord, inv, invoiceDeltaOf(ord, inv));
+            if (rec) toast(t('ord.deltaDone', { n: arDigits(rec.number || '') }));
+            // الـhash ممكن يكون أصلاً على شاشة الأمر (الحفظ بينقلها)، فمفيش حدث تنقّل —
+            // ومن غير إعادة رسم صريحة الكارت القديم بيفضل ظاهر بعد ما الورقة اتعملت.
+            if (location.hash === `#/order/${existing.id}`) { try { route(); } catch (e) { void e; } }
+            else location.hash = `#/order/${existing.id}`;
+          } catch (err) { go.disabled = false; toast(String((err && err.message) || err), TOAST_MS_BLOCK); }
+        };
+      }
+    }
     // وسم السعر التقديري: لو الإجمالي محسوب من التكلفة + الهامش، لازم يبان جنبه
     const tagEl = $('#estPriceTag', root);
     if (tagEl) {
@@ -3767,6 +3809,33 @@ function startEditorAutoSave(root, draft, syncFromDom, draftKey, initialJson) {
 // العدّاد في ذاكرة التاب بيفضل قديم لما يبقى فيه تابين مفتوحين، فمستندين كانوا بياخدوا
 // نفس الرقم (فاتورتين «رقم ١»). بنقرا الفواتير والعدّاد من التخزين، بناخد رقم مش مأخوذ،
 // وبعد الكتابة بنتأكد إن حد تاني ما خدوش في اللحظة دي، وإلا نعيد برقم جديد.
+
+// فرق التعديل بعد الفاتورة: بيحسب الفرق بين إجمالي الأمر وإجمالي الفاتورة + أوراق
+// الفرق اللي اتعملت قبل كده. مش بيتلمس أي مستند — الحساب بس.
+function invoiceDeltaOf(order, inv) {
+  if (!order || !inv) return 0;
+  const adjs = (state.invoices || []).filter((i) => i.adjustmentOf === inv.id && i.voided !== true);
+  const invoiced = (Number(inv.total) || 0) + adjs.reduce((sm, i) => sm + (Number(i.total) || 0), 0);
+  return Math.round(((Number(order.total) || 0) - invoiced) * 100) / 100;
+}
+
+// ورقة الفرق: رقم جديد وتاريخ النهاردة، مربوطة بالأصلية. الأصلية ما بتتغيّرش.
+async function createDeltaInvoice(order, inv, amount) {
+  const delta = Math.round((Number(amount) || 0) * 100) / 100;
+  if (!order || !inv || !(Math.abs(delta) > 0.009)) return null;
+  const rec = await putInvoiceWithNumber((number) => ({
+    id: uid('inv'), number, orderId: order.id, customerId: order.customerId || null,
+    customer: order.customer || null, customerName: (order.customer && order.customer.name) || order.customerName || '',
+    date: todayISO(), subtotal: delta, total: delta, paid: 0, taxAmount: 0, taxRate: 0,
+    currency: (inv.currency || moneyCurrency().code), workshopId: wid(),
+    adjustmentOf: inv.id, note: t('ord.deltaDocNote', { n: arDigits(inv.number || '') })
+  }));
+  state.invoices.push(rec);
+  order.invoiceAdjustments = [...(order.invoiceAdjustments || []), rec.id];
+  await db.put('orders', order);
+  return rec;
+}
+
 async function putInvoiceWithNumber(build) {
   let lastErr = null;
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -4460,9 +4529,7 @@ function viewOrder(id) {
     ${(() => {
       const inv = (state.invoices || []).find((i) => i.id === o.invoiceId && i.voided !== true);
       if (!inv) return '';
-      const adjs = (state.invoices || []).filter((i) => i.adjustmentOf === inv.id && i.voided !== true);
-      const invoiced = (Number(inv.total) || 0) + adjs.reduce((sm, i) => sm + (Number(i.total) || 0), 0);
-      const delta = Math.round(((Number(o.total) || 0) - invoiced) * 100) / 100;
+      const delta = invoiceDeltaOf(o, inv);
       if (!(Math.abs(delta) > 0.009)) return '';
       const shown = (delta > 0 ? '+' : '−') + egp(Math.abs(delta));
       return `<div class="card" id="deltaCard" style="border:2px solid #b3261e">
@@ -4764,23 +4831,12 @@ function viewOrder(id) {
   if (deltaBtn) deltaBtn.onclick = async () => {
     const inv = (state.invoices || []).find((i) => i.id === o.invoiceId && i.voided !== true);
     if (!inv) return;
-    const adjs = (state.invoices || []).filter((i) => i.adjustmentOf === inv.id && i.voided !== true);
-    const invoiced = (Number(inv.total) || 0) + adjs.reduce((sm, i) => sm + (Number(i.total) || 0), 0);
-    const delta = Math.round(((Number(o.total) || 0) - invoiced) * 100) / 100;
+    const delta = invoiceDeltaOf(o, inv);
     if (!(Math.abs(delta) > 0.009)) return;
     deltaBtn.disabled = true;
     try {
-      const rec = await putInvoiceWithNumber((number) => ({
-        id: uid('inv'), number, orderId: o.id, customerId: o.customerId || null,
-        customer: o.customer || null, customerName: (o.customer && o.customer.name) || o.customerName || '',
-        date: todayISO(), subtotal: delta, total: delta, paid: 0, taxAmount: 0, taxRate: 0,
-        currency: (inv.currency || moneyCurrency().code), workshopId: wid(),
-        adjustmentOf: inv.id, note: t('ord.deltaDocNote', { n: arDigits(inv.number || '') })
-      }));
-      state.invoices.push(rec);
-      o.invoiceAdjustments = [...(o.invoiceAdjustments || []), rec.id];
-      await db.put('orders', o);
-      toast(t('ord.deltaDone', { n: arDigits(rec.number || '') }));
+      const rec = await createDeltaInvoice(o, inv, delta);
+      toast(t('ord.deltaDone', { n: arDigits((rec && rec.number) || '') }));
       route();
     } catch (err) { deltaBtn.disabled = false; toast(String((err && err.message) || err), TOAST_MS_BLOCK); }
   };
@@ -14561,7 +14617,7 @@ function viewCustomerStatement(id) {
   const orders = (state.orders || []).filter((o) => o.customerId === id);
   // الفواتير بتعرض المدفوع من مستندات الدفعات، مش من رقم مخزّن على الفاتورة
   const paid = invoices.map((i) => invPaid(i));
-  setHeader(`كشف حساب — ${c.name}`, `#/customer/${id}`);
+  setHeader(`${t('doc.statement')} — ${c.name}`, `#/customer/${id}`);
   // كشف العميل: صف لكل عملة. قبل كده كان رقم واحد مجموع من عملتين ومكتوب جنبه «ج»
   // و«(عملات مختلطة)» — وده ورق بيروح للعميل، فالرقم لازم يكون بعملته هو.
   const base = moneyCurrency().code;
@@ -14611,7 +14667,7 @@ function viewCustomerStatement(id) {
     csPdf.disabled = true;
     // الاسم والتليفون والتاريخ في هيدر الملف — كشف من غير تليفون العميل مش كامل
     try {
-      await pdfFromElement(view(), `كشف-${c.name}.pdf`, `كشف حساب — ${c.name}`, {
+      await pdfFromElement(view(), `كشف-${c.name}.pdf`, `${t('doc.statement')} — ${c.name}`, {
         meta: [
           { label: t('common.customer'), value: c.name || '' },
           { label: t('common.phone'), value: c.phone || '' },
@@ -14622,7 +14678,7 @@ function viewCustomerStatement(id) {
     catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); }
     finally { csPdf.disabled = false; }
   };
-  $('#csPrint', root).onclick = () => printReport(view(), { title: `كشف حساب — ${c.name}` });
+  $('#csPrint', root).onclick = () => printReport(view(), { title: `${t('doc.statement')} — ${c.name}` });
   $('#csWa', root).onclick = () => {
     const ws = (state.settings.workshop || {}).name || '';
     const txt = blocks.map((b) => statementText(c, b.statement, ws, b.currency)).join('\n\n');

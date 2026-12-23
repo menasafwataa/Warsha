@@ -22,3 +22,21 @@ await build({
 });
 const kb = (statSync(out).size / 1024).toFixed(0);
 console.log(`✓ ${out} — ${kb} كيلو · ${Date.now() - t0} مللي`);
+
+// بوابة النسخة: رقم واحد ومصدر واحد. لو index.html (const V) و version.json و sw.js
+// اختلفوا، البناء بيفشل بدل ما ينشر رقمين لنفس النسخة.
+{
+  const { readFileSync } = await import('node:fs');
+  const idx = readFileSync('index.html', 'utf8');
+  const vIdx = (idx.match(/const V = '(\d+)'/) || [])[1] || '';
+  const vJson = (JSON.parse(readFileSync('version.json', 'utf8')) || {}).version || '';
+  const sw = readFileSync('sw.js', 'utf8');
+  const vSw = (sw.match(/sanaie-v(\d+)/) || [])[1] || '';
+  const vBuild = (readFileSync(out, 'utf8').match(/__BUILD__\s*=\s*["']v(\d+)["']/) || [])[1] || '';
+  const all = [vIdx, String(vJson), vSw, vBuild];
+  if (!vIdx || new Set(all).size !== 1) {
+    console.error(`✗ رقم النسخة مش واحد: index=${vIdx} version.json=${vJson} sw=${vSw} bundle=${vBuild}`);
+    process.exit(1);
+  }
+  console.log(`✓ رقم النسخة واحد في الأربعة: v${vIdx}`);
+}
