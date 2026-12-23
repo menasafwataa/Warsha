@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v829 · 2026-12-23';
+const APP_VERSION = 'v830 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v829'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v830'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1018,6 +1018,13 @@ async function localCounts() {
     try { out[name] = (await db.getAll(name)).length; } catch (e) { out[name] = 0; }
   }
   return out;
+}
+
+// رسالة خطأ تقنية إنجليزي (JSON.parse وغيره) مش بتتعرض للمستخدم.
+// لو النص فيه عربي بنسيبه زي ما هو، غير كده بنقول الرسالة العربية المفهومة.
+function arabicOr(msg, fallback) {
+  const m = String(msg == null ? '' : msg);
+  return /[\u0600-\u06FF]/.test(m) ? m : fallback;
 }
 
 async function restorePayload(obj, opts = {}) {
@@ -6685,8 +6692,8 @@ function viewSettings() {
         const fresh = $('#restoreOut');
         if (fresh) fresh.textContent = msg;
       }
-      else if (!r.canceled) out.textContent = r.error;
-    } catch (err) { out.textContent = 'الملف مش مقروء: ' + err.message; }
+      else if (!r.canceled) out.textContent = arabicOr(r.error, t('backup.badFile'));
+    } catch (err) { void err; out.textContent = t('backup.badFile'); }
   };
   // ===== النسخة السحابية المشفّرة =====
   const cloudOut = $('#cloudSnapOut', root0);
@@ -10098,8 +10105,8 @@ function viewProfileSetup(){
       const obj = JSON.parse(new TextDecoder().decode(raw));
       const r = await restorePayload(obj);
       if (r.ok) { toast(t('backup.restored')); location.hash = '#/'; }
-      else if (!r.canceled) toast(r.error);
-    } catch (err) { toast(t('backup.unreadable')); }
+      else if (!r.canceled) toast(arabicOr(r.error, t('backup.badFile')));
+    } catch (err) { void err; toast(t('backup.badFile')); }
   };
 }
 const CALC_TYPES = ['sliding', 'casement', 'door', 'sliding_door', 'kitchen', 'pivot_h', 'pivot_v', 'screen', 'fixed'];
@@ -14035,8 +14042,38 @@ function viewPurchaseReturn(supplierId) {
   $('#pretf', root).addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const bars = num(fd.get('bars')) || 0;
-    if (!(bars > 0)) { blockSave(e.target, 'اكتب عدد الأعواد'); return; }
+    // الخانات الرقمية: النص مش صفر. «أبيض» في خانة السعر كانت بتتحول لـ٠ ج.م في السكوت.
+    const barsRaw = String(fd.get('bars') || '').trim();
+    const barsQ = accQty(barsRaw);
+    if (barsQ == null || Number.isNaN(barsQ) || !(barsQ > 0)) {
+      blockSave(e.target, t('pur.barsNumber'));
+      return;
+    }
+    const bars = barsQ;
+    const priceRaw = String(fd.get('pricePerBar') || '').trim();
+    const priceQ = priceRaw ? accQty(priceRaw) : null;
+    if (priceRaw && (priceQ == null || Number.isNaN(priceQ) || !(priceQ >= 0))) {
+      blockSave(e.target, t('pur.priceNumber'));
+      return;
+    }
+    // المتاح = اللي دخل من المورد ده لنفس الصنف − اللي رجعله قبل كده.
+    // قبل كده كان المرتجع بيقبل أي كمية والرصيد يبقى سالب.
+    const psKey = String(fd.get('profileSystem') || '');
+    const roleKey = String(fd.get('role') || 'frame');
+    const colorKey = String(fd.get('color') || '').trim() || 'أبيض';
+    const sameItem = (x) => String(x.profileSystem || '') === psKey
+      && String(x.role || 'frame') === roleKey
+      && (String(x.color || '').trim() || 'أبيض') === colorKey;
+    const gotBars = (state.deliveries || []).filter((d) => d.supplierId === supplierId && sameItem(d))
+      .reduce((a, d) => a + (Number(d.bars) || 0), 0);
+    const backBars = (state.returns || []).filter((r) => r.kind === 'purchase' && r.supplierId === supplierId)
+      .flatMap((r) => r.lines || []).filter(sameItem)
+      .reduce((a, l) => a + (Number(l.bars) || 0), 0);
+    const availBars = Math.round((gotBars - backBars) * 100) / 100;
+    if (bars > availBars) {
+      blockSave(e.target, t('pur.overReturn', { x: arDigits(Math.max(0, availBars)) }));
+      return;
+    }
     const rec = purchaseReturnRecord({
       supplierId, date: fd.get('date'), terms: fd.get('terms'), reason: fd.get('reason'),
       lines: [{
