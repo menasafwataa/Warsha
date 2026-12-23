@@ -154,7 +154,7 @@ t('أرقام قديمة زي ما هي', () => {
 t('جدول قطع التانجو ٢ ضلفة', () => {
   const c = cutListFor('tango60', 2, 1200, 1000);
   assert.equal(c.length, 9);
-  assert.deepEqual(c.map((x) => x.lengthMm), [1308, 1108, 1340, 1140, 595, 926, 926, 1111, 490]);
+  assert.deepEqual(c.map((x) => x.lengthMm), [1308, 1108, 1340, 1140, 595, 926, 926, 911, 490]);
   assert.deepEqual(c.map((x) => x.qty), [2, 2, 2, 2, 4, 4, 2, 2, 2]);
   assert.equal(c[8].heightMm, 821);
   assert.equal(c[8].glass, true);

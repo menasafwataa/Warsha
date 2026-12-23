@@ -49,7 +49,7 @@ export function stockTransferRecord({ fromId, toId, date, lines = [], note } = {
     kind: 'stockTransfer',
     fromId: fromId || '',
     toId: toId || '',
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     lines: rows,
     note: String(note || '').trim(),
     savedAt: new Date().toISOString()

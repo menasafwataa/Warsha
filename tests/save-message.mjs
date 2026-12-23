@@ -57,7 +57,7 @@ ok('فاتورة الشراء ومرتجع المورد بيقولوا السب�
   assert.ok(/blockSave\(e\.target, t\('pur\.supplierRequired'\)\)/.test(pb), 'فاتورة الشراء لسه توست');
   const ri = src.indexOf("$('#pretf'");
   const rb = src.slice(ri, ri + 4000);
-  assert.ok(/blockSave\(e\.target, 'اكتب عدد الأعواد'\)/.test(rb), 'مرتجع المورد لسه توست');
+  assert.ok(/blockSave\(e\.target, t\('pur\.barsNumber'\)\)/.test(rb), 'مرتجع المورد لسه توست');
 });
 
 ok('عملة التوريد ما تختفيش (الاختيار كان بيبان سهم بس)', () => {

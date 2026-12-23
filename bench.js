@@ -88,7 +88,7 @@ export function benchBoard(orders = [], scans = [], opts = {}) {
     const nextStage = BENCH_STAGES.find((s) => !stages[s]) || null;
     return { orderId: o.id, label: orderDocLabel(o), customer: (o.customer && o.customer.name) || '', stages, nextStage, done: !nextStage };
   }).filter((r) => !r.done);
-  const today = opts.today || new Date().toISOString().slice(0, 10);
+  const today = opts.today || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const todayScans = scans.filter((s) => String(s.at).slice(0, 10) === today);
   return {
     recent, open,

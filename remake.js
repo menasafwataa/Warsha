@@ -25,7 +25,7 @@ export function remakeRecord({ orderId, date, lines = [], note, by } = {}) {
     id: `rmk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
     kind: 'remake',
     orderId: orderId || null,
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     by: String(by || ''),
     note: String(note || ''),
     lines: lines.map((l) => ({

@@ -144,7 +144,7 @@ export function transferRecord({ fromId, toId, date, amount, note } = {}) {
     id: uid('trf'),
     kind: 'transfer',
     fromId, toId,
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     amount: r2(amount),
     note: note || '',
     savedAt: new Date().toISOString()
@@ -159,7 +159,7 @@ export function reconcileRecord({ accountId, date, counted, computed, note } = {
     id: uid('rec'),
     kind: 'reconcile',
     accountId,
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     counted: c,
     computed: k,
     difference: r2(c - k),

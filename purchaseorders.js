@@ -31,7 +31,7 @@ export function purchaseRequest({ supplierId, date, lines = [], note = '', order
     kind: 'purchaseRequest',
     supplierId: supplierId || null,
     orderId: orderId || null,
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     status: 'draft',
     note: String(note || ''),
     // السطر ممكن يكون قطاع (بالعود) أو زجاج (بالمتر المربع) أو إكسسوار (بالقطعة).

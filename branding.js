@@ -124,7 +124,7 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
     ${note ? `<div style="margin-top:12px;font-size:12px;color:#333;border-top:1px dashed #bbb;padding-top:8px">${esc(note)}</div>` : ''}
     <div style="margin-top:18px;display:flex;justify-content:space-between;font-size:11px;color:#555">
       <div>${esc(h.footer || '')}</div>
-      <div>${esc(docDateAny(new Date().toISOString().slice(0, 10), lang))}</div>
+      <div>${esc(docDateAny(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), lang))}</div>
     </div>
   </div>`;
   // meta بترجع مع المستند: مولّد الـPDF بياخدها من هنا عشان بيانات العميل

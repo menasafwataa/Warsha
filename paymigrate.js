@@ -56,7 +56,7 @@ export function applyDepositMigration({ invoices = [], payments = [] } = {}, { a
     const inv = invoices.find((i) => i.id === row.invoiceId) || {};
     const rec = {
       id: `pay-mig-${row.invoiceId}`,
-      date: inv.date || (stamp || new Date().toISOString().slice(0, 10)),
+      date: inv.date || (stamp || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)),
       amount: row.diff,
       method: inv.paymentMethod || 'cash',
       invoiceId: row.invoiceId,
@@ -126,7 +126,7 @@ export function applyOrderDepositMigration({ orders = [], invoices = [], payment
     const inv = invoices.find((i) => i && i.id === row.invoiceId) || {};
     const rec = {
       id: `pay-dep-${row.orderId}`,
-      date: inv.date || row.date || (stamp || new Date().toISOString().slice(0, 10)),
+      date: inv.date || row.date || (stamp || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)),
       amount: row.amount,
       method: inv.paymentMethod || 'cash',
       invoiceId: row.invoiceId,

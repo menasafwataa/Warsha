@@ -67,7 +67,7 @@ export function deliveryRecord({
     id: uid('dlv'),
     kind: 'delivery',
     supplierId: supplierId || null,
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     profileSystem, role: role || 'frame', color: color || '',
     bars: b, barLengthMm: len,
     totalKg: kg, kgPerBar: kg != null && b > 0 ? r1(kg / b) : null,
@@ -93,7 +93,7 @@ export function issueRecord({ orderId, orderLabel, date, lines, note, warehouseI
     // المستودع اللي اتصرف منه: من غيره الصرف بيتحسب على الرئيسي دايمًا،
     // فمستودع تاني بيبان فيه رصيد مش حقيقي.
     warehouseId: warehouseId || MAIN_WAREHOUSE_ID,
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     lines: (lines || []).map((l) => ({
       profileSystem: l.profileSystem, role: l.role || 'frame', color: l.color || '',
       bars: Number(l.bars) || 0, barLengthMm: Number(l.barLengthMm) || 6000,
@@ -113,7 +113,7 @@ export function offcutRecord({ profileSystem, role, color, lengthMm, orderId, da
     profileSystem, role: role || 'frame', color: color || '',
     lengthMm: Math.round(Number(lengthMm) || 0),
     orderId: orderId || null,
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     usedBy: null, usedDate: null,
     savedAt: new Date().toISOString()
   };

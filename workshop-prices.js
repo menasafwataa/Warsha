@@ -80,7 +80,7 @@ export function applyWorkshopPrices(settings, opts = {}) {
   const prices = opts.prices || WORKSHOP_PRICES;
   const source = opts.source || WORKSHOP_PRICE_SOURCE;
   const label = opts.label || (source === PROVISIONAL_SOURCE ? PROVISIONAL_LABEL : WORKSHOP_PRICE_LABEL);
-  const now = opts.now || new Date().toISOString().slice(0, 10);
+  const now = opts.now || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const next = JSON.parse(JSON.stringify(settings || {}));
   const changed = [];
   const skipped = [];

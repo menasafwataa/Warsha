@@ -22,7 +22,7 @@ export function paintingBatch({ supplierId, date, dueDate, lines = [], pricePerB
     kind: 'paintingBatch',
     supplierId: supplierId || null,
     orderId: orderId || null,
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     dueDate: dueDate || null,
     pricePerBar: pricePerBar == null || pricePerBar === '' ? null : num(pricePerBar),
     pricePerKg: pricePerKg == null || pricePerKg === '' ? null : num(pricePerKg),
@@ -41,7 +41,7 @@ export function paintingReturn({ batchId, date, lines = [], note } = {}) {
     id: `pntr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     kind: 'paintingReturn',
     batchId,
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     note: String(note || ''),
     lines: lines.map((l) => ({
       profileSystem: l.profileSystem, role: l.role || 'frame', color: l.color || '',
@@ -75,7 +75,7 @@ export function batchProgress(batch, returns = [], opts = {}) {
   let status = 'sent';
   if (accepted + rejected > 0) status = pending > 0 ? 'partial' : 'done';
   // دفعة عدّى وعد رجوعها ولسه فيه أعواد عند الدهان
-  const today = opts.today || new Date().toISOString().slice(0, 10);
+  const today = opts.today || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const late = !!(batch.dueDate && pending > 0 && String(batch.dueDate) < String(today));
   return { lines, sent, accepted, rejected, pending, status, statusName: PAINT_STATUS[status], late };
 }

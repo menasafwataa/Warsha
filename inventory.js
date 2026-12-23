@@ -29,7 +29,7 @@ export function countRecord({ date, lines, note, warehouseId } = {}) {
   return {
     id: uid('cnt'),
     kind: 'count',
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     lines: rows,
     note: note || '',
     // الجرد بيخص مستودع واحد: عدّ الفرع مايخصمش من الرئيسي
