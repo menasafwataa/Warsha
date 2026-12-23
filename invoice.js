@@ -3,6 +3,7 @@
 // فلو الأسعار اتغيرت بعد كده الفاتورة القديمة ما بتتحركش.
 
 import { uid, todayISO } from './model.js';
+import { sizeTextFor } from './model.js';
 import { returnedOfInvoice } from './returns.js';
 
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -71,7 +72,11 @@ export function invoiceFromOrder(order, number, opts = {}) {
     // وسم السعر التقديري بيتنقل للفاتورة نفسها — الفاتورة بتفضل تقول إن رقمها تقديري للأبد
     priceEstimate: order.priceEstimate || null,
     areaM2: order.areaM2,
-    lines: (order.lines || []).map((l) => ({ ...l })),
+    // المقاس من الوحدة نفسها: سطر الأمر ممكن يكون محفوظ بنص مقاس قديم مقلوب
+    lines: (order.lines || []).map((l) => ({
+      ...l,
+      size: sizeTextFor(l.size, (order.units || []).find((u) => u && u.id === l.unitId))
+    })),
     extras: (order.extraLines || []).map((e) => ({ ...e })),
     itemsTotal: r2(order.itemsTotal || 0),
     extrasTotal: r2(order.extrasTotal || 0),

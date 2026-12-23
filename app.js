@@ -149,13 +149,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v756 · 2026-12-23';
+const APP_VERSION = 'v757 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v756'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v757'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1229,6 +1229,7 @@ async function loadAll() {
   // الأوامر القديمة بتاخد رقم مسلسل مرة واحدة — الصنايعي بيتكلم برقم مش بمعرّف
   await ensureOrderNumbers();
   await migrateInvoicePaidField();
+  try { await migrateInvoiceLineSizes(); } catch (e) { void e; }
   try { await migrateUnitCalc(); } catch (err) { void err; }
   try { await migrateLegacyRecords(); } catch (err) { void err; }
   await syncBackupStamp();
@@ -1281,6 +1282,36 @@ async function migrateLegacyRecords() {
     await loadAll();
   }
   return fixed;
+}
+
+
+/** مقاسات بنود الفواتير القديمة: نص المقاس اتكتب مرة بترتيب مقلوب، فبنعيده من وحدات الأمر.
+ *  ده إصلاح بيانات — الشاشة والحراري والـPDF كلهم بيقروا نفس السطر. */
+async function migrateInvoiceLineSizes() {
+  if (state.settings && state.settings.migrations && state.settings.migrations.invoiceSizesFixed) return 0;
+  let invoices = [];
+  try { invoices = await db.getAll('invoices'); } catch (e) { return 0; }
+  let changed = 0;
+  for (const inv of invoices) {
+    const order = (state.orders || []).find((o) => o && o.id === inv.orderId);
+    if (!order || !(order.units || []).length) continue;
+    let dirty = false;
+    const lines = (inv.lines || []).map((l) => {
+      const u = (order.units || []).find((x) => x && x.id === l.unitId);
+      if (!u) return l;
+      const fixed = sizeTextFor(l.size, u);
+      if (fixed && fixed !== l.size) { dirty = true; return { ...l, size: fixed }; }
+      return l;
+    });
+    if (dirty) { try { await db.put('invoices', { ...inv, lines }); changed += 1; } catch (e) { void e; } }
+  }
+  try {
+    const s = { ...(state.settings || {}) };
+    s.migrations = { ...(s.migrations || {}), invoiceSizesFixed: true };
+    await db.saveSettings(s);
+    state.settings = s;
+  } catch (e) { void e; }
+  return changed;
 }
 
 async function migrateInvoicePaidField() {
@@ -5435,6 +5466,11 @@ function viewInvoiceDraft(id) {
   if (!d || d.invoice.orderId!==id || d.workshopId!==wid() || !assistantPermissions().invoice) {location.hash='#/orders';return;}
   viewInvoice(d.invoice.id,d);
 }
+// أمر الفاتورة — عشان المقاسات تتحسب من الوحدات مش من نص مخزَّن
+function orderOf(inv) {
+  try { return (state.orders || []).find((o) => o && o.id === (inv && inv.orderId)) || {}; } catch (e) { void e; return {}; }
+}
+
 function viewInvoice(id, draft = null) {
   // الفاتورة بعملتها المحفوظة
   const invRec = (state.invoices || []).find((x) => x.id === id) || draft || {};
@@ -5473,7 +5509,7 @@ function viewInvoice(id, draft = null) {
       <table>
         <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
         <tbody>
-          ${(inv.lines || []).map((l) => `<tr><td class="c0" data-label="البند">${esc(l.name)}</td><td class="c1" data-label="المقاس سم">${esc(l.size)}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td class="num c2" data-label="م²">${l.areaM2}<span class="mob-unit"> ${t('common.m2')}</span></td><td class="num c3" data-label="سعر المتر المربع">${egp(l.pricePerM2)}<span class="mob-unit"> ${t('unit.perM2')}</span></td><td class="num c4" data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
+          ${(inv.lines || []).map((l) => `<tr><td class="c0" data-label="البند">${esc(l.name)}</td><td class="c1" data-label="المقاس سم">${esc(sizeTextFor(l.size, (orderOf(inv).units || []).find((u2) => u2 && u2.id === l.unitId)))}${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td class="num c2" data-label="م²">${l.areaM2}<span class="mob-unit"> ${t('common.m2')}</span></td><td class="num c3" data-label="سعر المتر المربع">${egp(l.pricePerM2)}<span class="mob-unit"> ${t('unit.perM2')}</span></td><td class="num c4" data-label="الإجمالي">${egp(l.total)}</td></tr>`).join('')}
           ${(inv.extras || []).map((e) => `<tr><td data-label="البند">${esc(e.name)}</td><td data-label="المقاس سم">${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td class="num" data-label="م²">—</td><td class="num" data-label="سعر المتر المربع">—</td><td class="num" data-label="الإجمالي">${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
