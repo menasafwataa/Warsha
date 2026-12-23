@@ -140,6 +140,8 @@ import {
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
 } from './returns.js';
 import { buildItem,evalLen,setGeometryLang } from './geometry.js';
+import { buildPdfBlob, pageFromCanvas } from './pdf.js';
+import { docPages } from './docpdf.js';
 import { kitchenFittings, fittingsOf, FITTING_FIELDS } from './fittings.js';
 import {
   deliveryRecord, issueRecord, offcutRecord, stockBalances, stockMoves, planOrder, purchaseOrder, stockColourKey,
@@ -149,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v759 · 2026-12-23';
+const APP_VERSION = 'v760 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v759'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v760'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4733,6 +4735,63 @@ function closeOpenDialogs() {
   } catch (e) { void e; }
 }
 
+// ===== ملف PDF حقيقي (مش نافذة طباعة) =====
+// بيرسم المستند على صفحات A4 في canvas ويحطها في PDF، وبعدين:
+// مشاركة كملف لو المتصفح بيقدر، وإلا تنزيل على الجهاز.
+async function saveDocPdf({ filename = 'مستند.pdf', doc = {}, share = false } = {}) {
+  const canvases = docPages(doc);
+  if (!canvases.length) { toast(t('pdf.empty'), TOAST_MS_BLOCK); return null; }
+  const pages = [];
+  for (const cv of canvases) pages.push(await pageFromCanvas(cv));
+  const blob = buildPdfBlob(pages, { title: doc.title || filename });
+  const file = new File([blob], filename, { type: 'application/pdf' });
+  if (share && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+    try { await navigator.share({ files: [file], title: filename }); return file; } catch (e) { void e; }
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast(t('pdf.saved', { name: filename }));
+  return file;
+}
+
+/** مستند الفاتورة للـPDF: نفس بيانات الشاشة، مرتّبة للورق. */
+function invoicePdfDoc(inv) {
+  const order = orderOf(inv);
+  const ws = (state.settings || {}).workshop || {};
+  const rows = (inv.lines || []).map((l) => [
+    l.name || '',
+    sizeTextFor(l.size, (order.units || []).find((u2) => u2 && u2.id === l.unitId)),
+    l.count > 1 ? String(l.count) : '1',
+    l.areaM2 == null ? '—' : String(l.areaM2),
+    egpIn(inv, l.pricePerM2),
+    egpIn(inv, l.total)
+  ]);
+  for (const e of (inv.extras || [])) {
+    rows.push([e.name || '', '', String(e.qty || 1), '—', '—', egpIn(inv, e.amount)]);
+  }
+  const totals = [{ label: t('inv.total'), value: egpIn(inv, inv.total), big: true }];
+  if (Number(inv.paid) > 0) totals.push({ label: t('inv.paidLine'), value: egpIn(inv, inv.paid) });
+  if (Number(inv.remaining) > 0) totals.push({ label: t('inv.dueLine'), value: egpIn(inv, inv.remaining) });
+  return {
+    title: `${t('inv.title')} ${inv.number || ''}`.trim(),
+    workshop: ws.name || '',
+    workshopLine: [ws.phone, ws.address].filter(Boolean).join(' · '),
+    meta: [
+      { label: t('inv.customerLabel'), value: (inv.customer || {}).name || '' },
+      { label: t('common.date'), value: arDate(inv.date) },
+      { label: t('inv.noLabel'), value: String(inv.number || '') }
+    ],
+    head: [t('common.item'), t('inv.sizeCm'), t('common.count'), t('unit.m2'), t('inv.perM'), t('common.total')],
+    rows,
+    totals,
+    note: inv.note || ''
+  };
+}
+
 // ===== ورقة العميل =====
 function viewSheet(id) {
   const o = state.orders.find((x) => x.id === id);
@@ -5562,7 +5621,8 @@ function viewInvoice(id, draft = null) {
     </div>
     <div class="need no-print" id="need" hidden></div>
     ${draft ? `<div class="row no-print"><button type="button" class="btn primary" id="askWorkshopCommit">تأكيد حفظ الفاتورة</button><button type="button" class="btn" id="askWorkshopCancel">إلغاء</button></div><p id="draftInvoiceStatus" role="status" class="no-print"></p>` : `<div class="row no-print" style="margin-top:12px">
-      <button class="btn primary" id="printBtn">طباعة / PDF</button>
+      <button class="btn primary" id="pdfBtn">${t('pdf.download')}</button>
+      <button class="btn" id="printBtn">${t('pdf.print')}</button>
       <button class="btn" id="shareBtn">مشاركة</button>
     </div>
     <div class="row no-print" style="margin-top:8px">
@@ -5627,6 +5687,14 @@ function viewInvoice(id, draft = null) {
       viewInvoice(inv.id);
     };
   }
+  const pdfBtn = $('#pdfBtn');
+  if (pdfBtn) pdfBtn.onclick = async () => {
+    pdfBtn.disabled = true;
+    try {
+      await saveDocPdf({ filename: `فاتورة-${inv.number || inv.id}.pdf`, doc: invoicePdfDoc(inv), share: true });
+    } catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); }
+    finally { pdfBtn.disabled = false; }
+  };
   $('#printBtn').onclick = () => printInvoiceChoice();
   blockIfIncomplete(order || inv, { editHash: order ? `#/order/${order.id}/edit` : '#/orders' });
   $('#shareBtn').onclick = () => shareInvoiceImage({
