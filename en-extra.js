@@ -201,6 +201,7 @@ export const AR_EN = {
   'إزاي أعمل أمر شغل جديد؟': 'How do I make a new work order?',
   'الأمان والنسخ': 'Safety and backups',
   'التصميم والـ3D': 'Design and 3D',
+  'التصميم ثلاثي الأبعاد (3D)': 'Design and 3D',
   'الخزنة بتحسب الفلوس منين؟': 'Where does the cash box get its money from?',
   'الفلوس': 'Money',
   'عمل مرتجع': 'Make a return',
