@@ -42,7 +42,11 @@ export function invoiceRemaining(inv, returns = []) {
   const total = num(inv && inv.total);
   const paid = num(inv && inv.paid);
   const returned = returnedOfInvoice(returns, inv && inv.id);
-  return r2(Math.max(0, total - returned - paid));
+  // الصافي اللي الفاتورة وكشف الحساب بيستخدموه (بيضم الكاش اللي اتردّ للعميل)
+  // هو المرجع. الحساب من الإجمالي والمرتجعات لوحده كان بيخصم الكاش مرتين:
+  // مرة جوه الصافي ومرة تانية لما مالقاهوش. رقم واحد للعميل في كل الشاشات.
+  const net = (inv && inv.net != null) ? num(inv.net) : Math.max(0, total - returned);
+  return r2(Math.max(0, net - paid));
 }
 
 /** كل فاتورة مع عمرها وباقيها. */
