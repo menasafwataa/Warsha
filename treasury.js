@@ -212,10 +212,14 @@ export function treasuryLedger(settings = {}, documents = {}) {
     c.moves += 1;
     r.moves += 1;
   };
-  // الشيك المعلّق مش فلوس في البنك لسه — ما يزوّدش الرصيد
-  for (const p of payments) if (countsInBank(p)) add(p.accountId || fallback, 'in', p.amount, p);
+  // الشيك المعلّق مش فلوس في البنك لسه — ما يزوّدش الرصيد.
+  // والشيك اللي بيتحصّل بيتحسب على البنك دايمًا: كان بيرجع لأول حساب (الخزنة)
+  // لما يكون الحساب مش متسجل على المستند، فالخزنة تنقص والبنك يفضل صفر.
+  const bankId = (accounts.find((a) => a.kind === 'bank') || {}).id || null;
+  const accOf = (doc) => doc.accountId || (isCheque(doc) && bankId ? bankId : fallback);
+  for (const p of payments) if (countsInBank(p)) add(accOf(p), 'in', p.amount, p);
   // الشيك الصادر المعلّق مش خارج من البنك لسه — يتخصم لما يتحصّل
-  for (const m of supplierMoves) if (m.kind === 'payment' && countsInBank(m)) add(m.accountId || fallback, 'out', m.amount, m);
+  for (const m of supplierMoves) if (m.kind === 'payment' && countsInBank(m)) add(accOf(m), 'out', m.amount, m);
   for (const e of expenses) add(e.accountId || fallback, 'out', e.amount, e);
   for (const r of returns) if (r.kind === 'purchase' && r.terms === 'cash') add(r.accountId || fallback, 'in', r.amount, r);
   // مرتجع بيع بكاش: الفلوس رجعت للعميل من الدرج. مرتجع بالحساب مابيمسّش الخزنة.
