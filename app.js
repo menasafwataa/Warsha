@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v793 · 2026-12-23';
+const APP_VERSION = 'v794 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v793'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v794'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1554,6 +1554,13 @@ async function seedDemo() {
   const supMove = { id: 'demo-mv1', supplierId: sup.id, kind: 'purchase', date: `${m}-02`, amount: 2500,
     note: 'توريد قطاعات', workshopId: wid(), currency: moneyCurrency().code, deliveryId: dlv.id };
   await db.put('supplierMoves', supMove); state.supplierMoves = [...(state.supplierMoves || []), supMove];
+  // شيك صادر مستحق (متأخر يوم): عشان «شيكات مستحقة» في كارت النهاردة وصورة الفلوس
+  // يبقى فيها حاجة حقيقية تتفحص، مش صفر.
+  const yest = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const chq = { id: 'demo-mv2', supplierId: sup.id, kind: 'payment', method: 'cheque', amount: 1000,
+    date: yest, chequeNo: '1024', chequeDueDate: yest, chequeStatus: 'pending',
+    note: 'شيك للمورد', workshopId: wid(), currency: moneyCurrency().code };
+  await db.put('supplierMoves', chq); state.supplierMoves = [...(state.supplierMoves || []), chq];
   const ret = {
     id: 'demo-ret1', workshopId: wid(), supplierId: sup.id, date: `${m}-03`, terms: 'credit',
     reason: 'عوج في عودين', noPurchasesConfirmed: true,
