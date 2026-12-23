@@ -145,7 +145,13 @@ export function withDocumentedPaid(inv = {}, payments = [], returns = []) {
   const paid = paidFromDocs(inv.id, payments);
   const returned = returnedOfInvoice(returns, inv.id);
   const gross = Number(inv.total) || 0;
-  const net = Math.max(0, r2(gross - returned));
+  // الكاش اللي رجع للعميل من مرتجع بيع: البضاعة رجعت (فالفاتورة بتقل)، بس الفلوس
+  // اللي ادّيناهوله بقت عليه تاني. قبل كده الفاتورة كانت بتنقص بالمرتجع كله من غير
+  // ما الـ٤٠٠ ترجع تتسجل عليه، فيبقى الباقي ١,٠٠٠ في الفاتورة و١,٤٠٠ في كشف الحساب.
+  const cashBack = r2((returns || [])
+    .filter((r) => r && r.kind === 'sale' && r.refund === 'cash' && r.invoiceId === inv.id)
+    .reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  const net = r2(Math.max(0, r2(gross - returned)) + cashBack);
   // الزيادة عن الصافي بتفضل سالبة (رصيد للعميل) — مش بتتصفّر، عشان الفرق ما يختفيش
   const next = { ...inv, paid, returned, net, remaining: r2(net - paid) };
   // فاتورة رجعت كلها (الصافي صفر وفيها إجمالي أصلي) = متسوّية، مش «عليها باقي».
