@@ -3,7 +3,7 @@
 export function reasonShown(reason) {
   const s = String(reason == null ? '' : reason).trim();
   if (!s) return '';
-  if (/^bars back to stock/i.test(s)) return 'المرتجع رجع للمخزون';
+  if (/^bars back to stock/i.test(s)) return 'رجع للمخزون';
   return s;
 }
 
