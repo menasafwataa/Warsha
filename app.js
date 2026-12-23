@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v803 · 2026-12-23';
+const APP_VERSION = 'v804 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v803'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v804'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2704,14 +2704,9 @@ function whyNoLines(c, doc) {
 
 function viewEditor(orderId) {
   const existing = orderId ? state.orders.find((o) => o.id === orderId) : null;
-  if (existing && existing.invoiceId) {
-    // مش «ممنوع» وخلاص: بنقول المسار. التعديل بعد الفاتورة بيمشي من الفاتورة نفسها
-    // (مرتجع أو إلغاء) — من غير المسار ده المستخدم بيقف.
-    const inv = (state.invoices || []).find((i) => i.id === existing.invoiceId) || {};
-    toast(t('ord.editInvoiced', { n: arDigits(inv.number || '') }), TOAST_MS_BLOCK);
-    location.hash = `#/invoice/${existing.invoiceId}`;
-    return;
-  }
+  // التعديل مسموح بعد الفاتورة كمان: العميل بيكلم ويغيّر مقاس أو سعر، وده واقع ورشة.
+  // اللي ممنوع إن الفاتورة تتغيّر في السكوت — الفرق بيظهر على الأمر وبورقة لوحده.
+
   const orderDraftKey=`unfinished-order:${wid()}:${orderId||'new'}`;
   editorDraftKey = orderDraftKey;
   const savedDraft = state.unfinishedOrders?.[orderDraftKey] ? structuredClone(state.unfinishedOrders[orderDraftKey]) : null;
@@ -4477,6 +4472,18 @@ function viewOrder(id) {
         : ''}
       <div class="muted" style="font-size:12px;margin-top:6px">${t('ord.snapshot')}</div>
     </div>
+    ${(() => {
+      const inv = (state.invoices || []).find((i) => i.id === o.invoiceId && i.voided !== true);
+      if (!inv) return '';
+      const delta = Math.round(((Number(o.total) || 0) - (Number(inv.total) || 0)) * 100) / 100;
+      if (!(Math.abs(delta) > 0.009)) return '';
+      const shown = (delta > 0 ? '+' : '−') + egp(Math.abs(delta));
+      return `<div class="card" id="deltaCard" style="border:2px solid #b3261e">
+        <b style="color:#b3261e">${esc(t('ord.deltaTitle', { v: shown }))}</b>
+        <div class="muted" style="font-size:12px;margin-top:4px">${esc(t('ord.deltaNote', { n: arDigits(inv.number || '') }))}</div>
+        <button class="btn primary block" id="deltaMake" style="margin-top:8px">${esc(t('ord.deltaMake'))}</button>
+      </div>`;
+    })()}
     ${readinessCardHtml((() => { try { return orderReadiness(o, { requests: state.purchaseRequests || [], deliveries: state.deliveries || [], issues: state.issues || [], settings: state.settings || {} }); } catch (e) { void e; return null; } })())}
     <a class="btn primary block" id="dwStart" href="#/order/${esc(o.id)}/design/wizard" style="margin-bottom:8px;text-align:center">${esc(t('dw.designBtn'))}</a>
     <div class="row" style="margin-bottom:8px">
@@ -4645,11 +4652,7 @@ function viewOrder(id) {
       <a class="btn" href="#/order/${esc(o.id)}/field">${t('field.title')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/divisions">${t('div.title')}</a>
       <a class="btn" href="#/order/${esc(o.id)}/instalments">${t('inst.title')}</a>
-      ${['owner', 'acc'].includes(session.role)
-        ? (o.invoiceId
-          ? `<a class="btn" href="#/invoice/${esc(o.invoiceId)}">${esc(t('ord.editViaInvoice'))}</a>`
-          : `<a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>`)
-        : ''}
+      ${['owner', 'acc'].includes(session.role) ? `<a class="btn" href="#/order/${esc(o.id)}/edit">تعديل</a>` : ''}
     </div>
     ${(o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>${videoSupported() ? '' : `<p class="muted" style="font-size:11.5px;margin:-4px 2px 8px">${esc(t('vid.unsupported'))}</p>`}` : ''}
     ${!canAccess(session.role, '/invoice') ? '' : inv
@@ -4770,6 +4773,28 @@ function viewOrder(id) {
   };
   // صرف خامات الأمر: من الشاشة اللي هو فيها، بقايمة القص جاهزة، وبضغطة واحدة.
   // التكلفة الحقيقية مش هتظهر في التقرير غير لما الصرف يتسجل.
+  const deltaBtn = $('#deltaMake');
+  if (deltaBtn) deltaBtn.onclick = async () => {
+    const inv = (state.invoices || []).find((i) => i.id === o.invoiceId && i.voided !== true);
+    if (!inv) return;
+    const delta = Math.round(((Number(o.total) || 0) - (Number(inv.total) || 0)) * 100) / 100;
+    if (!(Math.abs(delta) > 0.009)) return;
+    deltaBtn.disabled = true;
+    try {
+      const rec = await putInvoiceWithNumber((number) => ({
+        id: uid('inv'), number, orderId: o.id, customerId: o.customerId || null,
+        customer: o.customer || null, customerName: (o.customer && o.customer.name) || o.customerName || '',
+        date: todayISO(), subtotal: delta, total: delta, paid: 0, taxAmount: 0, taxRate: 0,
+        currency: (inv.currency || moneyCurrency().code), workshopId: wid(),
+        adjustmentOf: inv.id, note: t('ord.deltaDocNote', { n: arDigits(inv.number || '') })
+      }));
+      state.invoices.push(rec);
+      o.invoiceAdjustments = [...(o.invoiceAdjustments || []), rec.id];
+      await db.put('orders', o);
+      toast(t('ord.deltaDone', { n: arDigits(rec.number || '') }));
+      route();
+    } catch (err) { deltaBtn.disabled = false; toast(String((err && err.message) || err), TOAST_MS_BLOCK); }
+  };
   const issueBtn = $('#orderIssue');
   const issueNote = $('#orderIssueNote');
   if (issueBtn) {
