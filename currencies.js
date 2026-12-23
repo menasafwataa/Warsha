@@ -10,7 +10,7 @@
  * الرمز بيختلف بين العربي والإنجليزي، والأرقام لاتينية في الحالتين.
  */
 export const WORKSHOP_CURRENCIES = [
-  { code: 'EGP', nameAr: 'جنيه مصري', nameEn: 'Egyptian pound', ar: 'ج', en: 'EGP' },
+  { code: 'EGP', nameAr: 'جنيه مصري', nameEn: 'Egyptian pound', ar: 'ج.م', en: 'EGP' },
   { code: 'SAR', nameAr: 'ريال سعودي', nameEn: 'Saudi riyal', ar: 'ر.س', en: 'SAR' },
   { code: 'AED', nameAr: 'درهم إماراتي', nameEn: 'UAE dirham', ar: 'د.إ', en: 'AED' },
   { code: 'KWD', nameAr: 'دينار كويتي', nameEn: 'Kuwaiti dinar', ar: 'د.ك', en: 'KWD' },
@@ -52,7 +52,7 @@ export const baseCodeOf = (settings = {}) => String(settings.currency || DEFAULT
 
 /** العملات الافتراضية: الجنيه أساس، والدولار واليورو بسعر بيتعدّل من الإعدادات. */
 export const DEFAULT_CURRENCIES = [
-  { code: 'EGP', name: 'جنيه مصري', symbol: 'ج', rate: 1, base: true },
+  { code: 'EGP', name: 'جنيه مصري', symbol: 'ج.م', rate: 1, base: true },
   { code: 'USD', name: 'دولار أمريكي', symbol: '$', rate: 50 },
   { code: 'EUR', name: 'يورو', symbol: '€', rate: 54 }
 ];
