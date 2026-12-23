@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v828 · 2026-12-23';
+const APP_VERSION = 'v829 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v828'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v829'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -10241,12 +10241,16 @@ function calcResultHtml({ ps, type, leaves, wCm, hCm, h1Cm, rule, showSample }) 
   if (ref) { cmp(t('calc.sashW'), sashW, ref.sashW); cmp(t('calc.sashH'), sashH, ref.sashH); cmp(t('calc.glassW'), glassW, ref.glassW); cmp(t('calc.glassH'), glassH, ref.glassH); }
   const cutRow = (c) => `<tr><td><bdi dir="ltr">${esc(c.code)}</bdi></td><td>${esc(c.role)}</td><td>${c.lengthMm == null ? '—' : esc(c.heightMm == null ? mmTxt(c.lengthMm) : `${cmTxt(c.lengthMm / 10)} × ${cmTxt(c.heightMm / 10)}`)}</td><td>${c.qty == null ? '—' : esc(c.qty)}</td></tr>`;
   const cutTable = cuts.length ? `<table class="calc-cut"><thead><tr><th>${t('calc.cutCode')}</th><th>${t('calc.cutPart')}</th><th>${t('calc.cutLength')}</th><th>${t('calc.cutQty')}</th></tr></thead><tbody>${cuts.map(cutRow).join('')}</tbody></table>` : '';
+  // القايمة كانت بتختفي من غير كلمة. الصامت بيخلّي المستخدم يفتكر إن فيه عيب.
+  const cutNote = cuts.length ? '' : `<p class="note" style="margin-top:6px">${esc(refEntry ? t('calc.noCutsFor', { n: arDigits(leaves) }) : t('calc.noCutsProfile'))}</p>`;
   const out = `<div class="card" style="margin-top:10px">
     ${rule ? `${calcRowHtml(t('calc.sashW'), sashW)}${calcRowHtml(t('calc.sashH'), sashH)}${calcRowHtml(t('calc.glassW'), glassW)}${calcRowHtml(t('calc.glassH'), glassH)}` : `<p class="note">${esc(t('calc.noRule'))}</p>`}
     ${src && src !== 'official' ? `<p class="note">${esc(WORKSHOP_WARNING)}</p>` : ''}
     ${srcMeta ? `<p class="muted" style="font-size:12px;margin:2px 0">${esc(srcMeta.label)}${rule?.sourceLabel ? ' · ' + esc(rule.sourceLabel) : ''}</p>` : ''}
     ${(ref && ref.source && rule?.source && ref.source !== rule.source) ? `<p class="note" style="font-size:12px">${esc(t('calc.sourceMismatch', { mine: (SOURCES[rule.source] || {}).label || rule.source, ref: (SOURCES[ref.source] || {}).label || ref.source }))}</p>` : ''}
     ${diffs.length ? `<p class="note" style="margin-top:6px">${esc(t('calc.diffLine', { list: diffs.map((d) => `${d.label} ${mmTxt(d.mine)}/${mmTxt(d.ref)}`).join(' · ') }))}</p>` : ''}
+    ${(rule && (glassW == null || glassH == null)) ? `<p class="note" style="margin-top:6px">${esc(t('calc.noGlass'))}</p>` : ''}
+    ${cutNote}
     ${cutTable}
   </div>`;
   const sample = (showSample && ps) ? `<div class="card doc-print" id="calcSampleCard" style="margin-top:10px">
@@ -14430,12 +14434,17 @@ function viewTreasury() {
         ${a.mixed ? '' : (() => {
           const mv = treasuryMoves(S, treasuryDocs(), a.id);
           if (mv.rows.length < 2) return '';
-          return `<details class="tmoves" style="margin:0 2px 8px">
-            <summary class="muted" style="font-size:12px;cursor:pointer">${t('tr.ledger', { n: arDigits(mv.rows.length - 1), b: esc(egp(mv.closing)) })}</summary>
+          // زرار صريح بيفتح السجل (مش <details>): الزرار لازم يوسّع ويعرض كل حركة
+          // بتاريخها ومرجعها — المراجع وقف هنا وما قدرش يشوف الحركات.
+          const lid = `tmLedger-${a.id}`;
+          return `<div class="tmoves" style="margin:0 2px 8px">
+            <button class="btn" type="button" data-tmledger="${esc(lid)}" style="font-size:12px;padding:6px 10px;width:100%;text-align:start">${t('tr.ledger', { n: arDigits(mv.rows.length - 1), b: esc(egp(mv.closing)) })}</button>
+            <div id="${esc(lid)}" hidden>
             ${mv.closing !== a.balance ? `<p style="color:#b00020;font-weight:700;font-size:12px;margin:4px 0">⚠ السجل بيقول ${esc(egp(mv.closing))} والحساب بيقول ${esc(egp(a.balance))}</p>` : ''}
             <div class="sum" style="font-size:12px"><span>التاريخ · النوع · المرجع</span><span>داخل · خارج · الرصيد بعد</span></div>
             ${mv.rows.map((x) => `<div class="sum" style="font-size:12px"><span>${esc(moveDate(x.date))} · ${esc(trKind(x.kind))}${x.ref ? ' · ' + esc(refLabel(x.ref)) : ''}</span><span>${t('tr.inOutBal', { a: x.in ? moneySigned(x.in) : '—', b: x.out ? moneySigned(x.out) : '—', c: moneySigned(x.balance) })}</span></div>`).join('')}
-          </details>`;
+            </div>
+          </div>`;
         })()}`)).join('')
           + (ledger.mixed
             ? `<p class="note" style="margin:8px 2px 0">${esc(t('tr.mixedNote'))}</p>`
@@ -14645,6 +14654,16 @@ function viewTreasury() {
     await db.saveSettings(S);
     toast(t('tr.accountAdded'));
     viewTreasury();
+  });
+
+  // زرار سجل الحركة: بيفتح/يقفل السجل اللي تحته
+  view().querySelectorAll('[data-tmledger]').forEach((b) => {
+    b.onclick = () => {
+      const box = view().querySelector('#' + b.dataset.tmledger);
+      if (!box) return;
+      box.hidden = !box.hidden;
+      b.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+    };
   });
 }
 // ===== كشف حساب العميل: مطبوع/PDF وواتساب =====

@@ -41,3 +41,12 @@ ok('مرتجع على الحساب (مش كاش) مابيزوّدش حاجة', (
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (كاش المرتجع)`);
+
+// أعمار الديون لازم تقرا نفس الصافي اللي الفاتورة والكشف بيقروا منه
+import { invoiceAging } from '../aging.js';
+ok('أعمار الديون بتقول ١٤٠٠ زي الفاتورة والكشف', () => {
+  const inv2 = withDocumentedPaid(inv, payments, returns);
+  const rows = invoiceAging([inv2], '2026-12-10', returns);
+  assert.equal(rows[0].remaining, 1400, 'باقي أعمار الديون');
+  assert.equal(rows[0].paid, 3000, 'المدفوع مايتضاعفش');
+});
