@@ -70,7 +70,7 @@
 // السبب: ملفات الموديولات مالهاش رقم نسخة في اسمها، فالمتصفح ممكن يلقط نسخة قديمة
 // من كاشه في أول دقايق بعد أي رفعة، وساعتها الموديول بيفشل والتطبيق يطلع شاشة بيضا.
 // هنا بنجيب ملفات الكود من الشبكة بالإجبار ونجرب تاني مرة واحدة قبل ما نستسلم.
-const V = '813';
+const V = '815';
 // شاشة انتظار بدل صفحة فاضية: التحميل الأول بعد أي رفعة بيجيب ١٢٥ موديول، ولو النت بطيء
 // أو فيه ملف قديم في الكاش، الشاشة الفاضية بتقرا «البرنامج باظ» وهو لسه بيحمّل.
 (() => {
@@ -110,25 +110,19 @@ const V = '813';
   // إن البرنامج باظ. عشان كده فيه محاولة تالتة بالمسار من غير رقم نسخة:
   // بتاخد النسخة القديمة من الكاش، والبرنامج بيفتح، وأول ما الحافة تتحدّث
   // فحص النسخة (version.json) بينقله للجديدة في الزيارة اللي بعدها.
-  const start = (q) => (DEV ? import('./app.js?v=' + V + q) : import('./app.bundle.47d2903d.js?v=' + V + q))
+  const start = (q) => (DEV ? import('./app.js?v=' + V + q) : import('./app.bundle.4aec5c13.js?v=' + V + q))
     .then((m) => { done(); return m; });
-  const startCached = () => import('./app.bundle.47d2903d.js').then((m) => { done(); return m; });
+  const startCached = () => import('./app.bundle.4aec5c13.js').then((m) => { done(); return m; });
 // فحص النسخة: الحافة (CDN) ممكن تخدم index.html قديم لدقايق بعد أي رفعة،
 // فالمستخدم يفضل على كود قديم وهو فاكر إنه حدّث. بنسأل version.json بلا كاش.
 try {
-  // حافة GitHub Pages بتخزّن كل الملفات بالمسار بس (الـquery مش بيكسر الكاش)،
-  // فـ version.json على الموقع ممكن يفضل قديم ١٠–١٧ دقيقة بعد أي رفعة — وأي حد
-  // عنده نسخة قديمة مش هيشوف إن فيه تحديث. عشان كده بنسأل مصدرين وبناخد الأعلى:
-  // الملف على الموقع، ونفس الملف من raw.githubusercontent (كاشه ٥ دقايق وبيقبل الكسر).
-  const verUrls = [
-    './version.json?_=' + Date.now(),
-    'https://raw.githubusercontent.com/menasafwataa/Warsha/gh-pages/version.json?x=' + Date.now()
-  ];
-  Promise.all(verUrls.map((u) => fetch(u, { cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : null)).catch(() => null)))
-    .then((list) => {
-      const nums = list.map((i) => (i && i.version != null ? String(i.version) : '')).filter((x) => /^\d+$/.test(x)).map(Number);
-      const latest = nums.length ? String(Math.max.apply(null, nums)) : '';
+  // البرنامج أوفلاين بالكامل: ممنوع أي نداء لسيرفر بره. فحص النسخة بيقرا ملف
+  // على نفس الموقع بس، بلا كاش. (كاش حافة GitHub Pages بيمسك الملف دقايق بعد أي
+  // رفعة — دي خاصية في الاستضافة، مش نداء للتطبيق، وبتتحل لما الحافة تتحدّث.)
+  fetch('./version.json?_=' + Date.now(), { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((info) => {
+      const latest = info && info.version ? String(info.version) : '';
       if (!latest || latest === V) return;
       const key = 'verReload:' + latest;
       if (sessionStorage.getItem(key)) return;      // مرة واحدة بس عشان ما نلفّش
