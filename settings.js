@@ -1030,7 +1030,11 @@ for (const mat of Object.values(DEFAULT_SETTINGS.materials || {})) {
 }
 
 export function cloneSettings(s = DEFAULT_SETTINGS) {
-  return JSON.parse(JSON.stringify(s));
+  const out = JSON.parse(JSON.stringify(s));
+  // القطاع المرجعي (مثال منشور) بيانات تعليمية مش قطاع شغل: أي إعدادات جديدة
+  // (ورشة، فرع، بروفايل جديد) مابتبدأش بيه. المصدر الوحيد ليه هو DEFAULT_SETTINGS.
+  if (out && out.profileSystems && out.profileSystems.ref) delete out.profileSystems.ref;
+  return out;
 }
 
 /**
