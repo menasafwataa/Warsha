@@ -136,7 +136,7 @@ export function datasets(state = {}, helpers = {}) {
 
   push('deliveries', 'التوريدات',
     [{ key: 'date', name: 'التاريخ' }, { key: 'profileSystem', name: 'القطاع' }, { key: 'role', name: 'الجزء' }, { key: 'color', name: 'اللون' }, { key: 'bars', name: 'أعواد' }, { key: 'totalKg', name: 'كجم' }],
-    (state.deliveries || []).map((d) => ({ date: iso(d.date), profileSystem: d.profileSystem || '', role: roleAr(d.role) || '', color: d.color || '', bars: num(d.bars), totalKg: d.totalKg != null ? num(d.totalKg) : null })));
+    (state.deliveries || []).map((d) => ({ date: iso(d.date), profileSystem: lab(L.profileSystem, d.profileSystem || ''), role: roleAr(d.role) || '', color: d.color || '', bars: num(d.bars), totalKg: d.totalKg != null ? num(d.totalKg) : null })));
 
   if (helpers.stockBalances) {
     push('stock', 'المخزون',

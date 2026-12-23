@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v780 · 2026-12-23';
+const APP_VERSION = 'v781 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v780'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v781'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -567,6 +567,10 @@ async function boot() {
   if (!String(((state.settings || {}).tax || {}).number || '').trim() && String(wsCur.taxId || '').trim()) {
     state.settings = { ...state.settings, tax: { ...((state.settings || {}).tax || {}), number: String(wsCur.taxId).trim() } };
   }
+  // «قطاع مرجعي (مثال منشور)» كان بيتزرع في بيانات كل ورشة ويطلع في التصدير بمعرّف ref.
+  // ده مثال تعليمي مش قطاع بيشتغل بيه حد — بيتشال قبل ما نعمل خط أساس الدمج،
+  // وإلا الدمج بيرجّعه من النسخة القديمة.
+  try { if (stripReferenceProfile(state.settings)) await saveWorkshop(); } catch (err) { void err; }
   // خط الأساس للدمج: أي حقل يختلف عن النسخة دي بعد كده يبقى الشاشة هي اللي غيّرته
   state.settingsBase = structuredClone(state.settings);
   // معرّف الجهاز: أساس بصمة الجهاز اللي كود التنشيط مربوط بيها.
@@ -1346,6 +1350,17 @@ async function migrateInvoicePaidField() {
     await saveWorkshop();
     await db.saveSettings(state.settings);
   } catch (e) { console.warn('invoice paid migration', e); }
+}
+
+/** القطاع المرجعي (مثال منشور) بيانات تعليمية: بيتشال من الورشة، ولو مستخدم في وحدة بيتسمى «عام». */
+function stripReferenceProfile(settings) {
+  const ps = (settings || {}).profileSystems;
+  if (!ps || !ps.ref) return false;
+  const used = (state.orders || []).some((o) => [...(o.units || []), ...(o.lines || [])]
+    .some((u) => u && u.profileSystem === 'ref'));
+  if (used) ps.ref = { ...ps.ref, name: t('ps.general') };
+  else delete ps.ref;
+  return true;
 }
 
 // ===== معرّف الجهاز =====
@@ -8922,6 +8937,8 @@ function viewWorkshops() {
     const name = String(f.get('name') || '').trim();
     if (!name) { toast('اسم الورشة مطلوب'); return; }
     const settings = cloneSettings(DEFAULT_SETTINGS);
+    // ورشة جديدة تبدأ من غير القطاع المرجعي (مثال تعليمي، مش قطاع شغل)
+    if (settings.profileSystems) delete settings.profileSystems.ref;
     settings.workshop = { name, phone: String(f.get('phone') || '') };
     const w = {
       id: uid('ws'), name, phone: settings.workshop.phone,
@@ -17648,7 +17665,12 @@ function viewExport() {
     stockPeriodRows: (() => {
       try {
         const v = stockValuation(stockDocs(), 'fifo');
-        return (v.groups || []).map((g) => ({ profileSystem: g.profileSystem, role: g.role, color: g.color, barsIn: g.barsIn, barsOut: g.barsOut, barsLeft: g.barsLeft }));
+        return (v.groups || []).map((g) => {
+          const ps = state.settings.profileSystems[g.profileSystem] || {};
+          const nm = String(ps.name || '').trim();
+          const label = (!g.profileSystem || g.profileSystem === 'ref' || !nm) ? t('ps.general') : nm;
+          return { profileSystem: label, role: g.role, color: g.color, barsIn: g.barsIn, barsOut: g.barsOut, barsLeft: g.barsLeft };
+        });
       } catch (e) { return []; }
     })(),
     // أي قيمة داخلية (status/kind/method) لازم تطلع باسمها اللي على الشاشة —
@@ -17672,6 +17694,16 @@ function viewExport() {
         } catch (e) { return k; }
       },
       expenseType: (k, n) => { try { return expTypeLabel(k, n || k); } catch (e) { return n || k; } },
+      // اسم القطاع زي الشاشة — مش المعرّف الداخلي (ref). مفيش اسم = «عام»
+      profileSystem: (k) => {
+        try {
+          if (!k || k === 'ref') return t('ps.general');
+          const ps = (state.settings.profileSystems || {})[k];
+          const name = String((ps && ps.name) || '').trim();
+          if (!name) return t('ps.general');
+          return name;
+        } catch (e) { return t('ps.general'); }
+      },
       // اسم الصنايعي من نفس اللي الشاشة بتعرضه — مش معرّف زي demo-w1
       worker: (id) => {
         try { return (state.workers.find((w) => w.id === id) || {}).name || ''; } catch (e) { return ''; }
