@@ -140,7 +140,7 @@ import {
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
 } from './returns.js';
 import { buildItem,evalLen,setGeometryLang } from './geometry.js';
-import { buildPdfBlob, pageFromCanvas } from './pdf.js';
+import { buildPdfBlob, pageFromCanvas, loadPdfFont } from './pdf.js';
 import { docPages } from './docpdf.js';
 import { kitchenFittings, fittingsOf, FITTING_FIELDS } from './fittings.js';
 import {
@@ -151,13 +151,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v765 · 2026-12-23';
+const APP_VERSION = 'v766 · 2026-12-23';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v765'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v766'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4738,7 +4738,7 @@ function closeOpenDialogs() {
 // ===== PDF من المستند المعروض نفسه =====
 // دالة واحدة لكل المستندات: بتقرا الجدول والإجماليات من الصفحة اللي المستخدم شايفها،
 // فمفيش «نسخة تانية» من أرقام المستند تقدر تختلف عن اللي على الشاشة.
-function docFromElement(el, title) {
+function docFromElement(el, title, extra) {
   const ws = (state.settings || {}).workshop || {};
   const tables = el ? [...el.querySelectorAll('table')] : [];
   const head = [];
@@ -4792,7 +4792,9 @@ function docFromElement(el, title) {
     title: String(title || heading || '').trim(),
     workshop: ws.name || '',
     workshopLine: [ws.phone, ws.address].filter(Boolean).join(' · '),
-    meta: [],
+    // بيانات المستند (العميل · التليفون · التاريخ) بتيجي من نفس اللي الشاشة بترسمه،
+    // مش من قراءة الـDOM — عشان الملف يطابق الشاشة بالحرف.
+    meta: (extra && Array.isArray(extra.meta) ? extra.meta : []).filter((m) => m && m.value != null && m.value !== ''),
     head,
     rows,
     totals,
@@ -4800,8 +4802,8 @@ function docFromElement(el, title) {
   };
 }
 
-async function pdfFromElement(el, filename, title) {
-  const doc = docFromElement(el, title);
+async function pdfFromElement(el, filename, title, extra) {
+  const doc = docFromElement(el, title, extra);
   if (!doc.rows.length) { toast(t('pdf.empty'), TOAST_MS_BLOCK); return null; }
   return saveDocPdf({ filename, doc, share: true });
 }
@@ -4812,9 +4814,13 @@ async function pdfFromElement(el, filename, title) {
 async function saveDocPdf({ filename = 'مستند.pdf', doc = {}, share = false } = {}) {
   const canvases = docPages(doc);
   if (!canvases.length) { toast(t('pdf.empty'), TOAST_MS_BLOCK); return null; }
+  // الخط بيتحمّل مرة واحدة وبيتضمّن في الملف، فالملف بيطلع فيه **نص حقيقي** فوق الرسم:
+  // العميل يقدر يحدد رقم الفاتورة وينسخه ويبحث في الملف. لو الخط مش متاح (أول تشغيل
+  // أوفلاين قبل ما يتخزّن) الملف بيطلع صور بس — مش بنوقف الطباعة عشان حاجة جانبية.
+  const pdfFont = await loadPdfFont();
   const pages = [];
-  for (const cv of canvases) pages.push(await pageFromCanvas(cv));
-  const blob = buildPdfBlob(pages, { title: doc.title || filename });
+  for (const cv of canvases) pages.push(await pageFromCanvas(cv, 0.85, (cv && cv.__texts) || []));
+  const blob = buildPdfBlob(pages, { title: doc.title || filename, font: pdfFont });
   const file = new File([blob], filename, { type: 'application/pdf' });
   if (share && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
     try { await navigator.share({ files: [file], title: filename }); return file; } catch (e) { void e; }
@@ -14177,7 +14183,16 @@ function viewCustomerStatement(id) {
   const csPdf = $('#csPdf', root);
   if (csPdf) csPdf.onclick = async () => {
     csPdf.disabled = true;
-    try { await pdfFromElement(view(), `كشف-${c.name}.pdf`, `كشف حساب — ${c.name}`); }
+    // الاسم والتليفون والتاريخ في هيدر الملف — كشف من غير تليفون العميل مش كامل
+    try {
+      await pdfFromElement(view(), `كشف-${c.name}.pdf`, `كشف حساب — ${c.name}`, {
+        meta: [
+          { label: t('common.customer'), value: c.name || '' },
+          { label: t('common.phone'), value: c.phone || '' },
+          { label: t('common.date'), value: arDate(todayISO()) }
+        ]
+      });
+    }
     catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); }
     finally { csPdf.disabled = false; }
   };
@@ -20168,7 +20183,7 @@ function viewPrintDoc(orderId, kind) {
   if (doPdf) doPdf.onclick = async () => {
     doPdf.disabled = true;
     try {
-      await pdfFromElement(view().querySelector('#docPaper'), `مستند-${(order.customer || {}).name || order.id}.pdf`, doc.title);
+      await pdfFromElement(view().querySelector('#docPaper'), `مستند-${(order.customer || {}).name || order.id}.pdf`, doc.title, { meta: doc.meta });
     } catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); }
     finally { doPdf.disabled = false; }
   };

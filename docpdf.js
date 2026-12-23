@@ -13,6 +13,10 @@ const FONT = (px, bold) => `${bold ? '700 ' : ''}${px}px "Segoe UI", Tahoma, "No
 /** كاشف اتجاه: نص فيه حروف عربية بيتكتب RTL، والأرقام والمقاسات LTR معزولة. */
 const hasArabic = (s) => /[\u0600-\u06FF]/.test(String(s || ''));
 
+// كل نص بيترسم بيتسجّل هنا كمان: (النص، مكانه، حجمه). الطبقة اللي بتتحوّل لملف
+// بتستخدم السجل ده عشان تحط **نص حقيقي** تحت الرسم — نص يتحدد ويتنسخ ويتدوّر عليه.
+let currentPage = null;
+
 function newPage() {
   const cv = document.createElement('canvas');
   cv.width = PAGE.w;
@@ -21,7 +25,19 @@ function newPage() {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, PAGE.w, PAGE.h);
   ctx.fillStyle = '#111111';
-  return { cv, ctx };
+  const page = { cv, ctx, texts: [] };
+  cv.__texts = page.texts;
+  currentPage = page;
+  return page;
+}
+
+/** تسجيل نص للطبقة النصية (مش للرسم). */
+function rec(ctx, s, x, y, size, align) {
+  const txt = String(s == null ? '' : s);
+  if (!txt.trim() || !currentPage) return;
+  const w = ctx.measureText(txt).width || 0;
+  const left = align === 'right' ? x - w : x;
+  currentPage.texts.push({ text: txt, x: left, y: y - size * 0.78, w, size, align: align === 'right' ? 'right' : 'left' });
 }
 
 /** نص في خانة: العربي RTL من اليمين، والأرقام/المقاسات LTR من الشمال. */
@@ -32,11 +48,13 @@ function cellText(ctx, text, xRight, xLeft, y, { bold = false, size = 22, numeri
     ctx.direction = 'ltr';
     ctx.textAlign = 'left';
     ctx.fillText(s, xLeft, y, maxWidth || undefined);
+    rec(ctx, s, xLeft, y, size, 'left');
     return;
   }
   ctx.direction = hasArabic(s) ? 'rtl' : 'ltr';
   ctx.textAlign = 'right';
   ctx.fillText(s, xRight, y, maxWidth || undefined);
+  rec(ctx, s, xRight, y, size, 'right');
 }
 
 /** قص النص على عرض الخانة (بالكلمات) — بدل ما يطلع بره الجدول. */
@@ -84,12 +102,14 @@ export function docPages(doc = {}) {
     ctx.textAlign = 'left';
     ctx.font = FONT(28, true);
     ctx.fillText(String(doc.title || ''), PAD, 52);
+    rec(ctx, doc.title || '', PAD, 52, 28, 'left');
     ctx.font = FONT(18, false);
     let my = 92;
     for (const m of meta.slice(0, 4)) {
       const line = `${m.label}: ${m.value}`;
       ctx.direction = hasArabic(line) ? 'rtl' : 'ltr';
       ctx.fillText(line, PAD, my);
+      rec(ctx, line, PAD, my, 18, 'left');
       my += 24;
     }
     ctx.fillStyle = '#111111';
@@ -162,6 +182,7 @@ export function docPages(doc = {}) {
       ctx.textAlign = 'left';
       ctx.font = FONT(big ? 26 : 21, big);
       ctx.fillText(String(t.value == null ? '' : t.value), PAGE.w - PAD - (big ? 300 : 250), y);
+      rec(ctx, t.value, PAGE.w - PAD - (big ? 300 : 250), y, big ? 26 : 21, 'left');
       y += big ? 44 : 34;
     }
   }
@@ -179,11 +200,12 @@ export function docPages(doc = {}) {
       const test = line ? `${line} ${w}` : w;
       if (ctx.measureText(test).width > tableW) {
         ctx.fillText(line, PAGE.w - PAD, y);
+        rec(ctx, line, PAGE.w - PAD, y, 17, 'right');
         y += 24;
         line = w;
       } else line = test;
     }
-    if (line) { ctx.fillText(line, PAGE.w - PAD, y); y += 24; }
+    if (line) { ctx.fillText(line, PAGE.w - PAD, y); rec(ctx, line, PAGE.w - PAD, y, 17, 'right'); y += 24; }
     ctx.fillStyle = '#111111';
   }
 
