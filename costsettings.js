@@ -47,7 +47,7 @@ export function minWageFor(dateISO) {
 /** تنبيه لو الأجر الشهري المحسوب أقل من الحد الأدنى الرسمي. */
 export function wageWarning(daily, opts = {}) {
   const days = Number(opts.days) || DEFAULT_WORK_DAYS;
-  const date = opts.date || new Date().toISOString().slice(0, 10);
+  const date = opts.date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const monthly = Math.round((Number(daily) || 0) * days);
   const floor = minWageFor(date);
   if (!(monthly > 0) || floor == null) return { monthly, floor, below: false };

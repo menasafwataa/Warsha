@@ -50,7 +50,7 @@ export function newCatalogItem(fields = {}) {
 /** السعر عدّى ٣٠ يوم؟ السوق عندنا بيتغير بسرعة، فالرقم القديم بيتعلّم «قديم — راجعه». */
 export const PRICE_STALE_DAYS = 30;
 
-export function priceState(item = {}, today = new Date().toISOString().slice(0, 10)) {
+export function priceState(item = {}, today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)) {
   const price = Number(item.price) || 0;
   const at = item.priceUpdatedAt ? String(item.priceUpdatedAt).slice(0, 10) : '';
   const src = String(item.priceSource || '').trim();
@@ -74,14 +74,14 @@ export function upsertItem(settings = {}, item = {}) {
     const history = Array.isArray(before.priceHistory) ? before.priceHistory.slice() : [];
     if (priceChanged) {
       history.push({
-        at: clean.priceUpdatedAt || new Date().toISOString().slice(0, 10),
+        at: clean.priceUpdatedAt || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
         from: Number(before.price) || 0,
         to: Number(clean.price) || 0,
         source: clean.priceSource || ''
       });
     }
     const stamped = priceChanged || srcChanged
-      ? { ...clean, priceUpdatedAt: clean.priceUpdatedAt || new Date().toISOString().slice(0, 10), priceHistory: history }
+      ? { ...clean, priceUpdatedAt: clean.priceUpdatedAt || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), priceHistory: history }
       : { ...clean, priceUpdatedAt: before.priceUpdatedAt || clean.priceUpdatedAt, priceHistory: history };
     list[idx] = { ...before, ...stamped };
     settings.accessoryCatalog = list;
@@ -142,7 +142,7 @@ let accIssueSeq = 0;
  */
 export function accessoryIssueRecord({ orderId, orderLabel = '', date, lines = [], note = '', warehouseId = null } = {}) {
   accIssueSeq += 1;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   return {
     id: `acciss-${orderId || 'x'}-${Date.now().toString(36)}-${accIssueSeq}`,
     kind: 'accessoryIssue',
@@ -238,7 +238,7 @@ export function accessoryIssueCost(docs = {}, issue = {}) {
  * جرد افتتاحي من الأرقام اليدوية اللي في الكتالوج: مستند تسوية بتاريخ النهارده
  * عشان أرقام مينا تفضل زي ما هي ومصدرها يبقى واضح، وبعد كده الرقم اليدوي يتقفل.
  */
-export function openingAdjustments(catalog = [], date = new Date().toISOString().slice(0, 10)) {
+export function openingAdjustments(catalog = [], date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)) {
   return (catalog || [])
     .filter((it) => Number(it.stock) > 0)
     .map((it) => ({
@@ -382,7 +382,7 @@ export function supplyRequest({ orderId = '', needs = { rows: [] }, glass = { by
   const total = lines.reduce((sum, l) => sum + (l.cost || 0), 0);
   return {
     id: `pr-${Date.now().toString(36)}`,
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     orderId, supplierId: supplierId || '',
     lines,
     total: priced ? Math.round(total * 100) / 100 : null,

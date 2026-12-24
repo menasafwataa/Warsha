@@ -68,7 +68,7 @@ export function markStage(order = {}, stageKey, ctx = {}) {
     ...order,
     production: {
       ...p,
-      stages: { ...p.stages, [stageKey]: ctx.at || new Date().toISOString().slice(0, 10) },
+      stages: { ...p.stages, [stageKey]: ctx.at || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) },
       bench: ctx.bench !== undefined ? ctx.bench : p.bench
     }
   };
@@ -94,7 +94,7 @@ export function openForProduction(orders = []) {
  * benches = [{ id, name, perDay }]
  */
 export function benchPlan(orders = [], benches = [], opts = {}) {
-  const today = opts.today || new Date().toISOString().slice(0, 10);
+  const today = opts.today || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const perDayDefault = num(opts.perDay, 2);
   const queue = openForProduction(orders)
     .map((o) => ({ order: o, p: productionOf(o) }))
@@ -143,7 +143,7 @@ export function benchPlan(orders = [], benches = [], opts = {}) {
  * planner = نتيجة benchPlan عشان نعرف يوم الخطة لكل أمر.
  */
 export function deliveryRisk(orders = [], plan = null, opts = {}) {
-  const today = opts.today || new Date().toISOString().slice(0, 10);
+  const today = opts.today || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const planned = new Map();
   if (plan && Array.isArray(plan.days)) {
     for (const d of plan.days) for (const it of d.items) planned.set(it.orderId, d.date);

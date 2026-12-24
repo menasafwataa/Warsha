@@ -1010,7 +1010,7 @@ export function migrateCutAllowance(settings) {
   const mm = wasOldDefault ? 0 : Math.round(cm * 10 * 100) / 100;
   delete cut.trimPerSideCm;
   cut.trimPerSideMm = mm;
-  cut.migrated = { fromCm: cm, toMm: mm, at: new Date().toISOString().slice(0, 10), reason: 'unit', droppedDefault: wasOldDefault };
+  cut.migrated = { fromCm: cm, toMm: mm, at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), reason: 'unit', droppedDefault: wasOldDefault };
   return true;
 }
 

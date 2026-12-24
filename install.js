@@ -40,8 +40,8 @@ export function deliveryOf(order = {}) {
 export function setStage(order = {}, stage, ctx = {}) {
   const cur = deliveryOf(order);
   const next = { ...cur, stage };
-  if (stage === 'delivered' && !next.deliveredAt) next.deliveredAt = ctx.date || new Date().toISOString().slice(0, 10);
-  if (stage === 'installed' && !next.installedAt) next.installedAt = ctx.date || new Date().toISOString().slice(0, 10);
+  if (stage === 'delivered' && !next.deliveredAt) next.deliveredAt = ctx.date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  if (stage === 'installed' && !next.installedAt) next.installedAt = ctx.date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   if (ctx.crewId !== undefined) next.crewId = ctx.crewId || null;
   if (ctx.note !== undefined) next.note = ctx.note || '';
   return { ...order, delivery: next };

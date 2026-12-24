@@ -29,7 +29,7 @@ export function measurementsFromOrder(order = {}) {
     kind: 'measurements',
     customerId: order.customerId || null,
     orderId: order.id || null,
-    date: order.date || new Date().toISOString().slice(0, 10),
+    date: order.date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     openings
   };
 }

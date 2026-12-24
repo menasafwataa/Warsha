@@ -51,7 +51,7 @@ export function invoiceRemaining(inv, returns = []) {
 
 /** كل فاتورة مع عمرها وباقيها. */
 export function invoiceAging(invoices = [], asOf, returns = []) {
-  const today = asOf || new Date().toISOString().slice(0, 10);
+  const today = asOf || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   return invoices.map((inv) => {
     const remaining = invoiceRemaining(inv, returns);
     const days = daysBetween(inv.date, today);
@@ -107,7 +107,7 @@ export function agingReport(invoices = [], payments = [], asOf, returns = [], ba
   const currencies = Object.keys(byCurrency);
   const mixed = currencies.length > 1;
   return {
-    asOf: asOf || new Date().toISOString().slice(0, 10),
+    asOf: asOf || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     rows, customers,
     // عملة واحدة؟ نفس الأرقام القديمة. أكتر؟ الإجمالي بيبقى null والتفصيل في byCurrency.
     totals: mixed ? { d0: null, d31: null, d61: null, d90: null, total: null } : totals,

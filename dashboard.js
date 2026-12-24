@@ -18,7 +18,7 @@ const r2 = (n) => Math.round(n * 100) / 100;
  * helpers: { deliveryRisk, stockBalances, lowStock, agingReport, monthlyReport, benchBoard, remakeReport, taxReport }
  */
 export function dashboardData(state = {}, helpers = {}, opts = {}) {
-  const month = opts.month || String(opts.today || new Date().toISOString().slice(0, 10)).slice(0, 7);
+  const month = opts.month || String(opts.today || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)).slice(0, 7);
   // اسم الشهر باللغة الحالية («ديسمبر 2026» / «December 2026») — الخام بيتقلب في RTL
   const mLabel = opts.monthLabel || month;
   const orders = state.orders || [];

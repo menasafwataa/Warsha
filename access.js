@@ -25,13 +25,15 @@ export const roleName = (k) => (ROLES.find((r) => r.key === k) || ROLES[0]).name
 // الشاشات المسموحة لكل دور (المسارات من غير #/). '*' = كل حاجة.
 export const ROLE_ROUTES = {
   owner: ['*'],
+  // '/setup/workshop' و'/privacy' لكل دور: التجهيز الأول وتفاصيل الخصوصية مش «شغل»
+  // ومالكش معنى إن الفني أو أمين المخزن يتحبسوا برّه أول فتح.
   acc: ['/', '/orders', '/order', '/customers', '/customer', '/invoices', '/invoice', '/collections',
     '/suppliers', '/supplier', '/return', '/purchases', '/purchase', '/treasury', '/reports', '/stock', '/shop',
     // شغل المحاسب: أعمار الديون والمصاريف — كانوا مقفولين عليه وهو اللي بيسجلهم
-    '/aging', '/expenses'],
+    '/aging', '/expenses', '/setup/workshop', '/privacy'],
   // الفني من غير /stock: شاشة المخزون بتسجّل توريد بسعر الكيلو وسعر العود، وده مش شغله
-  tech: ['/', '/orders', '/order', '/customers', '/customer', '/shop', '/workers', '/attendance', '/maintenance'],
-  store: ['/', '/stock', '/purchases', '/purchase', '/suppliers', '/supplier', '/return', '/orders', '/order', '/shop']
+  tech: ['/', '/orders', '/order', '/customers', '/customer', '/shop', '/workers', '/attendance', '/maintenance', '/setup/workshop', '/privacy'],
+  store: ['/', '/stock', '/purchases', '/purchase', '/suppliers', '/supplier', '/return', '/orders', '/order', '/shop', '/setup/workshop', '/privacy']
 };
 
 /**

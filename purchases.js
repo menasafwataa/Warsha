@@ -33,7 +33,7 @@ export function purchaseInvoiceRecord({ supplierId, number, supplierInvoiceNo, d
     supplierId: supplierId || null,
     number: number || null,
     supplierInvoiceNo: supplierInvoiceNo || '',
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     lines: rows,
     bars: rows.reduce((a, l) => a + l.bars, 0),
     kg: r2(rows.reduce((a, l) => a + (l.totalKg || 0), 0)),
@@ -71,7 +71,7 @@ export function glassPurchaseRecord({ supplierId, number, supplierInvoiceNo, dat
     supplierId: supplierId || null,
     number: number || null,
     supplierInvoiceNo: supplierInvoiceNo || '',
-    date: date || new Date().toISOString().slice(0, 10),
+    date: date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
     // مفيش بنود قطاعات: الزجاج مش بيتحول لتوريد أعواد
     lines: [],
     glassLines: rows,
@@ -390,7 +390,7 @@ export function applySupplierMoveMigration({ supplierMoves = [], purchases = [] 
       supplierId: m.supplierId || null,
       number,
       supplierInvoiceNo: m.invoiceNo || '',
-      date: m.date || new Date().toISOString().slice(0, 10),
+      date: m.date || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
       // الحركة القديمة مالهاش سطور مخزون — المبلغ هو المستند، والسطور بتفضل فاضية عن قصد
       // عشان ما نخترعش أعواد ما حدش سجّلها.
       lines: [],
