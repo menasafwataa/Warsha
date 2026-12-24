@@ -23,7 +23,7 @@ import { attendancePay, monthAttendance, daySheet, markDay, statusOf, stdHoursOf
 import { addExpense, expensesInMonth, monthlyReport, overheadForMonth, monthlyProfit, prefillRecurring } from './overheads.js';
 import { drawUnit, drawOrder, orderImage, drawDesign, designYaw } from './scene3d.js';
 import { newDesign, syncDesignUnits, mergeOpeningUnits, ensureDesignRoom, wizardOrderRecord, longestWall, widestRunCm, designTotals, designHash, touchDesign, designIsNewerThanOrder, orderDraftFromDesign, designAsOrder, designDraftForOrder, designOrderDiff } from './designs.js';
-import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, applyRoomFinish, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
+import { ROOM_SHAPES, OPENING_KINDS as ROOM_OPENING_KINDS, newRoom, UNIT_LIBRARY, placeUnit, applyRoomFinish, resizePlaced, removePlaced, wallLengthCm, wallAngleDeg, dimensionChain, roomPerimeterCm, roomAreaM2, setWallLength, setCornerAngle, changedWalls, addOpening, moveOpening, openingsToUnits, allPlaced, nearestWall, movePlacedToWall } from './rooms.js';
 import { fieldKey, fieldRecord, setField, fieldProgress, sizeWarning, applyToUnits, sizeLabel } from './field.js';
 import { divisionRows, divisionLeaves, divisionHeights, divisionProblems, setDivisionRows, divisionSummary } from './divisions.js';
 import { stockValuation, COST_METHODS, costMethodName } from './costing.js';
@@ -130,6 +130,7 @@ import { storeProduct, storeOrder, paymentMethods } from './store.js';
 import { locationOf, mapLink, lonToTileX, latToTileY, tileToLon, tileToLat, tileUrl } from './geo.js';
 import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2, PART_ROLES, unitTemplate, templateAreaCm2, templateSummary } from './kitchens.js';
 import { nestSheets } from './sheets.js';
+import { counterBootPing, counterLocal, counterFetchStats } from './counter.js';
 import { customerStatement, statementCurrencies, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
@@ -151,13 +152,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v833 · 2026-12-23';
+const APP_VERSION = 'v834 · 2026-12-24';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v833'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v834'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -739,7 +740,7 @@ async function boot() {
     }
   } catch (e) { void e; }
   const homeEntry=['','#','#/'].includes(location.hash);
-  if(homeEntry) history.replaceState(history.state,'',(state.settings.profileChoicesConfirmed===true||state.settings.profileSetupDismissed===true)?'#/':'#/settings/profile-setup');
+  if(homeEntry) history.replaceState(history.state,'',firstRunTarget()||'#/');
   // سجل إصدارات التصميم لازم يكون متحمّل قبل أول رسم: كان بيتحمّل بعد route()
   // ومن غير await، فشاشة الأمر كانت بتقول «عدد الإصدارات 0» وبعد reload تفضل 0
   // رغم إن الإصدارات متخزنة (designLog:ws-main) — الشاشة بترسم قبل البيانات.
@@ -747,7 +748,11 @@ async function boot() {
   try { await loadLeads(); } catch (e) { void e; }
   route();
   const afterPaint=window.requestIdleCallback || (fn=>setTimeout(fn,350));
-  afterPaint(()=>{autoSnapshot();loadDesignModule().catch(()=>{});});
+  afterPaint(()=>{autoSnapshot();loadDesignModule().catch(()=>{});
+    // العدّاد: بيعدّ الفتحة محليًا فورًا، وبعد ثانيتين بيحاول يبعتها لو فيه نت.
+    // مفيش انتظار ومفيش رسالة — الفتحة نفسها ما بتستناش الإرسال.
+    try{counterBootPing({id:deviceInstallId(state.settings),version:APP_VERSION});}catch(e){void e;}
+  });
   installViewLocalizer(view());
   localizeDigits(document.body);
   watchDigits();
@@ -1408,6 +1413,34 @@ function deviceInstallId(settings = {}) {
   }
 }
 
+// ===== هوية الورشة: الاسم والتليفون =====
+// مينا طلب (٢٤ ديسمبر): أول فتح لازم ياخد اسم الورشة ورقم التليفون، والاتنين إلزاميين،
+// والزرار ما يتفعّلش غير لما يبقوا صح. الاتنين بيتخزنوا على الجهاز بس ومش بيتبعتوا لأي مكان.
+function workshopNameOk(name) {
+  const v = String(name == null ? '' : name).trim();
+  return v.length >= 2 && /\S/.test(v);
+}
+function phoneDigits(v) {
+  return String(v == null ? '' : v).replace(/[^0-9]/g, '');
+}
+// مرن بالقصد: أرقام محلية (١١ رقم للموبايل، ٨-٩ للأرضي) وأرقام بكود الدولة.
+// اللي بنرفضه: أي حاجة أقل من ٨ أرقام أو أكتر من ١٥ (طول الرقم الدولي الأقصى).
+function workshopPhoneOk(phone) {
+  const d = phoneDigits(phone);
+  return d.length >= 8 && d.length <= 15;
+}
+function workshopIdentityOk(settings) {
+  const w = (settings && settings.workshop) || {};
+  return settings && settings.workshopIdentityConfirmed === true && workshopNameOk(w.name) && workshopPhoneOk(w.phone);
+}
+/** أول حاجة لازم تتعمل عند الفتح: هوية الورشة، وبعدها اختيار القطاعات. */
+function firstRunTarget() {
+  if (isLocked()) return '';
+  if (!workshopIdentityOk(state.settings) && canAccess(session.role, '/setup/workshop')) return '#/setup/workshop';
+  if (state.settings.profileChoicesConfirmed !== true && state.settings.profileSetupDismissed !== true && canAccess(session.role, '/settings/profile-setup')) return '#/settings/profile-setup';
+  return '';
+}
+
 // ===== ترخيص الجهاز (مش الورشة) =====
 // كود التنشيط بيتحط مرة على الجهاز، وكل ورشة على نفس الجهاز بتاخده. قبل كده كان
 // محفوظ جوه إعدادات الورشة، فأول ما المستخدم يعمل فرع جديد (ورشة تانية) كان البرنامج
@@ -1918,6 +1951,9 @@ const routes = [
   [/^\/order\/([^/]+)\/design$/, (m) => viewDesign(m[1])],
   [/^\/settings\/profiles$/, () => viewProfiles()],
   [/^\/settings\/profile-setup$/, () => viewProfileSetup()],
+  [/^\/setup\/workshop$/, () => viewWorkshopSetup()],
+  [/^\/settings\/devices$/, () => viewDevices()],
+  [/^\/privacy$/, () => viewPrivacy()],
   [/^\/settings\/deduction-compare\/setup$/, () => viewDeductionCompare(true)],
   [/^\/settings\/deduction-compare(?:\?.*)?$/, () => viewDeductionCompare()],
   [/^\/settings\/catalog$/, () => viewCatalog()],
@@ -2208,8 +2244,15 @@ function route() {
   if (!isLocked() && path.startsWith('/settings/profile-setup') && !canAccess(session.role, '/settings/profile-setup')) {
     permitLeaving(); location.replace('#/'); return;
   }
-  if(path==='/'&&!isLocked()&&state.settings.profileChoicesConfirmed!==true&&state.settings.profileSetupDismissed!==true&&canAccess(session.role,'/settings/profile-setup')){
-    if(!session.profileSetupSeen?.has(wid())){session.profileSetupSeen ||= new Set();session.profileSetupSeen.add(wid());permitLeaving();location.replace('#/settings/profile-setup');return;}
+  // أول فتح: هوية الورشة الأول (إلزامية)، وبعدها اختيار القطاعات.
+  {
+    const fr = firstRunTarget();
+    const onProfileSetup = path.startsWith('/settings/profile-setup');
+    if (fr && (path === '/' || (fr === '#/setup/workshop' && onProfileSetup))) {
+      const seen = session.firstRunSeen ||= new Set();
+      const key = fr + '|' + wid();
+      if (!seen.has(key)) { seen.add(key); permitLeaving(); location.replace(fr); return; }
+    }
   }
   // نصوص الواجهة بالإنجليزي: بعد كل رسم، وبمراقبة إعادة الرسم
   try {
@@ -6537,7 +6580,9 @@ function viewSettings() {
     <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>
     <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">${esc(arDatesInText(t('set.version', { v: APP_VERSION })))}</p>
     <p style="text-align:center;margin-top:4px"><a href="#/about" style="font-size:13px">${t('about.open')}</a></p>
-    <p style="text-align:center;margin-top:2px"><a href="#/diag" style="font-size:12px;color:#777">تشخيص</a></p>`;
+    <p style="text-align:center;margin-top:2px"><a href="#/diag" style="font-size:12px;color:#777">تشخيص</a></p>
+    <p style="text-align:center;margin-top:2px"><a href="#/settings/devices" style="font-size:13px">${esc(t('dev.open'))}</a></p>
+    <p style="text-align:center;margin-top:2px"><a href="#/privacy" style="font-size:12px;color:#777">${esc(t('privacy.open'))}</a></p>`;
   // الزجاج: سعر المتر لكل نوع، بيتحفظ أول ما تخرج من الخانة
   const saveGlass = async () => { await saveWorkshop(); await db.saveSettings(state.settings); };
   root0.querySelectorAll('input[name="langPick"]').forEach((el) => {
@@ -8379,7 +8424,13 @@ function viewMaterialEdit(key) {
   const m = matOf(key);
   if (!m) { toast('الخامة مش موجودة'); location.hash = '#/settings/materials'; return; }
   setHeader(m.name || key, '#/settings/materials');
-  const ps = m.profileSystems || {};
+  // القطاعات اللي البرنامج بيحسب بيها فعلًا للخامة دي: قطاعات الخامة لو ليها قطاعات
+  // خاصة، وإلا قطاعات الورشة العامة. قبل كده القايمة كانت بتعدّ الـ٢٠ والتفاصيل
+  // بتقرا مالك الخامة الفاضي، فتقول «مفيش قطاعات مسجلة» — والخامة عندها ٢٠.
+  const ownPs = !!(m.profileSystems && Object.keys(m.profileSystems).length);
+  const psRef = ownPs ? m.profileSystems : (state.settings.profileSystems || {});
+  const ps = psRef;
+  const psCount = Object.keys(ps).length;
   const roleNames = { frame: 'قايم/حلق', sash: 'درفة', bead: 'كعب', threshold: 'عتبة' };
   const psCards = Object.entries(ps).map(([k, p], i) => `<div class="card" data-ps="${esc(k)}">
     <div class="field"><label>اسم القطاع</label><input data-psf="${esc(k)}" data-f="name" value="${esc(p.name || k)}"></div>
@@ -8401,7 +8452,7 @@ function viewMaterialEdit(key) {
         <div class="field"><label>دهان</label><input name="labP" type="text" inputmode="decimal" value="${m.labour && m.labour.paintPerM2 != null ? esc(m.labour.paintPerM2) : ''}"></div>
       </div>
       <h2 style="margin:14px 4px 6px">القطاعات</h2>
-      ${psCards || '<div class="muted">مفيش قطاعات مسجلة للخامة دي</div>'}
+      ${psCards ? `<p class="muted" style="margin:0 4px 8px;font-size:12.5px">${esc(ownPs ? t('mat.psOwn', { n: arDigits(psCount) }) : t('mat.psCatalogue', { n: arDigits(psCount) }))}${ownPs ? '' : ` · <a href="#/settings/profiles">${esc(t('mat.psOpen'))}</a>`}</p>${psCards}` : `<div class="muted">${esc(t('mat.psNone'))}</div>`}
       <a class="btn block" href="#/settings/types" style="margin-top:10px">أنواع شغل الخامة ›</a>
       <button class="btn primary block" type="submit" style="margin-top:10px">حفظ الخامة</button>
     </form>`;
@@ -8421,7 +8472,7 @@ function viewMaterialEdit(key) {
     m.labour = Object.values(labour).every((v) => v == null) ? undefined : labour;
     for (const card of root.querySelectorAll('[data-ps]')) {
       const k = card.dataset.ps;
-      const p = m.profileSystems[k];
+      const p = psRef[k];
       if (!p) continue;
       const nameIn = card.querySelector(`[data-psf="${k}"][data-f="name"]`);
       const kgIn = card.querySelector(`[data-psf="${k}"][data-f="pricePerKg"]`);
@@ -10036,14 +10087,28 @@ function deductionSelector(setup=false){
       const items=all.filter(([id,p])=>id===current||p.rules?.[type]);
       return `<label for="ded-${material}-${type}">${esc(label)}</label><select id="ded-${material}-${type}" data-material="${material}" data-default-ded="${type}" style="margin-bottom:8px"><option value="">${t('ded.unset')}</option>${items.map(([id,p])=>`<option value="${esc(id)}" ${id===current?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
     }).join('')}
+    <p id="dedPickMsg" class="muted" hidden style="margin:2px 4px 6px;font-size:12.5px;color:#b06a00;font-weight:600">${esc(t('ded.pickOne'))}</p>
     <button type="button" class="btn primary block" id="saveDeductionDefaults">${t('ded.save')}</button></div>`;
 }
 function bindDeductionPreferences(root,setup=false){
   const button=$('#saveDeductionDefaults',root);
+  // أول ما يختار أي قطاع: رسالة المنع تتشال
+  root.querySelectorAll('[data-default-ded]').forEach((el)=>el.addEventListener('change',()=>{
+    const box=root.querySelector('#dedPickMsg');
+    if(box&&!root.querySelector('[data-default-ded][value]:not([value=""])'))return;
+    if(box)box.hidden=true;
+  }));
   button.onclick=async()=>{
     const fields=[...root.querySelectorAll('[data-default-ded]')];
     // كل خروج من غير حفظ لازم يقول السبب — «احفظ» وسكوت أسوأ من مفيش زرار.
-    if(!fields.some(el=>el.value)){toast(t('ded.pickOne'));return;}
+    // الرسالة كانت توست ٢.٢ ثانية بس، والمراجع شاف الزرار «بيسكت». بقت سطر ثابت تحت
+    // الخانات + توست أطول، والاتنين بيتشالوا أول ما يختار.
+    if(!fields.some(el=>el.value)){
+      const box=root.querySelector('#dedPickMsg');
+      if(box){box.hidden=false;box.textContent=t('ded.pickOne');}
+      toast(t('ded.pickOne'),TOAST_MS_BLOCK);
+      return;
+    }
     // مفيش نافذة تأكيد هنا: الزرار نفسه هو القرار، والنافذة لما متظهرش كانت
     // بتوقف الحفظ في السكوت (المراجع دُس «احفظ» ومفيش أي حاجة حصلت ولا رسالة).
     const workshop=wid(), old=state.settings, next=structuredClone(old);
@@ -10093,8 +10158,13 @@ function viewProfileSetup(){
     db.saveSettings(next).catch(() => {});
   };
   // جهاز جديد: استرجاع النسخة من الملف قبل أي إعداد — بيستبدل بيانات الورشة كلها بعد تأكيد
-  const inp = $('#setupRestore');
-  if (inp) inp.onchange = async (e) => {
+  bindSetupRestore($('#setupRestore'));
+}
+// ===== أول فتح: هوية الورشة (اسم + تليفون) =====
+// استرجاع نسخة على جهاز جديد — نفس المسار اللي في «تجهيز القطاع» و«الإعدادات».
+function bindSetupRestore(inp) {
+  if (!inp) return;
+  inp.onchange = async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     try {
@@ -10109,6 +10179,143 @@ function viewProfileSetup(){
     } catch (err) { void err; toast(t('backup.badFile')); }
   };
 }
+
+function viewWorkshopSetup() {
+  const s = state.settings || {};
+  const w = s.workshop || {};
+  const preName = workshopNameOk(w.name) && w.name !== 'ورشتي' ? w.name : '';
+  setHeader(t('setup.wsTitle'), null);
+  view().innerHTML = `
+    <form id="wsf" novalidate>
+      <div class="card">
+        <p class="muted" style="margin:0 4px 2px">${esc(t('setup.wsStep'))}</p>
+        <p class="muted" style="margin:0 4px 12px">${esc(t('setup.wsIntro'))}</p>
+        <div class="field"><label>${esc(t('setup.wsName'))}</label>
+          <input name="wname" autocomplete="organization" value="${esc(preName)}" placeholder="${esc(t('setup.wsNamePh'))}"></div>
+        <div class="field"><label>${esc(t('setup.wsPhone'))}</label>
+          <input name="wphone" inputmode="tel" autocomplete="tel" value="${esc(w.phone || '')}" placeholder="01xxxxxxxxx"></div>
+        <p class="muted" id="wsHint" style="margin:2px 4px 0;font-size:12.5px;min-height:18px;color:#b06a00;font-weight:600"></p>
+        <button class="btn primary block" type="submit" id="wsSave" disabled>${esc(t('setup.wsSave'))}</button>
+        <p class="muted" style="margin:10px 4px 0;font-size:12px">${esc(t('setup.wsLocal'))} · <a href="#/privacy">${esc(t('privacy.open'))}</a></p>
+      </div>
+    </form>
+    <label class="btn block" style="text-align:center">${esc(t('backup.restoreNewDevice'))}
+      <input type="file" id="setupRestore" style="display:none"></label>
+    <p class="muted" style="font-size:12px;margin:4px 4px 0">${esc(t('backup.restoreNewDeviceNote'))}</p>`;
+  const form = view().querySelector('#wsf');
+  const nameEl = form.querySelector('[name=wname]');
+  const phoneEl = form.querySelector('[name=wphone]');
+  const hint = form.querySelector('#wsHint');
+  const save = form.querySelector('#wsSave');
+  // الزرار المقفول لازم يقول السبب: بنكتب اللي ناقص تحت الخانات على طول.
+  const refresh = () => {
+    const okName = workshopNameOk(nameEl.value);
+    const okPhone = workshopPhoneOk(phoneEl.value);
+    save.disabled = !(okName && okPhone);
+    hint.textContent = !okName ? t('setup.wsNeedName') : (!okPhone ? t('setup.wsNeedPhone') : '');
+  };
+  nameEl.addEventListener('input', refresh);
+  phoneEl.addEventListener('input', refresh);
+  refresh();
+  try { if (!nameEl.value) nameEl.focus({ preventScroll: true }); } catch (e) { void e; }
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!workshopNameOk(nameEl.value)) { hint.textContent = t('setup.wsNeedName'); return; }
+    if (!workshopPhoneOk(phoneEl.value)) { hint.textContent = t('setup.wsNeedPhone'); return; }
+    save.disabled = true;
+    const name = String(nameEl.value).trim();
+    const phone = String(phoneEl.value).trim();
+    const next = { ...state.settings, workshop: { ...(state.settings.workshop || {}), name, phone }, workshopIdentityConfirmed: true, workshopIdentityAt: new Date().toISOString() };
+    state.settings = next;
+    try {
+      const rec = state.workshops.find((x) => x.id === wid());
+      if (rec) { rec.name = name; rec.phone = phone; }
+      await saveWorkshop();
+      // الحفظ اللي مش بيعمل حاجة أسوأ من مفيش زرار: بنقرا اللي اتكتب فعلًا.
+      const check = await db.get('settings', 'main');
+      const okSaved = !!(check && check.value && check.value.workshopIdentityConfirmed === true && workshopPhoneOk((check.value.workshop || {}).phone));
+      if (!okSaved) { hint.textContent = t('setup.wsSaveFailed'); save.disabled = false; return; }
+    } catch (err) { void err; hint.textContent = t('setup.wsSaveFailed'); save.disabled = false; return; }
+    permitLeaving();
+    toast(t('setup.wsSaved'));
+    location.hash = state.settings.profileChoicesConfirmed === true ? '#/' : '#/settings/profile-setup';
+  };
+  bindSetupRestore(view().querySelector('#setupRestore'));
+}
+
+// ===== شاشة الأجهزة (العدّاد) =====
+// مالك بس (صلاحية الدور). أرقام الجهاز ده من الذاكرة المحلية، والأرقام الكلية من العدّاد
+// لما يكون فيه نت — ولو مفيش، بتقول الحقيقة بدل ما تختلق رقم.
+function counterDayLabel(iso) {
+  const v = String(iso || '');
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(v)) return '—';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '—';
+  return arDate(todayISO(d));
+}
+
+function viewDevices() {
+  const rec = counterLocal();
+  setHeader(t('dev.title'), '#/settings');
+  view().innerHTML = `
+    <div class="card">
+      <h2>${esc(t('dev.thisDevice'))}</h2>
+      <div class="sum"><span>${esc(t('dev.opens'))}</span><span><b>${esc(arDigits(Number(rec.opens) || 0))}</b></span></div>
+      <div class="sum"><span>${esc(t('dev.first'))}</span><span>${esc(counterDayLabel(rec.firstOpenAt))}</span></div>
+      <div class="sum"><span>${esc(t('dev.last'))}</span><span>${esc(counterDayLabel(rec.lastOpenAt))}</span></div>
+      <div class="sum"><span>${esc(t('dev.version'))}</span><span>${esc(APP_VERSION)}</span></div>
+      <div class="sum"><span>${esc(t('dev.lastSent'))}</span><span>${rec.sentAt ? esc(counterDayLabel(rec.sentAt)) : esc(t('dev.neverSent'))}</span></div>
+    </div>
+    <div class="card">
+      <h2>${esc(t('dev.all'))}</h2>
+      <div id="devAll" class="muted" style="font-size:13px">${esc(t('dev.loading'))}</div>
+      <button class="btn block" id="devRefresh" style="margin-top:10px">${esc(t('dev.refresh'))}</button>
+    </div>
+    <div class="card">
+      <h2>${esc(t('dev.what'))}</h2>
+      <p class="muted" style="font-size:12.5px;margin:0 4px 8px">${esc(t('dev.whatBody'))}</p>
+      <a class="btn block" href="#/privacy">${esc(t('privacy.open'))}</a>
+    </div>`;
+  const out = view().querySelector('#devAll');
+  const btn = view().querySelector('#devRefresh');
+  const render = async () => {
+    btn.disabled = true;
+    out.textContent = t('dev.loading');
+    const r = await counterFetchStats();
+    btn.disabled = false;
+    if (!r.ok) {
+      out.textContent = r.reason === 'offline' ? t('dev.offline') : t('dev.failed');
+      return;
+    }
+    const st = r.stats || {};
+    if (!Number(st.devices)) { out.textContent = t('dev.none'); return; }
+    const rows = [
+      [t('dev.devices'), arDigits(Number(st.devices) || 0)],
+      [t('dev.active7'), arDigits(Number(st.active7) || 0)],
+      [t('dev.totalOpens'), arDigits(Number(st.opens) || 0)],
+      [t('dev.lastOpen'), counterDayLabel(st.last)],
+      [t('dev.versions'), (st.versions || []).map((v) => `${v.v} (${arDigits(v.n)})`).join(' · ')]
+    ];
+    out.innerHTML = rows.map(([k, v]) => `<div class="sum"><span>${esc(k)}</span><span><b>${esc(v)}</b></span></div>`).join('');
+  };
+  btn.onclick = render;
+  render();
+}
+
+// ===== الخصوصية =====
+function viewPrivacy() {
+  setHeader(t('privacy.title'), '#/settings');
+  const items = ['privacy.namePhone', 'privacy.work', 'privacy.counter', 'privacy.offline', 'privacy.erase', 'privacy.noAccount'];
+  view().innerHTML = `
+    <div class="card">
+      <p class="muted" style="margin:0 4px 10px">${esc(t('privacy.intro'))}</p>
+      ${items.map((k) => `<div style="padding:8px 0;border-bottom:1px solid rgba(0,0,0,.07)">
+        <div style="font-weight:600;margin-bottom:2px">${esc(t(k + '.t'))}</div>
+        <div class="muted" style="font-size:12.5px;line-height:1.7">${esc(t(k + '.b'))}</div>
+      </div>`).join('')}
+    </div>`;
+}
+
 const CALC_TYPES = ['sliding', 'casement', 'door', 'sliding_door', 'kitchen', 'pivot_h', 'pivot_v', 'screen', 'fixed'];
 const calcTypeLabel = (k) => (CALC_TYPES.includes(k) ? t('calc.t.' + k) : k);
 
@@ -19896,6 +20103,15 @@ function renderRoomPlan(room, opts = {}) {
       <div class="field"><label>${t('room.name')}</label><input id="roomName" value="${esc(room.name || '')}" placeholder="${t('room.untitled')}"></div>
       <canvas id="planCanvas" style="width:100%;height:300px;display:block;border-radius:12px;background:#f4f1ea;touch-action:none"></canvas>
       <p class="muted" style="font-size:12px;margin:6px 2px 0">${t('room.dragHint')}</p>
+      ${(() => {
+        const adj = state.roomAdjust && state.roomAdjust.roomId === room.id ? state.roomAdjust : null;
+        if (!adj) return '';
+        const list = adj.changed.map((c) => `${t('room.wall')} ${arDigits(c.index + 1)} (${arDigits(c.lengthCm)} ${t('unit.cm')} · ${arDigits(c.angleDeg)}°)`).join(' · ');
+        return `<div id="roomAdjust" style="margin-top:8px;padding:9px 11px;border:1px solid #e8c9a0;border-radius:12px;background:#fff8ec">
+          <p style="margin:0;font-size:13px;line-height:1.6;color:#8a4b00;font-weight:600">${esc(t('room.adjusted', { list }))}</p>
+          <button type="button" class="btn" id="roomAdjustUndo" style="margin-top:8px">${esc(t('room.adjustUndo'))}</button>
+        </div>`;
+      })()}
       <div class="sum" style="margin-top:8px"><span>${t('room.perimeter')}</span><b>${arDigits(roomPerimeterCm(room))} ${t('unit.cm')}</b></div>
       <div class="sum"><span>${t('room.area')}</span><b>${arDigits(roomAreaM2(room))} ${t('unit.m2')}</b></div>
     </div>
@@ -20262,22 +20478,31 @@ function renderRoomPlan(room, opts = {}) {
   view().querySelectorAll('[data-puw]').forEach((el) => { el.onchange = () => applyResize(el, 'w'); });
   view().querySelectorAll('[data-puh]').forEach((el) => { el.onchange = () => applyResize(el, 'h'); });
   view().querySelectorAll('[data-puo]').forEach((el) => { el.onchange = () => applyResize(el, 'o'); });
-  view().querySelectorAll('[data-walllen]').forEach((el) => {
-    el.onchange = async () => {
-      const next = setWallLength(room, el.dataset.walllen, num(el.value));
-      Object.assign(room, next);
-      await save();
-      rerender();
-    };
-  });
-  view().querySelectorAll('[data-wallang]').forEach((el) => {
-    el.onchange = async () => {
-      const next = setCornerAngle(room, el.dataset.wallang, num(el.value));
-      Object.assign(room, next);
-      await save();
-      rerender();
-    };
-  });
+  // تعديل حيطة بيغيّر الحيطة اللي بعدها (الشكل بيقفل) — التغيير بيتقال تحت الشكل،
+  // ومعه زرار «رجّع زي ما كان». كان بيحصل في السكوت والورشة بتحسب على المقاسات.
+  const applyWallEdit = async (el, which) => {
+    const before = structuredClone(room);
+    const wallId = which === 'len' ? el.dataset.walllen : el.dataset.wallang;
+    const i = room.walls.findIndex((w) => w.id === wallId);
+    const next = which === 'len' ? setWallLength(room, wallId, num(el.value)) : setCornerAngle(room, wallId, num(el.value));
+    Object.assign(room, next);
+    const changed = changedWalls(before, room, i);
+    state.roomAdjust = changed.length ? { roomId: room.id, before, changed } : null;
+    await save();
+    rerender();
+  };
+  view().querySelectorAll('[data-walllen]').forEach((el) => { el.onchange = () => applyWallEdit(el, 'len'); });
+  view().querySelectorAll('[data-wallang]').forEach((el) => { el.onchange = () => applyWallEdit(el, 'ang'); });
+  const undoAdj = view().querySelector('#roomAdjustUndo');
+  if (undoAdj) undoAdj.onclick = async () => {
+    const adj = state.roomAdjust;
+    if (!adj || adj.roomId !== room.id) return;
+    Object.assign(room, structuredClone(adj.before));
+    state.roomAdjust = null;
+    await save();
+    rerender();
+    toast(t('room.adjustUndone'));
+  };
   view().querySelectorAll('[data-addop]').forEach((b) => {
     b.onclick = async () => {
       const wallId = b.dataset.addop;

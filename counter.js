@@ -1,0 +1,114 @@
+// عدّاد الفتح: أصغر حاجة ممكنة، ومفصولة عن البرنامج كله.
+//
+// اللي بيتبعت: معرّف الجهاز، نسخة البرنامج، أول وآخر فتح، وعدد الفتحات على الجهاز ده.
+// اللي مش بيتبعت: اسم الورشة، التليفون، أي عميل، أي مبلغ، أي حاجة عن الشغل.
+//
+// القواعد:
+//  • مفيش نت؟ بنسكت خالص: مفيش انتظار، مفيش رسالة، ومفيش أي تعطيل لفتح البرنامج.
+//  • فشل الإرسال؟ بنسجّله محليًا (فشل كام مرة) وبنجرّبه تاني مع الفتحة الجاية.
+//  • اللي بيتبعت هو العدد التراكمي على الجهاز (مش فرق)، فضَياع فتحة ما بيتكررش
+//    وما بينقصش العدد — أسوأ حالة: آخر فتحة اتأخرت لحد الفتحة اللي بعدها.
+
+export const COUNTER_URL = 'https://warsha-counter.mena-warsha.workers.dev';
+
+// مفتاح قراءة الأرقام الكلية. ده مش سر: البرنامج مفتوح المصدر ومحمّل على نت، فأي حد
+// يفتح كود الموقع يقدر يقراه. وظيفته إن الأرقام ما تبقاش مكشوفة للعابر، والشاشة نفسها
+// لصاحب الورشة بس (صلاحية الدور). اللي عايز قفل حقيقي: كود من الإعدادات بيتكتب مرة.
+export const COUNTER_READ_KEY = '98869b80348c05dfbd1158ac';
+
+const LOCAL_KEY = 'warsha:counter';
+
+export function counterLocal() {
+  try {
+    const rec = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
+    if (rec && typeof rec === 'object') return rec;
+  } catch (e) { /* تخزين مقفول: بنشتغل من غير عدّاد محلي */ }
+  return { opens: 0, firstOpenAt: '', lastOpenAt: '', lastVersion: '', sentAt: '', fails: 0 };
+}
+
+function writeLocal(rec) {
+  try { localStorage.setItem(LOCAL_KEY, JSON.stringify(rec)); } catch (e) { /* مش حرج */ }
+}
+
+/** بينده مع كل فتحة: بيزوّد العدّاد المحلي فورًا، وبعدين يحاول يبعت في الخلفية. */
+export function counterCountOpen(version) {
+  const now = new Date().toISOString();
+  const rec = counterLocal();
+  rec.opens = (Number(rec.opens) || 0) + 1;
+  rec.firstOpenAt = rec.firstOpenAt || now;
+  rec.lastOpenAt = now;
+  rec.lastVersion = String(version || '');
+  writeLocal(rec);
+  return rec;
+}
+
+/**
+ * إرسال الفتحة. بيرجع {ok, reason} — الشاشة بتقول الحقيقة، ومفيش هنا أي رسالة للمستخدم
+ * لأن الفتحة نفسها ما تستناش الإرسال.
+ */
+export async function counterSend({ id, version, timeoutMs = 6000 } = {}) {
+  const rec = counterLocal();
+  const device = String(id || '').trim();
+  if (!device) return { ok: false, reason: 'no-device' };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, reason: 'offline' };
+  const body = {
+    id: device,
+    v: String(version || rec.lastVersion || ''),
+    o: Number(rec.opens) || 1,
+    f: rec.firstOpenAt || '',
+    l: rec.lastOpenAt || new Date().toISOString()
+  };
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) { void e; } }, timeoutMs) : null;
+  try {
+    const res = await fetch(`${COUNTER_URL}/hit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      keepalive: true,
+      signal: ctl ? ctl.signal : undefined
+    });
+    if (!res || !res.ok) throw new Error(`http-${res ? res.status : 'none'}`);
+    const next = counterLocal();
+    next.sentAt = new Date().toISOString();
+    next.fails = 0;
+    next.lastSentOpens = body.o;
+    writeLocal(next);
+    return { ok: true };
+  } catch (err) {
+    const next = counterLocal();
+    next.fails = (Number(next.fails) || 0) + 1;
+    next.lastError = String((err && err.name) || (err && err.message) || 'fail');
+    writeLocal(next);
+    return { ok: false, reason: 'send-failed' };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/** بينده من boot: ما بيستناش، وما بيعطّلش أي حاجة لو النت مقفول أو السيرفر وقع. */
+export function counterBootPing({ id, version, delayMs = 2500 } = {}) {
+  counterCountOpen(version);
+  const fire = () => { counterSend({ id, version }).catch(() => {}); };
+  try {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    setTimeout(fire, delayMs);
+  } catch (e) { /* مش حرج */ }
+}
+
+/** الأرقام الكلية من السيرفر. بترجع {ok:false, reason} بدل ما تختلق أرقام. */
+export async function counterFetchStats({ timeoutMs = 8000 } = {}) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, reason: 'offline' };
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch (e) { void e; } }, timeoutMs) : null;
+  try {
+    const res = await fetch(`${COUNTER_URL}/stats`, { headers: { 'x-k': COUNTER_READ_KEY }, signal: ctl ? ctl.signal : undefined });
+    if (!res || !res.ok) throw new Error(`http-${res ? res.status : 'none'}`);
+    const data = await res.json();
+    return { ok: true, stats: data };
+  } catch (err) {
+    return { ok: false, reason: 'fetch-failed', detail: String((err && err.message) || err) };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}

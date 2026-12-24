@@ -113,6 +113,29 @@ export function setCornerAngle(room, wallId, deg) {
   return { ...room, walls: out };
 }
 
+/**
+ * الحيطان اللي اتغيّر طولها أو زاويتها لوحدها بعد تعديل حيطة تانية.
+ *
+ * البرنامج بيقفل الشكل: تعديل طول حيطة بيحرّك النقطة المشتركة، فالحيطة اللي بعدها
+ * بيتغيّر طولها وزاويتها. الحساب صح، بس الورشة بتحسب على المقاسات — فالتغيير ده
+ * لازم يتقال في وش المستخدم مع زرار رجوع، مش يعدّي في السكوت.
+ */
+export function changedWalls(before, after, skipIndex = -1) {
+  const a = dimensionChain(before || {});
+  const b = dimensionChain(after || {});
+  const out = [];
+  for (let i = 0; i < b.length; i++) {
+    if (i === skipIndex) continue;
+    const x = a[i];
+    const y = b[i];
+    if (!x || !y) continue;
+    if (Math.abs(x.lengthCm - y.lengthCm) > 0.05 || Math.abs(x.angleDeg - y.angleDeg) > 0.05) {
+      out.push({ index: i, lengthCm: y.lengthCm, angleDeg: y.angleDeg, fromLengthCm: x.lengthCm, fromAngleDeg: x.angleDeg });
+    }
+  }
+  return out;
+}
+
 /** فتحة على الحيطة: لازم تبقى جوه طول الحيطة، ومش فوق بعضها. */
 export function addOpening(wall, { kind = 'window', widthCm = 120, heightCm = 140, sillCm = 90, offsetCm = 0 } = {}) {
   const len = wallLengthCm(wall);
