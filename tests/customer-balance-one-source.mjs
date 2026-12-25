@@ -31,3 +31,16 @@ console.log('ok');
   eq('سطور الكارت = الباقي', Math.round(lines * 100) / 100, st.closing);
 }
 console.log('ok-card');
+
+// كارت العميل بيرسم من b (البلوك) — استخدام st جوه الماب كان بيكسر الصفحة
+{
+  const { readFileSync } = await import('node:fs');
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const start = app.indexOf('curBlocks.map((b) => {');
+  const card = app.slice(start, app.indexOf("}).join('')", start));
+  if (start < 0 || /\bst\.(totals|opening)\b/.test(card)) {
+    console.log('FAIL card uses st out of scope'); process.exit(1);
+  }
+  if (!card.includes('b.totals.paid + b.totals.collections')) { console.log('FAIL paid line'); process.exit(1); }
+  console.log('ok-card-scope');
+}

@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v912 · 2026-12-25';
+const APP_VERSION = 'v913 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v912'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v913'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6529,7 +6529,7 @@ function viewCustomer(id) {
       invoices: inv, payments: pay, returns: ret,
       orders: isBase ? (state.orders || []).filter((o) => o.customerId === c.id) : []
     });
-    return { code, acc: a, net: n, retTotal, closing: st.closing };
+    return { code, acc: a, net: n, retTotal, closing: st.closing, totals: st.totals, opening: st.opening };
   });
   setHeader(c.name, '#/customers');
   const phones = [c.phone && `موبايل ${c.phone}`, c.phone2 && `أرضي ${c.phone2}`, c.whatsapp && `واتساب ${c.whatsapp}`].filter(Boolean);
@@ -6569,11 +6569,11 @@ function viewCustomer(id) {
       const m = (n) => egpIn({ currency: b.code }, n);
       return `<div class="card">
       <h2>${t('cust.account')}${curBlocks.length > 1 ? ' · ' + esc(curLabel(b.code)) : ''}</h2>
-      <div class="sum"><span>${t('cust.billed')}</span><span>${m(st.totals.invoices)}</span></div>
-      ${st.totals.returns > 0 ? `<div class="sum"><span>${t('inv.returnsLine')}</span><span>${m(-st.totals.returns)}</span></div>` : ''}
-      ${st.totals.refundsCash > 0 ? `<div class="sum"><span>${t('stmt.refundCash')}</span><span>${(() => { const x = String(m(st.totals.refundsCash)); return x.includes('\u2066') ? x.replace('\u2066', '\u2066+') : '+' + x; })()}</span></div>` : ''}
-      <div class="sum"><span>${t('cust.paid')}</span><span>${m(st.totals.paid + st.totals.collections)}</span></div>
-      ${st.opening ? `<div class="sum"><span>${t('cust.opening')}</span><span>${m(st.opening)}</span></div>` : ''}
+      <div class="sum"><span>${t('cust.billed')}</span><span>${m(b.totals.invoices)}</span></div>
+      ${b.totals.returns > 0 ? `<div class="sum"><span>${t('inv.returnsLine')}</span><span>${m(-b.totals.returns)}</span></div>` : ''}
+      ${b.totals.refundsCash > 0 ? `<div class="sum"><span>${t('stmt.refundCash')}</span><span>${(() => { const x = String(m(b.totals.refundsCash)); return x.includes('\u2066') ? x.replace('\u2066', '\u2066+') : '+' + x; })()}</span></div>` : ''}
+      <div class="sum"><span>${t('cust.paid')}</span><span>${m(b.totals.paid + b.totals.collections)}</span></div>
+      ${b.opening ? `<div class="sum"><span>${t('cust.opening')}</span><span>${m(b.opening)}</span></div>` : ''}
       ${b.closing < 0
         ? `<div class="sum"><span>${t('st.creditLine')}</span><b>${m(Math.abs(b.closing))}</b></div>`
         : `<div class="sum"><span>${t('cust.remaining')}</span><b>${m(b.closing)}</b></div>`}
