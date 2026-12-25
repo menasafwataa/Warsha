@@ -614,6 +614,20 @@ export function normalizeInvoiceRecord(inv = {}) {
   return out;
 }
 
+/**
+ * الحفظ من شاشة التعديل ما يكتبش الأمر كله من الأول: بيكتب الحقول اللي الشاشة بتملكها بس.
+ * أي حقل موجود على الأمر المحفوظ ومش من حقول orderRecord (زي invoiceId وinvoiceAdjustments)
+ * بيتفضل زي ما هو. قبل كده أمر مفوتَر كان بيتحفظ فيفقد ربط فاتورته ⇒ يبان غير مفوتَر
+ * ⇒ يقدر ياخد فاتورة تانية (فوترة مزدوجة)، وكارت «حدّث الفاتورة بالفرق» يختفي.
+ */
+export function preserveUnseenFields(known, rec) {
+  if (!known || !rec) return rec;
+  for (const k of Object.keys(known)) {
+    if (!(k in rec)) rec[k] = known[k];
+  }
+  return rec;
+}
+
 export function orderRecord(draft, computed, settings = null) {
   return {
     id: draft.id || uid('o'),
