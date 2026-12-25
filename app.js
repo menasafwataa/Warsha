@@ -153,13 +153,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v874 · 2026-12-25';
+const APP_VERSION = 'v875 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v874'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v875'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4726,6 +4726,10 @@ function viewOrder(id) {
     ${(() => {
       // أرباح الأمر للمحاسب وصاحب الورشة بس — الفني وأمين المخزن دورهم «من غير فلوس»
       if (!canAccess(session.role, '/reports') || !hasPro(state.settings, 'profits')) return '';
+      // سعر مقترح مش معتمد = مفيش ربح متحقق.
+      if (o.priceEstimate && !o.priceApproved) {
+        return `<div class="card" id="profitCard"><h2>${t('prof.title')}</h2><p class="note" style="margin:0">${esc(t('prof.needsPrice'))}</p></div>`;
+      }
       let p = null;
       try { p = orderCostOf(o); } catch (e) { void e; return ''; }
       if (!p) return '';
@@ -4807,6 +4811,16 @@ function viewOrder(id) {
              إخفاء التكلفة كان بيخلي الورشة تسعّر من غير ما تشوف اللي بتدفعه. */''}
         ${Number(o.costTotal) > 0 ? `<div style="display:flex;justify-content:space-between;padding:6px 0;margin-top:4px;border-top:1px dashed var(--line)"><span class="muted">التكلفة${(() => { const mm = materialList(state.settings).find((m) => m.key === (o.material || 'aluminium')); return mm && mm.estimated ? ' · تقديري' : ''; })()}</span><b>${o.costKnown === false ? 'مش معروفة (ناقصة أسعار)' : egp(o.costTotal)}</b></div>` : ''}
         ${tv.draft ? `<div style="margin-top:6px"><span class="badge warn">${t('ord.draftBadge')}</span></div>` : ''}
+        ${(() => {
+          const est = o.priceEstimate;
+          if (!est) return '';
+          if (o.priceApproved) {
+            return `<div class="muted" style="font-size:12px;margin-top:6px;color:#0a6b3d">${esc(t('ord.approvedNote'))}
+              <button class="btn" type="button" id="unapprovePrice" style="height:30px;margin-inline-start:6px">${esc(t('ord.unapprove'))}</button></div>`;
+          }
+          return `<div class="muted" style="font-size:12px;margin-top:6px;color:#8a4b00">${esc(t('ord.suggestedNote', { p: arDigits(Number(est.pct) || 0) }))}</div>
+            <button class="btn primary" type="button" id="approveSaved" style="margin-top:6px">${esc(t('ord.approve'))}</button>`;
+        })()}
         ${o.deposit && tv.amount != null ? `<div class="muted">${esc(t('ord.depositLine', { a: egp(o.deposit), b: egp(tv.amount - o.deposit) }))}</div>` : ''}`;
       })()}
       ${(() => { const ds = deliveryState(o); return ds.key === 'none' ? '' : `<div style="margin-top:8px"><span class="badge ${ds.key === 'late' ? 'warn' : ''}">${esc(ds.label)}</span>${o.deliveryTime ? `<span class="muted"> · ${esc(arTime(o.deliveryTime))}</span>` : ''}</div>`; })()}
@@ -5090,6 +5104,17 @@ function viewOrder(id) {
     state.orders = state.orders.filter((x) => x.id !== o.id);
     toast('اتحذف'); location.hash = '#/orders';
   };
+  const setApproved = async (val) => {
+    const rec = state.orders.find((x) => x.id === o.id);
+    if (!rec) return;
+    rec.priceApproved = !!val;
+    try { await db.put('orders', rec); } catch (e) { void e; }
+    route();
+  };
+  const apprBtn = $('#approveSaved');
+  if (apprBtn) apprBtn.onclick = () => setApproved(true);
+  const unapprBtn = $('#unapprovePrice');
+  if (unapprBtn) unapprBtn.onclick = () => setApproved(false);
   drawScenes($('#sceneBox'), o.units || [], state.settings, { big: true });
   // تصدير صورة التصميم للعميل (واتساب) — نفس المشهد اللي على الشاشة
   const expImg = $('#exportDesign');
