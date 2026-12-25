@@ -131,6 +131,7 @@ export function buildAny(input, settings) {
 
 export function quote(items, settings, ctx = {}) {
   const S = settings;
+  const ctxApproved = !!(ctx.order && ctx.order.priceApproved);
   const built = items.map((it) => buildAny(it, S));
 
   // بنود المستهلكات: النوع بيحدد الافتراضي لكل وحدة، وأمر الشغل يقدر يعدّل الكمية
@@ -410,15 +411,19 @@ export function quote(items, settings, ctx = {}) {
   // سعر من التكلفة + الهامش: الورشة تختار (نسبة أو مبلغ ثابت للأمر) والبرنامج يحسب سعر العميل.
   // ده مش سعر متخترع: التكلفة كلها من أسعاره، والهامش رقمه هو.
   const marginCfg = S.pricing || {};
-  const marginPct = Number(marginCfg.marginPct != null ? marginCfg.marginPct : marginCfg.suggestedMarginPct) || 0;
+  // رقم واحد للهامش: الإعداد بيقرا suggestedMarginPct، وmarginPct نسخة قديمة للتوافق.
+  const marginPct = Number(marginCfg.suggestedMarginPct != null ? marginCfg.suggestedMarginPct : marginCfg.marginPct) || 0;
   const marginAmount = Number(marginCfg.marginAmount) || 0;
   // سعر المتر في الإعدادات مش متسجل؟ البرنامج بيحسب سعر العميل من التكلفة + الهامش،
   // والرقم بيتكتب جنبه «تقديري — محسوب من التكلفة + X٪» في الشاشة والفاتورة والطبع.
   // ده مش رقم متخترع: التكلفة من أسعار الورشة، والهامش رقمها. (قرار ٣:٢٠ ص)
   const workshopPriceMissing = !(Number((S.pricing || {}).salePerM2) > 0);
   const hasMargin = marginPct > 0 || marginAmount > 0;
-  const autoPrice = (!!marginCfg.autoPrice || workshopPriceMissing) && hasMargin && billableM2 > 0 && coreCost > 0;
-  const autoPerM2 = autoPrice ? ((coreCost * (1 + marginPct / 100)) + marginAmount) / billableM2 : null;
+  // تكلفة ناقصة (سعر خامة مش مسجل) = مفيش سعر مقترح خالص.
+  const autoPrice = (!!marginCfg.autoPrice || workshopPriceMissing) && hasMargin && billableM2 > 0 && coreCost > 0 && costMissing.length === 0;
+  // التقريب نص لأعلى على القرش: ٦٬٠٧٩٫٨٣ × ١٫٥ = ٩٬١١٩٫٧٤٥ → ٩٬١١٩٫٧٥ (زي الآلة الحاسبة).
+  const halfUp2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100 + (n >= 0 ? 1e-9 : -1e-9)) / 100;
+  const autoPerM2 = autoPrice ? halfUp2(((coreCost * (1 + marginPct / 100)) + marginAmount) / billableM2) : null;
 
   let sale = 0;
   let anySuggested = false;
@@ -522,7 +527,7 @@ export function quote(items, settings, ctx = {}) {
       // مبني على مجموع اللي مسجل بس، فلازم يبان مش يتقدم كأنه رقم مقفول.
       // الوسم يظهر بس لما سعر بند فعلاً اتحسب من التكلفة + الهامش. أمر مكتوب له سعر متر
       // (أمر الشغل/العميل/النوع) مكانه مش تقديري، حتى لو سعر الورشة العام مش متسجل.
-      estimated: autoPrice && workshopPriceMissing && priceLines.some((l) => l.source === 'التكلفة + الهامش')
+      estimated: autoPrice && !ctxApproved && workshopPriceMissing && priceLines.some((l) => l.source === 'التكلفة + الهامش')
         ? { pct: r2(marginPct), amount: r2(marginAmount), costKnown: costMissing.length === 0, costMissing: costMissing.length }
         : null,
       belowCost: grandSale == null ? null : grandSale < totalCost,

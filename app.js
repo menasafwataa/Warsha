@@ -153,13 +153,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v878 · 2026-12-25';
+const APP_VERSION = 'v879 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v878'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v879'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -21188,6 +21188,8 @@ function viewPrintDoc(orderId, kind) {
   const quotes = versionsOf(orderId, state.quotes || []);
   const st = quoteStatus(quotes);
   const approved = st.approved;
+  // سعر مقترح مش معتمد = مش سعر بيع: الورقة اللي بتتسلّم للعميل ما تطبعش رقمه
+  const needsPricing = !!(order.priceEstimate && !order.priceApproved);
   // لغة المستند: بتختار لكل مستند لوحده، وأول مرة بتاخد لغة البرنامج
   const docLang = state.docLang || getLang();
   const tl = (k) => t(k, null, docLang);
@@ -21247,6 +21249,7 @@ function viewPrintDoc(orderId, kind) {
     // الأمر العادي: البنود بتقرا السعر المحفوظ على الأمر (إجمالي البند ← سعر المتر × المساحة ← مش متسجل)
     const sheet = !src && !order.isDesignQuote ? quoteSheet(order, {
       nameOf: (u) => u.name || systemName(u.system),
+      needsPricing,
       // العميل الكامل والإعدادات — من غيرهم سطر الضريبة بيحكم على نسخة مختصرة بلا رقم ضريبي
       customer: customerOf(order.customerId) || order.customer || null,
       settings: S
@@ -21280,15 +21283,15 @@ function viewPrintDoc(orderId, kind) {
           // العرض × الارتفاع من أرقام البند نفسها — النص المخزَّن ممكن يكون من نسخة قديمة مقلوبة
           isoLtr(it.wCm != null && it.hCm != null ? `${it.wCm} × ${it.hCm}` : (it.size || '')),
           it.qty || 1,
-          it.pricePerM2 != null ? egp(it.pricePerM2, docLang) : '',
-          it.total != null ? egp(it.total, docLang) : ''
+          it.pricePerM2 != null ? egp(it.pricePerM2, docLang) : (needsPricing ? '—' : ''),
+          it.total != null ? egp(it.total, docLang) : (needsPricing ? '—' : '')
         ]
       })),
       // مفيش إجمالي لو أي بند سعره مش متسجل — ورقة العميل ما تطلعش بأرقام متضاربة
-      totals: quotePricesUnknown ? [] : [
+      totals: quotePricesUnknown ? (needsPricing ? [{ label: tl('common.total'), value: tl('ord.needPricing') }] : []) : [
         { label: tl('doc.pricePerM2'), value: src && src.perM2 != null ? egp(src.perM2, docLang) : (order.pricePerM2 ? egp(order.pricePerM2, docLang) : '') },
         { label: tl('inv.discount'), value: Number(order.discountAmount) > 0 ? egpMinusIn(order, order.discountAmount, docLang) : '' },
-        { label: tl('common.total'), value: sheet ? egp(sheet.total, docLang) : (src && src.total != null ? egp(src.total, docLang) : (order.total ? egp(order.total, docLang) : tl('common.notRecorded'))) },
+        { label: tl('common.total'), value: sheet ? (sheet.total == null ? tl('ord.needPricing') : egp(sheet.total, docLang)) : (src && src.total != null ? egp(src.total, docLang) : (order.total ? egp(order.total, docLang) : tl('common.notRecorded'))) },
         ...(((order.instalments || {}).lines || []).map((l) => ({
           label: `${docLang === 'en' ? 'Instalment' : 'قسط'} ${l.no} — ${l.due}`,
           value: egp(l.amount, docLang)
