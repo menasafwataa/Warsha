@@ -42,8 +42,10 @@ const range = { from: '2026-12-01', to: '2026-12-31' };
     { id: 'm2', kind: 'purchase', date: '2026-12-02', amount: 600, purchaseId: 'pu2' },
     { id: 'm9', kind: 'purchase', date: '2026-12-03', amount: 250 }
   ]));
-  assert.equal(r.purchasesTotal, 1250, 'الحركة غير المربوطة تتضاف');
+  // القاعدة (٢٥ ديسمبر): الإجمالي = الفواتير الحقيقية بس؛ الحركة غير المربوطة تتعرض في سطر تحذير
+  assert.equal(r.purchasesTotal, 1000, 'الإجمالي ما بيتغيّرش بحركة بدون فاتورة');
   assert.equal(r.purchasesOrphans, 1, 'ومتعدّ واحدة بدون فاتورة');
+  assert.equal(r.purchasesOrphanTotal, 250, 'وقيمتها في سطر التحذير');
 }
 
 // ٤) الكود بيكتب الربط بالـid في التلات مواضع اللي بتنشئ حركة شراء
