@@ -152,13 +152,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v840 · 2026-12-25';
+const APP_VERSION = 'v841 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v840'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v841'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2484,10 +2484,15 @@ function customersListHTML(query) {
     const invC = (docs.invoices || []).filter((i) => i.customerId === c.id);
     const payC = (docs.payments || []).filter((p) => p.customerId === c.id);
     const retC = (docs.returns || []).filter((r) => r.customerId === c.id);
-    const codes = [...new Set([...invC, ...payC, ...retC].map(codeOf))].sort((a, b) => (a === base ? -1 : b === base ? 1 : String(a).localeCompare(String(b))));
+    // عملة الورشة دايمًا في القايمة: عميل عنده رصيد افتتاحي بس (من غير أي مستند) كان
+    // مابيطلعش له أي سطر في القايمة لأن العملات كانت بتتجمّع من المستندات لوحدها.
+    const codes = [...new Set([base, ...[...invC, ...payC, ...retC].map(codeOf)])].sort((a, b) => (a === base ? -1 : b === base ? 1 : String(a).localeCompare(String(b))));
     const owedParts = !moneyVisible() ? [] : codes.map((code) => {
       const isBase = code === base;
-      const a2 = customerAccount(c.id, [], invC.filter((i) => codeOf(i) === code), 0, payC.filter((p) => codeOf(p) === code));
+      // الرصيد الافتتاحي بعملة الورشة: كان بيتحسب صفر في القايمة، فعميل عليه ٢٠٠٠
+      // من برنامج قديم كان بيطلع «0 أمر» ومفيش عليه أي حاجة.
+      const opening = isBase ? (Number(c.openingBalance) || 0) : 0;
+      const a2 = customerAccount(c.id, [], invC.filter((i) => codeOf(i) === code), opening, payC.filter((p) => codeOf(p) === code));
       const n2 = netCustomerOutstanding(a2, retC.filter((r) => codeOf(r) === code), c.id);
       return n2.outstanding ? t('cust.owed', { amt: egpIn({ currency: code }, n2.outstanding) }) : '';
     }).filter(Boolean);
