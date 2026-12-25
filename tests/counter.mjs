@@ -54,7 +54,8 @@ ok('كل نصوص الشاشات في اللغتين');
 
 // ٨) أول فتح: الاسم والتليفون إلزاميين والزرار مقفول
 assert.ok(/function workshopIdentityOk/.test(app) && /function workshopPhoneOk/.test(app), 'التحقق من هوية الورشة مش موجود');
-assert.ok(/save\.disabled = !\(okName && okPhone\)/.test(app), 'الزرار مش مقفول قبل ما الاتنين يبقوا صح');
+// الاسم والتليفون واللوكيشن كلهم إلزاميين في شاشة الاستقبال
+assert.ok(/save\.disabled = !\(okName && okPhone && okLoc\)/.test(app), 'الزرار مش مقفول قبل ما الاسم والتليفون واللوكيشن يبقوا صح');
 assert.ok(/if \(!workshopIdentityOk\(state\.settings\) && canAccess\(session\.role, '\/setup\/workshop'\)\) return '#\/setup\/workshop'/.test(app), 'أول فتح مش بيروح على شاشة الورشة');
 ok('أول فتح بيطلب الاسم والتليفون، والزرار ما يتفعّلش غير لما يبقوا صح');
 
