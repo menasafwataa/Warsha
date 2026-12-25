@@ -14,41 +14,57 @@ const digitsOn = (ctx) => {
 };
 
 export function receiptCanvas(inv, settings, dots = 576) {
+  // كل المقاسات محسوبة على عرض الورقة: ٥٧٦ نقطة = ٨٠ مم، ٣٨٤ = ٥٨ مم.
+  // قبل كده الخطوط والمسافات كانت ثابتة على مقاس ٨٠، فالورقة ٥٨ كانت بترسم
+  // نص أعرض من الورقة والمبالغ بتتقص («,000 ج.م»).
+  const k = dots / 576;
+  const sc = (v) => Math.max(8, Math.round(v * k));
   const pad = Math.round(dots * 0.04);
-  const font = (px, bold) => `${bold ? '700 ' : ''}${px}px "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif`;
+  const narrow = k < 0.8;
+  const font = (px, bold) => `${bold ? '700 ' : ''}${sc(px)}px "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif`;
   const rows = (inv.lines || []).length + (inv.extras || []).length;
-  const h = 60 + rows * 26 + 190 + (Number(inv.returned) > 0 ? 44 : 0) + (Number(inv.discountAmount) > 0 ? 44 : 0);
+  const h = sc(60) + rows * sc(26) + sc(190) + (Number(inv.returned) > 0 ? sc(44) : 0) + (Number(inv.discountAmount) > 0 ? sc(44) : 0) + (narrow ? sc(40) : 0);
   const cv = document.createElement('canvas');
   cv.width = dots; cv.height = h;
   const ctx = digitsOn(cv.getContext('2d'));
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, dots, h);
   ctx.fillStyle = '#000'; ctx.direction = 'rtl'; ctx.textAlign = 'right';
   // المبالغ على الشمال: بنحاذيها يسار عند pad، وإلا بتترسم خارج الورقة من ناحية الشمال
-  const money = (txt, yy) => { ctx.textAlign = 'left'; ctx.fillText(txt, pad, yy); ctx.textAlign = 'right'; };
-  let y = 26;
+  const moneyW = (txt) => ctx.measureText(txt).width;
+  const money = (txt, yy) => { ctx.textAlign = 'left'; ctx.fillText(txt, pad, yy, dots - 2 * pad); ctx.textAlign = 'right'; return moneyW(txt); };
+  // سطر «عنوان … مبلغ»: العنوان بيتقصّر أو بيتضغط على قد المساحة الفاضية — مايخرجش برّه الورقة أبدًا
+  const row = (label, amount, yy, gapPx) => {
+    const w = moneyW(amount);
+    const room = dots - 2 * pad - w - (gapPx == null ? sc(10) : gapPx);
+    ctx.textAlign = 'right';
+    ctx.fillText(label, dots - pad, yy, Math.max(sc(30), room));
+    money(amount, yy);
+  };
+  let y = sc(26);
   ctx.font = font(24, true);
-  ctx.fillText(settings.workshop.name || 'الورشة', dots - pad, y); y += 26;
+  ctx.fillText(settings.workshop.name || 'الورشة', dots - pad, y, dots - 2 * pad); y += sc(26);
   ctx.font = font(15);
-  if (settings.workshop.phone) { ctx.fillText(settings.workshop.phone, dots - pad, y); y += 20; }
-  ctx.fillText(`فاتورة ${inv.number} · ${arDate(inv.date)}`, dots - pad, y); y += 20;
-  ctx.fillText(`العميل: ${(inv.customer || {}).name || ''}`, dots - pad, y); y += 18;
-  ctx.fillRect(pad, y, dots - 2 * pad, 1); y += 18;
+  if (settings.workshop.phone) { ctx.fillText(settings.workshop.phone, dots - pad, y, dots - 2 * pad); y += sc(20); }
+  ctx.fillText(`فاتورة ${inv.number} · ${arDate(inv.date)}`, dots - pad, y, dots - 2 * pad); y += sc(20);
+  ctx.fillText(`العميل: ${(inv.customer || {}).name || ''}`, dots - pad, y, dots - 2 * pad); y += sc(18);
+  ctx.fillRect(pad, y, dots - 2 * pad, 1); y += sc(18);
   ctx.font = font(15);
   for (const l of inv.lines || []) {
-    ctx.fillText(`${l.name} ${l.size}${l.count > 1 ? ' · عدد ' + l.count : ''}`, dots - pad, y);
-    money(egp(l.total), y);
-    y += 24;
+    // على ٥٨ مم: البند + العدد + الإجمالي. المقاس بيتشال — مش لاقي مكانه على ورقة ضيقة
+    const label = narrow
+      ? `${l.name}${l.count > 1 ? ' × ' + l.count : ''}`
+      : `${l.name} ${l.size}${l.count > 1 ? ' · عدد ' + l.count : ''}`;
+    row(label, egp(l.total), y);
+    y += sc(24);
   }
   for (const e of inv.extras || []) {
-    ctx.fillText(e.name, dots - pad, y);
-    money(egp(e.amount), y);
-    y += 24;
+    row(e.name, egp(e.amount), y);
+    y += sc(24);
   }
-  ctx.fillRect(pad, y, dots - 2 * pad, 1); y += 24;
+  ctx.fillRect(pad, y, dots - 2 * pad, 1); y += sc(24);
   if (Number(inv.taxAmount) > 0) {
     ctx.font = font(17);
-    ctx.fillText(`ضريبة ${inv.taxRate}٪`, dots - pad, y);
-    money(egp(inv.taxAmount), y); y += 22;
+    row(`ضريبة ${inv.taxRate}٪`, egp(inv.taxAmount), y); y += sc(22);
   }
   // الخصم سطر ظاهر: قبل كده العميل كان بيجمع البنود ويطلع له فرق مش مكتوب على الورقة
   const discount = Number(inv.discountAmount) > 0 ? Number(inv.discountAmount) : 0;
@@ -61,15 +77,15 @@ export function receiptCanvas(inv, settings, dots = 576) {
     const rate = Number(inv.taxRate) > 0 ? Number(inv.taxRate) : 0;
     const base = inv.taxBase != null ? Number(inv.taxBase) : (rate > 0 ? Number(inv.total) / (1 + rate / 100) : Number(inv.total));
     const netBefore = Math.round((base + discount) * 100) / 100;
-    ctx.fillText('الشغل قبل الخصم', dots - pad, y); money(egp(netBefore), y); y += 22;
-    ctx.fillText('الخصم', dots - pad, y); money(egpMinus(discount), y); y += 22;
+    row('الشغل قبل الخصم', egp(netBefore), y); y += sc(22);
+    row('الخصم', egpMinus(discount), y); y += sc(22);
   }
   ctx.font = font(22, true);
-  ctx.fillText(Number(inv.taxAmount) > 0 ? 'الإجمالي شامل الضريبة' : 'الإجمالي', dots - pad, y);
-  money(egp(inv.total), y); y += 26;
+  row(Number(inv.taxAmount) > 0 ? 'الإجمالي شامل الضريبة' : 'الإجمالي', egp(inv.total), y);
+  y += sc(26);
   if (Number(inv.taxAmount) > 0 && (inv.taxWorkshopNumber || inv.taxCustomerNumber)) {
     ctx.font = font(14);
-    ctx.fillText(`ضريبي: ${inv.taxWorkshopNumber || '—'} / ${inv.taxCustomerNumber || '—'}`, dots - pad, y); y += 20;
+    ctx.fillText(`ضريبي: ${inv.taxWorkshopNumber || '—'} / ${inv.taxCustomerNumber || '—'}`, dots - pad, y, dots - 2 * pad); y += sc(20);
   }
   ctx.font = font(15);
   // نفس تفصيل الفاتورة بالحرف من invoiceMoneyLines (بقت في inv.money):
@@ -81,15 +97,29 @@ export function receiptCanvas(inv, settings, dots = 576) {
   const paid = M ? Number(M.paidNet) || 0 : Number(inv.paid) || 0;
   const remaining = M ? Number(M.remaining) || 0 : Number(inv.remaining) || 0;
   if (returned > 0) {
-    ctx.fillText('المرتجعات', dots - pad, y); money(egpMinus(returned), y); y += 20;
-    ctx.fillText('الصافي', dots - pad, y); money(egp(net), y); y += 20;
+    row('المرتجعات', egpMinus(returned), y); y += sc(20);
+    row('الصافي', egp(net), y); y += sc(20);
   }
-  ctx.fillText(`المدفوع ${egp(paid)} · الباقي ${egp(remaining)}`, dots - pad, y);
+  // على ٥٨ مم السطر الواحد بيتقسم سطرين: المدفوع والباقي مش بيدخلوا مع بعض
+  if (narrow) {
+    row('المدفوع', egp(paid), y); y += sc(20);
+    row('الباقي', egp(remaining), y);
+  } else {
+    ctx.fillText(`المدفوع ${egp(paid)} · الباقي ${egp(remaining)}`, dots - pad, y, dots - 2 * pad);
+  }
   // كاش المرتجع سطر كلام تحت المدفوع — مش سطر في عمود الجمع
   if (cashBack > 0) {
-    y += 20;
+    y += sc(20);
     ctx.font = font(14);
-    ctx.fillText(M && M.cashNote ? String(M.cashNote) : `منها ${egp(cashBack)} كاش اترد للعميل`, dots - pad, y);
+    ctx.fillText(M && M.cashNote ? String(M.cashNote) : `منها ${egp(cashBack)} كاش اترد للعميل`, dots - pad, y, dots - 2 * pad);
+  }
+  // سطر الحالة: «مدفوعة» / «مرتجعة بالكامل» / «زيادة دفع» — نفس كلمة الشاشة
+  if (inv.statusLabel) {
+    y += sc(22);
+    ctx.font = font(15, true);
+    ctx.textAlign = 'center';
+    ctx.fillText(String(inv.statusLabel), dots / 2, y, dots - 2 * pad);
+    ctx.textAlign = 'right';
   }
   return cv;
 }
