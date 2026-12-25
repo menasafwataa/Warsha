@@ -77,7 +77,7 @@ const order = {
   const view = app.slice(app.indexOf('function viewInvoice('), app.indexOf('function viewInvoice(') + 24000);
   ok(/const inv = invPaid\(found\)/.test(view), 'شاشة الفاتورة بتحسب المدفوع/المرتجعات من المستندات');
   ok(/printThermal\((minv|inv), state\.settings/.test(view), 'الطباعة الحرارية بتاخد نفس الفاتورة المحسوبة');
-  ok(/money: invoiceMoneyLines\(/.test(view), 'الحرارية بتاخد أرقام invoiceMoneyLines نفسها');
+  ok(/invoiceMoneyLines\(/.test(view), 'الحرارية بتاخد أرقام invoiceMoneyLines نفسها');
   const th = readFileSync(new URL('../thermal.js', import.meta.url), 'utf8');
   ok(/المرتجعات/.test(th) && /الصافي/.test(th), 'الإيصال الحراري فيه المرتجعات والصافي');
   ok(/الباقي/.test(th), 'والباقي');

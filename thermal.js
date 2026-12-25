@@ -86,7 +86,7 @@ export function receiptCanvas(inv, settings, dots = 576) {
   if (cashBack > 0) {
     y += 20;
     ctx.font = font(14);
-    ctx.fillText(`منها ${egp(cashBack)} كاش اترد للعميل`, dots - pad, y);
+    ctx.fillText(M && M.cashNote ? String(M.cashNote) : `منها ${egp(cashBack)} كاش اترد للعميل`, dots - pad, y);
   }
   return cv;
 }
