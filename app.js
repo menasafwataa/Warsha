@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v941 · 2026-12-25';
+const APP_VERSION = 'v942 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v941'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v942'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15128,9 +15128,11 @@ function moneyPicture() {
   const owedToMe = r2(agOne.total);
 
   // اللي عليّ: نفس رصيد المورد اللي شاشة المورد بتعرضه
+  // «عليّا للموردين» = صافي (الموجب ناقص السالب) — نفس قاعدة «آجل مستحق» عند مينا.
+  // المورد اللي رصيده سالب معناه إحنا دفعنا له زيادة، فبيظهر في القايمة «لينا عنده».
   const suppliers = (state.suppliers || [])
     .map((sup) => ({ sup, balance: r2(supplierBalanceOf(sup)) }))
-    .filter((x) => x.balance > 0 && sameCur({ currency: x.sup.currency || base }));
+    .filter((x) => x.balance !== 0 && sameCur({ currency: x.sup.currency || base }));
 
   // الأجور المستحقة للصنايعية: نفس ملخص الصنايعية
   const wages = r2((workersSum() || {}).totalBalance);
@@ -15182,7 +15184,7 @@ function viewMoney() {
     </div>
     <div class="card">
       <h2>${esc(t('money.suppliers'))}</h2>
-      ${m.suppliers.length ? m.suppliers.map((x) => `<div class="sum"><span>${esc(x.sup.name || '')}</span><span>${egp(x.balance)}</span></div>`).join('') : `<p class="muted">${esc(t('money.none'))}</p>`}
+      ${m.suppliers.length ? m.suppliers.map((x) => `<div class="sum"><span>${esc(x.sup.name || '')}${x.balance < 0 ? ` <span class="muted">— ${t('money.oursAtSupplier')}</span>` : ''}</span><span>${x.balance < 0 ? egp(Math.abs(x.balance)) : egp(x.balance)}</span></div>`).join('') : `<p class="muted">${esc(t('money.none'))}</p>`}
     </div>`;
 }
 
