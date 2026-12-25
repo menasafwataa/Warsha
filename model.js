@@ -484,6 +484,8 @@ export function computeOrder(draft, settings) {
       order: {
         pricePerM2: draft.pricePerM2 === '' ? null : draft.pricePerM2,
         priceByType: draft.priceByType || {},
+        // اعتماد صاحب الورشة للسعر المقترح: من غيره السعر يفضل «مقترح» ومش بيطبع كسعر بيع
+        priceApproved: !!draft.priceApproved,
         // أجور الصنايعية المربوطة بالأمر — من غيرها التكلفة بتطلع ناقصة والربح عالي
         wages: Array.isArray(draft.wages) ? draft.wages : [],
         extras: (draft.extras || []).map((e) => ({
