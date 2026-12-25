@@ -1,3 +1,4 @@
+import { purchaseTotalOf } from './purchases.js';
 import { todayISO, moneyLang } from './model.js';
 
 // طرق الدفع والحسابات: نفس أسامي وأسلوب المندوب، عشان البرنامجين يبقوا عيلة واحدة.
@@ -186,15 +187,29 @@ export function supplierTotals(supplier = {}, moves = []) {
   return { opening, purchases, paid, balance: r2(opening + purchases - paid) };
 }
 
-/** كشف حساب المورد: الحركة والرصيد الجاري بعد كل حركة. */
-export function supplierStatement(supplier = {}, moves = []) {
-  const sorted = [...moves].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
+/**
+ * كشف حساب المورد: كل مستند بيأثر على الرصيد بيظهر كسطر — فواتير الشراء والدفعات
+ * **ومرتجعات الشراء الآجلة** (بقيمتها + ضريبتها). الرصيد الجاري في آخر سطر لازم
+ * يساوي الرصيد اللي فوق في الهيدر.
+ */
+export function supplierStatement(supplier = {}, moves = [], opts = {}) {
+  const returns = opts.returns || [];
+  const supplierId = opts.supplierId != null ? opts.supplierId : supplier.id;
+  const retRows = returns
+    .filter((r) => r && r.kind === 'purchase' && r.supplierId === supplierId && (r.terms || 'credit') === 'credit')
+    .map((r) => ({
+      id: r.id, date: r.date, kind: 'purchaseReturn',
+      amount: r2(purchaseTotalOf(r) || 0), taxAmount: r2(Number(r.taxAmount) || 0),
+      note: r.reason || '', returnId: r.id
+    }));
+  const sorted = [...moves, ...retRows].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
   let running = r2(supplier.openingBalance);
   const rows = sorted.map((m) => {
     const amount = r2(m.amount);
-    running = m.kind === 'purchase' ? r2(running + amount) : r2(running - amount);
+    running = m.kind === 'payment' ? r2(running - amount) : r2(running + (m.kind === 'purchaseReturn' ? -amount : amount));
     return { ...m, amount, balance: running };
   });
-  const totals = supplierTotals(supplier, sorted);
-  return { rows, ...totals };
+  const totals = supplierTotals(supplier, sorted.filter((m) => m.kind !== 'purchaseReturn'));
+  const creditReturns = r2(retRows.reduce((a, r) => a + r.amount, 0));
+  return { rows, ...totals, creditReturns, balance: running };
 }

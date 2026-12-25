@@ -24,3 +24,35 @@ const rep2 = taxReport({ from: '2026-12-01', to: '2026-12-31' }, { invoices: [],
 eq('all estimated', [rep2.inputReal, rep2.purchasesWithTax], [0, 0]);
 eq('legacy estimate same', rep2.input, Math.round((2000 - 2000 / 1.14) * 100) / 100);
 console.log('ok');
+
+// ٩) رصيد المورد: الفاتورة بتزيد بقيمتها + ضريبتها، والمرتجع بينقص بقيمته + ضريبتها
+{
+  const { supplierTotals } = await import('../payments.js');
+  const { supplierReturnEffect } = await import('../returns.js');
+  const inv = purchaseInvoiceRecord({ supplierId: 's1', number: 9, date: '2026-12-10', lines: [{ profileSystem: 'mac_jumbo100', role: 'frame', bars: 10, pricePerBar: 100 }], taxRate: 14, taxAmount: 140 });
+  const moves = [{ id: 'm1', kind: 'purchase', amount: purchaseTotalOf(inv), supplierId: 's1', date: '2026-12-10' }];
+  const totals = supplierTotals({ openingBalance: 600 }, moves);
+  eq('balance after invoice', totals.balance, 1740);
+  const full = purchaseReturnRecord({ supplierId: 's1', date: '2026-12-11', lines: [{ profileSystem: 'mac_jumbo100', role: 'frame', bars: 10, pricePerBar: 100 }], taxRate: 14, taxAmount: 140 });
+  const eff = supplierReturnEffect(totals, [full], 's1');
+  eq('credit return includes tax', eff.credit, 1140);
+  eq('balance after full return', eff.balance, 600);
+}
+console.log('ok-supplier');
+
+// ١٠) كشف المورد: المرتجع سطر في الكشف، وآخر رصيد في الكشف = رصيد الهيدر
+{
+  const { supplierStatement } = await import('../payments.js');
+  const inv = purchaseInvoiceRecord({ supplierId: 's1', number: 11, date: '2026-12-10', lines: [{ profileSystem: 'mac_jumbo100', role: 'frame', bars: 10, pricePerBar: 100 }], taxRate: 14, taxAmount: 140 });
+  const moves = [{ id: 'm11', kind: 'purchase', amount: purchaseTotalOf(inv), supplierId: 's1', date: '2026-12-10' }];
+  const full = purchaseReturnRecord({ supplierId: 's1', date: '2026-12-12', lines: [{ profileSystem: 'mac_jumbo100', role: 'frame', bars: 10, pricePerBar: 100 }], taxRate: 14, taxAmount: 140 });
+  const st = supplierStatement({ id: 's1', openingBalance: 600 }, moves, { returns: [full], supplierId: 's1' });
+  eq('statement has the return row', st.rows.filter((r) => r.kind === 'purchaseReturn').length, 1);
+  eq('rows count', st.rows.length, 2);
+  eq('last row balance', st.rows[st.rows.length - 1].balance, 600);
+  eq('header balance equals last row', st.balance, st.rows[st.rows.length - 1].balance);
+  eq('credit returns total', st.creditReturns, 1140);
+  const st2 = supplierStatement({ id: 's1', openingBalance: 0 }, [...moves, { id: 'm12', kind: 'payment', amount: 500, supplierId: 's1', date: '2026-12-13' }], { returns: [full], supplierId: 's1' });
+  eq('running after payment', st2.rows.map((r) => r.balance), [1140, 0, -500]);
+}
+console.log('ok-statement');

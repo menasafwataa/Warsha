@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v905 · 2026-12-25';
+const APP_VERSION = 'v906 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v905'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v906'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7691,8 +7691,8 @@ function viewSupplier(id) {
   const s = (state.suppliers || []).find((x) => x.id === id);
   if (!s) { toast('المورد مش موجود'); location.hash = '#/suppliers'; return; }
   const st = supplierStOf(s);
-  const retEff = supplierReturnEffect(st, state.returns || [], s.id);
-  const stNet = { ...st, balance: retEff.balance };
+  const retEff = supplierReturnEffect({ balance: st.balance, purchases: st.purchases, paid: st.paid }, state.returns || [], s.id);
+  const stNet = { ...st, balance: st.balance };
   setHeader(s.name, '#/suppliers');
   view().innerHTML = `
     <div class="card">
@@ -7743,7 +7743,7 @@ function viewSupplier(id) {
     <div class="card">
       <h2>كشف الحساب</h2>
       ${st.rows.length ? st.rows.map((m) => `<div class="sum" style="align-items:flex-start">
-        <span>${esc(arDate(m.date))} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'}${m.kind !== 'purchase' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}
+        <span>${esc(arDate(m.date))} · ${m.kind === 'purchase' ? 'مشتريات' : m.kind === 'purchaseReturn' ? 'مرتجع شراء' : 'دفع'}${m.kind === 'payment' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}
         ${(m.items || []).length ? `<div class="sub">${m.items.map((it) => `${esc(it.name || 'بند')} ${it.qty || ''}${it.qty ? '×' : ''}${it.unitPrice ? egp(it.unitPrice) : ''}`).join(' · ')}</div>` : ''}</span>
         <b>${egp(m.amount)} · ${egp(m.balance)}</b></div>`).join('') : '<div class="muted">مفيش حركات</div>'}
     </div>
@@ -7768,12 +7768,15 @@ function viewSupplier(id) {
     });
   });
   $('#addPurchase', root).onclick = () => openMoveSheet(s, 'purchase');
-  $('#addPay', root).onclick = () => openMoveSheet(s, 'payment');
+  // فشل صامت ممنوع: لو الشيت ما فتحش لأي سبب، السبب يبان في توست بدل ما الزرار يبان ميت.
+  $('#addPay', root).onclick = () => {
+    try { openMoveSheet(s, 'payment'); } catch (err) { toast(String((err && err.message) || err), TOAST_MS_BLOCK); }
+  };
   const stRows = [
     ['التاريخ', 'الحركة', 'طريقة الدفع', 'المبلغ', 'الرصيد', 'ملاحظة', 'البند', 'الكمية', 'سعر الوحدة'],
     ...st.rows.flatMap((m) => {
-      const head = [m.date, m.kind === 'purchase' ? 'مشتريات' : 'دفع',
-        m.kind === 'purchase' ? '' : methodName(state.settings, m.method), m.amount, m.balance, m.note || ''];
+      const head = [m.date, m.kind === 'purchase' ? 'مشتريات' : m.kind === 'purchaseReturn' ? 'مرتجع شراء' : 'دفع',
+        m.kind === 'payment' ? methodName(state.settings, m.method) : '', m.kind === 'purchaseReturn' ? -m.amount : m.amount, m.balance, m.note || ''];
       const its = (m.items || []).filter((it) => (it.name || '').trim());
       if (!its.length) return [[...head, '', '', '']];
       return its.map((it, i) => (i === 0 ? [...head, it.name, it.qty || '', it.unitPrice || '']
@@ -7786,7 +7789,7 @@ function viewSupplier(id) {
     `كشف حساب — ${s.name}`,
     `عليه ${egp(st.balance)} · مشتريات ${egp(st.purchases)} · مدفوع ${egp(st.paid)}`,
     ...st.rows.flatMap((m) => [
-      `${m.date} · ${m.kind === 'purchase' ? 'مشتريات' : 'دفع'} ${egp(m.amount)} · الرصيد ${egp(m.balance)}`,
+      `${m.date} · ${m.kind === 'purchase' ? 'مشتريات' : m.kind === 'purchaseReturn' ? 'مرتجع شراء' : 'دفع'} ${egp(m.kind === 'purchaseReturn' ? -m.amount : m.amount)} · الرصيد ${egp(m.balance)}`,
       ...(m.items || []).filter((it) => (it.name || '').trim()).map((it) => `   - ${it.name}${it.qty ? ` × ${it.qty}` : ''}${it.unitPrice ? ` · ${egp(it.unitPrice)}` : ''}`)
     ])
   ].join('\n');
@@ -13025,10 +13028,12 @@ function supplierMovesOf(s) {
   return (state.supplierMoves || []).filter((m) => m.supplierId === s.id);
 }
 function supplierStOf(s) {
-  return supplierStatement(s, supplierMovesOf(s));
+  // نفس المصدر للهيدر والكشف: الكشف فيه المرتجعات، فالرصيد اللي فوق هو آخر رصيد تحته.
+  return supplierStatement(s, supplierMovesOf(s), { returns: state.returns || [], supplierId: s.id });
 }
 function supplierBalanceOf(s) {
-  return supplierReturnEffect(supplierStOf(s), state.returns || [], s.id).balance;
+  // supplierStOf بقى شامل مرتجعات الشراء الآجلة، فمفيش خصم تاني هنا (كان بيخصم مرتين).
+  return supplierStOf(s).balance;
 }
 
 function payrollDocs() {
