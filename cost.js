@@ -520,7 +520,9 @@ export function quote(items, settings, ctx = {}) {
       // وسم السعر التقديري: بيتحفظ مع الأمر والفاتورة، وبيختفي أول ما الورشة تسجل سعر المتر
       // الوسم بيقول كمان لو التكلفة نفسها ناقصة (أسعار شراء مش مسجلة): السعر التقديري
       // مبني على مجموع اللي مسجل بس، فلازم يبان مش يتقدم كأنه رقم مقفول.
-      estimated: autoPrice && workshopPriceMissing
+      // الوسم يظهر بس لما سعر بند فعلاً اتحسب من التكلفة + الهامش. أمر مكتوب له سعر متر
+      // (أمر الشغل/العميل/النوع) مكانه مش تقديري، حتى لو سعر الورشة العام مش متسجل.
+      estimated: autoPrice && workshopPriceMissing && priceLines.some((l) => l.source === 'التكلفة + الهامش')
         ? { pct: r2(marginPct), amount: r2(marginAmount), costKnown: costMissing.length === 0, costMissing: costMissing.length }
         : null,
       belowCost: grandSale == null ? null : grandSale < totalCost,

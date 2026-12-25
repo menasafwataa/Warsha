@@ -14,7 +14,7 @@ assert.ok(start > 0, 'شاشة الفاتورة موجودة');
 const end = app.indexOf('\nfunction viewInvoices(', start);
 const invoiceView = app.slice(start, end > start ? end : start + 60000);
 assert.ok(!/priceEstimateTag\(/.test(invoiceView), 'شاشة الفاتورة ممنوع فيها الوسم الداخلي (تكلفة/هامش)');
-assert.match(invoiceView, /priceEstimateShort\(/, 'كلمة «تقديري» بس هي اللي تفضل');
+assert.ok(!/priceEstimate(?:Short|Tag)\(/.test(invoiceView), 'شاشة الفاتورة مفيش فيها أي وسم تقديري — ورقة العميل (قرار ٢٥ ديسمبر)');
 
 // الوسم الداخلي مستخدم في شاشة الأمر بس (مكان صاحب الورشة)
 const uses = [...app.matchAll(/priceEstimateTag\(/g)].length;

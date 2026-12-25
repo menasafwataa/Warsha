@@ -18,7 +18,7 @@ const invoiceStart = app.indexOf('function viewInvoice(');
 const invoiceEnd = app.indexOf('\nfunction viewInvoices(', invoiceStart);
 const invoiceView = app.slice(invoiceStart, invoiceEnd);
 ok(!invoiceView.includes('priceEstimateTag('), 'شاشة الفاتورة مفيش فيها الوسم الكامل (تكلفة/هامش)');
-ok(invoiceView.includes('priceEstimateShort(inv)'), 'شاشة الفاتورة بتعرض «تقديري» بس');
+ok(!invoiceView.includes('priceEstimateShort') && !invoiceView.includes('priceEstimateTag'), 'شاشة الفاتورة مفيش فيها أي وسم تقديري (قرار ٢٥ ديسمبر)');
 
 const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 ok(css.includes('.print-only { display: none; }') && css.includes('@media print { .print-only { display: block !important; } }'),
