@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v951 · 2026-12-25';
+const APP_VERSION = 'v952 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v951'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v952'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2715,6 +2715,12 @@ function estimateBannerHtml(settings) {
 
 function viewOrders() {
   setHeader(t('ord.title'), null);
+  // مع مئات الأوامر التحميل بياخد ثواني — القايمة الناقصة بتبان كأن الأوامر ضاعت.
+  // بنقول «بنجهّز القايمة…» لحد ما المخازن تخلص، بدل ما نعرض نص القايمة.
+  if (!state.loaded) {
+    view().innerHTML = `<div class="card" id="ordLoading"><h2>${esc(t('ord.loading'))}</h2><p class="muted">${esc(t('ord.loadingHint'))}</p></div>`;
+    return;
+  }
   const filter = state.orderFilter || 'all';
   const q = String(state.orderQuery || '').trim();
   view().innerHTML = `
@@ -4866,6 +4872,15 @@ function viewOrder(id) {
         </div>` : ''}
       </div>`
     : '';
+  // سبب منع الانتقال لمرحلة — مصدر واحد للزرار وللشرايح، وبيتعرض مكتوب مش توست عابر
+  const stageBlockReason = (target) => {
+    const agreed = o.agreement && o.agreement.status === 'agreed';
+    const idx = (k) => ORDER_STAGES.findIndex((st) => st.key === k);
+    const now = stageOf(o);
+    if (target === 'making' && !agreed) return t('ord.stageBlocked');
+    if (target === 'done' && !(agreed || idx(now) >= idx('making'))) return t('ord.stageBlocked');
+    return '';
+  };
   view().innerHTML = `
     ${invoiceMismatch}
     ${quoteDaysWarn}
@@ -4875,11 +4890,20 @@ function viewOrder(id) {
       <div class="muted">${esc((o.customer || {}).phone || '')} ${(o.customer || {}).address ? '· ' + esc((o.customer || {}).address) : ''}</div>
       <div class="muted">${esc(arDate(o.date))} · ${o.areaM2 == null ? '—' : esc(String(o.areaM2)) + ' ' + esc(t('common.m2'))}</div>
       <div class="tabs" style="margin:10px 0 0">
-        ${ORDER_STAGES.map((st) => `<button class="btn" data-status="${st.key}" aria-pressed="${stageOf(o) === st.key}">${st.name}</button>`).join('')}
+        ${ORDER_STAGES.map((st) => {
+          const why = st.key === stageOf(o) ? '' : stageBlockReason(st.key);
+          return `<button class="btn" data-status="${st.key}" aria-pressed="${stageOf(o) === st.key}"${why ? ` data-blocked="1" title="${esc(why)}"` : ''}>${st.name}</button>`;
+        }).join('')}
       </div>
-      ${nextStageOf(stageOf(o))
-        ? `<button class="btn primary block" type="button" id="stageNext" style="margin-top:8px">${esc(t('ord.nextStage', { stage: stageNameOf(nextStageOf(stageOf(o))) }))}</button>`
-        : `<div class="muted" style="margin-top:8px">${t('ord.stageDone')}</div>`}
+      ${(() => {
+        const next = nextStageOf(stageOf(o));
+        if (!next) return `<div class="muted" style="margin-top:8px">${t('ord.stageDone')}</div>`;
+        const why = stageBlockReason(next);
+        // زرار مفعّل بيرفض بصمت = المستخدم بيفتكره مكسور. السبب مكتوب تحت الزرار،
+        // والزرار متعطّل زي زرار إلغاء الفاتورة بالظبط.
+        return `<button class="btn primary block" type="button" id="stageNext" style="margin-top:8px"${why ? ' disabled aria-disabled="true"' : ''}>${esc(t('ord.nextStage', { stage: stageNameOf(next) }))}</button>`
+          + (why ? `<p class="note" id="stageWhy" style="margin:6px 2px 0;color:#8a1c1c;font-size:12.5px">${esc(why)} <a href="#/order/${esc(o.id)}/agreement">${esc(t('agr.openSheet'))}</a></p>` : '');
+      })()}
       ${Array.isArray(o.stageHistory) && o.stageHistory.length
         ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(t('ord.stageHistory', { list: o.stageHistory.map((h) => stageNameOf(h.stage) + ' ' + arDate(String(h.at || ''))).join(' · ') }))}</div>`
         : ''}

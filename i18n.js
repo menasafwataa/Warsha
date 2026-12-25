@@ -2739,6 +2739,10 @@ const DICT = {
     'resv.groupLine': "{ps} · {role}{color} — متاح {av} · محجوز {res}{short}",
     'resv.groupShort': " · ناقص {n}",
     'common.loading': "بيحمّل…",
+    'ord.loading': 'بنجهّز القايمة…',
+    'ord.loadingHint': 'بنجيب الأوامر من الجهاز. مع الأوامر الكتير بياخد ثانية أو اتنين — القايمة بتظهر كاملة لما تجهز.',
+    'ord.stageBlocked': 'مستني الاتفاق يبقى «متفق عليه» — افتح ورقة الاتفاق واتفق الأول.',
+    'agr.openSheet': 'افتح ورقة الاتفاق',
   },
   en: {
     'app.name': 'Sanaie',
@@ -2896,6 +2900,10 @@ const DICT = {
     'resv.groupLine': '{ps} · {role}{color} — available {av} · reserved {res}{short}',
     'resv.groupShort': ' · short {n}',
     'common.loading': 'Loading…',
+    'ord.loading': 'Preparing the list…',
+    'ord.loadingHint': 'Loading orders from this device. With many orders this takes a second or two — the full list appears when ready.',
+    'ord.stageBlocked': 'Waiting for the agreement to be marked agreed — open the agreement sheet and agree first.',
+    'agr.openSheet': 'Open the agreement sheet',
 
     'cost2.defaultWage': '{l}',
     'inv.taxLine': 'VAT {r}%',
