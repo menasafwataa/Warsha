@@ -277,13 +277,16 @@ export const egpPlusIn = (doc, n, code = 'ar') => {
   return `${LRI}${v === 0 ? '' : '+'}${arNumber(v)}${NBSP}${c.ar}${PDI}`;
 };
 
-/** نسبة مئوية آمنة في الاتجاه: السالب بين قوسين، والأرقام عربية زي باقي الشاشة. */
+/**
+ * نسبة مئوية بإشارة صاحبها: السالب بيتكتب «−710.6٪» في كل الشاشات.
+ * كانت بين قوسين «(710.6٪)»، والمراجع شاف نسبة موجب مع ربح سالب في التقارير —
+ * القاعدة: النسبة المربوطة برقم لازم تاخد نفس إشارته، وبنفس الشكل في كل شاشة.
+ */
 export const pctLabel = (n) => {
   const v = Number(n);
   if (n == null || !Number.isFinite(v)) return '';
   const digits = String(Math.abs(v).toFixed(1)).replace(/\.0$/, '');
-  const shown = digits;
-  return v < 0 ? `(${shown}٪)` : `${shown}٪`;
+  return v < 0 ? `${LRI}−${digits}٪${PDI}` : `${digits}٪`;
 };
 
 /** عميل جديد — الاسم مطلوب، والتليفون بيتحقق منه لو اتكتب. */
