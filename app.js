@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v904 · 2026-12-25';
+const APP_VERSION = 'v905 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v904'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v905'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -14753,7 +14753,7 @@ function viewPurchaseNew() {
         state.supplierMoves = [...(state.supplierMoves || []), purchase];
       }
       if (inv.terms === 'cash') {
-        const paid = { ...base, amount: inv.amountIn != null ? inv.amountIn : inv.amount, id: `mv-${Date.now().toString(36)}q`, kind: 'payment' };
+        const paid = { ...base, amount: inv.amountIn != null ? inv.amountIn : owedTotal, id: `mv-${Date.now().toString(36)}q`, kind: 'payment' };
         await db.put('supplierMoves', paid);
         state.supplierMoves = [...state.supplierMoves, paid];
       }
@@ -14779,7 +14779,11 @@ function viewPurchase(id) {
       ${(inv.lines || []).map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))}${l.color ? ' · ' + esc(l.color) : ''}</span><span>${l.bars == null ? t('pur.noBars') : t('pur.barsCount', { n: l.bars })}${l.totalKg ? t('pur.kg', { n: l.totalKg }) : ''}${l.amount != null ? ' · ' + egp(l.amount) : t('pur.noPrice')}</span></div>`).join('')}
       ${(inv.glassLines || []).map((l) => `<div class="sum"><span>${esc(l.glassName || t('glass.word'))} · ${esc(t('glass.linePieces', { n: l.pieces, a: l.areaM2 }))}</span><span>${esc(t('glass.lineBuy', { n: l.buyM2 }))}${l.pricePerM2 != null ? ' · ' + egp(l.pricePerM2) + '/م²' : ' · السعر مش متسجل'}${l.amount != null ? ' · ' + egp(l.amount) : ''}</span></div>`).join('')}
       ${inv.lines.some((l) => l.fx) ? `<div class="sum"><span>${t('cur.doc')}</span><span>${inv.lines.filter((l) => l.fx).map((l) => `${esc(l.fx.code)} × ${egp(l.fx.rate)}`).join(' · ')}</span></div>` : ''}
-      <div class="sum"><span>${t('common.total')}</span><b>${inv.amount == null ? t('pur.priceNotRecorded') : egp(inv.amount)}</b></div>
+      ${Number(inv.taxAmount) > 0
+        ? `<div class="sum"><span>${t('pur.goodsTotal')}</span><span>${inv.amount == null ? t('pur.priceNotRecorded') : egp(inv.amount)}</span></div>
+      <div class="sum"><span>${t('pur.inputTaxLine', { r: arDigits(Number(inv.taxRate) || 0) })}</span><span>${egp(inv.taxAmount)}</span></div>
+      <div class="sum"><span>${t('common.total')}</span><b>${purchaseTotalOf(inv) == null ? t('pur.priceNotRecorded') : egp(purchaseTotalOf(inv))}</b></div>`
+        : `<div class="sum"><span>${t('common.total')}</span><b>${inv.amount == null ? t('pur.priceNotRecorded') : egp(inv.amount)}</b></div>`}
       ${inv.note ? `<p class="muted">${esc(inv.note)}</p>` : ''}
       <button class="btn block" id="pPrint" style="margin-top:8px">${t('pur.print')}</button>
     </div>
