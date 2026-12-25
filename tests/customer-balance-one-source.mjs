@@ -22,3 +22,12 @@ eq('payment rows', st.rows.filter((r) => r.kind === 'payment' || r.kind === 'col
 eq('return rows', st.rows.filter((r) => r.kind === 'return').length, 2);
 eq('refund row', st.rows.filter((r) => r.kind === 'refund').length, 1);
 console.log('ok');
+
+// كارت حساب العميل: كل سطر بيتجمع = الباقي المعروض (سطور الشاشة نفسها)
+{
+  const st = customerStatement({ customer, invoices, payments, returns, orders: [] });
+  const lines = st.totals.invoices - st.totals.returns + st.totals.refundsCash
+    - (st.totals.paid + st.totals.collections) + st.opening;
+  eq('سطور الكارت = الباقي', Math.round(lines * 100) / 100, st.closing);
+}
+console.log('ok-card');
