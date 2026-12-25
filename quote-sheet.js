@@ -15,6 +15,8 @@ const num = (v) => {
 export function quoteSheet(order = {}, opts = {}) {
   // اسم البند لازم يظهر في الورقة في كل الحالات — السعر هو اللي بيغيب مش الاسم
   const nameOf = typeof opts.nameOf === 'function' ? opts.nameOf : (u) => (u && u.name) || '';
+  // سعر مقترح مش معتمد = مش سعر بيع: الورقة اللي بتتسلّم للعميل ما تطبعش رقمه
+  const needsPricing = !!opts.needsPricing;
   const units = Array.isArray(order.units) ? order.units : [];
   const saved = Array.isArray(order.lines) && order.lines.length ? order.lines : null;
   const unitById = new Map(units.map((u) => [u && u.id, u]));
@@ -43,6 +45,7 @@ export function quoteSheet(order = {}, opts = {}) {
         total
       };
     });
+  if (needsPricing) for (const r of rows) { r.pricePerM2 = null; r.total = null; }
   const extras = Array.isArray(order.extraLines) ? order.extraLines : (Array.isArray(order.extras) ? order.extras : []);
   for (const e of extras) {
     rows.push({
