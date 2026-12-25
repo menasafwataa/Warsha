@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v906 · 2026-12-25';
+const APP_VERSION = 'v907 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v906'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v907'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7745,7 +7745,7 @@ function viewSupplier(id) {
       ${st.rows.length ? st.rows.map((m) => `<div class="sum" style="align-items:flex-start">
         <span>${esc(arDate(m.date))} · ${m.kind === 'purchase' ? 'مشتريات' : m.kind === 'purchaseReturn' ? 'مرتجع شراء' : 'دفع'}${m.kind === 'payment' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}
         ${(m.items || []).length ? `<div class="sub">${m.items.map((it) => `${esc(it.name || 'بند')} ${it.qty || ''}${it.qty ? '×' : ''}${it.unitPrice ? egp(it.unitPrice) : ''}`).join(' · ')}</div>` : ''}</span>
-        <b>${egp(m.amount)} · ${egp(m.balance)}</b></div>`).join('') : '<div class="muted">مفيش حركات</div>'}
+        <b>${egp(m.kind === 'purchaseReturn' ? -m.amount : m.amount)} · ${egp(m.balance)}</b></div>`).join('') : '<div class="muted">مفيش حركات</div>'}
     </div>
     <div class="row" style="margin-bottom:10px">
       <button class="btn" id="stXlsx">Excel</button>
@@ -14515,7 +14515,7 @@ function viewPurchaseReturn(supplierId) {
     </div>
     <div class="card">
       <h2>مرتجعات المورد</h2>
-      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(reasonShown(r.reason) || t('ret.doc'))} · ${r.terms === 'cash' ? esc(t('pur.cashShort')) : esc(t('pur.creditShort'))}${Number(r.taxAmount) > 0 ? ' · ' + esc(t('pur.returnTaxShown', { v: egp(r.taxAmount) })) : ''}</span><b>${r.amount != null ? egp(r.amount) : esc(t('pur.priceNotRecorded'))}</b></div>`).join('') : `<p class="muted">${esc(t('pur.noReturns'))}</p>`}
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(reasonShown(r.reason) || t('ret.doc'))} · ${r.terms === 'cash' ? esc(t('pur.cashShort')) : esc(t('pur.creditShort'))}${Number(r.taxAmount) > 0 ? ' · ' + esc(t('pur.returnTaxOf', { v: egp(r.taxAmount) })) : ''}</span><b>${r.amount != null ? egp(purchaseTotalOf(r)) : esc(t('pur.priceNotRecorded'))}</b></div>`).join('') : `<p class="muted">${esc(t('pur.noReturns'))}</p>`}
     </div>
     <div style="height:12px"></div>`;
   const root = view();
