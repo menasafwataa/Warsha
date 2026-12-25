@@ -40,22 +40,34 @@ export function invoiceLinesOf(inv = {}) {
   return [...lines, ...extras];
 }
 
-export function invoiceStatus(inv) {
+/**
+ * حالة الفاتورة — من **الباقي الحالي** بعد المرتجعات، مش من حالة مخزّنة ولا من الإجمالي الأصلي.
+ *   الباقي = الصافي − المدفوع · الصافي = الإجمالي − المرتجعات (+ كاش اترد للعميل)
+ * صفر ⇒ مدفوعة (أو «مرتجعة بالكامل» لو الصافي صفر والمرتجع = الإجمالي) · سالب ⇒ زيادة دفع · موجب ⇒ عليها باقي.
+ * الفاتورة اللي رجعت كلها كانت بتفضل «عليها باقي» لأن الحالة كانت بتتحسب من الإجمالي القديم.
+ */
+export function invoiceStatus(inv = {}) {
   const raw = Number(inv.total) || 0;
-  const paid = Number(inv.paid) || 0;
-  // «بدون بنود» بتتحسب من **وجود بنود فعلًا**، مش من نوع المستند ولا من إشارة الإجمالي.
-  // ورقة تصحيح ببند ومجموعها −١١٤ كانت بتطلع «فاتورة بدون بنود» وهي فيها بند.
   const hasLines = invoiceLinesOf(inv).length > 0;
   if (!hasLines && !(Math.abs(raw) > 0)) return 'empty';
-  // ورقة فرق سالبة = رصيد للعميل، مفيش تحصيل عليها
   if (raw < 0) return 'paid';
-  const total = raw;
-  if (!(total > 0)) return 'paid';
-  if (paid >= total - 0.01) return 'paid';
+  const net = inv.net != null ? Number(inv.net) || 0 : raw;
+  const paid = Number(inv.paid) || 0;
+  const remaining = inv.remaining != null ? Number(inv.remaining) || 0 : r2(net - paid);
+  const returned = Number(inv.returned) || 0;
+  if (!(raw > 0) && !(net > 0)) return 'paid';
+  if (remaining < -0.01) return 'overpaid';
+  if (remaining <= 0.01) {
+    if (returned > 0 && net <= 0.01 && returned >= raw - 0.01) return 'returned';
+    return 'paid';
+  }
   return paid > 0 ? 'partial' : 'unpaid';
 }
 
-export const STATUS_LABEL = { paid: 'مدفوعة', partial: 'مدفوعة جزئياً', unpaid: 'عليها باقي', empty: 'فاتورة بدون بنود' };
+export const STATUS_LABEL = {
+  paid: 'مدفوعة', partial: 'مدفوعة جزئياً', unpaid: 'عليها باقي', empty: 'فاتورة بدون بنود',
+  returned: 'مرتجعة بالكامل', overpaid: 'زيادة دفع'
+};
 
 /**
  * هل الأمر جاهز يتحوّل لفاتورة؟ بيرجع سبب واضح + مكان الحل.
@@ -174,7 +186,7 @@ export function withDocumentedPaid(inv = {}, payments = [], returns = []) {
   const next = { ...inv, paid, returned, net, remaining: r2(net - paid) };
   // فاتورة رجعت كلها (الصافي صفر وفيها إجمالي أصلي) = متسوّية، مش «عليها باقي».
   // وفاتورة من غير بنود أصلاً (إجمالي 0) = مش مدفوعة، لأن مفيش حاجة اتدفعت.
-  next.status = (gross > 0 && net === 0) ? 'paid' : invoiceStatus({ total: net, paid });
+  next.status = invoiceStatus(next);
   return next;
 }
 
