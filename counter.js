@@ -92,6 +92,7 @@ export async function counterSend({ id, version, timeoutMs = 6000 } = {}) {
   } catch (err) {
     const next = counterLocal();
     next.fails = (Number(next.fails) || 0) + 1;
+    next.lastFailAt = new Date().toISOString();
     next.lastError = String((err && err.name) || (err && err.message) || 'fail');
     writeLocal(next);
     return { ok: false, reason: 'send-failed' };
@@ -103,6 +104,11 @@ export async function counterSend({ id, version, timeoutMs = 6000 } = {}) {
 /** بينده من boot: ما بيستناش، وما بيعطّلش أي حاجة لو النت مقفول أو السيرفر وقع. */
 export function counterBootPing({ version, delayMs = 2500 } = {}) {
   counterCountOpen(version);
+  // السيرفر مش منشور/واقع؟ ما نزنّش على الشبكة كل فتحة: بعد ٣ فشل ورا بعض
+  // بنهدّي أسبوع، وبعدها بنجرّب تاني. العدّ المحلي بيفضل شغال زي ما هو.
+  const rec = counterLocal();
+  const lastFail = Date.parse(rec.lastFailAt || '');
+  if ((Number(rec.fails) || 0) >= 3 && Number.isFinite(lastFail) && Date.now() - lastFail < 7 * 24 * 3600 * 1000) return;
   const fire = () => { counterSend({ id: counterAnonId(), version }).catch(() => {}); };
   try {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
