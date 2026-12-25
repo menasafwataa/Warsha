@@ -10,7 +10,7 @@ import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice
 import { unitSize, sizeTextFor, normalizeOrderRecord, normalizeInvoiceRecord, setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, orderDocLabel, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, egpPlus, egpPlusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage, curLabel } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
-import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid, invoiceMoneyLines } from './invoice.js';
+import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, invoiceStatus, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid, invoiceMoneyLines } from './invoice.js';
 
 // اللون الافتراضي لأعواد ترجع للمخزون لو الوحدة من غير لون مسجل
 const DEFAULT_COLOUR = 'أبيض';
@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v884 · 2026-12-25';
+const APP_VERSION = 'v885 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v884'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v885'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3965,6 +3965,8 @@ async function createDeltaInvoice(order, inv, amount) {
     currency: (inv.currency || moneyCurrency().code), workshopId: wid(),
     adjustmentOf: inv.id, note: t('ord.deltaDocNote', { n: arDigits(inv.number || '') })
   }));
+  rec.status = invoiceStatus(rec);
+  try { await db.put('invoices', rec); } catch (e) { void e; }
   state.invoices.push(rec);
   order.invoiceAdjustments = [...(order.invoiceAdjustments || []), rec.id];
   await db.put('orders', order);
