@@ -419,8 +419,11 @@ export function quote(items, settings, ctx = {}) {
   // ده مش رقم متخترع: التكلفة من أسعار الورشة، والهامش رقمها. (قرار ٣:٢٠ ص)
   const workshopPriceMissing = !(Number((S.pricing || {}).salePerM2) > 0);
   const hasMargin = marginPct > 0 || marginAmount > 0;
-  const autoPrice = (!!marginCfg.autoPrice || workshopPriceMissing) && hasMargin && billableM2 > 0 && coreCost > 0;
-  const autoPerM2 = autoPrice ? ((coreCost * (1 + marginPct / 100)) + marginAmount) / billableM2 : null;
+  // تكلفة ناقصة (سعر خامة مش مسجل) = مفيش سعر مقترح خالص.
+  const autoPrice = (!!marginCfg.autoPrice || workshopPriceMissing) && hasMargin && billableM2 > 0 && coreCost > 0 && costMissing.length === 0;
+  // التقريب نص لأعلى على القرش: ٦٬٠٧٩٫٨٣ × ١٫٥ = ٩٬١١٩٫٧٤٥ → ٩٬١١٩٫٧٥ (زي الآلة الحاسبة).
+  const halfUp2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100 + (n >= 0 ? 1e-9 : -1e-9)) / 100;
+  const autoPerM2 = autoPrice ? halfUp2(((coreCost * (1 + marginPct / 100)) + marginAmount) / billableM2) : null;
 
   let sale = 0;
   let anySuggested = false;
