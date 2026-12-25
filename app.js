@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v934 · 2026-12-25';
+const APP_VERSION = 'v935 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v934'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v935'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -13413,6 +13413,19 @@ function accQty(v) {
 // سؤال مفتوح مستني رد: بنقولها جنب زرار الحفظ بدل ما الزرار يبان ميت.
 function saveHint(anchor, msg) {
   try {
+    // الزرار في شريط سفلي ثابت، وسطر تحت الزرار ممكن يتقص أو يبان برّه الشاشة —
+    // فالزرار نفسه بيقول إن فيه سؤال مستني رد. (ده اللي خلّى «حفظ الأمر» يبان واقف.)
+    if (anchor && anchor.tagName === 'BUTTON') {
+      if (msg) {
+        if (!anchor.dataset.labelBeforeWait) anchor.dataset.labelBeforeWait = anchor.textContent;
+        anchor.textContent = t('ord.waitingShort');
+        anchor.setAttribute('aria-busy', 'true');
+      } else if (anchor.dataset.labelBeforeWait) {
+        anchor.textContent = anchor.dataset.labelBeforeWait;
+        delete anchor.dataset.labelBeforeWait;
+        anchor.removeAttribute('aria-busy');
+      }
+    }
     const host = (anchor && anchor.parentElement) || null;
     if (!host) return;
     let el = host.querySelector('.save-hint');
@@ -15597,7 +15610,13 @@ function viewReports() {
         const salesOf = (b, code) => (hasInv ? inCur(code, b.sales) : t('rep.dash'));
         const head = (code) => `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(curCode(code))}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>`;
         return (hasInv ? '' : `<p class="note">${t('rep.noSales')}</p>`)
-          + curKeys.map((code) => (r.mixed ? head(code) : '') + `<div class="sum"><span>المبيعات</span><b>${salesOf(r.mixed ? r.byCurrency[code] : r, code)}</b></div>`).join('')
+          + curKeys.map((code) => {
+            const b = r.mixed ? r.byCurrency[code] : r;
+            // المبيعات قبل المرتجعات زي ما هي، وتحتها الصافي — نفس منطق صافي المشتريات.
+            return (r.mixed ? head(code) : '')
+              + `<div class="sum"><span>المبيعات</span><b>${salesOf(b, code)}</b></div>`
+              + `<div class="sum"><span>${t('rep.netSales')}</span><b>${hasInv ? inCur(code, b.netSales) : t('rep.dash')}</b></div>`;
+          }).join('')
           + `<div class="muted" style="font-size:12px;display:flex;flex-wrap:wrap;gap:4px 10px;white-space:normal;line-height:1.7">`
             + `<span><bdi>${arDigits(r.counts.orders)}</bdi> ${t('rep.ordWord')}</span>`
             + `<span><bdi>${arDigits(r.counts.invoices)}</bdi> ${t('rep.invWord')}</span>`
