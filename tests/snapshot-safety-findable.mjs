@@ -52,10 +52,16 @@ ok('مسار الاسترجاع المشفّر كمان بيتحقق من نسخ
 ok('كل النصوص موجودة بالعربي والإنجليزي', () => {
   for (const key of ['snap.kindBeforeRestore', 'snap.kindBeforeReset', 'snap.kindBeforeMigration',
     'snap.download', 'snap.downloaded', 'snap.gone', 'snap.safetySaved', 'snap.safetyDownload',
-    'snap.safetyWhere', 'snap.listTitle', 'backup.safetyFailed']) {
+    'snap.safetyWhere', 'snap.listTitle', 'snap.safetyKeep', 'backup.safetyFailed']) {
     const hits = i18n.split(`'${key}'`).length - 1;
     assert.equal(hits, 2, `المفتاح ${key} مش في اللغتين (${hits})`);
   }
+});
+
+ok('سطر الاحتفاظ مكتوب تحت القايمة على الشاشة', () => {
+  const at = app.indexOf("t('snap.listTitle')");
+  const block = app.slice(at, at + 400);
+  assert.ok(/t\('snap\.safetyKeep'\)/.test(block), 'السطر مش تحت عنوان القايمة');
 });
 
 console.log(`  ${pass} checks`);

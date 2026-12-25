@@ -102,12 +102,30 @@ export async function deleteSnapshot(id) {
   return true;
 }
 
-/** بيسيب آخر SNAP_KEEP بس. */
+/** نسخة أمان قبل عملية بتمسح؟ (استرجاع/تصفير/ترقية) — دي مش نسخة عادية تتشال بالدور. */
+export function isSafetyKind(kind) { return String(kind || '').startsWith('before-'); }
+
+/** آخر SAFETY_KEEP نسخ أمان بتفضل مهما كتر عدد النسخ العادية. */
+export const SAFETY_KEEP = 3;
+
+/**
+ * بيسيب آخر SNAP_KEEP نسخ **زائد** أحدث SAFETY_KEEP نسخة أمان.
+ * قبل كده نسخة «قبل الاسترجاع» كانت بتتشال لوحدها بعد ٧ نسخ تلقائية — يعني الوعد
+ * اللي على الشاشة بيروح لوحده بعد أسبوع، والمستخدم بيدوّر عليه بعد أسبوع مش بعد ساعة.
+ */
 export async function prune(keep = SNAP_KEEP) {
   const all = await listSnapshots();
-  const extra = all.slice(keep);
-  for (const s of extra) await deleteSnapshot(s.id);
-  return extra.length;
+  if (!all.length) return 0;
+  const normal = all.filter((s) => !isSafetyKind(s.kind));
+  const safety = all.filter((s) => isSafetyKind(s.kind));
+  const keepIds = new Set([...normal.slice(0, keep), ...safety.slice(0, SAFETY_KEEP)].map((s) => s.id));
+  let removed = 0;
+  for (const s of all) {
+    if (keepIds.has(s.id)) continue;
+    await deleteSnapshot(s.id);
+    removed += 1;
+  }
+  return removed;
 }
 
 function countRecords(text) {
