@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v916 · 2026-12-25';
+const APP_VERSION = 'v917 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v916'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v917'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1259,6 +1259,35 @@ async function ensureDocNumbers(store) {
   return changed.length;
 }
 
+/**
+ * ترحيل ٢٥ ديسمبر: ١٩ مستهلك كانوا من غير سعر (شبك السقف، سلك التعليق، موتور التندة،
+ * المعجون، شريط الجبس...). التكلفة كانت بتطلع ناقصة أو صفر في بنود كاملة.
+ * التقديرات المنشورة بتتحط مرة واحدة مع المصدر والتاريخ، و**رقم المستخدم ما يتغيّرش**:
+ * بنملأ الفاضي بس (null أو صفر أو مش رقم).
+ */
+async function migrateConsumableEstimates() {
+  const acc = { ...((state.settings || {}).accessories || {}) };
+  const def = DEFAULT_SETTINGS.accessories || {};
+  const changes = [];
+  for (const [k, d] of Object.entries(def)) {
+    if (!d || !d.est || !(Number(d.price) > 0)) continue;
+    const cur = acc[k] || {};
+    const p = cur.price == null || cur.price === '' ? NaN : Number(cur.price);
+    if (Number.isFinite(p) && p > 0) continue; // الورشة سعّرته — ما نلمسوش
+    changes.push({ key: k, name: d.name, was: cur.price == null ? null : cur.price, now: d.price, src: d.src, at: d.at });
+    acc[k] = { ...cur, ...d };
+  }
+  if (!changes.length) return 0;
+  state.settings = {
+    ...state.settings,
+    accessories: acc,
+    migrations: { ...((state.settings || {}).migrations || {}), consumableEstimates: { at: new Date().toISOString(), count: changes.length, changes } }
+  };
+  try { await saveWorkshop(); } catch (e) { void e; }
+  try { await db.saveSettings(state.settings); } catch (e) { void e; }
+  return changes.length;
+}
+
 async function loadAll() {
   // علامة إن المخازن اتحمّلت — النسخة التلقائية بتستناها (كانت بتتحفظ فاضية)
   state.loaded = false;
@@ -1272,6 +1301,7 @@ async function loadAll() {
   // الأوامر القديمة بتاخد رقم مسلسل مرة واحدة — الصنايعي بيتكلم برقم مش بمعرّف
   await ensureOrderNumbers();
   await migrateInvoicePaidField();
+  try { await migrateConsumableEstimates(); } catch (err) { void err; }
   try { await migrateInvoiceLineSizes(); } catch (e) { void e; }
   try { await migrateUnitCalc(); } catch (err) { void err; }
   try { await migrateLegacyRecords(); } catch (err) { void err; }
@@ -6699,7 +6729,7 @@ function viewSettings() {
       <div class="card">
         <h2>سعر المتر</h2>
         <p class="note" style="margin:0 4px 6px;font-size:12px">${t('set.priceScope')}</p>
-        <div class="field"><label>سعر الورشة العام للمتر المربع</label><input name="salePerM2" type="text" inputmode="decimal" value="${esc(s.pricing.salePerM2)}">
+        <div class="field"><label>سعر الورشة العام للمتر المربع</label><input name="salePerM2" type="text" inputmode="decimal" value="${s.pricing.salePerM2 > 0 ? esc(s.pricing.salePerM2) : ''}">
           ${(() => {
             const meta = priceMetaOf(s, 'pricing.salePerM2');
             const age = priceAge(meta, todayISO());
