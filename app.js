@@ -153,13 +153,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v863 · 2026-12-25';
+const APP_VERSION = 'v864 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v863'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v864'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -12797,7 +12797,7 @@ function reportDocs() {
     orders: state.orders || [], expenses: p.expenses, wages: p.wages,
     purchases: state.purchases || [], supplierMoves: t.supplierMoves,
     deliveries: st.deliveries, issues: st.issues, offcuts: st.offcuts, adjustments: st.adjustments,
-    baseCurrency: moneyCurrency().code
+    treasuryAccounts: accountsOf(state.settings || {}), baseCurrency: moneyCurrency().code
   };
 }
 
@@ -13145,7 +13145,7 @@ function viewStock() {
           <span>${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(roleLabel(r.role))}${r.color ? ' · ' + esc(r.color) : ''}</span>
           <span>${moveNum(r.barsIn)} · ${moveNum(r.barsOut)} · <b>${moveNum(r.barsLeft)}</b> ${barsWord(r.barsLeft)}${(() => {
             const a = (resAvail || []).find((x) => x.profileSystem === r.profileSystem && x.role === r.role && (x.color || '') === (r.color || ''));
-            return a && a.reserved ? ` · ${t('resv.reserved')} ${a.reserved} · ${t('resv.available')} ${a.available}` : '';
+            return a && a.reserved ? ` · ${t('resv.reserved')} ${a.reserved} · ${t('resv.freeToWork')} ${a.available}` : '';
           })()}${r.kgLeft ? ' · ' + moveNum(r.kgLeft) + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
         </div>
         ${(() => {
@@ -15141,6 +15141,11 @@ function viewReports() {
             + `<div class="sum"><span>التكلفة</span><span>${money(b.cost)}</span></div>`
             + `<div class="sum"><span>الربح الإجمالي</span><b>${money(b.gross)}${hasInv && b.marginPct != null ? ' · ' + pctLabel(b.marginPct) : ''}</b></div>`
             + `<div class="sum"><span>مصاريف الورشة</span><span>${money(-b.expenses)}</span></div>`
+            + (Number(b.expenses) ? `<div class="muted" style="font-size:12px;margin:-4px 2px 6px">`
+              + t('rep.expCash', { v: money(b.expensesByAccount ? b.expensesByAccount.cash : 0) })
+              + ' · ' + t('rep.expBank', { v: money(b.expensesByAccount ? b.expensesByAccount.bank : 0) })
+              + (b.expensesByAccount && b.expensesByAccount.other ? ' · ' + t('rep.expOther', { v: money(b.expensesByAccount.other) }) : '')
+              + `</div>` : '')
             + `<div class="sum"><span>الربح الصافي</span><b>${money(b.net)}</b></div>`;
         };
         const head = (code) => `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(curCode(code))}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>`;

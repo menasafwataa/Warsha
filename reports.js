@@ -91,7 +91,9 @@ export function rangeReport({ from, to } = {}, docs = {}) {
     deliveries: docs.deliveries || [],
     issues: docs.issues || [],
     adjustments: docs.adjustments || [],
-    method: docs.method || 'fifo'
+    method: docs.method || 'fifo',
+    // حسابات الخزنة/البنك كمان مالها عملة — من غيرها كل مصروف بيتحسب على الخزنة
+    treasuryAccounts: docs.treasuryAccounts || []
   };
   const one = rangeReportOne({ from, to }, { ...stock, ...only });
   const code = groups.size ? [...groups.keys()][0] : (base || null);
@@ -144,6 +146,16 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
   const wagesTotal = r2((docs.wages || [])
     .filter((w) => w && w.kind === 'due' && !w.orderId && inRange(w.date || w.month || '', from, to))
     .reduce((a, w) => a + (Number(w.amount) || 0), 0));
+  // المصاريف مقسومة بالحساب اللي اتدفعت منه: خزنة / بنك. المصروف القديم اللي مالوش
+  // حساب بيتحسب على الخزنة (ده اللي حصل فعلًا قبل ما الحقل يتوجد) — مش بنحوّله.
+  const accKinds = new Map((docs.treasuryAccounts || []).map((a) => [String(a.id), a.kind || 'cash']));
+  const expensesByAccount = { cash: 0, bank: 0, other: 0 };
+  for (const e of exps) {
+    const kind = accKinds.get(String(e.accountId || '')) || 'cash';
+    const key = kind === 'bank' ? 'bank' : (kind === 'cash' ? 'cash' : 'other');
+    expensesByAccount[key] = r2(expensesByAccount[key] + (Number(e.amount) || 0));
+  }
+  expensesByAccount.total = r2(expensesByAccount.cash + expensesByAccount.bank + expensesByAccount.other);
   const expensesTotal = r2(exps.reduce((a, e) => a + (Number(e.amount) || 0), 0) + wagesTotal);
   // التكلفة بتتنسب لنفس الفاتورة: أمر اتقري في نوفمبر واتفوتر في ديسمبر،
   // تكلفته تتحسب في ديسمبر مع بيعه — مش شهر لوحده وشهر تاني.
@@ -198,7 +210,7 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     from: from || null, to: to || null,
     counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
     sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
-    cost, costGross, returnedCost, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, gross, expenses: expensesTotal, wages: wagesTotal, net,
+    expensesByAccount, cost, costGross, returnedCost, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, gross, expenses: expensesTotal, wages: wagesTotal, net,
     collections, purchasesTotal, purchasesOrphans, purchasesOrphanTotal, supplierPaid,
     pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
