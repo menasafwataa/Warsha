@@ -51,7 +51,7 @@ assert.equal(profileEstimateTag({...fresh,profileChoicesConfirmed:true}),null);
 const unfinished={...defaultUnit(fresh),widthCm:120,heightCm:120,profileSystem:''};
 const completed={...unfinished,id:'explicit',profileSystem:'mac_jumbo100'};
 const noCut=computeOrder({units:[completed,unfinished]},fresh);
-assert.match(noCut.error,/القطاع مش متسجل/);assert(!noCut.cut);assert.equal(noCut.lines.length,0);
+assert.match(noCut.error,/مفيش قطاع محفوظ للنوع ده/);assert(!noCut.cut);assert.equal(noCut.lines.length,0);
 assert(!computeOrder({units:[completed]},fresh).error);
 const configured={...fresh,profileChoicesConfirmed:true,defaultProfileSystemByType:{sliding:'mac_jumbo100'}};
 assert.equal(defaultUnit(settingsForMaterial(configured,'aluminium')).profileSystem,'mac_jumbo100');

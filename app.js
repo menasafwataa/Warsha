@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v922 · 2026-12-25';
+const APP_VERSION = 'v923 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v922'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v923'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2944,6 +2944,11 @@ function viewEditor(orderId) {
   // إعدادات الخامة المختارة: قطاعاتها وأنواع شغلها. الألوميتال هو الأساس لو مفيش اختيار.
   const MS = () => settingsForMaterial(state.settings, draft.material || 'aluminium');
   const configured=state.settings.profileChoicesConfirmed===true;
+  // «في قطاعات مسجّلة» حاجة، و«الورشة أكدت اختيارها» حاجة تانية. الخلط بينهم كان بيقفل
+  // select القطاع في الأمر وبيقول «مفيش قطاعات مسجّلة» وفي الحقيقة فيه — فاللي بيختار
+  // بيلاقي الـselect رجع لنفس القيمة (كان disabled أصلًا).
+  const hasProfiles=()=>Object.keys(MS().profileSystems||{}).length>0;
+  const typeNameOf=(system)=>((MS().systems||{})[system]||{}).name||'';
   // ورشة جديدة: بنمشي بسلسلة البداية من الإعدادات، والوسم «تقديري» بيقول إنها لسه مش متأكدة.
   // مفيش شاشة تقف، ومفيش رقم بيتقدم كأنه مؤكد. (قرار ٣:١٧ ص)
   if (!existing && !draft.units.length) draft.units.push(defaultUnit(MS()));
@@ -3015,7 +3020,7 @@ function viewEditor(orderId) {
       <a class="btn primary block" href="#/settings">حدّد سعر المتر</a>
     </div>` : ''}
     <div class="card" id="stepsCard"></div>
-    ${!configured&&!existing?`<div id="missingProfileSetup" class="card" data-step-card="system" style="border-color:#b06a00;background:#fff8ec"><h2 style="color:#8a4b00">${t('ded.unset')}</h2><p class="note" style="margin:0 0 8px">${esc(profileEstimateTag(state.settings) || '')}</p><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${t('ded.choose')}</a></div>`:''}
+    ${!configured&&!existing?(()=>{const u0=(draft.units||[])[0]||{};const tn=typeNameOf(u0.system);const any=hasProfiles();const sheets=((MS().systems||{})[u0.system]||{}).calc==='sheets';if(sheets&&any)return '';return `<div id="missingProfileSetup" class="card" data-step-card="system" style="border-color:#b06a00;background:#fff8ec"><h2 style="color:#8a4b00">${esc(any?t('ded.noType',{type:tn}):t('ded.unset'))}</h2><p class="note" style="margin:0 0 8px">${esc(profileEstimateTag(state.settings) || '')}</p><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${esc(any?t('ded.pickType',{type:tn}):t('ded.choose'))}</a></div>`;})():''}
     <div class="card" data-step-card="system">
       <div class="field">
         <label>الخامة</label>
@@ -3138,7 +3143,7 @@ function viewEditor(orderId) {
 
   // معادلة التخصيم للوحدة دي: نفس الأرقام اللي المحرك بيستخدمها، مكتوبة بالمليمتر ومعاها مصدرها
   const equationHtml = (u) => {
-    if(!u.profileSystem)return `<p class="note">${t('ded.unset')}. ${t('ded.noCut')}</p>`;
+    if(!u.profileSystem)return ((MS().systems||{})[u.system]||{}).calc==='sheets' ? '' : `<p class="note">${esc(t('ded.noType',{type:typeNameOf(u.system)}))} <a href="#/settings/profile-setup">${esc(t('ded.pickType',{type:typeNameOf(u.system)}))}</a></p>`;
     const ps = MS().profileSystems[u.profileSystem] || {};
     const leaves = u.leaves || 1;
     const lines = equationLines(ps, u.system, leaves);
@@ -3230,11 +3235,11 @@ function viewEditor(orderId) {
       <details ${u.deductionDetailsOpen?'open':''} data-deduction-details>
         <summary>القطاع والزجاج واللون${u.leaves ? ' والدرف' : ''}</summary>
         <div class="field"><label>القطاع</label>
-          <select data-unit="${esc(u.id)}" data-field="profileSystem" ${!configured&&!existing&&!u.profileSystem&&['aluminium','pvc'].includes(draft.material||'aluminium')?'disabled aria-disabled="true" title="'+esc(t('ded.noProfiles'))+'"':''}>
+          <select data-unit="${esc(u.id)}" data-field="profileSystem" ${!hasProfiles()&&['aluminium','pvc'].includes(draft.material||'aluminium')?'disabled aria-disabled="true" title="'+esc(t('ded.noProfiles'))+'"':''}>
             <option value="" ${!u.profileSystem?'selected':''}>${t('ded.unset')}</option>
             ${Object.entries(MS().profileSystems).map(([k, p]) => `<option value="${esc(k)}" ${k === u.profileSystem ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
           </select>
-          ${!configured&&!existing&&!u.profileSystem&&['aluminium','pvc'].includes(draft.material||'aluminium')?`<p class="note" style="margin:4px 0 0;color:#8a4b00">${esc(t('ded.noProfiles'))} <a href="#/settings/materials">${esc(t('ded.noProfilesLink'))}</a></p>`:''}
+          ${['aluminium','pvc'].includes(draft.material||'aluminium')&&!u.profileSystem&&((MS().systems||{})[u.system]||{}).calc!=='sheets'?(hasProfiles()?`<p class="note" style="margin:4px 0 0;color:#8a4b00">${esc(t('ded.noType',{type:typeNameOf(u.system)}))} <a href="#/settings/profile-setup">${esc(t('ded.pickType',{type:typeNameOf(u.system)}))}</a></p>`:`<p class="note" style="margin:4px 0 0;color:#8a4b00">${esc(t('ded.noProfiles'))} <a href="#/settings/materials">${esc(t('ded.noProfilesLink'))}</a></p>`):''}
         </div>
         ${u.system === 'kitchen' ? `<div id="fit-${esc(u.id)}">${fittingsHtml(u)}</div>` : ''}
         ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>

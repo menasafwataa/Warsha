@@ -451,9 +451,12 @@ export function computeOrder(draft, settings) {
   let missingProfile=false;
   for (const u of units) {
     const id=u.profileSystem;
-    const missing=!id || !S.profileSystems?.[id];
+    // الأنظمة اللي بتتحسب بالألواح (سقف معلق، جبسون، كلادينج، تاندة) ملهاش جدول تخصيم،
+    // فمش مطلوب منها قطاع. طلبه كان بيوقف أمر سقف كامل بلا سبب.
+    const needsProfile=(S.systems?.[u.system]?.calc)!=='sheets';
+    const missing=needsProfile && (!id || !S.profileSystems?.[id]);
     if(missing)missingProfile=true;
-    const reason=missing?'القطاع مش متسجل للورشة. اختار القطاع قبل حساب القص.':unitProblem(u);
+    const reason=missing?'مفيش قطاع محفوظ للنوع ده — اختاره من الإعدادات.':unitProblem(u);
     if(reason)problems.push({unitId:u.id,reason});else usable.push(u);
   }
   const empty = {
@@ -461,7 +464,7 @@ export function computeOrder(draft, settings) {
     areaM2: 0, cost: null, profit: null, warnings: [], problems, error: null, suggested: false,
     priceLocked: false, missingPrices: []
   };
-  if(missingProfile)return {...empty,total:null,priceLocked:true,error:'القطاع مش متسجل للورشة. اختار القطاع قبل حساب القص.'};
+  if(missingProfile)return {...empty,total:null,priceLocked:true,error:'مفيش قطاع محفوظ للنوع ده — اختاره من الإعدادات.'};
   if (!usable.length) return empty;
 
   let q;
