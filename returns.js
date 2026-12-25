@@ -67,7 +67,7 @@ export function saleReturnRecord({ invoiceId, orderId, customerId, date, lines, 
 }
 
 /** مستند مرتجع شراء. */
-export function purchaseReturnRecord({ supplierId, deliveryId, date, lines, reason, terms } = {}) {
+export function purchaseReturnRecord({ supplierId, deliveryId, date, lines, reason, terms, taxRate, taxAmount } = {}) {
   const rows = (lines || []).map(purchaseLine).filter((l) => l.bars > 0);
   const known = rows.every((l) => l.amount != null);
   return {
@@ -81,6 +81,9 @@ export function purchaseReturnRecord({ supplierId, deliveryId, date, lines, reas
     reason: reason || '',
     // آجل = بيقلّل اللي علينا · نقدي = المورد رجّع الفلوس
     terms: terms || 'credit',
+    // ضريبة المرتجع: بتنقص من ضريبة المدخلات. صفر = مش مسجلة.
+    taxRate: Number(taxRate) > 0 ? Number(taxRate) : 0,
+    taxAmount: Math.abs(Number(taxAmount) || 0) > 0 ? r2(Number(taxAmount)) : 0,
     savedAt: new Date().toISOString()
   };
 }

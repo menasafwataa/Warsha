@@ -25,7 +25,7 @@ export function purchaseLine({ profileSystem, role, color, bars, barLengthMm, to
  * فاتورة شراء كاملة. السطور الفاضية بتتشال، والمبلغ بيبقى null لو فيه سطر سعره مش متسجل
  * (عشان الفاتورة ما تقولش رقم مش حقيقي).
  */
-export function purchaseInvoiceRecord({ supplierId, number, supplierInvoiceNo, date, lines, terms, note } = {}) {
+export function purchaseInvoiceRecord({ supplierId, number, supplierInvoiceNo, date, lines, terms, note, taxRate, taxAmount } = {}) {
   const rows = (lines || []).map(purchaseLine).filter((l) => l.bars > 0);
   const known = rows.every((l) => l.amount != null);
   return {
@@ -41,6 +41,10 @@ export function purchaseInvoiceRecord({ supplierId, number, supplierInvoiceNo, d
     missingPrices: rows.filter((l) => l.amount == null).length,
     terms: terms || 'credit',
     note: note || '',
+    // ضريبة المدخلات: اختيارية، افتراضي صفر. صفر معناها «مش مسجلة» — والتقرير
+    // بيقدّرها ويقول إنها تقديرية، مش بيخترع رقم على إنه حقيقي.
+    taxRate: Number(taxRate) > 0 ? Number(taxRate) : 0,
+    taxAmount: Math.abs(Number(taxAmount) || 0) > 0 ? r2(Number(taxAmount)) : 0,
     savedAt: new Date().toISOString()
   };
 }
@@ -50,7 +54,7 @@ export function purchaseInvoiceRecord({ supplierId, number, supplierInvoiceNo, d
  * مش بتلمس مخزون القطاعات — الزجاج بيتشرى بالمتر وبيدخل الشغل مباشرة،
  * فمفيش توريد أعواد هنا. اللي بيتأثر: رصيد المورد، والخزنة لو نقدي.
  */
-export function glassPurchaseRecord({ supplierId, number, supplierInvoiceNo, date, glassLines, terms, note } = {}) {
+export function glassPurchaseRecord({ supplierId, number, supplierInvoiceNo, date, glassLines, terms, note, taxRate, taxAmount } = {}) {
   const rows = (glassLines || []).map((l) => {
     const buyM2 = r2(Number(l.buyM2 != null ? l.buyM2 : l.areaM2) || 0);
     const price = l.pricePerM2 == null || l.pricePerM2 === '' ? null : r2(Number(l.pricePerM2));
@@ -81,8 +85,18 @@ export function glassPurchaseRecord({ supplierId, number, supplierInvoiceNo, dat
     missingPrices: rows.filter((l) => l.amount == null).length,
     terms: terms || 'credit',
     note: note || '',
+    taxRate: Number(taxRate) > 0 ? Number(taxRate) : 0,
+    taxAmount: Math.abs(Number(taxAmount) || 0) > 0 ? r2(Number(taxAmount)) : 0,
     savedAt: new Date().toISOString()
   };
+}
+
+/** إجمالي فاتورة الشراء اللي بيتحرك على المورد والخزنة = قيمة البضاعة + ضريبتها. */
+export function purchaseTotalOf(inv = {}) {
+  const goods = Number(inv.amount);
+  const tax = Number(inv.taxAmount) || 0;
+  if (!Number.isFinite(goods)) return null;
+  return r2(goods + tax);
 }
 
 /** السطور اللي بتتحول لتوريدات في المخزون (كل سطر = توريد). */

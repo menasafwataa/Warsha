@@ -319,15 +319,34 @@ function taxReportOne({ from, to } = {}, docs = {}, settings = {}) {
   const taxableSales = r2(taxableSalesGross - outputGross - (returnsGross - returnsTax));
   const purchasesTotal = r2(purchases.reduce((a, p) => a + purchaseAmount(p), 0));
   const purchaseReturns = r2(returns.filter((r) => r.kind === 'purchase').reduce((a, r) => a + (Number(r.amount) || 0), 0));
-  // المدخلات: مفيش ضريبة مسجلة على فواتير الشراء، فبتتقدّر على إن السعر شامل الضريبة
-  const input = taxIncluded(r2(purchasesTotal - purchaseReturns), rate);
+  // ضريبة المدخلات: الرقم الحقيقي من الفواتير اللي عليها ضريبة مسجلة، والتقديري
+  // (فك الضريبة من الإجمالي على أساس إن السعر شامل) للفواتير اللي مالهاش ضريبة مسجلة بس.
+  const purchasesWithTax = purchases.filter((p) => Math.abs(Number(p.taxAmount) || 0) > 0);
+  const purchasesNoTax = purchases.filter((p) => !(Math.abs(Number(p.taxAmount) || 0) > 0));
+  const purchaseReturnDocs = returns.filter((r) => r.kind === 'purchase');
+  const purchaseReturnsWithTax = purchaseReturnDocs.filter((r) => Math.abs(Number(r.taxAmount) || 0) > 0);
+  const inputReal = r2(purchasesWithTax.reduce((a, p) => a + (Number(p.taxAmount) || 0), 0)
+    - purchaseReturnsWithTax.reduce((a, r) => a + (Number(r.taxAmount) || 0), 0));
+  // مرتجع الشراء اللي ضريبته مش مسجلة بيقلّل الوعاء التقديري بنفس منطقه
+  const purchaseReturnsNoTax = r2(purchaseReturnDocs
+    .filter((r) => !(Math.abs(Number(r.taxAmount) || 0) > 0))
+    .reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  const inputEstimated = taxIncluded(r2(purchasesNoTax.reduce((a, p) => a + purchaseAmount(p), 0) - purchaseReturnsNoTax), rate);
+  const input = r2(inputReal + inputEstimated);
   return {
     rate, from: from || null, to: to || null,
     salesTotal: taxableSales,
     salesGross: taxableSalesGross,
     purchasesTotal: r2(purchasesTotal - purchaseReturns),
     output, outputGross, returnsTax, returnsGross,
-    input, inputEstimated: true,
+    input,
+    // الفلاج القديم فضل للتوافق: التقرير بقى فيه رقم حقيقي ورقم تقديري وعدّاد لكل واحد.
+    inputEstimated: inputEstimated > 0 || purchasesWithTax.length === 0,
+    inputReal,
+    inputEstimatedValue: inputEstimated,
+    purchasesWithTax: purchasesWithTax.length,
+    purchasesEstimated: purchasesNoTax.length,
+    purchasesTotalCount: purchases.length,
     // المستحق ما يبقاش سالب: صاحب الورشة مش بيسترد زيادة مدخلات، والرقم السالب
     // بيتقرا «عليك فلوس». الفرق الموجب بيتقال في `overpaid` مع تنبيه.
     payable: r2(Math.max(0, output - input)),

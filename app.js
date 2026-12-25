@@ -137,7 +137,7 @@ import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, 
 import { linkPurchaseMoves } from './supplierlinks.js';
 import { arPlural } from './model.js';
 import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, accountForMethodCurrency, ACCOUNT_KINDS, isCheque, chequeStatus, countsInBank, pendingCheques, pendingOutCheques, chequeMigration, chequeStatusName } from './treasury.js';
-import { duplicatePurchaseRepairPlan, applyDuplicatePurchaseRepair, planCashMoveRepair, applyCashMoveRepair, invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, purchaseLedger, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
+import { duplicatePurchaseRepairPlan, applyDuplicatePurchaseRepair, planCashMoveRepair, applyCashMoveRepair, invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, purchaseLedger, nextPurchaseNumber, purchaseTotalOf, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice, cashRefundCap, reasonShown,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v902 · 2026-12-25';
+const APP_VERSION = 'v903 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v902'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v903'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -14648,6 +14648,11 @@ function viewPurchaseNew() {
             <option value="credit">آجل</option><option value="cash">نقدي</option>
           </select></div>
         </div>
+        <div class="row">
+          <div style="flex:1"><label>${esc(t('pur.taxRate'))}</label><input name="taxRate" type="text" inputmode="decimal" placeholder="${esc(t('pur.taxOptional'))}" value="${esc(String(((S.tax || {}).rate != null ? (S.tax || {}).rate : 14)))}"></div>
+          <div style="flex:1"><label>${esc(t('pur.taxAmountLabel'))}</label><input name="taxAmount" type="text" inputmode="decimal" placeholder="${esc(t('pur.taxOptional'))}"></div>
+        </div>
+        <p class="muted" style="font-size:12px;margin:6px 2px 0">${esc(t('pur.taxHint'))}</p>
       </div>
       <div class="card">
         <h2>السطور</h2>
@@ -14687,12 +14692,21 @@ function viewPurchaseNew() {
       blockSave(e.target, t('pur.supplierRequired'));
       return;
     }
+    // ضريبة المدخلات: المبلغ المكتوب بيده الأولوية، وبعده النسبة على قيمة السطور.
+    const taxRateIn = Number(String(fd.get('taxRate') || '').replace(',', '.')) || 0;
+    const taxAmountIn = Number(String(fd.get('taxAmount') || '').replace(',', '.')) || 0;
     const inv = purchaseInvoiceRecord({
       supplierId: fd.get('supplierId') || null,
       number: nextPurchaseNumber(state.purchases || []),
       supplierInvoiceNo: fd.get('supplierInvoiceNo'),
-      date: fd.get('date'), terms: fd.get('terms'), note: fd.get('note'), lines: rows
+      date: fd.get('date'), terms: fd.get('terms'), note: fd.get('note'), lines: rows,
+      taxRate: taxRateIn,
+      taxAmount: taxAmountIn
     });
+    // مفيش مبلغ مكتوب وفيه نسبة ⇒ الضريبة بتتحسب على قيمة الفاتورة
+    if (!(inv.taxAmount > 0) && taxRateIn > 0 && Number(inv.amount) > 0) {
+      inv.taxAmount = Math.round(Number(inv.amount) * taxRateIn) / 100;
+    }
     inv.workshopId = wid();
     inv.currency = inv.currency || moneyCurrency().code;
     await db.put('purchases', inv);
@@ -14708,12 +14722,13 @@ function viewPurchaseNew() {
     // النقدي بيتسجل حتى لو مفيش مورد: شراء نقدي من غير مورد كان بيفضل في «فواتير
     // الشراء» وماينزلش من الخزنة خالص — التحذير كان بيخصم المبلغ والرصيد ما بيتغيّرش.
     // المورد مش شرط لحركة كاش؛ هو شرط لرصيد المورد بس.
-    if (inv.amount > 0) {
+    const owedTotal = purchaseTotalOf(inv);
+    if (owedTotal > 0) {
       const base = {
-        supplierId: inv.supplierId || '', date: inv.date, amount: inv.amount,
+        supplierId: inv.supplierId || '', date: inv.date, amount: owedTotal,
         note: `فاتورة شراء ${inv.number}`, workshopId: wid(),
         currency: inv.currency || moneyCurrency().code,
-        amountIn: inv.amountIn != null ? inv.amountIn : inv.amount,
+        amountIn: inv.amountIn != null ? inv.amountIn : owedTotal,
         // الربط بالـid هو اللي بيمنع العدّ المزدوج: التقرير بيدوّر على purchaseId،
         // وكان مكتوب sourcePurchaseId بس، فالحركة تتحسب «بدون فاتورة» وتتضاف فوق الفاتورة.
         purchaseId: inv.id,
@@ -15412,7 +15427,10 @@ function viewReports() {
             + `<div class="sum"><span>${t('tax.rep.grossOutput')}</span><span>${money(b.outputGross)}</span></div>`
             + (b.returnsTax ? `<div class="sum"><span>${t('tax.rep.returnsTax')}</span><span>${egpMinus(b.returnsTax)}</span></div>` : '')
             + `<div class="sum"><span>${t('tax.rep.output')}</span><b>${money(b.output)}</b></div>`
-            + `<div class="sum"><span>${t('tax.rep.input')}</span><span>${money(b.input)}</span></div>`;
+            + `<div class="sum"><span>${t('tax.rep.input')}</span><span>${money(b.input)}</span></div>`
+            + (Number(b.purchasesTotalCount) > 0
+              ? `<div class="muted" style="font-size:12px;margin:2px 2px 0">${t('tax.rep.inputSplit', { real: arDigits(b.purchasesWithTax || 0), est: arDigits(b.purchasesEstimated || 0), amount: money(b.inputReal || 0), estimated: money(b.inputEstimatedValue || 0) })}</div>`
+              : '');
           // مفيش مخرجات؟ مفيش «صافي» سالب خالص — بنقول مفيش ضريبة مستحقة، والمدخلات تفضل
           // معروضة كتقديرية لوحدها. صاحب ورشة بيشوف «−12,870» هيفتكر إن عليه فلوس.
           if (!b.hasOutput) {
