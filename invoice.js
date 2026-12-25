@@ -179,6 +179,9 @@ export function invoiceMoneyLines(inv = {}, returns = [], payments = []) {
     // الصافي المعروض مالوش كاش المرتجع جواه: الكاش سطر لوحده، وإلا بيتحسب مرتين
     net: r2(Math.max(0, r2(total - returned))),
     paid: r2(doc.paid),
+    // المدفوع اللي بيتعرض في عمود الجمع: بعد ما كاش المرتجع رجع للعميل.
+    // الكاش نفسه بيبان سطر كلام تحته، مش سطر في العمود — وإلا العمود يتجمع مرتين.
+    paidNet: r2(r2(doc.paid) - cashBack),
     remaining: r2(doc.remaining)
   };
 }

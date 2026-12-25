@@ -69,12 +69,25 @@ export function receiptCanvas(inv, settings, dots = 576) {
     ctx.fillText(`ضريبي: ${inv.taxWorkshopNumber || '—'} / ${inv.taxCustomerNumber || '—'}`, dots - pad, y); y += 20;
   }
   ctx.font = font(15);
-  // نفس تفصيل الفاتورة: المرتجعات مستند تاني، والصافي = الإجمالي − المرتجعات
-  if (Number(inv.returned) > 0) {
-    ctx.fillText('المرتجعات', dots - pad, y); money(egpMinus(inv.returned), y); y += 20;
-    ctx.fillText('الصافي', dots - pad, y); money(egp(inv.net != null ? inv.net : inv.total), y); y += 20;
+  // نفس تفصيل الفاتورة بالحرف من invoiceMoneyLines (بقت في inv.money):
+  // الإجمالي − المرتجعات = الصافي، والمدفوع صافي بعد كاش المرتجع، والباقي = الصافي − المدفوع.
+  const M = inv.money || null;
+  const returned = M ? Number(M.returned) || 0 : Number(inv.returned) || 0;
+  const cashBack = M ? Number(M.cashBack) || 0 : 0;
+  const net = M ? Number(M.net) || 0 : Number(inv.net != null ? inv.net : inv.total) || 0;
+  const paid = M ? Number(M.paidNet) || 0 : Number(inv.paid) || 0;
+  const remaining = M ? Number(M.remaining) || 0 : Number(inv.remaining) || 0;
+  if (returned > 0) {
+    ctx.fillText('المرتجعات', dots - pad, y); money(egpMinus(returned), y); y += 20;
+    ctx.fillText('الصافي', dots - pad, y); money(egp(net), y); y += 20;
   }
-  ctx.fillText(`المدفوع ${egp(inv.paid)} · الباقي ${egp(inv.remaining)}`, dots - pad, y);
+  ctx.fillText(`المدفوع ${egp(paid)} · الباقي ${egp(remaining)}`, dots - pad, y);
+  // كاش المرتجع سطر كلام تحت المدفوع — مش سطر في عمود الجمع
+  if (cashBack > 0) {
+    y += 20;
+    ctx.font = font(14);
+    ctx.fillText(`منها ${egp(cashBack)} كاش اترد للعميل`, dots - pad, y);
+  }
   return cv;
 }
 

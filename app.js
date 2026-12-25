@@ -152,13 +152,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v850 · 2026-12-25';
+const APP_VERSION = 'v851 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v850'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v851'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5233,10 +5233,11 @@ function invoicePdfDoc(inv) {
   const returned = L.returned;
   const cashBack = L.cashBack;
   if (returned > 0) totals.push({ label: t('inv.returnsLine'), value: egpMinusIn(inv, returned) });
-  if (cashBack > 0) totals.push({ label: t('stmt.refundCash'), value: egpPlusIn(inv, cashBack) });
   if (returned > 0 || cashBack > 0) totals.push({ label: t('inv.netLine'), value: egpIn(inv, L.net), big: true });
-  if (Number(L.paid) > 0) totals.push({ label: t('inv.paidLine'), value: egpIn(inv, L.paid) });
+  // المدفوع صافي بعد كاش المرتجع، والكاش سطر كلام تحته — نفس ترتيب الشاشة بالحرف
+  if (Number(L.paidNet) > 0) totals.push({ label: t('inv.paidLine'), value: egpIn(inv, L.paidNet) });
   if (Number(L.remaining) > 0) totals.push({ label: t('inv.dueLine'), value: egpIn(inv, L.remaining) });
+  if (cashBack > 0) totals.push({ label: t('inv.cashBackNote', { amount: egpPlusIn(inv, cashBack) }), value: '' });
   return {
     // العنوان زي الشاشة بالحرف («فاتورة 1») — كان «الفواتير 1» لأن inv.title جمع
     title: String(t('inv.no', { n: inv.number || '' }) || '').trim(),
@@ -6084,16 +6085,17 @@ function viewInvoice(id, draft = null) {
         const returned = L.returned;
         const net = L.net;
         const cashBack = L.cashBack;
-        const paid = L.paid;
+        const paid = L.paidNet;
         const pendingOnInvoice = (state.payments || [])
           .filter((p) => p && p.invoiceId === inv.id && String(p.method || '') === 'cheque' && String(p.chequeStatus || '') === 'pending')
           .reduce((a, p) => a + (Number(p.amount) || 0), 0);
         const due = L.remaining;
         // الترتيب اللي بيتجمع: الإجمالي − المرتجعات + كاش اترد للعميل = الصافي، والصافي − المدفوع = الباقي
         return (returned > 0 ? `<div class="sum"><span>${t('inv.returnsLine')}</span><span>${egpMinus(returned)}</span></div>` : '')
-          + (cashBack > 0 ? `<div class="sum"><span>${t('stmt.refundCash')}</span><span>${egpPlusIn(inv, cashBack)}</span></div>` : '')
           + ((returned > 0 || cashBack > 0) ? `<div class="sum"><span>${t('inv.netLine')}</span><b>${egp(net)}</b></div>` : '')
           + `<div class="sum"><span>${t('inv.paidLine')}</span><span>${egp(paid)}</span></div>`
+          // كاش المرتجع سطر كلام تحت المدفوع: داخل في المدفوع (اتخصم منه)، ومش سطر جمع
+          + (cashBack > 0 ? `<div class="muted" style="font-size:12px;margin:-2px 0 4px">${t('inv.cashBackNote', { amount: egpPlusIn(inv, cashBack) })}</div>` : '')
           // شيك معلّق: مش مدفوع، وبيبان بسطر لوحده عشان العميل ما يفتكرش إنه اتحصّل
           + (pendingOnInvoice > 0 ? `<div class="sum"><span>${t('inv.pendingChequeLine')}</span><span>${egp(pendingOnInvoice)}</span></div>` : '')
           // دفع أكتر من الفاتورة: الرقم السالب مش بيقول إن العميل ليه رصيد.
@@ -6263,10 +6265,13 @@ function viewInvoice(id, draft = null) {
     // المعاينة بتفتح دايمًا: الورقة تبان، ومنها «طباعة» و«حفظ PDF»، والإرسال للطابعة
     // البلوتوث زرار زيادة لو الجهاز بيدعمها. قبل كده كان الجهاز من غير بلوتوث بيوصل
     // لرسالة «مابيدعمش» وبس، والجهاز اللي فيه بلوتوث من غير طابعة بيوصل لطريق مسدود.
+    // الحرارية بتاخد نفس أرقام الشاشة من نفس الدالة (invoiceMoneyLines)،
+    // مش الأرقام المخزّنة على الفاتورة — كانت بتطبع صافي ٦٠٠ والشاشة ٥٠٠ لنفس الفاتورة.
+    const minv = { ...inv, money: invoiceMoneyLines(inv, state.returns || [], (billingDocs().payments) || []) };
     let cv = null;
-    try { cv = receiptCanvas(inv, state.settings, paperMm === 58 ? 384 : 576); } catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); return undefined; }
+    try { cv = receiptCanvas(minv, state.settings, paperMm === 58 ? 384 : 576); } catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); return undefined; }
     const canBt = typeof navigator !== 'undefined' && 'bluetooth' in navigator && !!navigator.bluetooth;
-    showPreviewDialog(cv.toDataURL('image/png'), paperMm, canBt ? () => printThermal(inv, state.settings, { paperMm }) : null);
+    showPreviewDialog(cv.toDataURL('image/png'), paperMm, canBt ? () => printThermal(minv, state.settings, { paperMm }) : null);
     setMoneyLang(prevLangInv);
     return undefined;
   };
