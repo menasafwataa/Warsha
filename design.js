@@ -4,7 +4,7 @@ import { recordFixedTimeline } from './video-timeline.js';
 import { GAP_NAMES, isApplianceGap, isGreaseHood } from './designparts.js';
 // وضع التصميم: رسم الغرفة بالوحدات على كانفس واحد، ٢D و٣D، بالسنتيمتر.
 // الوحدة اللي بتتحط هنا هي نفس سجل الوحدة في أمر الشغل — نفس المقاس ونفس النوع —
-// فالتخصيم وقايمة القص والفاتورة بيقروا منها على طول، مفيش نسخة تانية للشغل.
+// فالتكسيم وقايمة القص والفاتورة بيقروا منها على طول، مفيش نسخة تانية للشغل.
 
 import { newRoom, addOpening, placeUnit, removeUnit, measure, WALLS, OPENING_KINDS } from './room.js';
 import { render3d } from './view3d.js';

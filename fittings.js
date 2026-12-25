@@ -35,7 +35,7 @@ export function fittingsOf(settings = {}, type = 'kitchen') {
 /**
  * مقاسات الحشو وركوب الضلفة لوحدة مطبخ.
  * @param {object} unit {widthCm, heightCm, leaves, count}
- * @param {object} leaf {wCm, hCm} مقاس الضلفة المحسوب من التخصيم
+ * @param {object} leaf {wCm, hCm} مقاس الضلفة المحسوب من التكسيم
  * @returns {{leafW, leafH, panelW, panelH, openingW, gapMm, notes, missing}}
  */
 export function kitchenFittings(settings, unit, leaf, type = 'kitchen') {
