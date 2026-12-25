@@ -115,8 +115,12 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
   // نفس مصدر شاشة المورد: حركة مشتريات ملهاش فاتورة شراء لسه بتتحسب — قبل كده
   // التقرير كان بيقول «فواتير شراء ٠» والمورد بيقول ٢,٥٠٠، ورقمين لنفس الحقيقة.
   const purchIds = new Set(purchs.map((p) => p && p.id).filter(Boolean));
+  // الحركة بتتحسب «بدون فاتورة» بس لو مفيش أي ربط بالـid. قبل كده الربط كان بيتكتب
+  // في sourcePurchaseId والتقرير ماكانش بيقراه، ففاتورة الآجل كانت بتتحسب مرتين.
+  const linkedToPurchase = (m) => [m.purchaseId, m.invoiceId, m.sourcePurchaseId]
+    .some((id) => id && purchIds.has(id));
   const orphanPurch = (supplierMoves || []).filter((m) => m && m.kind === 'purchase' && inRange(m.date, from, to)
-    && !(m.purchaseId && purchIds.has(m.purchaseId)) && !(m.invoiceId && purchIds.has(m.invoiceId)));
+    && !linkedToPurchase(m));
   const purchasesTotal = r2(purchs.reduce((a, p) => a + purchaseAmount(p), 0)
     + orphanPurch.reduce((a, m) => a + (Number(m.amount) || 0), 0));
   const purchasesOrphans = orphanPurch.length;

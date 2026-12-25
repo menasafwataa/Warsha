@@ -152,13 +152,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v854 · 2026-12-25';
+const APP_VERSION = 'v855 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v854'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v855'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -13585,7 +13585,9 @@ function viewStock() {
         note: rec.invoiceNo || 'توريد', workshopId: wid(),
         // الخزنة بتقسّم بالأساس على عملة المستند — من غيرها مبلغ الدولار كان بيتحسب جنيه
         currency: rec.currency || moneyCurrency().code,
-        amountIn: rec.amountIn != null ? rec.amountIn : rec.amount
+        amountIn: rec.amountIn != null ? rec.amountIn : rec.amount,
+        // نفس الربط: الحركة دي بتاعة الفاتورة اللي اتعملت فوق، مش شراء زيادة
+        ...(purchaseInv ? { purchaseId: purchaseInv.id } : {})
       };
       if (rec.supplierId) {
         const purchase = { ...base, id: `mv-${Date.now().toString(36)}p`, kind: 'purchase' };
@@ -14489,6 +14491,9 @@ function viewPurchaseNew() {
         note: `فاتورة شراء ${inv.number}`, workshopId: wid(),
         currency: inv.currency || moneyCurrency().code,
         amountIn: inv.amountIn != null ? inv.amountIn : inv.amount,
+        // الربط بالـid هو اللي بيمنع العدّ المزدوج: التقرير بيدوّر على purchaseId،
+        // وكان مكتوب sourcePurchaseId بس، فالحركة تتحسب «بدون فاتورة» وتتضاف فوق الفاتورة.
+        purchaseId: inv.id,
         sourcePurchaseId: inv.id
       };
       if (inv.supplierId) {
@@ -17846,7 +17851,7 @@ function viewGlassOrder() {
       state.purchases = [...(state.purchases || []), inv];
       // المورد: الفاتورة علينا، والنقدي بيدفعها في نفس اللحظة
       if (inv.amount > 0) {
-        const base = { supplierId: inv.supplierId, date: inv.date, amount: inv.amount, note: t('glass.moveNote', { n: inv.number || '' }), workshopId: wid() };
+        const base = { supplierId: inv.supplierId, date: inv.date, amount: inv.amount, note: t('glass.moveNote', { n: inv.number || '' }), workshopId: wid(), purchaseId: inv.id };
         const purchase = { ...base, id: `mv-${Date.now().toString(36)}gp`, kind: 'purchase' };
         await db.put('supplierMoves', purchase);
         state.supplierMoves = [...(state.supplierMoves || []), purchase];
