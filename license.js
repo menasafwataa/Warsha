@@ -98,8 +98,26 @@ export function licenseState(settings = {}, now = new Date()) {
   return { pro: true, plan: lic.payload.plan || 'pro', exp: lic.payload.exp || null, features: lic.payload.features || ['*'] };
 }
 
+/**
+ * مفتاح تطوير للشاشات المدفوعة محليًا — للمراجعة والاختبار بس.
+ *   • `?dev=paid` في العنوان (مثال: https://…/Warsha/?dev=paid#/reports)
+ *   • أو في الكونسول: localStorage.setItem('workshop-dev-pro', '1') وإعادة تحميل
+ *     (وللقفل: localStorage.removeItem('workshop-dev-pro'))
+ * مش سر ومش بيدي أي صلاحية على سيرفر: هو بس بيفتح بوابة الشاشة على الجهاز ده.
+ * اتكتب عشان المراجعين ما يعدّلوش ملفات ويكسروا الكاش — تعديل الملفات مش بيفتح البوابة
+ * لأن الترخيص بيتحقق من التوقيع (lic.verified).
+ */
+export function devProOn() {
+  try {
+    if (typeof location !== 'undefined' && /[?&]dev=paid(?:&|#|$)/.test(String(location.search || '') + String(location.hash || ''))) return true;
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('workshop-dev-pro') === '1') return true;
+  } catch (err) { void err; }
+  return false;
+}
+
 /** هل الباقة المدفوعة مفتوحة للبند ده؟ */
 export function hasPro(settings = {}, feature = null, now = new Date()) {
+  if (devProOn()) return true;
   const st = licenseState(settings, now);
   if (!st.pro) return false;
   if (!feature) return true;
