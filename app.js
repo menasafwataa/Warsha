@@ -152,13 +152,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v848 · 2026-12-25';
+const APP_VERSION = 'v849 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v848'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v849'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4697,6 +4697,8 @@ function viewOrder(id) {
         ${p.returns ? row(t('prof.returns'), -p.returns) : ''}
         ${row(t('prof.net'), p.netSale)}
         ${row(t('prof.materials'), p.materials)}
+        ${/* الهالك جزء من التكلفة (داخل coreCost) وكان من غير سطر، فمجموع السطور أقل من الإجمالي */''}
+        ${p.waste ? row(t('prof.waste'), p.waste) : ''}
         ${row(t('prof.fabrication'), p.fabrication)}
         ${row(t('prof.install'), p.install)}
         ${p.paint ? row(t('prof.paint'), p.paint) : ''}
