@@ -4330,7 +4330,7 @@ const DICT = {
     'pur.title': 'Purchase invoices',
     'pur.count': 'Invoices',
     'pur.total': 'Total purchases',
-    'pur.orphans': 'of which {n} movements without a purchase invoice',
+    'pur.orphans': 'of which {n} without a purchase invoice',
     'pur.orphansNote': 'These movements are recorded on the supplier without a purchase invoice — they are inside the total, and the invoice is missing.',
     'pur.someNoPrice': 'Some invoices have no price',
     'pur.bars': 'Bars',
