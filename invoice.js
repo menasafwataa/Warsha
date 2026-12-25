@@ -101,6 +101,9 @@ export function invoiceFromOrder(order, number, opts = {}) {
     customer: { ...(order.customer || {}) },
     // وسم السعر التقديري بيتنقل للفاتورة نفسها — الفاتورة بتفضل تقول إن رقمها تقديري للأبد
     priceEstimate: order.priceEstimate || null,
+    // وهل اتعتمد ولا لأ — من غير العلم ده الفاتورة مش قادرة تقول إن سعرها مقترح
+    // ولسه ما اعتمدوش. عرض بس: مفيش أي رقم بيتغيّر.
+    priceApproved: order.priceApproved === true,
     areaM2: order.areaM2,
     // المقاس من الوحدة نفسها: سطر الأمر ممكن يكون محفوظ بنص مقاس قديم مقلوب
     lines: (order.lines || []).map((l) => ({
