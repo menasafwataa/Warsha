@@ -22,6 +22,6 @@ ok('فاتورة بسعر مسجل مش بتتعلّم كأنها مقترحة')
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 assert.ok(/priceUnapproved = !!\(inv\.priceEstimate/.test(app), 'مفيش تنبيه على شاشة الفاتورة');
 assert.ok(/inv\.priceApproved === undefined && !!\(order && order\.priceApproved === true\)/.test(app), 'الفاتورة القديمة المعتمدة بتتعلّم غلط');
-assert.ok(/inv\.unapprovedAsk/.test(app), 'التحويل مش بيسأل عن السعر غير المعتمد');
-ok('الشاشة بتعلّم السعر غير المعتمد، والتحويل بيسأل صريح');
+assert.ok(/const priceUnknown = !\(Number\(o\.total\) > 0\)/.test(app), 'التحويل مش بيرفض السعر غير المعتمد');
+ok('الشاشة بتعلّم السعر غير المعتمد، والتحويل بيرفضه');
 console.log(`\n✓ ${n} اختبار ناجح (فاتورة بسعر غير معتمد)`);
