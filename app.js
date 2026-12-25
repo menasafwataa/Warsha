@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v910 · 2026-12-25';
+const APP_VERSION = 'v911 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v910'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v911'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2568,9 +2568,14 @@ function customersListHTML(query) {
       // الرصيد الافتتاحي بعملة الورشة: كان بيتحسب صفر في القايمة، فعميل عليه ٢٠٠٠
       // من برنامج قديم كان بيطلع «0 أمر» ومفيش عليه أي حاجة.
       const opening = isBase ? (Number(c.openingBalance) || 0) : 0;
-      const a2 = customerAccount(c.id, [], invC.filter((i) => codeOf(i) === code), opening, payC.filter((p) => codeOf(p) === code));
-      const n2 = netCustomerOutstanding(a2, retC.filter((r) => codeOf(r) === code), c.id);
-      return n2.outstanding ? t('cust.owed', { amt: egpIn({ currency: code }, n2.outstanding) }) : '';
+      // نفس رقم صفحة العميل ونفس رقم كشف الحساب: دالة واحدة (customerStatement.closing)
+      const st2 = customerStatement({
+        customer: { openingBalance: opening },
+        invoices: invC.filter((i) => codeOf(i) === code),
+        payments: payC.filter((p) => codeOf(p) === code),
+        returns: retC.filter((r) => codeOf(r) === code)
+      });
+      return st2.closing ? t('cust.owed', { amt: egpIn({ currency: code }, st2.closing) }) : '';
     }).filter(Boolean);
     const owed = owedParts.join(' · ');
     return `<a class="item" href="#/customer/${esc(c.id)}">
@@ -6518,7 +6523,13 @@ function viewCustomer(id) {
     const a = customerAccount(c.id, isBase ? (state.orders || []) : [], inv, isBase ? c.openingBalance : 0, pay);
     const n = netCustomerOutstanding(a, ret, c.id);
     const retTotal = Math.round(ret.reduce((s, r) => s + (Number(r.amount) || 0), 0) * 100) / 100;
-    return { code, acc: a, net: n, retTotal };
+    // الرصيد المعروض فوق = آخر رصيد في كشف الحساب بالحرف (نفس الدالة).
+    const st = customerStatement({
+      customer: isBase ? c : { ...c, openingBalance: 0 },
+      invoices: inv, payments: pay, returns: ret,
+      orders: isBase ? (state.orders || []).filter((o) => o.customerId === c.id) : []
+    });
+    return { code, acc: a, net: n, retTotal, closing: st.closing };
   });
   setHeader(c.name, '#/customers');
   const phones = [c.phone && `موبايل ${c.phone}`, c.phone2 && `أرضي ${c.phone2}`, c.whatsapp && `واتساب ${c.whatsapp}`].filter(Boolean);
@@ -6563,9 +6574,9 @@ function viewCustomer(id) {
       ${(b.net.refunds || 0) > 0 ? `<div class="sum"><span>${t('stmt.refundCash')}</span><span>${(() => { const x = String(m(b.net.refunds)); return x.includes('\u2066') ? x.replace('\u2066', '\u2066+') : '+' + x; })()}</span></div>` : ''}
       <div class="sum"><span>${t('cust.paid')}</span><span>${m(b.acc.paid)}</span></div>
       ${b.acc.opening ? `<div class="sum"><span>${t('cust.opening')}</span><span>${m(b.acc.opening)}</span></div>` : ''}
-      ${b.net.outstanding < 0
-        ? `<div class="sum"><span>${t('st.creditLine')}</span><b>${m(Math.abs(b.net.outstanding))}</b></div>`
-        : `<div class="sum"><span>${t('cust.remaining')}</span><b>${m(b.net.outstanding)}</b></div>`}
+      ${b.closing < 0
+        ? `<div class="sum"><span>${t('st.creditLine')}</span><b>${m(Math.abs(b.closing))}</b></div>`
+        : `<div class="sum"><span>${t('cust.remaining')}</span><b>${m(b.closing)}</b></div>`}
       ${curBlocks.length > 1 ? '' : ''}
     </div>`;
     }).join('') + (curBlocks.length > 1 ? `<p class="note" style="margin:0 4px 10px">${t('st.perCurrency')}</p>` : '') : ''}
