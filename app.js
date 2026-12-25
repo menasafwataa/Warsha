@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v953 · 2026-12-25';
+const APP_VERSION = 'v954 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v953'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v954'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -445,17 +445,39 @@ try {
 // التوست بيقعد ٢.٢ ثانية في آخر الشاشة. على الموبايل الكيبورد بيقعد فوق المكان ده
 // بالظبط، فالرسالة بتختفي وراه والزرار يبان «بيسكت» (ده اللي مينا شافه في التوريد
 // وحذف الأمر). الحل: رسائل المنع بتقعد أطول، والكيبورد مفتوح التوست بيطلع فوق.
-const TOAST_MS = 2200;
-const TOAST_MS_BLOCK = 8000;
+const TOAST_MS = 3200;
+const TOAST_MS_BLOCK = 12000;
 function toast(msg, ms) {
   const t = $('#toast');
   if (!t) return;
   t.textContent = msg; t.hidden = false;
+  // رسالة فيها سبب منع بتفضل لحد ما المستخدم يقفلها (دوسة على الرسالة) — قارئ واحد
+  // ما بيلحقش توست بيطير، وده كان بيخلي الزرار يبان مكسور.
+  t.onclick = () => { clearTimeout(toast._t); t.hidden = true; };
+  t.style.cursor = 'pointer';
   // v704: التوست بيعيش بره #view، فكان بيطلع عربي في الوضع الإنجليزي
   try { translateDom(t, getLang()); } catch (e) { /* الترجمة مش حرجة */ }
   clearTimeout(toast._t);
   toast._t = setTimeout(() => { t.hidden = true; }, ms || TOAST_MS);
 }
+// ===== تغذية راجعة فورية لكل ضغطة =====
+// أي زرار أساسي أو خطر بيدّي رد فعل في أقل من ١٠٠ مللي (شفافية + مؤشر دوّار) قبل
+// ما العملية تبدأ. من غير كده الزرار اللي بياخد ٣٠٠ مللي بيبان مكسور.
+(function pressFeedback() {
+  const style = document.createElement('style');
+  style.textContent = '.is-busy{position:relative;opacity:.65}'
+    + '.is-busy::after{content:"";position:absolute;inset-inline-end:8px;top:50%;width:12px;height:12px;margin-top:-6px;'
+    + 'border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:busySpin .7s linear infinite}'
+    + '@keyframes busySpin{to{transform:rotate(360deg)}}';
+  document.head.append(style);
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('button.primary,button.danger') : null;
+    if (!b || b.disabled || b.dataset.noBusy) return;
+    b.classList.add('is-busy');
+    b.setAttribute('aria-busy', 'true');
+    setTimeout(() => { b.classList.remove('is-busy'); b.removeAttribute('aria-busy'); }, 1000);
+  }, true);
+})();
 // الكيبورد بيقصّر الشاشة الظاهرة من غير ما يغيّر طول النافذة، فبنقيس الفرق
 // وبنعلّم الصفحة عشان CSS يطلّع التوست فوق (html.kbd #toast).
 try {
