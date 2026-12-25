@@ -22,7 +22,10 @@ ok('نفس البوابة موجودة في التقارير (الاتساق)', 
 ok('رقم الأمر من دالة واحدة', () => {
   assert.equal(orderDocLabel({ id: 'demo-o1' }), '\u200E#o1');
   assert.equal(orderDocLabel('demo-o2'), '\u200E#o2');
-  assert.equal(orderDocLabel({ id: 'o-egp' }), '\u200E#o-egp');
+  // نفس شكل قايمة الأوامر: آخر جزء من المعرّف — الشاشات كلها رقم واحد
+  assert.equal(orderDocLabel({ id: 'o-egp' }), '\u200E#egp');
+  // الرقم المسلسل بيتقدّم على أي شكل تاني (ده اللي قايمة الأوامر بتعرضه)
+  assert.equal(orderDocLabel({ id: 'o-egp', number: 18 }), '#18');
   // اسم مفيد محفوظ على الأمر بيفضل زي ما هو
   assert.equal(orderDocLabel({ id: 'o1', label: 'أمر ١' }), 'أمر ١');
   // معرّف خام مكتوب كـlabel مايتعرضش
