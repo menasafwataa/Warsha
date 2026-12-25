@@ -55,7 +55,7 @@ export function priceEstimateTag(computed) {
   const bits = [];
   if (pct > 0) bits.push(`${pct}٪`);
   if (amount > 0) bits.push(`${amount} ج`);
-  const base = `تقديري — محسوب من التكلفة + ${bits.join(' + ') || '٠'}`;
+  const base = `مقترح — التكلفة + ${bits.join(' + ') || '٠'}`;
   // تكلفة ناقصة = الرقم مبني على أسعار ناقصة، ولازم يتقال
   if (e.costKnown === false && Number(e.costMissing) > 0) return `${base} · التكلفة ناقصة ${e.costMissing} سعر`;
   return base;
@@ -66,7 +66,7 @@ export function priceEstimateTag(computed) {
  * اتحدد ولا الهامش كام — التفسير الكامل لصاحب الورشة على الشاشة بس.
  */
 export function priceEstimateShort(computed) {
-  return (computed && computed.priceEstimate) ? 'تقديري' : null;
+  return (computed && computed.priceEstimate) ? 'مقترح' : null;
 }
 
 export const ORDER_STEPS = [

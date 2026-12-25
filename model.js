@@ -651,6 +651,7 @@ export function orderRecord(draft, computed, settings = null) {
     extrasTotal: computed.extrasTotal, total: computed.total,
     priceLocked: !!computed.priceLocked, missingPrices: computed.missingPrices || [],
     priceEstimate: computed.priceEstimate || null,
+    priceApproved: !!draft.priceApproved,
     lines: computed.lines, extraLines: computed.extras,
     // التكلفة والربح: الرقم بيتحفظ، ومعاه علامة «معروف». لو الأسعار ناقصة، الربح مش معروف — مش صفر.
     costTotal: computed.cost ? computed.cost.total : null,

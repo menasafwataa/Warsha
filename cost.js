@@ -131,6 +131,7 @@ export function buildAny(input, settings) {
 
 export function quote(items, settings, ctx = {}) {
   const S = settings;
+  const ctxApproved = !!(ctx.order && ctx.order.priceApproved);
   const built = items.map((it) => buildAny(it, S));
 
   // بنود المستهلكات: النوع بيحدد الافتراضي لكل وحدة، وأمر الشغل يقدر يعدّل الكمية
@@ -410,7 +411,8 @@ export function quote(items, settings, ctx = {}) {
   // سعر من التكلفة + الهامش: الورشة تختار (نسبة أو مبلغ ثابت للأمر) والبرنامج يحسب سعر العميل.
   // ده مش سعر متخترع: التكلفة كلها من أسعاره، والهامش رقمه هو.
   const marginCfg = S.pricing || {};
-  const marginPct = Number(marginCfg.marginPct != null ? marginCfg.marginPct : marginCfg.suggestedMarginPct) || 0;
+  // رقم واحد للهامش: الإعداد بيقرا suggestedMarginPct، وmarginPct نسخة قديمة للتوافق.
+  const marginPct = Number(marginCfg.suggestedMarginPct != null ? marginCfg.suggestedMarginPct : marginCfg.marginPct) || 0;
   const marginAmount = Number(marginCfg.marginAmount) || 0;
   // سعر المتر في الإعدادات مش متسجل؟ البرنامج بيحسب سعر العميل من التكلفة + الهامش،
   // والرقم بيتكتب جنبه «تقديري — محسوب من التكلفة + X٪» في الشاشة والفاتورة والطبع.
@@ -522,7 +524,7 @@ export function quote(items, settings, ctx = {}) {
       // مبني على مجموع اللي مسجل بس، فلازم يبان مش يتقدم كأنه رقم مقفول.
       // الوسم يظهر بس لما سعر بند فعلاً اتحسب من التكلفة + الهامش. أمر مكتوب له سعر متر
       // (أمر الشغل/العميل/النوع) مكانه مش تقديري، حتى لو سعر الورشة العام مش متسجل.
-      estimated: autoPrice && workshopPriceMissing && priceLines.some((l) => l.source === 'التكلفة + الهامش')
+      estimated: autoPrice && !ctxApproved && workshopPriceMissing && priceLines.some((l) => l.source === 'التكلفة + الهامش')
         ? { pct: r2(marginPct), amount: r2(marginAmount), costKnown: costMissing.length === 0, costMissing: costMissing.length }
         : null,
       belowCost: grandSale == null ? null : grandSale < totalCost,
