@@ -40,12 +40,8 @@ export function monthPayroll(workers = [], entries = [], attendance = [], settin
     const paid = r2(mine.filter((e) => e.kind !== 'due' && e.kind !== 'advance').reduce((a, e) => a + num(e.amount), 0));
     // المستحق = حضور الشهر من السجلات + حركات الاستحقاق المكتوبة بإيد الورشة (مش المرحّلة)
     const dueTotal = r2(attendanceAmount + entriesDue);
-    const allTime = workerBalance(entries.filter((e) => e.workerId === w.id));
-    // الرصيد = الحركات + كل الحضور اللي ما اترحّلش في كل الشهور (مش الشهر المختار بس).
-    // قبل كده كان بياخد حضور الشهر المختار بس، فرصيد الصنايعي كان بيتغير حسب الشهر.
-    const allAttendance = allAttendanceAmount(w, attendance, settings);
-    const allPosted = r2(entries.filter((e) => e.workerId === w.id && isPosted(e)).reduce((a, e) => a + num(e.amount), 0));
-    const unpostedAll = r2(Math.max(0, allAttendance - allPosted));
+    // الرصيد من دالة واحدة مشتركة مع شاشة الفلوس (كانت بتجمع المستندات بس،
+    // فحضور لسه ما اترحّلش كان بيبان هنا ومختفي من «أجور مستحقة للصنايعية»).
     return {
       workerId: w.id,
       name: w.name || '',
@@ -66,7 +62,7 @@ export function monthPayroll(workers = [], entries = [], attendance = [], settin
       paid,
       net: r2(dueTotal - advances - paid),
       // الرصيد الشامل = اللي في المستندات + كل الحضور اللي لسه ما اترحّلش لحركة
-      balance: r2(allTime.balance + unpostedAll),
+      balance: workerBalanceOf(w, entries, attendance, settings),
       note: isDaily ? '' : 'أجره مش يومية — مستحقه من أوامر الشغل، والحضور للعلم',
       warnings: att.warnings || []
     };
@@ -99,6 +95,21 @@ function allAttendanceAmount(worker, attendance = [], settings = {}) {
     if (p.applies) sum += num(p.amount);
   }
   return r2(sum);
+}
+
+/** رصيد الصنايعي شامل الحضور اللي ما اترحّلش — نفس الرقم في الشهريات وشاشة الفلوس. */
+export function workerBalanceOf(worker, entries = [], attendance = [], settings = {}) {
+  const isPosted = (e) => e.kind === 'due' && String(e.id).startsWith('wage-');
+  const allTime = workerBalance(entries.filter((e) => e.workerId === worker.id));
+  const allAttendance = allAttendanceAmount(worker, attendance, settings);
+  const allPosted = r2(entries.filter((e) => e.workerId === worker.id && isPosted(e)).reduce((a, e) => a + num(e.amount), 0));
+  const unpostedAll = r2(Math.max(0, allAttendance - allPosted));
+  return r2(allTime.balance + unpostedAll);
+}
+
+/** إجمالي اللي علينا للصنايعية بنفس تعريف الرصيد — مصدر واحد لشاشة الفلوس. */
+export function workersOwedTotal(workers = [], entries = [], attendance = [], settings = {}) {
+  return r2((workers || []).reduce((a, w) => a + workerBalanceOf(w, entries, attendance, settings), 0));
 }
 
 /** الشهور اللي فيها أي حركة — عشان اختيار الشهر يبدأ من اللي فيه شغل. */
