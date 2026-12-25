@@ -150,6 +150,38 @@ export function purchasesSummary(invoices = [], { fallbackCode = 'EGP' } = {}) {
   };
 }
 
+/**
+ * المشتريات من نفس مصدر شاشة المورد: فواتير الشراء + حركات المورد اللي ملهاش فاتورة.
+ * قبل كده الشاشة كانت بتعد الفواتير بس، فمورد اتعامل معاه بـ٢,٥٠٠ ودفع ١,٠٠٠ كان
+ * بيطلع «مشتريات ٠» في شاشة المشتريات و«٢,٥٠٠» في كشفه — رقمين لنفس الحقيقة.
+ * الحركة اللي ملهاش فاتورة بتتحسب، وبتتقال صريح (orphanCount) بدل ما تختفي.
+ */
+export function purchaseLedger(invoices = [], moves = [], { fallbackCode = 'EGP' } = {}) {
+  const summary = purchasesSummary(invoices, { fallbackCode });
+  const ids = new Set((invoices || []).map((i) => i && i.id).filter(Boolean));
+  const orphan = (moves || []).filter((m) => m && m.kind === 'purchase'
+    && !(m.purchaseId && ids.has(m.purchaseId)) && !(m.invoiceId && ids.has(m.invoiceId)));
+  const byCode = new Map(summary.byCurrency.map((c) => [c.code, { ...c }]));
+  let orphanTotal = 0;
+  for (const m of orphan) {
+    const code = String(m.currency || fallbackCode);
+    const row = byCode.get(code) || { code, total: 0, count: 0 };
+    row.total = r2(row.total + (Number(m.amount) || 0));
+    row.count += 1;
+    byCode.set(code, row);
+    if (code === fallbackCode || !m.currency) orphanTotal = r2(orphanTotal + (Number(m.amount) || 0));
+  }
+  const list = [...byCode.values()].sort((a, b) => b.total - a.total);
+  const single = list.length <= 1;
+  return {
+    ...summary,
+    byCurrency: list,
+    total: single ? (list[0] ? list[0].total : 0) : null,
+    orphanCount: orphan.length,
+    orphanTotal
+  };
+}
+
 /** رقم الفاتورة الجاي. */
 export function nextPurchaseNumber(invoices = []) {
   const max = invoices.reduce((m, i) => Math.max(m, Number(i.number) || 0), 0);

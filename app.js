@@ -135,7 +135,7 @@ import { customerStatement, statementCurrencies, statementText } from './stateme
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { arPlural } from './model.js';
 import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, accountForMethodCurrency, ACCOUNT_KINDS, isCheque, chequeStatus, countsInBank, pendingCheques, pendingOutCheques, chequeMigration, chequeStatusName } from './treasury.js';
-import { duplicatePurchaseRepairPlan, applyDuplicatePurchaseRepair, planCashMoveRepair, applyCashMoveRepair, invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
+import { duplicatePurchaseRepairPlan, applyDuplicatePurchaseRepair, planCashMoveRepair, applyCashMoveRepair, invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, purchaseLedger, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
 import {
   saleReturnRecord, purchaseReturnRecord, returnableOfInvoice, returnedOfInvoice, cashRefundCap, reasonShown,
   netCustomerOutstanding, supplierReturnEffect, kindName, RETURN_KINDS
@@ -152,13 +152,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v837 · 2026-12-25';
+const APP_VERSION = 'v839 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v837'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v839'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4732,6 +4732,10 @@ function viewOrder(id) {
         ${canSeeMoney ? `<b>${noPrice ? t('ord.priceUnknown') : egp(l.total)}</b>` : ''}</div>`;
       }).join('')}
       ${canSeeMoney ? (o.extraLines || []).map((e) => `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${esc(e.name)}</span><b>${egp(e.amount)}</b></div>`).join('') : ''}
+      ${/* سطر الخصم: الإجمالي تحت بيبقى بعد الخصم، فمن غير السطر ده الأرقام اللي فوق مش بتجمع
+           على الرقم اللي تحت (١٢٠٠ + ١٠٠ = ١٣٠٠ والإجمالي ١٢٥٠). نفس ترتيب الفاتورة والورق. */''}
+      ${canSeeMoney && Number(o.discountAmount) > 0 ? `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${t('inv.discount')}</span><b>${egpMinusIn(o, o.discountAmount)}</b></div>` : ''}
+      ${canSeeMoney && Number(o.taxAmount) > 0 ? `<div style="display:flex;justify-content:space-between;padding:6px 0"><span>${t('inv.taxLine', { r: arDigits(o.taxRate) })}</span><b>${egp(o.taxAmount)}</b></div>` : ''}
       ${!canSeeMoney ? `<p class="note" style="margin:8px 4px 0">${t('ord.moneyHidden')}</p>` : (() => {
         // المسودة: بنعرض المحسوب من بنودها مع وسم واضح، ومفيش صفر كاذب مكان رقم حقيقي
         const tv = orderDisplayTotal(o, () => computeOrder(draftFromOrder(o), state.settings));
@@ -6052,7 +6056,7 @@ function viewInvoice(id, draft = null) {
       ${/* شاشة الفاتورة ورقة بتتسلّم للعميل: ممنوع فيها أي حاجة عن طريقة حساب السعر.
            كان فيها «تقديري — محسوب من التكلفة + ٣٠٪» بكلاس no-print، وطلع في الطبع.
            دلوقتي كلمة «تقديري» بس — من غير تكلفة ولا هامش ولا نسبة. */''}
-      ${priceEstimateShort(inv) ? `<div class="muted" style="font-size:12px;color:#8a4b00;margin:2px 0 6px">${esc(priceEstimateShort(inv))}</div>` : ''}
+      ${/* «تقديري» ممنوع على ورقة بتتسلّم للعميل (فاتورة/عرض سعر/PDF). مكانها شاشة التكلفة الداخلية بس. */''}
       ${inv.taxAmount ? `<div class="muted" style="font-size:12px">${t('inv.taxNos', { w: `<bdi dir="ltr" data-latin>${esc(inv.taxWorkshopNumber || '')}</bdi>`, c: esc(customerTaxLine(inv)) })}</div>` : ''}
       ${(!inv.taxAmount && inv.taxReason === 'no-workshop-number') ? `<div class="muted" style="font-size:12px;color:#b45309">${t('inv.taxNoWorkshop')}</div>` : ''}
       ${(() => {
@@ -14312,7 +14316,8 @@ function viewPurchaseReturn(supplierId) {
 function viewPurchases() {
   setHeader(t('pur.title'), '#/shop');
   const S = state.settings;
-  const list = purchasesSummary(state.purchases || [], { fallbackCode: moneyCurrency().code });
+  // نفس مصدر شاشة المورد: فواتير الشراء + حركات المورد اللي ملهاش فاتورة
+  const list = purchaseLedger(state.purchases || [], state.supplierMoves || [], { fallbackCode: moneyCurrency().code });
   view().innerHTML = `
     <div class="card">
       <div class="sum"><span>${t('pur.count')}</span><b>${list.count}</b></div>
@@ -14321,6 +14326,8 @@ function viewPurchases() {
           + `<p class="note" style="margin:6px 2px 0">${t('pur.mixedNote')}</p>`
         : `<div class="sum"><span>${t('pur.total')}</span><b>${list.total == null ? t('pur.someNoPrice') : egpIn({ currency: (list.byCurrency[0] || {}).code || moneyCurrency().code }, list.total)}</b></div>`}
       <div class="sum"><span>${t('pur.bars')}</span><span>${list.bars}</span></div>
+      ${list.orphanCount ? `<div class="sum"><span>${esc(t('pur.orphans', { n: arDigits(list.orphanCount) }))}</span><span>${esc(egpIn({ currency: (list.byCurrency[0] || {}).code || moneyCurrency().code }, list.orphanTotal))}</span></div>
+      <p class="note" style="margin:6px 2px 0">${esc(t('pur.orphansNote'))}</p>` : ''}
       <a class="btn primary block" href="#/purchase/new" style="margin-top:8px">${t('pur.new')}</a>
     </div>
     <div class="list">
