@@ -153,13 +153,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v858 · 2026-12-25';
+const APP_VERSION = 'v859 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v858'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v859'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15114,6 +15114,8 @@ function viewReports() {
           return `<div class="sum"><span>المبيعات</span><b>${money(b.sales)}</b></div>`
             + `<div class="sum"><span>مرتجعات</span><span>${money(-b.saleReturns)}</span></div>`
             + `<div class="sum"><span>صافي المبيعات</span><b>${money(b.netSales)}</b></div>`
+            + (Number(b.shrinkage) ? `<div class="sum"><span>تلف وعجز</span><span>${money(b.shrinkage)}</span></div>`
+              + `<p class="note" style="margin:0 2px 4px">مش بيع — تحميل خسارة مخزون (تسوية جرد بالنقص).${Number(b.shrinkageBars) ? ' فيه ' + arDigits(b.shrinkageBars) + ' عود من غير سعر مسجّل — قيمته مش معروفة.' : ''}</p>` : '')
             + `<div class="sum"><span>التكلفة</span><span>${money(b.cost)}</span></div>`
             + `<div class="sum"><span>الربح الإجمالي</span><b>${money(b.gross)}${hasInv && b.marginPct != null ? ' · ' + pctLabel(b.marginPct) : ''}</b></div>`
             + `<div class="sum"><span>مصاريف الورشة</span><span>${money(-b.expenses)}</span></div>`
@@ -15154,7 +15156,8 @@ function viewReports() {
           const money = (v) => (any ? inCur(code, v) : t('rep.dash'));
           return `<div class="sum"><span>تحصيل من العملاء</span><b>${money(b.collections)}</b></div>
       <div class="sum"><span>فواتير شراء</span><span>${money(b.purchasesTotal)}</span></div>
-      ${Number(b.purchasesOrphans) ? `<div class="sum"><span>${esc(t('pur.orphans', { n: arDigits(b.purchasesOrphans) }))}</span><span></span></div>` : ''}
+      ${Number(b.purchasesOrphans) ? `<div class="sum"><span>${esc(t('pur.orphans', { n: arDigits(b.purchasesOrphans) }))}</span><span>${money(b.purchasesOrphanTotal)}</span></div>
+      <p class="note" style="margin:0 2px 4px">${esc(t('pur.orphansNote'))}</p>` : ''}
       <div class="sum"><span>مدفوع للموردين</span><span>${money(b.supplierPaid)}</span></div>`;
         };
         return curKeys.map((code) => (r.mixed ? `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(curCode(code))}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>` : '') + rowsOf(r.mixed ? r.byCurrency[code] : r, code)).join('');

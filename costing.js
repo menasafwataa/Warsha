@@ -120,6 +120,46 @@ export function consumeLayers(layers = [], outBars = 0, method = 'fifo') {
 }
 
 /**
+ * قيمة العجز: الأعواد الناقصة من تسوية الجرد بسعر نفس طبقات التكلفة (FIFO/LIFO)
+ * اللي البيع بيستخدمها — مش سعر مخترع ومش صفر.
+ * الزيادة (bars > 0) مش عجز: بتتسجل طبقة مخزون ومالهاش أثر على الربح.
+ * @returns {{value:number, unknownBars:number, count:number, upValue:number, upCount:number}}
+ */
+export function shrinkageValue(docs = {}, { from, to, method = 'fifo' } = {}) {
+  const inRange = (d) => {
+    const x = String(d || '');
+    if (!x) return !from && !to;
+    if (from && x < String(from)) return false;
+    if (to && x > String(to)) return false;
+    return true;
+  };
+  const adjustments = docs.adjustments || [];
+  // طبقات من غير التسويات نفسها، عشان التسوية ما تقيّمش نفسها بسعرها
+  const layers = costLayers({ deliveries: docs.deliveries || [], issues: docs.issues || [], returns: docs.returns || [], adjustments: [] });
+  const byKey = new Map(layers.map((g) => [g.key, g]));
+  let value = 0;
+  let unknownBars = 0;
+  let count = 0;
+  let upValue = 0;
+  let upCount = 0;
+  for (const a of adjustments) {
+    if (!a || !inRange(a.date)) continue;
+    const bars = Number(a.bars) || 0;
+    if (bars > 0) { upCount += 1; continue; }
+    if (bars >= 0) continue;
+    count += 1;
+    const g = byKey.get(keyOf(a));
+    if (!g) { unknownBars += -bars; continue; }
+    const asOf = g.layers.filter((l) => !a.date || String(l.date) <= String(a.date));
+    const res = consumeLayers(asOf, -bars, method);
+    value = r2(value + res.consumedCost);
+    // أعواد من غير سعر أو أكتر من المتاح = «مش معروفة»، مش صفر
+    unknownBars += res.unknownBars + res.short;
+  }
+  return { value: r2(value), unknownBars: r2(unknownBars), count, upValue: r2(upValue), upCount };
+}
+
+/**
  * تقييم المخزون كله بطريقة واحدة.
  * @returns {{method, groups: Array, totals: Object}}
  */

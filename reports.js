@@ -5,6 +5,7 @@
 //   مخزون دوري  : أول المدة + وارد − منصرف = آخر المدة، لكل قطاع/جزء/لون
 
 import { invoiceAmountView } from './purchases.js';
+import { shrinkageValue } from './costing.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -75,7 +76,7 @@ export function rangeReport({ from, to } = {}, docs = {}) {
     }), { invoices: 0, orders: 0, purchases: 0, expenses: 0 });
     const money = { sales: null, saleReturns: null, netSales: null, salesGross: null, salesTax: null, cost: null,
       gross: null, expenses: null, wages: null, net: null, collections: null, purchasesTotal: null, supplierPaid: null, marginPct: null,
-      costGross: null, returnedCost: null };
+      costGross: null, returnedCost: null, shrinkage: null, shrinkageBars: null, shrinkageCount: null, shrinkageUps: null };
     return {
       ...money, from: from || null, to: to || null, mixed: true,
       currencies: [...groups.keys()].filter((k) => k !== 'BASE').concat(groups.has('BASE') ? [base || 'BASE'] : []),
@@ -84,7 +85,15 @@ export function rangeReport({ from, to } = {}, docs = {}) {
     };
   }
   const only = groups.size ? [...groups.values()][0] : {};
-  const one = rangeReportOne({ from, to }, only);
+  // المخزون (توريد/صرف/تسويات) مالوش عملة في التقسيم، فبيتمرر لوحده — من غيره
+  // قيمة العجز كانت بتوصل صفر جوه التقرير رغم إن حسابها صح لوحده.
+  const stock = {
+    deliveries: docs.deliveries || [],
+    issues: docs.issues || [],
+    adjustments: docs.adjustments || [],
+    method: docs.method || 'fifo'
+  };
+  const one = rangeReportOne({ from, to }, { ...stock, ...only });
   const code = groups.size ? [...groups.keys()][0] : (base || null);
   return { ...one, mixed: false, currencies: code && code !== 'BASE' ? [code] : (code === 'BASE' ? [base || 'BASE'] : []), byCurrency: { [code || 'BASE']: one } };
 }
@@ -176,7 +185,12 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
   returnedCost = r2(returnedCost);
   // من غير سقف صفر: مرتجع في شهر تاني بيطلّع تكلفة الشهر سالبة (البضاعة رجعت، مصروفها مش في الشهر ده).
   // السقف كان بيخفي التنزيل لما الشهر مفيهوش فواتير، فالتكلفة تفضل كاملة على الفاتورة وتضيع من الشهرين.
-  const cost = r2(costGross - returnedCost);
+  // العجز في المخزون (تسوية جرد بالسالب) مصروف حقيقي: البضاعة اتلفت أو ضاعت.
+  // بيتقيّم بنفس طبقات التكلفة اللي البيع بيستخدمها، وبيبان سطر مستقل في التقرير.
+  const shrink = shrinkageValue({
+    deliveries: docs.deliveries || [], issues: docs.issues || [], returns: docs.returns || [], adjustments: docs.adjustments || []
+  }, { from, to, method: docs.method || 'fifo' });
+  const cost = r2(costGross - returnedCost + shrink.value);
   const costUnknown = costOrders.filter((o) => !costKnownOrder(o)).length;
   const gross = r2(netSales - cost);
   const net = r2(gross - expensesTotal);
@@ -184,7 +198,7 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     from: from || null, to: to || null,
     counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
     sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
-    cost, costGross, returnedCost, gross, expenses: expensesTotal, wages: wagesTotal, net,
+    cost, costGross, returnedCost, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, gross, expenses: expensesTotal, wages: wagesTotal, net,
     collections, purchasesTotal, purchasesOrphans, purchasesOrphanTotal, supplierPaid,
     pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
