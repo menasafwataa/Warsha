@@ -116,6 +116,7 @@ import { wasteReport, wasteFromCut } from './waste.js';
 import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
 import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD, WORK_ORDER_HEAD_EN } from './branding.js';
 import { quoteSheet, quoteTotalForCustomer, priceSourceText } from './quote-sheet.js';
+import { invoiceDeltaOf as invoiceDeltaNetOf, splitDeltaGross } from './invoice-delta.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins } from './access.js';
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
 import { translateDom, uiLabel, partsLabel, localizeDatesDom } from './en-extra.js';
@@ -153,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v882 · 2026-12-25';
+const APP_VERSION = 'v883 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v882'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v883'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3939,20 +3940,20 @@ function startEditorAutoSave(root, draft, syncFromDom, draftKey, initialJson) {
 // فرق التعديل بعد الفاتورة: بيحسب الفرق بين إجمالي الأمر وإجمالي الفاتورة + أوراق
 // الفرق اللي اتعملت قبل كده. مش بيتلمس أي مستند — الحساب بس.
 function invoiceDeltaOf(order, inv) {
-  if (!order || !inv) return 0;
-  const adjs = (state.invoices || []).filter((i) => i.adjustmentOf === inv.id && i.voided !== true);
-  const invoiced = (Number(inv.total) || 0) + adjs.reduce((sm, i) => sm + (Number(i.total) || 0), 0);
-  return Math.round(((Number(order.total) || 0) - invoiced) * 100) / 100;
+  // المقارنة على نفس الأساس (صافي مقابل صافي) والفرق بيرجع شامل الضريبة — invoice-delta.js
+  return invoiceDeltaNetOf(order, state.invoices || [], inv);
 }
 
 // ورقة الفرق: رقم جديد وتاريخ النهاردة، مربوطة بالأصلية. الأصلية ما بتتغيّرش.
 async function createDeltaInvoice(order, inv, amount) {
   const delta = Math.round((Number(amount) || 0) * 100) / 100;
   if (!order || !inv || !(Math.abs(delta) > 0.009)) return null;
+  // ورقة الفرق بتاخد نفس نسبة ضريبة الفاتورة الأصلية، وبتحمل سطر ضريبة زي أي فاتورة
+  const split = splitDeltaGross(delta, inv.taxRate);
   const rec = await putInvoiceWithNumber((number) => ({
     id: uid('inv'), number, orderId: order.id, customerId: order.customerId || null,
     customer: order.customer || null, customerName: (order.customer && order.customer.name) || order.customerName || '',
-    date: todayISO(), subtotal: delta, total: delta, paid: 0, taxAmount: 0, taxRate: 0,
+    date: todayISO(), subtotal: split.net, total: split.gross, paid: 0, taxAmount: split.tax, taxRate: split.rate,
     currency: (inv.currency || moneyCurrency().code), workshopId: wid(),
     adjustmentOf: inv.id, note: t('ord.deltaDocNote', { n: arDigits(inv.number || '') })
   }));
