@@ -107,7 +107,7 @@ export function orderProfit({
   // بالمتر اللي جوه التكلفة بيتشال — وإلا الدهان يتضاعف (٢٠ + ١٦٠ = ١٨٠ بدل ١٦٠).
   const paintInCost = num(parts.paint);
   const paintByBatch = myBatches.length > 0 && paintingKnown;
-  const costTotal = cost && paintingKnown && accKnown
+  const costBase = cost && paintingKnown && accKnown
     ? r2(num(cost.total) - catalogAcc + num(accessories) + painting - (paintByBatch ? paintInCost : 0))
     : null;
   // التكلفة أو الربح ما يطلعوش رقم وهو مش معروف: بند ناقص (دهان/إكسسوار) = «مش معروف»،
@@ -124,6 +124,8 @@ export function orderProfit({
   }
   const remakeValue = remakeKnown ? remakeTotal : null;
   if (!remakeKnown) missing.push('ريميك');
+  // الريميك جزء من تكلفة الأمر: سطر «منها ريميك» جوه الإجمالي، والإجمالي = مجموع سطوره.
+  const costTotal = costBase == null || !remakeKnown ? null : r2(costBase + remakeTotal);
   const known = !!(cost && cost.known !== false && sale != null && ret.known && paintingKnown && accKnown && costTotal != null && remakeKnown);
   return {
     sale, netSale, saleEstimated,
@@ -150,8 +152,8 @@ export function orderProfit({
     returns: ret.total, returnsCount: ret.count, returnsKnown: ret.known,
     remakeCost: remakeValue,
     remakeCount: myRemakes.length,
-    profit: known ? r2(netSale - costTotal - (remakeValue || 0)) : null,
-    marginPct: known && netSale > 0 ? Math.round(((netSale - costTotal - (remakeValue || 0)) / netSale) * 1000) / 10 : null,
+    profit: known ? r2(netSale - costTotal) : null,
+    marginPct: known && netSale > 0 ? Math.round(((netSale - costTotal) / netSale) * 1000) / 10 : null,
     known,
     missing,
     saleKnown: sale != null
