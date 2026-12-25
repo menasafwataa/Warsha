@@ -132,6 +132,7 @@ import { locationOf, mapLink, lonToTileX, latToTileY, tileToLon, tileToLat, tile
 import { KITCHEN_DEFAULTS, KITCHEN_OPTIONS, kitchenSettings, doorSize, partThicknessMm, cornerAreaCm2, PART_ROLES, unitTemplate, templateAreaCm2, templateSummary } from './kitchens.js';
 import { nestSheets } from './sheets.js';
 import { counterBootPing, counterLocal, counterFetchStats } from './counter.js';
+import { intakeRead, intakeSave, intakeSend, intakeRetry } from './intake.js';
 import { customerStatement, statementCurrencies, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
 import { linkPurchaseMoves } from './supplierlinks.js';
@@ -154,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v933 · 2026-12-25';
+const APP_VERSION = 'v934 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v933'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v934'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -754,6 +755,8 @@ async function boot() {
     // العدّاد: بيعدّ الفتحة محليًا فورًا، وبعد ثانيتين بيحاول يبعتها لو فيه نت.
     // مفيش انتظار ومفيش رسالة — الفتحة نفسها ما بتستناش الإرسال.
     try{counterBootPing({version:APP_VERSION});}catch(e){void e;}
+    // لو الاستقبال اتكتب والنت كان مقفول، بنبعت الطلب دلوقتي في الخلفية
+    try{intakeRetry(APP_VERSION);}catch(e){void e;}
   });
   installViewLocalizer(view());
   localizeDigits(document.body);
@@ -4647,7 +4650,22 @@ function viewAbout() {
           : `<div class="item"><div class="grow"><div class="name">${esc(s2.name)}</div><div class="sub">${esc(t('about.notConnected'))}</div></div></div>`;
       }).join('')}
       <p class="muted" style="font-size:12px;margin:8px 4px 0">${t('about.linksNote')}</p>
+    </div>
+    <div class="card">
+      <h2>${getLang() === 'en' ? 'Devices' : 'الأجهزة'}</h2>
+      <div class="sum"><span>${getLang() === 'en' ? 'Devices that opened the program' : 'أجهزة فتحت البرنامج'}</span><span id="aboutDevices"><b>…</b></span></div>
+      <p class="muted" style="font-size:12px;margin:8px 4px 0">${getLang() === 'en'
+        ? 'The number comes from the counter when there is internet. Nothing about the workshop work is sent.'
+        : 'الرقم بييجي من العدّاد لما يبقى فيه نت. مفيش أي حاجة عن شغل الورشة بتتبعت.'}</p>
     </div>`;
+  // العداد في المكان اللي مينا طلبه: «عن البرنامج». نفس أرقام شاشة «الأجهزة».
+  const devOut = view().querySelector('#aboutDevices');
+  if (devOut) {
+    counterFetchStats().then((r) => {
+      if (r && r.ok && r.stats) devOut.innerHTML = '<b>' + esc(arDigits(Number(r.stats.devices) || 0)) + '</b>';
+      else devOut.innerHTML = '<b>—</b>';
+    }).catch(() => { devOut.innerHTML = '<b>—</b>'; });
+  }
 }
 
 /**
@@ -10612,6 +10630,10 @@ function viewWorkshopSetup() {
           <input name="wname" autocomplete="organization" value="${esc(preName)}" placeholder="${esc(t('setup.wsNamePh'))}"></div>
         <div class="field"><label>${esc(t('setup.wsPhone'))}</label>
           <input name="wphone" inputmode="tel" autocomplete="tel" value="${esc(w.phone || '')}" placeholder="01xxxxxxxxx"></div>
+        <div class="field"><label>${getLang() === 'en' ? 'Workshop location' : 'لوكيشن الورشة'}</label>
+          <button type="button" class="btn block" id="wsLoc">${getLang() === 'en' ? 'Set the workshop location' : 'حدد مكان الورشة'}</button>
+          <p class="muted" id="wsLocState" style="margin:6px 4px 0;font-size:12.5px;min-height:18px"></p>
+          <input name="wloc" autocomplete="street-address" value="${esc((intakeRead() || {}).address || '')}" placeholder="${getLang() === 'en' ? 'Or type the address: area / city' : 'أو اكتب العنوان: الحي / المدينة'}"></div>
         <p class="muted" id="wsHint" style="margin:2px 4px 0;font-size:12.5px;min-height:18px;color:#b06a00;font-weight:600"></p>
         <button class="btn primary block" type="submit" id="wsSave" disabled>${esc(t('setup.wsSave'))}</button>
         <p class="muted" style="margin:10px 4px 0;font-size:12px">${esc(t('setup.wsLocal'))} · <a href="#/privacy">${esc(t('privacy.open'))}</a></p>
@@ -10625,13 +10647,43 @@ function viewWorkshopSetup() {
   const phoneEl = form.querySelector('[name=wphone]');
   const hint = form.querySelector('#wsHint');
   const save = form.querySelector('#wsSave');
+  // ===== اللوكيشن (مينا، ٢٥ ديسمبر ٢٠٢٦) =====
+  // «صفحة بتاخد الاسم ورقم التليفون واللوكيشن». المكان بييجي من الجهاز، ولو الإذن اترفض
+  // أو الجهاز مش بيدّي مكان، العنوان المكتوب بالإيد بيمشي — الشرط: واحد منهم على الأقل.
+  const L = (ar, en) => (getLang() === 'en' ? en : ar);
+  const locBtn = form.querySelector('#wsLoc');
+  const locState = form.querySelector('#wsLocState');
+  const addrEl = form.querySelector('[name=wloc]');
+  const prevIntake = intakeRead() || {};
+  let coords = Number.isFinite(Number(prevIntake.lat)) && Number.isFinite(Number(prevIntake.lon))
+    ? { lat: Number(prevIntake.lat), lon: Number(prevIntake.lon), acc: Number(prevIntake.acc) } : null;
   // الزرار المقفول لازم يقول السبب: بنكتب اللي ناقص تحت الخانات على طول.
   const refresh = () => {
     const okName = workshopNameOk(nameEl.value);
     const okPhone = workshopPhoneOk(phoneEl.value);
-    save.disabled = !(okName && okPhone);
-    hint.textContent = !okName ? t('setup.wsNeedName') : (!okPhone ? t('setup.wsNeedPhone') : '');
+    const okLoc = !!coords || String(addrEl.value || '').trim().length >= 3;
+    save.disabled = !(okName && okPhone && okLoc);
+    hint.textContent = !okName ? t('setup.wsNeedName') : (!okPhone ? t('setup.wsNeedPhone')
+      : (!okLoc ? L('اكتب لوكيشن الورشة أو حدده من الزرار.', 'Add the workshop location.') : ''));
   };
+  const paintLoc = () => {
+    locState.textContent = coords
+      ? L('تم تحديد المكان (±' + Math.round(coords.acc || 0) + ' م)', 'Location set (±' + Math.round(coords.acc || 0) + ' m)')
+      : (String(addrEl.value || '').trim().length >= 3
+        ? L('هيتبعت العنوان اللي كتبته.', 'The address you typed will be sent.')
+        : L('دوس «حدد مكان الورشة» أو اكتب العنوان.', 'Tap the button or type the address.'));
+    refresh();
+  };
+  locBtn.onclick = () => {
+    if (!navigator.geolocation) { locState.textContent = L('الجهاز مش بيدّي مكان. اكتب العنوان.', 'This device cannot share a location. Type the address.'); return; }
+    locState.textContent = L('بنجيب المكان…', 'Getting the location…');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { coords = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy }; paintLoc(); },
+      () => { coords = null; locState.textContent = L('مقدرناش نجيب المكان. اكتب العنوان.', 'Could not get the location. Type the address.'); refresh(); },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+    );
+  };
+  addrEl.addEventListener('input', paintLoc);
   nameEl.addEventListener('input', refresh);
   phoneEl.addEventListener('input', refresh);
   refresh();
@@ -10654,6 +10706,16 @@ function viewWorkshopSetup() {
       const okSaved = !!(check && check.value && check.value.workshopIdentityConfirmed === true && workshopPhoneOk((check.value.workshop || {}).phone));
       if (!okSaved) { hint.textContent = t('setup.wsSaveFailed'); save.disabled = false; return; }
     } catch (err) { void err; hint.textContent = t('setup.wsSaveFailed'); save.disabled = false; return; }
+    // البيانات بتروح لصاحب البرنامج في مكان واحد (شيت «طلبات البرامج» + إيميل تنبيه).
+    // بتتحفظ على الجهاز الأول، فلو النت مقفول بتتبعت أول ما يرجع.
+    try {
+      intakeSave({
+        name, phone,
+        lat: coords ? coords.lat : null, lon: coords ? coords.lon : null, acc: coords ? coords.acc : null,
+        address: String(addrEl.value || '').trim(), at: new Date().toISOString()
+      });
+      intakeSend(APP_VERSION).catch(() => {});
+    } catch (err) { void err; }
     permitLeaving();
     toast(t('setup.wsSaved'));
     location.hash = state.settings.profileChoicesConfirmed === true ? '#/' : '#/settings/profile-setup';
