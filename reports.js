@@ -208,6 +208,55 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
   };
 }
 
+/**
+ * الربح لكل عميل أو لكل صنف — من نفس أرقام تقرير الفترة (بيع − تكلفة).
+ * العميل: تجميع الفواتير بعميلها.
+ * الصنف: بنود الفاتورة باسمها، والتكلفة بتتوزّع على البنود بنسبة قيمة البند من الفاتورة
+ *       (تكلفة الأمر متسجلة على الأمر مش على البند، والتوزيع بالنسبة أوضح من اختراع رقم).
+ * @returns {Array<{key,name,sales,cost,profit,invoices}>}
+ */
+export function profitBreakdown({ from, to } = {}, docs = {}, by = 'customer') {
+  const invoices = (docs.invoices || []).filter((i) => i && i.voided !== true && inRange(i.date, from, to));
+  const orders = new Map((docs.orders || []).map((o) => [String(o.id), o]));
+  const returns = docs.returns || [];
+  const rows = new Map();
+  const bump = (key, name, sales, cost, invId) => {
+    const k = String(key);
+    if (!rows.has(k)) rows.set(k, { key: k, name, sales: 0, cost: 0, profit: 0, invoices: new Set() });
+    const r = rows.get(k);
+    r.sales = r2(r.sales + sales);
+    r.cost = r2(r.cost + cost);
+    if (invId) r.invoices.add(String(invId));
+  };
+  for (const inv of invoices) {
+    const total = Number(inv.total) || 0;
+    const order = inv.orderId ? orders.get(String(inv.orderId)) : null;
+    const orderCost = order && order.costKnown !== false ? Number(order.costTotal) || 0 : 0;
+    // مرتجع الفاتورة بينزّل البيع والتكلفة بنفس النسبة (نفس قاعدة تقرير الفترة)
+    const ret = r2(returns.filter((r) => r && r.kind === 'sale' && r.invoiceId === inv.id).reduce((a, r) => a + (Number(r.amount) || 0), 0));
+    const share = total > 0 ? Math.min(1, ret / total) : 0;
+    const netSales = r2(total - ret);
+    const netCost = r2(orderCost * (1 - share));
+    if (by === 'customer') {
+      bump(inv.customerId || (inv.customer || {}).id || '—', (inv.customer || {}).name || 'بدون عميل', netSales, netCost, inv.id);
+      continue;
+    }
+    const lines = (inv.lines || []).filter((l) => l && Number(l.total) > 0);
+    const linesTotal = r2(lines.reduce((a, l) => a + (Number(l.total) || 0), 0));
+    if (!lines.length || !(linesTotal > 0)) {
+      bump('—', 'بنود من غير اسم', netSales, netCost, inv.id);
+      continue;
+    }
+    for (const l of lines) {
+      const part = (Number(l.total) || 0) / linesTotal;
+      bump(l.name || '—', l.name || 'بنود من غير اسم', r2(netSales * part), r2(netCost * part), inv.id);
+    }
+  }
+  return [...rows.values()]
+    .map((r) => ({ ...r, invoices: r.invoices.size, profit: r2(r.sales - r.cost) }))
+    .sort((a, b) => b.profit - a.profit);
+}
+
 /** تقرير الضريبة: مخرجات − مدخلات = الصافي. */
 export function taxReport({ from, to } = {}, docs = {}, settings = {}) {
   const base = String(docs.baseCurrency || settings.currency || '').toUpperCase();
