@@ -40,7 +40,9 @@ export const orderDocLabel = (o) => {
     if (lab && lab !== oid && !/^demo-/.test(lab)) return lab;
   }
   const id = typeof o === 'string' ? o : String((o && o.id) || '');
-  return id ? '\u200E#' + id.replace(/^demo-/, '') : '';
+  // نفس شكل قايمة الأوامر بالحرف (orderDocNo): آخر جزء من المعرّف، مش المعرّف كله —
+  // عشان الشاشة اللي معاها id بس ما تعرضش «#o-my3mcv81-nsp46».
+  return id ? '\u200E#' + String(id).replace(/^demo-/, '').split('-').pop() : '';
 };
 
 /** تاريخ الورق اللي بيطلع للعميل: 2026-12-09 → ٩ ديسمبر ٢٠٢٦ */
