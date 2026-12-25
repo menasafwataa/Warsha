@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v903 · 2026-12-25';
+const APP_VERSION = 'v904 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v903'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v904'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -14498,14 +14498,19 @@ function viewPurchaseReturn(supplierId) {
             <option value="cash">نقدي — المورد رجّع الفلوس</option>
           </select></div>
         </div>
-        <div class="field"><label>السبب</label><input name="reason" placeholder="عيب في العود، مقاس غلط..."></div>
-        <button class="btn primary block" type="submit">سجّل مرتجع الشراء</button>
+        <div class="row">
+          <div style="flex:1"><label>${esc(t('pur.returnTaxRate'))}</label><input name="taxRate" type="text" inputmode="decimal" placeholder="${esc(t('pur.taxOptional'))}"></div>
+          <div style="flex:1"><label>${esc(t('pur.returnTaxAmount'))}</label><input name="taxAmount" type="text" inputmode="decimal" placeholder="${esc(t('pur.taxOptional'))}"></div>
+        </div>
+        <p class="muted" style="font-size:12px;margin:6px 2px 0">${esc(t('pur.returnTaxHint'))}</p>
+        <div class="field"><label>${esc(t('ret.reason'))}</label><input name="reason" placeholder="${esc(t('pur.returnReasonHint'))}"></div>
+        <button class="btn primary block" type="submit">${esc(t('pur.returnSave'))}</button>
       </form>
-      <p class="muted">المرتجع بيطلّع الأعواد من المخزون، وآجله بيقلّل رصيد المورد.</p>
+      <p class="muted">${esc(t('pur.returnNote'))}</p>
     </div>
     <div class="card">
       <h2>مرتجعات المورد</h2>
-      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(reasonShown(r.reason) || 'مرتجع')} · ${r.terms === 'cash' ? 'نقدي' : 'آجل'}</span><b>${r.amount != null ? egp(r.amount) : 'السعر مش متسجل'}</b></div>`).join('') : '<p class="muted">مفيش مرتجعات.</p>'}
+      ${mine.length ? mine.map((r) => `<div class="sum"><span>${esc(arDate(r.date))} · ${esc(reasonShown(r.reason) || t('ret.doc'))} · ${r.terms === 'cash' ? esc(t('pur.cashShort')) : esc(t('pur.creditShort'))}${Number(r.taxAmount) > 0 ? ' · ' + esc(t('pur.returnTaxShown', { v: egp(r.taxAmount) })) : ''}</span><b>${r.amount != null ? egp(r.amount) : esc(t('pur.priceNotRecorded'))}</b></div>`).join('') : `<p class="muted">${esc(t('pur.noReturns'))}</p>`}
     </div>
     <div style="height:12px"></div>`;
   const root = view();
@@ -14544,14 +14549,22 @@ function viewPurchaseReturn(supplierId) {
       blockSave(e.target, t('pur.overReturn', { x: arDigits(Math.max(0, availBars)) }));
       return;
     }
+    // ضريبة المرتجع: بتنقص من ضريبة المدخلات. المبلغ المكتوب بيده الأولوية، وبعده النسبة.
+    const retTaxRate = Number(String(fd.get('taxRate') || '').replace(',', '.')) || 0;
+    const retTaxAmount = Number(String(fd.get('taxAmount') || '').replace(',', '.')) || 0;
     const rec = purchaseReturnRecord({
       supplierId, date: fd.get('date'), terms: fd.get('terms'), reason: fd.get('reason'),
       lines: [{
         profileSystem: fd.get('profileSystem'), role: fd.get('role'),
         color: String(fd.get('color') || '').trim() || 'أبيض',
         bars, pricePerBar: fd.get('pricePerBar')
-      }]
+      }],
+      taxRate: retTaxRate,
+      taxAmount: retTaxAmount
     });
+    if (!(rec.taxAmount > 0) && retTaxRate > 0 && Number(rec.amount) > 0) {
+      rec.taxAmount = Math.round(Number(rec.amount) * retTaxRate) / 100;
+    }
     // مرتجع لمورد من غير أي مشتريات = رصيد دائن من الهوا. البرنامج كان بيقبله
     // في السكوت، والمورد يبقى «لينا عنده ١,٥٠٠» من غير شراء واحد.
     try {
