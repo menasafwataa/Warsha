@@ -153,13 +153,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v867 · 2026-12-25';
+const APP_VERSION = 'v869 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v867'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v869'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5265,8 +5265,23 @@ function invoicePdfDoc(inv) {
   for (const e of (inv.extras || [])) {
     rows.push([e.name || '', '', String(e.qty || 1), '—', '—', egpIn(inv, e.amount)]);
   }
-  // نفس سطور الشاشة بالترتيب: الإجمالي · المرتجعات · الصافي · المدفوع · الباقي
-  const totals = [{ label: t('inv.total'), value: egpIn(inv, inv.total), big: true }];
+  // نفس سطور الشاشة بالترتيب بالحرف: إجمالي الشغل · مصاريف إضافية · خصم · ضريبة · الإجمالي
+  // · المرتجعات · الصافي · المدفوع · الباقي. قبل كده الورق كان بيقفز من سعر البند
+  // للإجمالي: فاتورة ١٬٠٠٠ + ضريبة ١٤٠ كانت بتطلع «١٬٠٠٠ … الإجمالي ١٬١٤٠» من غير سطر
+  // يقول الـ١٤٠ جاية منين.
+  const extrasT = Number(inv.extrasTotal) || 0;
+  const taxAmt = Number(inv.taxAmount) || 0;
+  const discAmt = Number(inv.discountAmount || (inv.discount && inv.discount.amount)) || 0;
+  const itemsT = Number(inv.itemsTotal) || 0;
+  const breakdown = [];
+  if (extrasT || taxAmt || discAmt) {
+    breakdown.push({ label: t('ord.itemsTotal'), value: egpIn(inv, itemsT) });
+    if (extrasT) breakdown.push({ label: t('inv.extrasLine'), value: egpIn(inv, extrasT) });
+    if (discAmt) breakdown.push({ label: t('inv.discount'), value: egpMinusIn(inv, discAmt) });
+    if (taxAmt) breakdown.push({ label: t('inv.taxLine', { r: arDigits(inv.taxRate) }), value: egpIn(inv, taxAmt) });
+  }
+  const totals = [...breakdown,
+    { label: taxAmt ? t('inv.totalWithTax') : t('inv.total'), value: egpIn(inv, inv.total), big: true }];
   // الورق بياخد نفس أرقام الشاشة من invPaid — قبل كده كان بيقرا net المخزّنة،
   // فكاش المرتجع كان بيغيب عن الـPDF والصافي يطلع أقل من الحقيقة.
   const L = invoiceMoneyLines(inv, state.returns || [], (billingDocs().payments) || []);
@@ -5286,7 +5301,8 @@ function invoicePdfDoc(inv) {
     meta: [
       { label: t('inv.customerLabel'), value: (inv.customer || {}).name || '' },
       { label: t('common.date'), value: arDate(inv.date) },
-      { label: t('inv.noLabel'), value: String(inv.number || '') }
+      { label: t('inv.noLabel'), value: String(inv.number || '') },
+      ...(taxAmt ? [{ label: t('inv.taxNosLabel'), value: t('inv.taxNos', { w: String(inv.taxWorkshopNumber || '—'), c: customerTaxLine(inv) }) }] : [])
     ],
     head: [t('common.item'), t('inv.sizeCm'), t('common.count'), t('unit.m2'), t('inv.perM'), t('common.total')],
     rows,
@@ -15218,6 +15234,8 @@ function viewReports() {
           const money = (v) => (any ? inCur(code, v) : t('rep.dash'));
           return `<div class="sum"><span>تحصيل من العملاء</span><b>${money(b.collections)}</b></div>
       <div class="sum"><span>فواتير شراء</span><span>${money(b.purchasesTotal)}</span></div>
+      ${Number(b.purchaseReturns) ? `<div class="sum"><span>${t('rep.purReturns')}</span><span>${money(-b.purchaseReturns)}</span></div>
+      <div class="sum"><span>${t('rep.purNet')}</span><b>${money(b.purchasesNet)}</b></div>` : ''}
       ${Number(b.purchasesOrphans) ? `<div class="sum"><span>${esc(t('pur.orphans', { n: arDigits(b.purchasesOrphans) }))}</span><span>${money(b.purchasesOrphanTotal)}</span></div>
       <p class="note" style="margin:0 2px 4px">${esc(t('pur.orphansNote'))}</p>` : ''}
       <div class="sum"><span>مدفوع للموردين</span><span>${money(b.supplierPaid)}</span></div>`;
