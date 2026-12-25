@@ -1,0 +1,26 @@
+// ضريبة المدخلات: الحقيقي من فواتير الشراء المسجلة، والتقديري للباقي بس — وعدد كل نوع.
+import { taxReport } from '../reports.js';
+import { purchaseInvoiceRecord, purchaseTotalOf } from '../purchases.js';
+import { purchaseReturnRecord } from '../returns.js';
+const eq = (l, g, e) => { if (JSON.stringify(g) !== JSON.stringify(e)) { console.log('FAIL', l, JSON.stringify(g), JSON.stringify(e)); process.exit(1); } };
+const settings = { tax: { rate: 14 } };
+const p1 = purchaseInvoiceRecord({ supplierId: 's1', number: 1, date: '2026-12-02', lines: [{ profileSystem: 'mac_jumbo100', role: 'frame', bars: 10, pricePerBar: 100 }], taxRate: 14, taxAmount: 140 });
+const p2 = purchaseInvoiceRecord({ supplierId: 's1', number: 2, date: '2026-12-03', lines: [{ profileSystem: 'mac_jumbo100', role: 'frame', bars: 10, pricePerBar: 100 }] });
+const p3 = purchaseInvoiceRecord({ supplierId: 's1', number: 3, date: '2026-12-04', lines: [{ profileSystem: 'mac_jumbo100', role: 'frame', bars: 10, pricePerBar: 100 }] });
+eq('tax stored', [p1.taxAmount, p1.taxRate], [140, 14]);
+eq('no tax default', [p2.taxAmount, p2.taxRate], [0, 0]);
+eq('total includes tax', purchaseTotalOf(p1), 1140);
+eq('total without tax', purchaseTotalOf(p2), 1000);
+const ret = purchaseReturnRecord({ supplierId: 's1', date: '2026-12-05', lines: [{ profileSystem: 'mac_jumbo100', role: 'frame', bars: 2, pricePerBar: 100 }], taxRate: 14, taxAmount: 28 });
+eq('return tax', ret.taxAmount, 28);
+const docs = { invoices: [], purchases: [p1, p2, p3], returns: [ret] };
+const rep = taxReport({ from: '2026-12-01', to: '2026-12-31' }, docs, settings);
+eq('real input', rep.inputReal, 140 - 28);
+const est = Math.round((2000 - 2000 / 1.14) * 100) / 100;
+eq('estimated input', rep.inputEstimatedValue, est);
+eq('total input', rep.input, Math.round((112 + est) * 100) / 100);
+eq('counts', [rep.purchasesWithTax, rep.purchasesEstimated], [1, 2]);
+const rep2 = taxReport({ from: '2026-12-01', to: '2026-12-31' }, { invoices: [], purchases: [p2, p3], returns: [] }, settings);
+eq('all estimated', [rep2.inputReal, rep2.purchasesWithTax], [0, 0]);
+eq('legacy estimate same', rep2.input, Math.round((2000 - 2000 / 1.14) * 100) / 100);
+console.log('ok');

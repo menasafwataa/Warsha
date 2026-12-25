@@ -46,7 +46,8 @@ ok('فاتورة الشراء بتسجل الدفع النقدي برّه شرط
   const at = appSrc.indexOf('فاتورة شراء ${inv.number}');
   assert.ok(at > 0, 'بلوك فاتورة الشراء مش موجود');
   const block = appSrc.slice(Math.max(0, at - 900), at + 1200);
-  assert.ok(/if \(inv\.amount > 0\) \{/.test(block), 'البلوك لسه مربوط بشرط المورد');
+  assert.ok(/const owedTotal = purchaseTotalOf\(inv\);/.test(block), 'البلوك مش بيحسب إجمالي الفاتورة مع الضريبة');
+  assert.ok(/if \(owedTotal > 0\) \{/.test(block), 'البلوك لسه مربوط بشرط المورد');
   assert.ok(/if \(inv\.supplierId\) \{/.test(block), 'حركة رصيد المورد لازم تفضل بشرط المورد');
   assert.ok(/if \(inv\.terms === 'cash'\) \{/.test(block), 'حركة الكاش مش موجودة');
   const cashAt = block.indexOf("if (inv.terms === 'cash')");
