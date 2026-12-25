@@ -122,17 +122,33 @@ export function findFinish(settings, profileKey, nameOrKey) {
   return list.find((f) => f.key === q) || list.find((f) => f.name === q) || null;
 }
 
+// تطبيع اسم اللون: تشكيل وهمزات وى/ي وة/ه — «أبيـض» و«ابيض» لون واحد.
+const normColour = (s) => String(s || '')
+  .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+  .replace(/[\u0623\u0625\u0622]/g, '\u0627')
+  .replace(/\u0649/g, '\u064A')
+  .replace(/\u0629/g, '\u0647')
+  .replace(/\s+/g, ' ')
+  .trim();
+// سعر الألوان السادة بيغلب سعر اللون للتلاتة دول بس — نص شاشة الإعدادات نفسه.
+// أي لون تاني: سعره المسجل هو اللي بيتطبق، وما يتلغيش في السكوت.
+export const PLAIN_INHERIT = ['ابيض', 'اسود', 'رصاصي'];
+export function inheritsPlainPrice(nameOrFinish) {
+  const n = normColour(typeof nameOrFinish === 'string' ? nameOrFinish : (nameOrFinish && nameOrFinish.name));
+  return PLAIN_INHERIT.includes(n);
+}
+
 /** سعر متر الإنهاء ده في القطاع ده — صفر/مفيش معناه مش متسجل، مش سعر. */
 export function finishPrice(settings, profileKey, nameOrKey) {
   const f = findFinish(settings, profileKey, nameOrKey);
   if (!f) return null;
   const own = Number(f.pricePerM2);
-  if (own > 0) return own;
-  // اللون السادة بيورث سعر الألوان السادة بتاع القطاع
-  if (finishKind(f) === 'plain') {
+  // الأبيض والأسود والرصاصي: سعر الألوان السادة هو السعر (ولو اللون نفسه مسجل رقم تاني)
+  if (inheritsPlainPrice(f)) {
     const plain = Number((((settings || {}).profileSystems || {})[profileKey] || {}).plainPricePerM2);
-    return plain > 0 ? plain : null;
+    if (plain > 0) return plain;
   }
+  if (own > 0) return own;
   return null;
 }
 
