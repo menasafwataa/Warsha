@@ -452,12 +452,13 @@ export function computeOrder(draft, settings) {
   let missingProfile=false;
   // وحدات بأنظمة «ألواح» (سقف معلق/جبسون/كلادينج/تاندة) مش محتاجة قطاع — بنعلّمها بالمعرّف
   // عشان قايمة «الناقص» وشريط الحفظ ما يطلبهوش من غير داعي.
-  const noProfileNeeded = units.filter((u)=>((S.systems||{})[u.system]||{}).calc==='sheets').map((u)=>u.id);
+  const sysCalcOf=(system)=>((S.systems||{})[system]||{}).calc||(((settings||{}).systems||{})[system]||{}).calc||'';
+  const noProfileNeeded = units.filter((u)=>sysCalcOf(u.system)==='sheets').map((u)=>u.id);
   for (const u of units) {
     const id=u.profileSystem;
     // الأنظمة اللي بتتحسب بالألواح (سقف معلق، جبسون، كلادينج، تاندة) ملهاش جدول تخصيم،
     // فمش مطلوب منها قطاع. طلبه كان بيوقف أمر سقف كامل بلا سبب.
-    const needsProfile=(S.systems?.[u.system]?.calc)!=='sheets';
+    const needsProfile=sysCalcOf(u.system)!=='sheets';
     const missing=needsProfile && (!id || !S.profileSystems?.[id]);
     if(missing)missingProfile=true;
     const reason=missing?'مفيش قطاع محفوظ للنوع ده — اختاره من الإعدادات.':unitProblem(u);
