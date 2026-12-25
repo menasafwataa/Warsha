@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v928 · 2026-12-25';
+const APP_VERSION = 'v929 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v928'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v929'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3424,6 +3424,14 @@ function viewEditor(orderId) {
         const sug = !draft.priceApproved && price.computed && price.computed.priceEstimate;
         return sug ? `${esc(t('ord.notRecorded'))} — ${esc(t('ord.suggested'))}: ${egp(price.total)}` : egp(price.total);
       })()}</b></div>
+      ${moneyVisible() ? (() => {
+        // «تكلفة المواد» على شاشة الأمر نفسها — الورشة تشوف التكلفة وهي بتكتب، مش بعد ما تفتح تقرير.
+        const c = price.computed || {};
+        const cost = c.cost || null;
+        if (!cost) return '';
+        const known = cost.known !== false && cost.total != null;
+        return `<div class="sum" style="margin-top:2px"><span>تكلفة المواد</span><b>${known ? egp(cost.total) : 'فيه بند سعره مش متسجل'}</b></div>`;
+      })() : ''}
       <div class="row" style="gap:6px;margin-top:8px">
         <button type="button" class="btn" data-stepnav="-1" ${idx === 0 ? `disabled title="${esc(t('steps.firstStep'))}"` : ''}>${t('steps.prev')}</button>
         <button type="button" class="btn primary" data-stepnav="1" ${(!needsSetup && idx === ORDER_STEPS.length - 1) ? 'disabled' : ''}>${needsSetup ? t('steps.goSetup') : t('steps.next')}</button>
@@ -9845,7 +9853,9 @@ function viewMaterialsReport(orderId) {
     })()}</b></div>
     ${(report.totals.marbleMetres || 0) > 0 ? `<div class="sum"><span>الرخامة</span><span>${report.totals.marbleMetres} م · ${(report.marble || []).map((m) => esc(m.name) + (m.pricePerM != null ? ' ' + egp(m.pricePerM) + '/م' : ' — سعر المتر مش متسجل')).join(' · ')}</span></div>
     <div class="sum"><span>تكلفة الرخامة</span><b>${report.totals.marbleCost != null ? egp(report.totals.marbleCost) : 'السعر مش متسجل'}</b></div>` : ''}
-    ${moneyVisible() ? `<div class="sum"><span>تكلفة المواد</span><b>${report.totals.materialsCost != null ? egp(report.totals.materialsCost) : 'مش متسجل'}</b></div>` : ''}
+    ${moneyVisible() ? `<div class="sum"><span>تكلفة المواد</span><b>${report.totals.materialsCost != null ? egp(report.totals.materialsCost) : 'مش متسجل'}</b></div>
+    ${(report.totals.sheetsCost != null || report.totals.sheets) ? `<div class="sum"><span>تكلفة الألواح</span><b>${report.totals.sheetsCost != null ? egp(report.totals.sheetsCost) : 'سعر اللوح مش متسجل'}</b></div>` : ''}
+    ${(report.accessories || []).length ? `<div class="sum"><span>تكلفة المستهلكات</span><b>${report.totals.accessoriesCost != null ? egp(report.totals.accessoriesCost) : 'فيه بند سعره مش متسجل'}</b></div>` : ''}` : ''}
   </div>`;
 
   const pieceRows = (pieces) => pieces.map((p) => `<div class="item" style="margin-bottom:6px">
@@ -9864,7 +9874,12 @@ function viewMaterialsReport(orderId) {
         <div class="pamt">${u.kind === 'sheets' ? u.sheets.sheets + ' لوح' : u.bars + ' عود'}</div>
       </div>
       ${u.kind === 'sheets'
-        ? `<div class="muted" style="margin-top:8px">${esc(u.sheets.material)} — ${u.sheets.sheets} لوح · هالك ${u.sheets.wastePct}٪</div>`
+        ? `<div class="muted" style="margin-top:8px">${esc(u.sheets.material)} — ${u.sheets.sheets} لوح · هالك ${u.sheets.wastePct}٪${u.sheets.pricePerSheet != null ? ` · اللوح ${egp(u.sheets.pricePerSheet)}` : ' · سعر اللوح مش متسجل'}${u.sheets.cost != null ? ` = <b>${egp(u.sheets.cost)}</b>` : ''}</div>
+        ${(u.sheets.accessories || []).length ? `<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px">
+          ${u.sheets.accessories.map((a) => `<div class="item" style="margin-bottom:4px"><div class="grow"><div class="name">${esc(a.name)}</div>
+          <div class="sub">${arDigits(a.qty)} ${esc(a.unit)}${a.price > 0 ? ' · ' + egp(a.price) : ' · السعر مش متسجل'}</div></div>
+          <div class="amt">${a.cost != null ? egp(a.cost) : '—'}</div></div>`).join('')}
+        </div>` : ''}`
         : u.groups.map((g) => `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
             <div class="row" style="justify-content:space-between"><b>${esc(builtInProfileLabel(g.psName))}${g.code ? ' — ' + esc(g.code) : ' — ' + t('ps.codeMissing')}</b>
             <span class="muted">${esc(g.roleName)} · ${g.count} قطعة · ${g.bars} عود ${g.barLengthMm}</span></div>
