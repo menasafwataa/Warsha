@@ -17,6 +17,20 @@ export const COUNTER_URL = 'https://warsha-counter.mena-warsha.workers.dev';
 export const COUNTER_READ_KEY = '98869b80348c05dfbd1158ac';
 
 const LOCAL_KEY = 'warsha:counter';
+// معرّف العدّاد: عشوائي بالكامل، ومفصول عن بصمة الجهاز وعن كود الترخيص.
+// مفيش فيه أي بيانات عن الشخص أو الورشة، ووظيفته الوحيدة عدّ الأجهزة.
+const ANON_KEY = 'warsha:anon';
+export function counterAnonId() {
+  try {
+    const saved = localStorage.getItem(ANON_KEY);
+    if (saved && /^[A-Za-z0-9_-]{8,64}$/.test(saved)) return saved;
+  } catch (e) { /* تخزين مقفول: بنولّد واحد للجلسة */ }
+  const bytes = new Uint8Array(12);
+  try { crypto.getRandomValues(bytes); } catch (e) { for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256); }
+  const id = 'a' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  try { localStorage.setItem(ANON_KEY, id); } catch (e) { /* مش حرج */ }
+  return id;
+}
 
 export function counterLocal() {
   try {
@@ -87,9 +101,9 @@ export async function counterSend({ id, version, timeoutMs = 6000 } = {}) {
 }
 
 /** بينده من boot: ما بيستناش، وما بيعطّلش أي حاجة لو النت مقفول أو السيرفر وقع. */
-export function counterBootPing({ id, version, delayMs = 2500 } = {}) {
+export function counterBootPing({ version, delayMs = 2500 } = {}) {
   counterCountOpen(version);
-  const fire = () => { counterSend({ id, version }).catch(() => {}); };
+  const fire = () => { counterSend({ id: counterAnonId(), version }).catch(() => {}); };
   try {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     setTimeout(fire, delayMs);

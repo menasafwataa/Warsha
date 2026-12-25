@@ -751,7 +751,7 @@ async function boot() {
   afterPaint(()=>{autoSnapshot();loadDesignModule().catch(()=>{});
     // العدّاد: بيعدّ الفتحة محليًا فورًا، وبعد ثانيتين بيحاول يبعتها لو فيه نت.
     // مفيش انتظار ومفيش رسالة — الفتحة نفسها ما بتستناش الإرسال.
-    try{counterBootPing({id:deviceInstallId(state.settings),version:APP_VERSION});}catch(e){void e;}
+    try{counterBootPing({version:APP_VERSION});}catch(e){void e;}
   });
   installViewLocalizer(view());
   localizeDigits(document.body);
