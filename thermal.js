@@ -81,8 +81,12 @@ export function receiptCanvas(inv, settings, dots = 576) {
   row(Number(inv.taxAmount) > 0 ? 'الإجمالي شامل الضريبة' : 'الإجمالي', egp(inv.total), y);
   y += sc(26);
   if (Number(inv.taxAmount) > 0 && (inv.taxWorkshopNumber || inv.taxCustomerNumber)) {
+    // «ضريبي: 123 / —» كانت بتطلع غامضة على الرول: السطر بقى يقول الرقم لمين،
+    // والعميل اللي رقمه مش متسجل بيبان بالكلام مش بشرطة ساكتة.
     ctx.font = font(14);
-    ctx.fillText(`ضريبي: ${inv.taxWorkshopNumber || '—'} / ${inv.taxCustomerNumber || '—'}`, dots - pad, y, dots - 2 * pad); y += sc(20);
+    if (inv.taxWorkshopNumber) { ctx.fillText(`رقم ضريبي للورشة: ${inv.taxWorkshopNumber}`, dots - pad, y, dots - 2 * pad); y += sc(19); }
+    ctx.fillText(inv.taxCustomerNumber ? `رقم ضريبي للعميل: ${inv.taxCustomerNumber}` : 'الرقم الضريبي للعميل مش متسجل', dots - pad, y, dots - 2 * pad);
+    y += sc(20);
   }
   ctx.font = font(15);
   // نفس تفصيل الفاتورة بالحرف من invoiceMoneyLines (بقت في inv.money):
