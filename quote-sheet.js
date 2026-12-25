@@ -53,7 +53,8 @@ export function quoteSheet(order = {}, opts = {}) {
   const rows = saved
     ? saved.map((l) => ({
       name: l.name || '',
-      colour: l.colour || '',
+      // السطر المحفوظ بيكتب اللون في color مش colour — الورقة كانت بتطلع من غير لون خالص
+      colour: l.colour || l.color || '',
       // المقاس من الوحدة نفسها: النص المحفوظ في سطر قديم ممكن يكون مقلوب
       size: sizeTextFor(l.size, unitById.get(l && l.unitId)),
       qty: Number(l.count) || 1,
