@@ -10,7 +10,7 @@ import { ORDER_STEPS, stepIndex, stepMissing, stepDone, firstOpenStep, stepPrice
 import { preserveUnseenFields, unitSize, sizeTextFor, normalizeOrderRecord, normalizeInvoiceRecord, setMoneyLang, moneyLang, stageLabel, emptyDraft, defaultUnit, computeOrder, egpIn, unitSizeState, orderChecklist, deliveryState, arDate, arTime, arDigits, orderDocLabel, arDigitsKeepingPhones, arDatesInText, looksLikePhone, looksLikeCode, orderRecord, ordersSummary, validateCustomer, egp, egpMinus, egpMinusIn, egpPlus, egpPlusIn, setMoneyCurrency, moneyCurrency, todayISO, uid, maintenanceTotals, MAINT_STATUS, maintenanceStatusName, orderWarranty, warrantyState, pctLabel, ORDER_STAGES, stageOf, stageNameOf, nextStageOf, moveOrderStage, curLabel } from './model.js';
 import * as db from './db.js';
 import { STORES } from './db.js';
-import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, invoiceStatus, invoiceLinesOf, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid, invoiceMoneyLines } from './invoice.js';
+import { nextInvoiceNumber, uniqueDocNumber, invoiceFromOrder, invoiceReadiness, invoiceStatus, invoiceLinesOf, customerAccount, STATUS_LABEL, withDocumentedPaid, paidFromDocs, applyDocumentedPaid, invoiceMoneyLines, voidBlockOf } from './invoice.js';
 
 // اللون الافتراضي لأعواد ترجع للمخزون لو الوحدة من غير لون مسجل
 const DEFAULT_COLOUR = 'أبيض';
@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v900 · 2026-12-25';
+const APP_VERSION = 'v901 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v900'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v901'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5050,7 +5050,7 @@ function viewOrder(id) {
   // التكلفة الحقيقية مش هتظهر في التقرير غير لما الصرف يتسجل.
   const deltaBtn = $('#deltaMake');
   if (deltaBtn) deltaBtn.onclick = async () => {
-    const inv = (state.invoices || []).find((i) => i.id === o.invoiceId && i.voided !== true);
+    // نفس الفاتورة اللي الكارت اتعرض بيها (invoiceId أو orderId) — مش بحث تاني باتجاه واحد
     if (!inv) return;
     const delta = invoiceDeltaOf(o, inv);
     if (!(Math.abs(delta) > 0.009)) return;
@@ -6200,6 +6200,14 @@ function viewInvoice(id, draft = null) {
   const invReturns = (state.returns || []).filter((r) => r && r.kind === 'sale' && r.invoiceId === inv.id);
   const returnedOnInvoice = Math.round(invReturns.reduce((a, r) => a + (Number(r.amount) || 0), 0) * 100) / 100;
   const canVoid = !draft && !voided && session.role === 'owner';
+  // سبب منع الإلغاء بيتحسب قبل الرسم، والزر بيتعطّل ومكتوب جنبه السبب — بدل ما
+  // المستخدم يدوس ويفضل يدوس من غير أي رد. الشرط نفسه في voidBlockOf (invoice.js).
+  const voidBlock = voidBlockOf(inv, state.payments || [], state.returns || []);
+  const voidWhy = !voidBlock.blocked ? ''
+    : (voidBlock.kind === 'paidAndCheque' ? t('inv.voidBlockPaidAndCheque', { amount: egp(voidBlock.paidCash), cheque: egp(voidBlock.pendingCheques) })
+      : voidBlock.kind === 'cheque' ? t('inv.voidBlockCheque', { cheque: egp(voidBlock.pendingCheques) })
+      : voidBlock.kind === 'paid' ? t('inv.voidBlockPaid', { amount: egp(voidBlock.paid) })
+      : t('inv.voidBlockReturn', { amount: egp(voidBlock.returned) }));
   setHeader(draft ? t('inv.review') : t('inv.header', { n: arDigits(inv.number) }), order ? `#/order/${order.id}` : '#/orders');
   view().innerHTML = `
     ${draft ? `<div class="card no-print"><h2>راجع قبل الحفظ</h2><p>١. راجع العميل وأمر الشغل. ٢. راجع البنود والضريبة والإجمالي. ٣. أكد الحفظ لو كله تمام.</p><p>أمر الشغل بتاريخ ${esc(arDate(order?.date))}. ${draft.payment ? 'هيتسجل سند عربون من الأمر: '+esc(egp(draft.payment.amount)) : ''}</p><p class="muted">لسه ما اتحفظتش ومش هتتبعت لوحدها.</p></div>` : ''}
@@ -6302,9 +6310,11 @@ function viewInvoice(id, draft = null) {
       ${voided ? '' : `<a class="btn" href="#/return/sale/${esc(inv.id)}">مرتجع بيع${returnedOfInvoice(state.returns || [], inv.id) ? ' (' + egp(returnedOfInvoice(state.returns || [], inv.id)) + ')' : ''}</a>`}
     </div>
     ${canVoid ? `<div class="row no-print" style="margin-top:8px">
-      <button class="btn danger" id="voidBtn" style="flex:1">${esc(t('inv.voidBtn'))}</button>
+      <button class="btn danger" id="voidBtn" style="flex:1"${voidWhy ? ' disabled aria-disabled="true"' : ''}>${esc(t('inv.voidBtn'))}</button>
     </div>
-    <p class="muted no-print" style="font-size:12px;margin:6px 2px 0">${esc(t('inv.voidNote'))}</p>` : ''}`}`;
+    ${voidWhy
+      ? `<p class="no-print" id="voidWhy" style="font-size:12px;margin:6px 2px 0;color:#8a1c1c">${esc(voidWhy)}</p>`
+      : `<p class="muted no-print" style="font-size:12px;margin:6px 2px 0">${esc(t('inv.voidNote'))}</p>`}` : ''}`}`;
   if (draft) {
     $('#askWorkshopCancel').onclick=()=>{assistantInvoiceDraft=null;location.hash=`#/order/${inv.orderId}`;};
     $('#askWorkshopCommit').onclick=draft.confirm;
@@ -6313,6 +6323,8 @@ function viewInvoice(id, draft = null) {
   // إلغاء الفاتورة: بصلاحية المالك، بتأكيد، وبيقول سبب الوقفة لو فيه دفعة أو مرتجع.
   const voidBtnEl = $('#voidBtn');
   if (voidBtnEl) voidBtnEl.onclick = async () => {
+    // السبب الأول: الزر متعطّل، ولو حد نادى الإلغاء من مكان تاني يسمع السبب مش يسكت
+    if (voidWhy) { toast(voidWhy); return; }
     if (document.querySelector('.sheet') || document.getElementById('confirmAsk')) return;
     if (paidOnInvoice > 0) {
       const why = paidCashOnly > 0 && pendingCheques > 0
