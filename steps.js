@@ -101,6 +101,8 @@ export function stepMissing(draft, key, settings) {
     if (!d.material) return [{ why: 'الخامة مش متحددة', fix: 'material' }];
     if (!u) return [{ why: 'مفيش وحدة في الأمر', fix: 'addUnit' }];
     if (!u.system || !systems[u.system]) return [{ why: 'نوع الوحدة (سكّان / مفصلي / باب) مش متحدد', fix: 'unitSystem' }];
+    // الأنظمة اللي بتتحسب بالألواح (سقف معلق، جبسون، كلادينج، تاندة) ملهاش جدول تخصيم — مش محتاجة قطاع.
+    if ((systems[u.system] || {}).calc === 'sheets') return [];
     if (!u.profileSystem) return [{ why: 'السلسلة (القطاع) مش متحددة', fix: 'profileSystem' }];
     const ps = (S.profileSystems || {})[u.profileSystem];
     if (!ps) return [{ why: 'السلسلة مش متسجلة للورشة — سجّلها في الإعدادات الأول', fix: 'profileSetup' }];
