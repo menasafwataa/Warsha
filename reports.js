@@ -76,7 +76,7 @@ export function rangeReport({ from, to } = {}, docs = {}) {
     }), { invoices: 0, orders: 0, purchases: 0, expenses: 0 });
     const money = { sales: null, saleReturns: null, netSales: null, salesGross: null, salesTax: null, cost: null,
       gross: null, expenses: null, wages: null, net: null, collections: null, purchasesTotal: null, supplierPaid: null, marginPct: null,
-      costGross: null, returnedCost: null, shrinkage: null, shrinkageBars: null, shrinkageCount: null, shrinkageUps: null };
+      costGross: null, returnedCost: null, shrinkage: null, shrinkageBars: null, shrinkageCount: null, shrinkageUps: null, shrinkageShortage: null, shrinkageSurplus: null };
     return {
       ...money, from: from || null, to: to || null, mixed: true,
       currencies: [...groups.keys()].filter((k) => k !== 'BASE').concat(groups.has('BASE') ? [base || 'BASE'] : []),
@@ -210,7 +210,7 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     from: from || null, to: to || null,
     counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
     sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
-    expensesByAccount, cost, costGross, returnedCost, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, gross, expenses: expensesTotal, wages: wagesTotal, net,
+    expensesByAccount, cost, costGross, returnedCost, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, shrinkageShortage: shrink.shortageValue, shrinkageSurplus: shrink.surplusValue, gross, expenses: expensesTotal, wages: wagesTotal, net,
     collections, purchasesTotal, purchasesOrphans, purchasesOrphanTotal, supplierPaid,
     pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
