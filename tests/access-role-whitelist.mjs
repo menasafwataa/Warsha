@@ -1,0 +1,24 @@
+// القايمة البيضاء: أي مسار مش مسموح للدور مقفول افتراضيًا، ومسارات الفلوس جوه الأمر كلها مقفولة.
+import { canAccess, hasOtherUsers, makeRecoveryCode, setRecoveryCode, checkRecoveryCode, setOwnerPin, ownerPin } from '../access.js';
+const eq = (l, g, e) => { if (JSON.stringify(g) !== JSON.stringify(e)) { console.log('FAIL', l, g, e); process.exit(1); } };
+const techDenied = ['/order/o1/quote', '/order/o1/print/quote', '/order/o1/print/invoice', '/order/o1/agreement', '/order/o1/instalments', '/order/o1/alternatives', '/attendance', '/workers', '/payroll', '/wages', '/reports', '/treasury'];
+for (const p of techDenied) eq('tech ' + p, canAccess('tech', p), false);
+const storeDenied = ['/order/o1/quote', '/order/o1/print/quote', '/order/o1/print/invoice', '/order/o1/agreement', '/order/o1/alternatives', '/reports'];
+for (const p of storeDenied) eq('store ' + p, canAccess('store', p), false);
+eq('tech order ok', canAccess('tech', '/order/o1'), true);
+eq('tech orders ok', canAccess('tech', '/orders'), true);
+eq('acc reports ok', canAccess('acc', '/reports'), true);
+eq('owner all', canAccess('owner', '/x/y/z'), true);
+const settings = { access: { users: [] } };
+eq('no other users', hasOtherUsers(settings), false);
+settings.access.users = [{ id: 'u1', name: 'فني', role: 'tech', pinHash: 'x' }];
+eq('has other users', hasOtherUsers(settings), true);
+await setOwnerPin(settings, '1234');
+eq('owner pin set', !!ownerPin(settings), true);
+const code = makeRecoveryCode();
+eq('code shape', /^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code), true);
+await setRecoveryCode(settings, code);
+eq('right code', (await checkRecoveryCode(settings, code)).ok, true);
+eq('lowercase ok', (await checkRecoveryCode(settings, code.toLowerCase())).ok, true);
+eq('wrong code', (await checkRecoveryCode(settings, 'AAAA-BBBB-CCCC-DDDD')).ok, false);
+console.log('ok');

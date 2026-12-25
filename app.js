@@ -117,7 +117,7 @@ import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } fro
 import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD, WORK_ORDER_HEAD_EN } from './branding.js';
 import { quoteSheet, quoteTotalForCustomer, priceSourceText } from './quote-sheet.js';
 import { invoiceDeltaOf as invoiceDeltaNetOf, splitDeltaGross } from './invoice-delta.js';
-import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins } from './access.js';
+import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins, hasOtherUsers, makeRecoveryCode, setRecoveryCode, checkRecoveryCode } from './access.js';
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES, PRICE_MONTHLY, PRICE_CURRENCY } from './license.js';
 import { translateDom, uiLabel, partsLabel, localizeDatesDom } from './en-extra.js';
 import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v889 · 2026-12-25';
+const APP_VERSION = 'v890 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v889'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v890'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15407,6 +15407,11 @@ function viewLock() {
       <div class="muted" id="lkErr" style="margin:0 4px 8px;color:var(--danger,#c00)"></div>
       <button class="btn primary block" id="lkGo">${t('acc.login')}</button>
       <button class="btn block" id="lkForgot" style="margin-top:8px">${t('acc.forgotPin')}</button>
+      <div id="lkRec" hidden style="margin-top:10px">
+        <div class="field"><label>${t('acc.recoveryCode')}</label>
+          <input id="lkRecCode" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX" style="font-family:monospace;text-transform:uppercase"></div>
+        <button class="btn primary block" id="lkRecGo">${t('acc.recoveryGo')}</button>
+      </div>
       <p class="note" style="margin:8px 4px 0;font-size:12px">${t('acc.ownerHint')}</p>
     </div>`;
   const root = view();
@@ -15416,10 +15421,13 @@ function viewLock() {
   const syncPin = () => {
     const id = $('#lkUser', root).value;
     const u = id === OWNER_ID ? { id: OWNER_ID, pinHash: op ? 'owner' : null } : pins.find((x) => x.id === id);
-    const need = !!(u && u.pinHash);
+    // لو فيه أي مستخدم تاني على الجهاز، صاحب الورشة ما يدخلش من غير بين.
+    const ownerNeedsPin = id === OWNER_ID && !op && usersOf(state.settings).length > 0;
+    const need = !!(u && u.pinHash) || ownerNeedsPin;
     pinWrap.hidden = !need;
     $('#lkGo', root).textContent = need ? t('acc.login') : t('acc.enterNoPin');
-    return { id, need };
+    $('#lkGo', root).disabled = ownerNeedsPin;
+    return { id, need, ownerNeedsPin };
   };
   $('#lkUser', root).onchange = () => { $('#lkErr', root).textContent = ''; if (pinInput) pinInput.value = ''; syncPin(); };
   syncPin();
@@ -15434,7 +15442,8 @@ function viewLock() {
     route();
   };
   const go = async () => {
-    const { id, need } = syncPin();
+    const { id, need, ownerNeedsPin } = syncPin();
+    if (ownerNeedsPin) { $('#lkErr', root).textContent = t('acc.ownerNeedsPin'); return; }
     if (id === OWNER_ID) {
       const user = { id: OWNER_ID, name: ownerName, role: 'owner' };
       if (!need) return enter(user);
@@ -15456,9 +15465,20 @@ function viewLock() {
   };
   $('#lkGo', root).onclick = go;
   $('#lkPin', root).onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  // «نسيت البين» مش بيفتح البرنامج: بيطلب كود الاسترجاع اللي ظهر مرة واحدة وقت ما اتحط البين.
   $('#lkForgot', root).onclick = async () => {
-    const ok = await confirmSheet(t('acc.forgotAsk'), { okText: t('acc.forgotOk'), cancelText: t('common.cancel') });
-    if (!ok) return;
+    const rec = $('#lkRec', root);
+    if (rec) { rec.hidden = false; const i = $('#lkRecCode', root); if (i) i.focus(); }
+    $('#lkErr', root).textContent = t('acc.forgotAsk');
+  };
+  const recGo = $('#lkRecGo', root);
+  if (recGo) recGo.onclick = async () => {
+    const code = ($('#lkRecCode', root).value || '').trim();
+    const res = await checkRecoveryCode(state.settings, code);
+    if (!res.ok) {
+      $('#lkErr', root).textContent = res.why === 'none' ? t('acc.noRecovery') : t('acc.wrongRecovery');
+      return;
+    }
     clearAllPins(state.settings);
     await saveWorkshop();
     await db.saveSettings(state.settings);
@@ -16741,6 +16761,11 @@ function viewUsers() {
       </div>`).join('') : '<div class="empty">مفيش مستخدمين لسه. البرنامج بيفتح على صلاحية صاحب الورشة.</div>'}
     </div>
     ${hasPro(state.settings, 'users') ? '' : proGate('users', { hint: t('pro.hint.users') })}
+    ${state.showRecovery ? `<div class="card" style="border:2px solid #b45309">
+      <h2>${t('own.recoveryTitle')}</h2>
+      <div class="sum"><span>${t('own.recoveryCode')}</span><b style="font-family:monospace;font-size:16px">${esc(state.showRecovery)}</b></div>
+      <p class="muted" style="font-size:12px">${t('own.recoveryNote')}</p>
+    </div>` : ''}
     <div class="card">
       <h2>${t('own.title')}</h2>
       <div class="sum"><span>${t('own.owner')}</span><span>${esc(ownerLabel())}</span></div>
@@ -16787,13 +16812,18 @@ function viewUsers() {
   $('#ownSave', root).onclick = async () => {
     const pin = $('#ownPin', root).value.trim();
     if (pin && pin.length < 4) { $('#ownOut', root).textContent = t('own.shortPin'); return; }
+    if (!pin && usersOf(state.settings).length) { $('#ownOut', root).textContent = t('own.pinRequired'); return; }
     await setOwnerPin(state.settings, pin || '');
+    // كود استرجاع بيظهر مرة واحدة — من غيره «نسيت البين» مش بيفتح حاجة
+    let recCode = '';
+    if (pin) { recCode = makeRecoveryCode(); await setRecoveryCode(state.settings, recCode); }
     await saveWorkshop();
     await db.saveSettings(state.settings);
     // القفل بقى مفعّل دلوقتي: اللي حاطط البين ما يتقفلش برّه في نفس اللحظة،
     // لكن أول ما الصفحة تتحمّل تاني لازم يطلب البين.
     if (pin && !session.userId) { session.userId = OWNER_ID; session.role = 'owner'; session.name = ownerLabel(); }
     toast(pin ? t('own.saved') : t('own.removed'));
+    if (recCode) state.showRecovery = recCode;
     viewUsers();
   };
   $('#uAdd', root).onclick = async () => {
@@ -16803,6 +16833,9 @@ function viewUsers() {
     if (!name) { $('#uOut', root).textContent = 'اكتب الاسم'; return; }
     if (pin && pin.length < 4) { $('#uOut', root).textContent = 'البين لازم ٤ أرقام على الأقل'; return; }
     if (usersOf(state.settings).some((u) => u.name === name)) { $('#uOut', root).textContent = 'فيه مستخدم بنفس الاسم'; return; }
+    // أول مستخدم تاني على الجهاز = بين صاحب الورشة إلزامي، وإلا القفل بيتلف بضغطة
+    if (!ownerPin(state.settings)) { $('#uOut', root).textContent = t('users.ownerPinFirst'); return; }
+    if (!hasPro(state.settings, 'users')) { $('#uOut', root).textContent = t('pro.gateBody'); return; }
     addUser(state.settings, await userRecord({ name, role, pin }));
     await saveWorkshop();
     await db.saveSettings(state.settings);
