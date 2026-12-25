@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v958 · 2026-12-25';
+const APP_VERSION = 'v959 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v958'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v959'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1019,7 +1019,7 @@ async function safetySnapshot(kind) {
   // → استرجاع الملف كان بيتلغي برسالة «مش قادر أحفظ نسخة أمان» وما بيطبّقش الإعدادات.
   const records = back ? payloadRecordCount(back) : 0;
   if (!back || records <= 0) return null;
-  return { id: rec.id, records, bytes: rec.bytes };
+  return { id: rec.id, at: rec.at, records, bytes: rec.bytes };
 }
 
 /** عند فتح البرنامج: نسخة واحدة كل يوم، لو التخزين سامح. */
@@ -1146,7 +1146,7 @@ async function restorePayload(obj, opts = {}) {
     state.settings = { ...state.settings, ...fileSettings };
     await db.saveSettings(state.settings);
   }
-  return { ok: true, summary: backupSummary(obj), missing, skippedPhotos };
+  return { ok: true, summary: backupSummary(obj), missing, skippedPhotos, safety: safety || null };
 }
 
 function encryptedBackupSheet(raw = null) {
@@ -1214,7 +1214,8 @@ function encryptedBackupSheet(raw = null) {
     if(syncConfigured()){status.textContent=t('backup.restoreUnlink');return;}
     restore.disabled=true;
     // نسخة أمان قبل الاستبدال — نفس اللي المسار العادي بيعمله، عشان الغلط يترجع
-    try { await takeSnapshot('before-restore'); } catch (e) { void e; }
+    const safety = await safetySnapshot('before-restore');
+    if (!safety) { status.textContent = t('backup.safetyFailed'); restore.disabled = false; return; }
     // الاسترجاع استبدال كامل بنفس معاملة المسار العادي (replace)، مش دمج
     try{await db.replaceBackupData(plan, { skip: db.BACKUP_DATA_STORES.filter((n) => !(n in plan)) });}
     catch{status.textContent=t('backup.restoreFailed');restore.disabled=false;return;}
@@ -7036,7 +7037,8 @@ function viewSettings() {
         <button class="btn primary block" type="button" id="secureBackupOpen" style="margin-top:8px">${t('backup.secureOpen')}</button>
         <button class="btn block" type="button" id="backupBtn" style="margin-top:8px">تنزيل نسخة احتياطية</button>
         <p class="note" style="margin:6px 2px 0">${t('backup.localOnly')}</p>
-        <div id="snapList" class="list" style="margin-top:10px"></div>
+        <div class="muted" style="font-size:12px;margin:10px 2px 0">${t('snap.listTitle')}</div>
+        <div id="snapList" class="list" style="margin-top:6px"></div>
         <a class="btn block" href="#/settings/import" style="margin-top:8px">${t('set.l16')}</a>
         <a class="btn block" href="#/settings/danger" style="margin-top:8px">${t('set.l35')}</a>
         <label class="btn block" style="margin-top:8px;text-align:center">استرجاع من ملف
@@ -7152,6 +7154,33 @@ function viewSettings() {
     viewSettings();
   });
 
+  const snapKind = (kind) => kind === 'auto' ? t('set.auto')
+    : kind === 'before-restore' ? t('snap.kindBeforeRestore')
+    : kind === 'before-reset' ? t('snap.kindBeforeReset')
+    : kind === 'before-migration' ? t('snap.kindBeforeMigration')
+    : t('set.manual');
+  // الحجم على الشاشة: «نسخة أمان» من غير حجم مش دليل إنها اتكتبت فعلًا
+  const snapSize = (b) => {
+    const n = Number(b) || 0;
+    if (!n) return '';
+    return n >= 1048576 ? `${arDigits((n / 1048576).toFixed(1))} م.ب` : `${arDigits(Math.max(1, Math.round(n / 1024)))} ك.ب`;
+  };
+  // تنزيل أي نسخة محفوظة كملف — نفس شكل ملف النسخة الاحتياطية اللي بيتقرا في «استرجاع من ملف»
+  const downloadSnapshot = async (id, at) => {
+    const obj = await getSnapshot(id);
+    if (!obj) { toast(t('snap.gone')); return; }
+    const when = at ? new Date(at) : new Date(Number(String(id).split('-')[1]) || Date.now());
+    const blob = new Blob([JSON.stringify(obj)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = backupFileName((state.settings.workshop || {}).name, when);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast(t('snap.downloaded'));
+  };
   const snapInfo = async () => {
     const el = $('#snapLast', root0);
     const box = $('#snapList', root0);
@@ -7164,10 +7193,14 @@ function viewSettings() {
         box.innerHTML = all.length
           ? all.map((s) => `<div class="item">
               <div class="grow"><div class="name">${esc(arDate(s.at) + ' · ' + arTime(String(s.at).slice(11, 16)))}</div>
-                <div class="sub">${t('set.recordsKind', { n: esc(s.records), k: s.kind === 'auto' ? t('set.auto') : t('set.manual') })}</div></div>
+                <div class="sub">${t('set.recordsKind', { n: esc(s.records), k: esc(snapKind(s.kind)) })}${snapSize(s.bytes) ? ' · ' + esc(snapSize(s.bytes)) : ''}</div></div>
+              <button class="btn" type="button" data-snapdownload="${esc(s.id)}">${t('snap.download')}</button>
               <button class="btn" type="button" data-snaprestore="${esc(s.id)}">استرجاع</button>
             </div>`).join('')
           : '<p class="muted">مفيش نسخ محفوظة لسه.</p>';
+        for (const b of box.querySelectorAll('[data-snapdownload]')) {
+          b.onclick = () => downloadSnapshot(b.dataset.snapdownload, (all.find((x) => x.id === b.dataset.snapdownload) || {}).at);
+        }
         for (const b of box.querySelectorAll('[data-snaprestore]')) {
           b.onclick = async () => {
             const obj = await getSnapshot(b.dataset.snaprestore);
@@ -7232,7 +7265,16 @@ function viewSettings() {
         // الشاشة تعرض أرقام الملف اللي رجع، مش أرقام قبل الاسترجاع
         viewSettings();
         const fresh = $('#restoreOut');
-        if (fresh) fresh.textContent = msg;
+        if (fresh) {
+          // وعد «هتتحفظ نسخة أمان» لازم يقابله مكان المستخدم يلاقيها فيه — بالتاريخ والحجم والتنزيل
+          if (r.safety && r.safety.id) {
+            fresh.innerHTML = `${esc(msg)}<div class="sum" style="margin-top:6px"><span>${esc(t('snap.safetySaved', { d: arDate(r.safety.at || ''), n: arDigits(r.safety.records || 0) }))}</span><span>${esc(snapSize(r.safety.bytes))}</span></div>
+              <button class="btn block" type="button" id="safetyDl" style="margin-top:6px">${t('snap.safetyDownload')}</button>
+              <p class="muted" style="font-size:12px;margin:4px 2px 0">${esc(t('snap.safetyWhere'))}</p>`;
+            const dl = fresh.querySelector('#safetyDl');
+            if (dl) dl.onclick = () => downloadSnapshot(r.safety.id, r.safety.at);
+          } else fresh.textContent = msg;
+        }
       }
       else if (!r.canceled) out.textContent = arabicOr(r.error, t('backup.badFile'));
     } catch (err) { void err; out.textContent = t('backup.badFile'); }
