@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v947 · 2026-12-25';
+const APP_VERSION = 'v948 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v947'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v948'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3095,6 +3095,7 @@ function viewEditor(orderId) {
     ${existing ? `<a class="btn block" href="#/order/${esc(existing.id)}/buy" style="margin-top:8px">الشراء والقص (نواقص · أمر شراء · زجاج · خريطة)</a>` : ''}
     <div class="sum" id="discRow" data-step-card="all" hidden><span>${t('inv.discount')}</span><b id="discAmt"></b></div>
     <div class="totalbar" data-step-card="all"><span>الإجمالي</span><b id="total">—</b><span id="estPriceTag" style="font-size:11.5px;font-weight:600;color:#8a4b00"></span></div>
+    <p class="note" id="totalErr" data-step-card="all" hidden style="margin:2px 2px 0;color:#b3261e"></p>
     <button class="btn" type="button" id="approvePrice" data-step-card="all" hidden style="margin-top:6px">اعتماد السعر المقترح كسعر للأمر</button>
     <div id="editorDelta" data-step-card="all" hidden style="border:2px solid #b3261e;border-radius:12px;padding:10px;margin:8px 0"></div>
     ${profileEstimateTag(state.settings)?`<p class="note" id="estTag" style="margin:4px 2px 0;color:#8a4b00">${esc(profileEstimateTag(state.settings))}</p>`:''}
@@ -3590,6 +3591,13 @@ function viewEditor(orderId) {
     try { paintSteps(); } catch (e) { void e; }
     const totalEl = $('#total', root);
     if (totalEl) {
+      // «خطأ» لوحدها فشل صامت: لازم السبب يبان تحت الشريط عشان الورشة تعرف تعمل إيه.
+      const errEl = $('#totalErr', root);
+      if (errEl) {
+        const msg = c.error ? String(c.error) : '';
+        errEl.textContent = msg;
+        errEl.hidden = !msg;
+      }
       totalEl.textContent = blocked ? t('ded.unset') : c.error ? 'خطأ'
         // مفيش رقم لسه؟ بنقول كده بكلام — ممنوع صفر مكان رقم حقيقي
         : (c.priceLocked ? 'السعر مش متسجل' : c.total == null ? t('steps.notYet') : egp(c.total));
