@@ -153,13 +153,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v859 · 2026-12-25';
+const APP_VERSION = 'v860 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v859'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v860'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -9118,6 +9118,11 @@ function viewExpenses() {
       <div class="field" style="margin-top:8px"><label>النوع</label><select id="exType">
         ${state.settings.expenseTypes.map((t) => `<option value="${esc(t.key)}">${esc(t.name)}</option>`).join('')}
       </select></div>
+      <div class="field"><label>الحساب اللي اتدفع منه</label><select id="exMethod">
+        <option value="">اختار الحساب…</option>
+        ${accountsOf(state.settings).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
+      </select>
+      <p class="muted" style="font-size:12px;margin:4px 2px 0">إجباري: المصروف بينزل من الحساب اللي تختاره — إيجار بتحويل بنكي مش من الخزنة.</p></div>
       <div class="field"><label>ملاحظة</label><input id="exNote"></div>
       <label style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)"><input type="checkbox" id="exRec" style="width:auto;min-height:auto"> متكرر كل شهر</label>
       <button class="btn primary block" id="addEx" style="margin-top:10px">إضافة المصروف</button>
@@ -9194,12 +9199,16 @@ function viewExpenses() {
   $('#addEx').onclick = async () => {
     const amount = num($('#exAmount').value);
     if (!(amount > 0)) { toast('اكتب المبلغ'); return; }
+    // الحساب إجباري: قبل كده كل مصروف كان بينزل من الخزنة بالكود، وإيجار مدفوع
+    // بتحويل بنكي كان بيطلّع الخزنة سالبة والبنك ما ينقصش.
+    const accId = String(($('#exMethod') || {}).value || '');
+    const acc = accountsOf(state.settings).find((a) => a.id === accId);
+    if (!acc) { toast('اختار الحساب اللي اتدفع منه المصروف'); return; }
     const type = state.settings.expenseTypes.find((t) => t.key === $('#exType').value) || { key: 'other', name: 'أخرى' };
     const list = addExpense(payrollDocs().expenses, {
       date: $('#exDate').value || todayISO(), typeKey: type.key, typeName: type.name,
       amount, note: $('#exNote').value, recurring: $('#exRec').checked, id: uid('exp'), workshopId: wid(),
-      // المصروف افتراضيًا نقدي من الخزنة (الطريقة بالكود عشان نص الشاشة ما يزيدش)
-      method: 'cash', accountId: accountForMethod(state.settings, 'cash')
+      method: kindOfAccount(acc) || 'cash', accountId: acc.id
     });
     const rec = list[list.length - 1];
     rec.currency = rec.currency || moneyCurrency().code;
