@@ -1,3 +1,4 @@
+import { purchaseTotalOf } from './purchases.js';
 /** سبب المرتجع للعرض: القيمة المخزَّنة ممكن تكون من نسخة قديمة بالإنجليزي.
  *  لو مطابقة للّيبل المولّد بنعرضها عربي — المستخدم مش مسؤول عن بيانات قديمة. */
 export function reasonShown(reason) {
@@ -138,8 +139,11 @@ export function netCustomerOutstanding(account, returns = [], customerId) {
  */
 export function supplierReturnEffect(supplierTotals, returns = [], supplierId) {
   const mine = returns.filter((r) => r.kind === 'purchase' && r.supplierId === supplierId);
-  const credit = r2(mine.filter((r) => (r.terms || 'credit') === 'credit').reduce((a, r) => a + (Number(r.amount) || 0), 0));
-  const cash = r2(mine.filter((r) => r.terms === 'cash').reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  // المرتجع بيتخصم بقيمته + ضريبته، بنفس الدالة اللي الفاتورة بتتسجل بيها.
+  // كان بياخد amount لوحده: فاتورة ١٠٠٠+١٤٠ ومرتجع كامل كان بيسيب ١٤٠ عليك للمورد
+  // وهي مش موجودة — رقم في إقرار ضريبة ورقم على كشف المورد.
+  const credit = r2(mine.filter((r) => (r.terms || 'credit') === 'credit').reduce((a, r) => a + (purchaseTotalOf(r) || 0), 0));
+  const cash = r2(mine.filter((r) => r.terms === 'cash').reduce((a, r) => a + (purchaseTotalOf(r) || 0), 0));
   return { credit, cash, balance: r2((supplierTotals.balance || 0) - credit) };
 }
 
