@@ -137,32 +137,55 @@ export function shrinkageValue(docs = {}, { from, to, method = 'fifo' } = {}) {
   // طبقات من غير التسويات نفسها، عشان التسوية ما تقيّمش نفسها بسعرها
   const layers = costLayers({ deliveries: docs.deliveries || [], issues: docs.issues || [], returns: docs.returns || [], adjustments: [] });
   const byKey = new Map(layers.map((g) => [g.key, g]));
-  let value = 0;
+  // العجز والزيادة بيتحسبوا لكل قطاع لوحده وبعدين بيتقاصّوا. قبل كده الزيادة كانت
+  // بتتعدّ وتتطنّش: ورشة عدّت غلط وسجّلت نقص، ولما صحّحت العدّ الخسارة كانت بتفضل
+  // محجوزة للأبد في التكلفة والربح. تصحيح عدّ مايخلّفش خسارة دائمة.
+  const shortByKey = new Map();
+  const upByKey = new Map();
   let unknownBars = 0;
   let count = 0;
-  let upValue = 0;
   let upCount = 0;
+  const addTo = (m, k, v) => m.set(k, r2((m.get(k) || 0) + v));
   for (const a of adjustments) {
     if (!a || !inRange(a.date)) continue;
     const bars = Number(a.bars) || 0;
-    if (bars > 0) { upCount += 1; continue; }
+    const k = keyOf(a);
+    if (bars > 0) {
+      upCount += 1;
+      const g = byKey.get(k);
+      // سعر الزيادة = آخر سعر معروف في نفس القطاع لحد تاريخ التسوية (نفس منطق التقييم)
+      const priced = g ? [...g.layers].reverse().find((l) => l.pricePerBar != null && (!a.date || String(l.date) <= String(a.date))) : null;
+      if (!priced) { unknownBars += bars; continue; }
+      addTo(upByKey, k, bars * Number(priced.pricePerBar));
+      continue;
+    }
     if (bars >= 0) continue;
     count += 1;
-    const g = byKey.get(keyOf(a));
+    const g = byKey.get(k);
     if (!g) { unknownBars += -bars; continue; }
     const asOf = g.layers.filter((l) => !a.date || String(l.date) <= String(a.date));
     const res = consumeLayers(asOf, -bars, method);
-    value = r2(value + res.consumedCost);
+    addTo(shortByKey, k, res.consumedCost);
     // أعواد من غير سعر أو أكتر من المتاح = «مش معروفة»، مش صفر
     unknownBars += res.unknownBars + res.short;
   }
-  return { value: r2(value), unknownBars: r2(unknownBars), count, upValue: r2(upValue), upCount };
+  let shortageValue = 0;
+  let surplusValue = 0;
+  let value = 0;
+  for (const k of new Set([...shortByKey.keys(), ...upByKey.keys()])) {
+    const sh = r2(shortByKey.get(k) || 0);
+    const up = r2(upByKey.get(k) || 0);
+    shortageValue = r2(shortageValue + sh);
+    // التقاص جوّه القطاع: زيادة في قطاع مش بتغطي عجز قطاع تاني، وبنسجّل من الزيادة
+    // القد اللي بيلغي العجز بس — الزيادة الأكتر من العجز مش ربح في التقرير، دي بضاعة
+    // موجودة وقيمتها بتظهر في تقييم المخزون. كده سطر التكلفة ما يبقاش سالب.
+    const credit = Math.min(up, sh);
+    surplusValue = r2(surplusValue + credit);
+    value = r2(value + (sh - credit));
+  }
+  return { value: r2(value), shortageValue, surplusValue, unknownBars: r2(unknownBars), count, upCount };
 }
 
-/**
- * تقييم المخزون كله بطريقة واحدة.
- * @returns {{method, groups: Array, totals: Object}}
- */
 export function stockValuation(docs = {}, method = 'fifo') {
   const layers = costLayers(docs);
   // تسوية الجرد بالزيادة بتزوّد عهدة حقيقية. قبل كده كانت بتتطنّش، فالتقييم كان
