@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v919 · 2026-12-25';
+const APP_VERSION = 'v920 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v919'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v920'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1265,6 +1265,38 @@ async function ensureDocNumbers(store) {
  * التقديرات المنشورة بتتحط مرة واحدة مع المصدر والتاريخ، و**رقم المستخدم ما يتغيّرش**:
  * بنملأ الفاضي بس (null أو صفر أو مش رقم).
  */
+/**
+ * ترحيل ٢٥ ديسمبر: أي أمر فيه سعر **مقترح متولّد** (تكلفة + هامش) بيتحوّل لحالة
+ * «سعر المتر مش متسجل»، والسعر المقترح بيتشال من الحفظ. الرقم ده مكانش سعر بيع
+ * أصلاً — كان حساب تكلفة، وأي فاتورة تطلع بيه تبقى فاتورة بسعر مش حقيقي.
+ * الأوامر اللي سعرها مسجل بيد الورشة ما تتلمسش.
+ */
+async function migrateSuggestedPrices() {
+  const rows = (state.orders || []).filter((o) => o && o.priceEstimate);
+  if (!rows.length) return 0;
+  const changes = [];
+  for (const o of rows) {
+    const before = { total: o.total, itemsTotal: o.itemsTotal, lines: (o.lines || []).map((l) => l.pricePerM2) };
+    const next = { ...o, priceApproved: false };
+    delete next.priceEstimate;
+    next.total = null;
+    next.itemsTotal = null;
+    next.lines = (o.lines || []).map((l) => ({ ...l, pricePerM2: null, total: null, missingPrice: true }));
+    next.priceUnregistered = true;
+    try { await db.put('orders', next); } catch (e) { void e; }
+    const i = state.orders.findIndex((x) => x.id === o.id);
+    if (i >= 0) state.orders[i] = next;
+    changes.push({ id: o.id, number: o.number, before });
+  }
+  state.settings = {
+    ...state.settings,
+    migrations: { ...((state.settings || {}).migrations || {}), suggestedPriceRemoved: { at: new Date().toISOString(), count: changes.length, changes } }
+  };
+  try { await saveWorkshop(); } catch (e) { void e; }
+  try { await db.saveSettings(state.settings); } catch (e) { void e; }
+  return changes.length;
+}
+
 async function migrateConsumableEstimates() {
   const acc = { ...((state.settings || {}).accessories || {}) };
   const def = DEFAULT_SETTINGS.accessories || {};
@@ -1302,6 +1334,7 @@ async function loadAll() {
   await ensureOrderNumbers();
   await migrateInvoicePaidField();
   try { await migrateConsumableEstimates(); } catch (err) { void err; }
+  try { await migrateSuggestedPrices(); } catch (err) { void err; }
   try { await migrateInvoiceLineSizes(); } catch (e) { void e; }
   try { await migrateUnitCalc(); } catch (err) { void err; }
   try { await migrateLegacyRecords(); } catch (err) { void err; }
@@ -5181,13 +5214,11 @@ function viewOrder(id) {
     // الأمر ممكن يكون اتحوّل في ضغطة سابقة — بنتأكد قبل ما نعمل فاتورة تانية
     const already = state.invoices.find((i) => i.orderId === o.id && i.voided !== true);
     if (already) { toast('الأمر ليه فاتورة بالفعل'); location.hash = `#/invoice/${already.id}`; return; }
-    // سعر مقترح غير معتمد = مش سعر بيع: التحويل يتوقف لحد ما صاحب الورشة يأكده صريح
-    if (o.priceEstimate && !o.priceApproved) {
-      const go = await confirmSheet(t('inv.unapprovedAsk'), {
-        okText: t('inv.unapprovedGo'), cancelText: t('common.cancel'), danger: true
-      });
-      if (!go) { toInv.disabled = false; return; }
-    }
+    // سعر مش متسجل = مفيش فاتورة: نفس رسالة الإعدادات، ومفيش «تحذير + موافقة»
+    const priceUnknown = !(Number(o.total) > 0)
+      || (o.lines || []).some((l) => l.missingPrice || !(Number(l.pricePerM2) > 0))
+      || !!o.priceUnregistered || !!o.priceEstimate;
+    if (priceUnknown) { toast(t('inv.fixPrice')); toInv.disabled = false; return; }
     try {
       const invoice = await putInvoiceWithNumber((number) => {
         const rec = { ...invoiceFromOrder(o, number, { customer: customerOf(o.customerId) || o.customer, settings: state.settings }), workshopId: wid() };
