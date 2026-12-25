@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v895 · 2026-12-25';
+const APP_VERSION = 'v896 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v895'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v896'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4239,9 +4239,13 @@ async function saveDraftInner(existing) {
   // قبل أي كتابة بنقرا المخزن ونقارن وقت آخر حفظ — التاب اللي شايف نسخة قديمة
   // كان بيمسح شغل التاب التاني في السكوت ويقول «تم حفظ الأمر» في الحالتين.
   const orderIdForSave = known ? known.id : draft.id;
+  // النسخة المخزّنة: هي المرجع لحقول مش من الشاشة (ربط الفاتورة مثلًا)،
+  // لأن الفوترة بتكتبها على السجل المخزّن مش على المسودة اللي في الذاكرة.
+  let storedOrder = null;
   if (known && known.id) {
     let stored = null;
     try { stored = await db.get('orders', known.id); } catch (e) { void e; }
+    storedOrder = stored || null;
     const storedStamp = stored && (stored.savedAt || stored.updatedAt || '');
     const baseStamp = state.orderBaseStamp && state.orderBaseStamp.id === known.id ? state.orderBaseStamp.stamp : '';
     if (stored && storedStamp && baseStamp && storedStamp !== baseStamp) {
@@ -4290,8 +4294,9 @@ async function saveDraftInner(existing) {
     }
   }
   const rec = orderRecord({ ...saveDraftDoc, id: orderIdForSave, status: known ? known.status : 'new' }, c, state.settings);
-  // ربط الفاتورة والحركات المرتبطة مش من حقول الشاشة — الحفظ ما يلمسهمش
-  preserveUnseenFields(known, rec);
+  // ربط الفاتورة والحركات المرتبطة مش من حقول الشاشة — الحفظ ما يلمسهمش.
+  // المصدر هو السجل المخزّن (الفوترة بتحط invoiceId عليه)، وبعده نسخة الذاكرة.
+  preserveUnseenFields(storedOrder || known, rec);
   rec.workshopId = wid();
   rec.savedAt = new Date().toISOString();
   // الأمر اللي بيتولد من تصميم بيفضل مربوط بيه بالبصمة، عشان نعرف بعدين لو التصميم اتغيّر.
