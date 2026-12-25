@@ -28,11 +28,16 @@ export function uniqueDocNumber(rows = [], counter = 0) {
 }
 
 export function invoiceStatus(inv) {
-  const total = Number(inv.total) || 0;
+  const raw = Number(inv.total) || 0;
   const paid = Number(inv.paid) || 0;
-  // فاتورة من غير بنود (إجمالي 0) مش «مدفوعة» ومش «عليها باقي» — مفيش حاجة اتحسبت
-  // أصلاً، فالحالة اسمها «فاتورة بدون بنود» عشان ما تقرأش كأن العميل مدين.
-  if (!(total > 0)) return 'empty';
+  // «بدون بنود» بتتحسب من **وجود بنود فعلًا**، مش من نوع المستند ولا من إشارة الإجمالي.
+  // ورقة تصحيح ببند ومجموعها −١١٤ كانت بتطلع «فاتورة بدون بنود» وهي فيها بند.
+  const hasLines = ((inv.lines || []).length + (inv.extras || []).length) > 0;
+  if (!hasLines && !(Math.abs(raw) > 0)) return 'empty';
+  // ورقة فرق سالبة = رصيد للعميل، مفيش تحصيل عليها
+  if (raw < 0) return 'paid';
+  const total = raw;
+  if (!(total > 0)) return 'paid';
   if (paid >= total - 0.01) return 'paid';
   return paid > 0 ? 'partial' : 'unpaid';
 }
