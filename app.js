@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v913 · 2026-12-25';
+const APP_VERSION = 'v914 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v913'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v914'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2473,6 +2473,13 @@ const digitsOf = (v) => String(v || '').replace(/\D/g, '');
 /** صفوف قايمة الأوامر بعد الفلتر والبحث. */
 function ordersListRows(query, filter = state.orderFilter || 'all', pre = null) {
   const q = String(query || '').trim();
+  // تطبيع البحث: «#17» و«أمر 17» و«0017» و«١٧» كلهم نفس السؤال.
+  const normQ = (v) => String(v || '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/#/g, ' ')
+    .replace(/أمر|رقم/g, ' ')
+    .trim();
+  const qn = normQ(q);
   const { byId } = pre || orderIndex();
   const summary = (pre && pre.summary) || ordersSummary(state.orders);
   return summary.filter((r) => {
@@ -2483,8 +2490,12 @@ function ordersListRows(query, filter = state.orderFilter || 'all', pre = null) 
     if (!q) return true;
     const o = byId.get(r.id) || {};
     const phone = (o.customer && o.customer.phone) || '';
-    return String(r.customerName || '').includes(q)
+    const num = o.number != null ? String(o.number) : '';
+    // رقم الأمر بأي شكل: 17 · #17 · 0017 · ١٧
+    const numHit = !!qn && /^\d+$/.test(qn) && num && num === String(Number(qn));
+    return String(r.customerName || '').includes(q) || (!!qn && String(r.customerName || '').includes(qn))
       || String(r.id).toLowerCase().includes(q.toLowerCase())
+      || numHit
       || (phone && (String(phone).includes(q) || (digitsOf(q).length >= 3 && digitsOf(phone).includes(digitsOf(q)))));
   });
 }
@@ -2502,7 +2513,7 @@ function ordersListHTML(query) {
       return `<div class="empty">${t('ord.emptyNew')}</div>
         <a class="btn primary block" href="#/order/new" style="margin-top:8px">${t('ord.startFirst')}</a>`;
     }
-    return `<div class="empty">${t('ord.empty')}</div>`;
+    return `<div class="empty">${t('ord.emptySearch')}</div>`;
   }
   const limit = state.orderLimit || 50;
   const page = rows.slice(0, limit);
@@ -2521,8 +2532,7 @@ function ordersListHTML(query) {
           </div>
           <div class="amt">${moneyVisible() ? egpIn(o || r, r.total) : ''}${ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''}</div>
         </a>`;
-  }).join('');
-    + moreBtn;
+  }).join('') + moreBtn;
 }
 
 /** HTML قايمة العملاء بعد البحث (اسم أو تليفون). */
