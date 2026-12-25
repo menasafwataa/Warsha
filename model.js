@@ -419,7 +419,8 @@ export function orderChecklist(draft, computed) {
   if (!hasWork) out.push({ key: 'units', label: 'مفيش وحدة', fix: 'addUnit' });
   units.forEach((u, i) => {
     if (isApplianceGap(u)) return;
-    if(!u.profileSystem)out.push({key:'profile:'+u.id,label:'القطاع مش متسجل',fix:'settingsProfile'});
+    const noProfile=((computed||{}).noProfileNeeded||[]).includes(u.id);
+    if(!u.profileSystem&&!noProfile)out.push({key:'profile:'+u.id,label:'القطاع مش متسجل',fix:'settingsProfile'});
     const st = unitSizeState(u);
     if (st === 'ok') return;
     const n = units.length > 1 ? ' ' + (i + 1) : '';
@@ -449,6 +450,9 @@ export function computeOrder(draft, settings) {
   const S = settingsForMaterial(settings, material);
   const usable = [], problems = [];
   let missingProfile=false;
+  // وحدات بأنظمة «ألواح» (سقف معلق/جبسون/كلادينج/تاندة) مش محتاجة قطاع — بنعلّمها بالمعرّف
+  // عشان قايمة «الناقص» وشريط الحفظ ما يطلبهوش من غير داعي.
+  const noProfileNeeded = units.filter((u)=>((S.systems||{})[u.system]||{}).calc==='sheets').map((u)=>u.id);
   for (const u of units) {
     const id=u.profileSystem;
     // الأنظمة اللي بتتحسب بالألواح (سقف معلق، جبسون، كلادينج، تاندة) ملهاش جدول تخصيم،
@@ -462,7 +466,7 @@ export function computeOrder(draft, settings) {
   const empty = {
     material, lines: [], itemsTotal: 0, extras: [], extrasTotal: 0, total: 0,
     areaM2: 0, cost: null, profit: null, warnings: [], problems, error: null, suggested: false,
-    priceLocked: false, missingPrices: []
+    priceLocked: false, missingPrices: [], noProfileNeeded
   };
   if(missingProfile)return {...empty,total:null,priceLocked:true,error:'مفيش قطاع محفوظ للنوع ده — اختاره من الإعدادات.'};
   if (!usable.length) return empty;
