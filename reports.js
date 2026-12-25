@@ -74,7 +74,8 @@ export function rangeReport({ from, to } = {}, docs = {}) {
       purchases: a.purchases + r.counts.purchases, expenses: a.expenses + r.counts.expenses
     }), { invoices: 0, orders: 0, purchases: 0, expenses: 0 });
     const money = { sales: null, saleReturns: null, netSales: null, salesGross: null, salesTax: null, cost: null,
-      gross: null, expenses: null, wages: null, net: null, collections: null, purchasesTotal: null, supplierPaid: null, marginPct: null };
+      gross: null, expenses: null, wages: null, net: null, collections: null, purchasesTotal: null, supplierPaid: null, marginPct: null,
+      costGross: null, returnedCost: null };
     return {
       ...money, from: from || null, to: to || null, mixed: true,
       currencies: [...groups.keys()].filter((k) => k !== 'BASE').concat(groups.has('BASE') ? [base || 'BASE'] : []),
@@ -139,7 +140,26 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
   // التكلفة بتتجمع من الأوامر اللي تكلفتها معروفة بس. أمر تكلفته «مش معروفة»
   // (أسعار ناقصة أو قطاع مرجعي) ما يتحمّلش برقم مخترع على الشهر — بيتعدّ في missingCost.
   const costKnownOrder = (o) => o && o.costKnown !== false && Number(o.costTotal) > 0;
-  const cost = r2(costOrders.filter(costKnownOrder).reduce((a, o) => a + (Number(o.costTotal) || 0), 0));
+  const costGross = r2(costOrders.filter(costKnownOrder).reduce((a, o) => a + (Number(o.costTotal) || 0), 0));
+  // تكلفة البضاعة المرتجعة تطلع من تكلفة الفترة: البضاعة رجعت المخزن، مش مصروف بيع.
+  // قبل كده المرتجع كان بينزّل المبيعات بس، فالتكلفة تفضل كاملة والربح ينزل مرتين.
+  // النسبة من نفس الفاتورة: (قيمة المرتجع ÷ إجمالي الفاتورة) × تكلفة أمرها.
+  const costByOrderId = new Map(costOrders.filter(costKnownOrder).map((o) => [o.id, Number(o.costTotal) || 0]));
+  const returnsByInvoice = new Map();
+  for (const r of rets) {
+    if (!r || r.kind !== 'sale' || !r.invoiceId) continue;
+    returnsByInvoice.set(r.invoiceId, r2((returnsByInvoice.get(r.invoiceId) || 0) + (Number(r.amount) || 0)));
+  }
+  let returnedCost = 0;
+  for (const i of invs) {
+    const ret = returnsByInvoice.get(i.id) || 0;
+    const total = Number(i.total) || 0;
+    const orderCost = costByOrderId.get(i.orderId);
+    if (!(ret > 0) || !(total > 0) || !(orderCost > 0)) continue;
+    returnedCost += orderCost * Math.min(1, ret / total);
+  }
+  returnedCost = r2(returnedCost);
+  const cost = r2(Math.max(0, costGross - returnedCost));
   const costUnknown = costOrders.filter((o) => !costKnownOrder(o)).length;
   const gross = r2(netSales - cost);
   const net = r2(gross - expensesTotal);
@@ -147,7 +167,7 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     from: from || null, to: to || null,
     counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
     sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
-    cost, gross, expenses: expensesTotal, wages: wagesTotal, net,
+    cost, costGross, returnedCost, gross, expenses: expensesTotal, wages: wagesTotal, net,
     collections, purchasesTotal, purchasesOrphans, supplierPaid,
     pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
