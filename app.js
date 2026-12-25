@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v915 · 2026-12-25';
+const APP_VERSION = 'v916 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v915'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v916'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2530,7 +2530,7 @@ function ordersListHTML(query) {
             <div class="name">${esc(r.customerName)}</div>
             <div class="sub"><bdi dir="ltr">#${esc(String((o && o.number) || String(r.id).split('-').pop()))}</bdi> · ${esc(arDate(r.date))} · ${Number(r.units) === 1 ? t('ord.unitOne') : t('ord.units', { n: Number(r.units) || 0 })} · ${r.areaM2 == null ? '—' : r.areaM2} ${r.areaM2 == null ? '' : t('common.m2')} ${inv ? t('ord.invoice', { n: inv.number }) : ''} · ${statusName(o && o.status)}${w.state === 'soon' ? t('ord.warrantySoon') : (w.state === 'expired' ? t('ord.warrantyExpired') : '')}</div>
           </div>
-          <div class="amt">${moneyVisible() ? egpIn(o || r, r.total) : ''}${ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''}</div>
+          <div class="amt">${moneyVisible() ? (o && o.priceEstimate && !o.priceApproved ? '—' : egpIn(o || r, r.total)) : ''}${ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''}</div>
         </a>`;
   }).join('') + moreBtn;
 }
@@ -5151,6 +5151,13 @@ function viewOrder(id) {
     // الأمر ممكن يكون اتحوّل في ضغطة سابقة — بنتأكد قبل ما نعمل فاتورة تانية
     const already = state.invoices.find((i) => i.orderId === o.id && i.voided !== true);
     if (already) { toast('الأمر ليه فاتورة بالفعل'); location.hash = `#/invoice/${already.id}`; return; }
+    // سعر مقترح غير معتمد = مش سعر بيع: التحويل يتوقف لحد ما صاحب الورشة يأكده صريح
+    if (o.priceEstimate && !o.priceApproved) {
+      const go = await confirmSheet(t('inv.unapprovedAsk'), {
+        okText: t('inv.unapprovedGo'), cancelText: t('common.cancel'), danger: true
+      });
+      if (!go) { toInv.disabled = false; return; }
+    }
     try {
       const invoice = await putInvoiceWithNumber((number) => {
         const rec = { ...invoiceFromOrder(o, number, { customer: customerOf(o.customerId) || o.customer, settings: state.settings }), workshopId: wid() };
@@ -5480,18 +5487,19 @@ function viewSheet(id) {
         return `<div class="muted" style="font-size:11.5px;margin:4px 2px 8px">${[...seen.values()].map((ps) => `${esc(ps.short)}: ${esc(ps.full)}`).join(' · ')}</div>`;
       })()}
       ${needsPricing ? `<div class="sum big"><span>${t('ord.needPricing')}</span><span>—</span></div>` : `<div class="sum"><span>${t('ord.itemsTotal')}</span><span>${egp(o.itemsTotal)}</span></div>`}
-      ${o.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(o.extrasTotal)}</span></div>` : ''}
-      ${Number(o.discountAmount) > 0 ? `<div class="sum"><span>${t('sheet.discount')}</span><span>${egpMinusIn(o, o.discountAmount)}</span></div>` : ''}
+      ${o.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${needsPricing ? '—' : egp(o.extrasTotal)}</span></div>` : ''}
+      ${Number(o.discountAmount) > 0 ? `<div class="sum"><span>${t('sheet.discount')}</span><span>${needsPricing ? '—' : egpMinusIn(o, o.discountAmount)}</span></div>` : ''}
       ${(() => {
         // الضريبة على العميل المسجل والورشة المسجلة بس — نفس قاعدة الفاتورة
         const tx = computeTax({ base: o.total, customer: customerOf(o.customerId) || o.customer || {}, settings: state.settings });
+        if (needsPricing) return `<div class="sum big"><span>${t('ord.needPricing')}</span><span>—</span></div>`;
         return tx.applies
           ? `<div class="sum"><span>${t('sheet.tax', { n: arDigits(tx.rate) })}</span><span>${egp(tx.amount)}</span></div>
              <div class="sum big"><span>${t('sheet.totalWithTax')}</span><span>${egp(tx.total)}</span></div>`
           : `<div class="sum big"><span>الإجمالي</span><span>${egp(o.total)}</span></div>`;
       })()}
-      ${o.deposit ? `<div class="sum"><span>${esc(t('ord.deposit'))}</span><span>${egp(o.deposit)}</span></div>
-      <div class="sum"><span>الباقي</span><span>${egp(o.total - o.deposit)}</span></div>` : ''}
+      ${o.deposit ? `<div class="sum"><span>${esc(t('ord.deposit'))}</span><span>${needsPricing ? '—' : egp(o.deposit)}</span></div>
+      <div class="sum"><span>الباقي</span><span>${needsPricing ? '—' : egp(o.total - o.deposit)}</span></div>` : ''}
       ${o.deliveryDate ? `<div class="sum"><span>ميعاد التسليم</span><span>${esc(arDate(o.deliveryDate))}${o.deliveryTime ? ' · ' + esc(arTime(o.deliveryTime)) : ''}</span></div>` : ''}
       ${o.note ? `<p class="muted">${esc(o.note)}</p>` : ''}
       <div class="sig"><span>${t('inv.signShop')}: ....................</span><span>${t('inv.signCustomer')}: ....................</span></div>
@@ -6202,6 +6210,12 @@ function viewInvoice(id, draft = null) {
   // «المدفوع» على الشاشة = مستندات الدفعات، مش رقم مخزّن على الفاتورة
   const inv = invPaid(found);
   const order = state.orders.find((o) => o.id === inv.orderId);
+  // سعر مقترح غير معتمد: العلم بيتحفظ على الفاتورة الجديدة، والفواتير القديمة
+  // (قبل العلم) بيتاخد رأيها من الأمر اللي طلعت منه — مش بنعلّم فاتورة قديمة
+  // معتمدة على إنها غير معتمدة.
+  const priceApprovedEff = inv.priceApproved === true
+    || (inv.priceApproved === undefined && !!(order && order.priceApproved === true));
+  const priceUnapproved = !!(inv.priceEstimate && !priceApprovedEff);
   // إلغاء الفاتورة: الفاتورة بتفضل في السجل برقمها وبعلامة «ملغاة»، وبتخرج من كل حساب.
   // الإلغاء ممنوع لو عليها دفعة أو مرتجع — الفلوس اتحركت فعلًا، فبترجع الأول.
   const voided = inv.voided === true;
@@ -6281,6 +6295,10 @@ function viewInvoice(id, draft = null) {
           + (discount ? `<div class="sum"><span>${t('inv.discount')}</span><span>${egpMinusIn(inv, discount)}</span></div>` : '')
           + (tax ? `<div class="sum"><span>${t('inv.taxLine', { r: arDigits(inv.taxRate) })}</span><span>${egp(tax)}</span></div>` : '');
       })()}
+      ${priceUnapproved ? `<div class="card" style="border:1px solid #e0b4b4;background:#fff6f6;margin:0 0 8px;padding:10px">
+        <b>${t('inv.unapprovedTitle')}</b>
+        <div class="muted" style="font-size:12px;margin-top:4px">${t('inv.unapprovedNote')}</div>
+      </div>` : ''}
       <div class="sum big"><span>${inv.taxAmount ? t('inv.totalWithTax') : t('inv.total')}</span><span>${egp(inv.total)}</span></div>
       ${/* شاشة الفاتورة ورقة بتتسلّم للعميل: ممنوع فيها أي حاجة عن طريقة حساب السعر.
            كان فيها «تقديري — محسوب من التكلفة + ٣٠٪» بكلاس no-print، وطلع في الطبع.

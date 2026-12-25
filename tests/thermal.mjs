@@ -74,7 +74,10 @@ const order = {
   const { readFileSync } = await import('node:fs');
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   // النافذة ٢٤ ألف حرف: كود المعاينة/الطباعة في شاشة الفاتورة زاد، وكانت بتقطع قبل النداء
-  const view = app.slice(app.indexOf('function viewInvoice('), app.indexOf('function viewInvoice(') + 24000);
+  // النافذة بتخلص عند أول دالة بعد viewInvoice — مش رقم ثابت بيقطع لما الشاشة تكبر
+  const vStart = app.indexOf('function viewInvoice(');
+  const vEnd = app.indexOf('\nfunction ', vStart + 10);
+  const view = app.slice(vStart, vEnd > 0 ? vEnd : vStart + 24000);
   ok(/const inv = invPaid\(found\)/.test(view), 'شاشة الفاتورة بتحسب المدفوع/المرتجعات من المستندات');
   ok(/printThermal\((minv|inv), state\.settings/.test(view), 'الطباعة الحرارية بتاخد نفس الفاتورة المحسوبة');
   ok(/invoiceMoneyLines\(/.test(view), 'الحرارية بتاخد أرقام invoiceMoneyLines نفسها');
