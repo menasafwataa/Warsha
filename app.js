@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v893 · 2026-12-25';
+const APP_VERSION = 'v894 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v893'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v894'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2428,15 +2428,32 @@ function bindListSearch() {
     listSearchTimer = setTimeout(() => {
       if (id === 'custSearch') {
         state.custQuery = val;
+        state.customerLimit = 50;
         const box = document.querySelector('#custList');
         if (box) box.innerHTML = customersListHTML(val);
       } else {
         state.orderQuery = val;
+        state.orderLimit = 50;
         const box = document.querySelector('#ordList');
         if (box) box.innerHTML = ordersListHTML(val);
       }
     }, 250);
   }, true);
+  // «المزيد»: ٥٠ صف في المرة. ٣٠٠٠ صف مرة واحدة كانت بتخلي القايمة تتجمّد.
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-more]') : null;
+    if (!b) return;
+    e.preventDefault();
+    if (b.dataset.more === 'orders') {
+      state.orderLimit = (state.orderLimit || 50) + 50;
+      const box = document.querySelector('#ordList');
+      if (box) box.innerHTML = ordersListHTML(state.orderQuery || '');
+    } else {
+      state.customerLimit = (state.customerLimit || 50) + 50;
+      const box = document.querySelector('#custList');
+      if (box) box.innerHTML = customersListHTML(state.custQuery || '');
+    }
+  });
 }
 
 /** فهارس القايمة: بحث بالـid في Map بدل find خطي لكل صف (كان O(n²)). */
@@ -2487,7 +2504,12 @@ function ordersListHTML(query) {
     }
     return `<div class="empty">${t('ord.empty')}</div>`;
   }
-  return rows.map((r) => {
+  const limit = state.orderLimit || 50;
+  const page = rows.slice(0, limit);
+  const moreBtn = rows.length > page.length
+    ? `<button class="btn block" data-more="orders" style="margin-top:8px">${t('list.more', { n: arDigits(rows.length - page.length) })}</button>`
+    : '';
+  return page.map((r) => {
     const o = idx.byId.get(r.id);
     const inv = idx.invByOrder.get(r.id);
     const w = warrantyState(o || {}, state.settings);
@@ -2500,6 +2522,7 @@ function ordersListHTML(query) {
           <div class="amt">${moneyVisible() ? egpIn(o || r, r.total) : ''}${ds.key === 'late' ? `<div class="badge warn" style="margin-top:4px">${esc(ds.label)}</div>` : ds.key === 'soon' ? `<div class="badge" style="margin-top:4px">${esc(ds.label)}</div>` : ''}</div>
         </a>`;
   }).join('');
+    + moreBtn;
 }
 
 /** HTML قايمة العملاء بعد البحث (اسم أو تليفون). */
