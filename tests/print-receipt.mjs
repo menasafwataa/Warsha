@@ -30,7 +30,11 @@ assert.ok(/size: 58mm 200mm; margin: 2mm/.test(app), 'مفيش @page بمقاس 
 assert.ok(/classList\.add\('print-receipt-58'\)/.test(app), 'كلاس رول ٥٨ مش بيتضاف');
 assert.ok(/classList\.remove\('print-receipt-58'\)/.test(app), 'كلاس رول ٥٨ مش بيتنضّف');
 assert.ok(/body\.print-receipt-58 \.paper[^}]*width: 54mm/.test(css), 'عرض ورق ٥٨ مش متظبط');
-assert.ok(/body\.print-receipt-58 \.paper \{[^}]*font-size: 8\.5pt/.test(css), 'خط ٥٨ مش أصغر');
+assert.ok(/body\.print-receipt-58 \.paper \{[^}]*font-size: 8pt/.test(css), 'خط ٥٨ مش أصغر');
+assert.ok(/body\.print-receipt-58 \.paper table \{[^}]*table-layout: fixed/.test(css), 'جدول ٥٨ مش ثابت العرض');
+assert.ok(/body\.print-receipt-58 \.paper td \{[^}]*overflow-wrap: anywhere/.test(css), 'خلايا ٥٨ مش بتكسر الأرقام');
+assert.ok(/body\.print-receipt-58 \.paper td \{[^}]*min-width: 0/.test(css), 'خلايا ٥٨ مش بتصغر');
+assert.ok(/body\.print-receipt-58 \.paper td\[data-label="م²"\][\s\S]{0,200}display: none/.test(css), 'أعمدة ٥٨ الزيادة لسه ظاهرة');
 ok('رول ٥٨: مقاس وعرض وخط خاصين بيه');
 
 // ٤) A4 لسه زي ما هو (الوضع مش بيمسّه)
