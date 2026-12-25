@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v892 · 2026-12-25';
+const APP_VERSION = 'v893 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v892'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v893'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16804,7 +16804,8 @@ function viewUsers() {
       <h2>مستخدم جديد</h2>
       <div class="field"><label>الاسم *</label><input id="uName" placeholder="مثال: محمود المحاسب"></div>
       <div class="field"><label>الصلاحية</label><select id="uRole">
-        ${ROLES.filter((r) => r.key !== 'owner').map((r) => `<option value="${esc(r.key)}">${esc(roleLabel(r.key))}</option>`).join('')}
+        ${ROLES.filter((r) => r.key !== 'owner').sort((a, b) => (a.key === 'tech' ? -1 : b.key === 'tech' ? 1 : 0))
+    .map((r) => `<option value="${esc(r.key)}"${r.key === 'tech' ? ' selected' : ''}>${esc(roleLabel(r.key))}</option>`).join('')}
       </select></div>
       <div class="field"><label>${esc(t('users.pinLabel'))}</label>
         <input id="uPin" type="password" inputmode="numeric" autocomplete="off" placeholder="••••"></div>
