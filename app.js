@@ -4764,7 +4764,8 @@ function viewOrder(id) {
         ${p.paint ? row(t('prof.paint'), p.paint) : ''}
         ${p.wages ? row(t('prof.wages'), p.wages) : ''}
         ${p.extras ? row(t('prof.extras'), p.extras) : ''}
-        ${row(t('prof.cost'), p.costTotal)}
+        ${p.known ? row(t('prof.cost'), p.costTotal)
+          : `<div class="sum"><span>${t('prof.cost')}</span><b>${t('prof.costIncomplete')}</b></div>`}
         <div class="sum"><span><b>${t('prof.profit')}</b></span><b>${p.known ? egp(p.profit) + (p.marginPct != null ? ' · ' + t('prof.margin', { n: pctLabel(p.marginPct) }) : '') : t('prof.unknown')}</b></div>
         ${p.known ? '' : `<p class="muted" style="font-size:12px">${p.saleKnown ? t('prof.why', { list: p.missing.slice(0, 3).join(' · ') }) : t('prof.noSale')}</p>`}
       </div>`;
