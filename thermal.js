@@ -20,10 +20,9 @@ export function receiptCanvas(inv, settings, dots = 576) {
   const k = dots / 576;
   const sc = (v) => Math.max(8, Math.round(v * k));
   const pad = Math.round(dots * 0.04);
-  const narrow = k < 0.8;
   const font = (px, bold) => `${bold ? '700 ' : ''}${sc(px)}px "Segoe UI", Tahoma, "Noto Naskh Arabic", sans-serif`;
   const rows = (inv.lines || []).length + (inv.extras || []).length;
-  const h = sc(60) + rows * sc(26) + sc(190) + (Number(inv.returned) > 0 ? sc(44) : 0) + (Number(inv.discountAmount) > 0 ? sc(44) : 0) + (narrow ? sc(40) : 0);
+  const h = sc(60) + rows * sc(26) + sc(190) + (Number(inv.returned) > 0 ? sc(44) : 0) + (Number(inv.discountAmount) > 0 ? sc(44) : 0) + sc(30);
   const cv = document.createElement('canvas');
   cv.width = dots; cv.height = h;
   const ctx = digitsOn(cv.getContext('2d'));
@@ -50,11 +49,9 @@ export function receiptCanvas(inv, settings, dots = 576) {
   ctx.fillRect(pad, y, dots - 2 * pad, 1); y += sc(18);
   ctx.font = font(15);
   for (const l of inv.lines || []) {
-    // على ٥٨ مم: البند + العدد + الإجمالي. المقاس بيتشال — مش لاقي مكانه على ورقة ضيقة
-    const label = narrow
-      ? `${l.name}${l.count > 1 ? ' × ' + l.count : ''}`
-      : `${l.name} ${l.size}${l.count > 1 ? ' · عدد ' + l.count : ''}`;
-    row(label, egp(l.total), y);
+    // نفس القالب على أي عرض: البند والمقاس والعدد. العرض الضيق بيصغّر الخط
+    // وبيقصّر النص على قد المساحة — مش بيغيّر السطور.
+    row(`${l.name} ${l.size}${l.count > 1 ? ' · عدد ' + l.count : ''}`, egp(l.total), y);
     y += sc(24);
   }
   for (const e of inv.extras || []) {
@@ -100,13 +97,7 @@ export function receiptCanvas(inv, settings, dots = 576) {
     row('المرتجعات', egpMinus(returned), y); y += sc(20);
     row('الصافي', egp(net), y); y += sc(20);
   }
-  // على ٥٨ مم السطر الواحد بيتقسم سطرين: المدفوع والباقي مش بيدخلوا مع بعض
-  if (narrow) {
-    row('المدفوع', egp(paid), y); y += sc(20);
-    row('الباقي', egp(remaining), y);
-  } else {
-    ctx.fillText(`المدفوع ${egp(paid)} · الباقي ${egp(remaining)}`, dots - pad, y, dots - 2 * pad);
-  }
+  ctx.fillText(`المدفوع ${egp(paid)} · الباقي ${egp(remaining)}`, dots - pad, y, dots - 2 * pad);
   // كاش المرتجع سطر كلام تحت المدفوع — مش سطر في عمود الجمع
   if (cashBack > 0) {
     y += sc(20);
