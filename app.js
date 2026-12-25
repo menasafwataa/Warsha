@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v943 · 2026-12-25';
+const APP_VERSION = 'v944 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v943'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v944'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4985,6 +4985,7 @@ function viewOrder(id) {
         ${p.extras ? row(t('prof.extras'), p.extras) : ''}
         ${p.known ? row(t('prof.cost'), p.costTotal)
           : `<div class="sum"><span>${t('prof.cost')}</span><b>${t('prof.costIncomplete')}</b></div>`}
+        ${p.remakeCount ? `<div class="sum"><span>منها ريميك <span class="muted" style="font-size:11px">(${arDigits(p.remakeCount)})</span></span><b>${p.remakeCost == null ? 'مش معروف' : egpMinus(p.remakeCost)}</b></div>` : ''}
         <div class="sum"><span><b>${t('prof.profit')}</b></span><b>${p.known ? egp(p.profit) + (p.marginPct != null ? ' · ' + t('prof.margin', { n: pctLabel(p.marginPct) }) : '') : t('prof.unknown')}</b></div>
         ${p.known ? '' : `<p class="muted" style="font-size:12px">${p.saleKnown ? t('prof.why', { list: p.missing.slice(0, 3).join(' · ') }) : t('prof.noSale')}</p>`}
       </div>`;
@@ -13264,7 +13265,9 @@ function orderCostOf(order) {
     accessoryDeliveries: acc.deliveries,
     accessoryNeeds: needs,
     // أجور الصنايعية المربوطة بالأمر بتدخل تكلفته — من غير كده الربح بيطلع أعلى من الحقيقة
-    wageEntries: state.wages || []
+    wageEntries: state.wages || [],
+    // الريميك بيتخصم من ربح أمره (قرار مينا ٢٥ ديسمبر) — الإعادة مش ربح
+    remakes: state.remakes || []
   });
 }
 

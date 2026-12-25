@@ -4,6 +4,7 @@ import { computeOrder } from './model.js';
 import { batchCost, batchProgress } from './painting.js';
 import { accessoryIssueCost } from './accessories.js';
 import { wageSplit } from './workers.js';
+import { remakeCost } from './remake.js';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -47,7 +48,7 @@ export function orderWagesOf(order = {}, wageEntries = [], settings = {}) {
 
 export function orderProfit({
   order = {}, settings = {}, returns = [], paintingBatches = [], paintingReturns = [],
-  accessoryIssues = [], accessoryDeliveries = [], accessoryNeeds = [], wageEntries = []
+  accessoryIssues = [], accessoryDeliveries = [], accessoryNeeds = [], wageEntries = [], remakes = []
 } = {}) {
   const wages = orderWagesOf(order, wageEntries, settings);
   // الأمر المحفوظ بيخزّن الخصم في discount/discountAmount، وcomputeOrder بيقرا
@@ -111,7 +112,19 @@ export function orderProfit({
     : null;
   // التكلفة أو الربح ما يطلعوش رقم وهو مش معروف: بند ناقص (دهان/إكسسوار) = «مش معروف»،
   // مش صفر — وإلا الربح بيطلع = البيع كله بهامش ١٠٠٪.
-  const known = !!(cost && cost.known !== false && sale != null && ret.known && paintingKnown && accKnown && costTotal != null);
+  // تكلفة الريميك على الأمر: قرار مينا ٢٥ ديسمبر — الإعادة بتتاكل من ربح أمرها،
+  // وبند واحد من غير تكلفة بيخلي الربح «مش معروف» مش أقل من الحقيقة.
+  const myRemakes = (remakes || []).filter((r) => r && r.orderId === order.id);
+  let remakeTotal = 0;
+  let remakeKnown = true;
+  for (const r of myRemakes) {
+    const rc = remakeCost(r);
+    if (rc.total == null) remakeKnown = false;
+    else remakeTotal = r2(remakeTotal + rc.total);
+  }
+  const remakeValue = remakeKnown ? remakeTotal : null;
+  if (!remakeKnown) missing.push('ريميك');
+  const known = !!(cost && cost.known !== false && sale != null && ret.known && paintingKnown && accKnown && costTotal != null && remakeKnown);
   return {
     sale, netSale, saleEstimated,
     materials: mats,
@@ -135,8 +148,10 @@ export function orderProfit({
       ? `الدهان محسوب بفاتورة الدفعة، وبند الدهان في الإعدادات (${r2(paintInCost)} ج) اتشال عشان مايتحسبش مرتين`
       : '',
     returns: ret.total, returnsCount: ret.count, returnsKnown: ret.known,
-    profit: known ? r2(netSale - costTotal) : null,
-    marginPct: known && netSale > 0 ? Math.round(((netSale - costTotal) / netSale) * 1000) / 10 : null,
+    remakeCost: remakeValue,
+    remakeCount: myRemakes.length,
+    profit: known ? r2(netSale - costTotal - (remakeValue || 0)) : null,
+    marginPct: known && netSale > 0 ? Math.round(((netSale - costTotal - (remakeValue || 0)) / netSale) * 1000) / 10 : null,
     known,
     missing,
     saleKnown: sale != null
