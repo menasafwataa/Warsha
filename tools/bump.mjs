@@ -12,9 +12,11 @@ const date = process.argv[3] || new Date().toISOString().slice(0, 10);
 
 const edit = (file, from, to, label) => {
   const s = readFileSync(file, 'utf8');
-  const out = s.replace(from, to);
-  if (out === s) { console.error(`✗ ${label}: النص المطلوب مش موجود في ${file}`); process.exit(1); }
-  writeFileSync(file, out);
+  // الاختبار على وجود النص مش على تغيّر الملف: الترقية لنفس الرقم كانت بتفشل
+  // لأن الناتج = الأصل، فالبوابة كانت بتقول «النص مش موجود» وهو موجود.
+  const re = new RegExp(from.source, from.flags.includes('g') ? from.flags : from.flags + 'g');
+  if (!re.test(s)) { console.error(`✗ ${label}: النص المطلوب مش موجود في ${file}`); process.exit(1); }
+  writeFileSync(file, s.replace(new RegExp(from.source, from.flags.includes('g') ? from.flags : from.flags + 'g'), to));
   console.log(`  ${label} → v${v}`);
 };
 
