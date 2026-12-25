@@ -115,7 +115,7 @@ import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUni
 import { wasteReport, wasteFromCut } from './waste.js';
 import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
 import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD, WORK_ORDER_HEAD_EN } from './branding.js';
-import { quoteSheet, quoteTotalForCustomer } from './quote-sheet.js';
+import { quoteSheet, quoteTotalForCustomer, priceSourceText } from './quote-sheet.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins } from './access.js';
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
 import { translateDom, uiLabel, partsLabel, localizeDatesDom } from './en-extra.js';
@@ -153,13 +153,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v881 · 2026-12-25';
+const APP_VERSION = 'v882 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v881'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v882'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3425,7 +3425,7 @@ function viewEditor(orderId) {
           : (line.source === 'التكلفة + الهامش' && !draft.priceApproved
             ? `<b>${esc(t('ord.notRecorded'))}</b> — ${esc(t('ord.suggested'))}: ${line.areaM2} ${t('common.m2')} × ${egp(line.pricePerM2)} = ${egp(line.total)}`
             : `${line.areaM2} ${t('common.m2')} × ${egp(line.pricePerM2)} = <b>${egp(line.total)}</b>`)
-          + ` · <span class="muted">${esc(t('ord.priceFrom'))} ${esc(line.source === 'التكلفة + الهامش' && draft.priceApproved ? t('ord.approved') : (line.source || '—'))}</span>`)
+          + ` · <span class="muted">${esc(t('ord.priceFrom'))} ${esc(line.source === 'التكلفة + الهامش' && draft.priceApproved ? t('ord.approved') : priceSourceText(line.source))}</span>`)
         : (unitSizeState(u) === 'empty'
           ? '<span class="muted">اكتب العرض والارتفاع بالسنتيمتر</span>'
           : `<span class="muted">${esc(reason || '—')}</span>`);
@@ -21297,6 +21297,10 @@ function viewPrintDoc(orderId, kind) {
       ].filter((r) => r.value !== '' && r.value != null),
       note: [
         (src && src.terms) || '',
+        // مصدر السعر على الورقة: عمود واحد واضح بدل ما صاحب الورشة يفتكر إنه سعر عميل
+        (!quotePricesUnknown && sheet && sheet.sources.length
+          ? `${tl('ord.priceFrom')} ${sheet.sources.map((x) => priceSourceText(x)).join(' · ')}`
+          : ''),
         (() => {
           try {
             // الضريبة على الورقة من لقطة النسخة وقت إنشائها، مش من إعدادات النهارده
