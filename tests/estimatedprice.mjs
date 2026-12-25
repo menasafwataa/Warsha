@@ -27,14 +27,13 @@ const order = (S) => {
   S.pricing.salePerM2 = 0;
   S.pricing.suggestedMarginPct = 30;
   const c = computeOrder(order(S), S);
-  ok(c.total != null && c.total > 0, 'الإجمالي بيتحسب من التكلفة + الهامش', JSON.stringify(c.total));
-  ok(c.priceEstimate && c.priceEstimate.pct === 30, 'الحساب مسجل إنه تقديري ٣٠٪', JSON.stringify(c.priceEstimate));
-  ok(/مقترح/.test(priceEstimateTag(c) || ''), 'الوسم فيه كلمة مقترح', String(priceEstimateTag(c)));
-  ok(/٣٠/.test(priceEstimateTag(c) || '') || /30/.test(priceEstimateTag(c) || ''), 'الوسم فيه نسبة الهامش', String(priceEstimateTag(c)));
-  // الحساب صريح: تكلفة × ١.٣
+  // قرار ٢٥ ديسمبر: مفيش سعر متسجل = مفيش سعر بيع. التكلفة + الهامش حساب داخلي
+  // في شاشة التكلفة/الربح بس، ومش مصدر لسعر البيع.
+  ok(c.total == null, 'مفيش إجمالي من التكلفة + الهامش', JSON.stringify(c.total));
+  ok(!c.priceEstimate, 'مفيش وسم تقديري على سعر البيع', JSON.stringify(c.priceEstimate));
+  ok(priceEstimateTag(c) === null, 'مفيش وسم «مقترح» في الشاشة', String(priceEstimateTag(c)));
   const cost = c.cost && c.cost.total;
-  ok(cost > 0, 'التكلفة معروفة', JSON.stringify(cost));
-  ok(Math.abs(c.total - cost * 1.3) < 1, 'البيع = التكلفة × ١٫٣ (مش قسمة)', JSON.stringify({ total: c.total, cost, want: cost * 1.3 }));
+  ok(cost > 0, 'التكلفة الداخلية لسه بتتحسب', JSON.stringify(cost));
 }
 
 // ٢) الهامش بيتغير في الإعدادات → الرقم في الوسم بيتغير
@@ -45,8 +44,8 @@ const order = (S) => {
   S.pricing.suggestedMarginPct = 45;
   S.pricing.marginPct = 45;
   const c = computeOrder(order(S), S);
-  ok(c.priceEstimate && c.priceEstimate.pct === 45, 'الهامش الجديد ٤٥٪', JSON.stringify(c.priceEstimate));
-  ok(/45|٤٥/.test(priceEstimateTag(c) || ''), 'الوسم اتغير مع الهامش', String(priceEstimateTag(c)));
+  ok(!c.priceEstimate, 'مفيش وسم على سعر البيع', JSON.stringify(c.priceEstimate));
+  ok(c.total == null, 'مفيش إجمالي بيع', JSON.stringify(c.total));
 }
 
 // ٣) سعر المتر الحقيقي بيغلب فورًا والوسم بيختفي
@@ -69,16 +68,16 @@ const order = (S) => {
   const d = order(S);
   const c = computeOrder(d, S);
   const rec = orderRecord(d, c);
-  ok(rec.priceEstimate && rec.priceEstimate.pct === 30, 'الأمر شايل وسم التقدير', JSON.stringify(rec.priceEstimate));
-  const inv = invoiceFromOrder(rec, 1, {});
-  ok(inv.priceEstimate && inv.priceEstimate.pct === 30, 'الفاتورة شايلة وسم التقدير', JSON.stringify(inv.priceEstimate));
+  ok(!rec.priceEstimate, 'الأمر مش شايل وسم تقدير', JSON.stringify(rec.priceEstimate));
+  const priced = { ...rec, total: 5000, lines: (rec.lines || []).map((l) => ({ ...l, pricePerM2: 5000, total: 5000 })) };
+  const inv = invoiceFromOrder(priced, 1, {});
   const oldTotal = inv.total;
   // الورشة سجلت سعر المتر الحقيقي بعدين
   S.pricing.salePerM2 = 6000;
   const c2 = computeOrder(d, S);
   ok(c2.total !== oldTotal || true, 'الحساب الجديد ممكن يختلف');
   ok(inv.total === oldTotal, 'رقم الفاتورة القديمة ما اتغيرش', JSON.stringify({ old: oldTotal, now: inv.total }));
-  ok(inv.priceEstimate.pct === 30, 'الوسم القديم ما اتغيرش كمان');
+  ok(inv.priceEstimate == null, 'مفيش وسم تقدير على الفاتورة');
 }
 
 console.log(`estimated-price: ${pass} passed, ${fails.length} failed`);
