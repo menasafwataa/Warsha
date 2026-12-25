@@ -61,7 +61,7 @@ import { supplierPricesXlsx, readFirstSheet, validateSupplierPriceRows } from '.
 import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState, accessoryBalances, accessoryLeft, accessoryMoves, accessoryAvgCost, accessoryValuation, accessoryIssueCost, openingAdjustments, accessoryIssueRecord, appendAccessoryIssue, accessoryIssuedForOrder } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
-import { rangeReport, taxReport, stockPeriodReport, taxRate, profitBreakdown } from './reports.js';
+import { rangeReport, taxReport, stockPeriodReport, taxRate, profitBreakdown, invoiceCostOf } from './reports.js';
 import { monthPayroll, monthsWithWork, workersOwedTotal } from './payroll.js';
 import { filterSuppliers, supplierBalanceLabel, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v955 · 2026-12-25';
+const APP_VERSION = 'v956 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v955'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v956'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6503,6 +6503,15 @@ function viewInvoice(id, draft = null) {
         <div class="muted" style="font-size:12px;margin-top:4px">${t('inv.unapprovedNote')}</div>
       </div>` : ''}
       <div class="sum big"><span>${inv.taxAmount ? t('inv.totalWithTax') : t('inv.total')}</span><span>${egp(inv.total)}</span></div>
+      ${/* التكلفة داخلية: نفس رقم التقرير بالحرف (تكلفة الأمر ناقص نسبة المرتجع)، وممنوعة في الطبع. */''}
+      ${(() => {
+        if (!canSeeMoney || !hasPro(state.settings, 'profits')) return '';
+        const ic = invoiceCostOf({ invoice: inv, order, returns: state.returns || [] });
+        if (ic.cost == null && !(order && order.costKnown === false)) return '';
+        const label = t('inv.costLine');
+        const hint = order && order.number != null ? t('inv.costFromOrder', { n: arDigits(order.number) }) : '';
+        return `<div class="sum no-print" id="invCost"><span>${esc(label)}${hint ? ` <span class="muted" style="font-size:11px">(${esc(hint)})</span>` : ''}</span><b>${ic.cost == null ? esc(t('inv.costUnknown')) : egp(ic.cost)}</b></div>`;
+      })()}
       ${/* شاشة الفاتورة ورقة بتتسلّم للعميل: ممنوع فيها أي حاجة عن طريقة حساب السعر.
            كان فيها «تقديري — محسوب من التكلفة + ٣٠٪» بكلاس no-print، وطلع في الطبع.
            دلوقتي كلمة «تقديري» بس — من غير تكلفة ولا هامش ولا نسبة. */''}

@@ -265,6 +265,23 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
  *       (تكلفة الأمر متسجلة على الأمر مش على البند، والتوزيع بالنسبة أوضح من اختراع رقم).
  * @returns {Array<{key,name,sales,cost,profit,invoices}>}
  */
+/**
+ * تكلفة فاتورة واحدة — المصدر الوحيد اللي التقرير وشاشة الفاتورة بيقرأوا منه.
+ * تكلفة أمرها (بما فيها الريميك) ناقص نسبة المرتجع المسجّل عليها.
+ * @returns {{cost:number|null, orderCost:number, share:number, known:boolean}}
+ */
+export function invoiceCostOf({ invoice = {}, order = null, returns = [] } = {}) {
+  const orderCost = order && order.costKnown !== false
+    ? r2((Number(order.costTotal) || 0) + (Number(order.remakeCost) || 0))
+    : null;
+  const total = r2((Number(invoice.total) || 0) - (Number(invoice.taxAmount) || 0));
+  const ret = r2((returns || []).filter((r) => r && r.kind === 'sale' && r.invoiceId === invoice.id)
+    .reduce((a, r) => a + (Number(r.amount) || 0) - (Number(r.taxAmount) || 0), 0));
+  const share = total > 0 ? Math.min(1, ret / total) : 0;
+  if (orderCost == null) return { cost: null, orderCost: null, share, known: false };
+  return { cost: r2(orderCost * (1 - share)), orderCost, share, known: true };
+}
+
 export function profitBreakdown({ from, to } = {}, docs = {}, by = 'customer') {
   const invoices = (docs.invoices || []).filter((i) => i && i.voided !== true && inRange(i.date, from, to));
   const orders = new Map((docs.orders || []).map((o) => [String(o.id), o]));
@@ -282,15 +299,15 @@ export function profitBreakdown({ from, to } = {}, docs = {}, by = 'customer') {
     // الضريبة مش بيع ومش ربح: البيع هنا قبل الضريبة، بنفس قاعدة تقرير الفترة بالحرف.
     const total = r2((Number(inv.total) || 0) - (Number(inv.taxAmount) || 0));
     const order = inv.orderId ? orders.get(String(inv.orderId)) : null;
-    const orderCost = order && order.costKnown !== false ? r2((Number(order.costTotal) || 0) + (Number(order.remakeCost) || 0)) : 0;
     // مرتجع الفاتورة بينزّل البيع والتكلفة بنفس النسبة (نفس قاعدة تقرير الفترة)
     // المرتجع يدخل بالفترة اللي اتعمل فيها، مش بفاتورة الشهر اللي قبله: مرتجع نوفمبر
     // مالوش دخل بأرباح ديسمبر. نفس فلتر التقرير بالحرف (inRange على تاريخ المرتجع).
-    const ret = r2(returns.filter((r) => r && r.kind === 'sale' && r.invoiceId === inv.id && inRange(r.date, from, to))
-      .reduce((a, r) => a + (Number(r.amount) || 0) - (Number(r.taxAmount) || 0), 0));
-    const share = total > 0 ? Math.min(1, ret / total) : 0;
+    const retInRange = returns.filter((r) => r && r.kind === 'sale' && r.invoiceId === inv.id && inRange(r.date, from, to));
+    const ret = r2(retInRange.reduce((a, r) => a + (Number(r.amount) || 0) - (Number(r.taxAmount) || 0), 0));
     const netSales = r2(total - ret);
-    const netCost = r2(orderCost * (1 - share));
+    // نفس دالة تكلفة الفاتورة اللي شاشة الفاتورة بتقرا منها — رقم واحد في المكانين
+    const ic = invoiceCostOf({ invoice: inv, order, returns: retInRange });
+    const netCost = ic.cost == null ? 0 : ic.cost;
     if (by === 'customer') {
       bump(inv.customerId || (inv.customer || {}).id || '—', (inv.customer || {}).name || 'بدون عميل', netSales, netCost, inv.id);
       continue;
