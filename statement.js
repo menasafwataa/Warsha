@@ -4,7 +4,7 @@
 import { egp, egpIn, arDigits, arDatesInText } from './model.js';
 import { t } from './i18n.js';
 import { reasonShown } from './returns.js';
-import { liveInvoices } from './invoice.js';
+import { liveInvoices, paidFromDocs } from './invoice.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -28,8 +28,10 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
       label: t('stmt.invoice', { n: inv.number }),
       debit: r2(inv.total), credit: 0, refId: inv.id
     });
-    if (Number(inv.paid) > 0) {
-      rows.push({ date: inv.date, kind: 'payment', label: t('stmt.payment', { n: inv.number }), debit: 0, credit: r2(inv.paid), refId: inv.id });
+    // المدفوع على الفاتورة من **مستندات الدفعات**، مش من رقم مخزّن على الفاتورة.
+    const paidOnInv = paidFromDocs(inv.id, payments);
+    if (paidOnInv > 0) {
+      rows.push({ date: inv.date, kind: 'payment', label: t('stmt.payment', { n: inv.number }), debit: 0, credit: r2(paidOnInv), refId: inv.id });
     }
   }
   for (const p of payments) {
@@ -56,7 +58,8 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
   }
   const totals = {
     invoices: r2(invoices.reduce((a, i) => a + (Number(i.total) || 0), 0)),
-    paid: r2(invoices.reduce((a, i) => a + (Number(i.paid) || 0), 0)),
+    // المدفوع من مستندات الدفعات — نفس مصدر سطر الدفعة ونفس مصدر الباقي
+    paid: r2(invoices.reduce((a, i) => a + paidFromDocs(i.id, payments), 0)),
     collections: r2(payments.filter((p) => !(p.invoiceId && invoices.some((i) => i.id === p.invoiceId)))
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
     returns: r2(returns.filter((r) => r.kind === 'sale').reduce((a, r) => a + (Number(r.amount) || 0), 0)),

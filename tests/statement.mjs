@@ -6,11 +6,15 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
 const near = (a, b, t = 0.01) => Math.abs(Number(a) - Number(b)) <= t;
 
 const customer = { id: 'c1', name: 'أحمد', openingBalance: 500 };
+// المدفوع مصدره مستندات الدفعات (الفاتورة مش بتخزّن paid — الهجرة بتشيله)
 const invoices = [
-  { id: 'i1', number: 1, date: '2026-12-01', total: 10000, paid: 4000, customerId: 'c1' },
-  { id: 'i2', number: 2, date: '2026-12-05', total: 3000, paid: 0, customerId: 'c1' }
+  { id: 'i1', number: 1, date: '2026-12-01', total: 10000, customerId: 'c1' },
+  { id: 'i2', number: 2, date: '2026-12-05', total: 3000, customerId: 'c1' }
 ];
-const payments = [{ id: 'p1', date: '2026-12-06', amount: 1000, invoiceId: null, note: 'تحصيل نقدي' }];
+const payments = [
+  { id: 'p0', date: '2026-12-01', amount: 4000, invoiceId: 'i1', method: 'cash' },
+  { id: 'p1', date: '2026-12-06', amount: 1000, invoiceId: null, note: 'تحصيل نقدي' }
+];
 const returns = [{ id: 'r1', kind: 'sale', date: '2026-12-07', amount: 500, reason: 'عيب' }];
 const orders = [{ id: 'o1', invoiceId: 'i1' }, { id: 'o2', invoiceId: null }];
 
