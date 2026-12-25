@@ -55,10 +55,13 @@ export function receiptCanvas(inv, settings, dots = 576) {
   if (discount > 0) {
     ctx.font = font(16);
     // الخصم بيتحسب قبل الضريبة، فـ«قبل الخصم» = الأساس + الخصم (كان ناقص ١٤٠ ج في الفاتورة اللي عليها ضريبة)
+    // نفس حساب الـA4 بالحرف: الأساس (صافي، قبل الخصم) ← الخصم ← الضريبة ← الإجمالي.
+    // قبل كده كان بيكتب «قبل الخصم» شامل ضريبة الأساس القديم (١٬١٤٠) جنب ضريبة ١٢٦
+    // وإجمالي ١٬٠٢٦ — يعني ١٤ ج فرق وسطرين ضريبة على نفس الورقة.
     const rate = Number(inv.taxRate) > 0 ? Number(inv.taxRate) : 0;
     const base = inv.taxBase != null ? Number(inv.taxBase) : (rate > 0 ? Number(inv.total) / (1 + rate / 100) : Number(inv.total));
-    const gross = Math.round((base + discount) * (1 + rate / 100) * 100) / 100;
-    ctx.fillText('قبل الخصم', dots - pad, y); money(egp(gross), y); y += 22;
+    const netBefore = Math.round((base + discount) * 100) / 100;
+    ctx.fillText('الشغل قبل الخصم', dots - pad, y); money(egp(netBefore), y); y += 22;
     ctx.fillText('الخصم', dots - pad, y); money(egpMinus(discount), y); y += 22;
   }
   ctx.font = font(22, true);
