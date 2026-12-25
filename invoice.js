@@ -160,6 +160,29 @@ export function withDocumentedPaid(inv = {}, payments = [], returns = []) {
   return next;
 }
 
+/**
+ * أرقام الفاتورة المعروضة (شاشة + ورق) من مكان واحد:
+ * الإجمالي − المرتجعات = الصافي، وكاش المرتجع سطر مستقل (+) بيتحسب في الباقي.
+ * الباقي من withDocumentedPaid — مش من رقم مخزّن على الفاتورة.
+ */
+export function invoiceMoneyLines(inv = {}, returns = [], payments = []) {
+  const doc = withDocumentedPaid(inv, payments, returns) || {};
+  const total = r2(Number(inv.total) || 0);
+  const returned = r2(doc.returned);
+  const cashBack = r2((returns || [])
+    .filter((r) => r && r.kind === 'sale' && r.refund === 'cash' && r.invoiceId === inv.id)
+    .reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  return {
+    total,
+    returned,
+    cashBack,
+    // الصافي المعروض مالوش كاش المرتجع جواه: الكاش سطر لوحده، وإلا بيتحسب مرتين
+    net: r2(Math.max(0, r2(total - returned))),
+    paid: r2(doc.paid),
+    remaining: r2(doc.remaining)
+  };
+}
+
 /** كشف حساب العميل: أوامره وفواتيره وإجمالي اللي عليه. */
 /**
  * المرآة الوحيدة المسموح بيها لـ invoice.paid: مجموع مستندات الدفع المرتبطة بالفاتورة.

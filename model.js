@@ -263,6 +263,20 @@ export const egpMinusIn = (doc, n, code = 'ar') => {
   return `${LRI}${v === 0 ? '' : '−'}${arNumber(v)}${NBSP}${c.ar}${PDI}`;
 };
 
+/** سطر زيادة (كاش اترد للعميل، رصيد له): علامة موجب **قبل** الرقم في نفس النص، زي egpMinus بالظبط. */
+export const egpPlus = (n) => {
+  const v = Math.abs(Number(n) || 0);
+  return v === 0 ? money(0) : `${LRI}+${arNumber(v)}${NBSP}${MONEY_CUR.ar}${PDI}`;
+};
+
+/** موجب بعملة مستند معيّن — نفس شكل egpPlus. */
+export const egpPlusIn = (doc, n, code = 'ar') => {
+  const v = Math.abs(Number(n) || 0);
+  const c = workshopCurrency((doc && doc.currency) || MONEY_CUR.code);
+  if (code === 'en') return v === 0 ? `0 ${c.en}` : `+${v.toLocaleString('en-US')} ${c.en}`;
+  return `${LRI}${v === 0 ? '' : '+'}${arNumber(v)}${NBSP}${c.ar}${PDI}`;
+};
+
 /** نسبة مئوية آمنة في الاتجاه: السالب بين قوسين، والأرقام عربية زي باقي الشاشة. */
 export const pctLabel = (n) => {
   const v = Number(n);
