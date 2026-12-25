@@ -123,12 +123,29 @@ export function materialsReport(draft = {}, settings = {}) {
     }
     if (built.kind !== 'pieces') {
       // شغل ألواح (سقف معلق، جبسون، تندة...): ليه تقرير ألواح مش تقرير قطاعات
+      // الإكسسوار (شبك، سلك تعليق، زاوية...) بيتجمع مع باقي الإكسسوار في نفس التقرير،
+      // وسعر اللوح بيتحسب من سعر المادة. قبل كده كانوا بيتحسبوا في المحرك وبيضيعوا هنا،
+      // فتكلفة المواد كانت تطلع صفر والأمر ملوش تكلفة مستهلكات.
+      for (const a of built.accessories || []) accMap.set(a.key, (accMap.get(a.key) || 0) + (Number(a.qty) || 0));
+      const matDef = (settings.sheetMaterials || {})[built.materialKey] || {};
+      const sheetArea = (Number(matDef.sheetWCm) * Number(matDef.sheetHCm)) / 10000;
+      const perSheet = matDef.pricePerSheet != null ? Number(matDef.pricePerSheet)
+        : (Number(matDef.pricePerM2) > 0 && sheetArea > 0 ? Number(matDef.pricePerM2) * sheetArea : null);
+      const sheetCost = perSheet != null && perSheet > 0 ? r2(perSheet * (built.sheets || 0)) : null;
+      if (sheetCost == null) missing.add(`${built.materialName || 'اللوح'}: سعر اللوح مش متسجل`);
+      const accOfUnit = (built.accessories || []).map((a) => {
+        const def = (settings.accessories || {})[a.key] || { name: a.key, unit: 'قطعة' };
+        const q = def.unit === 'قطعة' ? Math.ceil(Number(a.qty) || 0) : r2(Number(a.qty) || 0);
+        const price = num(def.price);
+        return { key: a.key, name: def.name || a.key, unit: def.unit || 'قطعة', qty: q, price, cost: price > 0 ? r2(q * price) : null };
+      });
       units.push({
         id: u.id, name: built.name, size: `${u.widthCm} × ${u.heightCm}`, count: Number(u.count) || 1,
         areaM2: r2(built.netAreaM2 || built.areaM2 || 0), kind: 'sheets', groups: [],
         sheets: {
           material: built.materialName, sheets: built.sheets, wastePct: built.wastePct,
-          nestWastePct: built.nestWastePct, plan: built.sheetPlan || null
+          nestWastePct: built.nestWastePct, plan: built.sheetPlan || null,
+          pricePerSheet: perSheet, cost: sheetCost, accessories: accOfUnit
         }
       });
       continue;
@@ -372,6 +389,8 @@ export function materialsReport(draft = {}, settings = {}) {
     profilesCost: costKnown ? r2(groups.reduce((a, g) => a + g.cost, 0)) : null,
     glassCost: glass.every((g) => g.cost != null) ? r2(glass.reduce((a, g) => a + (g.cost || 0), 0)) : null,
     accessoriesCost: accessories.every((g) => g.cost != null) ? r2(accessories.reduce((a, g) => a + (g.cost || 0), 0)) : null,
+    sheetsCost: units.every((u) => u.kind !== 'sheets' || u.sheets.cost != null)
+      ? r2(units.reduce((a, u) => a + (u.kind === 'sheets' ? (u.sheets.cost || 0) : 0), 0)) : null,
     glassAreaM2: r2(glass.reduce((a, g) => a + g.areaM2, 0)),
     marbleMetres: marbleM,
     marbleTopM: marbleTake.topM,
@@ -380,8 +399,8 @@ export function materialsReport(draft = {}, settings = {}) {
     marbleSpec: marbleTake.spec,
     marbleCost: marble.length ? (marble.every((m) => m.cost != null) ? r2(marble.reduce((a, m) => a + (m.cost || 0), 0)) : null) : 0
   };
-  totals.materialsCost = (totals.profilesCost != null && totals.glassCost != null && totals.accessoriesCost != null && totals.marbleCost != null)
-    ? r2(totals.profilesCost + totals.glassCost + totals.accessoriesCost + totals.marbleCost) : null;
+  totals.materialsCost = (totals.profilesCost != null && totals.glassCost != null && totals.accessoriesCost != null && totals.marbleCost != null && totals.sheetsCost != null)
+    ? r2(totals.profilesCost + totals.glassCost + totals.accessoriesCost + totals.marbleCost + totals.sheetsCost) : null;
 
   const barGroups = groups.map((g) => ({
     group: `${g.psName} · ${g.roleName}${g.color ? ' · ' + g.color : ''}`,
