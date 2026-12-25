@@ -61,7 +61,7 @@ import { supplierPricesXlsx, readFirstSheet, validateSupplierPriceRows } from '.
 import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState, accessoryBalances, accessoryLeft, accessoryMoves, accessoryAvgCost, accessoryValuation, accessoryIssueCost, openingAdjustments, accessoryIssueRecord, appendAccessoryIssue, accessoryIssuedForOrder } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
-import { rangeReport, taxReport, stockPeriodReport, taxRate } from './reports.js';
+import { rangeReport, taxReport, stockPeriodReport, taxRate, profitBreakdown } from './reports.js';
 import { monthPayroll, monthsWithWork } from './payroll.js';
 import { filterSuppliers, supplierBalanceLabel, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
@@ -153,13 +153,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v862 · 2026-12-25';
+const APP_VERSION = 'v863 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v862'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v863'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15136,7 +15136,7 @@ function viewReports() {
           return `<div class="sum"><span>المبيعات</span><b>${money(b.sales)}</b></div>`
             + `<div class="sum"><span>مرتجعات</span><span>${money(-b.saleReturns)}</span></div>`
             + `<div class="sum"><span>صافي المبيعات</span><b>${money(b.netSales)}</b></div>`
-            + (Number(b.shrinkage) ? `<div class="sum"><span>تلف وعجز</span><span>${money(b.shrinkage)}</span></div>`
+            + (Number(b.shrinkage) ? `<div class="sum"><span>تلف وعجز <span class="muted" style="font-size:12px">(داخل التكلفة)</span></span><span>${money(b.shrinkage)}</span></div>`
               + `<p class="note" style="margin:0 2px 4px">مش بيع — تحميل خسارة مخزون (تسوية جرد بالنقص).${Number(b.shrinkageBars) ? ' فيه ' + arDigits(b.shrinkageBars) + ' عود من غير سعر مسجّل — قيمته مش معروفة.' : ''}</p>` : '')
             + `<div class="sum"><span>التكلفة</span><span>${money(b.cost)}</span></div>`
             + `<div class="sum"><span>الربح الإجمالي</span><b>${money(b.gross)}${hasInv && b.marginPct != null ? ' · ' + pctLabel(b.marginPct) : ''}</b></div>`
@@ -15169,6 +15169,28 @@ function viewReports() {
       })()}
     </div>
 
+    <div class="card">
+      <h2>${state.profitBy === 'item' ? t('rep.byItemTitle') : t('rep.byCustomerTitle')}</h2>
+      ${hasPro(state.settings, 'profits') ? (() => {
+        const byKey = state.profitBy === 'item' ? 'item' : 'customer';
+        const rows = profitBreakdown({ from, to }, docs, byKey);
+        if (!rows.length) return `<p class="muted">${esc(t('rep.noSales'))}</p>`;
+        const code = curKeys[0];
+        const money = (v) => inCur(code, v);
+        return `<div class="row no-print" style="margin-bottom:8px">
+            <button class="btn" data-by="customer"${byKey === 'customer' ? ' disabled' : ''}>${t('rep.byCustomer')}</button>
+            <button class="btn" data-by="item"${byKey === 'item' ? ' disabled' : ''}>${t('rep.byItem')}</button>
+          </div>`
+          + `<div class="sum muted" style="font-size:12px"><span>${byKey === 'item' ? t('rep.colItem') : t('rep.colCustomer')}</span><span>${t('rep.colHead')}</span></div>`
+          + rows.slice(0, 100).map((r) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)">
+              <span style="flex:1">${esc(r.name)}</span>
+              <span class="muted" style="font-size:12px;white-space:nowrap">${arDigits(r.invoices)} ${t('rep.invWord')}</span>
+              <b style="white-space:nowrap">${money(r.profit)}</b>
+            </div>
+            <div class="muted" style="font-size:11.5px;margin:-4px 0 6px">${t('rep.salesCost', { s: money(r.sales), c: money(r.cost) })}</div>`).join('')
+          + `<p class="note">${byKey === 'item' ? t('rep.itemCostNote') : t('rep.customerCostNote')}</p>`;
+      })() : proGate('profits', { hint: t('pro.hint.profits') })}
+    </div>
     <div class="card">
       <h2>تحصيل ومشتريات</h2>
       ${(() => {
@@ -15236,6 +15258,9 @@ function viewReports() {
   };
   $('#repFrom', root).onchange = go;
   $('#repTo', root).onchange = go;
+  root.querySelectorAll('[data-by]').forEach((b) => {
+    b.onclick = () => { state.profitBy = b.getAttribute('data-by') === 'item' ? 'item' : 'customer'; viewReports(); };
+  });
   root.querySelectorAll('[data-q]').forEach((b) => {
     b.onclick = () => {
       const q = b.dataset.q;
