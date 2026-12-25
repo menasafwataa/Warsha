@@ -517,7 +517,7 @@ export function computeOrder(draft, settings) {
     break;
     }
   } catch (e) {
-    // سبب ناقص منظم (زي التخصيم مش متسجل) بيروح للشاشة عشان تقول إيه الناقص وتوديه مكانه
+    // سبب ناقص منظم (زي التكسيم مش متسجل) بيروح للشاشة عشان تقول إيه الناقص وتوديه مكانه
     return { ...empty, error: e.message, missingDeduction: e.missingDeduction || null };
   }
   const priced = workUnits;

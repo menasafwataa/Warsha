@@ -73,7 +73,7 @@ export function mergeProfiles(settings = {}, docs = {}, opts = {}) {
       if ((dst[f] == null || dst[f] === '') && src[f] != null && src[f] !== '') dst[f] = src[f];
     }
     if ((!dst.weights || !Object.keys(dst.weights).length) && src.weights) dst.weights = src.weights;
-    // قواعد التخصيم الناقصة بتتضاف
+    // قواعد التكسيم الناقصة بتتضاف
     dst.rules = dst.rules || {};
     for (const [type, rulesForType] of Object.entries(src.rules || {})) {
       if (!dst.rules[type]) dst.rules[type] = rulesForType;

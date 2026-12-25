@@ -27,7 +27,7 @@ export function miterAllowanceMm(settings, profileWidthMm, angleDeg) {
 
 /**
  * سماحية القص لكل طرف بالمليمتر — رقم الورشة من الإعدادات، وفاضي أو صفر = مفيش زيادة.
- * مفيش رقم بيتخترع هنا: جداول التخصيم بتدي مقاس القطعة النهائي، وسماكة المنشار وقص
+ * مفيش رقم بيتخترع هنا: جداول التكسيم بتدي مقاس القطعة النهائي، وسماكة المنشار وقص
  * الأطراف بيتحسبوا لوحدهم في التقطيع (bar.kerfMm و bar.endTrimMm).
  */
 export function trimAllowanceMm(settings) {
