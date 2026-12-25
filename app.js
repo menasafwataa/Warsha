@@ -152,13 +152,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v843 · 2026-12-25';
+const APP_VERSION = 'v844 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v843'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v844'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4747,7 +4747,7 @@ function viewOrder(id) {
         return `<div style="display:flex;justify-content:space-between;padding:10px 0 0;font-size:18px;font-weight:700"><span>الإجمالي</span><span>${tv.amount != null ? egp(tv.amount) : t('ord.notComputed')}</span></div>
         ${/* التكلفة رقم في الشاشة لكل الورش — الربح هو المدفوع، مش التكلفة.
              إخفاء التكلفة كان بيخلي الورشة تسعّر من غير ما تشوف اللي بتدفعه. */''}
-        ${Number(o.costTotal) > 0 ? `<div style="display:flex;justify-content:space-between;padding:6px 0;margin-top:4px;border-top:1px dashed var(--line)"><span class="muted">التكلفة</span><b>${o.costKnown === false ? 'مش معروفة (ناقصة أسعار)' : egp(o.costTotal)}</b></div>` : ''}
+        ${Number(o.costTotal) > 0 ? `<div style="display:flex;justify-content:space-between;padding:6px 0;margin-top:4px;border-top:1px dashed var(--line)"><span class="muted">التكلفة${estimatedPriceNote(o, state.settings) ? ' · تقديري' : ''}</span><b>${o.costKnown === false ? 'مش معروفة (ناقصة أسعار)' : egp(o.costTotal)}</b></div>` : ''}
         ${tv.draft ? `<div style="margin-top:6px"><span class="badge warn">${t('ord.draftBadge')}</span></div>` : ''}
         ${o.deposit && tv.amount != null ? `<div class="muted">${esc(t('ord.depositLine', { a: egp(o.deposit), b: egp(tv.amount - o.deposit) }))}</div>` : ''}`;
       })()}
