@@ -172,11 +172,15 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
   // التكلفة بتتجمع من الأوامر اللي تكلفتها معروفة بس. أمر تكلفته «مش معروفة»
   // (أسعار ناقصة أو قطاع مرجعي) ما يتحمّلش برقم مخترع على الشهر — بيتعدّ في missingCost.
   const costKnownOrder = (o) => o && o.costKnown !== false && Number(o.costTotal) > 0;
-  const costGross = r2(costOrders.filter(costKnownOrder).reduce((a, o) => a + (Number(o.costTotal) || 0), 0));
+  // الريميك تكلفة على أمره (قرار مينا ٢٥ ديسمبر): بيتحسب مع تكلفة الأمر في التقارير كمان،
+  // وإلا التقارير تقول ربح أعلى من كارت الأمر بنفس التكلفة اللي شالها.
+  const orderCostWithRemake = (o) => r2((Number(o.costTotal) || 0) + (Number(o.remakeCost) || 0));
+  const remakeTotal = r2(costOrders.filter(costKnownOrder).reduce((a, o) => a + (Number(o.remakeCost) || 0), 0));
+  const costGross = r2(costOrders.filter(costKnownOrder).reduce((a, o) => a + orderCostWithRemake(o), 0));
   // تكلفة البضاعة المرتجعة تطلع من تكلفة الفترة: البضاعة رجعت المخزن، مش مصروف بيع.
   // قبل كده المرتجع كان بينزّل المبيعات بس، فالتكلفة تفضل كاملة والربح ينزل مرتين.
   // النسبة من نفس الفاتورة: (قيمة المرتجع ÷ إجمالي الفاتورة) × تكلفة أمرها.
-  const costByOrderId = new Map(costOrders.filter(costKnownOrder).map((o) => [o.id, Number(o.costTotal) || 0]));
+  const costByOrderId = new Map(costOrders.filter(costKnownOrder).map((o) => [o.id, orderCostWithRemake(o)]));
   const returnsByInvoice = new Map();
   for (const r of rets) {
     if (!r || r.kind !== 'sale' || !r.invoiceId) continue;
@@ -194,7 +198,7 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     if (!inv) continue;
     const total = Number(inv.total) || 0;
     const order = inv.orderId ? allOrdersById.get(String(inv.orderId)) : null;
-    const orderCost = order && order.costKnown !== false ? Number(order.costTotal) || 0 : 0;
+    const orderCost = order && order.costKnown !== false ? orderCostWithRemake(order) : 0;
     const ret = Number(r.amount) || 0;
     if (!(ret > 0) || !(total > 0) || !(orderCost > 0)) continue;
     returnedCost += orderCost * Math.min(1, ret / total);
@@ -215,7 +219,7 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     from: from || null, to: to || null,
     counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
     sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
-    expensesByAccount, purchaseReturns: purchaseReturnsTotal, purchasesNet, cost, costGross, returnedCost, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, shrinkageShortage: shrink.shortageValue, shrinkageSurplus: shrink.surplusValue, gross, expenses: expensesTotal, wages: wagesTotal, net,
+    expensesByAccount, purchaseReturns: purchaseReturnsTotal, purchasesNet, cost, costGross, returnedCost, remake: remakeTotal, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, shrinkageShortage: shrink.shortageValue, shrinkageSurplus: shrink.surplusValue, gross, expenses: expensesTotal, wages: wagesTotal, net,
     collections, purchasesTotal, purchasesOrphans, purchasesOrphanTotal, supplierPaid,
     pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
@@ -249,7 +253,7 @@ export function profitBreakdown({ from, to } = {}, docs = {}, by = 'customer') {
     // الضريبة مش بيع ومش ربح: البيع هنا قبل الضريبة، بنفس قاعدة تقرير الفترة بالحرف.
     const total = r2((Number(inv.total) || 0) - (Number(inv.taxAmount) || 0));
     const order = inv.orderId ? orders.get(String(inv.orderId)) : null;
-    const orderCost = order && order.costKnown !== false ? Number(order.costTotal) || 0 : 0;
+    const orderCost = order && order.costKnown !== false ? r2((Number(order.costTotal) || 0) + (Number(order.remakeCost) || 0)) : 0;
     // مرتجع الفاتورة بينزّل البيع والتكلفة بنفس النسبة (نفس قاعدة تقرير الفترة)
     // المرتجع يدخل بالفترة اللي اتعمل فيها، مش بفاتورة الشهر اللي قبله: مرتجع نوفمبر
     // مالوش دخل بأرباح ديسمبر. نفس فلتر التقرير بالحرف (inRange على تاريخ المرتجع).
