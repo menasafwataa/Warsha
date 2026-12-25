@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v932 · 2026-12-25';
+const APP_VERSION = 'v933 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v932'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v933'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3144,7 +3144,7 @@ function viewEditor(orderId) {
     return keys.length ? keys.join(' · ') : 'مفيش';
   };
 
-  // معادلة التخصيم للوحدة دي: نفس الأرقام اللي المحرك بيستخدمها، مكتوبة بالمليمتر ومعاها مصدرها
+  // معادلة التكسيم للوحدة دي: نفس الأرقام اللي المحرك بيستخدمها، مكتوبة بالمليمتر ومعاها مصدرها
   const equationHtml = (u) => {
     if(!u.profileSystem)return sysCalc(u.system)==='sheets' ? '' : `<p class="note">${esc(t('ded.noType',{type:typeNameOf(u.system)}))} <a href="#/settings/profile-setup">${esc(t('ded.pickType',{type:typeNameOf(u.system)}))}</a></p>`;
     const ps = MS().profileSystems[u.profileSystem] || {};
@@ -3160,7 +3160,7 @@ function viewEditor(orderId) {
     const chip = kind === 'practice' ? 'عرف ورش' : kind === 'workshop' ? 'مخصص للورشة'
       : kind === 'estimate' ? 'تقدير محسوب' : (kind && SOURCES[kind] ? SOURCES[kind].label : '');
     return `<div class="muted" style="font-size:12px;margin:6px 2px">
-      <b>${getLang() === 'en' ? `Deductions used (${leaves} ${leaves === 1 ? 'sash' : 'sashes'}):` : `التخصيم المستخدم (${esc(String(leaves))} درفة):`}</b>${chip ? ` <span style="background:#eef4f3;border-radius:6px;padding:1px 6px">${esc(chip)}</span>` : ''}
+      <b>${getLang() === 'en' ? `Deductions used (${leaves} ${leaves === 1 ? 'sash' : 'sashes'}):` : `التكسيم المستخدم (${esc(String(leaves))} درفة):`}</b>${chip ? ` <span style="background:#eef4f3;border-radius:6px;padding:1px 6px">${esc(chip)}</span>` : ''}
       <div style="margin-top:2px">${esc(t('sys.label'))}: ${esc(sysName)}</div>
       ${lines.map((l) => `<div>• ${esc(l.text)}</div>`).join('')}
       <div style="margin-top:2px">${esc(t('src.label'))}: ${esc(practice&&!rs?.label?t('src.practice'):src)}</div>
@@ -3557,7 +3557,7 @@ function viewEditor(orderId) {
       cutLink.title=blocked?t('ded.unset'):'';
     }
     for (const u of draft.units) {
-      // معادلة التخصيم بتتحدّث مع عدد الدرف والقطاع زي باقي الكارت
+      // معادلة التكسيم بتتحدّث مع عدد الدرف والقطاع زي باقي الكارت
       const eqEl = root.querySelector(`#eq-${u.id}`);
       if (eqEl) eqEl.innerHTML = equationHtml(u);
       const el = root.querySelector(`[data-out="${u.id}"]`);
@@ -4246,7 +4246,10 @@ async function saveDraft(existing, btn = null) {
     // الحفظ مش «واقف» لما يكون مستني رد على سؤال — البانل كان بيطلع بشكل فشل
     // والمراجع يفتكره عيب حفظ (أمر ١٩ وحدة). بنستنى الإجابة الأول.
     const waiting = document.querySelector('dialog[open]') || document.querySelector('.sheet');
-    if (saveTrace && !saveTrace.done && !waiting) saveDiagPanel('الحفظ واقف أكتر من ٣ ثواني');
+    // ولو فيه سبب ظاهر على الشاشة (blockSave) يبقى الحفظ مش «واقف» ولا محتاج «جرّب تاني»:
+    // السبب الحقيقي مكتوب، وكارت التشخيص كان بيغطّي عليه ويدفع المستخدم يعيد المحاولة بلا فايدة.
+    const blocked = [...document.querySelectorAll('.save-msg')].some((el) => (el.textContent || '').trim());
+    if (saveTrace && !saveTrace.done && !waiting && !blocked) saveDiagPanel('الحفظ واقف أكتر من ٣ ثواني');
   }, 3000);
   const anchor = btn || $('#save');
   // أي مسار بيرجع من غير ما يقول حاجة = «الزرار بيسكت». كل رجوع هنا بيقول سببه.
@@ -6853,7 +6856,7 @@ function viewSettings() {
           <div style="flex:1"><label>أقل عرض حلق (مم)</label><input name="limMinFrame" type="text" inputmode="decimal" value="${esc(((s.limits || {}).minFrameMm) || '')}"></div>
         </div>
         <p class="muted" style="margin:0 4px">${t('set.l22')}</p>
-        <p class="muted" style="margin:0 4px">طول القص = الطول الصافي + بدل الزاويه + سماحية القص اللي فوق. جداول التخصيم بتدي مقاس القطعة النهائي، فالسماحية فاضية أو صفر معناها مفيش زيادة.</p>
+        <p class="muted" style="margin:0 4px">طول القص = الطول الصافي + بدل الزاويه + سماحية القص اللي فوق. جداول التكسيم بتدي مقاس القطعة النهائي، فالسماحية فاضية أو صفر معناها مفيش زيادة.</p>
         <p class="muted" style="margin:0 4px">${t('set.l29')}</p>
       </div>
       <div class="card">
@@ -8118,7 +8121,7 @@ function homeItems() {
     { key: 'materials', name: 'الخامات والقطاعات', icon: 'cube', href: '#/settings/materials', hint: 'ألوميتال وPVC وأكريليك' },
     { key: 'consumables', name: 'المستهلكات', icon: 'bolt', href: '#/settings/consumables', hint: 'مسامير وحشو وكاوتش' },
     { key: 'accessories', name: 'الإكسسوارات والزجاج', icon: 'box', href: '#/accessories', hint: `${catalogOf(state.settings || {}).length} صنف بالصور` },
-    { key: 'profiles', name: 'القطاعات والتخصيم', icon: 'cube', href: '#/settings/profiles', hint: 'أكواد وأوزان وأسعار' },
+    { key: 'profiles', name: 'القطاعات والتكسيم', icon: 'cube', href: '#/settings/profiles', hint: 'أكواد وأوزان وأسعار' },
     {
       key: 'matreport', name: 'تقرير المواد', icon: 'doc',
       href: noOrders ? null : `#/order/${(openOrders()[0] || state.orders[0]).id}/materials`,
@@ -9958,7 +9961,7 @@ function viewMaterialsReport(orderId) {
   };
 }
 
-// ===== القطاعات والتخصيم: كتالوج مفتوح =====
+// ===== القطاعات والتكسيم: كتالوج مفتوح =====
 // الأسعار التقديرية: أي رقم تقديري بيدخل الحساب لازم يبان — مينا يعرف إنه مش من فاتورة شراء
 function estimatedPriceNote(order, settings) {
   const profiles = (settings && settings.profileSystems) || {};
@@ -10754,7 +10757,7 @@ const mmTxt = (mm) => `${Math.round(Number(mm) * 10) / 10} ${t('calc.mm')}`;
 const cmTxt = (cm) => `${Math.round(Number(cm) * 10) / 10}`;
 const naHtml = () => `<b style="color:#b45309">${esc(t('calc.missing'))}</b>`;
 
-/** حاسبة التخصيم: قطاع وفتحة ومقاس — والنتيجة بتظهر لوحدها تحت المقاس. */
+/** حاسبة التكسيم: قطاع وفتحة ومقاس — والنتيجة بتظهر لوحدها تحت المقاس. */
 function viewDeductionCompare(fromSetup = false) {
   setHeader(t('calc.title'), fromSetup ? '#/settings/profile-setup' : '#/settings/profiles');
   const S = state.settings;
@@ -10847,7 +10850,7 @@ function calcRowHtml(label, cm) {
   return `<div class="cres"><span>${esc(label)}</span><b>${cm == null ? naHtml() : `${esc(cmTxt(cm))} ${t('unit.cm')}`}</b></div>`;
 }
 
-/** نتيجة التخصيم لشباك واحد — بتتحسب على طول، من غير زرار. */
+/** نتيجة التكسيم لشباك واحد — بتتحسب على طول، من غير زرار. */
 function calcResultHtml({ ps, type, leaves, wCm, hCm, h1Cm, rule, showSample }) {
   const vars = { W: wCm, H: hCm, H1: h1Cm };
   const safe = (spec) => { try { const v = evalLen(spec, vars, leaves); return Number.isFinite(v) ? v : null; } catch (e) { return null; } };
@@ -11004,7 +11007,7 @@ function bindKitchen(root) {
 
 function viewProfiles() {
   const list = [...profileList(state.settings),...Object.entries(state.settings.materials?.pvc?.profileSystems||{}).filter(([id])=>id.startsWith('katra_')&&!state.settings.profileSystems[id]).map(([id,p])=>({...p,id}))];
-  setHeader('القطاعات والتخصيم', '#/settings');
+  setHeader('القطاعات والتكسيم', '#/settings');
   // إشعار الدمج الظاهر: «مكسم» بقى Maxim، وعدد المستندات القديمة اللي لسه باسمه
   const mergeRefs = countRefs({ orders: state.orders || [], deliveries: state.deliveries || [], issues: state.issues || [], offcuts: state.offcuts || [], returns: state.returns || [], adjustments: state.adjustments || [] });
   const mergeTotal = movedTotal(mergeRefs);
@@ -11014,7 +11017,7 @@ function viewProfiles() {
   view().innerHTML = `
     ${mergedLine}
     ${deductionSelector()}
-    <p class="note" style="margin:0 4px 10px">أي قطاع بيتضاف من هنا أو بلزق قايمة أسعار، وبيدخل التخصيم وتقرير المواد على طول.</p>
+    <p class="note" style="margin:0 4px 10px">أي قطاع بيتضاف من هنا أو بلزق قايمة أسعار، وبيدخل التكسيم وتقرير المواد على طول.</p>
     ${list.map((ps) => `<a class="card" href="#/settings/profile/${esc(ps.id)}" style="display:block;margin-bottom:8px;text-decoration:none;color:inherit">
       <div class="prow">
         ${profileSvg(ps, 40)}
@@ -11199,7 +11202,7 @@ function viewProfileEdit(id) {
     </div>`;
   const deductionCard = `
     <div class="card">
-      <h2>جدول التخصيم</h2>
+      <h2>جدول التكسيم</h2>
       ${sysEntries.length ? `
         <div class="muted" style="margin:0 4px 10px">النظام: <b>${esc(sysEntries[0].systemName || sysEntries[0].name)}</b> — الجدول بيتختار من نوع الشغل في أمر الشغل.</div>
         ${sysEntries.map((d) => `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
@@ -11300,7 +11303,7 @@ function viewProfileEdit(id) {
         <p class="muted">${ps.weightsSource === 'supplier' ? 'الأوزان دي من المورد' + (ps.weightsNote ? ' — ' + esc(ps.weightsNote) : '') : 'الأوزان دي تقدير — بتتظبط من كتالوج المورد أو بوزن عود فعلي.'}${pnum(ps.pricePerM) != null ? ' · سعر المتر متسجل، فالتكلفة بتحسب بالمتر مش بالوزن.' : ''}</p>
       </div>
       <div class="card">
-        <h2>أرقام التخصيم (تعديل الورشة)</h2>
+        <h2>أرقام التكسيم (تعديل الورشة)</h2>
         <p class="muted">كل رقم هنا بيخص القطاع ده لوحده. أي تعديل بيمشي على أوامر الشغل الجديدة، والمصدر بيتسجّل «مخصص للورشة» لحد ما ترجّعه لجدول منشور.</p>
         ${ruleTypes.length ? ruleTypes.map((t) => `<div style="margin-bottom:12px">
           <b>${esc(typeName(t))}</b>
@@ -11310,14 +11313,14 @@ function viewProfileEdit(id) {
             <button type="button" class="btn" data-addleaves="${esc(t)}">أضف مجموعة</button>
           </div>
         </div>`).join('') : '<p class="muted">مفيش تخصيم خاص بالقطاع ده — بياخد تخصيم النوع العام، وبيتنبّه على الشاشة.</p>'}
-        <button type="button" class="btn primary block" id="saveRules">حفظ أرقام التخصيم</button>
+        <button type="button" class="btn primary block" id="saveRules">حفظ أرقام التكسيم</button>
       </div>
       <button class="btn primary block" type="submit">حفظ</button>
     </form>
 
     <div class="card" id="calCard">
-      <h2>صحّح التخصيم على وحدة عيّنة</h2>
-      <p class="muted">قيس وحدة عملتها فعلًا، واكتب المقاسات الحقيقية اللي طلعت. البرنامج يحسب الإزاحة اللي تخلي التخصيم يطلع نفس المقاسات، ويحفظها في القطاع.</p>
+      <h2>صحّح التكسيم على وحدة عيّنة</h2>
+      <p class="muted">قيس وحدة عملتها فعلًا، واكتب المقاسات الحقيقية اللي طلعت. البرنامج يحسب الإزاحة اللي تخلي التكسيم يطلع نفس المقاسات، ويحفظها في القطاع.</p>
       <div class="row">
         <div style="flex:1"><label>نوع الشغل</label><select id="calType">${Object.keys(state.settings.systems).map((k) => `<option value="${esc(k)}">${esc(state.settings.systems[k].name)}</option>`).join('')}</select></div>
         <div style="flex:1"><label>عدد الدرف</label><input id="calLeaves" type="text" inputmode="decimal" inputmode="numeric" value="2"></div>
@@ -11334,7 +11337,7 @@ function viewProfileEdit(id) {
         <div style="flex:1"><label>عرض الزجاج</label><input id="calGlassW" type="text" inputmode="decimal"></div>
         <div style="flex:1"><label>ارتفاع الزجاج</label><input id="calGlassH" type="text" inputmode="decimal"></div>
       </div>
-      <button class="btn block" id="calSave" style="margin-top:10px">احسب واحفظ التخصيم</button>
+      <button class="btn block" id="calSave" style="margin-top:10px">احسب واحفظ التكسيم</button>
       <div id="calOut" class="muted" style="margin-top:8px"></div>
     </div>
     <div style="height:12px"></div>`;
@@ -11361,7 +11364,7 @@ function viewProfileEdit(id) {
       await saveWorkshop();
       await db.saveSettings(state.settings);
       $('#calOut', root).textContent = 'اتحفظ · ' + res.notes.join(' · ') + (res.warnings.length ? ' · ' + res.warnings.join(' · ') : '');
-      toast('التخصيم اتعاير');
+      toast('التكسيم اتعاير');
     } catch (err) { $('#calOut', root).textContent = err.message; }
   };
   const goCal = $('#goCalibrate', root);
@@ -11398,7 +11401,7 @@ function viewProfileEdit(id) {
   const applyBtn = $('#applyDeduction', root);
   if (applyBtn) applyBtn.onclick = () => applyEntry($('#pickDeduction', root).value);
 
-  // حفظ أرقام التخصيم من الشاشة: الإزاحة مكتوبة بالمليمتر وبتتحفظ بالسنتيمتر زي المحرك
+  // حفظ أرقام التكسيم من الشاشة: الإزاحة مكتوبة بالمليمتر وبتتحفظ بالسنتيمتر زي المحرك
   const saveRulesBtn = $('#saveRules', root);
   if (saveRulesBtn) saveRulesBtn.onclick = async () => {
     const sets = [];
@@ -11441,7 +11444,7 @@ function viewProfileEdit(id) {
     touchProfile(ps);
     await saveWorkshop();
     await db.saveSettings(state.settings);
-    toast('اتحفظت أرقام التخصيم');
+    toast('اتحفظت أرقام التكسيم');
     viewProfileEdit(id);
   };
 
