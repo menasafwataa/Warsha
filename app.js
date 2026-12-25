@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v899 · 2026-12-25';
+const APP_VERSION = 'v900 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v899'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v900'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4659,7 +4659,11 @@ function viewOrder(id) {
   // الفني وأمين المخزن بيفتحوا الأمر: مقاسات ومراحل بس، من غير أسعار
   const canSeeMoney = moneyVisible();
   // أمر فاتورته اتلغت = أمر غير مفوتر: الملغاة مالهاش وجود هنا.
-  const inv = state.invoices.find((i) => i.orderId === o.id && i.voided !== true);
+  // فاتورة الأمر بتتلقى من الناحيتين: الأمر شايل invoiceId، والفاتورة شايلة orderId.
+  // كان كارت «حدّث الفاتورة بالفرق» بيدوّر على invoiceId بس — فأمر فاتورته اتعملت من
+  // شاشة الفواتير (الفاتورة شايلة orderId، والأمر مش شايل invoiceId) كان الكارت
+  // مايظهرش خالص، والفرق يفضل مش مسجل.
+  const inv = state.invoices.find((i) => (i.id === o.invoiceId || i.orderId === o.id) && i.voided !== true);
   setHeader(t('ord.docTitle'), '#/orders');
   // سطر واحد، مش تنبيه كل مرة: التصميم اللي الأمر اتولد منه اتغيّر بعده.
   const srcDesign = o.designRef ? (state.designs || []).find((d) => d.id === o.designRef.designId) : null;
@@ -4721,7 +4725,6 @@ function viewOrder(id) {
       <div class="muted" style="font-size:12px;margin-top:6px">${t('ord.snapshot')}</div>
     </div>
     ${(() => {
-      const inv = (state.invoices || []).find((i) => i.id === o.invoiceId && i.voided !== true);
       if (!inv) return '';
       const delta = invoiceDeltaOf(o, inv);
       if (!(Math.abs(delta) > 0.009)) return '';
