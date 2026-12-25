@@ -12,6 +12,18 @@ const num = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 
+// السعر الوحيد اللي بيتعرض للعميل: الشاشة والورق والواتساب والـPDF كلهم بياخدوا من هنا.
+// سعر مقترح مش معتمد = مفيش سعر للعميل (null) — مش رقم يتسحب بعد ما اتبعت.
+export function quoteTotalForCustomer(order = {}, opts = {}) {
+  const o = order || {};
+  if (opts.needsPricing) return null;
+  if (o.priceEstimate && !o.priceApproved) return null;
+  const raw = opts.total != null ? opts.total : o.total;
+  if (raw == null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 export function quoteSheet(order = {}, opts = {}) {
   // اسم البند لازم يظهر في الورقة في كل الحالات — السعر هو اللي بيغيب مش الاسم
   const nameOf = typeof opts.nameOf === 'function' ? opts.nameOf : (u) => (u && u.name) || '';

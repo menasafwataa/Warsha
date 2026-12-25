@@ -115,7 +115,7 @@ import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUni
 import { wasteReport, wasteFromCut } from './waste.js';
 import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
 import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD, WORK_ORDER_HEAD_EN } from './branding.js';
-import { quoteSheet } from './quote-sheet.js';
+import { quoteSheet, quoteTotalForCustomer } from './quote-sheet.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins } from './access.js';
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
 import { translateDom, uiLabel, partsLabel, localizeDatesDom } from './en-extra.js';
@@ -153,13 +153,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v880 · 2026-12-25';
+const APP_VERSION = 'v881 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v880'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v881'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -11542,9 +11542,9 @@ function profitCard(o) {
     <div class="sum"><span>${t('profit.cost')}</span><b>${cost == null ? t('profit.unknown') : egp(cost)}</b></div>
     ${c ? `<div class="muted" style="font-size:12px">
       ${t('profit.alu')} ${c.known ? egp(c.aluminium) : '—'} · ${t('profit.waste')} ${c.known ? egp(c.waste.amount) : '—'} (${pctLabel(c.waste.pct)}) · ${t('profit.glass')} ${c.known ? egp(c.glass) : '—'} · ${t('profit.acc')} ${c.known ? egp(c.accessories) : '—'} · ${t('profit.labour')} ${c.known ? egp(c.labour) : '—'}${c.wages ? ` · ${t('profit.wages')} ${egp(c.wages)}` : ''}${c.sheets ? ` · ${t('profit.sheets')} ${c.known ? egp(c.sheets) : '—'}` : ''}${c.extras ? ` · ${t('profit.extras')} ${egp(c.extras)}` : ''}
-      = <b>${c.known ? egp(c.total) : t('profit.unknown')}</b>
+      = <b>${t('profit.todayLabel')} ${c.known ? egp(c.total) : t('profit.unknown')}</b>
     </div>
-    ${c.known && cost != null && Math.abs(c.total - cost) > 1 ? `<p class="muted" style="font-size:12px">${t('profit.drift', { a: egp(cost), b: egp(c.total) })}</p>` : ''}` : ''}
+    ${c.known && cost != null && Math.abs(c.total - cost) > 1 ? `<p class="muted" style="font-size:12px">${t('profit.drift', { a: egp(cost), b: egp(c.total), d: egp(Math.abs(c.total - cost)) })}</p>` : ''}` : ''}
     ${costMissing.length ? `<p class="muted" style="font-size:12px;color:#b45309">${t('profit.missing', { list: costMissing.slice(0, 6).join(' · ') })}</p>` : ''}
     ${estimatedPriceNote(o, state.settings)}
     ${(() => { const f = costFlags(state.settings); return f.estimated ? `<p class="muted" style="font-size:12px;color:#b45309">${t('cost2.profitFlag', { r: f.reasons.map((x) => x === 'wages' ? t('cost2.wages') : t('cost2.overheads')).join(' + ') })} <a href="#/settings/costs">${t('cost2.open')}</a></p>` : ''; })()}
@@ -17860,12 +17860,10 @@ function viewQuote(orderId) {
   const waLink = root.querySelector('#qWa');
   if (waLink) {
     const num = waNumber(qCustomer.whatsapp || qCustomer.phone || '');
-    const total = (st.latest && st.latest.total) || order.total || null;
-    const msg = t('q.waMsg', {
-      n: (state.settings.workshop || {}).name || '',
-      v: st.latest ? st.latest.version : 1,
-      t: total ? egp(total) : ''
-    });
+    // نفس شرط الشاشة والورق بالحرف: السعر المقترح غير المعتمد ما يوصلش للعميل على تليفونه.
+    const total = quoteTotalForCustomer(order, { total: (st.latest && st.latest.total) || order.total || null });
+    const waBase = { n: (state.settings.workshop || {}).name || '', v: st.latest ? st.latest.version : 1 };
+    const msg = total ? t('q.waMsg', { ...waBase, t: egp(total) }) : t('q.waMsgNoPrice', waBase);
     waLink.href = num ? `https://wa.me/${num}?text=${encodeURIComponent(msg)}` : '#';
     if (!num) { waLink.style.opacity = '.5'; waLink.onclick = (e) => { e.preventDefault(); toast(t('q.noPhone')); }; }
   }
