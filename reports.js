@@ -121,9 +121,11 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     .some((id) => id && purchIds.has(id));
   const orphanPurch = (supplierMoves || []).filter((m) => m && m.kind === 'purchase' && inRange(m.date, from, to)
     && !linkedToPurchase(m));
-  const purchasesTotal = r2(purchs.reduce((a, p) => a + purchaseAmount(p), 0)
-    + orphanPurch.reduce((a, m) => a + (Number(m.amount) || 0), 0));
+  // إجمالي المشتريات = فواتير الشراء الحقيقية بس (نفس قاعدة شاشة المشتريات، نفس الدالة).
+  // الحركات اللي مالهاش فاتورة بتتعرض في سطر تحذير لوحدها ومش بتتضاف على الإجمالي.
+  const purchasesTotal = r2(purchs.reduce((a, p) => a + purchaseAmount(p), 0));
   const purchasesOrphans = orphanPurch.length;
+  const purchasesOrphanTotal = r2(orphanPurch.reduce((a, m) => a + (Number(m.amount) || 0), 0));
   const supplierPaid = r2(supplierMoves.filter((m) => m.kind === 'payment' && inRange(m.date, from, to))
     .reduce((a, m) => a + (Number(m.amount) || 0), 0));
   // أجور الصنايعية جزء من تكلفة الشهر — مرة واحدة:
@@ -154,16 +156,27 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     if (!r || r.kind !== 'sale' || !r.invoiceId) continue;
     returnsByInvoice.set(r.invoiceId, r2((returnsByInvoice.get(r.invoiceId) || 0) + (Number(r.amount) || 0)));
   }
+  // التكلفة بتتبع **تاريخ المرتجع** زي المبيعات بالحرف: مرتجع في نوفمبر على فاتورة ديسمبر
+  // بينزّل صافي نوفمبر وتكلفته في نوفمبر. قبل كده المرتجع كان بيتاخد بتاريخه والتكلفة
+  // بتتحسب على الأوامر المفوترة في الشهر، فالاتنين ما يتقابلوش وتكلفة البضاعة المرتجعة تختفي.
+  const allInvoicesById = new Map((invoices || []).map((i) => [String(i.id), i]));
+  const allOrdersById = new Map((orders || []).map((o) => [String(o.id), o]));
   let returnedCost = 0;
-  for (const i of invs) {
-    const ret = returnsByInvoice.get(i.id) || 0;
-    const total = Number(i.total) || 0;
-    const orderCost = costByOrderId.get(i.orderId);
+  for (const r of rets) {
+    if (!r || r.kind !== 'sale' || !r.invoiceId) continue;
+    const inv = allInvoicesById.get(String(r.invoiceId));
+    if (!inv) continue;
+    const total = Number(inv.total) || 0;
+    const order = inv.orderId ? allOrdersById.get(String(inv.orderId)) : null;
+    const orderCost = order && order.costKnown !== false ? Number(order.costTotal) || 0 : 0;
+    const ret = Number(r.amount) || 0;
     if (!(ret > 0) || !(total > 0) || !(orderCost > 0)) continue;
     returnedCost += orderCost * Math.min(1, ret / total);
   }
   returnedCost = r2(returnedCost);
-  const cost = r2(Math.max(0, costGross - returnedCost));
+  // من غير سقف صفر: مرتجع في شهر تاني بيطلّع تكلفة الشهر سالبة (البضاعة رجعت، مصروفها مش في الشهر ده).
+  // السقف كان بيخفي التنزيل لما الشهر مفيهوش فواتير، فالتكلفة تفضل كاملة على الفاتورة وتضيع من الشهرين.
+  const cost = r2(costGross - returnedCost);
   const costUnknown = costOrders.filter((o) => !costKnownOrder(o)).length;
   const gross = r2(netSales - cost);
   const net = r2(gross - expensesTotal);
@@ -172,7 +185,7 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
     sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
     cost, costGross, returnedCost, gross, expenses: expensesTotal, wages: wagesTotal, net,
-    collections, purchasesTotal, purchasesOrphans, supplierPaid,
+    collections, purchasesTotal, purchasesOrphans, purchasesOrphanTotal, supplierPaid,
     pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
     marginPct: netSales > 0 ? r2((gross / netSales) * 100) : null,

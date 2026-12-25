@@ -159,16 +159,16 @@ export function purchasesSummary(invoices = [], { fallbackCode = 'EGP' } = {}) {
 export function purchaseLedger(invoices = [], moves = [], { fallbackCode = 'EGP' } = {}) {
   const summary = purchasesSummary(invoices, { fallbackCode });
   const ids = new Set((invoices || []).map((i) => i && i.id).filter(Boolean));
-  const orphan = (moves || []).filter((m) => m && m.kind === 'purchase'
-    && !(m.purchaseId && ids.has(m.purchaseId)) && !(m.invoiceId && ids.has(m.invoiceId)));
+  // الحركة المربوطة بأي شكل (purchaseId / invoiceId / sourcePurchaseId) مش «بدون فاتورة»
+  const linked = (m) => [m.purchaseId, m.invoiceId, m.sourcePurchaseId].some((x) => x && ids.has(String(x)));
+  const orphan = (moves || []).filter((m) => m && m.kind === 'purchase' && !linked(m));
   const byCode = new Map(summary.byCurrency.map((c) => [c.code, { ...c }]));
+  // القاعدة (٢٥ ديسمبر): الإجمالي = فواتير الشراء الحقيقية بس.
+  // الحركة اللي مالهاش فاتورة بتتعرض في سطر تحذير لوحدها (orphanTotal)، ومش بتتضاف —
+  // أي ربط بالتشابه ممكن يربط غلط، والرقم الغلط مش باين.
   let orphanTotal = 0;
   for (const m of orphan) {
     const code = String(m.currency || fallbackCode);
-    const row = byCode.get(code) || { code, total: 0, count: 0 };
-    row.total = r2(row.total + (Number(m.amount) || 0));
-    row.count += 1;
-    byCode.set(code, row);
     if (code === fallbackCode || !m.currency) orphanTotal = r2(orphanTotal + (Number(m.amount) || 0));
   }
   const list = [...byCode.values()].sort((a, b) => b.total - a.total);
