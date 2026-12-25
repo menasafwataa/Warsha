@@ -27,12 +27,25 @@ export function uniqueDocNumber(rows = [], counter = 0) {
   return n;
 }
 
+// بنود الفاتورة المعروضة — المصدر الوحيد اللي الشاشة والحالة بياخدوا منه.
+// ورقة تصحيح قديمة (اتعملت قبل v885) مكتوب عليها adjustmentOf ومجموعها مش صفر وملهاش بنود
+// مخزّنة: بندها هو الفرق نفسه. من غير القاعدة دي الليبل بيقول «بدون بنود» على ورقة فيها بند.
+export function invoiceLinesOf(inv = {}) {
+  const lines = Array.isArray(inv.lines) ? inv.lines : [];
+  const extras = Array.isArray(inv.extras) ? inv.extras : [];
+  const total = Number(inv.total) || 0;
+  if (!lines.length && !extras.length && inv.adjustmentOf && Math.abs(total) > 0) {
+    return [{ name: 'تصحيح فرق', total, synthesized: true }];
+  }
+  return [...lines, ...extras];
+}
+
 export function invoiceStatus(inv) {
   const raw = Number(inv.total) || 0;
   const paid = Number(inv.paid) || 0;
   // «بدون بنود» بتتحسب من **وجود بنود فعلًا**، مش من نوع المستند ولا من إشارة الإجمالي.
   // ورقة تصحيح ببند ومجموعها −١١٤ كانت بتطلع «فاتورة بدون بنود» وهي فيها بند.
-  const hasLines = ((inv.lines || []).length + (inv.extras || []).length) > 0;
+  const hasLines = invoiceLinesOf(inv).length > 0;
   if (!hasLines && !(Math.abs(raw) > 0)) return 'empty';
   // ورقة فرق سالبة = رصيد للعميل، مفيش تحصيل عليها
   if (raw < 0) return 'paid';
