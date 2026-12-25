@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v936 · 2026-12-25';
+const APP_VERSION = 'v937 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v936'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v937'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -7344,6 +7344,9 @@ function viewSettings() {
 function agreementText(order, computed) {
   const a = order.agreement || {};
   const lines = (order.lines || []).map((l) => `${l.name} ${l.size} — ${egp(l.total)}`);
+  // سطور الإجمالي لازم تجمع: البنود − الخصم (+ ضريبة لو موجودة) = الإجمالي
+  const agDisc = Number(order.discountAmount || (order.discount && order.discount.amount)) || 0;
+  const agTax = Number(order.taxAmount) || 0;
   const w = orderWarranty(order, state.settings);
   return [
     `اتفاق شغل — ${state.settings.workshop.name}`,
@@ -7351,6 +7354,8 @@ function agreementText(order, computed) {
     `التاريخ: ${arDate(order.date)}`,
     ...lines,
     ...(order.extraLines || []).map((e) => `${e.name} — ${egp(e.amount)}`),
+    ...(agDisc ? [`الخصم: −${egp(agDisc)}`] : []),
+    ...(agTax ? [`ضريبة: ${egp(agTax)}`] : []),
     `الإجمالي: ${egp(order.total)}`,
     `العربون: ${egp(order.deposit || 0)} · الباقي: ${egp((order.total || 0) - (order.deposit || 0))}`,
     a.deliveryDate ? `ميعاد التسليم: ${arDate(a.deliveryDate)}` : '',
@@ -7380,6 +7385,19 @@ function viewAgreement(orderId) {
     </div>
     <div class="card">
       <div class="sum"><span>العميل</span><span>${esc((o.customer || {}).name || '—')}</span></div>
+      ${(() => {
+        const itemsT = Number(o.itemsTotal) || 0;
+        const extrasT = Number(o.extrasTotal) || 0;
+        const discAmt = Number(o.discountAmount || (o.discount && o.discount.amount)) || 0;
+        const taxAmt = Number(o.taxAmount) || 0;
+        if (!extrasT && !discAmt && !taxAmt) return '';
+        return [
+          `<div class="sum"><span>${esc(t('ord.itemsTotal'))}</span><span>${egp(itemsT)}</span></div>`,
+          extrasT ? `<div class="sum"><span>${esc(t('inv.extrasLine'))}</span><span>${egp(extrasT)}</span></div>` : '',
+          discAmt ? `<div class="sum"><span>${esc(t('inv.discount'))}</span><span>−${egp(discAmt)}</span></div>` : '',
+          taxAmt ? `<div class="sum"><span>${esc(t('inv.taxLine', { r: arDigits(o.taxRate) }))}</span><span>${egp(taxAmt)}</span></div>` : ''
+        ].join('');
+      })()}
       <div class="sum"><span>الإجمالي</span><b>${o.total == null ? 'السعر مش متسجل' : egp(o.total)}</b></div>
       <div class="sum"><span>العربون</span><span>${egp(o.deposit || 0)}</span></div>
       <div class="sum"><span>الباقي</span><span>${o.total == null ? '—' : egp((o.total || 0) - (o.deposit || 0))}</span></div>
