@@ -32,7 +32,9 @@ export const ROLE_ROUTES = {
     // شغل المحاسب: أعمار الديون والمصاريف — كانوا مقفولين عليه وهو اللي بيسجلهم
     '/aging', '/expenses', '/setup/workshop', '/privacy'],
   // الفني من غير /stock: شاشة المخزون بتسجّل توريد بسعر الكيلو وسعر العود، وده مش شغله
-  tech: ['/', '/orders', '/order', '/customers', '/customer', '/shop', '/workers', '/attendance', '/maintenance', '/setup/workshop', '/privacy'],
+  // القايمة بيضاء: أي مسار مش مكتوب هنا مقفول افتراضيًا. اتشال منها '/attendance'
+  // (فيه مستحقات الصنايعية) و'/workers'، و'/alternatives' (فيه التكلفة والربح).
+  tech: ['/', '/orders', '/order', '/customers', '/customer', '/shop', '/maintenance', '/setup/workshop', '/privacy'],
   store: ['/', '/stock', '/purchases', '/purchase', '/suppliers', '/supplier', '/return', '/orders', '/order', '/shop', '/setup/workshop', '/privacy']
 };
 
@@ -43,13 +45,28 @@ export const ROLE_ROUTES = {
  * مش عشان يشوف `/order/o1/instalments` أو `/order/o1/quote` (سعر العميل) — و`/customer`
  * عشان بيانات العميل، مش `/customer/c1/statement` (حسابه). وأمين المخزن زي كده في أسعار البيع.
  */
+// كل مسار جوه الأمر بيطلّع فلوس العميل أو فلوس الورشة: العرض، الفاتورة المطبوعة،
+// الاتفاق (فيه الإجمالي والعربون والباقي)، الأقساط، البدائل (تكلفة وربح)، والتصميم بسعره.
+// القفل على `/quote` لوحده كان بيسيب نفس الورقة مفتوحة من `/print/quote` و`/print/invoice`.
+const ORDER_MONEY_PATHS = [
+  /^\/order\/[^/]+\/quote/,
+  /^\/order\/[^/]+\/instalments/,
+  /^\/order\/[^/]+\/print/,
+  /^\/order\/[^/]+\/agreement/,
+  /^\/order\/[^/]+\/invoice/,
+  /^\/order\/[^/]+\/alternatives/,
+  /^\/order\/[^/]+\/design/
+];
 export const ROLE_DENY = {
   tech: [
-    /^\/customer\/[^/]+\/statement/, /^\/order\/[^/]+\/instalments/, /^\/order\/[^/]+\/quote/,
+    ...ORDER_MONEY_PATHS,
+    /^\/customer\/[^/]+\/statement/,
+    /^\/attendance/, /^\/workers/, /^\/payroll/, /^\/wages/,
     /^\/invoice/, /^\/collections/, /^\/treasury/, /^\/aging/, /^\/expenses/, /^\/reports/
   ],
   store: [
-    /^\/order\/[^/]+\/quote/, /^\/order\/[^/]+\/instalments/, /^\/customer\/[^/]+\/statement/,
+    ...ORDER_MONEY_PATHS,
+    /^\/customer\/[^/]+\/statement/,
     /^\/invoice/, /^\/collections/, /^\/treasury/, /^\/aging/, /^\/expenses/, /^\/reports/
   ]
 };
@@ -163,4 +180,34 @@ export function canRemoveUser(settings, id) {
   const target = users.find((u) => u.id === id);
   if (!target || !target.pinHash) return true;
   return users.filter((u) => u.pinHash && u.id !== id).length > 0;
+}
+
+/** فيه مستخدمين غير صاحب الورشة؟ ساعتها بين صاحب الورشة إلزامي. */
+export function hasOtherUsers(settings = {}) {
+  return usersOf(settings).length > 0;
+}
+
+/** كود استرجاع لصاحب الورشة: بيتولد مرة واحدة، بيتحفظ هاش، وبيتعرض مرة واحدة. */
+export function makeRecoveryCode() {
+  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const pick = () => alphabet[Math.floor(Math.random() * alphabet.length)];
+  const groups = [];
+  for (let g = 0; g < 4; g += 1) groups.push([pick(), pick(), pick(), pick()].join(''));
+  return groups.join('-');
+}
+
+export async function setRecoveryCode(settings, code) {
+  settings.access = settings.access || {};
+  const owner = settings.access.owner || (settings.access.owner = { salt: newSalt(), pinHash: null });
+  const salt = newSalt();
+  owner.recoverySalt = salt;
+  owner.recoveryHash = await hashPin(String(code || '').trim().toUpperCase(), salt);
+  return owner;
+}
+
+export async function checkRecoveryCode(settings, code) {
+  const owner = (settings.access && settings.access.owner) || null;
+  if (!owner || !owner.recoveryHash) return { ok: false, why: 'none' };
+  const ok = await verifyPin({ pinHash: owner.recoveryHash, salt: owner.recoverySalt }, String(code || '').trim().toUpperCase());
+  return ok ? { ok: true } : { ok: false, why: 'wrong' };
 }

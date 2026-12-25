@@ -305,7 +305,10 @@ function taxReportOne({ from, to } = {}, docs = {}, settings = {}) {
   const returns = (docs.returns || []).filter((r) => inRange(r.date, from, to));
   // ضريبة المخرجات بتتجاب من الفواتير نفسها (اللي عليها ضريبة بس)، مش بضرب النسبة
   // على كل المبيعات: العميل غير المسجل فاتورته بلا ضريبة أصلاً.
-  const withTax = invoices.filter((i) => Number(i.taxAmount) > 0);
+  // أي فاتورة عليها ضريبة — بما فيها فاتورة التصحيح (ضريبتها سالبة).
+  // كان الشرط `> 0` فورقة تصحيح ضريبتها −١٤ كانت بتتشال من قسم الضريبة، وهي داخلة
+  // في إجمالي المبيعات — يعني رقمين من مصدرين على نفس الفترة.
+  const withTax = invoices.filter((i) => Math.abs(Number(i.taxAmount) || 0) > 0);
   const outputGross = r2(withTax.reduce((a, i) => a + (Number(i.taxAmount) || 0), 0));
   const taxableSalesGross = r2(withTax.reduce((a, i) => a + (Number(i.total) || 0), 0));
   // بس المرتجعات اللي أصلها عليه ضريبة هي اللي بتخصم من الضريبة ومن الوعاء
