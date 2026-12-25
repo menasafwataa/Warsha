@@ -1442,6 +1442,23 @@ export const AR_EN = {
   'قالب أمر التشغيل': 'Work order template',
   'سعر كلاسيك (ترويسة كبيرة)': 'Classic price (large header)',
   'مختصر (مساحة أكبر للبنود)': 'Compact (more room for lines)',
+  'توريد جديد': 'New supply',
+  'المورد': 'Supplier',
+  'اللون': 'Colour',
+  'عدد الأعواد': 'Number of bars',
+  'طول العود مم (اختياري)': 'Bar length in mm (optional)',
+  'الوزن الفعلي كجم': 'Actual weight (kg)',
+  'أو سعر العود': 'Or the bar price',
+  'الدفع': 'Payment',
+  'رقم فاتورة المورد (اختياري)': 'Supplier invoice no. (optional)',
+  'سجّل التوريد': 'Record the supply',
+  'أسعار الموردين': 'Supplier prices',
+  'القديم الأول (FIFO)': 'Oldest first (FIFO)',
+  'الأحدث الأول (LIFO)': 'Newest first (LIFO)',
+  'تحت الحد الأدنى': 'Below the minimum',
+  'رصيد مخزون القطاعات (من المستندات)': 'Profile stock (from documents)',
+  'تقييم مخزون الإكسسوار': 'Accessory stock value',
+  'مفيش رصيد إكسسوار مسجل لسه.': 'No accessory stock recorded yet.',
 };
 
 // ===== توحيد الوحدات والأرقام في الوضع الإنجليزي =====
