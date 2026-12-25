@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v890 · 2026-12-25';
+const APP_VERSION = 'v891 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v890'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v891'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2412,36 +2412,59 @@ function rememberLang(code) {
 }
 
 let listSearchBound = false;
+let listSearchTimer = null;
 function bindListSearch() {
   if (listSearchBound) return;
   listSearchBound = true;
   document.addEventListener('input', (e) => {
     const el = e.target;
     const id = el && el.id;
-    if (id === 'custSearch') {
-      state.custQuery = el.value;
-      const box = document.querySelector('#custList');
-      if (box) box.innerHTML = customersListHTML(el.value);
-    } else if (id === 'ordSearch') {
-      state.orderQuery = el.value;
-      const box = document.querySelector('#ordList');
-      if (box) box.innerHTML = ordersListHTML(el.value);
-    }
+    if (id !== 'custSearch' && id !== 'ordSearch') return;
+    // كل حرف كان بيعيد بناء القايمة كلها (sort لكل الأوامر + بحث خطي لكل صف):
+    // ٢٫٣ ثانية للحرف على ٣٠٠٠ أمر، و٢٢ ثانية لكتابة ١٠ حروف. بنستنى ٢٥٠ مللي
+    // لحد ما الكتابة تهدى، وبعدها نبني مرة واحدة.
+    const val = el.value;
+    clearTimeout(listSearchTimer);
+    listSearchTimer = setTimeout(() => {
+      if (id === 'custSearch') {
+        state.custQuery = val;
+        const box = document.querySelector('#custList');
+        if (box) box.innerHTML = customersListHTML(val);
+      } else {
+        state.orderQuery = val;
+        const box = document.querySelector('#ordList');
+        if (box) box.innerHTML = ordersListHTML(val);
+      }
+    }, 250);
   }, true);
+}
+
+/** فهارس القايمة: بحث بالـid في Map بدل find خطي لكل صف (كان O(n²)). */
+function orderIndex() {
+  const byId = new Map();
+  for (const o of state.orders || []) byId.set(o.id, o);
+  const invByOrder = new Map();
+  for (const i of state.invoices || []) {
+    if (i.voided === true || !i.orderId) continue;
+    if (!invByOrder.has(i.orderId)) invByOrder.set(i.orderId, i);
+  }
+  return { byId, invByOrder };
 }
 
 const digitsOf = (v) => String(v || '').replace(/\D/g, '');
 
 /** صفوف قايمة الأوامر بعد الفلتر والبحث. */
-function ordersListRows(query, filter = state.orderFilter || 'all') {
+function ordersListRows(query, filter = state.orderFilter || 'all', pre = null) {
   const q = String(query || '').trim();
-  return ordersSummary(state.orders).filter((r) => {
+  const { byId } = pre || orderIndex();
+  const summary = (pre && pre.summary) || ordersSummary(state.orders);
+  return summary.filter((r) => {
     if (filter !== 'all' && filter !== 'late') {
-      const o = state.orders.find((x) => x.id === r.id);
+      const o = byId.get(r.id);
       if (!o || stageOf(o) !== filter) return false;
     } else if (filter === 'late' && deliveryState(r).key !== 'late') return false;
     if (!q) return true;
-    const o = state.orders.find((x) => x.id === r.id) || {};
+    const o = byId.get(r.id) || {};
     const phone = (o.customer && o.customer.phone) || '';
     return String(r.customerName || '').includes(q)
       || String(r.id).toLowerCase().includes(q.toLowerCase())
@@ -2451,7 +2474,9 @@ function ordersListRows(query, filter = state.orderFilter || 'all') {
 
 /** HTML قايمة الأوامر — بيتستخدم في الرسم وفي البحث (نفس الكود، مش نسختين). */
 function ordersListHTML(query) {
-  const rows = ordersListRows(query);
+  const idx = orderIndex();
+  idx.summary = ordersSummary(state.orders);
+  const rows = ordersListRows(query, state.orderFilter || 'all', idx);
   if (!rows.length) {
     // ورشة جديدة مفيهاش أوامر خالص ≠ فلتر مفعّل. الرسالة القديمة كانت بتلوم فلتر
     // مش موجود، ومفيش زرار يبدأ بيه المستخدم.
@@ -2463,8 +2488,8 @@ function ordersListHTML(query) {
     return `<div class="empty">${t('ord.empty')}</div>`;
   }
   return rows.map((r) => {
-    const o = state.orders.find((x) => x.id === r.id);
-    const inv = state.invoices.find((i) => i.orderId === r.id && i.voided !== true);
+    const o = idx.byId.get(r.id);
+    const inv = idx.invByOrder.get(r.id);
     const w = warrantyState(o || {}, state.settings);
     const ds = deliveryState(r);
     return `<a class="item" href="#/order/${esc(r.id)}">
