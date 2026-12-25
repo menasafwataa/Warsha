@@ -133,6 +133,7 @@ import { nestSheets } from './sheets.js';
 import { counterBootPing, counterLocal, counterFetchStats } from './counter.js';
 import { customerStatement, statementCurrencies, statementText } from './statement.js';
 import { countRecord, countDiff, adjustmentsFromCount, minOf, setMin, lowStock, lastCount } from './inventory.js';
+import { linkPurchaseMoves } from './supplierlinks.js';
 import { arPlural } from './model.js';
 import { treasuryLedger, treasuryMoves, accountsOf, defaultAccountId, accountRecord, transferRecord, reconcileRecord, canTransfer, kindOfAccount, accountForMethod, accountForMethodCurrency, ACCOUNT_KINDS, isCheque, chequeStatus, countsInBank, pendingCheques, pendingOutCheques, chequeMigration, chequeStatusName } from './treasury.js';
 import { duplicatePurchaseRepairPlan, applyDuplicatePurchaseRepair, planCashMoveRepair, applyCashMoveRepair, invoiceAmountView, purchaseInvoiceRecord, glassPurchaseRecord, deliveriesOfPurchase, purchasesSummary, purchaseLedger, nextPurchaseNumber, planDeliveryPurchaseMigration, applyDeliveryPurchaseMigration, planSupplierMoveMigration, applySupplierMoveMigration } from './purchases.js';
@@ -152,13 +153,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v855 · 2026-12-25';
+const APP_VERSION = 'v856 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v855'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v856'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1273,6 +1274,7 @@ async function loadAll() {
   try { await migrateInvoiceLineSizes(); } catch (e) { void e; }
   try { await migrateUnitCalc(); } catch (err) { void err; }
   try { await migrateLegacyRecords(); } catch (err) { void err; }
+  try { await migrateSupplierMoveLinks(); } catch (err) { void err; }
   await syncBackupStamp();
   state.loaded = true;
 }
@@ -1325,6 +1327,31 @@ async function migrateLegacyRecords() {
   return fixed;
 }
 
+
+/**
+ * ربط حركات المورد القديمة بفواتير الشراء — بالـid بس، والربط بيتكتب مرة واحدة.
+ * قبل v855 الحركة كانت بتتسجل من غير ربط، فالتقرير كان بيعدّها شراء زيادة فوق فاتورتها.
+ * idempotent: الحركة المربوطة ما بتتلمسش، فتشتغل كل مرة من غير ما تضاعف حاجة.
+ */
+async function migrateSupplierMoveLinks() {
+  let moves = [];
+  try { moves = await db.getAll('supplierMoves'); } catch (e) { return { linked: 0, ambiguous: 0 }; }
+  const { links, ambiguous } = linkPurchaseMoves(moves, state.purchases || []);
+  const byId = new Map(links.map((l) => [String(l.moveId), l.purchaseId]));
+  let linked = 0;
+  for (const m of moves) {
+    const purchaseId = byId.get(String(m.id));
+    if (!purchaseId) continue;
+    try { await db.put('supplierMoves', { ...m, purchaseId }); linked += 1; } catch (e) { void e; }
+  }
+  if (linked) {
+    // نفس الصفوف في الذاكرة: من غير reload كامل (اللي بيعيد الهجرة نفسها)
+    state.supplierMoves = (state.supplierMoves || []).map((m) => (byId.get(String(m.id)) ? { ...m, purchaseId: byId.get(String(m.id)) } : m));
+  }
+  // للتقارير: الربط اليدوي اللي ما اتعملش (أكتر من فاتورة محتملة) بيتسجل، مش بيتخمن
+  state.moveLinkReport = { linked, ambiguous: ambiguous.length, ambiguousIds: ambiguous.map((a) => a.moveId) };
+  return state.moveLinkReport;
+}
 
 /** مقاسات بنود الفواتير القديمة: نص المقاس اتكتب مرة بترتيب مقلوب، فبنعيده من وحدات الأمر.
  *  ده إصلاح بيانات — الشاشة والحراري والـPDF كلهم بيقروا نفس السطر. */
@@ -14366,6 +14393,8 @@ function viewPurchases() {
       <div class="sum"><span>${t('pur.bars')}</span><span>${list.bars}</span></div>
       ${list.orphanCount ? `<div class="sum"><span>${esc(t('pur.orphans', { n: arDigits(list.orphanCount) }))}</span><span>${esc(egpIn({ currency: (list.byCurrency[0] || {}).code || moneyCurrency().code }, list.orphanTotal))}</span></div>
       <p class="note" style="margin:6px 2px 0">${esc(t('pur.orphansNote'))}</p>` : ''}
+      ${/* حركات شراء قديمة مالهاش ربط: لو فيه أكتر من فاتورة محتملة، البرنامج ما بيربطش بالتخمين — بيقول كام واحدة فضلت */''}
+      ${(state.moveLinkReport && state.moveLinkReport.ambiguous) ? `<p class="note" style="margin:6px 2px 0;color:#b45309">${esc(t('pur.linkAmbiguous', { n: arDigits(state.moveLinkReport.ambiguous) }))}</p>` : ''}
       <a class="btn primary block" href="#/purchase/new" style="margin-top:8px">${t('pur.new')}</a>
     </div>
     <div class="list">
