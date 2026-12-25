@@ -14,6 +14,24 @@ const num = (v) => {
 
 // السعر الوحيد اللي بيتعرض للعميل: الشاشة والورق والواتساب والـPDF كلهم بياخدوا من هنا.
 // سعر مقترح مش معتمد = مفيش سعر للعميل (null) — مش رقم يتسحب بعد ما اتبعت.
+// اسم مصدر السعر اللي بيتعرض للعميل ولصاحب الورشة — «الورشة» وحدها مش كفاية:
+// لازم يبان إن الرقم جه من الإعدادات العامة، مش من سعر العميل ولا اللون.
+const SOURCE_TEXT = {
+  'الورشة': 'سعر الورشة للمتر',
+  'نوع الشغل': 'سعر نوع الشغل',
+  'اللون': 'سعر اللون',
+  'العميل': 'سعر العميل',
+  'العميل للنوع': 'سعر العميل لنوع الشغل',
+  'أمر الشغل': 'سعر الأمر',
+  'أمر الشغل للنوع': 'سعر الأمر لنوع الشغل',
+  'البند': 'سعر البند',
+  'التكلفة + الهامش': 'التكلفة + الهامش'
+};
+export function priceSourceText(src) {
+  const k = String(src || '').trim();
+  return SOURCE_TEXT[k] || k || '—';
+}
+
 export function quoteTotalForCustomer(order = {}, opts = {}) {
   const o = order || {};
   if (opts.needsPricing) return null;
@@ -40,7 +58,8 @@ export function quoteSheet(order = {}, opts = {}) {
       size: sizeTextFor(l.size, unitById.get(l && l.unitId)),
       qty: Number(l.count) || 1,
       pricePerM2: num(l.pricePerM2),
-      total: num(l.total)
+      total: num(l.total),
+      source: l.source || null
     }))
     : units.map((u) => {
       const count = Number(u.count) || 1;
@@ -54,7 +73,8 @@ export function quoteSheet(order = {}, opts = {}) {
         size: u.widthCm && u.heightCm ? `${u.widthCm} × ${u.heightCm}` : '',
         qty: count,
         pricePerM2: perM2,
-        total
+        total,
+        source: u.priceSource || u.source || null
       };
     });
   if (needsPricing) for (const r of rows) { r.pricePerM2 = null; r.total = null; }
@@ -97,5 +117,6 @@ export function quoteSheet(order = {}, opts = {}) {
       // وصف العميل بس — مشكلة الورشة الضريبية داخلية ومش بتتطبع على ورقة بتتسلّم للعميل
       ? 'العميل غير مسجل في القيمة المضافة — مفيش ضريبة على الفاتورة'
       : '');
-  return { rows, unknown, mismatch, sum, discountAmount, netSum, orderTotal, total, taxRate, taxNote };
+  const sources = [...new Set(rows.map((r) => r.source).filter(Boolean))];
+  return { rows, unknown, mismatch, sum, discountAmount, netSum, orderTotal, total, taxRate, taxNote, sources };
 }
