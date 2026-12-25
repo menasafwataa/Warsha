@@ -189,7 +189,8 @@ export function workOrderRows(order = {}, settings = {}) {
   // بالقرش زي الشاشة والفاتورة — التقريب للجنيه كان بيخلي الحرارية أقل من الورقة بـ25 قرش
   // v748: الرمز من تعريف العملة نفسه (ج.م) مش حرف «ج» مكتوب جوه كود الطباعة —
   // الشاشة كانت «ج.م» والورقة الحراري «ج».
-  const egpNum = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${moneyCurrency().ar}`);
+  // نفس تنسيق الشاشة بالحرف: من غير منزلتين على الرقم الصحيح (كان الرول بيطلع 800.00 والشاشة 800)
+  const egpNum = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${moneyCurrency().ar}`);
   const rows = [];
   rows.push({ text: ws.name || 'الورشة', size: 24, bold: true, align: 'right' });
   if (ws.phone) rows.push({ text: ws.phone, size: 15 });
@@ -229,7 +230,8 @@ export function workOrderRows(order = {}, settings = {}) {
   const disc = Number(order.discountAmount) > 0 ? Number(order.discountAmount) : 0;
   if (disc > 0) {
     rows.push({ text: 'قبل الخصم', size: 15, amount: egpNum(Number(order.total) + disc) });
-    rows.push({ text: 'الخصم', size: 15, amount: egpNum(-disc) });
+    // علامة السالب قبل الرقم: egpNum(-x) كانت بتطلع «50-» على الورق (نفس مشكلة الاتجاه في الشاشة)
+    rows.push({ text: 'الخصم', size: 15, amount: egpMinus(disc) });
   }
   rows.push({ text: 'الإجمالي', size: 20, bold: true, amount: egpNum(order.total) });
   if (order.deposit != null && order.deposit !== '') {

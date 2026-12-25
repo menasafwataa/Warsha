@@ -111,7 +111,14 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
   const notCash = (p) => String((p && p.method) || '') === 'cheque'
     && ['pending', 'bounced'].includes(String((p && p.chequeStatus) || ''));
   const collections = r2(pays.filter((p) => !notCash(p)).reduce((a, p) => a + (Number(p.amount) || 0), 0));
-  const purchasesTotal = r2(purchs.reduce((a, p) => a + purchaseAmount(p), 0));
+  // نفس مصدر شاشة المورد: حركة مشتريات ملهاش فاتورة شراء لسه بتتحسب — قبل كده
+  // التقرير كان بيقول «فواتير شراء ٠» والمورد بيقول ٢,٥٠٠، ورقمين لنفس الحقيقة.
+  const purchIds = new Set(purchs.map((p) => p && p.id).filter(Boolean));
+  const orphanPurch = (supplierMoves || []).filter((m) => m && m.kind === 'purchase' && inRange(m.date, from, to)
+    && !(m.purchaseId && purchIds.has(m.purchaseId)) && !(m.invoiceId && purchIds.has(m.invoiceId)));
+  const purchasesTotal = r2(purchs.reduce((a, p) => a + purchaseAmount(p), 0)
+    + orphanPurch.reduce((a, m) => a + (Number(m.amount) || 0), 0));
+  const purchasesOrphans = orphanPurch.length;
   const supplierPaid = r2(supplierMoves.filter((m) => m.kind === 'payment' && inRange(m.date, from, to))
     .reduce((a, m) => a + (Number(m.amount) || 0), 0));
   // أجور الصنايعية جزء من تكلفة الشهر — مرة واحدة:
@@ -141,7 +148,7 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
     sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
     cost, gross, expenses: expensesTotal, wages: wagesTotal, net,
-    collections, purchasesTotal, supplierPaid,
+    collections, purchasesTotal, purchasesOrphans, supplierPaid,
     pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
     marginPct: netSales > 0 ? r2((gross / netSales) * 100) : null,
