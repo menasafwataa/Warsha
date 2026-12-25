@@ -106,6 +106,45 @@ export async function encodeBackupFile(payload) {
   return { ...payload, version: Math.max(BACKUP_VERSION, Number(payload.version) || 0), stores, skippedPhotos: budget.skipped };
 }
 
+/**
+ * ملف النسخة على أجزاء: بدل سلسلة واحدة كبيرة لكل الملف (JSON.stringify للحمولة كلها)،
+ * بنعمل Blob من أجزاء — كل مخزن جزء، وكل صف في مخزن الصور جزء لوحده.
+ * السبب: على ١٠٠٠ أمر + صور، السلسلة الواحدة كانت بتتقاس مرتين في الذاكرة
+ * (السلسلة + النسخة اللي بتتحوّل لـBlob) وقد تعلّق التاب على الموبايل.
+ * الناتج بايت-بايت زي JSON.stringify(payload) — ده متأكَّد في الاختبار.
+ */
+export function backupBlobParts(payload = {}) {
+  const parts = ['{'];
+  const keys = Object.keys(payload);
+  keys.forEach((k, i) => {
+    const comma = i === keys.length - 1 ? '' : ',';
+    const v = payload[k];
+    if (k === 'stores' && v && typeof v === 'object' && !Array.isArray(v)) {
+      const names = Object.keys(v);
+      parts.push('"stores":{');
+      names.forEach((n, j) => {
+        const rows = Array.isArray(v[n]) ? v[n] : [];
+        parts.push(JSON.stringify(n) + ':[', );
+        rows.forEach((row, x) => {
+          if (x) parts.push(',');
+          parts.push(JSON.stringify(row));
+        });
+        parts.push(']' + (j === names.length - 1 ? '' : ','));
+      });
+      parts.push('}' + comma);
+      return;
+    }
+    parts.push(JSON.stringify(k) + ':' + JSON.stringify(v) + comma);
+  });
+  parts.push('}');
+  return parts;
+}
+
+/** نفس الأجزاء كـBlob جاهز للتنزيل. */
+export function backupBlob(payload = {}) {
+  return new Blob(backupBlobParts(payload), { type: 'application/json' });
+}
+
 /** بترجّع الصور Blob تاني قبل ما تتكتب في البرنامج (ملفات النسخة القديمة بتعدّ زي ما هي). */
 export function decodeBackupPayload(payload) {
   if (!payload || typeof payload !== 'object') return payload;
