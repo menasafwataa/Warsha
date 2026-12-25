@@ -291,33 +291,12 @@ html.kbd #toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
   body.print-receipt .paper .sig { font-size: 8pt; margin-top: 2mm; }
   body.print-receipt .paper .badge { font-size: 8.5pt; padding: 0.5mm 2mm; }
   body.print-receipt .paper, body.print-receipt #docPaper { max-width: 74mm !important; width: 74mm !important; }
-  /* رول ٥٨ مللي: مش بس عرض الورقة — المحتوى نفسه بيتصغّر.
-     قبل كده كان الستايل بيغيّر @page والعرض بس، والجدول بيفضل مقاس ٨٠ مللي،
-     فالأرقام كانت بتخرج برّه الورقة («,000 ج.م» بدل «1,000 ج.م»). */
-  body.print-receipt-58 .paper, body.print-receipt-58 #docPaper {
-    max-width: 54mm !important; width: 54mm !important; margin: 0 !important; padding: 0 !important;
-  }
-  body.print-receipt-58 .paper { font-size: 8pt; line-height: 1.35; }
-  body.print-receipt-58 .paper table { width: 100% !important; table-layout: fixed; }
-  body.print-receipt-58 .paper tr { padding: 1mm 0; }
-  body.print-receipt-58 .paper td {
-    font-size: 8pt; gap: 1.5mm; flex-wrap: wrap; min-width: 0;
-    overflow-wrap: anywhere; word-break: break-word;
-  }
-  body.print-receipt-58 .paper td::before { max-width: 46%; overflow-wrap: anywhere; }
-  body.print-receipt-58 .paper .sum {
-    font-size: 8pt; display: flex; justify-content: space-between; gap: 1.5mm;
-    flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere;
-  }
-  body.print-receipt-58 .paper .sum > * { min-width: 0; overflow-wrap: anywhere; }
-  body.print-receipt-58 .paper .sum.big { font-size: 9.5pt; }
-  body.print-receipt-58 .paper h1, body.print-receipt-58 .paper h2 { font-size: 10pt; }
-  body.print-receipt-58 .paper .sig { font-size: 7pt; }
-  body.print-receipt-58 .paper .muted { font-size: 7.5pt; }
-  body.print-receipt-58 .paper .badge { font-size: 7.5pt; padding: 0.4mm 1.2mm; }
-  body.print-receipt-58 .paper td[data-label="م²"],
-  body.print-receipt-58 .paper td[data-label="سعر المتر المربع"],
-  body.print-receipt-58 .paper td[data-label="سعر المتر"] { display: none !important; }
+  /* رول ٥٨ مللي: العرض والخط بيتصغّروا مع بعض */
+  body.print-receipt-58 .paper, body.print-receipt-58 #docPaper { max-width: 54mm !important; width: 54mm !important; }
+  body.print-receipt-58 .paper { font-size: 8.5pt; }
+  body.print-receipt-58 .paper .sum { font-size: 8pt; }
+  body.print-receipt-58 .paper .sum.big { font-size: 10pt; }
+  body.print-receipt-58 .paper h1, body.print-receipt-58 .paper h2 { font-size: 11pt; }
 }
 
 @media print and (max-width: 90mm) {
