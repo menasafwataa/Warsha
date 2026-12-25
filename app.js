@@ -153,13 +153,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v869 · 2026-12-25';
+const APP_VERSION = 'v870 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v869'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v870'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2949,9 +2949,9 @@ function viewEditor(orderId) {
     <a class="btn block" data-step-card="all" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
     ${existing ? `<a class="btn block" href="#/order/${esc(existing.id)}/buy" style="margin-top:8px">الشراء والقص (نواقص · أمر شراء · زجاج · خريطة)</a>` : ''}
     <div class="sum" id="discRow" data-step-card="all" hidden><span>${t('inv.discount')}</span><b id="discAmt"></b></div>
-    <div class="totalbar" data-step-card="all"><span>الإجمالي</span><b id="total">—</b></div>
+    <div class="totalbar" data-step-card="all"><span>الإجمالي</span><b id="total">—</b><span id="estPriceTag" style="font-size:11.5px;font-weight:600;color:#8a4b00"></span></div>
+    <button class="btn" type="button" id="approvePrice" data-step-card="all" hidden style="margin-top:6px">اعتماد السعر المقترح كسعر للأمر</button>
     <div id="editorDelta" data-step-card="all" hidden style="border:2px solid #b3261e;border-radius:12px;padding:10px;margin:8px 0"></div>
-    <p class="note" id="estPriceTag" style="margin:4px 2px 0;color:#8a4b00" hidden></p>
     ${profileEstimateTag(state.settings)?`<p class="note" id="estTag" style="margin:4px 2px 0;color:#8a4b00">${esc(profileEstimateTag(state.settings))}</p>`:''}
     <p class="note" id="warn" hidden></p>
     <div class="need" id="need" hidden></div>
@@ -3483,10 +3483,19 @@ function viewEditor(orderId) {
     }
     // وسم السعر التقديري: لو الإجمالي محسوب من التكلفة + الهامش، لازم يبان جنبه
     const tagEl = $('#estPriceTag', root);
+    const tag = blocked || c.priceLocked ? null : priceEstimateTag(c);
     if (tagEl) {
-      const tag = blocked || c.priceLocked ? null : priceEstimateTag(c);
       tagEl.hidden = !tag;
-      tagEl.textContent = tag || '';
+      tagEl.textContent = tag ? ` (${tag})` : '';
+    }
+    const apprBtn = $('#approvePrice', root);
+    if (apprBtn) {
+      apprBtn.hidden = !tag;
+      apprBtn.onclick = () => {
+        draft.priceApproved = true;
+        apprBtn.hidden = true;
+        try { update(); } catch (e) { void e; }
+      };
     }
     const w = $('#warn', root);
     const msgs = [...(c.warnings || [])];
@@ -5315,6 +5324,10 @@ function invoicePdfDoc(inv) {
 function viewSheet(id) {
   const o = state.orders.find((x) => x.id === id);
   if (!o) { location.hash = '#/orders'; return; }
+  // سعر محسوب من التكلفة + الهامش ومش معتمد = مش سعر بيع. الورقة اللي بتطلع للعميل
+  // ما تطبعوش كسعر.
+  const needsPricing = !!(o.priceEstimate && !o.priceApproved);
+  const priceCell = (v) => (needsPricing ? '—' : v);
   setHeader('ورقة العميل', `#/order/${o.id}`);
   view().innerHTML = `
     <div class="paper">
@@ -5328,7 +5341,7 @@ function viewSheet(id) {
       <table>
         <thead><tr><th>${esc(t('common.item'))}</th><th>${esc(t('sheet.profile'))}</th><th>${esc(t('inv.sizeCm'))}</th><th>${esc(t('unit.m2'))}</th><th>${esc(t('inv.perM'))}</th><th>${esc(t('common.total'))}</th></tr></thead>
         <tbody>
-          ${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(profileShort(l))}</td><td><bdi dir="ltr">${esc(sizeTextFor(l.size, (o.units || []).find((u2) => u2 && u2.id === l.unitId)))}</bdi>${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${egp(l.pricePerM2)}</td><td>${egp(l.total)}</td></tr>`).join('')}
+          ${(o.lines || []).map((l) => `<tr><td>${esc(l.name)}${l.color ? `<br><span class="muted">${esc(l.color)}</span>` : ''}${l.colourRef && l.colourRef.code ? `<br><span class="muted"><bdi dir="ltr">${esc(l.colourRef.code)}</bdi></span>` : ''}</td><td>${esc(profileShort(l))}</td><td><bdi dir="ltr">${esc(sizeTextFor(l.size, (o.units || []).find((u2) => u2 && u2.id === l.unitId)))}</bdi>${l.count > 1 ? ` · عدد ${l.count}` : ''}</td><td>${l.areaM2}</td><td>${priceCell(egp(l.pricePerM2))}</td><td>${priceCell(egp(l.total))}</td></tr>`).join('')}
           ${(o.extraLines || []).map((e) => `<tr><td>${esc(e.name)}</td><td>—</td><td>${e.qty > 1 ? e.qty + ' ' + esc(e.unit || '') : '—'}</td><td>—</td><td>—</td><td>${egp(e.amount)}</td></tr>`).join('')}
         </tbody>
       </table>
@@ -5343,7 +5356,7 @@ function viewSheet(id) {
         if (!seen.size) return '';
         return `<div class="muted" style="font-size:11.5px;margin:4px 2px 8px">${[...seen.values()].map((ps) => `${esc(ps.short)}: ${esc(ps.full)}`).join(' · ')}</div>`;
       })()}
-      <div class="sum"><span>${t('ord.itemsTotal')}</span><span>${egp(o.itemsTotal)}</span></div>
+      ${needsPricing ? `<div class="sum big"><span>${t('ord.needPricing')}</span><span>—</span></div>` : `<div class="sum"><span>${t('ord.itemsTotal')}</span><span>${egp(o.itemsTotal)}</span></div>`}
       ${o.extrasTotal ? `<div class="sum"><span>مصاريف إضافية</span><span>${egp(o.extrasTotal)}</span></div>` : ''}
       ${Number(o.discountAmount) > 0 ? `<div class="sum"><span>${t('sheet.discount')}</span><span>${egpMinusIn(o, o.discountAmount)}</span></div>` : ''}
       ${(() => {
@@ -6564,7 +6577,7 @@ function viewSettings() {
       <div class="card">
         <h2>الهامش وسعر العميل</h2>
         <div class="row">
-          <div style="flex:1"><label>الهامش ٪ من التكلفة</label><input name="marginPct" type="text" inputmode="decimal" value="${esc(s.pricing.marginPct != null ? s.pricing.marginPct : s.pricing.suggestedMarginPct)}"></div>
+          <div style="flex:1"><label>${t('set.marginOne')}</label><input name="marginPct" type="text" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct != null ? s.pricing.suggestedMarginPct : s.pricing.marginPct)}"></div>
           <div style="flex:1"><label>أو مبلغ ثابت للأمر</label><input name="marginAmount" type="text" inputmode="decimal" value="${esc(s.pricing.marginAmount || 0)}"></div>
         </div>
         <label style="display:flex;gap:8px;align-items:center;margin-top:10px">
@@ -6953,7 +6966,6 @@ function viewSettings() {
       s.priceHistory = applied.settings.priceHistory;
       s.pricing.salePerM2 = next;
     }
-    s.pricing.suggestedMarginPct = num(f.get('margin')) || 0;
     const numOrNull = (v) => (v === '' || v == null ? null : Math.max(0, Number(v) || 0));
     s.pricing.wastePct = f.get('wastePct') === '' || f.get('wastePct') == null ? 10 : Math.max(0, num(f.get('wastePct')) || 0);
     s.bar = { ...(s.bar || {}) };
@@ -6974,7 +6986,13 @@ function viewSettings() {
       minSashHeightMm: limNum('limMinSashH'), maxSashHeightMm: limNum('limMaxSashH'),
       maxLeaves: limNum('limMaxLeaves'), minFrameMm: limNum('limMinFrame')
     };
-    s.pricing.marginPct = num(f.get('marginPct')) || 0;
+    {
+      const m1 = f.get('margin');
+      const m2 = f.get('marginPct');
+      const v = num(m1 != null && m1 !== '' ? m1 : m2) || 0;
+      s.pricing.suggestedMarginPct = v;
+      s.pricing.marginPct = v;
+    }
     s.pricing.marginAmount = num(f.get('marginAmount')) || 0;
     s.pricing.autoPrice = !!f.get('autoPrice');
     for (const k of Object.keys(s.systems)) {

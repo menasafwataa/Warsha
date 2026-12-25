@@ -29,7 +29,7 @@ const order = (S) => {
   const c = computeOrder(order(S), S);
   ok(c.total != null && c.total > 0, 'الإجمالي بيتحسب من التكلفة + الهامش', JSON.stringify(c.total));
   ok(c.priceEstimate && c.priceEstimate.pct === 30, 'الحساب مسجل إنه تقديري ٣٠٪', JSON.stringify(c.priceEstimate));
-  ok(/تقديري/.test(priceEstimateTag(c) || ''), 'الوسم فيه كلمة تقديري', String(priceEstimateTag(c)));
+  ok(/مقترح/.test(priceEstimateTag(c) || ''), 'الوسم فيه كلمة مقترح', String(priceEstimateTag(c)));
   ok(/٣٠/.test(priceEstimateTag(c) || '') || /30/.test(priceEstimateTag(c) || ''), 'الوسم فيه نسبة الهامش', String(priceEstimateTag(c)));
   // الحساب صريح: تكلفة × ١.٣
   const cost = c.cost && c.cost.total;

@@ -6,7 +6,7 @@ const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const steps = fs.readFileSync(new URL('../steps.js', import.meta.url), 'utf8');
 
 // النص الداخلي بيتولد في مكان واحد
-assert.match(steps, /محسوب من التكلفة/, 'الوسم الداخلي لسه موجود للشاشات الداخلية');
+assert.match(steps, /مقترح — التكلفة \+/, 'الوسم الداخلي لسه موجود للشاشات الداخلية');
 
 // شاشة الفاتورة (ورقة العميل) ما تستخدمش الوسم الداخلي خالص
 const start = app.indexOf('function viewInvoice(');

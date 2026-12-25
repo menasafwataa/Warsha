@@ -7,8 +7,8 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('✗ ' + m); } };
 const est = { priceEstimate: { pct: 30, amount: 0 } };
 
-ok(priceEstimateTag(est) === 'تقديري — محسوب من التكلفة + 30٪', 'الشاشة: الوسم الكامل زي ما هو');
-ok(priceEstimateShort(est) === 'تقديري', 'الورق: كلمة «تقديري» بس');
+ok(priceEstimateTag(est) === 'مقترح — التكلفة + 30٪', 'الشاشة: الوسم الكامل زي ما هو');
+ok(priceEstimateShort(est) === 'مقترح', 'الورق: كلمة «مقترح» بس');
 ok(priceEstimateTag(null) === null && priceEstimateShort(null) === null, 'من غير سعر تقديري مفيش وسم خالص');
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
