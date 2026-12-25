@@ -47,11 +47,17 @@ const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' +
 {
   const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
   const key = Object.keys(S.profileSystems)[0];
-  S.profileSystems[key].finishes = [{ key: 'x', name: 'فضي', hex: '#ccc', pricePerM2: 0, kind: 'plain' }];
+  // ٢٥ ديسمبر: سعر الألوان السادة للتلاتة بس (أبيض · أسود · رصاصي). «فضي» لون بسعره.
+  S.profileSystems[key].finishes = [{ key: 'x', name: 'أبيض', hex: '#ccc', pricePerM2: 0, kind: 'plain' }];
   S.profileSystems[key].plainPricePerM2 = 0;
-  ok(finishPriceNote(S, key, 'فضي') === 'اللون ده مش متسعر — محسوب بسعر القطاع', 'ملاحظة السعر الناقص', String(finishPriceNote(S, key, 'فضي')));
+  ok(finishPriceNote(S, key, 'أبيض') === 'اللون ده مش متسعر — محسوب بسعر القطاع', 'ملاحظة السعر الناقص', String(finishPriceNote(S, key, 'أبيض')));
   S.profileSystems[key].plainPricePerM2 = 250;
-  ok(finishPriceNote(S, key, 'فضي') === null, 'لما بقى متسعر مفيش ملاحظة');
+  ok(finishPriceNote(S, key, 'أبيض') === null, 'لما بقى متسعر مفيش ملاحظة');
+  const S2 = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  const k2 = Object.keys(S2.profileSystems)[0];
+  S2.profileSystems[k2].finishes = [{ key: 'y', name: 'فضي', hex: '#ccc', pricePerM2: 0, kind: 'plain' }];
+  S2.profileSystems[k2].plainPricePerM2 = 250;
+  ok(finishPriceNote(S2, k2, 'فضي') === 'اللون ده مش متسعر — محسوب بسعر القطاع', 'فضي مش من التلاتة — السادة ما بيسعّرهوش');
 }
 
 // ٦) خطوة الزجاج واللون ما بتحجبش الشغل لما اللون/الزجاج مش متسجلين

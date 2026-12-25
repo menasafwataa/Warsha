@@ -33,7 +33,7 @@ import { instalmentPlan, planTotal, instalmentStatus, overdueAmount, INSTALMENT_
 import { materialList, settingsForMaterial } from './materials.js';
 import { marbleList, addMarble, removeMarble, setMarblePrice, marbleSpec, MARBLE_EDGES, marbleTakeoff } from './marble.js';
 import { translateUi, watchUi, uiText } from './ui-map.js';
-import { BUNDLED_FINISHES, finishesOf, finishOptions, finishPriceNote, resolveColourName, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, plainPrice, setPlainPrice } from './finishes.js';
+import { BUNDLED_FINISHES, finishesOf, finishOptions, finishPriceNote, resolveColourName, ensureFinishes, addFinish, setFinish, removeFinish, finishPrice, finishKind, inheritsPlainPrice, plainPrice, setPlainPrice } from './finishes.js';
 import { equationLines, equationSource, ruleSetSource, basisNote } from './equations.js';
 import { methods, methodName, defaultMethod, collectionsByMethod, collectionRecord, depositRecord, supplierTotals, supplierStatement, reversalRecord, reversalOf, unassignedCredit, assignDocNumbers, nextDocNumber } from './payments.js';
 import { materialsReport, reportSheets, modelsRows, projectRows } from './matreport.js';
@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v883 · 2026-12-25';
+const APP_VERSION = 'v884 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v883'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v884'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3154,15 +3154,16 @@ function viewEditor(orderId) {
               // اللون السادة بياخد سعر الألوان السادة: قبل كده القايمة كانت بتقول «السعر مش متسجل»
               // والسعر بيتحسب فعلًا — كذبة على الشاشة. بنقول المصدر والسعر.
               const pp = plainPrice(MS(), u.profileSystem) || 0;
-              const curInherits = finishKind({ name: cur }) === 'plain' && pp > 0;
+              const curInherits = inheritsPlainPrice(cur) && pp > 0;
               const extra = (!has && u.colourRef)
                 ? `<option value="${esc(cur)}" selected>${esc(unitColourLabel(u))}${curInherits ? ' · ' + esc(t('colour.plainRate')) + ' ' + egp(pp) : ' · ' + esc(t('price.notSet'))}</option>`
                 : '';
               return extra + fins.map((f) => {
                 const fp = finishPrice(MS(), u.profileSystem, f.name);
-                const own = Number(f.pricePerM2) > 0;
+                // اللون اللي سعره جاي من سعر الألوان السادة بيقول كده، والباقي سعره المسجل
+                const plainWins = inheritsPlainPrice(f) && pp > 0 && fp === pp;
                 const shown = fp > 0
-                  ? ' · ' + egp(fp) + ' ' + priceUnitLabel('pricePerM2') + (own ? '' : ' (' + t('colour.plainRate') + ')')
+                  ? ' · ' + egp(fp) + ' ' + priceUnitLabel('pricePerM2') + (plainWins ? ' (' + t('colour.plainRate') + ')' : '')
                   : ' · ' + t('price.notSet');
                 return `<option value="${esc(f.name)}" ${f.name === cur ? 'selected' : ''}>${esc(finishLabel(f))}${shown}</option>`;
               }).join('');
@@ -3954,6 +3955,13 @@ async function createDeltaInvoice(order, inv, amount) {
     id: uid('inv'), number, orderId: order.id, customerId: order.customerId || null,
     customer: order.customer || null, customerName: (order.customer && order.customer.name) || order.customerName || '',
     date: todayISO(), subtotal: split.net, total: split.gross, paid: 0, taxAmount: split.tax, taxRate: split.rate,
+    // فاتورة من غير بنود = ورقة ما ينفعش صاحب الورشة يدافع عنها بعد شهرين.
+    // بند واحد بالفرق، وسطر الضريبة بيطلع لوحده من taxAmount.
+    itemsTotal: split.net, extrasTotal: 0, extras: [],
+    lines: [{
+      name: t('ord.deltaLine', { n: arDigits(inv.number || '') }),
+      size: '', areaM2: '', count: 1, pricePerM2: split.net, total: split.net
+    }],
     currency: (inv.currency || moneyCurrency().code), workshopId: wid(),
     adjustmentOf: inv.id, note: t('ord.deltaDocNote', { n: arDigits(inv.number || '') })
   }));
