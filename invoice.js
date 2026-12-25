@@ -250,3 +250,25 @@ export function invoicesSummary(invoices = []) {
     invoices: sorted
   };
 }
+
+/**
+ * هل ينفع تلغي الفاتورة؟ الشرط واحد ومكتوب في مكان واحد، عشان الزر مايبقاش شغال
+ * والنقر يضيع في صمت.
+ * الفلوس اتحركت فعلًا لو عليها دفعة (حتى شيك لسه ما اتحصّلش) أو عليها مرتجع بيع.
+ * بيرجّع { blocked, kind, paid, paidCash, pendingCheques, returned } ورسالة الحالة
+ * بتتكتب من الشاشة بنفس الأرقام اللي قدام المستخدم.
+ */
+export function voidBlockOf(inv = {}, payments = [], returns = []) {
+  const id = inv.id;
+  const pays = (payments || []).filter((p) => p && p.invoiceId === id);
+  const paid = r2(pays.reduce((a, p) => a + (Number(p.amount) || 0), 0));
+  const isPendingCheque = (p) => String(p.method || '') === 'cheque' && String(p.chequeStatus || '') === 'pending';
+  const pendingCheques = r2(pays.filter(isPendingCheque).reduce((a, p) => a + (Number(p.amount) || 0), 0));
+  const paidCash = r2(paid - pendingCheques);
+  const rets = (returns || []).filter((r) => r && r.kind === 'sale' && r.invoiceId === id);
+  const returned = r2(rets.reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  let kind = '';
+  if (paid > 0) kind = pendingCheques > 0 && paidCash > 0 ? 'paidAndCheque' : (pendingCheques > 0 ? 'cheque' : 'paid');
+  else if (returned > 0) kind = 'return';
+  return { blocked: kind !== '', kind, paid, paidCash, pendingCheques, returned };
+}
