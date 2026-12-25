@@ -211,7 +211,36 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
   const shrink = shrinkageValue({
     deliveries: docs.deliveries || [], issues: docs.issues || [], returns: docs.returns || [], adjustments: docs.adjustments || []
   }, { from, to, method: docs.method || 'fifo' });
-  const cost = r2(costGross - returnedCost + shrink.value);
+  // مصدر واحد للتكلفة: نفس حساب جدول العملاء بالحرف (لكل فاتورة في الفترة: تكلفة أمرها
+  // ناقص نسبة المرتجع). قبل كده الإجمالي كان بيتجمع من الأوامر والجدول من الفواتير — فأمر
+  // واحد بفاتورتين، أو فاتورة مرتبطة بأمر مش في القايمة، كانوا يطلّعوا رقمين لنفس التكلفة
+  // على نفس الشاشة (٥٦٬٩١٢٫٧٣ فوق و١٠٥٬٨٥١٫٣٦ تحت).
+  let costFromInvoices = 0;
+  const invIdsInRange = new Set(invs.map((i) => String(i.id)));
+  for (const inv of invs) {
+    const order = inv.orderId ? allOrdersById.get(String(inv.orderId)) : null;
+    const orderCost = order && order.costKnown !== false ? orderCostWithRemake(order) : 0;
+    const invTotal = r2((Number(inv.total) || 0) - (Number(inv.taxAmount) || 0));
+    const invRet = r2(rets.filter((r) => r && r.kind === 'sale' && r.invoiceId === inv.id)
+      .reduce((a, r) => a + (Number(r.amount) || 0) - (Number(r.taxAmount) || 0), 0));
+    const invShare = invTotal > 0 ? Math.min(1, invRet / invTotal) : 0;
+    costFromInvoices = r2(costFromInvoices + r2(orderCost * (1 - invShare)));
+  }
+  let crossMonthReturnCost = 0;
+  for (const r of rets) {
+    if (!r || r.kind !== 'sale' || !r.invoiceId || invIdsInRange.has(String(r.invoiceId))) continue;
+    const inv = allInvoicesById.get(String(r.invoiceId));
+    if (!inv || inv.voided === true) continue;
+    const order = inv.orderId ? allOrdersById.get(String(inv.orderId)) : null;
+    const orderCost = order && order.costKnown !== false ? orderCostWithRemake(order) : 0;
+    const invTotal = r2((Number(inv.total) || 0) - (Number(inv.taxAmount) || 0));
+    const ret = r2((Number(r.amount) || 0) - (Number(r.taxAmount) || 0));
+    if (!(ret > 0) || !(invTotal > 0) || !(orderCost > 0)) continue;
+    crossMonthReturnCost = r2(crossMonthReturnCost + r2(orderCost * Math.min(1, ret / invTotal)));
+  }
+  const cost = anyLinked
+    ? r2(costFromInvoices - crossMonthReturnCost + shrink.value)
+    : r2(costGross - returnedCost + shrink.value);
   const costUnknown = costOrders.filter((o) => !costKnownOrder(o)).length;
   const gross = r2(netSales - cost);
   const net = r2(gross - expensesTotal);
@@ -219,7 +248,7 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     from: from || null, to: to || null,
     counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
     sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
-    expensesByAccount, purchaseReturns: purchaseReturnsTotal, purchasesNet, cost, costGross, returnedCost, remake: remakeTotal, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, shrinkageShortage: shrink.shortageValue, shrinkageSurplus: shrink.surplusValue, gross, expenses: expensesTotal, wages: wagesTotal, net,
+    expensesByAccount, purchaseReturns: purchaseReturnsTotal, purchasesNet, cost, costFromInvoices, crossMonthReturnCost, costGross, returnedCost, remake: remakeTotal, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, shrinkageShortage: shrink.shortageValue, shrinkageSurplus: shrink.surplusValue, gross, expenses: expensesTotal, wages: wagesTotal, net,
     collections, purchasesTotal, purchasesOrphans, purchasesOrphanTotal, supplierPaid,
     pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),

@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v950 · 2026-12-25';
+const APP_VERSION = 'v951 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v950'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v951'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2679,6 +2679,13 @@ function customersListHTML(query) {
 function orderLabel(o) {
   // مصدر واحد لشكل رقم الأمر — model.js — عشان مفيش شاشة تعرضه بشكل مختلف.
   return orderDocLabel(o);
+}
+
+/** نفس الاسم من رقم الأمر بس: السطور اللي معاها orderId (ريميك/هالك/تقارير) بتقرا رقم الأمر
+ *  من الأوامر المحمّلة، عشان مايتعرضش المعرّف الخام في أي شاشة. */
+function orderDocLabelOf(orderId, label) {
+  const o = (state.orders || []).find((x) => x && x.id === orderId);
+  return orderDocLabel({ id: orderId, number: o && o.number, label: label || (o && o.label) });
 }
 
 function estimateBadge(isEstimate, at) {
@@ -9556,7 +9563,7 @@ function viewExpenses() {
           <table style="width:100%;border-collapse:collapse;font-size:12px">
             <tr class="muted"><th style="text-align:right;padding:4px">فاتورة</th><th style="text-align:right;padding:4px">م²</th><th style="text-align:right;padding:4px">بيع</th><th style="text-align:right;padding:4px">استهلاك فعلي</th><th style="text-align:right;padding:4px">تقديري</th><th style="text-align:right;padding:4px">ربح البند</th></tr>
             ${(profit.costBasis || []).map((r) => `<tr style="border-top:1px solid var(--line)">
-              <td style="padding:4px">${esc(orderDocLabel(r.orderId))}${r.name ? ' · ' + esc(r.name) : ''}${r.basis === 'actual' ? '' : r.basis === 'mixed' ? ' · <span class="muted">فيه تقديري</span>' : ' · <span class="muted">تقديرية</span>'}</td>
+              <td style="padding:4px">${esc(orderDocLabelOf(r.orderId))}${r.name ? ' · ' + esc(r.name) : ''}${r.basis === 'actual' ? '' : r.basis === 'mixed' ? ' · <span class="muted">فيه تقديري</span>' : ' · <span class="muted">تقديرية</span>'}</td>
               <td style="padding:4px">${r.m2 ? esc(arDigits(r.m2)) : '—'}</td>
               <td style="padding:4px">${egp(r.sale)}</td>
               <td style="padding:4px">${r.actualCost ? egp(r.actualCost) : '—'}</td>
@@ -15702,8 +15709,12 @@ function viewReports() {
             const shrink = Number(per.shrinkage) || 0;
             const sumProfit = rows.reduce((a, x) => a + (Number(x.profit) || 0), 0);
             const gap = Math.round((gross - sumProfit) * 100) / 100;
-            if (!gap && !shrink) return '';
-            return `<p class="note" style="margin:6px 2px 0">${t('rep.notInTable', { s: money(shrink), g: money(gross), d: money(gap) })}</p>`;
+            const cross = Number(per.crossMonthReturnCost) || 0;
+            if (!gap && !shrink && !cross) return '';
+            // الفرق لازم يتسمّى: عجز مخزون، أو مرتجع على فاتورة شهر تاني — مش «فرق» مجهول
+            return `<p class="note" style="margin:6px 2px 0">${cross
+              ? t('rep.notInTableCross', { s: money(shrink), c: money(-cross), g: money(gross), d: money(gap) })
+              : t('rep.notInTable', { s: money(shrink), g: money(gross), d: money(gap) })}</p>`;
           })();
       })() : proGate('profits', { hint: t('pro.hint.profits') })}
     </div>
@@ -17359,7 +17370,7 @@ function viewReservations() {
     <div class="list">
       ${res.rows.length ? res.rows.map((r) => `<div class="item">
         <div class="grow">
-          <div class="name">${esc(orderDocLabel({ id: r.orderId, label: r.label }))}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
+          <div class="name">${esc(orderDocLabelOf(r.orderId, r.label))}${r.customer ? ' · ' + esc(r.customer) : ''}</div>
           <div class="sub">${t('resv.orderLine', { date: esc(r.date || ''), need: esc(r.need), res: esc(r.reserved), short: r.short > 0 ? t('resv.short', { n: esc(r.short) }) : t('resv.ready') })}${r.offcutsUsed ? ' · ' + t('resv.bundles', { n: esc(r.offcutsUsed) }) : ''}</div>
           ${r.groups.map((g) => `<div class="sub" style="font-size:12px">${t('resv.groupLine', { ps: esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem), role: esc(partsLabel(g.roleName || g.role, getLang())), color: g.color ? ' · ' + esc(colourLabel(g.color)) : '', av: esc(g.available), res: esc(g.reserved), short: g.short ? t('resv.groupShort', { n: esc(g.short) }) : '' })}</div>`).join('')}
         </div>
@@ -19004,7 +19015,7 @@ function viewExport() {
         adjustments: state.adjustments || [], returns: state.returns || []
       });
       // رقم الأمر في الملف زي الشاشة بالحرف — مش المعرّف الداخلي (demo-o1)
-      r.rows = (r.rows || []).map((x) => ({ ...x, label: orderDocLabel({ id: x.orderId, label: x.label }) }));
+      r.rows = (r.rows || []).map((x) => ({ ...x, label: orderDocLabelOf(x.orderId, x.label) }));
       return r;
     })(),
     glass: glassOrderFor((state.orders || []).filter((o) => deliveryOf(o).stage !== 'installed'),
@@ -19664,7 +19675,7 @@ function viewRemakes() {
       <h2>ريميك جديد</h2>
       <div class="field"><label>أمر الشغل</label><select id="rmOrder">
         <option value="">— اختار أمر —</option>
-        ${orders.slice(0, 60).map((o) => `<option value="${esc(o.id)}" ${draft.orderId === o.id ? 'selected' : ''}>${esc(orderLabel(o))}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</option>`).join('')}
+        ${[...orders].sort((a, b) => (Number(b.number) || 0) - (Number(a.number) || 0)).map((o) => `<option value="${esc(o.id)}" ${draft.orderId === o.id ? 'selected' : ''}>${esc(orderLabel(o))}${o.customer && o.customer.name ? ' · ' + esc(o.customer.name) : ''}</option>`).join('')}
       </select></div>
       <div class="row">
         <div style="flex:2"><label>القطعة</label><input id="rmName" placeholder="درفة شباك"></div>

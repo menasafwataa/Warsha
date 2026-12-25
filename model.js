@@ -26,6 +26,12 @@ export const arDigits = (v) => String(v == null ? '' : v);
  *  \u200E (LRM) قبل «#» عشان الرقم يظهر «#o1» جوه سطر عربي مش «o1#».
  *  كل الشاشات بتستخدم دي — قوايم وإنتاج وزجاج وتسليم وهالك وبنش. */
 export const orderDocLabel = (o) => {
+  // رقم الأمر هو الاسم اللي الورشة شايفاه في قايمة الأوامر (#18) — بيتقدّم على أي اسم تاني،
+  // وإلا نفس الأمر يطلع «#o-my2epvql-ur08m» في شاشة و«#18» في شاشة. المعرّف الخام مايتعرضش.
+  if (o && typeof o === 'object') {
+    const n = Number(o.number);
+    if (Number.isFinite(n) && n > 0) return '#' + String(n);
+  }
   // اسم مفيد محفوظ على الأمر (زي «أمر ١» في ورقة التعليمات) بيفضل زي ما هو،
   // بس معرّف خام (نفس الـid أو demo-*) مايتعرضش أبدًا.
   if (o && typeof o === 'object') {
@@ -805,7 +811,12 @@ export const maintenanceStatusName = (k) => (MAINT_STATUS.find((s) => s.key === 
 /** قايمة الأوامر: الأحدث الأول، وملخص لكل واحد. */
 export function ordersSummary(orders = []) {
   return [...orders]
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.savedAt || '').localeCompare(String(a.savedAt || '')))
+    // نفس اليوم ونفس ثانية الحفظ: الترتيب برقم الأمر (الأحدث فوق) — قبل كده كان بيتقلب
+    // بين فتحة وفتحة (#13 قبل #14) لأن الترتيب كان بيسيب التعادل زي ما هو.
+    .sort((a, b) => String(b.date).localeCompare(String(a.date))
+      || String(b.savedAt || '').localeCompare(String(a.savedAt || ''))
+      || (Number(b.number) || 0) - (Number(a.number) || 0)
+      || String(b.id).localeCompare(String(a.id)))
     .map((o) => ({
       id: o.id, date: o.date, customerName: (o.customer || {}).name || '—',
       units: (o.units || []).length, areaM2: o.areaM2, total: o.total,
