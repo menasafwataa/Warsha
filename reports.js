@@ -241,11 +241,15 @@ export function profitBreakdown({ from, to } = {}, docs = {}, by = 'customer') {
     if (invId) r.invoices.add(String(invId));
   };
   for (const inv of invoices) {
-    const total = Number(inv.total) || 0;
+    // الضريبة مش بيع ومش ربح: البيع هنا قبل الضريبة، بنفس قاعدة تقرير الفترة بالحرف.
+    const total = r2((Number(inv.total) || 0) - (Number(inv.taxAmount) || 0));
     const order = inv.orderId ? orders.get(String(inv.orderId)) : null;
     const orderCost = order && order.costKnown !== false ? Number(order.costTotal) || 0 : 0;
     // مرتجع الفاتورة بينزّل البيع والتكلفة بنفس النسبة (نفس قاعدة تقرير الفترة)
-    const ret = r2(returns.filter((r) => r && r.kind === 'sale' && r.invoiceId === inv.id).reduce((a, r) => a + (Number(r.amount) || 0), 0));
+    // المرتجع يدخل بالفترة اللي اتعمل فيها، مش بفاتورة الشهر اللي قبله: مرتجع نوفمبر
+    // مالوش دخل بأرباح ديسمبر. نفس فلتر التقرير بالحرف (inRange على تاريخ المرتجع).
+    const ret = r2(returns.filter((r) => r && r.kind === 'sale' && r.invoiceId === inv.id && inRange(r.date, from, to))
+      .reduce((a, r) => a + (Number(r.amount) || 0) - (Number(r.taxAmount) || 0), 0));
     const share = total > 0 ? Math.min(1, ret / total) : 0;
     const netSales = r2(total - ret);
     const netCost = r2(orderCost * (1 - share));
