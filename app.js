@@ -153,13 +153,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v865 · 2026-12-25';
+const APP_VERSION = 'v866 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v865'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v866'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15045,7 +15045,8 @@ function viewCustomerStatement(id) {
         <div class="sum doc-total"><span>${t('st.invTotal')}</span><span>${m(st.totals.invoices)}</span></div>
         <div class="sum doc-total"><span>${t('st.paid')}</span><span>${m(st.totals.paid + st.totals.collections)}</span></div>
         <div class="sum doc-total"><span>${t('st.returns')}</span><span>${m(-st.totals.returns)}</span></div>
-        <div class="sum doc-total big"><span>${t('st.net')}</span><b>${m(st.totals.net)}</b></div>
+        <div class="sum doc-total big"><span>${st.opening ? t('st.netNoOpening') : t('st.net')}</span><b>${m(st.totals.net)}</b></div>
+        ${st.opening ? `<div class="sum doc-total"><span>${t('st.opening')}</span><span>${m(st.opening)}</span></div>` : ''}
         ${st.totals.refundsCash ? `<div class="sum doc-total"><span>${t('st.refundsCash')}</span><span>${m(st.totals.refundsCash)}</span></div>` : ''}
         ${st.closing < 0
           ? `<div class="sum doc-total big"><span>${t('st.creditLine')}</span><b>${m(Math.abs(st.closing))}</b></div>`
@@ -15061,7 +15062,8 @@ function viewCustomerStatement(id) {
       <button class="btn" id="csPrint">${t('st.print')}</button>
       <button class="btn primary" id="csWa">${t('st.sendText')}</button>
     </div>
-    <p class="muted" style="font-size:11.5px;margin:-4px 2px 10px">${t('st.buttonsNote')}</p>
+    <p class="muted" style="font-size:11.5px;margin:-4px 2px 4px">${t('st.taxBasis')}</p>
+    <p class="muted" style="font-size:11.5px;margin:0 2px 10px">${t('st.buttonsNote')}</p>
     <div style="height:12px"></div>`;
   const root = view();
   const csPdf = $('#csPdf', root);
