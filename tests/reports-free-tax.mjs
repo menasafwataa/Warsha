@@ -7,5 +7,8 @@ const body = app.slice(start, start + 9000);
 assert.ok(!/if \(!hasPro\(state\.settings, 'profits'\)\) \{ view\(\)\.innerHTML = proGate/.test(body), 'شاشة التقارير لسه مقفولة بالكامل');
 assert.ok(body.includes("tax.rep.title"), 'قسم الضريبة مش موجود');
 assert.ok(/hasPro\(state\.settings, 'profits'\) \? \(\(\) =>/.test(body), 'تحليل الأرباح مش هو المدفوع');
-assert.ok(body.includes(": proGate('profits'"), 'مفيش بوابة على كارت الأرباح');
+// ٢٥ ديسمبر: المبيعات وعدد الأوامر بقوا في المجاني، والأرباح لسه مقفولة —
+// البوابة بقت جوه كتلة المبيعات بدل ما تكون بديل كامل للكارت.
+assert.ok(/proGate\('profits'/.test(body), 'مفيش بوابة على تحليل الأرباح');
+assert.ok(body.includes('المبيعات'), 'المبيعات مش ظاهرة في المجاني');
 console.log('\n✓ 4 اختبار ناجح (التقارير مجانًا والضريبة مفتوحة)\n');
