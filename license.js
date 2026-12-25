@@ -12,6 +12,12 @@
 
 const PUBLIC_KEY_SPKI = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEVgvIih6qLSCXCbRITbDgKcL8L77oRYiGMPFTu68lJC7VlvkiQm00qj+XrWuHcnmF5wxt4iPS07Xj9Ryq9u+u0A==';
 
+// سعر الباقة المدفوعة — رقم واحد، وبيتقرا من هنا بس.
+// قرار صاحب البرنامج ٢٥ ديسمبر: ٥٠ ج.م في الشهر، زي المندوب بالظبط.
+// أي شاشة أو نص بيعرض السعر بياخده من الثابت ده — مفيش رقم مكتوب في مكان تاني.
+export const PRICE_MONTHLY = 50;
+export const PRICE_CURRENCY = 'ج.م';
+
 export const PRO_FEATURES = {
   profits: 'تقارير الأرباح',
   users: 'تعدد المستخدمين',

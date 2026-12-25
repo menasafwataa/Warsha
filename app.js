@@ -118,7 +118,7 @@ import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDoc
 import { quoteSheet, quoteTotalForCustomer, priceSourceText } from './quote-sheet.js';
 import { invoiceDeltaOf as invoiceDeltaNetOf, splitDeltaGross } from './invoice-delta.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins } from './access.js';
-import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES } from './license.js';
+import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES, PRICE_MONTHLY, PRICE_CURRENCY } from './license.js';
 import { translateDom, uiLabel, partsLabel, localizeDatesDom } from './en-extra.js';
 import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
 import { miterAllowanceMm } from './miter.js';
@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v886 · 2026-12-25';
+const APP_VERSION = 'v887 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v886'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v887'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16646,6 +16646,10 @@ function viewSubscribe() {
         <div class="sum"><span>${esc(st.exp ? t('pro.expires') : t('pro.duration'))}</span><b>${st.exp ? `<bdi dir="ltr" data-latin>${esc(st.exp)}</bdi>` : esc(t('pro.open'))}</b></div>` : ''}
       ${st.expired ? `<p class="muted" style="color:#b45309">${esc(t('pro.expired'))}</p>` : ''}
       <p class="muted" style="font-size:12px">${esc(t('pro.freeIncludes'))}</p>
+    </div>
+    <div class="card">
+      <div class="sum"><span>${esc(t('pro.priceLabel'))}</span><b>${esc(t('pro.priceMonthly', { p: arDigits(PRICE_MONTHLY), c: PRICE_CURRENCY }))}</b></div>
+      <p class="muted" style="font-size:12px;margin:6px 0 0">${esc(t('pro.priceNote'))}</p>
     </div>
     <div class="card">
       <h2>${esc(t('pro.deviceCode'))}</h2>
