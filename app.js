@@ -154,13 +154,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v930 · 2026-12-25';
+const APP_VERSION = 'v932 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v930'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v932'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4222,6 +4222,17 @@ function saveDiagPanel(reason) {
   } catch (e) { void e; }
 }
 
+// تشخيص من غير كارت على الشاشة: لما السبب الحقيقي بيتقال للمستخدم في مكانه،
+// كارت «الحفظ ما خلصش — جرّب تاني» بيبقى تضليل — بيدفعه يجرّب تاني بدل ما يصلّح السبب.
+// بنسجّل التفاصيل للمتابعة في localStorage، والشاشة بتقول السبب بس.
+function saveDiagRecord(reason) {
+  try {
+    localStorage.setItem('saveDiag', JSON.stringify({
+      reason, savedAt: new Date().toISOString(), snapshot: saveDiagSnapshot(), trace: saveTrace
+    }));
+  } catch (e) { void e; }
+}
+
 // قفل الحفظ: ضغطة واحدة = أمر واحد. من غير القفل ده، أي نداء تاني (زرار، إعادة رسم،
 // شيت «في تغييرات») بينشئ أمر جديد بنفس المحتوى — وده اللي كان بيخلي الأمر «يضيع» بين نسخ مكررة.
 let savingOrder = false;
@@ -4332,7 +4343,7 @@ async function saveDraftInner(existing) {
     // تقني. المستخدم لازم يعرف يعمل إيه، وفيه زرار يوديه هناك.
     const fixed = missingProfileSetup(saveDraftDoc);
     blockSave(saveAnchor, fixed ? fixed.why : why, fixed ? fixed.fix : null);
-    saveDiagPanel('الحساب ما رجّعش سطور: ' + why);
+    saveDiagRecord('الحساب ما رجّعش سطور: ' + why);
     saveMark('computed-empty', {
       why,
       units: (saveDraftDoc.units || []).map((u) => ({ id: u.id, w: u.widthCm, h: u.heightCm, ps: u.profileSystem })),

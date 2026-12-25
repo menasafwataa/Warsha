@@ -56,6 +56,9 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
     balance = r2(balance + row.debit - row.credit);
     row.balance = balance;
   }
+  // الأمر بيتعلّم «اتحوّل لفاتورة» من الفاتورة نفسها (orderId)، مش من حقل على الأمر.
+  // القراءة من الأمر لوحده كانت بتعدّ كل الأوامر «من غير فاتورة» حتى اللي ليها فاتورة.
+  const invoicedOrderIds = new Set(invoices.map((i) => i && i.orderId).filter(Boolean));
   const totals = {
     invoices: r2(invoices.reduce((a, i) => a + (Number(i.total) || 0), 0)),
     // المدفوع من مستندات الدفعات — نفس مصدر سطر الدفعة ونفس مصدر الباقي
@@ -66,7 +69,7 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
     refundsCash: r2(returns.filter((r) => r.kind === 'sale' && r.refund === 'cash')
       .reduce((a, r) => a + (Number(r.amount) || 0), 0)),
     orders: orders.length,
-    uninvoiced: orders.filter((o) => !o.invoiceId).length
+    uninvoiced: orders.filter((o) => !o.invoiceId && !invoicedOrderIds.has(o.id)).length
   };
   // الصافي = إجمالي الفواتير − المرتجعات: نفس ترتيب الفاتورة بالحرف
   totals.net = r2(totals.invoices - totals.returns);
