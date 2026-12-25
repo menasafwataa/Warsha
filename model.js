@@ -557,7 +557,7 @@ export function computeOrder(draft, settings) {
   const netTotal = Math.round((baseTotal - discountAmount) * 100) / 100;
 
   return {
-    material, settings: S, items: q.items,
+    material, settings: S, items: q.items, noProfileNeeded,
     lines, itemsTotal: Math.round(itemsTotal * 100) / 100,
     extras, extrasTotal: Math.round(extrasTotal * 100) / 100,
     // مفيش سعر نهائي طالما فيه بند سعره مش متسجل
