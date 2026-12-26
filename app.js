@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v975 · 2026-12-26';
+const APP_VERSION = 'v976 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v975'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v976'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5203,7 +5203,7 @@ function viewOrder(id) {
     </div>
     ${(o.units || []).length ? `<button class="btn block" id="videoBtn" style="margin-bottom:8px">فيديو للوحدة (٦ ثواني)</button>${videoSupported() ? '' : `<p class="muted" style="font-size:11.5px;margin:-4px 2px 8px">${esc(t('vid.unsupported'))}</p>`}` : ''}
     ${!canAccess(session.role, '/invoice') ? '' : inv
-      ? `<a class="btn primary block" href="#/invoice/${esc(inv.id)}">${esc(t('inv.no', { n: arDigits(inv.number) }))} — ${esc(t('status.' + invoiceStatus(inv)) || STATUS_LABEL[invoiceStatus(inv)] || '')}</a>`
+      ? `<a class="btn primary block" href="#/invoice/${esc(inv.id)}">${esc(t('inv.no', { n: arDigits(inv.number) }))} — ${esc(invStatusLabel(invoiceStatus(inv)))}</a>`
       : (() => {
           const ready = invoiceReadiness(o);
           if (ready.ok) return `<button class="btn primary block" id="toInvoice">${t('inv.to')}</button>`;
@@ -6615,7 +6615,7 @@ function viewInvoice(id, draft = null) {
       })()}
       <div style="margin-top:8px">${voided
         ? `<span class="badge" style="background:#b03030;color:#fff">${esc(t('inv.voidedShort'))}</span>`
-        : `<span class="badge ${invoiceStatus(inv) === 'paid' ? '' : 'warn'}">${esc(t('status.' + invoiceStatus(inv)) || STATUS_LABEL[invoiceStatus(inv)] || '')}</span>`}</div>
+        : `<span class="badge ${invoiceStatus(inv) === 'paid' ? '' : 'warn'}">${esc(invStatusLabel(invoiceStatus(inv)))}</span>`}</div>
       <div class="sig"><span>${t('inv.signShop')}: ....................</span><span>${t('inv.signCustomer')}: ....................</span></div>
     </div>
     <div class="need no-print" id="need" hidden></div>
@@ -6784,7 +6784,7 @@ function viewInvoice(id, draft = null) {
     const thermalStatus = invoiceStatus(withDocumentedPaid(inv, billingDocs().payments || [], state.returns || []));
     const minv = {
       ...inv,
-      statusLabel: t('status.' + thermalStatus) || STATUS_LABEL[thermalStatus] || '',
+      statusLabel: invStatusLabel(thermalStatus),
       money: {
         ...mline,
         cashNote: mline.cashBack > 0 ? t('inv.cashBackNote', { amount: egpIn(inv, mline.cashBack) }) : ''
@@ -6884,7 +6884,7 @@ function viewCustomer(id) {
     <div class="card">
       <h2>الفواتير</h2>
       ${acc.invoices.length ? acc.invoices.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}" style="margin-bottom:6px">
-        <div class="grow"><div class="name">فاتورة ${i.number}</div><div class="sub">${esc(arDate(i.date))} · ${STATUS_LABEL[invoiceStatus(i)]}</div></div>
+        <div class="grow"><div class="name">${esc(t('inv.no', { n: arDigits(i.number) }))}</div><div class="sub">${esc(arDate(i.date))} · ${esc(invStatusLabel(invoiceStatus(i)))}</div></div>
         <div class="amt">${egpIn(i, i.total)}</div></a>`).join('') : '<div class="muted">مفيش فواتير</div>'}
     </div>
     <div class="card">
@@ -8670,7 +8670,7 @@ function invoicesListHTML(query, filter) {
   if (!list.length) return `<div class="card"><p class="muted">${(state.invoices || []).length ? t('inv.noMatch') : t('inv.empty')}</p></div>`;
   return `<div class="list">${list.map((i) => `<a class="item" href="#/invoice/${esc(i.id)}">
       <div class="grow"><div class="name">${t('inv.no', { n: esc(String(i.number)) })}</div>
-      <div class="sub">${i.voided ? `<b style="color:#b03030">${esc(t('inv.voidedShort'))}</b> · ` : ''}${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')}${i.voided ? '' : ' · ' + esc(t('status.' + invoiceStatus(i), null) || STATUS_LABEL[invoiceStatus(i)] || '') + (i.remaining ? ' · ' + egpIn(i, i.remaining) : '')}</div></div>
+      <div class="sub">${i.voided ? `<b style="color:#b03030">${esc(t('inv.voidedShort'))}</b> · ` : ''}${esc(arDate(i.date))} · ${esc((i.customer || {}).name || '')}${i.voided ? '' : ' · ' + esc(invStatusLabel(invoiceStatus(i))) + (i.remaining ? ' · ' + egpIn(i, i.remaining) : '')}</div></div>
       <div class="amt">${i.remaining == null ? (i.total == null ? '—' : egpIn(i, i.total)) : egpIn(i, i.remaining)}</div></a>`).join('')}</div>`;
 }
 
@@ -16107,6 +16107,15 @@ function viewDenied(path) {
 // بوابة الباقة المدفوعة: البند بيفضل ظاهر ومكتوب إنه مدفوع، ومفيش رسالة خطأ ولا شاشة فاضية.
 // اسم بند مدفوع بلغة الشاشة: مفتاح في القاموس، ولو المفتاح مش موجود بنقع على الاسم
 // اللي جاي من license.js — عشان بند جديد ما يطلعش مفتاح خام على الشاشة.
+// وسم حالة الفاتورة بلغة الشاشة — مصدر واحد لكل شاشة (البادج، سطر العميل، الطباعة).
+// قبل كده كان في أماكن بتقرا STATUS_LABEL العربي على طول، فالسطر يطلع «26 ديسمبر · مدفوعة جزئياً»
+// في الوضع الإنجليزي.
+function invStatusLabel(key) {
+  const k = 'status.' + key;
+  const v = t(k);
+  return v === k ? (STATUS_LABEL[key] || '') : v;
+}
+
 function proFeatureName(key, fallback) {
   const k = 'pro.feature.' + key;
   const v = t(k);
