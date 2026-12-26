@@ -32,7 +32,7 @@ export function buildShareCanvas(data, settings) {
   ctx.textAlign = 'right';
 
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.fillStyle = '#0f3d3e'; ctx.fillRect(0, 0, cv.width, 8);
+  ctx.fillStyle = '#23282e'; ctx.fillRect(0, 0, cv.width, 8);
 
   let y = pad + 22;
   ctx.fillStyle = '#16302f';
@@ -84,7 +84,7 @@ export function buildShareCanvas(data, settings) {
   }
 
   y += 12;
-  ctx.fillStyle = '#0f3d3e'; ctx.fillRect(pad, y - 6, W - 2 * pad, 2);
+  ctx.fillStyle = '#23282e'; ctx.fillRect(pad, y - 6, W - 2 * pad, 2);
   y += 30;
   if (data.taxAmount > 0) {
     ctx.fillStyle = '#5b6f6e'; ctx.font = font(19);

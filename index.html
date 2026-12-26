@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>الورشة</title>
 <meta name="description" content="ألوميتال، PVC، أكريليك — مقاسات وقطاعات وفواتير، شغال من غير نت">
-<meta name="theme-color" content="#0f3d3e">
+<meta name="theme-color" content="#23282e">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -56,11 +56,11 @@
 <div id="adSlot" hidden aria-label="مساحة إعلانية"><span>مساحة إعلانية</span></div>
 
 <nav id="tabs">
-  <a href="#/" data-tab="home">الرئيسية</a>
-  <a href="#/orders" data-tab="orders">الأوامر</a>
-  <a href="#/customers" data-tab="customers">العملاء</a>
-  <a href="#/shop" data-tab="shop">الورشة</a>
-  <a href="#/settings" data-tab="settings">الإعدادات</a>
+  <a href="#/" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg><span>الرئيسية</span></a>
+  <a href="#/orders" data-tab="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><span>الأوامر</span></a>
+  <a href="#/customers" data-tab="customers"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M4.8 20c.6-3.6 3.6-5.6 7.2-5.6s6.6 2 7.2 5.6"/></svg><span>العملاء</span></a>
+  <a href="#/shop" data-tab="shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20V9.5l4.2-5h8.6l4.2 5V20z"/><path d="M3.5 13h17"/><path d="M9.5 20v-4h5v4"/></svg><span>الورشة</span></a>
+  <a href="#/settings" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg><span>الإعدادات</span></a>
 </nav>
 
 <div id="toast" hidden></div>
@@ -70,7 +70,7 @@
 // السبب: ملفات الموديولات مالهاش رقم نسخة في اسمها، فالمتصفح ممكن يلقط نسخة قديمة
 // من كاشه في أول دقايق بعد أي رفعة، وساعتها الموديول بيفشل والتطبيق يطلع شاشة بيضا.
 // هنا بنجيب ملفات الكود من الشبكة بالإجبار ونجرب تاني مرة واحدة قبل ما نستسلم.
-const V = '1009';
+const V = '1010';
 // شاشة انتظار بدل صفحة فاضية: التحميل الأول بعد أي رفعة بيجيب ١٢٥ موديول، ولو النت بطيء
 // أو فيه ملف قديم في الكاش، الشاشة الفاضية بتقرا «البرنامج باظ» وهو لسه بيحمّل.
 (() => {
@@ -110,9 +110,9 @@ const V = '1009';
   // إن البرنامج باظ. عشان كده فيه محاولة تالتة بالمسار من غير رقم نسخة:
   // بتاخد النسخة القديمة من الكاش، والبرنامج بيفتح، وأول ما الحافة تتحدّث
   // فحص النسخة (version.json) بينقله للجديدة في الزيارة اللي بعدها.
-  const start = (q) => (DEV ? import('./app.js?v=' + V + q) : import('./app.bundle.2a51188b.js?v=' + V + q))
+  const start = (q) => (DEV ? import('./app.js?v=' + V + q) : import('./app.bundle.aa9bfff1.js?v=' + V + q))
     .then((m) => { done(); return m; });
-  const startCached = () => import('./app.bundle.2a51188b.js').then((m) => { done(); return m; });
+  const startCached = () => import('./app.bundle.aa9bfff1.js').then((m) => { done(); return m; });
 // فحص النسخة: الحافة (CDN) ممكن تخدم index.html قديم لدقايق بعد أي رفعة،
 // فالمستخدم يفضل على كود قديم وهو فاكر إنه حدّث. بنسأل version.json بلا كاش.
 try {
