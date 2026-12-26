@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v986 · 2026-12-26';
+const APP_VERSION = 'v987 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v986'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v987'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15846,6 +15846,20 @@ function viewCustomerStatement(id) {
   };
 }
 // ===== التقارير: فترة مخصصة · ضريبة · مخزون دوري =====
+/**
+ * v987: تفصيل الخارج في تقرير المخزون الدوري — «خارج ١» لوحده مش بيقول البضاعة راحت فين.
+ * نفس تقسيم جدول الرصيد في شاشة المخزون: صرف لأوامر / مرتجع للمورد / تسوية جرد.
+ */
+function outBreakOf(x) {
+  const parts = [];
+  const n = (v) => arDigits(Number(v) || 0);
+  if (Number(x.issued)) parts.push(t('rep.outIssued', { n: n(x.issued) }));
+  if (Number(x.toSupplier)) parts.push(t('rep.outSupplier', { n: n(x.toSupplier) }));
+  if (Number(x.adjustedOut)) parts.push(t('rep.outAdj', { n: n(x.adjustedOut) }));
+  if (!parts.length) return '';
+  return `<div class="muted" style="font-size:11px;margin:-2px 0 6px">${esc(t('rep.outBreak', { x: parts.join(' · ') }))}</div>`;
+}
+
 function viewReports() {
   setHeader('التقارير', '#/shop');
   // التقارير مش كلها مدفوعة: أرقام الضريبة والتحصيل والمشتريات حق صاحب الورشة
@@ -16030,13 +16044,15 @@ function viewReports() {
 
     <div class="card">
       <h2>المخزون الدوري</h2>
-      ${st.rows.length ? st.rows.map((x) => `<div class="sum"><span>${esc((S.profileSystems[x.profileSystem] || {}).name || x.profileSystem)} · ${esc(x.role)}${x.color ? ' · ' + esc(x.color) : ''}</span><span><bdi>${x.opening}</bdi> + <bdi>${x.in}</bdi> − <bdi>${x.out}</bdi> = <b><bdi>${x.closing}</bdi></b></span></div>`).join('') : '<p class="muted">مفيش حركة مخزون في الفترة.</p>'}
+      ${st.rows.length ? st.rows.map((x) => `<div class="sum"><span>${esc((S.profileSystems[x.profileSystem] || {}).name || x.profileSystem)} · ${esc(x.role)}${x.color ? ' · ' + esc(x.color) : ''}</span><span><bdi>${x.opening}</bdi> + <bdi>${x.in}</bdi> − <bdi>${x.out}</bdi> = <b><bdi>${x.closing}</bdi></b></span></div>
+        ${outBreakOf(x)}`).join('') : '<p class="muted">مفيش حركة مخزون في الفترة.</p>'}
       ${(() => {
         // كله صفر؟ «مفيش حركة» كفاية — الصفر العربي بيبان نقطة وسط فواصل وبيتلخبط
         const any = Number(st.totals.opening) || Number(st.totals.in) || Number(st.totals.out) || Number(st.totals.closing);
         if (!any) return '';
         return `<div class="sum"><span>الإجمالي</span><b><bdi>${arDigits(st.totals.closing)}</bdi></b></div>
-      <div class="muted" style="font-size:12px">${t('rep.stockBreak', { o: arDigits(st.totals.opening), i: arDigits(st.totals.in), x: arDigits(st.totals.out) })}</div>`;
+      <div class="muted" style="font-size:12px">${t('rep.stockBreak', { o: arDigits(st.totals.opening), i: arDigits(st.totals.in), x: arDigits(st.totals.out) })}</div>
+      ${outBreakOf(st.totals)}`;
       })()}
     </div>
     <div style="height:12px"></div>`;

@@ -418,7 +418,10 @@ export function stockPeriodReport({ from, to } = {}, docs = {}) {
     if (!map.has(k)) {
       map.set(k, {
         profileSystem: g.profileSystem, role: g.role || 'frame', color: g.color || '',
-        opening: 0, in: 0, out: 0, closing: 0
+        opening: 0, in: 0, out: 0, closing: 0,
+        // v987: تفصيل الخارج — نفس الإجمالي، بس كل خروج معروف طالع من فين،
+        // بنفس تقسيم جدول الرصيد في شاشة المخزون (صرف لأوامر / مرتجع للمورد / تسوية).
+        issued: 0, toSupplier: 0, adjustedOut: 0, adjustedIn: 0
       });
     }
     return map.get(k);
@@ -435,7 +438,7 @@ export function stockPeriodReport({ from, to } = {}, docs = {}) {
     for (const l of it.lines || []) {
       const r = row(l);
       if (before(it.date)) r.opening -= Number(l.bars) || 0;
-      else if (within(it.date)) r.out += Number(l.bars) || 0;
+      else if (within(it.date)) { r.out += Number(l.bars) || 0; r.issued += Number(l.bars) || 0; }
     }
   }
   for (const ret of docs.returns || []) {
@@ -443,7 +446,7 @@ export function stockPeriodReport({ from, to } = {}, docs = {}) {
       for (const l of ret.lines || []) {
         const r = row(l);
         if (before(ret.date)) r.opening -= Number(l.bars) || 0;
-        else if (within(ret.date)) r.out += Number(l.bars) || 0;
+        else if (within(ret.date)) { r.out += Number(l.bars) || 0; r.toSupplier += Number(l.bars) || 0; }
       }
     } else {
       for (const l of ret.restock || []) {
@@ -457,7 +460,7 @@ export function stockPeriodReport({ from, to } = {}, docs = {}) {
     const r = row(a);
     const v = Number(a.bars) || 0;
     if (before(a.date)) r.opening += v;
-    else if (within(a.date)) { if (v > 0) r.in += v; else r.out += -v; }
+    else if (within(a.date)) { if (v > 0) { r.in += v; r.adjustedIn += v; } else { r.out += -v; r.adjustedOut += -v; } }
   }
   const rows = [...map.values()].map((r) => ({ ...r, closing: r2(r.opening + r.in - r.out) }));
   return {
@@ -467,6 +470,9 @@ export function stockPeriodReport({ from, to } = {}, docs = {}) {
       opening: r2(rows.reduce((a, r) => a + r.opening, 0)),
       in: r2(rows.reduce((a, r) => a + r.in, 0)),
       out: r2(rows.reduce((a, r) => a + r.out, 0)),
+      issued: r2(rows.reduce((a, r) => a + r.issued, 0)),
+      toSupplier: r2(rows.reduce((a, r) => a + r.toSupplier, 0)),
+      adjustedOut: r2(rows.reduce((a, r) => a + r.adjustedOut, 0)),
       closing: r2(rows.reduce((a, r) => a + r.closing, 0))
     }
   };
