@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v997 · 2026-12-26';
+const APP_VERSION = 'v998 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v997'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v998'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -13571,7 +13571,7 @@ function paintingRowsOf(supplierId) {
     if (!b || b.supplierId !== supplierId) continue;
     const c = batchCost(b, state.paintingReturns || []);
     if (c.amount == null || !(c.amount > 0)) continue;
-    rows.push({ id: `paint-${b.id}`, date: b.date, kind: 'painting', amount: c.amount, note: `دهان · ${arDigits(c.bars)} عود` });
+    rows.push({ id: `paint-${b.id}`, date: b.date, kind: 'painting', amount: c.amount, note: `${arDigits(c.bars)} عود` });
   }
   return rows;
 }
@@ -18479,6 +18479,9 @@ function viewPainting() {
     // حقل فاضي بعد الرسم، فالدفعة تتحفظ «السعر مش متسجل» وتكلفتها صفر.
     draft.pricePerBar = root.querySelector('#pnPrice').value;
     draft.supplierId = root.querySelector('#pnSup').value || '';
+    // الأمر بيتقرا هنا كمان: إعادة الرسم بعد «أضف بند» كانت بترجّع الاختيار لفاضي،
+    // فالدفعة تتحفظ «مش مربوطة بأمر» من غير ما حد ياخد باله.
+    draft.orderId = (root.querySelector('#pnOrder') || {}).value || null;
     draft.profileSystem = root.querySelector('#pnPs').value;
     draft.role = root.querySelector('#pnRole').value;
     draft.color = root.querySelector('#pnColor').value.trim();
