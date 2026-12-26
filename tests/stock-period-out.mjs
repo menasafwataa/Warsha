@@ -41,6 +41,20 @@ ok(r3.opening === 4, 'الافتتاحي = ١٠ − ٦ (حركة قبل الفت
 ok(r3.issued === 0, 'الصرف اللي قبل الفترة مش في خارج الفترة', String(r3.issued));
 ok(r3.toSupplier === 2 && r3.adjustedOut === 1, 'المرتجع والتسوية جوه الفترة', `${r3.toSupplier}/${r3.adjustedOut}`);
 
+
+// صنف ليه مستند بره الفترة: صف أصفار مايتعرضش — الشاشة تقول «مفيش حركة» بدل «0 + 0 − 0 = 0»
+{
+  const rep4 = stockPeriodReport({ from: '2026-11-01', to: '2026-11-30' }, {
+    deliveries: [{ date: '2026-12-02', bars: 10, ...P }]
+  });
+  ok(rep4.rows.length === 0, 'مفيش صف أصفار لصنف اتحرك بعد الفترة', JSON.stringify(rep4.rows));
+  // صنف بضاعة واقفة من قبل الفترة لازم يفضل ظاهر برصيده
+  const rep5 = stockPeriodReport({ from: '2026-11-01', to: '2026-11-30' }, {
+    deliveries: [{ date: '2026-10-02', bars: 7, ...P }]
+  });
+  ok(rep5.rows.length === 1 && rep5.rows[0].opening === 7 && rep5.rows[0].closing === 7, 'رصيد افتتاحي بيفضل ظاهر', JSON.stringify(rep5.rows));
+}
+
 console.log(`stock-period-out: ${pass} passed, ${fails.length} failed`);
 for (const f of fails) console.log('  ✗ ' + f);
 process.exit(fails.length ? 1 : 0);

@@ -462,7 +462,11 @@ export function stockPeriodReport({ from, to } = {}, docs = {}) {
     if (before(a.date)) r.opening += v;
     else if (within(a.date)) { if (v > 0) { r.in += v; r.adjustedIn += v; } else { r.out += -v; r.adjustedOut += -v; } }
   }
-  const rows = [...map.values()].map((r) => ({ ...r, closing: r2(r.opening + r.in - r.out) }));
+  // صف كله أصفار مش حركة — ده صنف ليه مستند بره الفترة. الشاشة كانت بتعرض
+  // «0 + 0 − 0 = 0» بدل ما تقول «مفيش حركة مخزون في الفترة».
+  const rows = [...map.values()]
+    .map((r) => ({ ...r, closing: r2(r.opening + r.in - r.out) }))
+    .filter((r) => Number(r.opening) || Number(r.in) || Number(r.out) || Number(r.closing));
   return {
     from: from || null, to: to || null,
     rows: rows.sort((a, b) => String(a.profileSystem).localeCompare(String(b.profileSystem)) || a.role.localeCompare(b.role)),
