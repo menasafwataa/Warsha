@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1019 · 2026-12-26';
+const APP_VERSION = 'v1020 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1019'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1020'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6476,12 +6476,14 @@ const qkDoorRows = (pieces) => pieces.map((p, i) => `<div style="border-bottom:1
         ${p.cladCount ? qkLine('كلادينج', arDigits(p.cladCount), `${arDigits(p.cladWMm)} × ${arDigits(p.cladHMm)}`, 'مم') : ''}
       </div>`).join('');
 
-const qkGroupTotals = (t) => `
-      <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(t.jambM)}</bdi> م</span></div>
-      <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(t.railM)}</bdi> م</span></div>
-      ${t.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(t.glassM2)}</bdi> ${t('common.m2')}</span></div>` : ''}
-      ${t.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(t.cladM2)}</bdi> ${t('common.m2')}</span></div>` : ''}
-      <div class="sum"><span>مساحة الدرف</span><b><bdi dir="ltr">${arDigits(t.areaM2)}</bdi> ${t('common.m2')}</b></div>`;
+// المعامل اسمه tot مش t: كان اسمه t فكان بيلغي دالة القاموس، وكل حساب مطبخ كان
+// بيرمي «t is not a function» وما بيطلّعش نتيجة خالص.
+const qkGroupTotals = (tot) => `
+      <div class="sum"><span>إجمالي القايم</span><span><bdi dir="ltr">${arDigits(tot.jambM)}</bdi> م</span></div>
+      <div class="sum"><span>إجمالي العارضة</span><span><bdi dir="ltr">${arDigits(tot.railM)}</bdi> م</span></div>
+      ${tot.glassM2 ? `<div class="sum"><span>مساحة الزجاج</span><span><bdi dir="ltr">${arDigits(tot.glassM2)}</bdi> ${t('common.m2')}</span></div>` : ''}
+      ${tot.cladM2 ? `<div class="sum"><span>مساحة الكلادينج</span><span><bdi dir="ltr">${arDigits(tot.cladM2)}</bdi> ${t('common.m2')}</span></div>` : ''}
+      <div class="sum"><span>مساحة الدرف</span><b><bdi dir="ltr">${arDigits(tot.areaM2)}</bdi> ${t('common.m2')}</b></div>`;
 
 /** كارت النتيجة: الأرقام اللي البرنامج حسبها الأول، وبعدها القطع والتكلفة. */
 function quickKitchenResultCard(r) {
