@@ -54,6 +54,22 @@ const order = {
   ok(galleryFileName({}).includes('عميل'), 'من غير اسم لسه بيطلع ملف', galleryFileName({}));
 }
 
+
+// العدد المكتوب على الشاشة لازم يعد اللي المستخدم شايفه بعد الفلتر
+{
+  const a = galleryRecord({ order: { ...order, id: 'o-a' }, imageId: 'i-a', at: '2026-12-26T10:00:00.000Z' });
+  const b = galleryRecord({ order: { ...order, id: 'o-b', customer: { name: 'سامي فؤاد' } }, imageId: 'i-b', at: '2026-11-01T10:00:00.000Z' });
+  const items = [a, b];
+  eq(galleryStats(items).count, 2, 'من غير فلتر: العدد ٢');
+  const miss = filterGallery(items, { q: 'zzz', now: new Date('2026-12-26T12:00:00Z') });
+  eq(galleryStats(miss).count, 0, 'بحث مش لاقي حاجة: العدد صفر مش ٢');
+  const hit = filterGallery(items, { q: 'سامي', now: new Date('2026-12-26T12:00:00Z') });
+  eq(galleryStats(hit).count, 1, 'بحث باسم عميل: العدد ١');
+  eq(galleryStats(hit).customers, 1, 'عملاء الفلتر ١');
+  const last7 = filterGallery(items, { days: 7, now: new Date('2026-12-26T12:00:00Z') });
+  eq(galleryStats(last7).count, 1, 'آخر ٧ أيام: العدد ١');
+}
+
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
   for (const f of fails) console.error('  - ' + f);
