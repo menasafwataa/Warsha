@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1035 · 2026-12-26';
+const APP_VERSION = 'v1036 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1035'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1036'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -8879,6 +8879,9 @@ function cutMethodLabel(method) {
   const both = /^زاوية\s+([0-9\u0660-\u0669.]+)\s+على الطرفين$/.exec(s2);
   if (both) return t('cut.angleBoth', { a: latinDigits(both[1]) });
   if (s2 === 'قص مستقيم') return t('cut.straight');
+  const one = /^زاوية\s+([0-9\u0660-\u0669.]+)$/.exec(s2);
+  if (one) return t('cut.angleOne', { a: latinDigits(one[1]) });
+  if (s2 === 'مستقيم') return t('cut.straightOne');
   const pair = /^([0-9\u0660-\u0669.]+)\s*\+\s*([0-9\u0660-\u0669.]+)$/.exec(s2);
   if (pair) return `${latinDigits(pair[1])}° + ${latinDigits(pair[2])}°`;
   return s2;
@@ -10323,7 +10326,7 @@ function viewMaterialsReport(orderId) {
 
   const pieceRows = (pieces) => pieces.map((p) => `<div class="item" style="margin-bottom:6px">
       <div class="grow"><div class="name">${p.count} × ${p.netMm} مم</div>
-      <div class="sub">${esc(p.method)} · قص ${p.cutMm} ${t('unit.mm')}${p.allowanceMm ? ` · بدل ${p.allowanceMm}` : ''}</div></div>
+      <div class="sub">${esc(cutMethodLabel(p.method))} · ${esc(t('cut.pieceCut', { cut: p.cutMm, mm: t('unit.mm') }))}${p.allowanceMm ? ' · ' + esc(t('cut.allowance', { mm: p.allowanceMm })) : ''}</div></div>
       <div class="amt">${p.cutMm} ${t('unit.mm')}</div></div>`).join('');
 
   let body = '';
@@ -10345,7 +10348,7 @@ function viewMaterialsReport(orderId) {
         </div>` : ''}`
         : u.groups.map((g) => `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
             <div class="row" style="justify-content:space-between"><b>${esc(builtInProfileLabel(g.psName))}${g.code ? ' — ' + esc(g.code) : ' — ' + t('ps.codeMissing')}</b>
-            <span class="muted">${esc(g.roleName)} · ${g.count} قطعة · ${g.bars} عود ${g.barLengthMm}</span></div>
+            <span class="muted">${esc(t('mat.groupLine', { role: getLang() === 'en' ? partsLabel(g.roleName || '', 'en') : (g.roleName || ''), pieces: g.count, bars: g.bars, len: g.barLengthMm }))}</span></div>
             ${pieceRows(g.pieces)}
           </div>`).join('')}
     </div>`).join('');
@@ -10357,7 +10360,7 @@ function viewMaterialsReport(orderId) {
           <div class="muted">${g.code ? t('ps.code', { c: esc(g.code) }) : t('ps.codeMissing')} · ${esc(g.materialName)}</div></div>
         <div class="pamt">${g.bars} عود</div>
       </div>
-      <div class="sum"><span>${esc(g.roleName)}</span><span>${g.count} قطعة · ${esc(g.method)}</span></div>
+      <div class="sum"><span>${esc(getLang() === 'en' ? partsLabel(g.roleName || '', 'en') : (g.roleName || ''))}</span><span>${esc(t('mat.piecesCount', { n: g.count }))} · ${esc(cutMethodLabel(g.method))}</span></div>
       <div class="sum"><span>الأمتار</span><span>${g.meters} م × ${g.barLengthMm} مم</span></div>
       <div class="sum"><span>الحزمة</span><span>${g.packs != null ? g.packs + ' حزمة (' + g.bundleBars + ' عود)' : 'مش متسجلة'}</span></div>
       <div class="sum"><span>الكيلو</span><span>${g.kg != null ? g.kg : 'مش متسجل'}</span></div>
@@ -10382,7 +10385,7 @@ function viewMaterialsReport(orderId) {
 
   view().innerHTML = `${tabs}${totalCard}${body}
     <button class="btn primary block" id="xlsxMat">تصدير Excel</button>
-    <button class="btn block" id="printMat" style="margin-top:8px">طبع / PDF</button>
+    <button class="btn block" id="printMat" style="margin-top:8px">${esc(t('mat.print'))}</button>
     <button class="btn block" id="waMat" style="margin-top:8px">واتساب</button>
     <div style="height:12px"></div>`;
 
