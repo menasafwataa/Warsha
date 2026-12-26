@@ -62,10 +62,12 @@ export function linkOrder(lead, orderId, { at = new Date().toISOString() } = {})
 }
 
 /** هل الفرصة جاهزة للتحويل لأمر شغل؟ فرصة «فايزة» مربوطة بمسودة أمر ما اتحفظتش تفضل قابلة للتحويل. */
-export function canConvert(lead, orders = []) {
+export function canConvert(lead, orders = null) {
   if (!lead || lead.stage !== 'won') return false;
   if (!lead.orderId) return true;
-  return !(orders || []).some((o) => o && o.id === lead.orderId);
+  // من غير قايمة أوامر: نفس السلوك القديم (مربوطة = خلاص اتحوّلت)
+  if (!orders) return false;
+  return !orders.some((o) => o && o.id === lead.orderId);
 }
 
 export function leadsByStage(leads = []) {
