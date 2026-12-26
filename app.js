@@ -66,7 +66,7 @@ import { monthPayroll, monthsWithWork, workersOwedTotal } from './payroll.js';
 import { filterSuppliers, supplierBalanceLabel, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
 import { allocateReservations, reservedByGroup } from './reservations.js';
-import { purchaseRequest, purchaseFromOrder, purchaseLinesFromOrder, poProgress, receiveInto, poSummary } from './purchaseorders.js';
+import { purchaseRequest, purchaseFromOrder, purchaseLinesFromOrder, poProgress, receiveInto, poSummary, receivedUninvoiced } from './purchaseorders.js';
 import { orderReadiness } from './readiness.js';
 import { orderProfit, orderWagesOf } from './orderprofit.js';
 import { todaySummary } from './today.js';
@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1000 · 2026-12-26';
+const APP_VERSION = 'v1001 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1000'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1001'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15208,6 +15208,25 @@ function viewPurchases() {
       ${(state.moveLinkReport && state.moveLinkReport.ambiguous) ? `<p class="note" style="margin:6px 2px 0;color:#b45309">${esc(t('pur.linkAmbiguous', { n: arDigits(state.moveLinkReport.ambiguous) }))}</p>` : ''}
       <a class="btn primary block" href="#/purchase/new" style="margin-top:8px">${t('pur.new')}</a>
     </div>
+    ${(() => {
+      // بضاعة دخلت من طلبية ومفيش فاتورة شراء: بتفضل ظاهرة هنا بقيمتها لحد ما تتسجل الفاتورة
+      // وتتربط بالطلبية. قبل كده كانت بتدخل المخزون وتختفي من أي حساب فلوس.
+      const u = receivedUninvoiced(state.purchaseRequests || [], state.deliveries || [], state.purchases || []);
+      if (!u.count) return '';
+      const cur = moneyCurrency().code;
+      return `<div class="card" id="poUninvoiced" style="border:2px solid #b45309;background:#fffbeb">
+        <h2 style="color:#b45309;margin:0 0 4px">${t('pur.uninvoiced')}</h2>
+        <p class="muted" style="margin:0 0 6px;font-size:12.5px">${t('pur.uninvoicedNote', { n: arDigits(u.count) })}</p>
+        <div class="sum"><span>${t('pur.uninvoicedCount')}</span><b>${arDigits(u.count)}</b></div>
+        <div class="sum"><span>${t('pur.uninvoicedBars')}</span><span>${arDigits(u.bars)}</span></div>
+        <div class="sum"><span>${t('pur.uninvoicedValue')}</span><b>${u.total == null ? t('pur.uninvoicedNoPrice') : egpIn({ currency: cur }, u.total)}</b></div>
+        ${u.missingPrice ? `<p class="note" style="margin:6px 2px 0">${t('pur.uninvoicedMissing', { n: arDigits(u.missingPrice) })}</p>` : ''}
+        <div style="margin-top:6px">${u.rows.map((r) => `<a class="item" href="#/request/${esc(r.poId)}" style="text-decoration:none;color:inherit">
+          <div class="grow"><div class="name">${esc((state.suppliers || []).find((x) => x.id === r.supplierId) ? state.suppliers.find((x) => x.id === r.supplierId).name : 'من غير مورد')}</div>
+          <div class="sub">${esc(arDate(r.date))} · ${esc(r.statusName)} · ${arDigits(r.bars)} ${t('unit.bar')}</div></div>
+          <b>${r.value == null ? t('common.notRecorded') : egpIn({ currency: cur }, r.value)}</b></a>`).join('')}</div>
+      </div>`;
+    })()}
     <div class="list">
       ${list.invoices.length ? list.invoices.map((i) => {
         const sup = (state.suppliers || []).find((s) => s.id === i.supplierId) || {};
@@ -15259,6 +15278,11 @@ function viewPurchaseNew() {
           </select></div>
           <div style="width:130px"><label>التاريخ</label>${dmyField('dmydate9', todayISO(), { target: '#dmydate9' })}<input id="dmydate9" type="hidden" name="date" value="${todayISO()}"></div>
         </div>
+        <div class="field"><label>${t('pur.linkRequest')}</label><select name="poId">
+          <option value="">${t('pur.linkNone')}</option>
+          ${(() => { const u = receivedUninvoiced(state.purchaseRequests || [], state.deliveries || [], state.purchases || []);
+            return u.rows.map((r) => `<option value="${esc(r.poId)}">${esc(((state.suppliers || []).find((x) => x.id === r.supplierId) || {}).name || '—')} · ${esc(arDate(r.date))} · ${arDigits(r.bars)}</option>`).join(''); })()}
+        </select></div>
         <div class="row">
           <div style="flex:1"><label>رقم فاتورة المورد</label><input name="supplierInvoiceNo"></div>
           <div style="flex:1"><label>الدفع</label><select name="terms">
@@ -15325,6 +15349,9 @@ function viewPurchaseNew() {
       inv.taxAmount = Math.round(Number(inv.amount) * taxRateIn) / 100;
     }
     inv.workshopId = wid();
+    // ربط الفاتورة بالطلبية: بعد الربط السطر «مستلم من غير فاتورة» بيتشال،
+    // فمفيش بضاعة بتتحسب مرتين (مرة بسعر الطلبية ومرة بالفاتورة).
+    inv.poId = fd.get('poId') || null;
     inv.currency = inv.currency || moneyCurrency().code;
     await db.put('purchases', inv);
     state.purchases = [...(state.purchases || []), inv];
