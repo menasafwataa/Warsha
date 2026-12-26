@@ -18232,13 +18232,16 @@ function viewAging() {
 function viewInstalls() {
   setHeader('التسليم والتركيب', '#/shop');
   const orders = state.orders || [];
-  const sum = stageSummary(orders);
+  // v992: الأوامر اللي خلصت من غير تركيب مسجّل ليها سطرها لوحدها — فما تتعدّش مرتين
+  // (كانت بتتحسب «قيد التصنيع» من سجل التركيب وتظهر في السطر الجديد كمان).
+  const doneNoInstallEarly = orders.filter((o) => stageOf(o) === 'done' && deliveryOf(o).stage !== 'installed');
+  const sum = stageSummary(orders.filter((o) => doneNoInstallEarly.indexOf(o) < 0));
   const sched = installSchedule(orders);
   const crews = (state.workers || []).map((w) => ({ id: w.id, name: w.name }));
   const load = crewLoad(orders, crews);
   // v992: العدّاد «اتركّب» لازم يطلع من المرحلة الحقيقية للأمر. أمر اتخطى لـ«تم» من غير
   // تركيب مسجّل مش «اتركّب» — بيتعرض في سطر لوحده عشان الرقم ما يبقاش مبهم.
-  const doneNoInstall = orders.filter((o) => stageOf(o) === 'done' && deliveryOf(o).stage !== 'installed');
+  const doneNoInstall = doneNoInstallEarly;
   const pending = pendingInstall(orders).filter((o) => stageOf(o) !== 'done');
   view().innerHTML = `
     <div class="card">

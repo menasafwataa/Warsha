@@ -4419,43 +4419,43 @@ ${r("ret.cashCapLine",{cash:R(P),credit:R(q)})}`:"")};v.addEventListener("input"
       </div>`).join(""):`<p class="muted">${l(r("ag.allLinked"))}</p>`}
     </div>
     <button class="btn block" id="agPrint">${l(r("ag.print"))}</button>
-    <div style="height:12px"></div>`;let n=j();n.querySelectorAll("[data-link]").forEach(o=>{o.onclick=async()=>{let a=o.dataset.link,i=n.querySelector(`[data-pay="${a}"]`),d=i&&i.value;if(!d){D("\u0627\u062E\u062A\u0627\u0631 \u0641\u0627\u062A\u0648\u0631\u0629 \u0627\u0644\u0623\u0648\u0644");return}let c=(p.payments||[]).find(g=>g.id===a),u=(p.invoices||[]).find(g=>g.id===d);if(!c||!u)return;c.invoiceId=u.id,c.customerId=c.customerId||u.customerId||null,await X("payments",c);let m=(p.payments||[]).findIndex(g=>g.id===a);m>=0?p.payments[m]=c:p.payments=[...p.payments||[],c],Ua("payments");let h=Cl(u,p.payments||[],p.returns||[]);await X("invoices",h);let f=(p.invoices||[]).findIndex(g=>g.id===u.id);f>=0&&(p.invoices[f]=h),D("\u0627\u0644\u062F\u0641\u0639\u0629 \u0627\u062A\u0631\u0628\u0637\u062A \u0628\u0627\u0644\u0641\u0627\u062A\u0648\u0631\u0629"),U2()}}),n.querySelector("#agPrint").onclick=()=>Dt(j())}function Ff(){ie("\u0627\u0644\u062A\u0633\u0644\u064A\u0645 \u0648\u0627\u0644\u062A\u0631\u0643\u064A\u0628","#/shop");let e=p.orders||[],t=f$(e),s=m$(e),n=(p.workers||[]).map(u=>({id:u.id,name:u.name})),o=h$(e,n),a=e.filter(u=>Ot(u)==="done"&&Gt(u).stage!=="installed"),i=p$(e).filter(u=>Ot(u)!=="done");j().innerHTML=`
+    <div style="height:12px"></div>`;let n=j();n.querySelectorAll("[data-link]").forEach(o=>{o.onclick=async()=>{let a=o.dataset.link,i=n.querySelector(`[data-pay="${a}"]`),d=i&&i.value;if(!d){D("\u0627\u062E\u062A\u0627\u0631 \u0641\u0627\u062A\u0648\u0631\u0629 \u0627\u0644\u0623\u0648\u0644");return}let c=(p.payments||[]).find(g=>g.id===a),u=(p.invoices||[]).find(g=>g.id===d);if(!c||!u)return;c.invoiceId=u.id,c.customerId=c.customerId||u.customerId||null,await X("payments",c);let m=(p.payments||[]).findIndex(g=>g.id===a);m>=0?p.payments[m]=c:p.payments=[...p.payments||[],c],Ua("payments");let h=Cl(u,p.payments||[],p.returns||[]);await X("invoices",h);let f=(p.invoices||[]).findIndex(g=>g.id===u.id);f>=0&&(p.invoices[f]=h),D("\u0627\u0644\u062F\u0641\u0639\u0629 \u0627\u062A\u0631\u0628\u0637\u062A \u0628\u0627\u0644\u0641\u0627\u062A\u0648\u0631\u0629"),U2()}}),n.querySelector("#agPrint").onclick=()=>Dt(j())}function Ff(){ie("\u0627\u0644\u062A\u0633\u0644\u064A\u0645 \u0648\u0627\u0644\u062A\u0631\u0643\u064A\u0628","#/shop");let e=p.orders||[],t=e.filter(m=>Ot(m)==="done"&&Gt(m).stage!=="installed"),s=f$(e.filter(m=>t.indexOf(m)<0)),n=m$(e),o=(p.workers||[]).map(m=>({id:m.id,name:m.name})),a=h$(e,o),i=t,d=p$(e).filter(m=>Ot(m)!=="done");j().innerHTML=`
     <div class="card">
       <h2>\u0627\u0644\u0645\u0631\u0627\u062D\u0644</h2>
       <p class="muted">\u0643\u0644 \u0623\u0645\u0631 \u0628\u064A\u0645\u0634\u064A: \u0642\u064A\u062F \u0627\u0644\u062A\u0635\u0646\u064A\u0639 \u2192 \u062C\u0627\u0647\u0632 \u2192 \u0627\u062A\u0633\u0644\u0651\u0645 \u2192 \u0627\u062A\u0631\u0643\u0651\u0628. \u0627\u0644\u062D\u0627\u0644\u0629 \u0639\u0644\u0649 \u0627\u0644\u0623\u0645\u0631 \u0646\u0641\u0633\u0647.</p>
-      ${t.rows.map(u=>`<div class="sum"><span>${l(u.name)}</span><b>${l(u.count)}</b></div>`).join("")}
-      ${a.length?`<div class="sum"><span>${r("inst.doneNoInstall")}</span><b>${N(a.length)}</b></div>
+      ${s.rows.map(m=>`<div class="sum"><span>${l(m.name)}</span><b>${l(m.count)}</b></div>`).join("")}
+      ${i.length?`<div class="sum"><span>${r("inst.doneNoInstall")}</span><b>${N(i.length)}</b></div>
       <p class="muted" style="font-size:12px;margin:4px 2px 0">${r("inst.doneNoInstallNote")}</p>`:""}
     </div>
     <div class="card">
       <h2>\u062C\u062F\u0648\u0644 \u0627\u0644\u062A\u0631\u0643\u064A\u0628</h2>
-      ${s.days.length?s.days.map(u=>`<div style="border-top:1px solid #e6eceb;padding:8px 0">
-        <div class="sum"><span><b>${l(de(u.date))}</b></span><span>${u.rows.length} \u062A\u0631\u0643\u064A\u0628</span></div>
-        ${u.rows.map(m=>`<div class="sum" style="font-size:13px"><span>${l(m.label)}${m.customer?" \xB7 "+l(m.customer):""}</span>
-          <span>${l((n.find(h=>h.id===m.crewId)||{}).name||"\u0645\u0646 \u063A\u064A\u0631 \u0641\u0631\u064A\u0642")} \xB7 ${l(Nc(m.stage))}</span></div>`).join("")}
+      ${n.days.length?n.days.map(m=>`<div style="border-top:1px solid #e6eceb;padding:8px 0">
+        <div class="sum"><span><b>${l(de(m.date))}</b></span><span>${m.rows.length} \u062A\u0631\u0643\u064A\u0628</span></div>
+        ${m.rows.map(h=>`<div class="sum" style="font-size:13px"><span>${l(h.label)}${h.customer?" \xB7 "+l(h.customer):""}</span>
+          <span>${l((o.find(f=>f.id===h.crewId)||{}).name||"\u0645\u0646 \u063A\u064A\u0631 \u0641\u0631\u064A\u0642")} \xB7 ${l(Nc(h.stage))}</span></div>`).join("")}
       </div>`).join(""):'<p class="muted">\u0645\u0641\u064A\u0634 \u062A\u0631\u0643\u064A\u0628\u0627\u062A \u0645\u062C\u062F\u0648\u0644\u0629.</p>'}
-      ${o.unassigned?`<p class="muted">${l(o.unassigned)} \u062A\u0631\u0643\u064A\u0628 \u0645\u062C\u062F\u0648\u0644 \u0645\u0646 \u063A\u064A\u0631 \u0641\u0631\u064A\u0642.</p>`:""}
-      ${o.rows.filter(u=>u.overDays.length).map(u=>`<p class="muted" style="color:var(--accent)">${l(u.crewName)}: ${l(u.overDays.length)} \u064A\u0648\u0645 \u0641\u0648\u0642 \u0627\u0644\u062D\u062F (${l(o.perDayMax)} \u0641\u064A \u0627\u0644\u064A\u0648\u0645).</p>`).join("")}
+      ${a.unassigned?`<p class="muted">${l(a.unassigned)} \u062A\u0631\u0643\u064A\u0628 \u0645\u062C\u062F\u0648\u0644 \u0645\u0646 \u063A\u064A\u0631 \u0641\u0631\u064A\u0642.</p>`:""}
+      ${a.rows.filter(m=>m.overDays.length).map(m=>`<p class="muted" style="color:var(--accent)">${l(m.crewName)}: ${l(m.overDays.length)} \u064A\u0648\u0645 \u0641\u0648\u0642 \u0627\u0644\u062D\u062F (${l(a.perDayMax)} \u0641\u064A \u0627\u0644\u064A\u0648\u0645).</p>`).join("")}
     </div>
     <div class="list">
-      ${i.length?i.map(u=>{let m=Gt(u);return`<div class="item">
-          <div class="grow"><div class="name">${l(Ci(u))}${u.customer&&u.customer.name?" \xB7 "+l(u.customer.name):""}</div>
-            <div class="sub">${l(Nc(m.stage))}${m.scheduledFor?` \xB7 ${l(r("inst.scheduledOn"))} ${l(de(m.scheduledFor))}`:""}${m.crewId?` \xB7 ${l((n.find(h=>h.id===m.crewId)||{}).name||"")}`:""}</div>
+      ${d.length?d.map(m=>{let h=Gt(m);return`<div class="item">
+          <div class="grow"><div class="name">${l(Ci(m))}${m.customer&&m.customer.name?" \xB7 "+l(m.customer.name):""}</div>
+            <div class="sub">${l(Nc(h.stage))}${h.scheduledFor?` \xB7 ${l(r("inst.scheduledOn"))} ${l(de(h.scheduledFor))}`:""}${h.crewId?` \xB7 ${l((o.find(f=>f.id===h.crewId)||{}).name||"")}`:""}</div>
             <div class="row" style="margin-top:6px">
-              <div class="prod-due" style="flex:1 1 100%;min-width:0">${De("dmyescoid13",l(m.scheduledFor||""),{target:"#dmyescoid13"})}<input id="dmyescoid13" type="hidden" data-date="${l(u.id)}" value="${l(m.scheduledFor||"")}"></div>
-              <div style="flex:1"><select data-crew="${l(u.id)}">
+              <div class="prod-due" style="flex:1 1 100%;min-width:0">${De("dmyescoid13",l(h.scheduledFor||""),{target:"#dmyescoid13"})}<input id="dmyescoid13" type="hidden" data-date="${l(m.id)}" value="${l(h.scheduledFor||"")}"></div>
+              <div style="flex:1"><select data-crew="${l(m.id)}">
                 <option value="">\u0641\u0631\u064A\u0642</option>
-                ${n.map(h=>`<option value="${l(h.id)}" ${m.crewId===h.id||(p.installCrew||{})[u.id]===h.id?"selected":""}>${l(h.name)}</option>`).join("")}
+                ${o.map(f=>`<option value="${l(f.id)}" ${h.crewId===f.id||(p.installCrew||{})[m.id]===f.id?"selected":""}>${l(f.name)}</option>`).join("")}
               </select></div>
-              <button class="btn" data-sched="${l(u.id)}">\u062C\u062F\u0648\u0644</button>
+              <button class="btn" data-sched="${l(m.id)}">\u062C\u062F\u0648\u0644</button>
             </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px">
-            ${jn.filter(h=>Om(h.key)>Om(m.stage)).map(h=>`<button class="btn" data-stage="${l(u.id)}|${l(h.key)}">${l(h.name)}</button>`).join("")}
+            ${jn.filter(f=>Om(f.key)>Om(h.stage)).map(f=>`<button class="btn" data-stage="${l(m.id)}|${l(f.key)}">${l(f.name)}</button>`).join("")}
           </div>
         </div>`}).join(""):'<div class="empty">\u0645\u0641\u064A\u0634 \u0623\u0648\u0627\u0645\u0631 \u0645\u0639\u0644\u0651\u0642\u0629.</div>'}
     </div>
-    <div style="height:12px"></div>`;let d=j(),c=async u=>{Number(u.number)>0||(u.number=iM()),await X("orders",u),p.orders=p.orders.map(m=>m.id===u.id?u:m)};d.querySelectorAll("[data-stage]").forEach(u=>{u.onclick=async()=>{let[m,h]=u.dataset.stage.split("|"),f=p.orders.find(w=>w.id===m);if(!f)return;let g=d.querySelector(`[data-crew="${m}"]`),y=d$(f,h,{date:oe(),crewId:g?g.value||null:void 0}),v=VL[h],b=v?Mu(y,v,oe()):y;await c(b),D(r("inst.moved",{a:Nc(h),b:v?uo(v):""}).replace(/ · $/,"")),Ff()}}),d.querySelectorAll("[data-crew]").forEach(u=>{u.onchange=()=>{p.installCrew={...p.installCrew||{},[u.dataset.crew]:u.value}}}),d.querySelectorAll("[data-sched]").forEach(u=>{u.onclick=async()=>{let m=u.dataset.sched,h=p.orders.find(v=>v.id===m),f=d.querySelector(`[data-date="${m}"]`).value,g=d.querySelector(`[data-crew="${m}"]`),y=g&&g.value||(p.installCrew||{})[m]||"";if(!f){D("\u0627\u062E\u062A\u0627\u0631 \u064A\u0648\u0645 \u0627\u0644\u062A\u0631\u0643\u064A\u0628");return}await c(u$(h,{date:f,crewId:y})),D("\u0627\u062A\u062C\u062F\u0648\u0644"),Ff()}})}var VL={made:"making",ready:"making",delivered:"installing",installed:"done"};function Ho(){ie("\u0627\u0644\u062F\u0647\u0627\u0646","#/shop");let e=p.paintings||[],t=p.paintingReturns||[],s=kc(e,t),n=p.settings,o=[["frame","\u062D\u0644\u0642"],["sash","\u062F\u0631\u0641\u0629"],["interlock","\u062A\u0634\u0627\u0628\u0643"],["kick","\u0643\u0639\u0628"]],a=p.paintDraft||(p.paintDraft={supplierId:"",date:oe(),dueDate:"",pricePerBar:"",lines:[]});j().innerHTML=`
+    <div style="height:12px"></div>`;let c=j(),u=async m=>{Number(m.number)>0||(m.number=iM()),await X("orders",m),p.orders=p.orders.map(h=>h.id===m.id?m:h)};c.querySelectorAll("[data-stage]").forEach(m=>{m.onclick=async()=>{let[h,f]=m.dataset.stage.split("|"),g=p.orders.find(S=>S.id===h);if(!g)return;let y=c.querySelector(`[data-crew="${h}"]`),v=d$(g,f,{date:oe(),crewId:y?y.value||null:void 0}),b=VL[f],w=b?Mu(v,b,oe()):v;await u(w),D(r("inst.moved",{a:Nc(f),b:b?uo(b):""}).replace(/ · $/,"")),Ff()}}),c.querySelectorAll("[data-crew]").forEach(m=>{m.onchange=()=>{p.installCrew={...p.installCrew||{},[m.dataset.crew]:m.value}}}),c.querySelectorAll("[data-sched]").forEach(m=>{m.onclick=async()=>{let h=m.dataset.sched,f=p.orders.find(b=>b.id===h),g=c.querySelector(`[data-date="${h}"]`).value,y=c.querySelector(`[data-crew="${h}"]`),v=y&&y.value||(p.installCrew||{})[h]||"";if(!g){D("\u0627\u062E\u062A\u0627\u0631 \u064A\u0648\u0645 \u0627\u0644\u062A\u0631\u0643\u064A\u0628");return}await u(u$(f,{date:g,crewId:v})),D("\u0627\u062A\u062C\u062F\u0648\u0644"),Ff()}})}var VL={made:"making",ready:"making",delivered:"installing",installed:"done"};function Ho(){ie("\u0627\u0644\u062F\u0647\u0627\u0646","#/shop");let e=p.paintings||[],t=p.paintingReturns||[],s=kc(e,t),n=p.settings,o=[["frame","\u062D\u0644\u0642"],["sash","\u062F\u0631\u0641\u0629"],["interlock","\u062A\u0634\u0627\u0628\u0643"],["kick","\u0643\u0639\u0628"]],a=p.paintDraft||(p.paintDraft={supplierId:"",date:oe(),dueDate:"",pricePerBar:"",lines:[]});j().innerHTML=`
     <div class="card">
       <h2>\u0627\u0644\u062F\u0647\u0627\u0646</h2>
       <p class="muted">${l(r("paint.sub"))}</p>
