@@ -9488,7 +9488,7 @@ function viewWorker(id) {
       <div class="sum"><span>سلف</span><span>${egp(st.advances)}</span></div>
       <div class="sum" style="font-size:18px;font-weight:700"><span>الرصيد</span><span style="color:${st.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(st.balance)}</span></div>
       ${payRow && payRow.attendanceUnposted ? `<div class="sum" style="margin-top:8px"><span>${t('w.unposted')}</span><span>${egp(payRow.attendanceUnposted)}</span></div>
-      <div class="sum" style="font-size:18px;font-weight:700"><span>${t('w.netUnposted')}</span><span style="color:${payRow.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(payRow.balance)}</span></div>
+      <div class="sum" style="font-weight:700;align-items:center"><span style="font-size:13.5px">${t('w.netUnposted')}</span><span style="font-size:18px;color:${payRow.balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(payRow.balance)}</span></div>
       <p class="muted" style="font-size:12px;margin:6px 0 0">${t('w.unpostedNote')}</p>` : ''}
     </div>
     <div class="card">

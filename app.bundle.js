@@ -1869,7 +1869,7 @@ ${N(m)} \u0635\u0648\u0631\u0629 \u0641\u064A \u0627\u0644\u0646\u0633\u062E\u06
       <div class="sum"><span>\u0633\u0644\u0641</span><span>${R(s.advances)}</span></div>
       <div class="sum" style="font-size:18px;font-weight:700"><span>\u0627\u0644\u0631\u0635\u064A\u062F</span><span style="color:${s.balance>0?"var(--accent)":"var(--ok)"}">${R(s.balance)}</span></div>
       ${n&&n.attendanceUnposted?`<div class="sum" style="margin-top:8px"><span>${r("w.unposted")}</span><span>${R(n.attendanceUnposted)}</span></div>
-      <div class="sum" style="font-size:18px;font-weight:700"><span>${r("w.netUnposted")}</span><span style="color:${n.balance>0?"var(--accent)":"var(--ok)"}">${R(n.balance)}</span></div>
+      <div class="sum" style="font-weight:700;align-items:center"><span style="font-size:13.5px">${r("w.netUnposted")}</span><span style="font-size:18px;color:${n.balance>0?"var(--accent)":"var(--ok)"}">${R(n.balance)}</span></div>
       <p class="muted" style="font-size:12px;margin:6px 0 0">${r("w.unpostedNote")}</p>`:""}
     </div>
     <div class="card">
