@@ -50,12 +50,20 @@ export function brandHeader(settings = {}, lang = 'ar') {
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const arNum = (s) => String(s == null ? '' : s); // v729: لاتيني دايماً
-/** تاريخ ISO في ترويسة المستند: 19/12/2026 إنجليزي · ١٩/١٢/٢٠٢٦ عربي. أي حاجة تانية زي ما هي. */
+const DOC_MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const DOC_MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * تاريخ المستند بنفس صيغة الشاشات: «26 ديسمبر 2026» / «26 December 2026».
+ * كان بيرجّع dd/mm/yyyy، فالشاشة تقول «٢٦ ديسمبر ٢٠٢٦» والورقة المطبوعة اللي في إيد
+ * العميل تقول «26/12/2026» — نفس اليوم بشكلين في نفس المستند.
+ */
 export function docDate(value, lang = 'ar') {
   const m = ISO_DATE.exec(String(value == null ? '' : value).trim());
   if (!m) return String(value == null ? '' : value);
-  const out = `${Number(m[3])}/${Number(m[2])}/${m[1]}`;
-  return lang === 'en' ? out : arNum(out);
+  const name = (lang === 'en' ? DOC_MONTHS_EN : DOC_MONTHS_AR)[Number(m[2]) - 1];
+  if (!name) return String(value == null ? '' : value);
+  return `${Number(m[3])} ${name} ${m[1]}`;
 }
 
 const toLatinDigits = (v) => String(v == null ? '' : v).replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)));
@@ -68,10 +76,7 @@ export function docDateAny(value, lang = 'ar') {
   if (!raw) return '';
   if (ISO_DATE.test(raw)) return docDate(raw, lang);
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(toLatinDigits(raw));
-  if (m) {
-    const out = `${Number(m[1])}/${Number(m[2])}/${m[3]}`;
-    return lang === 'en' ? out : arNum(out);
-  }
+  if (m) return docDate(`${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`, lang);
   return raw;
 }
 
