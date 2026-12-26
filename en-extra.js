@@ -1860,16 +1860,42 @@ const PLACEHOLDER_EN = {
 };
 
 
-/** سطر أجزاء مكتوب «حلق + درفة عرض»: بنقسم على + وبنترجم كل جزء لوحده.
+/** أسماء أجزاء الوحدة بالإنجليزي — قاموس واحد بحروف صغيرة ومصطلح واحد لكل جزء.
+ *  AR_EN فيها أكتر من شكل لنفس الكلمة ('Kick' و'kick')، فسطر واحد كان بيطلع
+ *  «Frame + sash width + Kick». القاموس ده هو المرجع للأجزاء بس. */
+const PART_EN = {
+  'حلق': 'frame',
+  'قايم/حلق': 'frame/upright',
+  'قائم': 'upright',
+  'درفة': 'sash',
+  'درفة عرض': 'sash width',
+  'درفة ارتفاع': 'sash height',
+  'قائم درفة': 'sash stile',
+  'قائم تشابك': 'interlock stile',
+  'تشابك': 'interlock',
+  'كعب': 'kick rail',
+  'عتبة': 'sill',
+  'حماية': 'screen',
+  'درفة شبك': 'mesh sash',
+  'شبك': 'mesh',
+  'زجاج': 'glass',
+  'قطاع': 'profile'
+};
+
+/** سطر أجزاء مكتوب «حلق + درفة عرض» أو «MAC · حلق + قائم تشابك»:
+ *  بنقسم على الفواصل (+ و ·) وبنترجم كل جزء لوحده، والمسافات بتفضل مكانها.
  *  القسمة على الفاصل بس — مفيش أي استبدال جوه كلمة. */
 export function partsLabel(text, lang) {
   if (String(lang || 'ar') !== 'en') return text;
   const s = String(text == null ? '' : text);
   if (!/[\u0600-\u06FF]/.test(s)) return text;
-  return s.split(/\s*\+\s*/).map((part) => {
-    const k = part.trim();
-    return AR_EN[k] || k;
-  }).join(' + ');
+  return s.split(/(\s*[+·]\s*)/).map((seg) => {
+    const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(seg);
+    const core = m ? m[2] : seg;
+    if (!core || /^[+·]$/.test(core)) return seg;
+    const en = PART_EN[core] || AR_EN[core] || core;
+    return (m ? m[1] : '') + en + (m ? m[3] : '');
+  }).join('');
 }
 
 const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
