@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1041 · 2026-12-27';
+const APP_VERSION = 'v1042 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1041'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1042'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -9817,6 +9817,14 @@ function workshopMonthProfit(month) {
   out.netProfit = r2(out.netProfit - paintM.amount);
   out.grossMarginPct = out.revenue ? r2((out.grossProfit / out.revenue) * 100) : 0;
   out.netMarginPct = out.revenue ? r2((out.netProfit / out.revenue) * 100) : 0;
+  // v1042: سطر «على المتر» كان بيفضل على التكلفة قبل الدهان (3,782.7) والكارت فوقه
+  // بيقول 17,560.4 — نفس الشاشة برقمين. بنعيد حساب المتر بعد ما الدهان يدخل.
+  const m2All = Number(out.m2) || 0;
+  out.perM2 = {
+    ...out.perM2,
+    directCost: m2All ? r2(out.directCost / m2All) : null,
+    net: m2All ? r2(out.netProfit / m2All) : null
+  };
   // التفصيل: كل فاتورة وأساس تكلفتها — عشان الرقم يبان من إيه
   out.costBasis = rows.map((r) => ({
     orderId: r.orderId, name: r.name, date: r.date, m2: r.m2, sale: r.sale,
