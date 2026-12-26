@@ -156,13 +156,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1013 · 2026-12-26';
+const APP_VERSION = 'v1014 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1013'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1014'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -22074,13 +22074,14 @@ function viewWaste() {
   const rep = wasteReport(rows, { from: from || undefined, to: to || undefined });
   // الإجمالي = مجموع اللي المستخدم شايفه. قبل كده كان الإجمالي بيتقرّب من الملّيمتر
   // مرة واحدة والتفصيل بيتقرّب سطر سطر، فـ٥٧ + ٢ يطلعوا ٥٩ والإجمالي مكتوب ٥٨.
-  const groupCm = (rep.groups || []).map((g) => Math.round(g.wasteMm / 10));
+  const groupCm = (rep.groups || []).map((g) => (g.wasteCm != null ? g.wasteCm : Math.round(g.wasteMm / 10)));
   const totalCm = groupCm.length ? groupCm.reduce((x, y) => x + y, 0) : Math.round(rep.totals.wasteMm / 10);
   // سطر الأمر = مجموع سطور قطاعاته المقرّبة، عشان لو المستخدم جمع بإيده يطلع نفس الرقم.
-  const orderCm = (rep.byOrder || []).map((o) => {
-    const mine = (rep.groups || []).filter((g) => g.orderId === o.orderId);
-    return mine.length ? mine.reduce((x, g) => x + Math.round(g.wasteMm / 10), 0) : Math.round(o.wasteMm / 10);
-  });
+  // الرقم جاي من wasteReport نفسه (wasteCm) — قبل كده كان بيتحسب هنا بالفلترة على
+  // rep.groups، ودي متجمّعة على كل الأوامر من غير orderId، فالفلترة كانت ترجع فاضي
+  // والسطر يتقرّب لوحده فيطلع ٥٨ والإجمالي ٥٩.
+  const orderCm = (rep.byOrder || []).map((o) => (o.wasteCm != null ? o.wasteCm : Math.round(o.wasteMm / 10)));
+  const orderCmTotal = orderCm.reduce((x, y) => x + y, 0);
   const pScrap = paintingScrap(state.paintings || [], state.paintingReturns || [], { from: from || undefined, to: to || undefined });
   view().innerHTML = `
     <div class="card">
@@ -22104,12 +22105,13 @@ function viewWaste() {
     </div>
     <div class="card">
       <h2>بالقطاع واللون</h2>
-      ${rep.groups.length ? rep.groups.map((g, i) => `<div class="sum"><span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem || '—')}${g.color ? ' · ' + esc(g.color) : ''}</span><span>${esc(groupCm[i])} ${t('unit.cm')} · ${esc(g.wastePct)}٪</span></div>`).join('')
+      ${rep.groups.length ? rep.groups.map((g, i) => `<div class="sum"><span>${esc((S.profileSystems[g.profileSystem] || {}).name || g.profileSystem || '—')}${g.color ? ' · ' + esc(g.color) : ''}</span><span>${esc(groupCm[i])} ${t('unit.cm')} · ${esc(g.wastePct)}${t('unit.pct')}</span></div>`).join('')
         + `<div class="sum" style="font-weight:700"><span>${esc(t('common.total'))}</span><span>${esc(totalCm)} ${t('unit.cm')}</span></div>` : `<p class="muted">${esc(t('waste.noData'))}</p>`}
     </div>
     <div class="card">
       <h2>بالأمر (الأسوأ الأول)</h2>
-      ${rep.byOrder.length ? rep.byOrder.slice(0, 20).map((o, i) => `<div class="sum"><span>${esc(o.label)} · ${esc(arDate(o.date))}</span><span>${esc(orderCm[i])} ${t('unit.cm')} · ${esc(o.wastePct)}٪</span></div>`).join('') : '<p class="muted">مفيش أوامر في الفترة.</p>'}
+      ${rep.byOrder.length ? rep.byOrder.map((o, i) => `<div class="sum"><span>${esc(o.label)} · ${esc(arDate(o.date))}</span><span>${esc(orderCm[i])} ${t('unit.cm')} · ${esc(o.wastePct)}${t('unit.pct')}</span></div>`).join('')
+        + `<div class="sum" style="font-weight:700"><span>${esc(t('common.total'))}</span><span>${esc(orderCmTotal)} ${t('unit.cm')}</span></div>` : '<p class="muted">مفيش أوامر في الفترة.</p>'}
     </div>
     <button class="btn block" id="wsPrint">طباعة</button>
     <div style="height:12px"></div>`;
