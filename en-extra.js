@@ -602,6 +602,9 @@ export const AR_EN = {
   'مرتجع للمورد': 'To supplier',
   'تسوية/تحويل': 'Count/transfer',
   'باقي': 'Left',
+  // كارت حساب الصنايعي: العمودين دول كانوا بيفضلوا عربي في الوضع الإنجليزي
+  'مستحق': 'Due',
+  'دفعات': 'Payments',
   'التاريخ · النوع · المرجع': 'Date · type · reference',
   'داخل · خارج · الرصيد بعد': 'In · out · balance after',
   'تحويل خارج': 'Transfer out',
