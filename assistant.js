@@ -81,7 +81,10 @@ export const SUGGESTIONS = [
 export const DATA_INTENTS = [
   { key: 'stockBars', words: ['مخزون', 'اعواد', 'رصيد', 'متاح', 'باقي'], label: 'رصيد المخزون', unit: 'bars', money: false },
   { key: 'cash', words: ['خزنه', 'كاش', 'سيوله'], label: 'رصيد الخزنة', unit: '', money: true },
-  { key: 'receivables', words: ['مستحق', 'عندي', 'العملاء', 'مديونيه', 'ليه'], label: 'المستحق عند العملاء', unit: '', money: true },
+  // «عندي» كانت في المستحق، فسؤال «كام عميل عندي؟» كان بيرد بمبلغ مستحق العملاء
+  // — رقم غلط على سؤال تاني. عدد العملاء نية لوحدها، و«عندي» لوحدها مش نية فلوس.
+  { key: 'customers', words: ['عملاء', 'عميل', 'عميله', 'زباين'], label: 'عدد العملاء', unit: 'customer', money: false, weak: true },
+  { key: 'receivables', words: ['مستحق', 'مديونيه', 'ليه'], label: 'المستحق عند العملاء', unit: '', money: true },
   { key: 'payables', words: ['للموردين', 'موردين', 'عليا'], label: 'المستحق للموردين', unit: '', money: true },
   { key: 'openOrders', words: ['اوامر', 'مفتوحه', 'شغل'], label: 'أوامر شغل مفتوحة', unit: 'order', money: false }
 ];
@@ -101,14 +104,21 @@ export function dataAnswer(question, facts = {}, opts = {}) {
   const fmt = opts.format || ((n) => String(n));
   // التعادل بيتحسم بأطول كلمة متطابقة (الأخص)، مش بترتيب القايمة —
   // «كام رصيد الخزنة» كانت بترد برصيد المخزون لأن stockBars أول نية في القايمة
-  let best = null;
-  for (const intent of DATA_INTENTS) {
-    const matched = intent.words.filter((w) => words.includes(normalizeAr(w).replace(/^ال/, '')));
-    if (!matched.length) continue;
-    const weight = matched.reduce((a, w) => a + normalizeAr(w).replace(/^ال/, '').length, 0);
-    const cand = { intent, hit: matched.length, weight };
-    if (!best || cand.hit > best.hit || (cand.hit === best.hit && cand.weight > best.weight)) best = cand;
-  }
+  // نية «ضعيفة» (زي عدد العملاء) بتخسر قدام أي نية تانية اتطابقت: «المستحق عند العملاء»
+  // لازم يفضل مستحق، و«كام عميل عندي» يبقى عدد.
+  const pick = (allowWeak) => {
+    let best = null;
+    for (const intent of DATA_INTENTS) {
+      if (!allowWeak && intent.weak) continue;
+      const matched = intent.words.filter((w) => words.includes(normalizeAr(w).replace(/^ال/, '')));
+      if (!matched.length) continue;
+      const weight = matched.reduce((a, w) => a + normalizeAr(w).replace(/^ال/, '').length, 0);
+      const cand = { intent, hit: matched.length, weight };
+      if (!best || cand.hit > best.hit || (cand.hit === best.hit && cand.weight > best.weight)) best = cand;
+    }
+    return best;
+  };
+  const best = pick(false) || pick(true);
   if (!best) return null;
   const fact = facts[best.intent.key];
   const label = best.intent.label;

@@ -67,6 +67,16 @@ const facts = {
   ok(!/pricePerKg\s*\*/.test(body), 'مفيش حساب فلوس بالإيد جوه أرقام المساعد');
 }
 
+// سؤال عن عدد العملاء مش سؤال عن فلوس: قبل كده «كام عميل عندي؟» كان بيرد بالمستحق
+{
+  const facts = { customers: { value: 12, source: 'شاشة العملاء' }, receivables: { value: 11300, source: 'شاشة العملاء وأعمار الديون' } };
+  const a = dataAnswer('كام عميل عندي؟', facts);
+  ok(a && a.label === 'عدد العملاء', 'سؤال عدد العملاء بيرد بعدد العملاء', a ? a.label : 'null');
+  ok(a && a.value === 12, 'القيمة = عدد العملاء مش مبلغ', a ? String(a.value) : 'null');
+  const b = dataAnswer('المستحق عند العملاء كام؟', facts);
+  ok(b && b.label === 'المستحق عند العملاء', 'سؤال المستحق لسه بيرد بالمستحق', b ? b.label : 'null');
+}
+
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
   for (const f of fails) console.error('  - ' + f);
