@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1005 · 2026-12-26';
+const APP_VERSION = 'v1006 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1005'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1006'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -20540,6 +20540,11 @@ function viewDashboard() {
     <div style="height:12px"></div>`;
 }
 // ===== فرص البيع =====
+/** الأمر اللي الفرصة اتّربطت بيه — لو المسودة ما اتحفظتش بيرجع null. */
+function leadOrder(l) {
+  if (!l || !l.orderId) return null;
+  return (state.orders || []).find((o) => o && o.id === l.orderId) || null;
+}
 function viewPipeline() {
   setHeader('فرص البيع', '#/orders');
   const leads = state.leads || [];
@@ -20552,12 +20557,12 @@ function viewPipeline() {
   const card = (l) => `<div class="item">
       <div class="grow">
         <div class="name">${esc(l.name)}${l.phone ? ' · ' + esc(l.phone) : ''}</div>
-        <div class="sub">${l.value != null ? dashMoney(l.value) : 'القيمة مش متسجلة'}${l.followUpAt ? ' · متابعة ' + esc(arDate(l.followUpAt)) : ''}${l.orderId ? ' · أمر ' + esc(l.orderId) : ''}</div>
+        <div class="sub">${l.value != null ? dashMoney(l.value) : 'القيمة مش متسجلة'}${l.followUpAt ? ' · متابعة ' + esc(arDate(l.followUpAt)) : ''}${l.orderId ? ' · ' + (leadOrder(l) ? t('pipe.orderNo', { n: esc(leadOrder(l).number || leadOrder(l).id) }) : t('pipe.draftOrder')) : ''}</div>
         ${l.note ? `<div class="sub muted" style="font-size:12px">${esc(l.note)}</div>` : ''}
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
         ${PIPE_OPEN.includes(l.stage) ? `<button class="btn" type="button" data-leadnext="${esc(l.id)}">المرحلة اللي بعدها</button>` : ''}
-        ${canConvert(l) ? `<button class="btn primary" type="button" data-leadorder="${esc(l.id)}">حوّل لأمر شغل</button>` : ''}
+        ${canConvert(l, state.orders) ? `<button class="btn primary" type="button" data-leadorder="${esc(l.id)}">حوّل لأمر شغل</button>` : ''}
         ${PIPE_OPEN.includes(l.stage) ? `<button class="btn" type="button" data-leadlost="${esc(l.id)}">خسارة</button>` : ''}
       </div>
     </div>`;
@@ -20633,7 +20638,7 @@ function viewPipeline() {
   for (const b of root.querySelectorAll('[data-leadorder]')) {
     b.onclick = async () => {
       const l = (state.leads || []).find((x) => x.id === b.dataset.leadorder);
-      if (!l || !canConvert(l)) return;
+      if (!l || !canConvert(l, state.orders)) return;
       const existing = (state.customers || []).find((c) => c.name === l.name && (l.phone ? c.phone === l.phone : true));
       let customer = existing;
       if (!customer) {
