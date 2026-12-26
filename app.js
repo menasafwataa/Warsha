@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1003 · 2026-12-26';
+const APP_VERSION = 'v1004 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1003'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1004'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -10051,14 +10051,21 @@ function viewMaintenanceItem(id) {
     put('#mSumTotal', fresh.total);
     return fresh;
   };
-  root.addEventListener('input', (e) => {
+  // جذر الشاشة واحد بيتعاد استخدامه في كل رسم، وكل رسم كان بيضيف مستمع جديد فوق
+  // القديم: دوسة واحدة على «تحويل لفاتورة» كانت بتشغّل ٣ مستمعين وتطلع ٣ فواتير
+  // بنفس الرقم. بنشيل مستمع الرسم اللي قبله قبل ما نضيف الجديد.
+  for (const ev of ['input', 'change', 'click']) {
+    if (root._mtHandlers && root._mtHandlers[ev]) root.removeEventListener(ev, root._mtHandlers[ev]);
+  }
+  root._mtHandlers = root._mtHandlers || {};
+  root.addEventListener('input', root._mtHandlers.input = (e) => {
     const t2 = e.target;
     if (t2.dataset.m) { m[t2.dataset.m] = t2.value; if (t2.dataset.m === 'customerId') { const c = customerOf(t2.value); m.customer = c ? { ...c } : m.customer; m.address = (c && c.address) || m.address; } }
     else if (t2.dataset.p != null) { const i = Number(t2.dataset.p); m.parts[i] = { ...(m.parts[i] || {}), [t2.dataset.f]: t2.value }; }
     paintTotals();
   });
-  root.addEventListener('change', (e) => { if (e.target.dataset.m === 'customerId') refresh(); });
-  root.addEventListener('click', async (e) => {
+  root.addEventListener('change', root._mtHandlers.change = (e) => { if (e.target.dataset.m === 'customerId') refresh(); });
+  root.addEventListener('click', root._mtHandlers.click = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'addPart') { m.parts = [...(m.parts || []), { name: '', qty: 1, price: '' }]; refresh(); }
     if (b.dataset.delp != null) { m.parts.splice(Number(b.dataset.delp), 1); refresh(); }
