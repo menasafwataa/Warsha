@@ -69,7 +69,7 @@ export function planImage(design, opts = {}) {
   if (!L.ok) return cv.toDataURL('image/png');
   g.lineCap = 'round';
   for (const l of L.walls) {
-    g.strokeStyle = '#0f3d3a'; g.lineWidth = 7;
+    g.strokeStyle = '#23282e'; g.lineWidth = 7;
     g.beginPath(); g.moveTo(l.x1, l.y1); g.lineTo(l.x2, l.y2); g.stroke();
   }
   for (const u of L.units) {
@@ -82,7 +82,7 @@ export function planImage(design, opts = {}) {
     g.fillStyle = '#333'; g.font = 'bold 20px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(fmt(`${u.widthCm}`), u.cx, u.cy);
   }
-  g.fillStyle = '#0f3d3a'; g.font = 'bold 22px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#23282e'; g.font = 'bold 22px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (const lb of L.labels) g.fillText(fmt(lb.text), lb.x, lb.y);
   return cv.toDataURL('image/png');
 }

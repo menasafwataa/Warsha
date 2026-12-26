@@ -66,7 +66,7 @@ export async function recordUnitVideo(unit, settings, opts = {}) {
     render3d(ctx, scene, { w: W, h: H, yaw, el: 22, fov: 34, dist: 3.1, shadow: true });
     ctx.direction = 'rtl';
     ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(15,61,62,.92)';
+    ctx.fillStyle = 'rgba(25,29,33,.92)';
     ctx.fillRect(0, H - 78, W, 78);
     ctx.fillStyle = '#fff';
     ctx.font = '700 30px "Segoe UI", Tahoma, sans-serif';
