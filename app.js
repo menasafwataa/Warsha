@@ -157,13 +157,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1016 · 2026-12-26';
+const APP_VERSION = 'v1017 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1016'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1017'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1977,7 +1977,9 @@ function printReport(root, opts = {}) {
   head.style.cssText = 'margin-bottom:10px;border-bottom:1px solid #23282e;padding-bottom:6px';
   head.innerHTML = `<div style="font-size:16px;font-weight:700">${esc(h.name || '')}</div>`
     + `<div style="font-size:13px;font-weight:700;margin-top:2px">${esc(title)}</div>`
-    + `<div style="font-size:12px;color:#444">${period ? esc(period) + ' · ' : ''}${esc(arDate(todayISO()))}</div>`;
+    // لو الورقة عن فترة، الفترة بتحل محل تاريخ النهاردة — قبل كده كانوا بيطلعوا ورا
+    // بعض «من ١ ديسمبر لـ ٢٦ ديسمبر · ٢٦ ديسمبر» فالورقة تبان كأن فيها تاريخين متكررين.
+    + `<div style="font-size:12px;color:#444">${period ? esc(period) : esc(arDate(todayISO()))}</div>`;
   host.insertBefore(head, host.firstChild);
   const marked = [];
   host.querySelectorAll('button, input, select, textarea, .btn, .chips, .tabs, .tab, nav').forEach((el) => {
