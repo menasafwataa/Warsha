@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1022 · 2026-12-26';
+const APP_VERSION = 'v1023 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1022'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1023'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -19890,6 +19890,7 @@ function workshopFacts() {
   return {
     stockBars: { value: barsLeft, source: 'شاشة المخزون والمشتريات — من التوريد والصرف والتسويات' },
     openOrders: { value: openOrders, source: 'شاشة أوامر الشغل' },
+    customers: { value: (state.customers || []).length, source: 'شاشة العملاء' },
     receivables: { value: Math.round(receivables * 100) / 100, source: 'شاشة العملاء وأعمار الديون — من الفواتير والمدفوعات' },
     // المستحق للموردين كان ناقص، فالسؤال «عليا كام للموردين» كان بيرد «مش لاقي»
     payables: {
@@ -19938,7 +19939,7 @@ function viewHelp() {
     const data = dataAnswer(q, workshopFacts(), { format: (n) => egp(n) });
     const dataHtml = data ? `<div style="border:1px solid #f0d9b8;background:#fdf6ec;border-radius:10px;padding:8px;margin-bottom:8px">
       <div style="font-weight:700">${esc(data.label)}</div>
-      <div style="font-size:20px;font-weight:800;margin:2px 0">${data.value == null ? esc(t('asst.noNumber')) : esc(data.money ? egp(data.value) : arDigits(data.value) + (data.unit === 'bars' ? ' ' + t('asst.bars') : data.unit === 'order' ? ' ' + t('asst.orders') : ''))}</div>
+      <div style="font-size:20px;font-weight:800;margin:2px 0">${data.value == null ? esc(t('asst.noNumber')) : esc(data.money ? egp(data.value) : arDigits(data.value) + (data.unit === 'bars' ? ' ' + t('asst.bars') : data.unit === 'order' ? ' ' + t('asst.orders') : data.unit === 'customer' ? ' ' + t('asst.customers') : ''))}</div>
       <div class="muted" style="font-size:11px">${esc(data.value == null ? data.text : t('asst.source', { s: data.source }))}</div>
     </div>` : '';
     const hits = ask(q, guides);
