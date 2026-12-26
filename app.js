@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v966 · 2026-12-26';
+const APP_VERSION = 'v967 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v966'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v967'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2456,10 +2456,29 @@ function builtInProfileLabel(name) {
 
 /** نوع مصروف: الأنواع المزروعة في البرنامج (rent/power/…) بتتترجم، وأي نوع كتبه مينا يفضل زي ما هو. */
 /** اسم حساب خزنة/بنك: الأسماء اللي البرنامج بيزرعها بتتترجم، وأي اسم غيّره مينا يفضل زي ما هو. */
+/** تصنيف المورد للعرض: الكلمات الافتراضية بتتترجم، وأي تصنيف كتبه المستخدم بيفضل زي ما هو. */
+const SUPPLIER_CATEGORIES = {
+  'قطاعات': { ar: 'قطاعات', en: 'Profiles' },
+  'زجاج': { ar: 'زجاج', en: 'Glass' },
+  'إكسسوار': { ar: 'إكسسوار', en: 'Accessories' },
+  'إكسسوارات': { ar: 'إكسسوارات', en: 'Accessories' },
+  'دهانات': { ar: 'دهانات', en: 'Paint' },
+  'خدمات': { ar: 'خدمات', en: 'Services' }
+};
+function supplierCategoryLabel(c) {
+  const k = String(c || '').trim();
+  const row = SUPPLIER_CATEGORIES[k];
+  if (!row) return c;
+  return getLang() === 'en' ? row.en : row.ar;
+}
+
 function accountLabel(name) {
   const k = String(name || '').trim();
   if (k === 'خزنة الورشة') return t('acc.cash');
   if (k === 'البنك') return t('acc.bank');
+  // الأسماء الافتراضية اللي البرنامج بيعملها بنفسه — مش نص كتبه المستخدم
+  if (k === 'خزنة') return t('acc.cashBox');
+  if (k === 'بنك') return t('acc.bankShort');
   return name;
 }
 
@@ -7945,7 +7964,7 @@ function viewSuppliers() {
     </div>
     <div class="list">
       ${res.rows.length ? res.rows.map(({ supplier: s, balance }) => `<a class="item" href="#/supplier/${esc(s.id)}">
-          <div class="grow"><div class="name">${esc(s.name)}${s.category ? ` <span class="muted" style="font-size:12px">· ${esc(s.category)}</span>` : ''}</div>
+          <div class="grow"><div class="name">${esc(s.name)}${s.category ? ` <span class="muted" style="font-size:12px">· ${esc(supplierCategoryLabel(s.category))}</span>` : ''}</div>
           <div class="sub">${esc(s.phone || '')}${s.city || s.governorate ? ` · ${esc([s.city, s.governorate].filter(Boolean).join(' · '))}` : ''}${s.address ? ` · ${esc(s.address)}` : ''}</div></div>
           <div class="amt" style="color:${balance > 0 ? 'var(--accent)' : 'var(--ok)'}">${egp(balance)}</div></a>`).join('')
         : `<div class="muted" style="padding:10px">${list.length ? 'مفيش مورد مطابق للفلتر' : 'مفيش موردين لسه'}</div>`}
