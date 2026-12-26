@@ -77,6 +77,13 @@ export function docDateAny(value, lang = 'ar') {
   if (ISO_DATE.test(raw)) return docDate(raw, lang);
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(toLatinDigits(raw));
   if (m) return docDate(`${m[3]}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`, lang);
+  // تاريخ متنسّق بالعربي جاي جاهز من الشاشة («26 ديسمبر 2026» أو «٢٦ ديسمبر ٢٠٢٦»):
+  // في مستند إنجليزي بيتكتب إنجليزي. كان بيطلع «Date: 26 ديسمبر 2026» جوه ورقة إنجليزية.
+  if (lang === 'en') {
+    const d = /^(\d{1,2})\s+([\u0621-\u064A]+)\s+(\d{4})$/.exec(toLatinDigits(raw));
+    const i = d ? DOC_MONTHS_AR.indexOf(d[2]) : -1;
+    if (i >= 0) return `${Number(d[1])} ${DOC_MONTHS_EN[i]} ${d[3]}`;
+  }
   return raw;
 }
 
