@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v974 · 2026-12-26';
+const APP_VERSION = 'v975 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v974'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v975'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6890,7 +6890,7 @@ function viewCustomer(id) {
     <div class="card">
       <h2>أوامر الشغل</h2>
       ${acc.orders.length ? acc.orders.map((o) => `<a class="item" href="#/order/${esc(o.id)}" style="margin-bottom:6px">
-        <div class="grow"><div class="name">${esc(arDate(o.date))}</div><div class="sub">${(o.units || []).length} وحدة · ${statusName(o.status)}${o.invoiceId ? ' · مفوتَرة' : ''}</div></div>
+        <div class="grow"><div class="name">${esc(arDate(o.date))}</div><div class="sub">${(o.units || []).length === 1 ? t('ord.unitOne') : t('ord.units', { n: (o.units || []).length })} · ${statusName(o.status)}${o.invoiceId ? ' · ' + t('ord.invoicedTag') : ''}</div></div>
         <div class="amt">${egpIn(o, o.total)}</div></a>`).join('') : '<div class="muted">مفيش أوامر</div>'}
     </div>`;
   const nb = view().querySelector('[data-new]');
@@ -7224,7 +7224,9 @@ function viewSettings() {
   const snapSize = (b) => {
     const n = Number(b) || 0;
     if (!n) return '';
-    return n >= 1048576 ? `${arDigits((n / 1048576).toFixed(1))} م.ب` : `${arDigits(Math.max(1, Math.round(n / 1024)))} ك.ب`;
+    return n >= 1048576
+      ? t('size.mb', { n: arDigits((n / 1048576).toFixed(1)) })
+      : t('size.kb', { n: arDigits(Math.max(1, Math.round(n / 1024))) });
   };
   // تنزيل أي نسخة محفوظة كملف — نفس شكل ملف النسخة الاحتياطية اللي بيتقرا في «استرجاع من ملف»
   const downloadSnapshot = async (id, at) => {
@@ -14930,7 +14932,7 @@ function viewPurchaseReturn(supplierId) {
   const mine = (state.returns || []).filter((r) => r.kind === 'purchase' && r.supplierId === supplierId);
   view().innerHTML = `
     <div class="card">
-      <h2>مرتجع لمورد: ${esc(s.name)}</h2>
+      <h2>${esc(t('ret.toSupplier', { n: s.name }))}</h2>
       <form id="pretf">
         <div class="row">
           <div style="flex:1"><label>القطاع</label><select name="profileSystem">
