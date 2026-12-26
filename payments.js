@@ -179,13 +179,15 @@ export function unassignedCredit(moves = []) {
 /** رصيد المورد: مشتريات − مدفوعات + رصيد افتتاحي. */
 export function supplierTotals(supplier = {}, moves = []) {
   let purchases = 0;
+  let painting = 0;
   let paid = 0;
   for (const m of moves) {
     if (m.kind === 'purchase') purchases = r2(purchases + (Number(m.amount) || 0));
+    else if (m.kind === 'painting') painting = r2(painting + (Number(m.amount) || 0));
     else paid = r2(paid + (Number(m.amount) || 0));
   }
   const opening = r2(supplier.openingBalance);
-  return { opening, purchases, paid, balance: r2(opening + purchases - paid) };
+  return { opening, purchases, painting, paid, balance: r2(opening + purchases + painting - paid) };
 }
 
 /**
@@ -203,7 +205,11 @@ export function supplierStatement(supplier = {}, moves = [], opts = {}) {
       amount: r2(purchaseTotalOf(r) || 0), taxAmount: r2(Number(r.taxAmount) || 0),
       note: r.reason || '', returnId: r.id
     }));
-  const sorted = [...moves, ...retRows].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
+  // دهان: دفعة الدهان بتعمل مستحق على المورد بقيمة تكلفتها — سطر في كشفه.
+  const paintRows = (opts.paintingRows || []).map((r) => ({
+    id: r.id, date: r.date, kind: 'painting', amount: r2(Number(r.amount) || 0), note: r.note || ''
+  })).filter((r) => r.amount > 0);
+  const sorted = [...moves, ...retRows, ...paintRows].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
   let running = r2(supplier.openingBalance);
   const rows = sorted.map((m) => {
     const amount = r2(m.amount);

@@ -141,6 +141,20 @@ export function paintingSummary(batches = [], returns = [], opts = {}) {
  *     في الهالك** (scrap) بقيمة العود — عشان الفلوس ما تختفيش من غير أثر.
  * قبل كده المرفوض كان بيختفي: خرج من المخزون وما رجعش، وما اتسجلش عليه خسارة.
  */
+/** تكلفة الدهان في شهر واحد — من مستند الدفعة نفسه (مش حساب تاني). */
+export function paintingMonthCost(batches = [], returns = [], month) {
+  let total = 0;
+  let missing = 0;
+  for (const b of batches) {
+    const m = String((b && b.date) || '').slice(0, 7);
+    if (month && m !== month) continue;
+    const c = batchCost(b, returns);
+    if (c.amount == null) missing += 1;
+    else total = r2(total + c.amount);
+  }
+  return { amount: r2(total), missing };
+}
+
 export function paintingMovements(batch, returns = []) {
   const out = [];
   for (const l of batch.lines || []) {

@@ -75,7 +75,7 @@ import { orderLabels, barcodeSvg, numberedCutList } from './labels.js';
 import { agingReport, BUCKETS } from './aging.js';
 import { STAGES, stageName, stageIndex, deliveryOf, setStage, scheduleInstall, pendingInstall, installSchedule, crewLoad, stageSummary } from './install.js';
 import { SHAPES, unitFromShape, shapeRulesFor } from './shapes.js';
-import { paintingBatch, paintingReturn, batchProgress, paintingSummary, paintingMovements, paintingScrap } from './painting.js';
+import { paintingBatch, paintingReturn, batchProgress, paintingSummary, paintingMovements, paintingScrap, batchCost, paintingMonthCost } from './painting.js';
 import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf, draftFromQuote, quoteUsedInOrder } from './quotes.js';
 import { glassOrderFor } from './glassorders.js';
 import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupName, RESET_STORES } from './dataadmin.js';
@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v996 · 2026-12-26';
+const APP_VERSION = 'v997 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v996'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v997'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -8153,6 +8153,7 @@ function viewSupplier(id) {
       ${retEff.credit ? `<div class="sum"><span>مرتجعات آجلة</span><span>${egpMinus(retEff.credit)}</span></div>` : ''}
       ${retEff.cash ? `<div class="sum"><span>مرتجعات نقدية (اتردّت)</span><span>${egp(retEff.cash)}</span></div>` : ''}
       <div class="sum"><span>مشتريات</span><span>${egp(st.purchases)}</span></div>
+      ${st.painting ? `<div class="sum"><span>دهان</span><span>${egp(st.painting)}</span></div>` : ''}
       ${(() => {
         // الرصيد ده بالجنيه (علينا للمورد بالجنيه)، فلو فيه فواتير بعملة تانية بنقول
         // ده صريح جنبه — عشان اللي بيجمع بإيده ما يتلخبطش، من غير ما نخفي التحويل.
@@ -8195,7 +8196,7 @@ function viewSupplier(id) {
     <div class="card">
       <h2>كشف الحساب</h2>
       ${st.rows.length ? st.rows.map((m) => `<div class="sum" style="align-items:flex-start">
-        <span>${esc(arDate(m.date))} · ${m.kind === 'purchase' ? 'مشتريات' : m.kind === 'purchaseReturn' ? 'مرتجع شراء' : 'دفع'}${m.kind === 'payment' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}
+        <span>${esc(arDate(m.date))} · ${m.kind === 'purchase' ? 'مشتريات' : m.kind === 'purchaseReturn' ? 'مرتجع شراء' : m.kind === 'painting' ? 'دهان' : 'دفع'}${m.kind === 'payment' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}
         ${(m.items || []).length ? `<div class="sub">${m.items.map((it) => `${esc(it.name || 'بند')} ${it.qty || ''}${it.qty ? '×' : ''}${it.unitPrice ? egp(it.unitPrice) : ''}`).join(' · ')}</div>` : ''}</span>
         <b>${egp(m.kind === 'purchaseReturn' ? -m.amount : m.amount)} · ${egp(m.balance)}</b></div>`).join('') : '<div class="muted">مفيش حركات</div>'}
     </div>
@@ -8227,7 +8228,7 @@ function viewSupplier(id) {
   const stRows = [
     ['التاريخ', 'الحركة', 'طريقة الدفع', 'المبلغ', 'الرصيد', 'ملاحظة', 'البند', 'الكمية', 'سعر الوحدة'],
     ...st.rows.flatMap((m) => {
-      const head = [m.date, m.kind === 'purchase' ? 'مشتريات' : m.kind === 'purchaseReturn' ? 'مرتجع شراء' : 'دفع',
+      const head = [m.date, m.kind === 'purchase' ? 'مشتريات' : m.kind === 'purchaseReturn' ? 'مرتجع شراء' : m.kind === 'painting' ? 'دهان' : 'دفع',
         m.kind === 'payment' ? methodName(state.settings, m.method) : '', m.kind === 'purchaseReturn' ? -m.amount : m.amount, m.balance, m.note || ''];
       const its = (m.items || []).filter((it) => (it.name || '').trim());
       if (!its.length) return [[...head, '', '', '']];
@@ -8241,7 +8242,7 @@ function viewSupplier(id) {
     `كشف حساب — ${s.name}`,
     `عليه ${egp(st.balance)} · مشتريات ${egp(st.purchases)} · مدفوع ${egp(st.paid)}`,
     ...st.rows.flatMap((m) => [
-      `${m.date} · ${m.kind === 'purchase' ? 'مشتريات' : m.kind === 'purchaseReturn' ? 'مرتجع شراء' : 'دفع'} ${egp(m.kind === 'purchaseReturn' ? -m.amount : m.amount)} · الرصيد ${egp(m.balance)}`,
+      `${m.date} · ${m.kind === 'purchase' ? 'مشتريات' : m.kind === 'purchaseReturn' ? 'مرتجع شراء' : m.kind === 'painting' ? 'دهان' : 'دفع'} ${egp(m.kind === 'purchaseReturn' ? -m.amount : m.amount)} · الرصيد ${egp(m.balance)}`,
       ...(m.items || []).filter((it) => (it.name || '').trim()).map((it) => `   - ${it.name}${it.qty ? ` × ${it.qty}` : ''}${it.unitPrice ? ` · ${egp(it.unitPrice)}` : ''}`)
     ])
   ].join('\n');
@@ -9733,6 +9734,16 @@ function workshopMonthProfit(month) {
   const out = monthlyProfit({
     orders: rows, expenses: payrollDocs().expenses, wageEntries: payrollDocs().wages, month
   });
+  // الدهان: فلوس خارجة من الورشة للمورد، مش جزء من تكلفة الخام. بتتحسب مرة واحدة هنا،
+  // وربح الأمر بيقراها من مستند الدفعة نفسه (batchCost) — مش حساب تاني.
+  const paintM = paintingMonthCost(state.paintings || [], state.paintingReturns || [], month);
+  out.paintingCost = paintM.amount;
+  out.paintingMissing = paintM.missing;
+  out.directCost = r2(out.directCost + paintM.amount);
+  out.grossProfit = r2(out.grossProfit - paintM.amount);
+  out.netProfit = r2(out.netProfit - paintM.amount);
+  out.grossMarginPct = out.revenue ? r2((out.grossProfit / out.revenue) * 100) : 0;
+  out.netMarginPct = out.revenue ? r2((out.netProfit / out.revenue) * 100) : 0;
   // التفصيل: كل فاتورة وأساس تكلفتها — عشان الرقم يبان من إيه
   out.costBasis = rows.map((r) => ({
     orderId: r.orderId, name: r.name, date: r.date, m2: r.m2, sale: r.sale,
@@ -9804,6 +9815,8 @@ function viewExpenses() {
       })()}
       <div class="sum"><span>الإيراد</span><span>${egp(profit.revenue)}</span></div>
       <div class="sum"><span>− تكلفة مباشرة</span><span>${egp(profit.directCost)}</span></div>
+      ${profit.paintingCost ? `<div class="sum" style="font-size:12px"><span class="muted">${t('prof.paintingOf')}</span><span>${egp(profit.paintingCost)}</span></div>` : ''}
+      ${profit.paintingMissing ? `<p class="muted" style="font-size:12px">${t('prof.paintMissing', { n: arDigits(profit.paintingMissing) })}</p>` : ''}
       <div class="sum"><span>= ربح قبل المصاريف</span><b>${egp(profit.grossProfit)}</b></div>
       <div class="sum"><span>− مصاريف الورشة</span><span>${egp(profit.overhead.total)}</span></div>
       <div class="sum" style="font-size:18px;font-weight:700"><span>صافي الربح <span class="muted" style="font-size:11px;font-weight:400">(${esc(t('profit.basisInvoice'))})</span></span><span style="color:${profit.netProfit >= 0 ? 'var(--ok)' : 'var(--accent)'}">${egp(profit.netProfit)}</span></div>
@@ -13551,9 +13564,20 @@ function orderCostOf(order) {
 function supplierMovesOf(s) {
   return (state.supplierMoves || []).filter((m) => m.supplierId === s.id);
 }
+/** سطور الدهان على كشف المورد: الدفعة اللي راحت له بتعمل مستحق بقيمة تكلفتها. */
+function paintingRowsOf(supplierId) {
+  const rows = [];
+  for (const b of (state.paintings || [])) {
+    if (!b || b.supplierId !== supplierId) continue;
+    const c = batchCost(b, state.paintingReturns || []);
+    if (c.amount == null || !(c.amount > 0)) continue;
+    rows.push({ id: `paint-${b.id}`, date: b.date, kind: 'painting', amount: c.amount, note: `دهان · ${arDigits(c.bars)} عود` });
+  }
+  return rows;
+}
 function supplierStOf(s) {
-  // نفس المصدر للهيدر والكشف: الكشف فيه المرتجعات، فالرصيد اللي فوق هو آخر رصيد تحته.
-  return supplierStatement(s, supplierMovesOf(s), { returns: state.returns || [], supplierId: s.id });
+  // نفس المصدر للهيدر والكشف: الكشف فيه المرتجعات والدهان، فالرصيد اللي فوق هو آخر رصيد تحته.
+  return supplierStatement(s, supplierMovesOf(s), { returns: state.returns || [], supplierId: s.id, paintingRows: paintingRowsOf(s.id) });
 }
 function supplierBalanceOf(s) {
   // supplierStOf بقى شامل مرتجعات الشراء الآجلة، فمفيش خصم تاني هنا (كان بيخصم مرتين).
@@ -18422,6 +18446,11 @@ function viewPainting() {
         <div style="width:130px"><label>التاريخ</label>${dmyField('pnDate', esc(draft.date), { target: '#pnDate' })}<input id="pnDate" type="hidden" value="${esc(draft.date)}"></div>
         <div style="width:130px"><label>وعد الرجوع</label>${dmyField('pnDue', esc(draft.dueDate || ''), { target: '#pnDue' })}<input id="pnDue" type="hidden" value="${esc(draft.dueDate || '')}"></div>
       </div>
+      <div class="field"><label>${t('paint.order')}</label><select id="pnOrder">
+        <option value="">${t('paint.noOrder')}</option>
+        ${(state.orders || []).map((o) => `<option value="${esc(o.id)}" ${draft.orderId === o.id ? 'selected' : ''}>${esc((((o.customer || {}).name || '') ? ((o.customer || {}).name + ' · ') : '') + arDate(o.date || '') + (o.number ? ' · #' + o.number : ''))}</option>`).join('')}
+      </select></div>
+      ${draft.orderId ? '' : `<p class="muted" style="font-size:12px;margin:-4px 0 8px">${t('paint.noOrderNote')}</p>`}
       <div class="field"><label>سعر العود (ج)</label><input id="pnPrice" type="text" inputmode="decimal" value="${esc(draft.pricePerBar == null ? '' : draft.pricePerBar)}"></div>
       <div class="row">
         <div style="flex:1.3"><label>القطاع</label><select id="pnPs">${Object.entries(S.profileSystems || {}).map(([k, d]) => `<option value="${esc(k)}" ${draft.profileSystem === k ? 'selected' : ''}>${esc(d.name || k)}</option>`).join('')}</select></div>
@@ -18467,6 +18496,8 @@ function viewPainting() {
     // المورد كمان بيتقرا لحظة الحفظ — دفعة من غير مورد معناها تكلفة مش مربوطة بمين دفعها
     const supNow = (root.querySelector('#pnSup') || {}).value;
     if (supNow != null) draft.supplierId = supNow;
+    const orderNow = (root.querySelector('#pnOrder') || {}).value;
+    if (orderNow != null) draft.orderId = orderNow || null;
     // السعر مطلوب: حفظ بسعر فاضي = تكلفة صفر على الشغل
     if (!(num(draft.pricePerBar) > 0)) {
       draft.saveError = t('paint.needPrice');
@@ -18507,6 +18538,7 @@ function viewPainting() {
       }
     const b = paintingBatch({
       supplierId: draft.supplierId || null,
+      orderId: draft.orderId || null,
       date: root.querySelector('#pnDate').value || todayISO(),
       dueDate: root.querySelector('#pnDue').value || null,
       pricePerBar: draft.pricePerBar,
