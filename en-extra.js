@@ -8,6 +8,16 @@
 
 
 export const AR_EN = {
+  // v966: نصوص كانت بتفضل عربي في الوضع الإنجليزي (قِستها على الشاشات)
+  'علينا للموردين في النتيجة': 'Owed to suppliers in these results',
+  'لينا عندهم في النتيجة': 'Owed to us in these results',
+  'الحساب اللي اتدفع منه': 'Account it was paid from',
+  'اختار الحساب…': 'Choose the account…',
+  'اختار الحساب...': 'Choose the account...',
+  'التسليم النهاردة': 'Delivery today',
+  'قطاعات': 'Profiles',
+  'خزنة': 'Cash box',
+  'بنك': 'Bank',
   'من خريطة القص نفسها. البواقي الصالحة (≥ الحد) مش هالك — بترجع مخزون. الهالك = اللي مش هينفع تاني.': 'Taken from the cut map itself. Usable offcuts (≥ the limit) are not waste — they go back to stock. Waste is what cannot be used again.',
   'صدّر من Excel ملف CSV (UTF-8) وحطه هنا، أو الزق المحتوى. البرنامج بيعرض معاينة الأول، وما بيكتبش حاجة غير لما تدوس «استورد».': 'Export a CSV file (UTF-8) from Excel and put it here, or paste the content. The app shows a preview first and writes nothing until you press «Import».',
   'الطلبية مستند للمورد. لما البضاعة توصل بتسجّل استلام، والاستلام بيعمل توريد بيدخل المخزون — الرصيد مايتكتبش بإيد.': 'A purchase request is a document for the supplier. When the goods arrive you record a receipt, and the receipt creates a supply that goes into stock — the balance is never typed by hand.',
