@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1034 · 2026-12-26';
+const APP_VERSION = 'v1035 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1034'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1035'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -8835,7 +8835,9 @@ function viewInvoices() {
 // اسم الجزء في حزمة القص: لو الحزمة فيها أجزاء مختلفة (حلق + درفة) بنسمّيهم كلهم
 function rolesLabel(pk) {
   const list = (pk && pk.roles && pk.roles.length) ? pk.roles : [pk && pk.role];
-  return list.filter(Boolean).map((r) => roleAr(r)).join(' + ');
+  const names = list.filter(Boolean).map((r) => roleAr(r)).join(' + ');
+  // ورقة/شاشة إنجليزية: أسماء الأجزاء من قاموس الأجزاء مش عربي
+  return getLang() === 'en' ? partsLabel(names, 'en') : names;
 }
 
 function cutListOf(order) {
@@ -8869,10 +8871,24 @@ function barDiagram(plan) {
   return `<div class="bar-strip" dir="ltr">${parts.join('')}</div>`;
 }
 
+/** طريقة القص جاية من محرك التقطيع كنص عربي («قص مستقيم»، «زاوية 45 على الطرفين»، «٤٥ + ٩٠»)
+ *  — بنعرضها بلغة الواجهة. الأرقام العربية بتتحوّل لاتيني في الإنجليزي. */
+function cutMethodLabel(method) {
+  const s2 = String(method == null ? '' : method);
+  if (getLang() !== 'en') return s2;
+  const both = /^زاوية\s+([0-9\u0660-\u0669.]+)\s+على الطرفين$/.exec(s2);
+  if (both) return t('cut.angleBoth', { a: latinDigits(both[1]) });
+  if (s2 === 'قص مستقيم') return t('cut.straight');
+  const pair = /^([0-9\u0660-\u0669.]+)\s*\+\s*([0-9\u0660-\u0669.]+)$/.exec(s2);
+  if (pair) return `${latinDigits(pair[1])}° + ${latinDigits(pair[2])}°`;
+  return s2;
+}
+const latinDigits = (v) => String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+
 function barRow(plan) {
   return `<div class="bar-row">
-    <div class="bar-meta"><span>عود ${esc(plan.index)}</span>
-      <span class="muted">${esc(plan.method)} · ${plan.pieces.length} ${t('unit.piece')} · هالك ${plan.wastePct}٪${plan.reusable ? ' · باقي ينفع' : ''}</span></div>
+    <div class="bar-meta"><span>${esc(t('cut.barNo', { n: plan.index }))}</span>
+      <span class="muted">${esc(cutMethodLabel(plan.method))} · ${plan.pieces.length} ${t('unit.piece')} · ${esc(t('cut.wasteLine', { x: plan.wastePct }))}${plan.reusable ? ' · ' + esc(t('cut.reusable')) : ''}</span></div>
     ${barDiagram(plan)}
   </div>`;
 }
@@ -8928,7 +8944,7 @@ function viewCut(orderId) {
     ${cut ? cut.packs.filter((pk) => pk.barCount > 0).map((pk) => `<div class="card">
       <h2>${esc(builtInProfileLabel(pk.psName || ''))} — ${esc(rolesLabel(pk))}${pk.color ? ' · ' + esc(pk.color) : ''}</h2>
       <div class="sum"><span>الأعواد</span><span>${pk.barCount} × ${cmOf(pk.barLengthMm)} سم</span></div>
-      <div class="sum"><span>طريقة القص</span><span>${esc([...new Set((pk.plans || []).map((x) => x.method))].join(' · ') || '—')}</span></div>
+      <div class="sum"><span>${esc(t('cut.cutMethod'))}</span><span>${esc([...new Set((pk.plans || []).map((x) => cutMethodLabel(x.method)))].join(' · ') || '—')}</span></div>
       <div class="sum"><span>هالك القطاع</span><b>${pk.wastePct}٪</b></div>
       ${(pk.plans || []).map((pl) => barRow(pl)).join('')}
     </div>`).join('') : ''}
@@ -8943,8 +8959,8 @@ function viewCut(orderId) {
     ${cut ? `<div class="card">
       <h2>القطع بالطول والزاوية</h2>
       ${cut.rows.map((r) => `<div class="item" style="margin-bottom:6px">
-        <div class="grow"><div class="name">${esc(r.label)} — ${esc(roleAr(r.role))}</div>
-        <div class="sub">صافي ${r.netMm} ${t('calc.mm')} · طول القص ${r.cutMm} ${t('calc.mm')} (زاوية ${r.angleDeg}°${r.trimMm > 0 ? ` + سماحية ${r.trimMm} ${t('calc.mm')} لكل طرف` : ''}) · عدد ${r.count}</div></div>
+        <div class="grow"><div class="name">${esc(r.label)} — ${esc(getLang() === 'en' ? partsLabel(roleAr(r.role), 'en') : roleAr(r.role))}</div>
+        <div class="sub">${esc(t('cut.pieceLine', { net: r.netMm, cut: r.cutMm, angle: r.angleDeg, n: r.count }))}${r.trimMm > 0 ? ' · ' + esc(t('cut.trimAllow', { mm: r.trimMm })) : ''}</div></div>
         <div class="amt">${r.cutMm} ${t('unit.mm')}</div></div>`).join('')}
     </div>` : ''}
     ${cut ? `<button class="btn block" id="printCut">طبع</button>
@@ -18342,31 +18358,31 @@ function viewOrderLabels(orderId) {
   setHeader('ملصقات وقايمة قص', `#/order/${orderId}`);
   view().innerHTML = `
     <div class="card">
-      <h2>ملصقات الوحدات (${labels.length})</h2>
-      <p class="muted">ملصق على كل وحدة: العميل، المقاس، اللون، القطاع، وباركود بيرجّع كود الوحدة.</p>
+      <h2>${esc(t('labels.title', { n: labels.length }))}</h2>
+      <p class="muted">${esc(t('labels.note'))}</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         ${labels.length ? labels.map((l) => {
           // اللي بيتطبع تحت الباركود = محتوى الباركود بالظبط (رقم الأمر + رقم الوحدة)
           const bc = barcodeSvg(l.code, { narrow: 2, height: 44, label: l.codeLabel || l.code });
           return `<div style="border:1px dashed #9bb;border-radius:8px;padding:8px;width:46%;min-width:150px;page-break-inside:avoid">
-            <div style="font-weight:700;font-size:13px">${esc(l.customer || 'من غير عميل')}</div>
+            <div style="font-weight:700;font-size:13px">${esc(l.customer || t('labels.noCustomer'))}</div>
             <div style="font-size:12px">${esc(l.unitName)} ${l.wCm ? `· ${esc(l.wCm)}×${esc(l.hCm)} ${t('unit.cm')}` : ''}</div>
             <div style="font-size:12px">${esc(l.colour || '')}${l.profileCode ? ' · ' + esc(l.profileCode) : ''}</div>
             <div style="font-size:11px" class="muted">${esc(l.orderLabel)} · ${esc(arDate(l.date))}</div>
             <div style="margin-top:4px">${bc.svg}</div>
           </div>`;
-        }).join('') : '<p class="muted">الأمر ده مفيش فيه وحدات متسجلة.</p>'}
+        }).join('') : `<p class="muted">${esc(t('labels.empty'))}</p>`}
       </div>
     </div>
     <div class="card">
-      <h2>قايمة القص المرقّمة (${cut.total} قطعة)</h2>
-      <p class="muted">كل قطعة برقم متسلسل ورقم العود اللي بتتقص منه. الصنايعي بيمشي بالترتيب، ولو حصل غلط نعرف رقم القطعة.</p>
+      <h2>${esc(t('labels.cutTitle', { n: cut.total }))}</h2>
+      <p class="muted">${esc(t('labels.cutNote'))}</p>
       ${cut.byBar.length ? cut.byBar.map((b) => `<div style="border-top:1px solid #e6e3dd;padding:6px 0">
-        <div class="sum"><span>عود ${esc(b.bar)} · ${esc(b.group)}</span><span>${b.rows.length} قطعة</span></div>
-        ${b.rows.map((r) => `<div class="sum" style="font-size:13px"><span>#${esc(r.seq)} · قطعة ${esc(r.piece)}</span><span>${esc(r.lengthCm)} ${t('unit.cm')}</span></div>`).join('')}
-      </div>`).join('') : '<p class="muted">مفيش قطع محسوبة للأمر ده.</p>'}
+        <div class="sum"><span>${esc(t('labels.bar', { b: b.bar, g: getLang() === 'en' ? partsLabel(b.group || '', 'en') : b.group }))}</span><span>${esc(t('labels.pieces', { n: b.rows.length }))}</span></div>
+        ${b.rows.map((r) => `<div class="sum" style="font-size:13px"><span>${esc(t('labels.pieceRow', { seq: r.seq, p: r.piece }))}</span><span>${esc(r.lengthCm)} ${t('unit.cm')}</span></div>`).join('')}
+      </div>`).join('') : `<p class="muted">${esc(t('labels.cutEmpty'))}</p>`}
     </div>
-    <button class="btn primary block" id="lblPrint">طباعة الملصقات والقايمة</button>
+    <button class="btn primary block" id="lblPrint">${esc(t('labels.print'))}</button>
     <div style="height:12px"></div>`;
   const root = view();
   root.querySelector('#lblPrint').onclick = () => printReport(view());

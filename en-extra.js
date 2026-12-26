@@ -1895,6 +1895,7 @@ const PART_EN = {
   'قائم تشابك': 'interlock stile',
   'تشابك': 'interlock',
   'كعب': 'kick rail',
+  'كعب سفلي': 'kick rail',
   'عتبة': 'sill',
   'حماية': 'screen',
   'درفة شبك': 'mesh sash',
