@@ -5346,8 +5346,9 @@ function viewOrder(id) {
     if (!(priceNow > 0)) return;
     const was = o.pricePerM2 == null ? null : Number(o.pricePerM2);
     if (was && Math.abs(was - priceNow) >= 0.01) {
-      const totalNow = (() => { try { return Number(computeOrder(draftFromOrder(o), state.settings || {}).sale) || 0; } catch (e) { return 0; } })();
-      const totalNew = (() => { try { return Number(computeOrder({ ...draftFromOrder(o), pricePerM2: priceNow }, state.settings || {}).sale) || 0; } catch (e) { return 0; } })();
+      // الإجمالي من computeOrder هو total (مش sale) — الرسالة كانت بتقول «من 0 لـ0»
+      const totalNow = (() => { try { return Number(computeOrder(draftFromOrder(o), state.settings || {}).total) || 0; } catch (e) { return 0; } })();
+      const totalNew = (() => { try { return Number(computeOrder({ ...draftFromOrder(o), pricePerM2: priceNow }, state.settings || {}).total) || 0; } catch (e) { return 0; } })();
       const goOn = await confirmSheet(t('ord.priceUpdateAsk', { a: egp(was), b: egp(priceNow), t1: egp(totalNow), t2: egp(totalNew) }), { okText: t('ord.priceUpdateOk'), cancelText: t('common.cancel') });
       if (!goOn) return;
     }
