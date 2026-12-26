@@ -38,7 +38,7 @@ ok('كل صرف مستند جديد بمعرّف فريد والكمية بتت�
 assert.ok(buy.includes('accessoryIssueRecord'), 'الشاشة مش بتستخدم accessoryIssueRecord');
 assert.ok(buy.includes('appendAccessoryIssue'), 'الشاشة مش بتضيف الصرف للسجل');
 assert.ok(/db\.put\('accessoryIssues'/.test(buy), 'الشاشة مش بتحفظ في accessoryIssues');
-assert.ok(/الكمية الإضافية/.test(buy), 'الخانة لسه «الكمية المصروفة» مش «إضافية»');
+assert.ok(/buy\.accQty/.test(buy) && /'buy\.accQty':\s*'الكمية الإضافية/.test(readFileSync(new URL('../i18n.js', import.meta.url), 'utf8')), 'الخانة لسه «الكمية المصروفة» مش «إضافية»');
 assert.ok(!/acciss-\$\{orderId\}/.test(buy), 'لسه فيه معرّف ثابت للأمر');
 ok('الصرف بيتحفظ بمستند جديد وخانة «كمية إضافية»');
 
