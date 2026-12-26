@@ -118,7 +118,7 @@ import { docPeriod } from './period.js';
 import { rollDisplayCm } from './arcs.js';
 import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
 import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD, WORK_ORDER_HEAD_EN } from './branding.js';
-import { quoteSheet, quoteTotalForCustomer, priceSourceText } from './quote-sheet.js';
+import { quoteSheet, quoteSheetLive, quoteTotalForCustomer, priceSourceText } from './quote-sheet.js';
 import { invoiceDeltaOf as invoiceDeltaNetOf, splitDeltaGross } from './invoice-delta.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins, hasOtherUsers, makeRecoveryCode, setRecoveryCode, checkRecoveryCode } from './access.js';
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES, PRICE_MONTHLY, PRICE_CURRENCY } from './license.js';
@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1027 · 2026-12-26';
+const APP_VERSION = 'v1028 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1027'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1028'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5029,7 +5029,18 @@ function viewOrder(id) {
         const btn = priceNow > 0 && (!pinned || Math.abs(Number(o.pricePerM2) - priceNow) >= 0.01)
           ? `<button class="btn block" type="button" id="pinPrice" style="margin-top:6px">${pinned ? t('ord.priceUpdateBtn', { p: egp(priceNow) }) : t('ord.pricePinBtn', { p: egp(priceNow) })}</button>`
           : '';
-        return `<div class="muted" style="font-size:12px;margin-top:6px">${pinned ? t('ord.snapshotPinned', { p: egp(o.pricePerM2) }) : t('ord.snapshotLive')}</div>${btn}`;
+        // v1028: الجملة القديمة كانت بتقول «الأرقام بتتحسب بسعر الورشة الحالي» والإجمالي المعروض
+        // فوقها هو المحفوظ — جملة مش صحيحة. قِستها: أمر مالوش سعر مثبت، الإجمالي على الشاشة
+        // 14,300 وبالسعر الحالي 16,600. بنقول الرقمين بالاسم، ومفيش رقم بيتغيّر.
+        const savedTotal = (o.total == null || o.total === '' || !Number.isFinite(Number(o.total))) ? null : Number(o.total);
+        const liveTotal = (() => {
+          if (pinned || savedTotal == null) return null;
+          try { const c = computeOrder(draftFromOrder(o), state.settings || {}); return c && c.total != null ? Number(c.total) : null; } catch (e) { return null; }
+        })();
+        const gap = liveTotal != null && Math.abs(liveTotal - savedTotal) >= 0.005;
+        const line = pinned ? t('ord.snapshotPinned', { p: egp(o.pricePerM2) })
+          : (gap ? t('ord.snapshotLiveGap', { saved: egp(savedTotal), p: egp(priceNow), now: egp(liveTotal) }) : t('ord.snapshotLive'));
+        return `<div class="muted" style="font-size:12px;margin-top:6px">${line}</div>${btn}`;
       })()}
     </div>
     ${(() => {
@@ -22258,6 +22269,7 @@ function viewPrintDoc(orderId, kind) {
   setHeader(kind === 'workorder' ? 'أمر تشغيل' : 'عرض سعر مطبوع', order.isDesignQuote ? `#/design/${esc(order.designId)}/quote` : `#/order/${orderId}`);
   let doc = null;
   let quotePricesUnknown = false; // سعر بند مش متسجل → الورقة بتطلع من غير إجمالي
+  let priceGap = null; // سعر الورقة الحالي مختلف عن المحفوظ → بنسأل قبل الطباعة ونقول الرقمين
   if (kind === 'workorder') {
     let cut = { rows: [] };
     try {
@@ -22306,14 +22318,42 @@ function viewPrintDoc(orderId, kind) {
     const src = approved || st.latest;
     // عرض سعر التصميم من غير نسخة محفوظة: البنود بأسعارها من نفس حساب التصميم
     const designLines = order.isDesignQuote && !src ? (order.lines || []) : [];
-    // الأمر العادي: البنود بتقرا السعر المحفوظ على الأمر (إجمالي البند ← سعر المتر × المساحة ← مش متسجل)
-    const sheet = !src && !order.isDesignQuote ? quoteSheet(order, {
+    // السعر اللي على الورقة = السعر الحالي وقت الطباعة (قرار مينا ٢٦ ديسمبر):
+    // الورقة اللي بتطلع للعميل لازم تطابق اللي على الشاشة. الحساب من نفس محرك الأمر،
+    // مفيش حساب موازي. نسخة محفوظة (v2) أو عرض سعر تصميم بيفضل زي ما هو — مستند اتعمل وقتها.
+    const liveSheet = (() => {
+      if (src || order.isDesignQuote) return null;
+      try {
+        const live = computeOrder(applyColourPrices(draftFromOrder(order), S), S);
+        if (!live || live.error || live.priceLocked) return null;
+        return quoteSheetLive(order, live, {
+          nameOf: (u) => u.name || systemName(u.system),
+          needsPricing,
+          // العميل الكامل والإعدادات — من غيرهم سطر الضريبة بيحكم على نسخة مختصرة بلا رقم ضريبي
+          customer: customerOf(order.customerId) || order.customer || null,
+          settings: S
+        });
+      } catch (e) { void e; return null; }
+    })();
+    // الأمر العادي من غير حساب حي: البنود بتقرا السعر المحفوظ على الأمر (إجمالي البند ← سعر المتر × المساحة ← مش متسجل)
+    const sheet = liveSheet || (!src && !order.isDesignQuote ? quoteSheet(order, {
       nameOf: (u) => u.name || systemName(u.system),
       needsPricing,
       // العميل الكامل والإعدادات — من غيرهم سطر الضريبة بيحكم على نسخة مختصرة بلا رقم ضريبي
       customer: customerOf(order.customerId) || order.customer || null,
       settings: S
-    }) : null;
+    }) : null);
+    // رقم الورقة اختلف عن أي رقم محفوظ على الأمر؟ بنسأل قبل الطباعة ونقول الرقمين
+    if (liveSheet && liveSheet.total != null) {
+      const n0 = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+      const savedTotal = n0(order.total);
+      const savedLines = Math.round((order.lines || []).reduce((a, l) => a + (Number(l && l.total) || 0), 0) * 100) / 100;
+      const candidates = [];
+      if (savedTotal != null) candidates.push({ label: 'إجمالي الأمر المحفوظ', v: savedTotal });
+      if ((order.lines || []).length) candidates.push({ label: 'مجموع بنود الأمر المحفوظة', v: savedLines });
+      const diff = candidates.find((c) => Math.abs(c.v - liveSheet.total) >= 0.005);
+      if (diff) priceGap = { now: liveSheet.total, saved: diff.v, label: diff.label };
+    }
     const items = (src && src.items) || (designLines.length
       ? designLines.map((l) => ({ name: l.name || systemName(l.system), size: l.size, qty: l.count, pricePerM2: l.missingPrice ? null : l.pricePerM2, total: l.missingPrice ? null : l.total }))
       : (sheet ? sheet.rows : units.map((u) => ({ name: u.name || systemName(u.system), wCm: u.widthCm, hCm: u.heightCm, qty: u.count, total: null }))));
@@ -22350,7 +22390,7 @@ function viewPrintDoc(orderId, kind) {
       // مفيش إجمالي لو أي بند سعره مش متسجل — ورقة العميل ما تطلعش بأرقام متضاربة
       totals: quotePricesUnknown ? (needsPricing ? [{ label: tl('common.total'), value: tl('ord.needPricing') }] : []) : [
         { label: tl('doc.pricePerM2'), value: src && src.perM2 != null ? egp(src.perM2, docLang) : (order.pricePerM2 ? egp(order.pricePerM2, docLang) : '') },
-        { label: tl('inv.discount'), value: Number(order.discountAmount) > 0 ? egpMinusIn(order, order.discountAmount, docLang) : '' },
+        { label: tl('inv.discount'), value: (sheet ? sheet.discountAmount : Number(order.discountAmount)) > 0 ? egpMinusIn(order, sheet ? sheet.discountAmount : order.discountAmount, docLang) : '' },
         { label: tl('common.total'), value: sheet ? (sheet.total == null ? tl('ord.needPricing') : egp(sheet.total, docLang)) : (src && src.total != null ? egp(src.total, docLang) : (order.total ? egp(order.total, docLang) : tl('common.notRecorded'))) },
         ...(((order.instalments || {}).lines || []).map((l) => ({
           label: `${docLang === 'en' ? 'Instalment' : 'قسط'} ${l.no} — ${l.due}`,
@@ -22361,7 +22401,7 @@ function viewPrintDoc(orderId, kind) {
         (src && src.terms) || '',
         // مصدر السعر على الورقة: عمود واحد واضح بدل ما صاحب الورشة يفتكر إنه سعر عميل
         (!quotePricesUnknown && sheet && sheet.sources.length
-          ? `${tl('ord.priceFrom')} ${sheet.sources.map((x) => priceSourceText(x)).join(' · ')}`
+          ? `${tl('ord.priceFrom')} ${sheet.sources.map((x) => priceSourceText(x, docLang)).join(' · ')}`
           : ''),
         (() => {
           try {
@@ -22465,6 +22505,7 @@ function viewPrintDoc(orderId, kind) {
     <div class="card no-print">
       <h2>${esc(t('doc.previewTitle'))}</h2>
       <p class="muted">${esc(t('doc.previewHint'))}</p>
+      ${priceGap ? `<p class="note" style="color:var(--accent);margin:6px 0 0">${esc(t('doc.priceNowBanner', { now: egp(priceGap.now), saved: egp(priceGap.saved) }, docLang))}</p>` : ''}
       <div class="row" style="margin-bottom:8px">
         <button class="btn" type="button" id="docLangAr" style="flex:1;${docLang === 'ar' ? 'font-weight:700' : ''}">عربي</button>
         <button class="btn" type="button" id="docLangEn" style="flex:1;${docLang === 'en' ? 'font-weight:700' : ''}">English</button>
@@ -22487,6 +22528,8 @@ function viewPrintDoc(orderId, kind) {
     finally { doPdf.disabled = false; }
   };
   view().querySelector('#doPrint').onclick = async () => {
+    // الورقة بالسعر الحالي: لو الرقم مختلف عن المحفوظ، مفيش طباعة قبل ما صاحب الورشة يشوف الرقمين
+    if (priceGap && !await confirmSheet(t('doc.priceNowAsk', { now: egp(priceGap.now), saved: egp(priceGap.saved) }, docLang), { okText: t('doc.printNowPrice', null, docLang), cancelText: t('common.back', null, docLang), danger: false })) return;
     if (quotePricesUnknown && !await confirmSheet(t('doc.printNoPricesAsk'), { okText: t('common.print'), cancelText: t('common.back'), danger: false })) return;
     openPrintDoc(doc, [photoDoc, glassDoc, altDoc].filter(Boolean));
   };
