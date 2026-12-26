@@ -20760,6 +20760,12 @@ function viewDesignRecord(id) {
       if (c.error || !(c.lines || []).length) { toOrder.disabled = false; toast(c.error || t('design.notReady')); return; }
       const rec = orderRecord({ ...draft, id: uid('o'), status: 'new' }, c);
       rec.workshopId = wid();
+      // v995: نفس تثبيت السعر في مسار أمر الشغل العادي — الأمر الجديد بياخد سعر المتر
+      // اللي اتحسب بيه، فرفع سعر الورشة بعدين مايحركش رقم اتفق عليه العميل.
+      if (rec.pricePerM2 == null) {
+        const pinPrice = Number(c && c.price && c.price.perM2) || 0;
+        if (pinPrice > 0) rec.pricePerM2 = pinPrice;
+      }
       rec.designRef = { designId: design.id, hash: designHash(design) };
       await db.put('orders', rec);
       state.orders = [...(state.orders || []), rec];
