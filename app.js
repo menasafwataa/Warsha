@@ -20542,7 +20542,7 @@ function viewDesigns() {
           return `<div class="item${isAlt ? ' altrow' : ''}"${isAlt ? ' style="padding-right:26px;font-size:13px"' : ''}>
           <a class="grow" href="#/design/${esc(d.id)}" style="text-decoration:none;color:inherit;display:block">
             <div class="name">${isAlt ? '↳ ' : ''}${esc(isAlt ? (altName(d) || t('design.untitled')) : designShownName(d))}${d.approved ? ` <span class="badge">${t('design.altApproved')}</span>` : ''}</div>
-            <div class="sub">${esc((d.customer && d.customer.name) || t('design.noCustomer'))} · ${esc(t('design.unitsAreaN', { n: arDigits(tot.areaM2) }))}${roomAreaM2(d.room) && Math.abs(Number(roomAreaM2(d.room)) - Number(tot.areaM2)) >= 0.01 ? ' · ' + esc(t('design.roomAreaN', { n: arDigits(roomAreaM2(d.room)) })) : ''} · ${d.orderId ? t('design.hasOrder') : t('design.noOrder')}</div>
+            <div class="sub">${esc((d.customer && d.customer.name) || t('design.noCustomer'))} · ${esc(t('design.unitsAreaN', { n: arDigits(tot.areaM2) }))} · ${d.orderId ? t('design.hasOrder') : t('design.noOrder')}</div>
           </a>
           <div class="amt">${price}</div>
           <a class="btn" href="#/design/${esc(d.id)}" style="height:34px;white-space:nowrap">${esc(empty ? t('design.continue') : t('design.open'))}</a>
