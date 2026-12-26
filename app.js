@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1001 · 2026-12-26';
+const APP_VERSION = 'v1002 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1001'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1002'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15223,7 +15223,7 @@ function viewPurchases() {
         ${u.missingPrice ? `<p class="note" style="margin:6px 2px 0">${t('pur.uninvoicedMissing', { n: arDigits(u.missingPrice) })}</p>` : ''}
         <div style="margin-top:6px">${u.rows.map((r) => `<a class="item" href="#/request/${esc(r.poId)}" style="text-decoration:none;color:inherit">
           <div class="grow"><div class="name">${esc((state.suppliers || []).find((x) => x.id === r.supplierId) ? state.suppliers.find((x) => x.id === r.supplierId).name : 'من غير مورد')}</div>
-          <div class="sub">${esc(arDate(r.date))} · ${esc(r.statusName)} · ${arDigits(r.bars)} ${t('unit.bar')}</div></div>
+          <div class="sub">${esc(arDate(r.date))} · ${esc(r.statusName)} · ${arDigits(r.bars)} ${t('pur.barUnit')}</div></div>
           <b>${r.value == null ? t('common.notRecorded') : egpIn({ currency: cur }, r.value)}</b></a>`).join('')}</div>
       </div>`;
     })()}
