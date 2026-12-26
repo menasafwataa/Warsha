@@ -53,4 +53,14 @@ ok('ورقة الفرق اسمها «إشعار دائن» على الشاشة �
   }
 });
 
+ok('تحذير كود الاسترجاع موجود في مكانين وباللغتين', () => {
+  assert.ok(/own\.recoveryWarn/.test(app), 'مفيش تحذير في كارت الكود');
+  assert.ok(/acc\.recoveryWarnLock/.test(app), 'مفيش تحذير على شاشة القفل');
+  for (const k of ['own.recoveryWarn', 'acc.recoveryWarnLock']) {
+    assert.equal(i18n.split(`'${k}'`).length - 1, 2, `المفتاح ${k} مش في اللغتين`);
+  }
+  const warn = i18n.match(/'own\.recoveryWarn': '([^']+)'/)[1];
+  assert.ok(/مرة واحدة/.test(warn) && /مسح بيانات المتصفح/.test(warn), 'التحذير مش بيقول النتيجة');
+});
+
 console.log(`  ${pass} checks`);
