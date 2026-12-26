@@ -61,9 +61,11 @@ export function linkOrder(lead, orderId, { at = new Date().toISOString() } = {})
   return { ...lead, orderId, history: [...(lead.history || []), { at, from: lead.stage, to: lead.stage, by: '', note: `اتحوّلت لأمر ${orderId}` }] };
 }
 
-/** هل الفرصة جاهزة للتحويل لأمر شغل؟ */
-export function canConvert(lead) {
-  return !!lead && lead.stage === 'won' && !lead.orderId;
+/** هل الفرصة جاهزة للتحويل لأمر شغل؟ فرصة «فايزة» مربوطة بمسودة أمر ما اتحفظتش تفضل قابلة للتحويل. */
+export function canConvert(lead, orders = []) {
+  if (!lead || lead.stage !== 'won') return false;
+  if (!lead.orderId) return true;
+  return !(orders || []).some((o) => o && o.id === lead.orderId);
 }
 
 export function leadsByStage(leads = []) {
