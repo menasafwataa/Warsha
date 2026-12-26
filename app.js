@@ -114,6 +114,7 @@ import { dashboardData } from './dashboard.js';
 import { orderConsumptionCost } from './costing.js';
 import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit } from './arcs.js';
 import { wasteReport, wasteFromCut } from './waste.js';
+import { docPeriod } from './period.js';
 import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
 import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD, WORK_ORDER_HEAD_EN } from './branding.js';
 import { quoteSheet, quoteTotalForCustomer, priceSourceText } from './quote-sheet.js';
@@ -156,13 +157,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1015 · 2026-12-26';
+const APP_VERSION = 'v1016 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1015'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1016'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1962,7 +1963,14 @@ function printReport(root, opts = {}) {
   if (!host) { window.print(); return; }
   const h = brandHeader(state.settings || {}, getLang());
   const title = opts.title || (document.querySelector('#title') || {}).textContent || '';
-  const period = opts.period || '';
+  // الفترة على الورق: من opts.period، وإلا من خانات «من/إلى» المخفية في الشاشة
+  // (اسمها بينتهي بـFrom/To) — الـinputs بتتخفي على الورق فالفترة كانت بتضيع.
+  const hiddenDate = (suffix) => {
+    const el = [...host.querySelectorAll('input[type=hidden]')]
+      .find((i) => new RegExp(suffix + '$', 'i').test(i.id || '') && /^\d{4}-\d{2}-\d{2}$/.test(i.value || ''));
+    return el ? el.value : '';
+  };
+  const period = opts.period || docPeriod(hiddenDate('From'), hiddenDate('To'));
   const head = document.createElement('div');
   head.className = 'print-only';
   head.setAttribute('data-print-head', '1');
