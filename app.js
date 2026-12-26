@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1010 · 2026-12-26';
+const APP_VERSION = 'v1011 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1010'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1011'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5030,6 +5030,20 @@ function viewOrder(id) {
       </div>`;
     })()}
     ${readinessCardHtml((() => { try { return orderReadiness(o, { requests: state.purchaseRequests || [], deliveries: state.deliveries || [], issues: state.issues || [], settings: state.settings || {} }); } catch (e) { void e; return null; } })())}
+    ${(() => {
+      // مراحل الورشة (قص/تجميع/زجاج/فحص): المسحة في /bench بتسجلها على الأمر،
+      // وكانت بتظهر في /production بس — فالصنايعي يمسح ويشوف «خلص» وأمره ما اتغيرش.
+      let p = null;
+      try { p = productionOf(o); } catch (e) { void e; }
+      if (!p) return '';
+      const done = PROD_STAGES.filter((x) => p.stages[x.key]).length;
+      const allDone = !!p.stages[PROD_STAGES[PROD_STAGES.length - 1].key];
+      return `<div class="card" id="prodCard">
+        <h2>${t('prod.cardTitle')}</h2>
+        <div class="sum"><span>${t('prod.stagesDone', { n: arDigits(done), total: arDigits(PROD_STAGES.length) })}</span><b>${allDone ? t('prod.allDone') : (p.nextStage ? esc(prodStageName(p.nextStage)) : '')}</b></div>
+        ${PROD_STAGES.map((x) => `<div class="sum"><span>${esc(prodStageName(x.key))}</span><span>${p.stages[x.key] ? '✓ ' + esc(arDate(p.stages[x.key])) : '—'}</span></div>`).join('')}
+      </div>`;
+    })()}
     <a class="btn primary block" id="dwStart" href="#/order/${esc(o.id)}/design/wizard" style="margin-bottom:8px;text-align:center">${esc(t('dw.designBtn'))}</a>
     <div class="row" style="margin-bottom:8px">
       <a class="btn" href="#/order/${esc(o.id)}/agreement" style="flex:1">${t('ord.agreement')}${o.agreement && o.agreement.status === 'agreed' ? ' ✓' : ''}</a>
