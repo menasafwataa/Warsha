@@ -111,11 +111,16 @@ export function returnableOfInvoice(invoice, returns = []) {
 
 /** صافي اللي على العميل بعد المرتجعات: (فواتير − مدفوع) − مرتجعات + رصيد افتتاحي. */
 /** كاش اترد للعملاء في مرتجعات البيع — ده اللي بيطلع من الخزنة. */
+/** الكاش اللي طلع فعلًا من الخزنة في مرتجع بيع: cashAmount لو مسجّل (المرتجع ممكن يكون
+ *  أكبر من المدفوع والباقي رصيد للعميل)، وإلا المبلغ كله لو الطريقة كاش.
+ *  كل مكان بيحسب فلوس خارجة (الخزنة، الكشف، صف الحركة) لازم يقرا من هنا — مش من amount. */
+export const cashRefundOf = (r) => Number((r && (r.cashAmount != null ? r.cashAmount : (r.refund === 'cash' ? r.amount : 0))) || 0);
+
 export function saleCashRefunds(returns = []) {
   // الكاش اللي طلع من الدرج فعلًا. المرتجع ممكن يكون أكبر من المدفوع،
   // فجزء منه كاش وجزء رصيد للعميل — وcashAmount هو اللي اتحرك نقدًا.
   return r2(returns.filter((r) => isSaleReturn(r))
-    .reduce((a, r) => a + (Number(r.cashAmount != null ? r.cashAmount : (r.refund === 'cash' ? r.amount : 0)) || 0), 0));
+    .reduce((a, r) => a + cashRefundOf(r), 0));
 }
 
 /**

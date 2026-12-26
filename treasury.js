@@ -1,3 +1,4 @@
+import { cashRefundOf } from './returns.js';
 import { purchaseTotalOf } from './purchases.js';
 // الخزنة والبنك: حسابات فلوس حقيقية، ورصيد كل حساب بيتحسب من المستندات.
 //
@@ -232,7 +233,8 @@ export function treasuryLedger(settings = {}, documents = {}) {
   }
   for (const r of returns) if (r.kind === 'purchase' && r.terms === 'cash') add(r.accountId || fallback, 'in', purchaseTotalOf(r), r);
   // مرتجع بيع بكاش: الفلوس رجعت للعميل من الدرج. مرتجع بالحساب مابيمسّش الخزنة.
-  for (const r of returns) if (r.kind === 'sale' && r.refund === 'cash') add(r.accountId || fallback, 'out', r.amount, r);
+  // الكاش اللي طلع فعلًا — مش مبلغ المرتجع كله (الباقي ممكن يكون رصيد للعميل)
+  for (const r of returns) if (r.kind === 'sale' && r.refund === 'cash') add(r.accountId || fallback, 'out', cashRefundOf(r), r);
   for (const t of transfers) {
     add(t.fromId, 'out', t.amount, t);
     add(t.toId, 'in', t.amount, t);
@@ -312,7 +314,7 @@ export function treasuryMoves(settings = {}, documents = {}, accountId = '') {
   for (const r of returns) {
     if (!mine(r)) continue;
     if (r.kind === 'purchase' && r.terms === 'cash') add(r.date, 'مرتجع مورد نقدي', r.reason || '', 'in', purchaseTotalOf(r), r);
-    if (r.kind === 'sale' && r.refund === 'cash') add(r.date, 'مرتجع عميل نقدي', r.reason || '', 'out', r.amount, r);
+    if (r.kind === 'sale' && r.refund === 'cash') add(r.date, 'مرتجع عميل نقدي', r.reason || '', 'out', cashRefundOf(r), r);
   }
   for (const t of transfers) {
     const nameOf = (id) => (accounts.find((a) => a.id === id) || {}).name || '';

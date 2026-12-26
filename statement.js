@@ -3,7 +3,7 @@
 
 import { egp, egpIn, arDigits, arDatesInText } from './model.js';
 import { t } from './i18n.js';
-import { reasonShown } from './returns.js';
+import { reasonShown, cashRefundOf } from './returns.js';
 import { liveInvoices, paidFromDocs } from './invoice.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -47,7 +47,8 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
     rows.push({ date: r.date, kind: 'return', label: shownWhy ? `${t('stmt.returnLabel')} — ${shownWhy}` : t('stmt.saleReturn'), debit: 0, credit: r2(r.amount), refId: r.id });
     // الكاش اللي رجع للعميل: ساب الورشة، فبيتسجل عليه تاني — والخزنة هي اللي اتحركت
     if (r.refund === 'cash') {
-      rows.push({ date: r.date, kind: 'refund', label: t('stmt.refundCash'), debit: r2(r.amount), credit: 0, refId: r.id });
+      // الكاش اللي طلع فعلًا (cashAmount) — المرتجع ممكن يكون أكبر من المدفوع والباقي رصيد
+      rows.push({ date: r.date, kind: 'refund', label: t('stmt.refundCash'), debit: r2(cashRefundOf(r)), credit: 0, refId: r.id });
     }
   }
   rows.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.kind).localeCompare(String(b.kind)));
@@ -67,7 +68,7 @@ export function customerStatement({ customer = {}, invoices = [], payments = [],
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
     returns: r2(returns.filter((r) => r.kind === 'sale').reduce((a, r) => a + (Number(r.amount) || 0), 0)),
     refundsCash: r2(returns.filter((r) => r.kind === 'sale' && r.refund === 'cash')
-      .reduce((a, r) => a + (Number(r.amount) || 0), 0)),
+      .reduce((a, r) => a + cashRefundOf(r), 0)),
     orders: orders.length,
     uninvoiced: orders.filter((o) => !o.invoiceId && !invoicedOrderIds.has(o.id)).length
   };
