@@ -27,9 +27,21 @@ const SOURCE_TEXT = {
   'البند': 'سعر البند',
   'التكلفة + الهامش': 'التكلفة + الهامش'
 };
-export function priceSourceText(src) {
+// نفس المصادر بالإنجليزي — ورقة إنجليزية ما ينفعش يطلع فيها سطر عربي
+const SOURCE_TEXT_EN = {
+  'الورشة': 'workshop price / m²',
+  'نوع الشغل': 'work-type price',
+  'اللون': 'colour price',
+  'العميل': 'customer price',
+  'العميل للنوع': 'customer price for this work type',
+  'أمر الشغل': 'order price',
+  'أمر الشغل للنوع': 'order price for this work type',
+  'البند': 'item price',
+  'التكلفة + الهامش': 'cost + margin'
+};
+export function priceSourceText(src, lang) {
   const k = String(src || '').trim();
-  return SOURCE_TEXT[k] || k || '—';
+  return (lang === 'en' ? SOURCE_TEXT_EN[k] : SOURCE_TEXT[k]) || k || '—';
 }
 
 export function quoteTotalForCustomer(order = {}, opts = {}) {
@@ -91,15 +103,56 @@ export function quoteSheet(order = {}, opts = {}) {
       extra: true
     });
   }
-  const unknown = rows.length === 0 || rows.some((r) => r.total == null);
-  const sum = r2(rows.reduce((a, r) => a + (r.total || 0), 0));
   const orderTotal = num(order.total);
   // الخصم: البنود بتتجمع قبل الخصم، والإجمالي المحفوظ بعد الخصم — فالمقارنة بعد الخصم
   const discountAmount = Math.max(0, num(order.discountAmount) || 0);
+  return finishSheet(order, rows, { orderTotal, discountAmount, needsPricing, opts });
+}
+
+/**
+ * ورقة عرض السعر بالسعر الحالي وقت الطباعة (قرار مينا ٢٦ ديسمبر).
+ * الحساب نفسه بييجي من computeOrder — نفس محرك شاشة الأمر، مفيش حساب موازي.
+ * الفرق عن quoteSheet: البنود بتتقرا من الحساب الحي مش من السطور المحفوظة، فالورقة
+ * اللي بتطلع للعميل بتطابق اللي على الشاشة. الفاتورة الصادرة مش من هنا ومش بتتأثر.
+ */
+export function quoteSheetLive(order = {}, live = {}, opts = {}) {
+  const needsPricing = !!opts.needsPricing;
+  const lines = Array.isArray(live.lines) ? live.lines : [];
+  const rows = lines.map((l) => ({
+    name: l.name || '',
+    colour: l.colour || l.color || '',
+    size: l.size || '',
+    qty: Number(l.count) || 1,
+    pricePerM2: num(l.pricePerM2),
+    total: num(l.total),
+    source: l.source || null
+  }));
+  for (const e of (Array.isArray(live.extras) ? live.extras : [])) {
+    rows.push({ name: e.name || '', colour: '', size: '', qty: Number(e.qty) || 1, pricePerM2: null, total: num(e.amount), extra: true });
+  }
+  if (needsPricing) for (const r of rows) { r.pricePerM2 = null; r.total = null; }
+  const orderTotal = num(order.total);
+  const discountAmount = Math.max(0, num(live.discountAmount) || 0);
+  const out = finishSheet(order, rows, { orderTotal, discountAmount, needsPricing, opts, live });
+  // أمر فيه بند سعره مش متسجل أو حساب واقع: مفيش إجمالي على الورقة — نفس قاعدة الورقة المحفوظة
+  if (live.priceLocked || live.error) out.total = null;
+  // الورقة لازم تطابق الشاشة: إجمالي الحساب الحي = مجموع سطور الورقة ناقص الخصم
+  const liveTotal = num(live.total);
+  if (out.total != null && liveTotal != null && Math.abs(out.total - liveTotal) >= 0.005) {
+    out.liveMismatch = { paper: out.total, screen: liveTotal };
+  }
+  return out;
+}
+
+function finishSheet(order, rows, { orderTotal, discountAmount, needsPricing, opts, live }) {
+  const unknown = rows.length === 0 || rows.some((r) => r.total == null);
+  const sum = r2(rows.reduce((a, r) => a + (r.total || 0), 0));
   const netSum = r2(sum - discountAmount);
   const mismatch = !unknown && orderTotal != null && Math.abs(netSum - orderTotal) >= 0.005;
-  // مفيش إجمالي مطبوع لو فيه بند مش متسجل أو البنود − الخصم مش مطابقة لإجمالي الأمر
-  const total = unknown || mismatch || orderTotal == null ? null : netSum;
+  // الورقة المحفوظة: مفيش إجمالي لو فيه بند مش متسجل أو البنود − الخصم مش مطابقة لإجمالي الأمر.
+  // الورقة بالسعر الحالي: الإجمالي هو مجموع سطورها، والاختلاف مع المحفوظ بيبقى سؤال قبل الطباعة
+  // (priceGap في شاشة الطباعة) — مش سبب لورقة من غير رقم.
+  const total = unknown ? null : (live ? netSum : (mismatch || orderTotal == null ? null : netSum));
   // الأسعار غير شاملة ض.ق.م — السطر لازم يطلع في كل ورقة (مش في مسار الطباعة بس)
   // السطر بيتطبع على أساس الحساب الحقيقي (taxApplies)، مش على أساس النسبة في الإعدادات:
   // عميل مش مسجل = مفيش ضريبة على فاتورته، فورقته ما توعدوش بحاجة مش هتتحسب.
