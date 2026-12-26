@@ -83,6 +83,7 @@ export function rangeReport({ from, to } = {}, docs = {}) {
       purchases: a.purchases + r.counts.purchases, expenses: a.expenses + r.counts.expenses
     }), { invoices: 0, orders: 0, purchases: 0, expenses: 0 });
     const money = { sales: null, saleReturns: null, netSales: null, salesGross: null, salesTax: null, cost: null,
+      maintenanceCost: null, maintenanceCostUnknown: null,
       gross: null, expenses: null, wages: null, net: null, collections: null, purchasesTotal: null, supplierPaid: null, marginPct: null,
       costGross: null, returnedCost: null, purchaseReturns: null, purchasesNet: null, shrinkage: null, shrinkageBars: null, shrinkageCount: null, shrinkageUps: null, shrinkageShortage: null, shrinkageSurplus: null };
     return {
@@ -279,9 +280,19 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     if (!(ret > 0) || !(invTotal > 0) || !(orderCost > 0)) continue;
     crossMonthReturnCost = r2(crossMonthReturnCost + r2(orderCost * Math.min(1, ret / invTotal)));
   }
+  // قطع الصيانة: بتخرج من المخزون بمستند صرف وقت تحويل الطلب لفاتورة، وتكلفتها بتتسجل
+  // على الفاتورة. مفيش أمر شغل وراها، فمش داخلة في حساب تكلفة الأوامر فوق — وبتتضاف هنا
+  // عشان الربح الإجمالي = المبيعات − تكلفة القطع (قرار مينا ٢٦ ديسمبر).
+  let maintenanceCost = 0;
+  let maintenanceCostUnknown = 0;
+  for (const inv of invs) {
+    if (!inv || inv.kind !== 'maintenance') continue;
+    if (inv.partsCostKnown === false || inv.partsCost == null) { maintenanceCostUnknown += 1; continue; }
+    maintenanceCost = r2(maintenanceCost + (Number(inv.partsCost) || 0));
+  }
   const cost = anyLinked
-    ? r2(costFromInvoices - crossMonthReturnCost + shrink.value + paintingUnlinked)
-    : r2(costGross - returnedCost + shrink.value + paintingUnlinked);
+    ? r2(costFromInvoices - crossMonthReturnCost + shrink.value + paintingUnlinked + maintenanceCost)
+    : r2(costGross - returnedCost + shrink.value + paintingUnlinked + maintenanceCost);
   const costUnknown = costOrders.filter((o) => !costKnownOrder(o)).length;
   const gross = r2(netSales - cost);
   const net = r2(gross - expensesTotal);
@@ -289,7 +300,7 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     from: from || null, to: to || null,
     counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
     sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
-    expensesByAccount, purchaseReturns: purchaseReturnsTotal, purchasesNet, cost, costFromInvoices, crossMonthReturnCost, costGross, returnedCost, remake: remakeTotal, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, shrinkageShortage: shrink.shortageValue, shrinkageSurplus: shrink.surplusValue, gross, expenses: expensesTotal, wages: wagesTotal, net,
+    expensesByAccount, purchaseReturns: purchaseReturnsTotal, purchasesNet, cost, maintenanceCost, maintenanceCostUnknown, costFromInvoices, crossMonthReturnCost, costGross, returnedCost, remake: remakeTotal, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, shrinkageShortage: shrink.shortageValue, shrinkageSurplus: shrink.surplusValue, gross, expenses: expensesTotal, wages: wagesTotal, net,
     collections, purchasesTotal, purchasesOrphans, purchasesOrphanTotal, supplierPaid,
     pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
@@ -315,6 +326,12 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
  * @returns {{cost:number|null, orderCost:number, share:number, known:boolean}}
  */
 export function invoiceCostOf({ invoice = {}, order = null, returns = [] } = {}) {
+  // فاتورة صيانة: مفيش أمر شغل وراها. تكلفتها هي تكلفة القطع اللي خرجت من المخزون
+  // بمستند الصرف وقت التحويل — نفس الرقم اللي تقرير الفترة بيجمعه.
+  if (invoice && invoice.kind === 'maintenance') {
+    const known = invoice.partsCostKnown !== false && invoice.partsCost != null;
+    return { cost: known ? r2(Number(invoice.partsCost) || 0) : null, orderCost: null, share: 0, known, maintenance: true };
+  }
   const orderCost = order && order.costKnown !== false
     ? r2((Number(order.costTotal) || 0) + (Number(order.remakeCost) || 0))
     : null;
