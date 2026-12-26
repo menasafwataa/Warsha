@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v994 · 2026-12-26';
+const APP_VERSION = 'v995 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v994'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v995'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4536,6 +4536,13 @@ async function saveDraftInner(existing) {
   // المصدر هو السجل المخزّن (الفوترة بتحط invoiceId عليه)، وبعده نسخة الذاكرة.
   preserveUnseenFields(storedOrder || known, rec);
   rec.workshopId = wid();
+  // v995: الأمر الجديد بيثبّت سعر المتر اللي اتحسب بيه وقت الإنشاء. من غير كده رفع سعر
+  // الورشة بعدين كان بيحرّك رقم أمر اتفق عليه العميل (قِسناها: 14,300 ← 15,680 من غير
+  // ما حد يلمس الأمر). الأمر القديم اللي مالوش سعر مثبت بيفضل يتحرك، وله زرار يثبّته.
+  if (!known && rec.pricePerM2 == null) {
+    const pinPrice = Number(c && c.price && c.price.perM2) || 0;
+    if (pinPrice > 0) rec.pricePerM2 = pinPrice;
+  }
   rec.savedAt = new Date().toISOString();
   // الأمر اللي بيتولد من تصميم بيفضل مربوط بيه بالبصمة، عشان نعرف بعدين لو التصميم اتغيّر.
   const srcDesign = state.designToConvert ? (state.designs || []).find((d) => d.id === state.designToConvert) : null;
@@ -4999,7 +5006,12 @@ function viewOrder(id) {
         // قديم يتغيّر من 14,300 لـ15,680. بنقول الحقيقة: السعر المثبّت بيحفظ، واللي مالهوش
         // سعر مثبّت بيتحرك مع الإعدادات — ونقول إزاي يثبته.
         const pinned = o.pricePerM2 != null && Number(o.pricePerM2) > 0;
-        return `<div class="muted" style="font-size:12px;margin-top:6px">${pinned ? t('ord.snapshotPinned', { p: egp(o.pricePerM2) }) : t('ord.snapshotLive')}</div>`;
+        // v995: أمر مالوش سعر مثبت بيلزمه مسار واضح يثبته بنفسه — مش تغيير الإعدادات.
+        const priceNow = (() => { try { return Number(computeOrder(draftFromOrder(o), state.settings || {}).price.perM2) || 0; } catch (e) { return 0; } })();
+        const btn = priceNow > 0 && (!pinned || Math.abs(Number(o.pricePerM2) - priceNow) >= 0.01)
+          ? `<button class="btn block" type="button" id="pinPrice" style="margin-top:6px">${pinned ? t('ord.priceUpdateBtn', { p: egp(priceNow) }) : t('ord.pricePinBtn', { p: egp(priceNow) })}</button>`
+          : '';
+        return `<div class="muted" style="font-size:12px;margin-top:6px">${pinned ? t('ord.snapshotPinned', { p: egp(o.pricePerM2) }) : t('ord.snapshotLive')}</div>${btn}`;
       })()}
     </div>
     ${(() => {
@@ -5326,6 +5338,26 @@ function viewOrder(id) {
   });
   const stageNext = $('#stageNext');
   if (stageNext) stageNext.onclick = () => goStage(nextStageOf(stageOf(o)));
+  // v995: تثبيت/تحديث سعر الأمر بسعر الورشة الحالي — بضغطة صريحة من صاحب الورشة،
+  // ومعاها الرقم الحالي والمقترح قبل ما يتغيّر أي حاجة.
+  const pinBtn = $('#pinPrice');
+  if (pinBtn) pinBtn.onclick = async () => {
+    let priceNow = 0;
+    try { priceNow = Number(computeOrder(draftFromOrder(o), state.settings || {}).price.perM2) || 0; } catch (e) { priceNow = 0; }
+    if (!(priceNow > 0)) return;
+    const was = o.pricePerM2 == null ? null : Number(o.pricePerM2);
+    if (was && Math.abs(was - priceNow) >= 0.01) {
+      const totalNow = (() => { try { return Number(computeOrder(draftFromOrder(o), state.settings || {}).sale) || 0; } catch (e) { return 0; } })();
+      const totalNew = (() => { try { return Number(computeOrder({ ...draftFromOrder(o), pricePerM2: priceNow }, state.settings || {}).sale) || 0; } catch (e) { return 0; } })();
+      const goOn = await confirmSheet(t('ord.priceUpdateAsk', { a: egp(was), b: egp(priceNow), t1: egp(totalNow), t2: egp(totalNew) }), { okText: t('ord.priceUpdateOk'), cancelText: t('common.cancel') });
+      if (!goOn) return;
+    }
+    const next = { ...o, pricePerM2: priceNow };
+    await db.put('orders', next);
+    state.orders = state.orders.map((x) => (x.id === next.id ? next : x));
+    toast(t('ord.pricePinned', { p: egp(priceNow) }));
+    viewOrder(o.id);
+  };
   const oPrint = $('#orderPrint');
   if (oPrint) oPrint.onclick = () => {
     // زرار الطباعة على شاشة الأمر نفسه: كان لازم تروح لصفحة تانية وتدور على زرار تاني.
