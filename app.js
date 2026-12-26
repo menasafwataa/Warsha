@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1002 · 2026-12-26';
+const APP_VERSION = 'v1003 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1002'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1003'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -10095,7 +10095,20 @@ function viewMaintenanceItem(id) {
       }, 60);
     }
     if (b.id === 'mToInvoice') {
-      if (m.invoiceId) { toast('الطلب ده اتفوتر قبل كده'); return; }
+      // التحويل لفاتورة كان بيتنفذ أكتر من مرة من دوسة واحدة: الحفظ async والزرار
+      // بيتنادى تاني قبل ما m.invoiceId يتكتب، فتطلع فواتير مكررة بنفس الرقم.
+      // الحل: قفل على الطلب نفسه + مراجعة الفواتير الموجودة قبل الإنشاء.
+      if (m._invoicing) return;
+      if (m.invoiceId) { toast(t('mt.alreadyInvoiced')); return; }
+      const already = (state.invoices || []).find((i) => i && i.kind === 'maintenance' && i.sourceId === m.id);
+      if (already) {
+        m.invoiceId = already.id;
+        await db.put('maintenance', m);
+        toast(t('mt.alreadyInvoiced'));
+        location.hash = `#/invoice/${already.id}`;
+        return;
+      }
+      m._invoicing = true;
       const t3 = maintenanceTotals(m);
       const pseudoBase = {
         id: m.id, customerId: m.customerId, customer: m.customer, total: t3.total,
@@ -10115,6 +10128,7 @@ function viewMaintenanceItem(id) {
       });
       state.invoices.push(inv);
       m.invoiceId = inv.id; await db.put('maintenance', m);
+      m._invoicing = false;
       toast('تم إنشاء الفاتورة ' + inv.number);
       location.hash = `#/invoice/${inv.id}`;
     }
