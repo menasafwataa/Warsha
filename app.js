@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v984 · 2026-12-26';
+const APP_VERSION = 'v985 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v984'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v985'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -13797,15 +13797,42 @@ function viewStock() {
 
     <div class="card">
       <h2>رصيد مخزون القطاعات (من المستندات)</h2>
-      <p class="muted">الرصيد = التوريد − الصرف لأوامر الشغل. مفيش رقم مخزّن بيتعدّل في مكانه.</p>
-      ${bal.length ? `<div class="sum"><span>القطاع / الجزء / اللون</span><span>وارد · صرف · باقي</span></div>
-        ${bal.map((r) => `<div class="sum">
-          <span>${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(roleLabel(r.role))}${r.color ? ' · ' + esc(r.color) : ''}</span>
-          <span>${moveNum(r.barsIn)} · ${moveNum(r.barsOut)} · <b>${moveNum(r.barsLeft)}</b> ${barsWord(r.barsLeft)}${(() => {
+      <p class="muted">الرصيد = التوريد − (صرف لأوامر الشغل + مرتجع للمورد). كل رقم طالع من مستند، ومفيش رقم مخزّن بيتعدّل في مكانه.</p>
+      ${bal.length ? (() => {
+        // v985: الخروج كان رقم واحد («صرف») — بقى عمودين: صرف لأوامر الشغل، ومرتجع للمورد.
+        // اللي بيبص للشاشة يعرف البضاعة خرجت فين من غير ما يفتح السجل.
+        // أي زيادة أو نقص من الجرد، أو تحويل بين المخازن، بيطلع عمود «تسوية/تحويل» بالإشارة،
+        // وسطر الصنف لازم يتجمع من أعمدته: وارد + تسوية − صرف − مرتجع = باقي.
+        const balRows = bal.map((r) => {
+          const num = (v) => Number(v) || 0;
+          const other = Math.round((num(r.barsAdjIn) + num(r.barsTransferIn)
+            - num(r.barsAdjOut) - num(r.barsTransferOut)) * 100) / 100;
+          return { r, other };
+        });
+        const hasOther = balRows.some((x) => Math.abs(x.other) > 0.0001);
+        const cols = hasOther ? 5 : 4;
+        const th = (s) => `<th style="text-align:center;padding:5px 3px;font-weight:600;line-height:1.25">${s}</th>`;
+        const td = (s) => `<td style="padding:5px 3px;text-align:center">${s}</td>`;
+        return `<div style="overflow-x:auto;margin:0 -4px">
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead><tr class="muted"><th style="text-align:right;padding:5px 3px;font-weight:600;line-height:1.25">القطاع / الجزء / اللون</th>${th('وارد')}${th('صرف لأوامر')}${th('مرتجع للمورد')}${hasOther ? th('تسوية/تحويل') : ''}${th('باقي')}</tr></thead>
+          <tbody>
+        ${balRows.map(({ r, other }) => `<tr style="border-top:1px solid var(--line)">
+          <td style="padding:5px 3px">${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(roleLabel(r.role))}${r.color ? ' · ' + esc(r.color) : ''}${(() => {
             const a = (resAvail || []).find((x) => x.profileSystem === r.profileSystem && x.role === r.role && (x.color || '') === (r.color || ''));
-            return a && a.reserved ? ` · ${t('resv.reserved')} ${a.reserved} · ${t('resv.freeToWork')} ${a.available}` : '';
-          })()}${r.kgLeft ? ' · ' + moveNum(r.kgLeft) + ' كجم' : ''}${r.offcutMmLeft ? ' · بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم' : ''}</span>
-        </div>
+            const bits = [];
+            if (a && a.reserved) bits.push(`${t('resv.reserved')} ${a.reserved} · ${t('resv.freeToWork')} ${a.available}`);
+            if (r.kgLeft) bits.push(moveNum(r.kgLeft) + ' كجم');
+            if (r.offcutMmLeft) bits.push('بواقي ' + Math.round(r.offcutMmLeft / 10) + ' سم');
+            return bits.length ? `<br><span class="muted" style="font-size:11px">${esc(bits.join(' · '))}</span>` : '';
+          })()}</td>
+          ${td(moveNum(r.barsGoodsIn))}
+          ${td(moveNum(r.barsIssued))}
+          ${td(moveNum(r.barsToSupplier))}
+          ${hasOther ? td(other ? (other > 0 ? '+' : '\u2066−\u2069') + moveNum(Math.abs(other)) : '—') : ''}
+          ${td(`<b>${moveNum(r.barsLeft)}</b> ${barsWord(r.barsLeft)}`)}
+        </tr>
+        <tr><td colspan="${cols}" style="padding:0 3px 6px">
         ${(() => {
           const mv = stockMoves(stockDocs(), r, { tableBalance: r.barsLeft });
           if (mv.rows.length < 2) return '';
@@ -13832,7 +13859,10 @@ function viewStock() {
             ${mv.rows.map((x) => `<div class="sum mrow" data-mtype="${esc(x.type)}" data-mdate="${esc(x.date)}" style="font-size:12px"><span>${esc(moveDate(x.date))}${x.time ? ' · ' + esc(moveTime(x.time)) : ''} · ${esc(kindLabel(x.type))}${x.ref ? ' · ' + esc(refLabel(x.ref)) : ''}</span><span>داخل ${x.in ? esc(String(x.in)) : '—'} · خارج ${x.out ? esc(String(x.out)) : '—'} · <b>الرصيد ${esc(moveQty(x.balance))}</b></span></div>`).join('')}
             <button class="btn" data-mprint style="margin:6px 2px">طباعة / مشاركة</button>
           </details>`;
-        })()}`).join('')}` : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
+        })()}</td></tr>`).join('')}
+          </tbody>
+        </table></div>`;
+      })() : '<p class="muted">مفيش توريدات مسجلة لسه.</p>'}
     </div>
 
     ${(() => {
