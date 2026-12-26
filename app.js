@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v998 · 2026-12-26';
+const APP_VERSION = 'v999 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v998'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v999'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5126,7 +5126,8 @@ function viewOrder(id) {
         ${p.waste ? row(t('prof.waste'), p.waste) : ''}
         ${row(t('prof.fabrication'), p.fabrication)}
         ${row(t('prof.install'), p.install)}
-        ${p.paint ? row(t('prof.paint'), p.paint) : ''}
+        ${p.paintingCount ? row(t('prof.paint'), p.paintingBatches) : (p.paint ? row(t('prof.paint'), p.paint) : '')}
+        ${p.paintNote ? `<p class="muted" style="font-size:11.5px;margin:-2px 0 4px">${esc(p.paintNote)}</p>` : ''}
         ${p.wages ? row(t('prof.wages'), p.wages) : ''}
         ${p.extras ? row(t('prof.extras'), p.extras) : ''}
         ${p.known ? row(t('prof.cost'), p.costTotal)
@@ -13507,7 +13508,10 @@ function reportDocs() {
     expenses: p.expenses, wages: p.wages,
     purchases: state.purchases || [], supplierMoves: t.supplierMoves,
     deliveries: st.deliveries, issues: st.issues, offcuts: st.offcuts, adjustments: st.adjustments,
-    treasuryAccounts: accountsOf(state.settings || {}), baseCurrency: moneyCurrency().code
+    treasuryAccounts: accountsOf(state.settings || {}), baseCurrency: moneyCurrency().code,
+    // الدهان: تكلفة الشهر مرة واحدة، وربح الأمر بيقرا نفس الدفعة
+    paintings: state.paintings || [], paintingReturns: state.paintingReturns || [],
+    settings: state.settings || {}
   };
 }
 
@@ -15983,6 +15987,7 @@ function viewReports() {
             + (Number(b.shrinkageSurplus) ? `<div class="sum"><span>${t('rep.surplus')}</span><span>${money(-b.shrinkageSurplus)}</span></div>`
               + `<p class="note" style="margin:0 2px 4px">${t('rep.surplusNote')}</p>` : '')
             + `<div class="sum"><span>التكلفة</span><span>${money(b.cost)}</span></div>`
+            + (Number(b.paintingCost) ? `<div class="sum"><span class="muted" style="font-size:12px">${t('prof.paintingOf')}</span><span>${money(b.paintingCost)}</span></div>` : '')
             + (Number(b.remake) ? `<div class="sum"><span>${esc(t('rep.remakeInCost'))}</span><span>${money(b.remake)}</span></div>` : '')
             + `<div class="sum"><span>الربح الإجمالي</span><b>${money(b.gross)}${hasInv && b.marginPct != null ? ' · ' + pctLabel(b.marginPct) : ''}</b></div>`
             + `<div class="sum"><span>مصاريف الورشة</span><span>${money(-b.expenses)}</span></div>`
