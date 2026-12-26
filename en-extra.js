@@ -8,6 +8,27 @@
 
 
 export const AR_EN = {
+  // v1034: نصوص كانت فاضلة عربي في الشاشات الإنجليزية (تشخيص، مورد، بدائل، مواد، ملصقات)
+  "ملف التشخيص": "Diagnostics file",
+  "آخر محاولة حفظ سجّلت تفاصيل. الملف ده للدعم الفني — مفيش فيه أسماء عملاء ولا مبالغ.": "The last save attempt recorded details. This file is for technical support — it has no customer names and no amounts.",
+  "مفيش ملف مسجل.": "No file recorded.",
+  "امسح الملف": "Delete the file",
+  "مرتجعات آجلة": "Deferred returns",
+  "بتتسجل مرة واحدة، وأمر الشراء بيختار الأرخص تلقائي وتقدر تغيّره قبل الطباعة.": "Recorded once; the purchase order picks the cheapest automatically and you can change it before printing.",
+  "تكلفة المواد": "Material cost",
+  "ملصق على كل وحدة: العميل، المقاس، اللون، القطاع، وباركود بيرجّع كود الوحدة.": "One label per unit: customer, size, colour, profile, and a barcode that brings the unit code back.",
+  "كل قطعة برقم متسلسل ورقم العود اللي بتتقص منه. الصنايعي بيمشي بالترتيب، ولو حصل غلط نعرف رقم القطعة.": "Every piece with a serial number and the bar it is cut from. The technician works in order, and if something goes wrong we know the piece number.",
+  "نفس الأمر بقطاع أو لون تاني": "The same order with another profile or colour",
+  "الحساب بنفس محرك الأمر — مفيش حساب موازي. الأرخص للعميل مش دايمًا أعلى ربح للورشة، والجدول بيوريك الاتنين.": "Calculated by the same order engine — no parallel maths. The cheapest for the customer is not always the most profitable for the workshop, and the table shows both.",
+  "زي ما هو": "As it is",
+  "النماذج": "Templates",
+  "المشروع": "Project",
+  "القطع": "Pieces",
+  "الأمتار": "Metres",
+  "الكيلو": "Kilo",
+  "تكلفة المواد": "Material cost",
+  "تكلفة الألواح": "Sheet cost",
+  "تكلفة المستهلكات": "Consumables cost",
   // v966: نصوص كانت بتفضل عربي في الوضع الإنجليزي (قِستها على الشاشات)
   'علينا للموردين في النتيجة': 'Owed to suppliers in these results',
   'لينا عندهم في النتيجة': 'Owed to us in these results',
