@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1031 · 2026-12-26';
+const APP_VERSION = 'v1032 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1031'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1032'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2004,7 +2004,13 @@ function setHeader(title, back) {
   const hdrKey = 'hdr:' + title;
   const hdrTr = t(hdrKey);
   const shownTitle = hdrTr === hdrKey ? title : hdrTr;
-  $('#title').textContent = shownTitle;
+  // أكتر من فرع: اسم الفرع الحالي جنب عنوان الشاشة.
+  // من غيره اللي شغال على فرعين بيسجّل أمر أو فاتورة في الفرع الغلط من غير ما ياخد باله —
+  // قِستها: بعد التحويل لفرع تاني، الهيدر فضل «أوامر الشغل» ومفيش أي علامة على الفرع.
+  const wsList = Array.isArray(state.workshops) ? state.workshops : [];
+  const curWs = wsList.length > 1 ? (wsList.find((w) => w && w.id === wid()) || null) : null;
+  const wsName = curWs ? String(((curWs.settings || {}).workshop || {}).name || curWs.name || '').trim() : '';
+  $('#title').textContent = wsName ? `${shownTitle} · ${wsName}` : shownTitle;
   // عنوان الصفحة هو اللي بيتطبع في رأس الورقة (window.print بيطبع نفس الصفحة).
   // من غيره الورقة كانت بتطلع بعنوان ثابت «الورشة» حتى في الوضع الإنجليزي.
   try { document.title = shownTitle ? `${shownTitle} — ${t('app.name')}` : t('app.name'); } catch (e) { void e; }
