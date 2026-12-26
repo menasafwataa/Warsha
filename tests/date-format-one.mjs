@@ -46,4 +46,14 @@ ok('تاريخ الورقة المطبوعة بنفس صيغة الشاشة', ()
   assert.ok(!/\d{1,2}\/\d{1,2}\/\d{4}/.test(docDate('2026-12-26')), 'لسه بترجع dd/mm/yyyy');
 });
 
+ok('الترجمة بتشتغل تاني بعد بناء المحتوى، وبتسيب بيانات المستخدم', () => {
+  assert.ok(/function watchTranslation/.test(app), 'مفيش مراقب للترجمة بعد الرسم');
+  assert.ok(/watchTranslation\(\);/.test(app), 'المراقب مش متوصل بالرسم');
+  const at = app.indexOf('function watchTranslation');
+  const body = app.slice(at, at + 900);
+  assert.ok(/getLang\(\) !== 'en'/.test(body), 'المراقب شغال في العربي كمان');
+  assert.ok(/translationBusy/.test(body), 'مفيش حماية من حلقة لا نهائية');
+  assert.ok(/childList: true, subtree: true/.test(body), 'المراقب مش شايف المحتوى اللي بيتضاف');
+});
+
 console.log(`  ${pass} checks`);
