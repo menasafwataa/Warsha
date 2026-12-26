@@ -1,6 +1,6 @@
 // اختبارات الأقواس والدورانات
 import assert from 'node:assert/strict';
-import { arcFromChord, arcFromRadiusAngle, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit } from '../arcs.js';
+import { arcFromChord, arcFromRadiusAngle, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit, rollDisplayCm } from '../arcs.js';
 
 let pass = 0;
 const t = (name, fn) => { fn(); pass++; console.log('  ✓', name); };
@@ -86,6 +86,22 @@ t('حساب كامل لفتحة مقوّسة', () => {
   assert.equal(u.perPieceArcMm, 1570.8);
   assert.ok(u.roll.neededMm > u.arc.arcLengthMm);
   assert.equal(u.glass.ok, true);
+});
+
+t('أرقام القطاع المطلوب بتتجمع من سطورها', () => {
+  // القوس ٢٣١٤.٩ مم + هدر ١٠٪ = ٢٥٤٦.٣٩ مم. التقريب لوحده كان بيطلّع ٢٥٥ والسطور تجمع ٢٥٤.
+  const roll = rollingLength(2314.9, { rolling: { wastePct: 10, endsMm: 0 } });
+  const rc = rollDisplayCm(roll);
+  assert.equal(rc.arc, 231);
+  assert.equal(rc.waste, 23);
+  assert.equal(rc.total, rc.arc + rc.waste + rc.ends);
+  assert.equal(rc.total, 254);
+});
+
+t('القطاع المطلوب بيطابق المجموع في حالة عادية', () => {
+  const roll = rollingLength(2318.24, { rolling: { wastePct: 10, endsMm: 50 } });
+  const rc = rollDisplayCm(roll);
+  assert.deepEqual(rc, { arc: 232, waste: 23, ends: 5, total: 260 });
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (أقواس ودورانات)`);

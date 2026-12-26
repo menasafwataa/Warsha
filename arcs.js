@@ -142,3 +142,16 @@ export function archUnit({ W, H, pieces = 1, glassThicknessMm } = {}, settings =
     perPieceArcMm: r2(arc.arcLengthMm / Math.max(1, num(pieces, 1)))
   };
 }
+
+/**
+ * أرقام «القطاع المطلوب» بالسنتيمتر للعرض.
+ * الإجمالي = مجموع السطور المعروضة، مش تقريب تاني للمجموع — قبل كده كان الإجمالي
+ * بيتقرّب لوحده، فممكن يطلع ٢٥٥ والسطور تجمع ٢٥٤، والرقم اللي على الشاشة مش بيتجمعش.
+ */
+export function rollDisplayCm(roll = {}) {
+  const cm = (mm) => Math.round(num(mm) / 10);
+  const arc = cm(roll.arcLengthMm);
+  const waste = roll.wasteMm == null ? 0 : cm(roll.wasteMm);
+  const ends = cm(roll.endsMm);
+  return { arc, waste, ends, total: arc + waste + ends };
+}
