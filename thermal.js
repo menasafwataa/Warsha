@@ -4,7 +4,8 @@
 // لو الجهاز أو المتصفح مابيدعمش Web Bluetooth، بنقول للمستخدم يطبع من الطباعة العادية.
 
 const WIDTHS = { 58: 384, 80: 576 };
-import { arDate, arDigitsKeepingPhones, arDatesInText, egp, egpMinus, moneyCurrency, unitSize } from './model.js';
+import { arDate, arDigitsKeepingPhones, arDatesInText, egpIn, egpMinusIn, moneyCurrency, unitSize } from './model.js';
+import { workshopCurrency } from './currencies.js';
 
 /** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
 const digitsOn = (ctx) => {
@@ -51,17 +52,17 @@ export function receiptCanvas(inv, settings, dots = 576) {
   for (const l of inv.lines || []) {
     // نفس القالب على أي عرض: البند والمقاس والعدد. العرض الضيق بيصغّر الخط
     // وبيقصّر النص على قد المساحة — مش بيغيّر السطور.
-    row(`${l.name} ${l.size}${l.count > 1 ? ' · عدد ' + l.count : ''}`, egp(l.total), y);
+    row(`${l.name} ${l.size}${l.count > 1 ? ' · عدد ' + l.count : ''}`, egpIn(inv, l.total), y);
     y += sc(24);
   }
   for (const e of inv.extras || []) {
-    row(e.name, egp(e.amount), y);
+    row(e.name, egpIn(inv, e.amount), y);
     y += sc(24);
   }
   ctx.fillRect(pad, y, dots - 2 * pad, 1); y += sc(24);
   if (Number(inv.taxAmount) > 0) {
     ctx.font = font(17);
-    row(`ضريبة ${inv.taxRate}٪`, egp(inv.taxAmount), y); y += sc(22);
+    row(`ضريبة ${inv.taxRate}٪`, egpIn(inv, inv.taxAmount), y); y += sc(22);
   }
   // الخصم سطر ظاهر: قبل كده العميل كان بيجمع البنود ويطلع له فرق مش مكتوب على الورقة
   const discount = Number(inv.discountAmount) > 0 ? Number(inv.discountAmount) : 0;
@@ -74,11 +75,11 @@ export function receiptCanvas(inv, settings, dots = 576) {
     const rate = Number(inv.taxRate) > 0 ? Number(inv.taxRate) : 0;
     const base = inv.taxBase != null ? Number(inv.taxBase) : (rate > 0 ? Number(inv.total) / (1 + rate / 100) : Number(inv.total));
     const netBefore = Math.round((base + discount) * 100) / 100;
-    row('الشغل قبل الخصم', egp(netBefore), y); y += sc(22);
-    row('الخصم', egpMinus(discount), y); y += sc(22);
+    row('الشغل قبل الخصم', egpIn(inv, netBefore), y); y += sc(22);
+    row('الخصم', egpMinusIn(inv, discount), y); y += sc(22);
   }
   ctx.font = font(22, true);
-  row(Number(inv.taxAmount) > 0 ? 'الإجمالي شامل الضريبة' : 'الإجمالي', egp(inv.total), y);
+  row(Number(inv.taxAmount) > 0 ? 'الإجمالي شامل الضريبة' : 'الإجمالي', egpIn(inv, inv.total), y);
   y += sc(26);
   if (Number(inv.taxAmount) > 0 && (inv.taxWorkshopNumber || inv.taxCustomerNumber)) {
     // «ضريبي: 123 / —» كانت بتطلع غامضة على الرول: السطر بقى يقول الرقم لمين،
@@ -98,15 +99,15 @@ export function receiptCanvas(inv, settings, dots = 576) {
   const paid = M ? Number(M.paidNet) || 0 : Number(inv.paid) || 0;
   const remaining = M ? Number(M.remaining) || 0 : Number(inv.remaining) || 0;
   if (returned > 0) {
-    row('المرتجعات', egpMinus(returned), y); y += sc(20);
-    row('الصافي', egp(net), y); y += sc(20);
+    row('المرتجعات', egpMinusIn(inv, returned), y); y += sc(20);
+    row('الصافي', egpIn(inv, net), y); y += sc(20);
   }
-  ctx.fillText(`المدفوع ${egp(paid)} · الباقي ${egp(remaining)}`, dots - pad, y, dots - 2 * pad);
+  ctx.fillText(`المدفوع ${egpIn(inv, paid)} · الباقي ${egpIn(inv, remaining)}`, dots - pad, y, dots - 2 * pad);
   // كاش المرتجع سطر كلام تحت المدفوع — مش سطر في عمود الجمع
   if (cashBack > 0) {
     y += sc(20);
     ctx.font = font(14);
-    ctx.fillText(M && M.cashNote ? String(M.cashNote) : `منها ${egp(cashBack)} كاش اترد للعميل`, dots - pad, y, dots - 2 * pad);
+    ctx.fillText(M && M.cashNote ? String(M.cashNote) : `منها ${egpIn(inv, cashBack)} كاش اترد للعميل`, dots - pad, y, dots - 2 * pad);
   }
   // سطر الحالة: «مدفوعة» / «مرتجعة بالكامل» / «زيادة دفع» — نفس كلمة الشاشة
   if (inv.statusLabel) {
@@ -231,7 +232,9 @@ export function workOrderRows(order = {}, settings = {}) {
   // v748: الرمز من تعريف العملة نفسه (ج.م) مش حرف «ج» مكتوب جوه كود الطباعة —
   // الشاشة كانت «ج.م» والورقة الحراري «ج».
   // نفس تنسيق الشاشة بالحرف: من غير منزلتين على الرقم الصحيح (كان الرول بيطلع 800.00 والشاشة 800)
-  const egpNum = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${moneyCurrency().ar}`);
+  // رمز العملة من الأمر نفسه مش من عملة الورشة الحالية: أمر بالدولار كان بيطبع «ج.م»
+  const curSym = workshopCurrency((order && order.currency) || moneyCurrency().code).ar;
+  const egpNum = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${curSym}`);
   const rows = [];
   rows.push({ text: ws.name || 'الورشة', size: 24, bold: true, align: 'right' });
   if (ws.phone) rows.push({ text: ws.phone, size: 15 });
@@ -272,7 +275,8 @@ export function workOrderRows(order = {}, settings = {}) {
   if (disc > 0) {
     rows.push({ text: 'قبل الخصم', size: 15, amount: egpNum(Number(order.total) + disc) });
     // علامة السالب قبل الرقم: egpNum(-x) كانت بتطلع «50-» على الورق (نفس مشكلة الاتجاه في الشاشة)
-    rows.push({ text: 'الخصم', size: 15, amount: egpMinus(disc) });
+    // بعملة الأمر نفسه — egpMinus كانت بتحط رمز عملة الورشة على أمر بعملة تانية
+    rows.push({ text: 'الخصم', size: 15, amount: egpMinusIn(order, disc) });
   }
   rows.push({ text: 'الإجمالي', size: 20, bold: true, amount: egpNum(order.total) });
   if (order.deposit != null && order.deposit !== '') {
