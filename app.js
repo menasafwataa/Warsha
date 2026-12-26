@@ -13811,14 +13811,15 @@ function viewStock() {
         });
         const hasOther = balRows.some((x) => Math.abs(x.other) > 0.0001);
         const cols = hasOther ? 5 : 4;
-        const th = (s) => `<th style="text-align:center;padding:5px 3px;font-weight:600;line-height:1.25">${s}</th>`;
-        const td = (s) => `<td style="padding:5px 3px;text-align:center">${s}</td>`;
+        // العنوان ما يتقسمش في نص الكلمة: «وارد» كانت بتطلع «وار» و«د» على سطرين
+        const th = (s) => `<th style="text-align:center;padding:5px 3px;font-weight:600;line-height:1.25;white-space:nowrap;font-size:11px">${s}</th>`;
+        const td = (s) => `<td style="padding:5px 3px;text-align:center;white-space:nowrap">${s}</td>`;
         return `<div style="overflow-x:auto;margin:0 -4px">
         <table style="width:100%;border-collapse:collapse;font-size:12px">
           <thead><tr class="muted"><th style="text-align:right;padding:5px 3px;font-weight:600;line-height:1.25">القطاع / الجزء / اللون</th>${th('وارد')}${th('صرف لأوامر')}${th('مرتجع للمورد')}${hasOther ? th('تسوية/تحويل') : ''}${th('باقي')}</tr></thead>
           <tbody>
         ${balRows.map(({ r, other }) => `<tr style="border-top:1px solid var(--line)">
-          <td style="padding:5px 3px">${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(roleLabel(r.role))}${r.color ? ' · ' + esc(r.color) : ''}${(() => {
+          <td style="padding:5px 3px;overflow-wrap:anywhere">${esc((S.profileSystems[r.profileSystem] || {}).name || r.profileSystem)} · ${esc(roleLabel(r.role))}${r.color ? ' · ' + esc(r.color) : ''}${(() => {
             const a = (resAvail || []).find((x) => x.profileSystem === r.profileSystem && x.role === r.role && (x.color || '') === (r.color || ''));
             const bits = [];
             if (a && a.reserved) bits.push(`${t('resv.reserved')} ${a.reserved} · ${t('resv.freeToWork')} ${a.available}`);
@@ -13829,7 +13830,7 @@ function viewStock() {
           ${td(moveNum(r.barsGoodsIn))}
           ${td(moveNum(r.barsIssued))}
           ${td(moveNum(r.barsToSupplier))}
-          ${hasOther ? td(other ? (other > 0 ? '+' : '\u2066−\u2069') + moveNum(Math.abs(other)) : '—') : ''}
+          ${hasOther ? td(other ? isoLtr((other > 0 ? '+' : '') + moveNum(other)) : '—') : ''}
           ${td(`<b>${moveNum(r.barsLeft)}</b> ${barsWord(r.barsLeft)}`)}
         </tr>
         <tr><td colspan="${cols}" style="padding:0 3px 6px">
