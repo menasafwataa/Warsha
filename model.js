@@ -801,7 +801,10 @@ export function maintenanceTotals(m = {}) {
     name: String(p.name || '').trim(),
     qty: Number(p.qty) || 0,
     price: Number(p.price) || 0,
-    amount: Math.round((Number(p.qty) || 0) * (Number(p.price) || 0) * 100) / 100
+    amount: Math.round((Number(p.qty) || 0) * (Number(p.price) || 0) * 100) / 100,
+    // الربط بصنف المخزون لازم يفضل على البند: تحويل الطلب لفاتورة بيصرف القطعة منه.
+    // قبل كده الملخص كان بيرمي itemId، فالمخزون ما بيتلمسش أصلاً.
+    itemId: p.itemId ? String(p.itemId) : null
   })).filter((p) => p.name && p.amount >= 0);
   const partsTotal = Math.round(parts.reduce((a, p) => a + p.amount, 0) * 100) / 100;
   const labor = Math.round((Number(m.labor) || 0) * 100) / 100;

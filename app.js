@@ -58,6 +58,7 @@ import { STAGES as PIPE_STAGES, OPEN_STAGES as PIPE_OPEN, newLead, moveStage, se
 import { GALLERY_STORE, galleryRecord, filterGallery, galleryStats, galleryFileName } from './gallery.js';
 import { compareSuppliers, cheapestSplit, needSupplierOptions, pricePerMeter } from './prices.js';
 import { supplierPricesXlsx, readFirstSheet, validateSupplierPriceRows } from './supplierxlsx.js';
+import { maintenancePartsIssue } from './maintenance-invoice.js';
 import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState, accessoryBalances, accessoryLeft, accessoryMoves, accessoryAvgCost, accessoryValuation, accessoryIssueCost, openingAdjustments, accessoryIssueRecord, appendAccessoryIssue, accessoryIssuedForOrder } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
@@ -155,13 +156,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1011 · 2026-12-26';
+const APP_VERSION = 'v1012 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1011'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1012'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -10044,11 +10045,18 @@ function viewMaintenanceItem(id) {
       <h2>التسعير</h2>
       <div class="field"><label>أجرة اليد</label><input type="text" inputmode="decimal" data-m="labor" value="${esc(m.labor || '')}"></div>
       <h2 style="margin-top:10px">قطع ومصلحات</h2>
-      <div id="parts">${(m.parts || []).map((p, i) => `<div class="row" style="margin-bottom:8px">
+      <div id="parts">${(m.parts || []).map((p, i) => `<div style="margin-bottom:10px">
+        <div class="row">
         <div style="flex:2"><input data-p="${i}" data-f="name" value="${esc(p.name || '')}" placeholder="اسم القطعة"></div>
         <div><input data-p="${i}" data-f="qty" type="text" inputmode="decimal" value="${esc(p.qty == null ? 1 : p.qty)}" placeholder="عدد"></div>
         <div><input data-p="${i}" data-f="price" type="text" inputmode="decimal" value="${esc(p.price || '')}" placeholder="سعر"></div>
-        <button class="x" data-delp="${i}">✕</button></div>`).join('')}</div>
+        <button class="x" data-delp="${i}">✕</button></div>
+        <div class="field" style="margin-top:4px"><select data-p="${i}" data-f="itemId">
+          <option value="">${t('mt.stockNone')}</option>
+          ${catalogOf(state.settings || {}).map((it) => `<option value="${esc(it.id)}" ${p.itemId === it.id ? 'selected' : ''}>${esc(it.name)}${Number(it.stock) > 0 ? esc(t('mt.stockAvail', { n: arDigits(it.stock), unit: it.unit || '' })) : ''}</option>`).join('')}
+        </select></div>
+      </div>`).join('')}</div>
+      <p class="muted" style="font-size:12px;margin:2px 2px 8px">${esc(t('mt.stockHint'))}</p>
       <button class="btn block" id="addPart">+ قطعة</button>
       <div class="sum" style="margin-top:10px"><span>القطع</span><span id="mSumParts">${egp(tot.partsTotal)}</span></div>
       <div class="sum"><span>أجرة اليد</span><span id="mSumLabor">${egp(tot.labor)}</span></div>
@@ -10079,7 +10087,15 @@ function viewMaintenanceItem(id) {
   root.addEventListener('input', root._mtHandlers.input = (e) => {
     const t2 = e.target;
     if (t2.dataset.m) { m[t2.dataset.m] = t2.value; if (t2.dataset.m === 'customerId') { const c = customerOf(t2.value); m.customer = c ? { ...c } : m.customer; m.address = (c && c.address) || m.address; } }
-    else if (t2.dataset.p != null) { const i = Number(t2.dataset.p); m.parts[i] = { ...(m.parts[i] || {}), [t2.dataset.f]: t2.value }; }
+    else if (t2.dataset.p != null) {
+      const i = Number(t2.dataset.p);
+      m.parts[i] = { ...(m.parts[i] || {}), [t2.dataset.f]: t2.value };
+      // اختيار صنف من المخزون بيكتب اسمه في القطعة لو الخانة فاضية
+      if (t2.dataset.f === 'itemId' && t2.value && !String(m.parts[i].name || '').trim()) {
+        const it = catalogOf(state.settings || {}).find((x) => x.id === t2.value);
+        if (it) m.parts[i].name = it.name;
+      }
+    }
     paintTotals();
   });
   root.addEventListener('change', root._mtHandlers.change = (e) => { if (e.target.dataset.m === 'customerId') refresh(); });
@@ -10135,6 +10151,23 @@ function viewMaintenanceItem(id) {
       }
       m._invoicing = true;
       const t3 = maintenanceTotals(m);
+      // قطع الصيانة المربوطة بصنف من المخزون بتخرج بمستند صرف حقيقي وقت التحويل،
+      // بتكلفتها من المخزون. قبل كده القطعة كانت سطر في الفاتورة بس والمخزون ما بيتلمسش،
+      // فالتكلفة تفضل صفر والربح يطلع أعلى من الحقيقة.
+      const partsOut = maintenancePartsIssue({
+        maintenance: { id: m.id, parts: t3.parts },
+        date: todayISO(),
+        docs: accessoryDocs(),
+        labels: { label: (t('mt.issueLabel') + ' ' + String(m.fault || '')).trim(), note: t('mt.issueNote') }
+      });
+      let partsCost = partsOut.partsCost;
+      const partsCostKnown = partsOut.partsCostKnown;
+      let partsIssueId = null;
+      if (partsOut.issue) {
+        await db.put('accessoryIssues', partsOut.issue);
+        state.accessoryIssues = appendAccessoryIssue(state.accessoryIssues || [], partsOut.issue);
+        partsIssueId = partsOut.issue.id;
+      }
       const pseudoBase = {
         id: m.id, customerId: m.customerId, customer: m.customer, total: t3.total,
         itemsTotal: t3.labor, extrasTotal: t3.partsTotal, areaM2: 0, deposit: 0,
@@ -10146,7 +10179,8 @@ function viewMaintenanceItem(id) {
       const inv = await putInvoiceWithNumber((number) => {
         const rec = {
           ...invoiceFromOrder(pseudoBase, number, { customer: customerOf(m.customerId) || m.customer, settings: state.settings }),
-          workshopId: wid(), kind: 'maintenance', sourceId: m.id
+          workshopId: wid(), kind: 'maintenance', sourceId: m.id,
+          partsCost, partsCostKnown, partsIssueId
         };
         rec.currency = rec.currency || moneyCurrency().code;
         return rec;
@@ -16053,6 +16087,8 @@ function viewReports() {
             + (Number(b.shrinkageSurplus) ? `<div class="sum"><span>${t('rep.surplus')}</span><span>${money(-b.shrinkageSurplus)}</span></div>`
               + `<p class="note" style="margin:0 2px 4px">${t('rep.surplusNote')}</p>` : '')
             + `<div class="sum"><span>التكلفة</span><span>${money(b.cost)}</span></div>`
+            + (Number(b.maintenanceCost) ? `<div class="sum"><span class="muted" style="font-size:12px">${esc(t('rep.maintCost'))}</span><span>${money(b.maintenanceCost)}</span></div>` : '')
+            + (Number(b.maintenanceCostUnknown) ? `<p class="note" style="margin:0 2px 4px">${esc(t('rep.maintCostUnknown', { n: arDigits(b.maintenanceCostUnknown) }))}</p>` : '')
             + (Number(b.paintingCost) ? `<div class="sum"><span class="muted" style="font-size:12px">${t('prof.paintingOf')}</span><span>${money(b.paintingCost)}</span></div>` : '')
             + (Number(b.remake) ? `<div class="sum"><span>${esc(t('rep.remakeInCost'))}</span><span>${money(b.remake)}</span></div>` : '')
             + `<div class="sum"><span>الربح الإجمالي</span><b>${money(b.gross)}${hasInv && b.marginPct != null ? ' · ' + pctLabel(b.marginPct) : ''}</b></div>`
