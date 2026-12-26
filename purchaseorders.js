@@ -155,6 +155,39 @@ export function receiveInto(po, arrived = [], ctx = {}) {
   return made;
 }
 
+/**
+ * بضاعة دخلت ومفيش فاتورة شراء: طلبية مستلمة (كليًا أو جزئيًا) ولسه مفيش فاتورة مربوطة بيها.
+ * القيمة بسعر الطلبية (تقديري)، وبتفضل ظاهرة لحد ما الفاتورة الحقيقية تتسجل وتتربط.
+ */
+export function receivedUninvoiced(requests = [], deliveries = [], purchases = []) {
+  const invoiced = new Set((purchases || []).map((p) => p && p.poId).filter(Boolean));
+  const rows = [];
+  for (const po of requests) {
+    if (!po || invoiced.has(po.id)) continue;
+    const prog = poProgress(po, deliveries);
+    if (!(prog.received > 0)) continue;
+    let value = 0;
+    let missingPrice = false;
+    for (const l of prog.lines) {
+      if (!(l.received > 0)) continue;
+      if (l.pricePerBar == null) { missingPrice = true; continue; }
+      value = r2(value + num(l.received) * num(l.pricePerBar));
+    }
+    rows.push({
+      poId: po.id, supplierId: po.supplierId || null, date: po.date,
+      bars: prog.received, value: missingPrice ? null : value, missingPrice,
+      statusName: prog.statusName
+    });
+  }
+  return {
+    rows,
+    count: rows.length,
+    total: rows.some((r) => r.value == null) ? null : r2(rows.reduce((a, r) => a + (r.value || 0), 0)),
+    bars: r2(rows.reduce((a, r) => a + num(r.bars), 0)),
+    missingPrice: rows.filter((r) => r.missingPrice).length
+  };
+}
+
 /** كل الطلبيات مع حالتها. */
 export function poSummary(requests = [], deliveries = []) {
   const rows = requests.map((po) => ({ po, ...poProgress(po, deliveries) }));
