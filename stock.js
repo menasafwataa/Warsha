@@ -154,6 +154,9 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
       map.set(k, {
         profileSystem: g.profileSystem, role: g.role || 'frame', color: g.color || '',
         barsIn: 0, barsOut: 0, barsLeft: 0, kgIn: 0, kgOut: 0,
+        // تفصيل الوارد والصادر: نفس الإجمالي، بس كل خروج معروف طالع من فين
+        barsGoodsIn: 0, barsIssued: 0, barsToSupplier: 0,
+        barsAdjIn: 0, barsAdjOut: 0, barsTransferIn: 0, barsTransferOut: 0,
         offcutsIn: 0, offcutsUsed: 0, offcutMmLeft: 0, lastDelivery: null
       });
     }
@@ -164,6 +167,7 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
     if (!inScope(d)) continue;
     const r = row(d);
     r.barsIn += Number(d.bars) || 0;
+    r.barsGoodsIn += Number(d.bars) || 0;
     r.kgIn = r2(r.kgIn + (Number(d.totalKg) || 0));
     if (!r.lastDelivery || String(d.date) > String(r.lastDelivery)) r.lastDelivery = d.date;
   }
@@ -172,6 +176,7 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
     for (const l of it.lines || []) {
       const r = row(l);
       r.barsOut += Number(l.bars) || 0;
+      r.barsIssued += Number(l.bars) || 0;
       r.kgOut = r2(r.kgOut + (Number(l.kg) || 0));
     }
   }
@@ -183,6 +188,7 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
         const rr = row(l);
         const bars = Number(l.bars) || 0;
         rr.barsOut += bars;
+        rr.barsToSupplier += bars;
         // الوزن بينزل مع الأعواد. قبل كده كان بيتخصم عدد الأعواد بس، فالوزن يفضل زي ما هو
         // وأي حساب بالكيلو (تكلفة الكيلو، تقارير الوزن، الهالك) ياخد وزن أعواد مش موجودة.
         const lineKg = Number(l.totalKg);
@@ -197,6 +203,7 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
       for (const l of ret.restock || []) {
         const rr = row(l);
         rr.barsIn += Number(l.bars) || 0;
+        rr.barsGoodsIn += Number(l.bars) || 0;
       }
     }
   }
@@ -205,16 +212,16 @@ export function stockBalances({ deliveries = [], issues = [], offcuts = [], retu
     if (!inScope(a)) continue;
     const rr = row(a);
     const bars = Number(a.bars) || 0;
-    if (bars > 0) rr.barsIn += bars;
-    else if (bars < 0) rr.barsOut += -bars;
+    if (bars > 0) { rr.barsIn += bars; rr.barsAdjIn += bars; }
+    else if (bars < 0) { rr.barsOut += -bars; rr.barsAdjOut += -bars; }
   }
   // تحويل بين مستودعين: بيطلع من المصدر ويدخل للوجهة، والاتنين بنفس القطاع والجزء واللون
   for (const t of stockTransfers) {
     for (const l of t.lines || []) {
       const bars = Number(l.bars) || 0;
       if (!(bars > 0)) continue;
-      if (!warehouseId || warehouseId === t.fromId) row(l).barsOut += bars;
-      if (!warehouseId || warehouseId === t.toId) row(l).barsIn += bars;
+      if (!warehouseId || warehouseId === t.fromId) { row(l).barsOut += bars; row(l).barsTransferOut += bars; }
+      if (!warehouseId || warehouseId === t.toId) { row(l).barsIn += bars; row(l).barsTransferIn += bars; }
     }
   }
   for (const o of offcuts) {
