@@ -4540,7 +4540,7 @@ async function saveDraftInner(existing) {
   // الورشة بعدين كان بيحرّك رقم أمر اتفق عليه العميل (قِسناها: 14,300 ← 15,680 من غير
   // ما حد يلمس الأمر). الأمر القديم اللي مالوش سعر مثبت بيفضل يتحرك، وله زرار يثبّته.
   if (!known && rec.pricePerM2 == null) {
-    const pinPrice = Number(c && c.price && c.price.perM2) || 0;
+    const pinPrice = Number((((state.settings || {}).pricing || {}).salePerM2)) || 0;
     if (pinPrice > 0) rec.pricePerM2 = pinPrice;
   }
   rec.savedAt = new Date().toISOString();
@@ -5007,7 +5007,7 @@ function viewOrder(id) {
         // سعر مثبّت بيتحرك مع الإعدادات — ونقول إزاي يثبته.
         const pinned = o.pricePerM2 != null && Number(o.pricePerM2) > 0;
         // v995: أمر مالوش سعر مثبت بيلزمه مسار واضح يثبته بنفسه — مش تغيير الإعدادات.
-        const priceNow = (() => { try { return Number(computeOrder(draftFromOrder(o), state.settings || {}).price.perM2) || 0; } catch (e) { return 0; } })();
+        const priceNow = Number((((state.settings || {}).pricing || {}).salePerM2)) || 0;
         const btn = priceNow > 0 && (!pinned || Math.abs(Number(o.pricePerM2) - priceNow) >= 0.01)
           ? `<button class="btn block" type="button" id="pinPrice" style="margin-top:6px">${pinned ? t('ord.priceUpdateBtn', { p: egp(priceNow) }) : t('ord.pricePinBtn', { p: egp(priceNow) })}</button>`
           : '';
@@ -5342,8 +5342,7 @@ function viewOrder(id) {
   // ومعاها الرقم الحالي والمقترح قبل ما يتغيّر أي حاجة.
   const pinBtn = $('#pinPrice');
   if (pinBtn) pinBtn.onclick = async () => {
-    let priceNow = 0;
-    try { priceNow = Number(computeOrder(draftFromOrder(o), state.settings || {}).price.perM2) || 0; } catch (e) { priceNow = 0; }
+    const priceNow = Number((((state.settings || {}).pricing || {}).salePerM2)) || 0;
     if (!(priceNow > 0)) return;
     const was = o.pricePerM2 == null ? null : Number(o.pricePerM2);
     if (was && Math.abs(was - priceNow) >= 0.01) {
@@ -20763,7 +20762,7 @@ function viewDesignRecord(id) {
       // v995: نفس تثبيت السعر في مسار أمر الشغل العادي — الأمر الجديد بياخد سعر المتر
       // اللي اتحسب بيه، فرفع سعر الورشة بعدين مايحركش رقم اتفق عليه العميل.
       if (rec.pricePerM2 == null) {
-        const pinPrice = Number(c && c.price && c.price.perM2) || 0;
+        const pinPrice = Number((((state.settings || {}).pricing || {}).salePerM2)) || 0;
         if (pinPrice > 0) rec.pricePerM2 = pinPrice;
       }
       rec.designRef = { designId: design.id, hash: designHash(design) };

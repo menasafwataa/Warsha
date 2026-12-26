@@ -110,9 +110,9 @@ const V = '995';
   // إن البرنامج باظ. عشان كده فيه محاولة تالتة بالمسار من غير رقم نسخة:
   // بتاخد النسخة القديمة من الكاش، والبرنامج بيفتح، وأول ما الحافة تتحدّث
   // فحص النسخة (version.json) بينقله للجديدة في الزيارة اللي بعدها.
-  const start = (q) => (DEV ? import('./app.js?v=' + V + q) : import('./app.bundle.1b8430af.js?v=' + V + q))
+  const start = (q) => (DEV ? import('./app.js?v=' + V + q) : import('./app.bundle.b4a27f2d.js?v=' + V + q))
     .then((m) => { done(); return m; });
-  const startCached = () => import('./app.bundle.1b8430af.js').then((m) => { done(); return m; });
+  const startCached = () => import('./app.bundle.b4a27f2d.js').then((m) => { done(); return m; });
 // فحص النسخة: الحافة (CDN) ممكن تخدم index.html قديم لدقايق بعد أي رفعة،
 // فالمستخدم يفضل على كود قديم وهو فاكر إنه حدّث. بنسأل version.json بلا كاش.
 try {
