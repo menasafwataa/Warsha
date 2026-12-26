@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v976 · 2026-12-26';
+const APP_VERSION = 'v977 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v976'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v977'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16107,6 +16107,17 @@ function viewDenied(path) {
 // بوابة الباقة المدفوعة: البند بيفضل ظاهر ومكتوب إنه مدفوع، ومفيش رسالة خطأ ولا شاشة فاضية.
 // اسم بند مدفوع بلغة الشاشة: مفتاح في القاموس، ولو المفتاح مش موجود بنقع على الاسم
 // اللي جاي من license.js — عشان بند جديد ما يطلعش مفتاح خام على الشاشة.
+// اسم نوع المستند في ملخّص الحذف بلغة الشاشة (مفرد/جمع) — dataadmin.js بياخدها كدالة
+function delCountLabel(key, n) {
+  if (key === 'none') return t('del.none');
+  const base = 'del.n.' + key;
+  const one = t(base + '.one');
+  const many = t(base + '.many');
+  const missing = one === base + '.one';
+  const word = Number(n) === 1 ? one : many;
+  return `${n} ${missing ? key : word}`;
+}
+
 // وسم حالة الفاتورة بلغة الشاشة — مصدر واحد لكل شاشة (البادج، سطر العميل، الطباعة).
 // قبل كده كان في أماكن بتقرا STATUS_LABEL العربي على طول، فالسطر يطلع «26 ديسمبر · مدفوعة جزئياً»
 // في الوضع الإنجليزي.
@@ -18738,7 +18749,7 @@ function customerDeleteCard(customer) {
   });
   return `<div class="card" style="border:1px solid #e0b4b4">
     <h2>حذف العميل</h2>
-    <p class="muted">هيتشال: ${esc(cascadeSummary(cascade))}. الأول بتتنزّل نسخة احتياطية، وبعدها تكتب «${esc(CUSTOMER_DELETE_WORD)}».</p>
+    <p class="muted">${esc(t('del.pageLine', { s: cascadeSummary(cascade, delCountLabel), w: CUSTOMER_DELETE_WORD }))}</p>
     <button class="btn block" id="delCustBtn">احذف العميل ومستنداته</button>
     <div class="muted" id="delCustOut" style="margin-top:6px"></div>
   </div>`;
@@ -18760,7 +18771,7 @@ function bindCustomerDelete(customer, rerender) {
       rooms: state.rooms || [], measurements: state.measurements || [],
       maintenance: state.maintenance || [], remakes: state.remakes || [], scans: state.scans || []
     });
-    if (!await confirmSheet(`هيتشال: ${cascadeSummary(cascade)}\n\nهننزّل نسخة احتياطية الأول. نكمل؟`)) return;
+    if (!await confirmSheet(t('del.ask', { s: cascadeSummary(cascade, delCountLabel) }))) return;
     await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
     // v735: الكلمة المطلوبة تتبع لغة الواجهة — «delete» في الإنجليزي، «احذف» في العربي
     const delWord = getLang() === 'en' ? 'delete' : CUSTOMER_DELETE_WORD;
@@ -19124,7 +19135,7 @@ function viewDanger() {
     } else if (!r.canceled) toast(r.error);
   };
   root.querySelector('#resetBtn').onclick = async () => {
-    if (!await confirmSheet(`هيتشال ${plan.total} سجل من ${plan.rows.length} نوع.\nهنحفظ نسخة أمان على الجهاز الأول. نكمل؟`)) return;
+    if (!await confirmSheet(t('del.bulkAsk', { t: plan.total, r: plan.rows.length }))) return;
     const out = root.querySelector('#resetOut');
     // نسخة أمان جوه الجهاز قبل أي مسح — والتنزيل بعدها.
     // السبب: التنزيل ممكن المتصفح يمنعه (أو الموبايل يقول «مش مسموح») والبرنامج
