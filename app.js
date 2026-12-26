@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v991 · 2026-12-26';
+const APP_VERSION = 'v992 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v991'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v992'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5303,11 +5303,10 @@ function viewOrder(id) {
     Object.assign(o, moveOrderStage(o, next));
     // v991: المرحلة كانت بتتحفظ في قاعدة البيانات بس. الشاشة بتقرأ نسخة منظّفة من
     // state.orders، فكانت بتفضل تقول المرحلة القديمة لحد ما تعمل تحديث، و/orders
-    // و/production و/installs يفضلوا على القديم — والتوست يقول «تم». دلوقتي بنكتب
-    // النسخة المحفوظة في الحالة، وبنحرّك سجل التسليم/التركيب معاها، عشان /installs
-    // مايقولش «قيد التصنيع» لأمر خلص.
-    const instStage = INSTALL_OF_PROD[next];
-    const savedOrder = instStage ? setStage(o, instStage, { date: todayISO() }) : o;
+    // و/production يفضلوا على القديم — والتوست يقول «تم». بنكتب النسخة المحفوظة في الحالة.
+    // v992: و**مش** بنحرّك سجل التركيب معاها: الأمر اللي بيتخطى لـ«تم» من غير تركيب
+    // مايتحسبش «اتركّب» — قرار مينا، لأن الإجبار على خطوة مش حصلت بيخلّي الناس تكتب غلط.
+    const savedOrder = o;
     await db.put('orders', savedOrder);
     state.orders = state.orders.map((x) => (x.id === savedOrder.id ? savedOrder : x));
     viewOrder(o.id);
@@ -18237,12 +18236,17 @@ function viewInstalls() {
   const sched = installSchedule(orders);
   const crews = (state.workers || []).map((w) => ({ id: w.id, name: w.name }));
   const load = crewLoad(orders, crews);
-  const pending = pendingInstall(orders);
+  // v992: العدّاد «اتركّب» لازم يطلع من المرحلة الحقيقية للأمر. أمر اتخطى لـ«تم» من غير
+  // تركيب مسجّل مش «اتركّب» — بيتعرض في سطر لوحده عشان الرقم ما يبقاش مبهم.
+  const doneNoInstall = orders.filter((o) => stageOf(o) === 'done' && deliveryOf(o).stage !== 'installed');
+  const pending = pendingInstall(orders).filter((o) => stageOf(o) !== 'done');
   view().innerHTML = `
     <div class="card">
       <h2>المراحل</h2>
       <p class="muted">كل أمر بيمشي: قيد التصنيع → جاهز → اتسلّم → اتركّب. الحالة على الأمر نفسه.</p>
       ${sum.rows.map((r) => `<div class="sum"><span>${esc(r.name)}</span><b>${esc(r.count)}</b></div>`).join('')}
+      ${doneNoInstall.length ? `<div class="sum"><span>${t('inst.doneNoInstall')}</span><b>${arDigits(doneNoInstall.length)}</b></div>
+      <p class="muted" style="font-size:12px;margin:4px 2px 0">${t('inst.doneNoInstallNote')}</p>` : ''}
     </div>
     <div class="card">
       <h2>جدول التركيب</h2>
@@ -18320,9 +18324,8 @@ function viewInstalls() {
 }
 /** مرحلة التركيب ← مرحلة الأمر. مرحلة واحدة في مكانين لازم يتفقوا. */
 const PROD_STAGE_OF_INSTALL = { made: 'making', ready: 'making', delivered: 'installing', installed: 'done' };
-// العكس: أمر وصل «تركيب» يبقى سجل التسليم «اتسلّم»، وأمر «تم» يبقى «اتركّب».
-// الاتجاه الواحد كان بيخلي /installs يقول «قيد التصنيع» لأمر مكتوب عليه «تم».
-const INSTALL_OF_PROD = { installing: 'delivered', done: 'installed' };
+// أمر خلص «تم» من غير ما حد يسجل تركيب: بيتشال من قايمة التركيب المعلّقة، وبيتعرض
+// في سطر لوحده في /installs — ومش بيتحسب «اتركّب» (قرار مينا ٢٦ ديسمبر).
 
 // ===== الدهان =====
 function viewPainting() {
