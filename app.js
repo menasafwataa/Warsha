@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v967 · 2026-12-26';
+const APP_VERSION = 'v968 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v967'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v968'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2519,11 +2519,15 @@ function curSym() {
   return (getLang() === 'en' ? (c.en || c.code) : c.ar) || c.code;
 }
 
+/** أسماء أنواع الحسابات اللي جاية من treasury.js عربي — بترجى للعرض في الوضع الإنجليزي. */
+const ACCOUNT_KIND_EN = { 'خزنة': 'Cash box', 'بنك': 'Bank', 'صندوق': 'Box', 'محفظة': 'Wallet' };
+
 function trKind(kind) {
   const key = TR_KINDS[kind];
   if (key) { const v = t(key); if (v && v !== key) return v; }
   // v727: أنواع الحركة اللي مش في الجدول كانت بتفضل عربي في الوضع الإنجليزي
   if (getLang() === 'en' && KIND_EN[kind]) return KIND_EN[kind];
+  if (getLang() === 'en' && ACCOUNT_KIND_EN[kind]) return ACCOUNT_KIND_EN[kind];
   return kind;
 }
 
@@ -15342,7 +15346,7 @@ function viewMoney() {
     </div>
     <div class="card">
       <h2>${esc(t('money.accounts'))}</h2>
-      ${[...m.cash.rows, ...m.bank.rows].map((a) => `<div class="sum"><span>${esc(accountLabel(a.name))}</span><span>${esc(kindOfAccount(a.kind))} · ${egp(a.balance)}</span></div>`).join('') || `<p class="muted">${esc(t('money.noAccounts'))}</p>`}
+      ${[...m.cash.rows, ...m.bank.rows].map((a) => `<div class="sum"><span>${esc(accountLabel(a.name))}</span><span>${esc(trKind(kindOfAccount(a.kind)))} · ${egp(a.balance)}</span></div>`).join('') || `<p class="muted">${esc(t('money.noAccounts'))}</p>`}
     </div>
     <div class="card">
       <h2>${esc(t('money.suppliers'))}</h2>
