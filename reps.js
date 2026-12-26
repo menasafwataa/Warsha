@@ -68,6 +68,7 @@ export function commissionReport(payments = [], settings = {}, { from, to } = {}
     const commission = r2(amounts.reduce((a, x) => a + num(x), 0));
     return {
       repId: rep.id, repName: rep.name, ratePct: rep.ratePct, flat: rep.flat,
+      rateSet: rep.rateSet, flatSet: rep.flatSet,
       payments: mine.length, collected,
       commission: commissionKnown ? commission : null,
       commissionKnown,
