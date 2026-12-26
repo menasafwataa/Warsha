@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1036 · 2026-12-26';
+const APP_VERSION = 'v1037 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1036'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1037'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3210,11 +3210,11 @@ function viewEditor(orderId) {
       </div>
     </details>
     <a class="btn block" data-step-card="all" id="cutBtn" href="#/order/${existing ? esc(existing.id) : 'new'}/cut" style="margin-top:8px">قايمة القص</a>
-    ${existing ? `<a class="btn block" href="#/order/${esc(existing.id)}/buy" style="margin-top:8px">الشراء والقص (نواقص · أمر شراء · زجاج · خريطة)</a>` : ''}
+    ${existing ? `<a class="btn block" href="#/order/${esc(existing.id)}/buy" style="margin-top:8px">${esc(t('ord.buyLink'))}</a>` : ''}
     <div class="sum" id="discRow" data-step-card="all" hidden><span>${t('inv.discount')}</span><b id="discAmt"></b></div>
     <div class="totalbar" data-step-card="all"><span>الإجمالي</span><b id="total">—</b><span id="estPriceTag" style="font-size:11.5px;font-weight:600;color:#8a4b00"></span></div>
     <p class="note" id="totalErr" data-step-card="all" hidden style="margin:2px 2px 0;color:#b3261e"></p>
-    <button class="btn" type="button" id="approvePrice" data-step-card="all" hidden style="margin-top:6px">اعتماد السعر المقترح كسعر للأمر</button>
+    <button class="btn" type="button" id="approvePrice" data-step-card="all" hidden style="margin-top:6px">${esc(t('ord.approvePrice'))}</button>
     <div id="editorDelta" data-step-card="all" hidden style="border:2px solid #b3261e;border-radius:12px;padding:10px;margin:8px 0"></div>
     ${profileEstimateTag(state.settings)?`<p class="note" id="estTag" style="margin:4px 2px 0;color:#8a4b00">${esc(profileEstimateTag(state.settings))}</p>`:''}
     <p class="note" id="warn" hidden></p>
@@ -3270,7 +3270,7 @@ function viewEditor(orderId) {
     const ps = MS().profileSystems[psId] || {};
     const set = (ps.rules || {})[type] || {};
     const keys = Object.keys(set).filter((k) => k !== 'n' && Number(k) > 0).map(Number).sort((a, b) => a - b);
-    return keys.length ? keys.join(' · ') : 'مفيش';
+    return keys.length ? keys.join(' · ') : t('ord.docNone');
   };
 
   // معادلة التكسيم للوحدة دي: نفس الأرقام اللي المحرك بيستخدمها، مكتوبة بالمليمتر ومعاها مصدرها
@@ -3376,7 +3376,7 @@ function viewEditor(orderId) {
         ${u.system === 'kitchen' ? `<div id="fit-${esc(u.id)}">${fittingsHtml(u)}</div>` : ''}
         ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
           <input data-unit="${esc(u.id)}" data-field="leaves" type="text" inputmode="decimal" inputmode="numeric" min="1" max="24" value="${esc(u.leaves == null ? 1 : u.leaves)}">
-          <div class="muted" style="font-size:12px">الجدول الموثق فيه ${esc(documentedLeaves(u.profileSystem, u.system))} — ${t(profile.strictDeductions?'ded.strictCount':'ded.otherCount')}</div></div>` : ''}
+          <div class="muted" style="font-size:12px">${esc(t('ord.documentedLeaves', { n: documentedLeaves(u.profileSystem, u.system) }))} — ${t(profile.strictDeductions?'ded.strictCount':'ded.otherCount')}</div></div>` : ''}
         <div class="field"><label>${t('unit.sashes')}</label>
           <div class="row" style="gap:6px;align-items:center">
             <input data-unit="${esc(u.id)}" data-field="sashes" type="text" inputmode="decimal" inputmode="numeric" min="1" max="8" value="${esc(u.sashes == null ? 1 : u.sashes)}" style="flex:1">
@@ -3699,7 +3699,7 @@ function viewEditor(orderId) {
           : (line.source === 'التكلفة + الهامش' && !draft.priceApproved
             ? `<b>${esc(t('ord.notRecorded'))}</b> — ${esc(t('ord.suggested'))}: ${line.areaM2} ${t('common.m2')} × ${egp(line.pricePerM2)} = ${egp(line.total)}`
             : `${line.areaM2} ${t('common.m2')} × ${egp(line.pricePerM2)} = <b>${egp(line.total)}</b>`)
-          + ` · <span class="muted">${esc(t('ord.priceFrom'))} ${esc(line.source === 'التكلفة + الهامش' && draft.priceApproved ? t('ord.approved') : priceSourceText(line.source))}</span>`)
+          + ` · <span class="muted">${esc(t('ord.priceFrom'))} ${esc(line.source === 'التكلفة + الهامش' && draft.priceApproved ? t('ord.approved') : priceSourceText(line.source, getLang()))}</span>`)
         : (unitSizeState(u) === 'empty'
           ? '<span class="muted">اكتب العرض والارتفاع بالسنتيمتر</span>'
           : `<span class="muted">${esc(reason || '—')}</span>`);
@@ -20432,29 +20432,29 @@ function viewAlternatives(orderId) {
       <h2>نفس الأمر بقطاع أو لون تاني</h2>
       <p class="muted">الحساب بنفس محرك الأمر — مفيش حساب موازي. الأرخص للعميل مش دايمًا أعلى ربح للورشة، والجدول بيوريك الاتنين.</p>
       <div class="row">
-        <div style="flex:1.4"><label>القطاع</label><select id="altPs">
+        <div style="flex:1.4"><label>${esc(t('alt.profile'))}</label><select id="altPs">
           <option value="">زي ما هو</option>
           ${profiles.map((p) => `<option value="${esc(p.key)}" ${chosen.profileSystem === p.key ? 'selected' : ''}>${esc(p.name)}${p.vendor ? ' · ' + esc(p.vendor) : ''}</option>`).join('')}
         </select></div>
-        <div style="flex:1"><label>اللون</label><select id="altColor">
+        <div style="flex:1"><label>${esc(t('alt.colour'))}</label><select id="altColor">
           <option value="">زي ما هو</option>
           ${colours.map((c) => `<option value="${esc(c)}" ${chosen.colour === c ? 'selected' : ''}>${esc(colourLabel(c))}</option>`).join('')}
         </select></div>
       </div>
-      <button class="btn primary block" id="altGo" style="margin-top:8px">احسب البديل</button>
+      <button class="btn primary block" id="altGo" style="margin-top:8px">${esc(t('alt.calc'))}</button>
     </div>
     <div class="card">
-      <h2>المقارنة</h2>
+      <h2>${esc(t('alt.compare'))}</h2>
       ${table.rows.map((r, i) => `<div style="border-top:1px solid #e6e3dd;padding:8px 0">
-        <div class="sum"><span><b>${esc(r.label)}</b></span><span>${r.sale != null ? egp(r.sale) : 'السعر مش متسجل'}${r.perM2 != null ? ` · ${egp(r.perM2)}/م²` : ''}</span></div>
-        <div class="sum" style="font-size:13px"><span>التكلفة ${r.cost != null ? egp(r.cost) : 'مش متسجلة'} · الربح ${r.profit != null ? egp(r.profit) : 'مش معروف'}</span>
-          <span>${i === 0 ? '' : `${r.saleDelta != null ? 'فرق السعر ' + egp(r.saleDelta) : ''} ${r.profitDelta != null ? ' · فرق الربح ' + egp(r.profitDelta) : ''}`}</span></div>
-        ${r.failed ? '<div class="muted" style="font-size:12px">الحساب ما كملش (بيانات ناقصة)</div>' : ''}
+        <div class="sum"><span><b>${esc(r.label === 'الأساس' ? t('alt.baseline') : r.label)}</b></span><span>${r.sale != null ? egp(r.sale) : esc(t('alt.notPriced'))}${r.perM2 != null ? ` · ${egp(r.perM2)}/م²` : ''}</span></div>
+        <div class="sum" style="font-size:13px"><span>${esc(t('alt.costProfit', { c: r.cost != null ? egp(r.cost) : t('alt.notCosted'), p: r.profit != null ? egp(r.profit) : t('alt.unknownProfit') }))}</span>
+          <span>${i === 0 ? '' : `${r.saleDelta != null ? esc(t('alt.priceDelta', { v: egp(r.saleDelta) })) : ''} ${r.profitDelta != null ? ' · ' + esc(t('alt.profitDelta', { v: egp(r.profitDelta) })) : ''}`}</span></div>
+        ${r.failed ? `<div class="muted" style="font-size:12px">${esc(t('alt.notDone'))}</div>` : ''}
       </div>`).join('')}
-      ${table.bestProfit ? `<p class="muted">أعلى ربح: ${esc(table.bestProfit.label)} · ${table.bestProfit.profit != null ? egp(table.bestProfit.profit) : '—'}</p>` : ''}
-      ${table.cheapest ? `<p class="muted">أرخص للعميل: ${esc(table.cheapest.label)} · ${table.cheapest.sale != null ? egp(table.cheapest.sale) : '—'}</p>` : ''}
+      ${table.bestProfit ? `<p class="muted">${esc(t('alt.bestProfit', { l: table.bestProfit.label === 'الأساس' ? t('alt.baseline') : table.bestProfit.label, v: table.bestProfit.profit != null ? egp(table.bestProfit.profit) : '—' }))}</p>` : ''}
+      ${table.cheapest ? `<p class="muted">${esc(t('alt.cheapest', { l: table.cheapest.label === 'الأساس' ? t('alt.baseline') : table.cheapest.label, v: table.cheapest.sale != null ? egp(table.cheapest.sale) : '—' }))}</p>` : ''}
     </div>
-    ${options.length && table.rows[1] && !table.rows[1].failed ? `<button class="btn block" id="altUse">استخدم البديل على الأمر</button>` : ''}
+    ${options.length && table.rows[1] && !table.rows[1].failed ? `<button class="btn block" id="altUse">${esc(t('alt.use'))}</button>` : ''}
     <div style="height:12px"></div>`;
   const root = view();
   root.querySelector('#altPs').onchange = (e) => { chosen.profileSystem = e.target.value; };

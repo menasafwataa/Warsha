@@ -8,6 +8,8 @@
 
 
 export const AR_EN = {
+  // v1037: تحذيرات محرك التكلفة كانت بتطلع عربي في الشاشة الإنجليزية
+  "السعر من سعر الورشة العام، مش من النوع — سجّل سعر النوع عشان يبقى رقمه هو.": "The price comes from the workshop rate, not the work type — record a type price so it uses its own.",
   // v1034: نصوص كانت فاضلة عربي في الشاشات الإنجليزية (تشخيص، مورد، بدائل، مواد، ملصقات)
   "ملف التشخيص": "Diagnostics file",
   "آخر محاولة حفظ سجّلت تفاصيل. الملف ده للدعم الفني — مفيش فيه أسماء عملاء ولا مبالغ.": "The last save attempt recorded details. This file is for technical support — it has no customer names and no amounts.",
