@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v993 · 2026-12-26';
+const APP_VERSION = 'v994 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v993'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v994'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4993,7 +4993,14 @@ function viewOrder(id) {
       ${Array.isArray(o.stageHistory) && o.stageHistory.length
         ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(t('ord.stageHistory', { list: o.stageHistory.map((h) => stageNameOf(h.stage) + ' ' + arDate(String(h.at || ''))).join(' · ') }))}</div>`
         : ''}
-      <div class="muted" style="font-size:12px;margin-top:6px">${t('ord.snapshot')}</div>
+      ${(() => {
+        // v994: الجملة كانت بتقول «الأرقام مش بتتغير بتعديل الإعدادات» وهي مش صحيحة لأمر
+        // مالوش سعر متر مثبّت: قِستها — رفع سعر المتر من 3,000 لـ3,300 خلّى «البيع» في أمر
+        // قديم يتغيّر من 14,300 لـ15,680. بنقول الحقيقة: السعر المثبّت بيحفظ، واللي مالهوش
+        // سعر مثبّت بيتحرك مع الإعدادات — ونقول إزاي يثبته.
+        const pinned = o.pricePerM2 != null && Number(o.pricePerM2) > 0;
+        return `<div class="muted" style="font-size:12px;margin-top:6px">${pinned ? t('ord.snapshotPinned', { p: egp(o.pricePerM2) }) : t('ord.snapshotLive')}</div>`;
+      })()}
     </div>
     ${(() => {
       if (!inv) return '';
