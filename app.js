@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v978 · 2026-12-26';
+const APP_VERSION = 'v979 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v978'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v979'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1741,7 +1741,7 @@ async function seedDemo() {
     note: 'شيك للمورد', workshopId: wid(), currency: moneyCurrency().code };
   await db.put('supplierMoves', chq); state.supplierMoves = [...(state.supplierMoves || []), chq];
   const ret = {
-    id: 'demo-ret1', workshopId: wid(), supplierId: sup.id, date: `${m}-03`, terms: 'credit',
+    id: 'demo-ret1', workshopId: wid(), supplierId: sup.id, kind: 'purchase', date: `${m}-03`, terms: 'credit',
     reason: 'عوج في عودين', noPurchasesConfirmed: true,
     lines: [{ profileSystem: 'mac_tango60', role: 'frame', color: 'أبيض', bars: 1, pricePerBar: 250 }],
     amount: 250, currency: moneyCurrency().code

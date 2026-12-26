@@ -89,9 +89,17 @@ export function purchaseReturnRecord({ supplierId, deliveryId, date, lines, reas
   };
 }
 
+/**
+ * نوع المرتجع: النوع مكتوب على المستند، وأي سجل قديم/مستورد مالوش نوع بنعرفه من طرفه
+ * (مورد = مرتجع شراء، عميل = مرتجع بيع). قبل كده السجل اللي من غير `kind` كان **بيختفي**
+ * من كشف المورد ومن حساب العميل — مستند بيحرّك رصيد ومش ظاهر في أي كشف.
+ */
+export const isPurchaseReturn = (r) => !!r && (r.kind === 'purchase' || (!r.kind && !!r.supplierId && !r.customerId));
+export const isSaleReturn = (r) => !!r && (r.kind === 'sale' || (!r.kind && !!r.customerId && !r.supplierId));
+
 /** مجموع مرتجعات البيع لفاتورة معيّنة (عشان ما يترجعش أكتر من الفاتورة). */
 export function returnedOfInvoice(returns = [], invoiceId) {
-  return r2(returns.filter((r) => r.kind === 'sale' && r.invoiceId === invoiceId)
+  return r2(returns.filter((r) => isSaleReturn(r) && r.invoiceId === invoiceId)
     .reduce((a, r) => a + (Number(r.amount) || 0), 0));
 }
 
@@ -106,7 +114,7 @@ export function returnableOfInvoice(invoice, returns = []) {
 export function saleCashRefunds(returns = []) {
   // الكاش اللي طلع من الدرج فعلًا. المرتجع ممكن يكون أكبر من المدفوع،
   // فجزء منه كاش وجزء رصيد للعميل — وcashAmount هو اللي اتحرك نقدًا.
-  return r2(returns.filter((r) => r.kind === 'sale')
+  return r2(returns.filter((r) => isSaleReturn(r))
     .reduce((a, r) => a + (Number(r.cashAmount != null ? r.cashAmount : (r.refund === 'cash' ? r.amount : 0)) || 0), 0));
 }
 
@@ -127,7 +135,7 @@ export function cashRefundCap(invoice = {}, returns = []) {
  * كده الخزنة + مستحق العميل = صافي البضاعة اللي معاه في كل الحالات.
  */
 export function netCustomerOutstanding(account, returns = [], customerId) {
-  const mine = returns.filter((r) => r.kind === 'sale' && r.customerId === customerId);
+  const mine = returns.filter((r) => isSaleReturn(r) && r.customerId === customerId);
   const ret = r2(mine.reduce((a, r) => a + (Number(r.amount) || 0), 0));
   const refunds = saleCashRefunds(mine);
   return { returns: ret, refunds, outstanding: r2((account.outstanding || 0) - ret + refunds) };
@@ -138,7 +146,7 @@ export function netCustomerOutstanding(account, returns = [], customerId) {
  * آجل → بيقلّل اللي علينا · نقدي → المورد رجّع الفلوس (مش بيرجع في الرصيد، بيتسجل في الخزنة).
  */
 export function supplierReturnEffect(supplierTotals, returns = [], supplierId) {
-  const mine = returns.filter((r) => r.kind === 'purchase' && r.supplierId === supplierId);
+  const mine = returns.filter((r) => isPurchaseReturn(r) && r.supplierId === supplierId);
   // المرتجع بيتخصم بقيمته + ضريبته، بنفس الدالة اللي الفاتورة بتتسجل بيها.
   // كان بياخد amount لوحده: فاتورة ١٠٠٠+١٤٠ ومرتجع كامل كان بيسيب ١٤٠ عليك للمورد
   // وهي مش موجودة — رقم في إقرار ضريبة ورقم على كشف المورد.
@@ -152,11 +160,11 @@ export function stockMovesOfReturns(returns = []) {
   const inRows = [];
   const outRows = [];
   for (const r of returns) {
-    if (r.kind === 'sale') {
+    if (isSaleReturn(r)) {
       for (const l of r.restock || []) {
         inRows.push({ profileSystem: l.profileSystem, role: l.role, color: l.color, bars: l.bars, barLengthMm: l.barLengthMm, from: r.id });
       }
-    } else if (r.kind === 'purchase') {
+    } else if (isPurchaseReturn(r)) {
       for (const l of r.lines || []) {
         outRows.push({ profileSystem: l.profileSystem, role: l.role, color: l.color, bars: l.bars, barLengthMm: l.barLengthMm, from: r.id });
       }

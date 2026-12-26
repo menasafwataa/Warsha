@@ -1,3 +1,4 @@
+import { isPurchaseReturn } from './returns.js';
 import { purchaseTotalOf } from './purchases.js';
 import { todayISO, moneyLang } from './model.js';
 
@@ -196,7 +197,7 @@ export function supplierStatement(supplier = {}, moves = [], opts = {}) {
   const returns = opts.returns || [];
   const supplierId = opts.supplierId != null ? opts.supplierId : supplier.id;
   const retRows = returns
-    .filter((r) => r && r.kind === 'purchase' && r.supplierId === supplierId && (r.terms || 'credit') === 'credit')
+    .filter((r) => isPurchaseReturn(r) && r.supplierId === supplierId && (r.terms || 'credit') === 'credit')
     .map((r) => ({
       id: r.id, date: r.date, kind: 'purchaseReturn',
       amount: r2(purchaseTotalOf(r) || 0), taxAmount: r2(Number(r.taxAmount) || 0),
