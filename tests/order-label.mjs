@@ -21,9 +21,11 @@ ok('خطة البنشات بتعرض «#o1» مش «demo-o1»', () => {
   assert.deepEqual(labels.map(plain), ['#o1']);
 });
 
-ok('خطة البنشات بتعرض «#o-novtest» للمعرّف العادي', () => {
+// v1040: الخطة بقت بتقرا من orderDocLabel (نفس مصدر كل الشاشات)، والاسم هناك
+// آخر جزء من المعرّف — «#novtest» مش «#o-novtest» — عشان مايتعرضش «#o-my3mcv81-nsp46».
+ok('خطة البنشات بتعرض نفس شكل القايمة للمعرّف العادي', () => {
   const plan = benchPlan([order('o-novtest')], benches, { today: '2026-12-01' });
-  assert.deepEqual(plan.days.flatMap((d) => d.items.map((i) => plain(i.label))), ['#o-novtest']);
+  assert.deepEqual(plan.days.flatMap((d) => d.items.map((i) => plain(i.label))), ['#novtest']);
 });
 
 ok('تقرير الوعد (المتأخر) بيعرض نفس الشكل', () => {

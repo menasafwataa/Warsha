@@ -13,14 +13,13 @@
 //   في الخطر  = الوعد فاضل له أيام أقل من الأيام اللي لسه محتاجة شغل على البنش
 //   مظبوط     = الخطة بتخلص قبل الوعد
 
+import { orderDocLabel } from './model.js';
+
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-/** اسم الأمر اللي المستخدم بيشوفه: «#o1» مش المعرّف الخام «demo-o1».
- *  القوايم كانت بتعرض «#o1» وخطة البنشات بتعرض «demo-o1» — نفس الأمر برقمين. */
-const docLabel = (o) => {
-  const id = typeof o === 'string' ? o : String((o && o.id) || '');
-  // \u200E (LRM): من غيرها «#o1» جوه سطر عربي بيتعرض «o1#».
-  return id ? '\u200E#' + id.replace(/^demo-/, '') : '';
-};
+/** اسم الأمر اللي المستخدم بيشوفه — من نفس مصدر كل الشاشات (model.js): رقم الأمر
+ *  (#1) قبل أي اسم تاني، والمعرّف الخام مايتعرضش. خطة البنشات كانت بتكتب «#o1»
+ *  من المعرّف الخام والقايمة تحتها بتكتب «#1» — نفس الأمر برقمين. */
+const docLabel = (o) => orderDocLabel(typeof o === 'string' ? { id: o } : o);
 const dayMs = 24 * 60 * 60 * 1000;
 const iso = (d) => new Date(d).toISOString().slice(0, 10);
 const parse = (d) => new Date(`${String(d).slice(0, 10)}T00:00:00Z`).getTime();
