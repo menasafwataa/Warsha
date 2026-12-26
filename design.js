@@ -19,7 +19,7 @@ const num = (v) => {
 };
 
 const COLORS = {
-  floor: '#efece5', wall: '#0f3d3e', wallFill: '#f7f5f0',
+  floor: '#efece5', wall: '#23282e', wallFill: '#f7f5f0',
   unit: '#3f7d6e', unitFill: 'rgba(63,125,110,0.18)', selected: '#b45309',
   opening: '#d97706', text: '#2a2a2a', measure: '#9b1c1c'
 };
@@ -1182,7 +1182,7 @@ export function mountDesign(root, opts) {
     const fade = Math.min(1, Math.max(0, (total - elapsed) / 0.6));
     c2.save();
     c2.globalAlpha = 0.82 * fade;
-    c2.fillStyle = '#0f3d3e';
+    c2.fillStyle = '#23282e';
     const panelW = Math.round(W * 0.44);
     c2.fillRect(0, 0, panelW, H);
     c2.globalAlpha = fade;

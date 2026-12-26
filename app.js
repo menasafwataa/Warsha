@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1009 · 2026-12-26';
+const APP_VERSION = 'v1010 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1009'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1010'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -946,7 +946,11 @@ function applyNavLabels() {
   const map = { home: 'nav.home', orders: 'nav.orders', customers: 'nav.customers', shop: 'nav.shop', settings: 'nav.settings' };
   for (const a of document.querySelectorAll('#tabs a[data-tab]')) {
     const key = map[a.dataset.tab];
-    if (key) a.textContent = t(key);
+    if (!key) continue;
+    // الأيقونة جوه الشريط: النص بيتكتب في الـspan عشان SVG ما يتمسحش
+    const span = a.querySelector('span');
+    if (span) span.textContent = t(key);
+    else a.textContent = t(key);
   }
   const title = document.getElementById('title');
   if (title && !title.dataset.keep) title.textContent = t('nav.home');
@@ -11761,7 +11765,7 @@ function viewProfileEdit(id) {
   const goCal = $('#goCalibrate', root);
   if (goCal) goCal.onclick = () => {
     const card = $('#calCard', root);
-    if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); card.style.outline = '2px solid #0f3d3e'; setTimeout(() => { card.style.outline = ''; }, 1800); }
+    if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); card.style.outline = '2px solid #23282e'; setTimeout(() => { card.style.outline = ''; }, 1800); }
   };
   // تطبيق جدول منشور على القطاع: كل عدد درف عنده بيتكتب بأرقامه ومصدره
   const applyEntry = async (id) => {
@@ -17562,7 +17566,7 @@ function viewSubscribe() {
             ${key === 'video' ? `<div class="sub muted" style="font-size:11.5px">${esc(t('pro.videoWhere'))}</div>` : ''}
           </div>
           <div style="text-align:end">
-            ${st.pro ? `<b style="font-size:12px;color:#0f766e">${esc(t('pro.featureOpen'))}</b>`
+            ${st.pro ? `<b style="font-size:12px;color:#b45309">${esc(t('pro.featureOpen'))}</b>`
               : (route ? `<a class="btn" href="${esc(route)}">${esc(t('pro.featureSee'))}</a>` : '')}
           </div>
         </div>`;

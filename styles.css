@@ -19,18 +19,23 @@
 
 :root {
   --ad-h: 0px;
-  --ink: #16302f;
-  --ink-soft: #5b6f6e;
-  --teal: #0f3d3e;
-  --teal-2: #17605f;
-  --cream: #faf7f2;
+  /* هوية ورشة: فحمي معدني + برتقالي عسلي. الحسابات زي ما هي — ده لون وشكل بس. */
+  --ink: #191d21;
+  --ink-soft: #5c656f;
+  --teal: #23282e;
+  --teal-2: #3b444d;
+  --cream: #e9e7e2;
   --card: #ffffff;
-  --line: #e2ded5;
-  --accent: #a84a2f;
+  --line: #d6d3cc;
+  --accent: #b3261e;
   --ok: #2f7d5f;
   --warn: #8a5410;
-  --radius: 14px;
-  --tab-h: 58px;
+  --amber: #e08a12;
+  --amber-2: #f2a93b;
+  --metal-1: #2c333a;
+  --metal-2: #1c2126;
+  --radius: 6px;
+  --tab-h: 62px;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -564,7 +569,7 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
   padding: 12px 4px 10px; min-height: 86px; border-radius: 14px; background: #fff;
   border: 1px solid var(--line); text-decoration: none; color: inherit; }
 .mini .micon { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px;
-  border-radius: 12px; background: #eef3f2; color: #0f3d3e; }
+  border-radius: 12px; background: #eeeae2; color: var(--teal-2); }
 .mini .micon svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.7; }
 .mini.off .micon { background: #f2f0ea; color: #9a9488; }
 .mini.off { opacity: .45; }
@@ -605,13 +610,13 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .d3bar .dbar { flex: 0 0 auto; min-width: 76px; height: 54px; border-radius: 14px; border: 1px solid #d7dfdd; background: #fff; font-size: 13px; padding: 0 10px; overflow: visible; white-space: nowrap; text-overflow: clip; letter-spacing: 0; }
 .d3bar .dbar.primary { min-width: 92px; }
 .d3bar input[type=file] { display: none; }
-.d3bar .dbar.primary { background: #0f3d3e; color: #fff; border-color: #0f3d3e; }
+.d3bar .dbar.primary { background: linear-gradient(180deg, var(--amber-2), var(--amber)); color: #1b1f24; border-color: #c9780a; font-weight: 800; }
 .d3bar .dbar.ic { flex: 0 0 auto; min-width: 46px; font-size: 13px; }
 .d3sheet { position: fixed; z-index: 6; inset-inline: 0; bottom: 0; background: var(--card); border-radius: 18px 18px 0 0;
   padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 24px #0002; }
 .d3sheetin { max-width: 750px; margin: auto; }
 .shapebtn { flex: 1; height: 92px; border-radius: 16px; border: 1px solid #d7dfdd; background: #fff; font-size: 17px; }
-.shapebtn.on { background: #0f3d3e; color: #fff; border-color: #0f3d3e; }
+.shapebtn.on { background: var(--metal-2); color: #fff; border-color: var(--amber); box-shadow: inset 0 -3px 0 var(--amber); }
 .d3row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-size: 16px; }
 .d3row span { flex: 1; }
 .colbtn { width: 92px; height: 64px; border-radius: 14px; border: 1px solid #d7dfdd; font-size: 12px; }
@@ -662,7 +667,7 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .sheethead b { font-size: 15px; }
 .colgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 52vh; overflow-y: auto; padding-bottom: 4px; }
 .colcard { display: flex; flex-direction: column; gap: 4px; align-items: stretch; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
-.colcard.on { border: 2px solid #0f3d3e; box-shadow: 0 0 0 2px #0f3d3e22; }
+.colcard.on { border: 2px solid var(--amber); box-shadow: 0 0 0 2px rgba(224,138,18,.18); }
 .colcard .colsw { display: block; height: 42px; border-radius: 8px; border: 1px solid #0001; overflow: hidden; }
 .colcard .colsw img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .colcard .colname { font-size: 12px; font-weight: 600; }
@@ -675,7 +680,7 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 .colrow .colchip { scroll-snap-align: start; }
 .colrow::-webkit-scrollbar { display: none; }
 .colchip { flex: 0 0 auto; width: 74px; display: flex; flex-direction: column; gap: 3px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 5px; }
-.colchip.on { border: 2px solid #0f3d3e; box-shadow: 0 0 0 2px #0f3d3e22; }
+.colchip.on { border: 2px solid var(--amber); box-shadow: 0 0 0 2px rgba(224,138,18,.18); }
 .colchip .colsw { display: block; height: 34px; border-radius: 8px; border: 1px solid #0001; overflow: hidden; }
 .colchip .colsw img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .colchip .colname { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -684,7 +689,7 @@ input.big, select.big { font-size: 19px !important; padding: 14px 12px !importan
 /* اختيار الجزء في لوحة الألوان */
 .coltargets { display: flex; gap: 6px; margin-bottom: 10px; }
 .coltargets .dpreset { flex: 1 1 0; font-size: 12px; }
-.coltargets .dpreset.on { background: #0f3d3e; color: #fff; border-color: #0f3d3e; }
+.coltargets .dpreset.on { background: var(--metal-2); color: #fff; border-color: var(--amber); }
 
 /* زرار الطباعة في شاشات الورق: ثابت تحت عشان ما يغيبش لو الورقة طويلة */
 #doPrint, #doPrintGuide { position: sticky; bottom: 10px; z-index: 30; box-shadow: 0 -2px 12px rgba(0,0,0,.12); }
@@ -739,4 +744,97 @@ body.print-receipt .paper td::before, body.print-receipt .paper td::after { cont
   .paper thead, .doc-print thead { display: table-header-group !important; }
   .paper tr, .doc-print tr { display: table-row !important; }
   .paper td, .paper th, .doc-print td, .doc-print th { display: table-cell !important; }
+}
+
+/* ===== هوية الورشة: معدني صناعي (٢٦ ديسمبر) =====
+   الشكل بس: نفس الأصناف والمنطق. الفحمي للأدوات، العسلي للأزرار الأساسية،
+   زوايا شبه مستقيمة، وعناوين أعرض. */
+html, body {
+  background:
+    radial-gradient(120% 60% at 50% -10%, rgba(255,255,255,.9) 0%, rgba(255,255,255,0) 60%),
+    linear-gradient(175deg, #efedea 0%, #e7e5e0 45%, #e2e0da 100%);
+  background-attachment: fixed;
+}
+#topbar {
+  background: linear-gradient(180deg, var(--metal-1), var(--metal-2));
+  border-bottom: 3px solid var(--amber);
+  box-shadow: 0 2px 8px rgba(15,18,22,.35);
+}
+#topbar h1 { font-size: 19px; font-weight: 800; letter-spacing: 0; }
+.ghost {
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16);
+  border-radius: 4px; color: #f4f1ec;
+}
+.net { box-shadow: 0 0 0 2px rgba(255,255,255,.12); }
+.netlabel { color: #f0c88a; }
+
+.card {
+  border-radius: 6px; border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(20,24,28,.05);
+}
+.card h2 {
+  color: var(--ink); font-weight: 800; font-size: 15px;
+  display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+}
+.card h2::before {
+  content: ''; width: 4px; height: 15px; border-radius: 1px;
+  background: var(--amber); flex: 0 0 auto;
+}
+label { font-weight: 600; color: #4c545d; }
+input, select, textarea {
+  border-radius: 4px; border: 1px solid #ccd1d5; min-height: 48px;
+  background: #fff; box-shadow: inset 0 1px 0 rgba(20,24,28,.03);
+}
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--amber); outline-offset: 0; border-color: var(--amber); }
+
+.btn { border-radius: 4px; border: 1px solid #ccd1d5; font-weight: 700; min-height: 48px; background: #fff; }
+.btn.primary {
+  background: linear-gradient(180deg, var(--amber-2), var(--amber));
+  border-color: #c9780a; color: #1b1f24; min-height: 52px;
+  box-shadow: 0 2px 0 rgba(0,0,0,.14);
+}
+.btn.primary:active { box-shadow: 0 1px 0 rgba(0,0,0,.14); }
+.btn.block { font-size: 16px; }
+.btn.danger { color: var(--accent); border-color: #e3c6c2; }
+.btn:active { transform: translateY(1px); }
+.tabs .btn { border-radius: 4px; }
+.tabs .btn[aria-pressed="true"] {
+  background: linear-gradient(180deg, var(--metal-1), var(--metal-2));
+  border-color: var(--metal-2); color: #fff; box-shadow: inset 0 -3px 0 var(--amber);
+}
+.x { border-radius: 4px; }
+.unit { border-radius: 6px; }
+.item { border-radius: 4px; border-color: var(--line); box-shadow: 0 1px 1px rgba(20,24,28,.04); }
+.item .name { font-weight: 800; }
+.item .amt { font-weight: 800; }
+.totalbar {
+  background: linear-gradient(180deg, var(--metal-1), var(--metal-2));
+  border-radius: 4px; box-shadow: 0 -2px 10px rgba(15,18,22,.25);
+  border-inline-start: 4px solid var(--amber);
+}
+.totalbar b { color: var(--amber-2); }
+#tabs {
+  background: linear-gradient(180deg, #23282e, #1a1e22);
+  border-top: 1px solid #333a41;
+}
+#tabs a { color: #9aa3ac; font-weight: 600; }
+#tabs a.on { color: var(--amber-2); font-weight: 800; }
+#tabs a.on svg { stroke: var(--amber-2); }
+#tabs a svg { width: 20px; height: 20px; stroke: #9aa3ac; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#toast {
+  background: var(--metal-2); border-radius: 4px; border-inline-start: 4px solid var(--amber);
+  box-shadow: 0 8px 22px rgba(0,0,0,.28);
+}
+.save-msg { border-radius: 4px; }
+.badge { border-radius: 3px; background: #eceae4; color: var(--teal-2); font-weight: 700; }
+.badge.warn { background: #fdf1e3; }
+.sum { border-radius: 0; }
+.paper { border-radius: 6px; }
+.paper .sum.big { border-top: 2px solid var(--amber); }
+summary { color: var(--teal-2); font-weight: 700; }
+.empty { color: #6b747d; }
+@media print {
+  /* الورق أبيض وأسود: الهوية مالهاش لازمة على مستند بيتسلّم */
+  .card h2::before { background: #333 !important; }
+  .paper .sum.big { border-top-color: #333 !important; }
 }

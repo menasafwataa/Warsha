@@ -181,7 +181,7 @@ export function openWizard({ plan, onPreview, onFinish, onClose }) {
         <span style="margin-inline-start:auto;font-size:12px;color:#5b6b6b">خطوة ${state.step + 1} من ${STEP_TITLES.length}</span>
         <button id="wzClose" style="border:none;background:#eef2f0;border-radius:10px;width:34px;height:34px;font-size:16px">×</button>
       </div>
-      <div style="height:4px;background:#eef2f0;border-radius:99px;margin-bottom:12px"><div style="height:4px;width:${Math.round(((state.step + 1) / STEP_TITLES.length) * 100)}%;background:#0f3d3e;border-radius:99px"></div></div>
+      <div style="height:4px;background:#eef2f0;border-radius:99px;margin-bottom:12px"><div style="height:4px;width:${Math.round(((state.step + 1) / STEP_TITLES.length) * 100)}%;background:#23282e;border-radius:99px"></div></div>
       <div id="wzBody">${body()}</div>
       <div style="display:flex;gap:8px;margin-top:14px">
         ${state.step > 0 ? btn('wzPrev', 'رجوع', false) : ''}
