@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1037 · 2026-12-26';
+const APP_VERSION = 'v1038 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1037'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1038'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -14752,88 +14752,88 @@ function viewBuy(orderId) {
   const accIssuedQty = (id) => (accIssuedMap.has(id) ? accIssuedMap.get(id) : null);
   view().innerHTML = `
     <div class="card">
-      <h2>النواقص = المطلوب − (المخزون + بواقي القص)</h2>
+      <h2>${esc(t('buy.title'))}</h2>
       ${plan.rows.length ? plan.rows.map((r) => `<div class="sum">
         <span>${esc(r.profileName || '')} · ${esc(r.roleName)}${r.color ? ' · ' + esc(r.color) : ''}</span>
-        <span>${r.pieces} قطعة · من البواقي ${r.offcutsUsed} · مطلوب ${r.barsNeeded} · من المخزون ${r.barsFromStock} · <b>يتشرى ${r.barsToBuy}</b></span>
-      </div>`).join('') : '<p class="muted">مفيش قطع في الأمر ده.</p>'}
-      <div class="sum"><span>الإجمالي</span><b>${plan.totals.barsToBuy} عود</b></div>
+        <span>${esc(t('buy.row', { pieces: r.pieces, off: r.offcutsUsed, need: r.barsNeeded, stock: r.barsFromStock, buy: r.barsToBuy }))}</span>
+      </div>`).join('') : `<p class="muted">${esc(t('buy.noPieces'))}</p>`}
+      <div class="sum"><span>${t('common.total')}</span><b>${esc(t('buy.bars', { n: plan.totals.barsToBuy }))}</b></div>
       ${(() => {
         const need = (plan.rows || []).reduce((a, r) => a + Math.max(0, Number(r.barsNeeded) - Number(r.barsFromStock || 0)), 0);
         if (!(need > 0)) return '';
         return `<p style="color:#b00020;font-size:12px;margin:6px 0">⚠ ${getLang() === 'en' ? `Not enough stock: ${need} bars short — only what is available will be issued, the rest stays needed until a supply arrives.` : `المخزون مش كفاية: ناقص ${need} عود — هنصرف المتاح بس، والناقص يفضل مطلوب لحد ما التوريد يوصل.`}</p>`;
       })()}
       <div class="row" style="margin-top:10px">
-        <button class="btn" id="issueBtn">${issued ? 'حدّث صرف المخزون' : 'اخصم من المخزون (صرف)'}</button>
-        <button class="btn" id="offcutBtn">سجّل بواقي القص</button>
-        <button class="btn" id="printBtn">طباعة</button>
+        <button class="btn" id="issueBtn">${issued ? esc(t('buy.issueUpdate')) : esc(t('buy.issueDo'))}</button>
+        <button class="btn" id="offcutBtn">${esc(t('buy.offcut'))}</button>
+        <button class="btn" id="printBtn">${esc(t('buy.print'))}</button>
       </div>
-      ${issued ? `<p class="muted">اتصرف للأمر ده في ${esc(arDate(issued.date))}: ${issued.lines.map((l) => `${esc(roleAr(l.role))} ${l.bars}`).join(' · ')}</p>` : ''}
+      ${issued ? `<p class="muted">${esc(t('buy.issuedAt', { d: arDate(issued.date), lines: issued.lines.map((l) => `${roleAr(l.role)} ${l.bars}`).join(' · ') }))}</p>` : ''}
     </div>
 
     <div class="card" id="accIssueCard">
-      <h2>صرف الإكسسوار (اختياري)</h2>
-      <p class="muted" style="margin:0 0 8px">البنود اللي الأمر محتاجها. الخانة دي <b>كمية إضافية</b>: كل صرف بيتسجل مستند جديد لوحده، والمصروف بيتجمع.</p>
+      <h2>${esc(t('buy.accTitle'))}</h2>
+      <p class="muted" style="margin:0 0 8px">${esc(t('buy.accNote'))}</p>
       ${accNeed.rows.length ? accNeed.rows.map((r) => {
         const left = accBal.has(r.id) ? accBal.get(r.id) : 0;
         const done = accIssuedQty(r.id) || 0;
         const short = Math.round((r.qty - done - left) * 100) / 100;
         return `<div style="border-top:1px solid var(--line);padding:8px 0">
           <div class="sum"><span>${esc(r.name)}${r.code ? ' · ' + esc(r.code) : ''}</span>
-            <span>مطلوب ${arDigits(r.qty)} ${esc(r.unit)} · اتصرف ${arDigits(done)} · متاح ${arDigits(left)}${short > 0 ? ` · <span class="badge warn">ناقص ${arDigits(short)}</span>` : ''}</span></div>
-          <div class="field" style="margin:6px 0 0"><label style="font-size:12px">الكمية الإضافية (${esc(r.unit)})</label>
-            <input data-accqty="${esc(r.id)}" inputmode="decimal" value="" placeholder="سيبها فاضية = مفيش صرف جديد"></div>
+            <span>${esc(t('buy.accRow', { need: arDigits(r.qty), u: r.unit, done: arDigits(done), left: arDigits(left) }))}${short > 0 ? ` · <span class="badge warn">${esc(t('buy.accShort', { n: arDigits(short) }))}</span>` : ''}</span></div>
+          <div class="field" style="margin:6px 0 0"><label style="font-size:12px">${esc(t('buy.accQty', { u: r.unit }))}</label>
+            <input data-accqty="${esc(r.id)}" inputmode="decimal" value="" placeholder="${esc(t('buy.accQtyHint'))}"></div>
         </div>`;
-      }).join('') : '<p class="muted">مفيش أصناف إكسسوار مربوطة بالأمر ده. اربط أصناف الكتالوج ببنود التكلفة من شاشة الإكسسوارات.</p>'}
-      ${accNeed.rows.length ? `<div class="sum" id="accIssueCostLine"><span>تكلفة الصرف بمتوسط التوريد</span><b>${accCostText([])}</b></div>
-      <button class="btn block" id="accIssueBtn" style="margin-top:8px">صرف الإكسسوار (إضافة)</button>` : ''}
+      }).join('') : `<p class="muted">${esc(t('buy.accNone'))}</p>`}
+      ${accNeed.rows.length ? `<div class="sum" id="accIssueCostLine"><span>${esc(t('buy.accCost'))}</span><b>${accCostText([])}</b></div>
+      <button class="btn block" id="accIssueBtn" style="margin-top:8px">${esc(t('buy.accIssue'))}</button>` : ''}
       ${accIssuedDocs.length ? `<p class="muted">اتصرف للأمر ده على ${esc(accIssuedDocs.length)} مستند · آخرهم ${esc(moveDate(accIssued.date))}: ${[...accIssuedMap.entries()].map(([id, q]) => `${esc((accNeed.rows.find((r) => r.id === id) || {}).name || '')} ${arDigits(q)}`).join(' · ')}</p>` : ''}
     </div>
 
     <div class="card">
-      <h2>أمر شراء لكل مورد</h2>
+      <h2>${esc(t('buy.poTitle'))}</h2>
       ${po.orders.length ? po.orders.map((o) => {
         const sup = suppliers.find((s) => s.id === o.supplierId) || {};
         return `<div style="border-top:1px solid #e6e3dd;padding:8px 2px">
-          <div class="sum"><span>${esc(sup.name || 'من غير مورد')}</span><b>${o.bars} عود${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
+          <div class="sum"><span>${esc(sup.name || t('buy.noSupplier'))}</span><b>${esc(t('buy.bars', { n: o.bars }))}${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
           ${(o.lines || []).map((l) => `<div class="sum"><span>${esc(l.profileName || '')}${l.code ? ' (' + esc(l.code) + ')' : ''} · ${esc(l.roleName)}${l.color ? ' · ' + esc(l.color) : ''}</span>
-            <span>${l.barsToBuy} عود × ${esc(l.barLengthMm / 10)} ${t('unit.cm')}${l.pricePerBar ? ' · ' + egp(l.pricePerBar) : ' · السعر مش متسجل'}</span></div>`).join('')}
+            <span>${esc(t('buy.poLine', { n: l.barsToBuy, len: l.barLengthMm / 10, cm: t('unit.cm') }))}${l.pricePerBar ? ' · ' + egp(l.pricePerBar) : ' · ' + esc(t('buy.priceMissing'))}</span></div>`).join('')}
         </div>`;
-      }).join('') : '<p class="muted">مفيش نواقص — المخزون والبواقي كافيين.</p>'}
-      <p class="muted">${esc(po.note)}</p>
-      ${po.orders.length ? `<div class="field"><label>سعر المورد لكل قطاع (مرة واحدة)</label><p class="muted">السعر بيتسجل من شاشة المورد.</p></div>` : ''}
+      }).join('') : `<p class="muted">${esc(t('buy.poNone'))}</p>`}
+      <p class="muted">${esc(t('buy.poNote'))}</p>
+      ${po.orders.length ? `<div class="field"><label>${esc(t('buy.supplierPrice'))}</label><p class="muted">${esc(t('buy.supplierPriceNote'))}</p></div>` : ''}
     </div>
 
     <div class="card">
-      <h2>توزيع النواقص على الأرخص</h2>
-      <p class="muted">لكل بند: المورد اللي سعر المتر عنده أقل (سعر العود ÷ طول العود، أو سعر الكيلو × وزن المتر). الأرقام من أسعارك المسجلة في شاشة المورد.</p>
+      <h2>${esc(t('buy.splitTitle'))}</h2>
+      <p class="muted">${esc(t('buy.splitNote'))}</p>
       ${split.orders.length ? split.orders.map((o) => `<div style="border-top:1px solid #e6e3dd;padding:8px 2px">
-        <div class="sum"><span>${esc(o.supplierName || 'من غير مورد')}</span><b>${arDigits(o.bars)} عود${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
+        <div class="sum"><span>${esc(o.supplierName || t('buy.noSupplier'))}</span><b>${esc(t('buy.bars', { n: arDigits(o.bars) }))}${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
         ${(o.lines || []).map((l) => `<div class="sum"><span>${esc(l.profileName)} · ${esc(l.roleName || l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span>
-          <span>${arDigits(l.bars)} عود · ${egp(l.perM)}/م${l.pricePerBar ? ' · ' + egp(l.pricePerBar) + ' للعود' : ''}</span></div>`).join('')}
-      </div>`).join('') : '<p class="muted">مفيش سعر مورد مسجّل للنواقص دي — سجّل أسعار الموردين وشوف الفرق.</p>'}
-      ${split.unpriced.length ? `<p class="muted">${arDigits(split.unpriced.length)} بند من غير سعر عند أي مورد: ${split.unpriced.map((r) => esc(`${r.profileName || r.profileSystem} · ${r.roleName || roleAr(r.role)}`)).join(' · ')}</p>` : ''}
-      ${split.total > 0 ? `<div class="sum"><span>إجمالي التوزيع</span><b>${egp(split.total)}</b></div>` : ''}
-      ${split.saving > 0 ? `<div class="sum"><span>الفرق عن الأغلى</span><b>${egp(split.saving)} · ${arDigits(split.savingPct)}٪</b></div>` : ''}
-      ${split.orders.length ? `<button class="btn block" id="applySplit" style="margin-top:10px">${Object.keys(order.poAssignment || {}).length ? 'حدّث أمر الشراء على الأرخص' : 'طبّق التوزيع على أمر الشراء'}</button>` : ''}
-      ${Object.keys(order.poAssignment || {}).length ? `<button class="btn block" id="resetSplit" style="margin-top:6px">رجّع التوزيع التلقائي</button>` : ''}
+          <span>${esc(t('buy.bars', { n: arDigits(l.bars) }))} · ${egp(l.perM)}/م${l.pricePerBar ? ' · ' + egp(l.pricePerBar) : ''}</span></div>`).join('')}
+      </div>`).join('') : `<p class="muted">${esc(t('buy.splitNone'))}</p>`}
+      ${split.unpriced.length ? `<p class="muted">${esc(t('buy.splitUnpriced', { n: arDigits(split.unpriced.length), list: split.unpriced.map((r) => `${r.profileName || r.profileSystem} · ${r.roleName || roleAr(r.role)}`).join(' · ') }))}</p>` : ''}
+      ${split.total > 0 ? `<div class="sum"><span>${esc(t('buy.splitTotal'))}</span><b>${egp(split.total)}</b></div>` : ''}
+      ${split.saving > 0 ? `<div class="sum"><span>${esc(t('buy.splitSaving'))}</span><b>${egp(split.saving)} · ${arDigits(split.savingPct)}٪</b></div>` : ''}
+      ${split.orders.length ? `<button class="btn block" id="applySplit" style="margin-top:10px">${Object.keys(order.poAssignment || {}).length ? esc(t('buy.updateSplit')) : esc(t('buy.applySplit'))}</button>` : ''}
+      ${Object.keys(order.poAssignment || {}).length ? `<button class="btn block" id="resetSplit" style="margin-top:6px">${esc(t('buy.resetSplit'))}</button>` : ''}
     </div>
 
     <div class="card">
-      <h2>الإكسسوارات والزجاج المطلوب</h2>
-      <p class="muted">من كتالوج الإكسسوارات: الكمية اللي الأمر محتاجها، المخزون اللي عندك، والناقص.</p>
+      <h2>${esc(t('buy.accGlassTitle'))}</h2>
+      <p class="muted">${esc(t('buy.accGlassNote'))}</p>
       ${accNeed.rows.length ? accNeed.rows.map((r) => `<div class="sum">
         <span>${esc(r.name)}${r.code ? ' · ' + esc(r.code) : ''}</span>
-        <span>${arDigits(r.qty)} ${esc(r.unit)}${(() => { const left = accBal.has(r.id) ? accBal.get(r.id) : 0; return left > 0 ? ' · مخزون ' + arDigits(left) : ''; })()}${(() => { const left = accBal.has(r.id) ? accBal.get(r.id) : 0; const sh = Math.round((r.qty - left) * 100) / 100; return sh > 0 ? ` · <span class="badge warn">ناقص ${arDigits(sh)}</span>` : ' · <span class="badge">متاح</span>'; })()}</span>
-      </div>`).join('') : '<p class="muted">مفيش أصناف مربوطة بالأمر ده. اربط أصناف الكتالوج ببنود التكلفة (مفصلة، مقبض، نوع زجاج) من شاشة الإكسسوارات.</p>'}
-      ${accNeed.cost > 0 ? `<div class="sum"><span>تكلفة المطلوب</span><b>${egp(accNeed.cost)}</b></div>` : ''}
-      <a class="btn block" href="#/accessories" style="margin-top:8px">كتالوج الإكسسوارات والزجاج</a>
+        <span>${arDigits(r.qty)} ${esc(r.unit)}${(() => { const left = accBal.has(r.id) ? accBal.get(r.id) : 0; return left > 0 ? ' · ' + esc(t('buy.stockWord', { n: arDigits(left) })) : ''; })()}${(() => { const left = accBal.has(r.id) ? accBal.get(r.id) : 0; const sh = Math.round((r.qty - left) * 100) / 100; return sh > 0 ? ` · <span class="badge warn">${esc(t('buy.accShort', { n: arDigits(sh) }))}</span>` : ` · <span class="badge">${esc(t('buy.available'))}</span>`; })()}</span>
+      </div>`).join('') : `<p class="muted">${esc(t('buy.accNone'))}</p>`}
+      ${accNeed.cost > 0 ? `<div class="sum"><span>${esc(t('buy.accNeedCost'))}</span><b>${egp(accNeed.cost)}</b></div>` : ''}
+      <a class="btn block" href="#/accessories" style="margin-top:8px">${esc(t('buy.catalogue'))}</a>
     </div>
 
     <div class="card">
-      <h2>قايمة الزجاج</h2>
-      ${gl.rows.length ? gl.rows.map((g) => `<div class="sum"><span>${esc(g.name)}</span><span>${esc(g.wCm)} × ${esc(g.hCm)} ${t('unit.cm')} · ${g.qty} قطعة · ${g.areaM2} ${t('common.m2')}</span></div>`).join('') : '<p class="muted">مفيش زجاج في الأمر.</p>'}
-      ${gl.totalAreaM2 ? `<div class="sum"><span>إجمالي الزجاج</span><b>${gl.totalAreaM2} ${t('common.m2')}</b></div>` : ''}
+      <h2>${esc(t('buy.glassTitle'))}</h2>
+      ${gl.rows.length ? gl.rows.map((g) => `<div class="sum"><span>${esc(g.name)}</span><span>${esc(g.wCm)} × ${esc(g.hCm)} ${t('unit.cm')} · ${esc(t('mat.piecesCount', { n: g.qty }))} · ${g.areaM2} ${t('common.m2')}</span></div>`).join('') : `<p class="muted">${esc(t('buy.noGlass'))}</p>`}
+      ${gl.totalAreaM2 ? `<div class="sum"><span>${esc(t('buy.glassTotal'))}</span><b>${gl.totalAreaM2} ${t('common.m2')}</b></div>` : ''}
     </div>
 
     <div class="card" id="poAllCard">
@@ -14898,10 +14898,10 @@ function viewBuy(orderId) {
     </div>
 
     <div class="card">
-      <h2>خريطة القص (${cm.count} عود · هالك ${cm.wastePct}٪)</h2>
-      ${cm.bars.slice(0, 60).map((b) => `<div class="sum"><span>${esc(b.group)} · عود ${b.index} · ${esc(b.method || '')}</span><span>${b.pieces.map((p) => Math.round(p / 10)).join(' · ')} ${t('unit.cm')} · هالك ${b.wastePct}٪${b.offcutUsableMm >= 30 ? ' · باقي ' + Math.round(b.offcutUsableMm / 10) + ' سم' : ''}</span></div>`).join('')}
-      ${cm.count > 60 ? `<p class="muted">وفيه ${cm.count - 60} عود كمان — بتطلع في الطباعة كاملة.</p>` : ''}
-      <a class="btn block" href="#/order/${esc(orderId)}/cut" style="margin-top:8px">الرسمة الكاملة في قايمة القص</a>
+      <h2>${esc(t('buy.cutMapTitle', { n: cm.count, w: cm.wastePct }))}</h2>
+      ${cm.bars.slice(0, 60).map((b) => `<div class="sum"><span>${esc(t('buy.cutMapRow', { group: getLang() === 'en' ? partsLabel(b.group || '', 'en') : (b.group || ''), i: b.index, method: cutMethodLabel(b.method || '') }))}</span><span>${esc(t('buy.cutMapLen', { lens: b.pieces.map((p) => Math.round(p / 10)).join(' · ') + ' ' + t('unit.cm'), w: b.wastePct }))}${b.offcutUsableMm >= 30 ? ' · ' + Math.round(b.offcutUsableMm / 10) + ' ' + t('unit.cm') : ''}</span></div>`).join('')}
+      ${cm.count > 60 ? `<p class="muted">${esc(t('buy.cutMapMore', { n: cm.count - 60 }))}</p>` : ''}
+      <a class="btn block" href="#/order/${esc(orderId)}/cut" style="margin-top:8px">${esc(t('buy.cutMapFull'))}</a>
     </div>
     <div style="height:12px"></div>`;
 
