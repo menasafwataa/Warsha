@@ -42,7 +42,7 @@ export function commissionOf(payment = {}, rep = null) {
   const total = r2(pct + num(rep.flat));
   return {
     amount: total,
-    basis: rep.flat ? `${rep.ratePct}٪ + ${rep.flat} ثابت` : `${rep.ratePct}٪`,
+    basis: rep.flat ? `${rep.ratePct}٪ + ${rep.flat} لكل دفعة` : `${rep.ratePct}٪`,
     pct, flat: num(rep.flat)
   };
 }
@@ -92,8 +92,9 @@ export function repRecord({ name, ratePct, flat, active } = {}) {
   return {
     id: `rep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
     name: clean,
-    ratePct: num(ratePct),
-    flat: num(flat),
+    // فاضي ≠ صفر: مندوب من غير نسبة مسجلة عمولته «مش معروفة»، مش ٠٪
+    ratePct: ratePct == null || ratePct === '' ? null : num(ratePct),
+    flat: flat == null || flat === '' ? null : num(flat),
     active: active !== false
   };
 }
