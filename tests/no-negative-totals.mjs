@@ -44,4 +44,13 @@ ok('الرسائل موجودة بالعربي والإنجليزي', () => {
   }
 });
 
+ok('ورقة الفرق اسمها «إشعار دائن» على الشاشة وعلى الورق', () => {
+  assert.ok(/inv\.creditHeader/.test(app), 'عنوان الشاشة لسه «فاتورة»');
+  assert.ok(/inv\.creditTitle/.test(app), 'الورق مفيهوش سطر «إشعار دائن»');
+  assert.ok(/inv\.creditNoLabel/.test(app), 'رقم الورقة لسه «رقم الفاتورة»');
+  for (const k of ['inv.creditTitle', 'inv.creditHeader', 'inv.creditNoLabel']) {
+    assert.equal(i18n.split(`'${k}'`).length - 1, 2, `المفتاح ${k} مش في اللغتين`);
+  }
+});
+
 console.log(`  ${pass} checks`);
