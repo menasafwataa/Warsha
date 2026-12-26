@@ -55,18 +55,18 @@ export function customerCascade(customerId, data = {}) {
   };
 }
 
-/** ملخّص اللي هيتشال، للنص اللي المستخدم يقراه قبل التأكيد. */
-export function cascadeSummary(cascade = {}) {
+/** ملخّص اللي هيتشال، للنص اللي المستخدم يقراه قبل التأكيد.
+ *  `label(key, n)` اختياري: بترجّم اسم النوع بلغة الشاشة (بييجي من app.js).
+ *  من غيرها بيرجع العربي زي الأول — عشان الاختبارات والأدوات تشتغل من غير واجهة. */
+export function cascadeSummary(cascade = {}, label = null) {
   const c = cascade.counts || {};
+  const word = (key, n) => (label ? label(key, n) : `${n} ${{ orders: 'أمر شغل', invoices: 'فاتورة', payments: 'دفعة', returns: 'مرتجع', quotes: 'عرض سعر', issues: 'مستند صرف', offcuts: 'باقة قص' }[key]}`);
   const parts = [];
-  if (c.orders) parts.push(`${c.orders} أمر شغل`);
-  if (c.invoices) parts.push(`${c.invoices} فاتورة`);
-  if (c.payments) parts.push(`${c.payments} دفعة`);
-  if (c.returns) parts.push(`${c.returns} مرتجع`);
-  if (c.quotes) parts.push(`${c.quotes} عرض سعر`);
-  if (c.issues) parts.push(`${c.issues} مستند صرف`);
-  if (c.offcuts) parts.push(`${c.offcuts} باقة قص`);
-  return parts.length ? parts.join(' · ') : 'مفيش مستندات مرتبطة';
+  for (const key of ['orders', 'invoices', 'payments', 'returns', 'quotes', 'issues', 'offcuts']) {
+    if (c[key]) parts.push(word(key, c[key]));
+  }
+  if (parts.length) return parts.join(' · ');
+  return label ? label('none', 0) : 'مفيش مستندات مرتبطة';
 }
 
 /** هل كلمة التأكيد صح؟ */
