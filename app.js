@@ -115,6 +115,7 @@ import { orderConsumptionCost } from './costing.js';
 import { arcFromChord, cutAnglesForArc, rollingLength, checkCurvedGlass, archUnit } from './arcs.js';
 import { wasteReport, wasteFromCut } from './waste.js';
 import { docPeriod } from './period.js';
+import { rollDisplayCm } from './arcs.js';
 import { UNITS, unitOf, fromMm, toMm, formatMm, checkUnit, checkOrderUnits } from './units.js';
 import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDocument, workOrderRows, WORK_ORDER_HEAD, WORK_ORDER_HEAD_EN } from './branding.js';
 import { quoteSheet, quoteTotalForCustomer, priceSourceText } from './quote-sheet.js';
@@ -157,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1018 · 2026-12-26';
+const APP_VERSION = 'v1019 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1018'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1019'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -21822,7 +21823,7 @@ function drawPlan(canvas, room) {
   const oy = pad + ((cssH - pad * 2) - (maxY - minY) * scale) / 2;
   const X = (v) => ox + (v - minX) * scale;
   const Y = (v) => oy + (v - minY) * scale;
-  ctx.strokeStyle = '#123f3a'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#23282e'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
   ctx.beginPath();
   room.walls.forEach((w, i) => { const x = X(Number(w.ax)), y = Y(Number(w.ay)); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
   ctx.closePath(); ctx.stroke();
@@ -21863,7 +21864,7 @@ function drawPlan(canvas, room) {
     const tw = ctx.measureText(label).width + 10;
     ctx.fillStyle = 'rgba(244,241,234,.95)';
     ctx.fillRect(lx - tw / 2, ly - 9, tw, 18);
-    ctx.fillStyle = '#123f3a';
+    ctx.fillStyle = '#23282e';
     ctx.fillText(label, lx, ly);
   }
   // الزوايا عند كل نقطة (لما تبقى مش ٩٠)
@@ -21961,7 +21962,7 @@ function drawPlan(canvas, room) {
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(255,255,255,.95)';
       ctx.strokeText(labelTxt, lx2, ly2);
-      ctx.fillStyle = '#123f3a';
+      ctx.fillStyle = '#23282e';
       ctx.fillText(labelTxt, lx2, ly2);
       ctx.restore();
     }
@@ -21969,7 +21970,7 @@ function drawPlan(canvas, room) {
   // مقابض المقاس: مربعات صغيرة على طرفي الوحدة ومقبض العمق
   for (const h of unitHandles(room)) {
     const hx = X(h.x), hy = Y(h.y);
-    ctx.fillStyle = '#f4f1ea'; ctx.strokeStyle = '#123f3a'; ctx.lineWidth = 1.5;
+    ctx.fillStyle = '#f4f1ea'; ctx.strokeStyle = '#23282e'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.rect(hx - 4, hy - 4, 8, 8); ctx.fill(); ctx.stroke();
   }
   // تحويل الشاشة للسنتيمتر (للسحب)
@@ -21981,6 +21982,8 @@ function viewArcs() {
   const S = state.settings;
   const st = state.arcState || (state.arcState = { W: 2000, H: 800, pieces: 2, thickness: 6 });
   const unit = archUnit({ W: st.W, H: st.H, pieces: st.pieces, glassThicknessMm: st.thickness }, S);
+  // الإجمالي = مجموع السطور اللي المستخدم شايفها (rollDisplayCm)
+  const rc = rollDisplayCm(unit.roll || {});
   view().innerHTML = `
     <div class="card">
       <h2>فتحة مقوّسة</h2>
@@ -22006,10 +22009,10 @@ function viewArcs() {
     <div class="card">
       <h2>القطاع المطلوب قبل الدرفلة</h2>
       ${unit.roll.neededMm != null
-        ? `<div class="sum"><span>طول القوس</span><span>${esc(Math.round(unit.roll.arcLengthMm / 10))} ${t('unit.cm')}</span></div>
-           <div class="sum"><span>هدر الدرفلة (${esc(unit.roll.wastePct)}٪)</span><span>${esc(Math.round(unit.roll.wasteMm / 10))} سم</span></div>
-           <div class="sum"><span>أطراف الربط</span><span>${esc(Math.round(unit.roll.endsMm / 10))} سم</span></div>
-           <div class="sum" style="font-weight:700"><span>المطلوب</span><span>${esc(Math.round(unit.roll.neededMm / 10))} ${t('unit.cm')}</span></div>`
+        ? `<div class="sum"><span>طول القوس</span><span>${esc(rc.arc)} ${t('unit.cm')}</span></div>
+           <div class="sum"><span>هدر الدرفلة (${esc(unit.roll.wastePct)}٪)</span><span>${esc(rc.waste)} سم</span></div>
+           <div class="sum"><span>أطراف الربط</span><span>${esc(rc.ends)} سم</span></div>
+           <div class="sum" style="font-weight:700"><span>المطلوب</span><span>${esc(rc.total)} ${t('unit.cm')}</span></div>`
         : `<p class="muted">${esc(unit.roll.note)} — سجّل نسبة هدر الدرفلة من الإعدادات.</p>`}
     </div>
     <div class="card">
