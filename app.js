@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1032 · 2026-12-26';
+const APP_VERSION = 'v1033 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1032'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1033'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -22300,7 +22300,15 @@ function viewPrintDoc(orderId, kind) {
         }] : [])
       ],
       head: docLang === 'en' ? WORK_ORDER_HEAD_EN : WORK_ORDER_HEAD,
-      rows: workOrderRows(cut.rows, docLang === 'en' ? { angle: '—' } : {}),
+      // أسماء الأجزاء (حلق/درفة/كعب…) بلغة المستند — كانت بتطلع عربي في ورقة إنجليزية
+      rows: workOrderRows(docLang === 'en'
+        ? cut.rows.map((r) => ({
+          ...r,
+          // أسماء الأجزاء واللون بلغة المستند — السطر كان بيطلع «frame + sash… · White» واللون جنبه «أبيض»
+          barGroup: partsLabel(r.barGroup || '', 'en'),
+          color: partsLabel(r.color || '', 'en')
+        }))
+        : cut.rows, docLang === 'en' ? { angle: '—' } : {}),
       note: (() => {
         // ملخص الأعواد: الصنايعي محتاج يعرف يجرّب كام عود من المخزن قبل ما يبدأ
         // الأعواد من byBar: كل عود مرة واحدة. قبل كده كان بيقرا cut.bars وهو مش موجود
@@ -22313,7 +22321,9 @@ function viewPrintDoc(orderId, kind) {
           if (g) g.count += 1; else byGroup.push({ group: b.group || '', count: 1 });
         }
         const num = (n) => (docLang === 'en' ? String(n) : arDigits(n));
-        const parts = byGroup.map((g) => `${g.group ? g.group + ': ' : ''}${num(g.count)}`);
+        // نفس ترجمة الأجزاء على سطر الملخص — كان بيفضل عربي في ورقة إنجليزية
+        const gName = (g) => (docLang === 'en' ? partsLabel(g.group || '', 'en') : (g.group || ''));
+        const parts = byGroup.map((g) => `${g.group ? gName(g) + ': ' : ''}${num(g.count)}`);
         if (docLang === 'en') {
           return `Bars: ${num(total)}${parts.length ? ` (${parts.join(' · ')})` : ''}. Pieces: ${num(cut.rows.length)}. Follow the numbers in order — each number is one piece on the bar written beside it.`;
         }
