@@ -53,24 +53,32 @@ export function wasteReport(rows = [], { from, to } = {}) {
   const inRange = rows.filter((r) => (!from || String(r.date) >= from) && (!to || String(r.date) <= to));
   const byOrder = [];
   const byGroup = new Map();
-  const totals = { bars: 0, usedMm: 0, cutMm: 0, reusableMm: 0, wasteMm: 0 };
+  const totals = { bars: 0, usedMm: 0, cutMm: 0, reusableMm: 0, wasteMm: 0, wasteCm: 0 };
   for (const r of inRange) {
     let oUsed = 0;
     let oWaste = 0;
     let oReusable = 0;
     let oBars = 0;
+    // الهالك بالسنتيمتر لسطر الأمر = مجموع أسطر قطاعاته المقرّبة، بنفس طريقة تقريب
+    // سطر «بالقطاع واللون». قبل كده كان السطر بيتقرّب من الملّيمتر مرة واحدة،
+    // فـ٥٧ + ٢ يطلعوا ٥٩ والإجمالي في سطر الأمر يطلع ٥٨.
+    let oCm = 0;
     for (const g of r.groups || []) {
       const w = wasteFromCut(g);
       oUsed += w.usedMm;
       oWaste += w.wasteMm;
       oReusable += w.reusableMm;
       oBars += w.bars;
+      oCm += Math.round(w.wasteMm / 10);
       const key = `${g.profileSystem || ''}|${g.color || ''}`;
       const cur = byGroup.get(key) || {
         profileSystem: g.profileSystem || '', color: g.color || '',
-        bars: 0, usedMm: 0, cutMm: 0, reusableMm: 0, wasteMm: 0
+        bars: 0, usedMm: 0, cutMm: 0, reusableMm: 0, wasteMm: 0, wasteCm: 0
       };
       cur.bars += w.bars;
+      // التقريب بيحصل على مساهمة كل أمر في القطاع، مش على مجموع القطاع بعد الجمع —
+      // كده مجموع سطور «بالقطاع واللون» = مجموع سطور «بالأمر» بالظبط.
+      cur.wasteCm += Math.round(w.wasteMm / 10);
       cur.usedMm = r2(cur.usedMm + w.usedMm);
       cur.cutMm = r2(cur.cutMm + w.cutMm);
       cur.reusableMm = r2(cur.reusableMm + w.reusableMm);
@@ -81,10 +89,12 @@ export function wasteReport(rows = [], { from, to } = {}) {
       totals.cutMm = r2(totals.cutMm + w.cutMm);
       totals.reusableMm = r2(totals.reusableMm + w.reusableMm);
       totals.wasteMm = r2(totals.wasteMm + w.wasteMm);
+      totals.wasteCm = (totals.wasteCm || 0) + Math.round(w.wasteMm / 10);
     }
     byOrder.push({
       orderId: r.orderId, label: r.label || orderDocLabel(r.orderId), date: r.date,
       bars: oBars, usedMm: r2(oUsed), wasteMm: r2(oWaste), reusableMm: r2(oReusable),
+      wasteCm: oCm,
       wastePct: oUsed > 0 ? r2((oWaste / oUsed) * 100) : 0
     });
   }
