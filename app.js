@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v983 · 2026-12-26';
+const APP_VERSION = 'v984 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v983'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v984'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15352,7 +15352,24 @@ function moneyPicture() {
   // الإجمالي في تقرير الأعمار تحت totals.total، ولما يكون فيه أكتر من عملة
   // بناخد عملة الورشة بس (ممنوع جمع عملتين في رقم واحد).
   const agOne = ag.mixed ? (ag.byCurrency[base] || { total: 0 }) : { total: (ag.totals || {}).total };
-  const owedToMe = r2(agOne.total);
+  // «ليّا عند العملاء» = صافي اللي هيتحصّل فعلًا — نفس رقم كشف كل عميل (customerStatement.closing)
+  // بعد المرتجعات والكاش اللي اترد. قبل كده كان مجموع «باقي الفواتير»: مرتجع 5,000 كان
+  // بينزّل كشف العميل لـ9,300 والشاشة تفضل تقول 11,300 — رقمين لنفس العلاقة.
+  const closings = (state.customers || []).map((c) => {
+    const st = customerStatement({
+      customer: { openingBalance: Number(c.openingBalance) || 0 },
+      invoices: (state.invoices || []).filter((i) => i.customerId === c.id && i.voided !== true),
+      payments: (state.payments || []).filter((p) => p.customerId === c.id),
+      returns: (state.returns || []).filter((r) => r.customerId === c.id)
+    });
+    return r2(st.closing);
+  });
+  const owedPositive = r2(closings.filter((v) => v > 0).reduce((a, v) => a + v, 0));
+  const owedNegative = r2(closings.filter((v) => v < 0).reduce((a, v) => a + v, 0));
+  const owedToMe = r2(owedPositive + owedNegative);
+  // عميل رصيده سالب = ليه فلوس عندنا (مرتجع أو دفعة أكتر من اللي عليه) — بيبان في سطر
+  // لوحده، ومش بيتصفّر ولا بيتشال من الحساب.
+  const owedToCustomers = r2(Math.abs(owedNegative));
 
   // اللي عليّ: نفس رصيد المورد اللي شاشة المورد بتعرضه
   // «عليّا للموردين» = صافي (الموجب ناقص السالب) — نفس قاعدة «آجل مستحق» عند مينا.
@@ -15376,6 +15393,7 @@ function moneyPicture() {
     cash: { rows: cashRows, total: r2(cashRows.reduce((a, x) => a + (Number(x.balance) || 0), 0)) },
     bank: { rows: bankRows, total: r2(bankRows.reduce((a, x) => a + (Number(x.balance) || 0), 0)) },
     owedToMe,
+    owedToCustomers,
     suppliers,
     owedByMe: r2(suppliers.reduce((a, x) => a + x.balance, 0)),
     wages,
@@ -15398,6 +15416,7 @@ function viewMoney() {
     <div class="card">
       <h2>${esc(t('money.people'))}</h2>
       ${line(t('money.owedToMe'), egp(m.owedToMe), t('money.owedToMeHint'))}
+      ${m.owedToCustomers > 0 ? line(t('money.owedToCustomers'), egp(m.owedToCustomers), t('money.owedToCustomersHint')) : ''}
       ${line(t('money.owedByMe'), egp(m.owedByMe), t('money.owedByMeHint'))}
       ${line(t('money.wages'), egp(m.wages), t('money.wagesHint'))}
     </div>
