@@ -1,5 +1,5 @@
-// إشعار الدائن كان بيتطبع بعنوان «فاتورة 2» على الورق (اتقاس على PDF من الشاشة).
-// المطلوب: الورقة تقول «إشعار دائن» بخط واضح، ومتقولش عليها «فاتورة»، واسم الملف كمان.
+// ورقة الفرق لازم تتسمّى بنوعها: زيادة على العميل = إشعار مدين، نقص = إشعار دائن.
+// قبل كده الاتنين كانوا بيتطبعوا «فاتورة» (اتقاس على PDF)، وبعدها الاتنين بقوا «إشعار دائن».
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dictionary } from '../i18n.js';
@@ -10,26 +10,31 @@ const ok = (n, f) => { f(); pass += 1; console.log('  \u2713 ' + n); };
 const ar = dictionary('ar');
 const en = dictionary('en');
 
-ok('عنوان الورقة بيفرّق بين الفاتورة وإشعار الدائن', () => {
-  const at = app.indexOf('function invoicePdfDoc(');
-  const body = app.slice(at, at + 3000);
-  assert.ok(body.includes('inv.adjustmentOf'), 'عنوان الورقة مش بيفرّق');
-  assert.ok(body.includes("t('inv.creditTitle')"), 'مفيش عنوان إشعار دائن');
-  assert.ok(body.includes("t('inv.creditNoLabel')"), 'مفيش رقم الإشعار');
+ok('النوع بيتحدد من إشارة الفرق', () => {
+  assert.ok(app.includes('const isCreditNote = (inv) =>'), 'مفيش دالة نوع');
+  assert.ok(/Number\(inv\.total\) < 0/.test(app), 'النوع مش من إشارة الفرق');
 });
 
-ok('نص العنوان في القاموس هو «إشعار دائن»', () => {
-  assert.ok(ar['inv.creditTitle'].startsWith('إشعار دائن'), ar['inv.creditTitle']);
-  assert.ok(!ar['inv.creditTitle'].includes('فاتورة'), 'العنوان فيه كلمة فاتورة');
+ok('عنوان الورقة والهيدر بياخدوا النوع', () => {
+  assert.ok(app.includes("t(isCreditNote(inv) ? 'inv.creditTitle' : 'inv.debitTitle')"), 'العنوان مش بيتفرّع');
+  assert.ok(app.includes("t(isCreditNote(inv) ? 'inv.creditHeader' : 'inv.debitHeader'"), 'الهيدر مش بيتفرّع');
 });
 
-ok('اسم ملف الـPDF بيفرّق بين الاتنين', () => {
-  assert.ok(app.includes("'credit-note-'"), 'اسم تنزيل الإشعار مش credit-note');
-  assert.ok(app.includes("'invoice-'"), 'اسم تنزيل الفاتورة ضاع');
+ok('العنوانين في القاموس بالعربي والإنجليزي', () => {
+  assert.equal(ar['inv.debitTitle'], 'إشعار مدين — ورقة فرق');
+  assert.equal(ar['inv.creditTitle'], 'إشعار دائن — ورقة فرق');
+  for (const k of ['inv.debitTitle', 'inv.creditTitle', 'inv.debitHeader', 'inv.creditHeader']) {
+    assert.ok(en[k] && !/[\u0600-\u06FF]/.test(en[k]), 'إنجليزي ناقص أو فيه عربي: ' + k);
+  }
 });
 
-ok('الترجمة الإنجليزية للعنوان موجودة', () => {
-  assert.ok(en['inv.creditTitle'] && !/[\u0600-\u06FF]/.test(en['inv.creditTitle']), en['inv.creditTitle']);
+ok('الورقة مش بتتسمّى «فاتورة»', () => {
+  assert.ok(!ar['inv.debitTitle'].includes('فاتورة') && !ar['inv.creditTitle'].includes('فاتورة'));
+});
+
+ok('اسم الملف يتبع النوع', () => {
+  assert.ok(app.includes("'credit-note-'") && app.includes("'debit-note-'"), 'أسماء الملفات مش متفرّعة');
+  assert.ok(app.includes("'إشعار-دائن'") && app.includes("'إشعار-مدين'"), 'اسم الملف العربي مش متفرّع');
 });
 
 console.log(`\n${pass} tests passed`);
