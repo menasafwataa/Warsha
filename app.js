@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v980 · 2026-12-26';
+const APP_VERSION = 'v981 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v980'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v981'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5698,8 +5698,12 @@ function invoicePdfDoc(inv) {
   if (Number(L.remaining) > 0) totals.push({ label: t('inv.dueLine'), value: egpIn(inv, L.remaining) });
   if (cashBack > 0) totals.push({ label: t('inv.cashBackNote', { amount: egpIn(inv, cashBack) }), value: '' });
   return {
-    // العنوان زي الشاشة بالحرف («فاتورة 1») — كان «الفواتير 1» لأن inv.title جمع
-    title: String(t('inv.no', { n: inv.number || '' }) || '').trim(),
+    // العنوان زي الشاشة بالحرف — «فاتورة 1»، ولورقة الفرق «إشعار دائن» برقم الإشعار.
+    // كان إشعار الدائن بيتطبع بعنوان «فاتورة 2» على الورق (اتقاس على PDF)، والمطلوب
+    // إن الورقة تقول «إشعار دائن» بخط واضح ومتقولش عليها «فاتورة» في أي حالة.
+    title: String(inv.adjustmentOf
+      ? t('inv.creditTitle') + ' — ' + t('inv.creditNoLabel') + ' ' + arDigits(inv.number || '')
+      : (t('inv.no', { n: inv.number || '' }) || '')).trim(),
     workshop: ws.name || '',
     workshopLine: [ws.phone, ws.address].filter(Boolean).join(' · '),
     meta: [
@@ -6704,7 +6708,12 @@ function viewInvoice(id, draft = null) {
   if (pdfBtn) pdfBtn.onclick = async () => {
     pdfBtn.disabled = true;
     try {
-      await saveDocPdf({ filename: `فاتورة-${inv.number || inv.id}.pdf`, downloadName: `invoice-${inv.number || inv.id}.pdf`, doc: invoicePdfDoc(inv), share: true });
+      // اسم الملف يقول هو إيه: ورقة الفرق «credit-note-N» مش «invoice-N»
+      await saveDocPdf({
+        filename: inv.adjustmentOf ? `إشعار-دائن-${inv.number || inv.id}.pdf` : `فاتورة-${inv.number || inv.id}.pdf`,
+        downloadName: (inv.adjustmentOf ? 'credit-note-' : 'invoice-') + `${inv.number || inv.id}.pdf`,
+        doc: invoicePdfDoc(inv), share: true
+      });
     } catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); }
     finally { pdfBtn.disabled = false; }
   };

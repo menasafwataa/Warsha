@@ -19,7 +19,8 @@ ok('الحروف غير اللاتينية بتتشال من اسم التنزي
 });
 
 ok('فاتورة العميل بتنزل باسم لاتيني فيه رقمها', () => {
-  assert.ok(app.includes('downloadName: `invoice-'), 'اسم تنزيل الفاتورة مش لاتيني');
+  assert.ok(app.includes('downloadName:'), 'مفيش downloadName في نداء الفاتورة');
+  assert.ok(app.includes("'invoice-'"), 'اسم تنزيل الفاتورة مش لاتيني');
 });
 
 ok('الامتداد pdf مضمون في الاسم اللاتيني', () => {
