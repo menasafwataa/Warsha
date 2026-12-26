@@ -1,6 +1,7 @@
 // اختبارات الدهان: إرسال ورجوع وتكلفة
 import assert from 'node:assert/strict';
 import { PAINT_STATUS, paintingBatch, paintingReturn, batchProgress, batchCost, paintingSummary, paintingMovements } from '../painting.js';
+import { arDate } from '../model.js';
 
 let pass = 0;
 const t = (name, fn) => { fn(); pass++; console.log('  ✓', name); };
@@ -127,6 +128,16 @@ t('دفعة من غير سعر تخلي إجمالي الدهان مش معرو�
   assert.equal(sum.totals.missingCost, 1);
   assert.equal(sum.totals.knownCost, 200);
   assert.equal(paintingSummary([priced], returns).totals.cost, 200);
+});
+
+
+// تاريخ الدفعة على الشاشة بيتعرض عربي زي باقي التواريخ — مش ISO خام (٢٦ ديسمبر)
+t('تاريخ الدفعة بيتعرض عربي مش ISO', () => {
+  const b = paintingBatch({ supplierId: 'sup', date: '2026-12-04', pricePerBar: 40,
+    lines: [{ profileSystem: 'mac', role: 'frame', color: 'أبيض', bars: 4 }] });
+  const shown = arDate(b.date);
+  assert.ok(!/^\d{4}-\d{2}-\d{2}$/.test(shown), 'التاريخ لازم يطلع مقروء مش ISO');
+  assert.equal(shown, '4 ديسمبر 2026');
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (دهان)`);
