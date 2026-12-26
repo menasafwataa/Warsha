@@ -78,7 +78,7 @@ import { SHAPES, unitFromShape, shapeRulesFor } from './shapes.js';
 import { paintingBatch, paintingReturn, batchProgress, paintingSummary, paintingMovements, paintingScrap } from './painting.js';
 import { quoteVersion, nextVersionNumber, approveQuote, quoteStatus, diffVersions, versionsOf, draftFromQuote, quoteUsedInOrder } from './quotes.js';
 import { glassOrderFor } from './glassorders.js';
-import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupName, RESET_WORD, CUSTOMER_DELETE_WORD, RESET_STORES } from './dataadmin.js';
+import { customerCascade, cascadeSummary, confirmWord, resetPlan, safetyBackupName, RESET_STORES } from './dataadmin.js';
 import { planDepositMigration, applyDepositMigration, planOrderDepositMigration, applyOrderDepositMigration, migrationLogEntry, addActivity } from './paymigrate.js';
 import { measurementsFromOrder, measurementsOf, lastMeasurements, suggestOpenings, measurementsSummary } from './measurements.js';
 import { datasets, toCSV, csvBlobText, csvFileName } from './export.js';
@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v977 · 2026-12-26';
+const APP_VERSION = 'v978 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v977'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v978'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16107,6 +16107,11 @@ function viewDenied(path) {
 // بوابة الباقة المدفوعة: البند بيفضل ظاهر ومكتوب إنه مدفوع، ومفيش رسالة خطأ ولا شاشة فاضية.
 // اسم بند مدفوع بلغة الشاشة: مفتاح في القاموس، ولو المفتاح مش موجود بنقع على الاسم
 // اللي جاي من license.js — عشان بند جديد ما يطلعش مفتاح خام على الشاشة.
+// كلمة تأكيد الحذف/التصفير بلغة الشاشة — اللي بتتعرض للمستخدم هي اللي بتتقبل منه.
+// قبل كده الورقة كانت بتطلب «احذف» والتحقق بيقبل «delete» في الوضع الإنجليزي.
+const deleteWordNow = () => t('del.word');
+const resetWordNow = () => t('reset.word');
+
 // اسم نوع المستند في ملخّص الحذف بلغة الشاشة (مفرد/جمع) — dataadmin.js بياخدها كدالة
 function delCountLabel(key, n) {
   if (key === 'none') return t('del.none');
@@ -18748,9 +18753,9 @@ function customerDeleteCard(customer) {
     maintenance: state.maintenance || [], remakes: state.remakes || [], scans: state.scans || []
   });
   return `<div class="card" style="border:1px solid #e0b4b4">
-    <h2>حذف العميل</h2>
-    <p class="muted">${esc(t('del.pageLine', { s: cascadeSummary(cascade, delCountLabel), w: CUSTOMER_DELETE_WORD }))}</p>
-    <button class="btn block" id="delCustBtn">احذف العميل ومستنداته</button>
+    <h2>${esc(t('del.title'))}</h2>
+    <p class="muted">${esc(t('del.pageLine', { s: cascadeSummary(cascade, delCountLabel), w: deleteWordNow() }))}</p>
+    <button class="btn block" id="delCustBtn">${esc(t('del.button'))}</button>
     <div class="muted" id="delCustOut" style="margin-top:6px"></div>
   </div>`;
 }
@@ -18760,7 +18765,7 @@ function bindCustomerDelete(customer, rerender) {
   const btn = root.querySelector('#delCustBtn');
   if (!btn || session.role !== 'owner') return;
   btn.onclick = async () => {
-    if (session.role !== 'owner') { toast('الحذف لصاحب الورشة بس'); return; }
+    if (session.role !== 'owner') { toast(t('del.ownerOnly')); return; }
     // نفس قايمة المستندات اللي الكارت بيعرضها — قبل كده الحذف كان بيمسح ٧ مخازن
     // وصرف الإكسسوار ودفعات الدهان والتصميمات كانت بتفضل يتيمة على أمر مش موجود.
     const cascade = customerCascade(customer.id, {
@@ -18773,16 +18778,16 @@ function bindCustomerDelete(customer, rerender) {
     });
     if (!await confirmSheet(t('del.ask', { s: cascadeSummary(cascade, delCountLabel) }))) return;
     await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO()));
-    // v735: الكلمة المطلوبة تتبع لغة الواجهة — «delete» في الإنجليزي، «احذف» في العربي
-    const delWord = getLang() === 'en' ? 'delete' : CUSTOMER_DELETE_WORD;
+    // الكلمة المطلوبة تتبع لغة الواجهة — نفس اللي اتكتبت في ورقة التأكيد
+    const delWord = deleteWordNow();
     const typed = await new Promise((resolve) => askSheet({
-      title: getLang() === 'en' ? 'Confirm deletion' : 'تأكيد الحذف',
-      label: getLang() === 'en' ? `Type "${delWord}" to confirm` : `اكتب «${delWord}» للتأكيد النهائي`,
-      okText: getLang() === 'en' ? 'Delete' : 'احذف',
+      title: t('del.confirmTitle'),
+      label: t('del.typeWord', { w: delWord }),
+      okText: t('del.ok'),
       onSave: (v) => { resolve(v); },
       onCancel: () => resolve(null)
     }));
-    if (!confirmWord(typed, delWord)) { toast(getLang() === 'en' ? 'Deletion cancelled' : 'الحذف اتلغى'); return; }
+    if (!confirmWord(typed, delWord)) { toast(t('del.cancelled')); return; }
     const out = root.querySelector('#delCustOut');
     if (out) out.textContent = 'بيتشال...';
     for (const id of cascade.ids.payments) await db.del('payments', id);
@@ -19154,18 +19159,18 @@ function viewDanger() {
       toast(t('saf.stopped'));
       return;
     }
-    if (out) out.textContent = `نسخة الأمان على الجهاز: ${arDigits(safety.records || 0)} سجل`;
+    if (out) out.textContent = t('reset.safetyOnDevice', { n: arDigits(safety.records || 0) });
     // التنزيل محاولة كمان (لو المتصفح سمح) — مش شرط لسلامة التصفير
     try { await downloadBackupNow(safetyBackupName((state.settings.workshop || {}).name, todayISO())); } catch (err) { void err; }
     const typed = await new Promise((resolve) => askSheet({
-      title: 'تأكيد التصفير',
-      label: `اكتب «${RESET_WORD}» للتأكيد النهائي`,
-      okText: 'صفّر',
+      title: t('reset.confirmTitle'),
+      label: t('reset.typeWord', { w: resetWordNow() }),
+      okText: t('reset.ok'),
       onSave: (v) => { resolve(v); },
       onCancel: () => resolve(null)
     }));
-    if (!confirmWord(typed, RESET_WORD)) { toast('التصفير اتلغى'); return; }
-    if (out) out.textContent = 'بيتمسح...';
+    if (!confirmWord(typed, resetWordNow())) { toast(t('reset.cancelled')); return; }
+    if (out) out.textContent = t('reset.working');
     for (const store of RESET_STORES) {
       try { await db.clearStore(store); } catch (e) { void e; }
     }

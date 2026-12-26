@@ -39,4 +39,16 @@ ok('المفرد والجمع في اللغتين', () => {
   }
 });
 
+ok('كلمة التأكيد المعروضة هي اللي بتتقبل — بالعربي والإنجليزي', () => {
+  assert.ok(/const deleteWordNow = \(\) => t\('del.word'\)/.test(app), 'كلمة الحذف مش من القاموس');
+  assert.ok(/const resetWordNow = \(\) => t\('reset.word'\)/.test(app), 'كلمة التصفير مش من القاموس');
+  assert.ok(/confirmWord\(typed, delWord\)/.test(app), 'التحقق مش بيستخدم نفس الكلمة');
+  assert.ok(/confirmWord\(typed, resetWordNow\(\)\)/.test(app), 'التصفير مش بيستخدم نفس الكلمة');
+  assert.equal(en['del.word'], 'delete');
+  assert.equal(en['reset.word'], 'erase');
+  assert.equal(ar['del.word'], 'احذف');
+  assert.equal(ar['reset.word'], 'امسح');
+  assert.ok(!/CUSTOMER_DELETE_WORD/.test(app), 'لسه بيستخدم الكلمة العربية الثابتة');
+});
+
 console.log(`\n${pass} tests passed`);

@@ -33,8 +33,10 @@ assert.ok(/btn\.disabled = true; \/\/ ضغطة واحدة = حركة واحدة/
 ok('زر الحفظ بيتقفل بعد أول ضغطة');
 
 // ٦) الحذف والتصفير لسه بيطلبوا الكلمة (الأمان مكانه)
-assert.ok(/تأكيد الحذف/.test(app) && /تأكيد التصفير/.test(app), 'تأكيد الحذف/التصفير ضاع');
-assert.ok(/confirmWord\(typed, delWord\)/.test(app) && /const delWord = getLang\(\) === 'en' \? 'delete' : CUSTOMER_DELETE_WORD/.test(app), 'شرط كلمة الحذف مش موجود أو مش تابع للغة');
+// v978: النصوص اتنقلت للقاموس، فالتأكيد بقى على المفاتيح مش على الحرف العربي في الشاشة
+assert.ok(/t\('del\.confirmTitle'\)/.test(app) && /t\('reset\.confirmTitle'\)/.test(app), 'تأكيد الحذف/التصفير ضاع');
+assert.ok(/confirmWord\(typed, delWord\)/.test(app) && /const delWord = deleteWordNow\(\)/.test(app), 'شرط كلمة الحذف مش موجود أو مش تابع للغة');
+assert.ok(/confirmWord\(typed, resetWordNow\(\)\)/.test(app), 'شرط كلمة التصفير مش موجود');
 ok('الحذف والتصفير لسه بكلمة تأكيد — بس في شيت');
 
 // ٧) الإلغاء بيرجّع null مش بيعلّق
