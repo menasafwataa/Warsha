@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v979 · 2026-12-26';
+const APP_VERSION = 'v980 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v979'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v980'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5615,7 +5615,7 @@ async function pdfFromElement(el, filename, title, extra) {
 // ===== ملف PDF حقيقي (مش نافذة طباعة) =====
 // بيرسم المستند على صفحات A4 في canvas ويحطها في PDF، وبعدين:
 // مشاركة كملف لو المتصفح بيقدر، وإلا تنزيل على الجهاز.
-async function saveDocPdf({ filename = 'مستند.pdf', doc = {}, share = false } = {}) {
+async function saveDocPdf({ filename = 'مستند.pdf', downloadName = '', doc = {}, share = false } = {}) {
   const canvases = docPages(doc);
   if (!canvases.length) { toast(t('pdf.empty'), TOAST_MS_BLOCK); return null; }
   // الخط بيتحمّل مرة واحدة وبيتضمّن في الملف، فالملف بيطلع فيه **نص حقيقي** فوق الرسم:
@@ -5631,7 +5631,17 @@ async function saveDocPdf({ filename = 'مستند.pdf', doc = {}, share = false
   }
   const url = URL.createObjectURL(blob);
   // الاسم لازم ينتهي بـ.pdf — المتصفح بيسقط الامتداد لو مش موجود وبيسمّي الملف «download»
-  const safeName = /\.pdf$/i.test(filename) ? filename : `${filename}.pdf`;
+  // الاسم لازم يكون **لاتيني**: كروم بيرمي الاسم العربي بالكامل ويسمّي الملف «download»
+  // من غير امتداد (اتقاس: «فاتورة-1.pdf» نزل «download»، و«invoice-1-فاتورة.pdf» نفس الحاجة).
+  // الاسم العربي بيفضل في المشاركة (navigator.share) لأن الموبايل بيحترمه.
+  const asciiName = (() => {
+    if (downloadName) return /\.pdf$/i.test(downloadName) ? downloadName : `${downloadName}.pdf`;
+    const base = String(filename).replace(/\.pdf$/i, '');
+    const ascii = base.replace(/[^\x20-\x7E]+/g, ' ').replace(/[^A-Za-z0-9 ._-]+/g, ' ').trim().replace(/\s+/g, '-').replace(/^-+|-+$/g, '');
+    if (!ascii || /^[0-9._-]+$/.test(ascii)) return 'document.pdf';
+    return `${ascii}.pdf`;
+  })();
+  const safeName = asciiName;
   const link = document.createElement('a');
   link.href = url;
   link.download = safeName;
@@ -6694,7 +6704,7 @@ function viewInvoice(id, draft = null) {
   if (pdfBtn) pdfBtn.onclick = async () => {
     pdfBtn.disabled = true;
     try {
-      await saveDocPdf({ filename: `فاتورة-${inv.number || inv.id}.pdf`, doc: invoicePdfDoc(inv), share: true });
+      await saveDocPdf({ filename: `فاتورة-${inv.number || inv.id}.pdf`, downloadName: `invoice-${inv.number || inv.id}.pdf`, doc: invoicePdfDoc(inv), share: true });
     } catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); }
     finally { pdfBtn.disabled = false; }
   };
