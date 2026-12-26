@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v962 · 2026-12-26';
+const APP_VERSION = 'v963 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v962'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v963'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -4195,6 +4195,11 @@ async function putInvoiceWithNumber(build) {
     const counters = (countersRec && countersRec.value) || {};
     const number = uniqueDocNumber(rows, counters.invoice);
     const rec = build(number);
+    // حارس الإجماليات: ممنوع فاتورة بإجمالي صفر أو سالب تتكتب في المخزن.
+    // ورقة الفرق (إشعار دائن) مستثناة لأنها بتوثّق تخفيض سعر على فاتورة قايمة.
+    if (!(Number(rec && rec.total) > 0) && !(rec && rec.adjustmentOf)) {
+      throw new Error(t('inv.needTotal'));
+    }
     const fresh = await db.getAll('invoices');
     if (fresh.some((i) => Number(i.number) === number)) { lastErr = new Error('الرقم اتاخد'); continue; }
     await db.put('invoices', rec);
@@ -14939,6 +14944,7 @@ function viewPurchaseReturn(supplierId) {
       .flatMap((r) => r.lines || []).filter(sameItem)
       .reduce((a, l) => a + (Number(l.bars) || 0), 0);
     const availBars = Math.round((gotBars - backBars) * 100) / 100;
+    if (!(bars > 0)) { blockSave(e.target, t('pur.needBars')); return; }
     if (bars > availBars) {
       blockSave(e.target, t('pur.overReturn', { x: arDigits(Math.max(0, availBars)) }));
       return;
@@ -14959,6 +14965,8 @@ function viewPurchaseReturn(supplierId) {
     if (!(rec.taxAmount > 0) && retTaxRate > 0 && Number(rec.amount) > 0) {
       rec.taxAmount = Math.round(Number(rec.amount) * retTaxRate) / 100;
     }
+    // مرتجع بقيمة صفر (سعر عود مش متسجل) = مستند بيغيّر مخزون من غير أي أثر مالي
+    if (!(Number(rec.amount) > 0)) { blockSave(e.target, t('pur.needAmount')); return; }
     // مرتجع لمورد من غير أي مشتريات = رصيد دائن من الهوا. البرنامج كان بيقبله
     // في السكوت، والمورد يبقى «لينا عنده ١,٥٠٠» من غير شراء واحد.
     try {
