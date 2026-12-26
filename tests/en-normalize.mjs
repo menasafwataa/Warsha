@@ -26,7 +26,8 @@ const domEn = new JSDOM('<div id="v">زجاج سنجل ٦ مم · 148 ج · 3.17
 globalThis.document = domEn.window.document; globalThis.NodeFilter = domEn.window.NodeFilter;
 const enEl = domEn.window.document.getElementById('v');
 translateDom(enEl, 'en');
-ok('الوضع الإنجليزي: اتحوّل', enEl.textContent === 'زجاج سنجل 6 mm · 148 EGP · 3.17 m²');
+// v972: «زجاج سنجل» اسم نظام افتراضي — بقى يتترجم (مينا: أسماء النظام تتترجم، أسماء المستخدم لأ).
+ok('الوضع الإنجليزي: اتحوّل', enEl.textContent === 'Single glass 6 mm · 148 EGP · 3.17 m²');
 
 console.log(`\n${pass} ناجح · ${fail} فاشل`);
 process.exit(fail ? 1 : 0);
