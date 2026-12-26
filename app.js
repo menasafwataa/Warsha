@@ -156,13 +156,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1012 · 2026-12-26';
+const APP_VERSION = 'v1013 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1012'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1013'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -12292,15 +12292,19 @@ function viewAccessories() {
     const list = catalogOf(S).filter((it) => (cat === 'all' || it.category === cat)
       && (!q || `${it.name} ${it.code} ${categoryName(it.category)}`.toLowerCase().includes(q)))
       .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+    // الرصيد الحقيقي = استلام − صرف ± تسوية، مش الحقل المخزّن على الصنف.
+    // القايمة كانت بتقرا it.stock (رقم قديم) فالصنف اللي بياخد مخزونه من الاستلام
+    // كان يبان «مخزون 0» وهو عنده ٨ — وشاشته بتقول ٨.
+    const bal = (id) => { try { return accessoryLeft(accessoryDocs(), id); } catch (e) { void e; return null; } };
     box.innerHTML = list.length ? `<div class="acclist">${list.map((it) => `<div class="acccard" data-acc="${esc(it.id)}">
       <div class="accphoto"><img data-photo="${esc(it.photoId || '')}" alt=""></div>
       <div class="accinfo">
         <div class="accname">${esc(it.name)}</div>
         <div class="accsub">${esc(categoryName(it.category))}${it.code ? ' · ' + esc(it.code) : ''} · ${esc(it.unit)}</div>
-        <div class="accmeta">${Number(it.price) > 0 ? egp(it.price) : 'السعر مش متسجل'} · مخزون ${arDigits(it.stock || 0)}
+        <div class="accmeta">${Number(it.price) > 0 ? egp(it.price) : 'السعر مش متسجل'} · مخزون ${arDigits(bal(it.id) == null ? (it.stock || 0) : bal(it.id))}
           ${it.linkType && it.linkKey ? ' · <span class="badge">في التكلفة</span>' : ''}
           · <a href="#/accessory/${esc(it.id)}" style="text-decoration:underline">الحركة والرصيد</a>
-          ${!(Number(it.stock) > 0) ? ' · <span class="badge warn">مخزون صفر</span>' : ''}</div>
+          ${!((bal(it.id) == null ? Number(it.stock) : Number(bal(it.id))) > 0) ? ' · <span class="badge warn">مخزون صفر</span>' : ''}</div>
         ${(() => {
           const ps = priceState(it, todayISO());
           if (ps.state === 'none') return '';
