@@ -2,6 +2,7 @@
 // في كشف المورد — على نفس الشاشة. صاحب الورشة بيطبع للعميل، والورقة لازم تكون بصيغة واحدة.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { docDate, docDateAny } from '../branding.js';
 
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 let pass = 0;
@@ -34,6 +35,15 @@ ok('رأس الجدول بيتكرر على كل صفحة في الطباعة', 
   const block = app.slice(at, at + 1200);
   assert.ok(/#printHost thead\{display:table-header-group/.test(block), 'رأس الجدول مش بيتكرر');
   assert.ok(/break-inside:avoid/.test(block), 'الصفوف بتتقسم بين صفحتين');
+});
+
+ok('تاريخ الورقة المطبوعة بنفس صيغة الشاشة', () => {
+  assert.equal(docDate('2026-12-26'), '26 ديسمبر 2026');
+  assert.equal(docDate('2026-12-26', 'en'), '26 December 2026');
+  assert.equal(docDate('2026-01-05'), '5 يناير 2026');
+  assert.equal(docDateAny('26/12/2026'), '26 ديسمبر 2026');
+  assert.equal(docDateAny('2026-12-26', 'en'), '26 December 2026');
+  assert.ok(!/\d{1,2}\/\d{1,2}\/\d{4}/.test(docDate('2026-12-26')), 'لسه بترجع dd/mm/yyyy');
 });
 
 console.log(`  ${pass} checks`);
