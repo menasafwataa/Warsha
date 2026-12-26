@@ -56,8 +56,8 @@ export const HOME_ART = {
   pleat: () => frame(`
     <rect width="120" height="84" fill="#f7f4ec"/>
     <rect x="24" y="10" width="72" height="64" fill="#fff" stroke="#b9ae97" stroke-width="2"/>
-    ${Array.from({ length: 9 }, (_, i) => `<line x1="${26 + i * 8}" y1="12" x2="${26 + i * 8}" y2="72" stroke="#2f6f6b" stroke-width="1.6" opacity="0.5"/>`).join('')}
-    <rect x="24" y="72" width="72" height="4" fill="#2f6f6b"/>`),
+    ${Array.from({ length: 9 }, (_, i) => `<line x1="${26 + i * 8}" y1="12" x2="${26 + i * 8}" y2="72" stroke="#3b444d" stroke-width="1.6" opacity="0.5"/>`).join('')}
+    <rect x="24" y="72" width="72" height="4" fill="#3b444d"/>`),
 
   // شيش حصيرة
   shutter: () => frame(`
@@ -71,7 +71,7 @@ export const HOME_ART = {
   angles: () => frame(`
     <rect width="120" height="84" fill="#f7f4ec"/>
     <path d="M18 70 H104" stroke="#6f7880" stroke-width="3"/>
-    <path d="M18 70 L88 14" stroke="#2f6f6b" stroke-width="3"/>
+    <path d="M18 70 L88 14" stroke="#3b444d" stroke-width="3"/>
     <path d="M40 70 A22 22 0 0 0 33 56" fill="none" stroke="#c0392b" stroke-width="2"/>
     <text x="46" y="66" font-size="10" fill="#c0392b">45°</text>`),
 

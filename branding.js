@@ -109,7 +109,7 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
   const totalsHtml = totals.filter((t) => t && t.value != null).map((t) => `<div class="sum doc-total" style="display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid #ddd;font-size:13px"><span>${esc(t.label)}</span><b>${esc(t.value)}</b></div>`).join('');
   const dir = lang === 'en' ? 'ltr' : 'rtl';
   const html = `<div class="doc-print" dir="${dir}" style="font-family:inherit;color:#111;max-width:190mm;margin:0 auto">
-    <div style="display:flex;align-items:center;gap:12px;border-bottom:${big ? '3px' : '1px'} solid #0f3d3a;padding-bottom:${big ? 12 : 6}px;margin-bottom:12px">
+    <div style="display:flex;align-items:center;gap:12px;border-bottom:${big ? '3px' : '1px'} solid #23282e;padding-bottom:${big ? 12 : 6}px;margin-bottom:12px">
       ${logo}
       <div style="flex:1">
         <div style="font-size:${big ? 22 : 17}px;font-weight:700">${esc(h.name)}</div>

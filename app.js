@@ -156,13 +156,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1014 · 2026-12-26';
+const APP_VERSION = 'v1015 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1014'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1015'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1966,7 +1966,7 @@ function printReport(root, opts = {}) {
   const head = document.createElement('div');
   head.className = 'print-only';
   head.setAttribute('data-print-head', '1');
-  head.style.cssText = 'margin-bottom:10px;border-bottom:1px solid #0f3d3a;padding-bottom:6px';
+  head.style.cssText = 'margin-bottom:10px;border-bottom:1px solid #23282e;padding-bottom:6px';
   head.innerHTML = `<div style="font-size:16px;font-weight:700">${esc(h.name || '')}</div>`
     + `<div style="font-size:13px;font-weight:700;margin-top:2px">${esc(title)}</div>`
     + `<div style="font-size:12px;color:#444">${period ? esc(period) + ' · ' : ''}${esc(arDate(todayISO()))}</div>`;
@@ -4707,7 +4707,7 @@ async function designImageForCustomer(url, o) {
     const c = cv.getContext('2d');
     const S = state.settings || {};
     c.fillStyle = '#ffffff'; c.fillRect(0, 0, cv.width, cv.height);
-    c.fillStyle = '#0f3d3a'; c.fillRect(0, 0, W, Math.round(head * 0.86));
+    c.fillStyle = '#23282e'; c.fillRect(0, 0, W, Math.round(head * 0.86));
     c.fillStyle = '#ffffff';
     c.direction = 'rtl'; c.textAlign = 'right';
     c.font = `700 ${Math.round(W * 0.030)}px system-ui, -apple-system, sans-serif`;
@@ -4721,7 +4721,7 @@ async function designImageForCustomer(url, o) {
     // المقاسات والعرض بيتكتبوا LTR جوه ورقة عربية — وإلا «90×85» تطلع «85×90»
     // فوتر: مقاسات كل وحدة + إجمالي المساحة
     const units = o.units || [];
-    c.fillStyle = '#0f3d3a'; c.fillRect(0, head + img.height, W, foot);
+    c.fillStyle = '#23282e'; c.fillRect(0, head + img.height, W, foot);
     c.fillStyle = '#ffffff'; c.textAlign = 'right';
     c.font = `700 ${Math.round(W * 0.020)}px system-ui, -apple-system, sans-serif`;
     // الترتيب LTR للأرقام: العرض قبل الارتفاع زي ما الورشة بتكتبهم
@@ -11625,7 +11625,7 @@ function viewProfileEdit(id) {
   const BASE_OPTS = [['W', 'العرض'], ['H', 'الارتفاع'], ['sashW', 'عرض الضرفة'], ['sashH', 'ارتفاع الضرفة'], ['H1','H1']];
   const mmOf = (cm) => (cm == null || cm === '' ? '' : Math.round(Number(cm) * 100) / 10);
   // كل مجموعة تخصيم (نوع + عدد درف) بتظهر بأرقامها بالمليمتر، وأي تعديل بيسجّل مصدره «مخصص للورشة»
-  const ruleBox = (kind, lk, r) => `<div style="border:1px solid #e6eceb;border-radius:10px;padding:8px;margin:6px 0">
+  const ruleBox = (kind, lk, r) => `<div style="border:1px solid #e6e3dd;border-radius:10px;padding:8px;margin:6px 0">
       <div class="sum"><span>${lk === 'n' ? 'كل عدد درف' : esc(String(lk)) + ' درفة'}</span>
         <span class="muted" style="font-size:12px">${esc(SOURCES[r.source] ? SOURCES[r.source].label : 'مخصص للورشة')}</span></div>
       ${RULE_TARGETS.map(([k, label]) => {
@@ -11648,7 +11648,7 @@ function viewProfileEdit(id) {
       <h2>جدول التكسيم</h2>
       ${sysEntries.length ? `
         <div class="muted" style="margin:0 4px 10px">النظام: <b>${esc(sysEntries[0].systemName || sysEntries[0].name)}</b> — الجدول بيتختار من نوع الشغل في أمر الشغل.</div>
-        ${sysEntries.map((d) => `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
+        ${sysEntries.map((d) => `<div style="border-top:1px solid #e6e3dd;padding:8px 2px">
           <div class="sum"><span>${esc(typeName(systemKeyFor(d.id)))}</span><b>${esc((SOURCES[d.source] || {}).label || '')}</b></div>
           <div class="muted" style="font-size:12px;margin-bottom:6px">${esc(d.sourceLabel || '')}</div>
           ${d.parts?.map(([code,role,formula,count])=>`<div class="sum"><span><bdi dir="ltr" data-latin>${esc(code)}</bdi> ${esc(role)}</span><span>${esc(formula)} · ${esc(count)}</span></div>`).join('')||''}
@@ -13528,7 +13528,7 @@ function printPaper(title, text) {
   // ترويسة الورقة: اسم الورشة + عنوان الورقة + تاريخ الطبع. كانت بتطلع بعنوان
   // بس من غير اسم ورشة ولا تاريخ، فالورقة اللي بتتسلّم للعميل مش معروف مين طبعها.
   const wsName = ((state.settings || {}).workshop || {}).name || '';
-  const head = `<div style="font-family:system-ui,sans-serif;direction:rtl;margin-bottom:10px;border-bottom:1px solid #0f3d3a;padding-bottom:6px">
+  const head = `<div style="font-family:system-ui,sans-serif;direction:rtl;margin-bottom:10px;border-bottom:1px solid #23282e;padding-bottom:6px">
     <div style="font-size:16px;font-weight:700">${esc(wsName)}</div>
     <div style="font-size:13px;font-weight:700;margin-top:2px">${esc(title)}</div>
     <div style="font-size:12px;color:#444">${esc(arDate(todayISO()))}</div>
@@ -14735,7 +14735,7 @@ function viewBuy(orderId) {
       <h2>أمر شراء لكل مورد</h2>
       ${po.orders.length ? po.orders.map((o) => {
         const sup = suppliers.find((s) => s.id === o.supplierId) || {};
-        return `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
+        return `<div style="border-top:1px solid #e6e3dd;padding:8px 2px">
           <div class="sum"><span>${esc(sup.name || 'من غير مورد')}</span><b>${o.bars} عود${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
           ${(o.lines || []).map((l) => `<div class="sum"><span>${esc(l.profileName || '')}${l.code ? ' (' + esc(l.code) + ')' : ''} · ${esc(l.roleName)}${l.color ? ' · ' + esc(l.color) : ''}</span>
             <span>${l.barsToBuy} عود × ${esc(l.barLengthMm / 10)} ${t('unit.cm')}${l.pricePerBar ? ' · ' + egp(l.pricePerBar) : ' · السعر مش متسجل'}</span></div>`).join('')}
@@ -14748,7 +14748,7 @@ function viewBuy(orderId) {
     <div class="card">
       <h2>توزيع النواقص على الأرخص</h2>
       <p class="muted">لكل بند: المورد اللي سعر المتر عنده أقل (سعر العود ÷ طول العود، أو سعر الكيلو × وزن المتر). الأرقام من أسعارك المسجلة في شاشة المورد.</p>
-      ${split.orders.length ? split.orders.map((o) => `<div style="border-top:1px solid #e6eceb;padding:8px 2px">
+      ${split.orders.length ? split.orders.map((o) => `<div style="border-top:1px solid #e6e3dd;padding:8px 2px">
         <div class="sum"><span>${esc(o.supplierName || 'من غير مورد')}</span><b>${arDigits(o.bars)} عود${o.amount ? ' · ' + egp(o.amount) : ''}</b></div>
         ${(o.lines || []).map((l) => `<div class="sum"><span>${esc(l.profileName)} · ${esc(l.roleName || l.role)}${l.color ? ' · ' + esc(l.color) : ''}</span>
           <span>${arDigits(l.bars)} عود · ${egp(l.perM)}/م${l.pricePerBar ? ' · ' + egp(l.pricePerBar) + ' للعود' : ''}</span></div>`).join('')}
@@ -15328,7 +15328,7 @@ function viewPurchaseNew() {
   setHeader('فاتورة شراء جديدة', '#/purchases');
   const S = state.settings;
   const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب'], ['screen', 'حماية']];
-  const line = (i, v = {}) => `<div style="border:1px solid #e6eceb;border-radius:10px;padding:8px;margin-bottom:8px" data-line="${i}">
+  const line = (i, v = {}) => `<div style="border:1px solid #e6e3dd;border-radius:10px;padding:8px;margin-bottom:8px" data-line="${i}">
     <div class="row">
       <div style="flex:1.4"><label>القطاع</label><select data-lf="profileSystem" data-i="${i}">
         ${Object.entries(S.profileSystems || {}).map(([k, p]) => `<option value="${esc(k)}" title="${esc(builtInProfileLabel(p.name || k))}" ${k === (v.profileSystem || S.defaultProfileSystem) ? 'selected' : ''}>${esc(profileOptionLabel(p.name || k))}</option>`).join('')}
@@ -18315,7 +18315,7 @@ function viewOrderLabels(orderId) {
     <div class="card">
       <h2>قايمة القص المرقّمة (${cut.total} قطعة)</h2>
       <p class="muted">كل قطعة برقم متسلسل ورقم العود اللي بتتقص منه. الصنايعي بيمشي بالترتيب، ولو حصل غلط نعرف رقم القطعة.</p>
-      ${cut.byBar.length ? cut.byBar.map((b) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
+      ${cut.byBar.length ? cut.byBar.map((b) => `<div style="border-top:1px solid #e6e3dd;padding:6px 0">
         <div class="sum"><span>عود ${esc(b.bar)} · ${esc(b.group)}</span><span>${b.rows.length} قطعة</span></div>
         ${b.rows.map((r) => `<div class="sum" style="font-size:13px"><span>#${esc(r.seq)} · قطعة ${esc(r.piece)}</span><span>${esc(r.lengthCm)} ${t('unit.cm')}</span></div>`).join('')}
       </div>`).join('') : '<p class="muted">مفيش قطع محسوبة للأمر ده.</p>'}
@@ -18367,7 +18367,7 @@ function viewAging() {
     <div class="card">
       <h2>${t('ag.unlinkedTitle', { n: rep.unlinked.length })}</h2>
       <p class="muted">${t('ag.unlinkedNote')}</p>
-      ${rep.unlinked.length ? rep.unlinked.map((p) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+      ${rep.unlinked.length ? rep.unlinked.map((p) => `<div style="border-top:1px solid #e6e3dd;padding:8px 0">
         <div class="sum"><span>${esc(arDate(p.date))} · ${esc(methodName(state.settings, p.method))}${p.note ? ' · ' + esc(uiLabel(p.note, getLang())) : ''}</span><b>${egpIn(p, p.amount)}</b></div>
         <div class="row" style="margin-top:6px">
           <div style="flex:1"><select data-pay="${esc(p.id)}">
@@ -18432,7 +18432,7 @@ function viewInstalls() {
     </div>
     <div class="card">
       <h2>جدول التركيب</h2>
-      ${sched.days.length ? sched.days.map((d) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+      ${sched.days.length ? sched.days.map((d) => `<div style="border-top:1px solid #e6e3dd;padding:8px 0">
         <div class="sum"><span><b>${esc(arDate(d.date))}</b></span><span>${d.rows.length} تركيب</span></div>
         ${d.rows.map((r) => `<div class="sum" style="font-size:13px"><span>${esc(r.label)}${r.customer ? ' · ' + esc(r.customer) : ''}</span>
           <span>${esc((crews.find((c) => c.id === r.crewId) || {}).name || 'من غير فريق')} · ${esc(stageName(r.stage))}</span></div>`).join('')}
@@ -19924,7 +19924,7 @@ function viewHelp() {
     </div>` : '';
     const hits = ask(q, guides);
     if (!hits.length) { box.innerHTML = dataHtml + `<div class="empty">${t('asst.noMatch')}</div>`; return; }
-    box.innerHTML = dataHtml + hits.map((h) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+    box.innerHTML = dataHtml + hits.map((h) => `<div style="border-top:1px solid #e6e3dd;padding:8px 0">
       <div class="name" style="font-weight:700">${esc(h.name)}</div>
       ${h.steps.map((st) => `<div class="sub" style="font-size:12px;margin-top:2px">• ${esc(st)}</div>`).join('')}
       <a class="btn" href="#" data-goto="${esc(h.key)}" style="margin-top:6px">${t('asst.open')}</a>
@@ -20012,7 +20012,7 @@ function viewProduction() {
     <div class="card">
       <h2>${t('prod.benchPlan')}</h2>
       <p class="muted">${t('prod.benchPlanNote')}</p>
-      ${plan.days.length ? plan.days.map((d) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
+      ${plan.days.length ? plan.days.map((d) => `<div style="border-top:1px solid #e6e3dd;padding:6px 0">
         <div class="sum"><span><b>${esc(arDate(d.date))}</b></span><span>${t('prod.ordersCount', { n: arDigits(d.items.length) })}</span></div>
         ${d.items.map((it) => `<div class="sum" style="font-size:13px"><span>${esc(it.label)} · ${esc((benches.find((b) => b.id === it.bench) || {}).name || it.bench)}</span><span>${it.dueDate ? t('prod.dueOn', { d: esc(arDate(it.dueDate)) }) : t('prod.noDue')}</span></div>`).join('')}
       </div>`).join('') : `<p class="muted">${t('prod.none')}</p>`}
@@ -20293,7 +20293,7 @@ function viewReps() {
     </div>
     ${rep.unassigned.length ? `<div class="card">
       <h2>${t('rep.unassignedN', { n: rep.unassigned.length })}</h2>
-      ${rep.unassigned.slice(0, 20).map((p) => `<div style="border-top:1px solid #e6eceb;padding:6px 0">
+      ${rep.unassigned.slice(0, 20).map((p) => `<div style="border-top:1px solid #e6e3dd;padding:6px 0">
         <div class="sum"><span>${esc(arDate(p.date))} · ${esc(methodName(state.settings, p.method))}</span><b>${egp(p.amount)}</b></div>
         <div class="row" style="margin-top:4px"><div style="flex:1"><select data-pr="${esc(p.id)}">
           <option value="">اختار مندوب</option>
@@ -20377,7 +20377,7 @@ function viewAlternatives(orderId) {
     </div>
     <div class="card">
       <h2>المقارنة</h2>
-      ${table.rows.map((r, i) => `<div style="border-top:1px solid #e6eceb;padding:8px 0">
+      ${table.rows.map((r, i) => `<div style="border-top:1px solid #e6e3dd;padding:8px 0">
         <div class="sum"><span><b>${esc(r.label)}</b></span><span>${r.sale != null ? egp(r.sale) : 'السعر مش متسجل'}${r.perM2 != null ? ` · ${egp(r.perM2)}/م²` : ''}</span></div>
         <div class="sum" style="font-size:13px"><span>التكلفة ${r.cost != null ? egp(r.cost) : 'مش متسجلة'} · الربح ${r.profit != null ? egp(r.profit) : 'مش معروف'}</span>
           <span>${i === 0 ? '' : `${r.saleDelta != null ? 'فرق السعر ' + egp(r.saleDelta) : ''} ${r.profitDelta != null ? ' · فرق الربح ' + egp(r.profitDelta) : ''}`}</span></div>

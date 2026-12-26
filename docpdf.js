@@ -111,7 +111,7 @@ export function docPages(doc = {}) {
     // ٣ سطور (العميل · التليفون · التاريخ) التالت كان بيتكتب أبيض على أبيض — مش ظاهر
     // خالص على الورق، مع إنه موجود في طبقة النص. بيانات بتزيد = بلوك بيتمدد.
     const bandH = 96 + Math.max(0, meta.length) * 24;
-    ctx.fillStyle = '#0f3d3a';
+    ctx.fillStyle = '#23282e';
     ctx.fillRect(0, 0, PAGE.w, bandH);
     ctx.fillStyle = '#ffffff';
     cellText(ctx, doc.workshop || '', PAGE.w - PAD, PAD, 52, { bold: true, size: 30 });
