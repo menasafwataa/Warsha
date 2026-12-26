@@ -229,6 +229,11 @@ export function designTotals(design, settings) {
     extrasTotal: c.extrasTotal,
     priceLocked: !!c.priceLocked,
     missingPrices: c.missingPrices || [],
+    // v990: «وزن المتر مش متسجل» ناقص تكلفة مش ناقص سعر — السعر محسوب من مساحة الوحدات ×
+    // سعر المتر، والناقص هو التكلفة (وبالتالي الربح). الرسالة كانت بتقول «ناقص تسعير»
+    // جنب إجمالي سليم، فاللي بيبص يفتكر الإجمالي مش مضمون.
+    costMissing: (c.cost && c.cost.missing) || [],
+    priceMissing: (c.missingPrices || []).filter((m) => !((c.cost && c.cost.missing) || []).includes(m)),
     error: c.error || null
   };
 }
