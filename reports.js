@@ -6,6 +6,8 @@
 
 import { invoiceAmountView } from './purchases.js';
 import { shrinkageValue } from './costing.js';
+import { batchCost } from './painting.js';
+import { orderProfit } from './orderprofit.js';
 
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -69,7 +71,13 @@ export function rangeReport({ from, to } = {}, docs = {}) {
   const groups = splitByCurrency(docs, base);
   if (groups.size > 1) {
     const byCurrency = {};
-    for (const [code, d] of groups) byCurrency[code] = rangeReportOne({ from, to }, d);
+    for (const [code, d] of groups) {
+      // الدهان مالوش عملة: بيتحسب مرة واحدة على مجموعة العملة الأساسية
+      const isBase = code === 'BASE' || (base && code === base);
+      byCurrency[code] = rangeReportOne({ from, to }, isBase
+        ? { ...d, paintings: docs.paintings || [], paintingReturns: docs.paintingReturns || [], settings: docs.settings }
+        : d);
+    }
     const counts = Object.values(byCurrency).reduce((a, r) => ({
       invoices: a.invoices + r.counts.invoices, orders: a.orders + r.counts.orders,
       purchases: a.purchases + r.counts.purchases, expenses: a.expenses + r.counts.expenses
@@ -95,7 +103,10 @@ export function rangeReport({ from, to } = {}, docs = {}) {
     // حسابات الخزنة/البنك كمان مالها عملة — من غيرها كل مصروف بيتحسب على الخزنة
     treasuryAccounts: docs.treasuryAccounts || []
   };
-  const one = rangeReportOne({ from, to }, { ...stock, ...only });
+  const one = rangeReportOne({ from, to }, {
+    ...stock, ...only,
+    paintings: docs.paintings || [], paintingReturns: docs.paintingReturns || [], settings: docs.settings
+  });
   const code = groups.size ? [...groups.keys()][0] : (base || null);
   return { ...one, mixed: false, currencies: code && code !== 'BASE' ? [code] : (code === 'BASE' ? [base || 'BASE'] : []), byCurrency: { [code || 'BASE']: one } };
 }
@@ -174,7 +185,37 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
   const costKnownOrder = (o) => o && o.costKnown !== false && Number(o.costTotal) > 0;
   // الريميك تكلفة على أمره (قرار مينا ٢٥ ديسمبر): بيتحسب مع تكلفة الأمر في التقارير كمان،
   // وإلا التقارير تقول ربح أعلى من كارت الأمر بنفس التكلفة اللي شالها.
-  const orderCostWithRemake = (o) => r2((Number(o.costTotal) || 0) + (Number(o.remakeCost) || 0));
+  // الدهان: دفعة مربوطة بأمر بتحل مكان تقدير الدهان اللي في تكلفة الأمر (مرة واحدة)،
+  // والدفعة اللي مش مربوطة بأمر بتتحسب تكلفة على الورشة في الفترة.
+  const paintBatches = docs.paintings || [];
+  const paintReturns = docs.paintingReturns || [];
+  const batchesByOrder = new Map();
+  for (const b of paintBatches) {
+    if (!b || !b.orderId) continue;
+    const k = String(b.orderId);
+    batchesByOrder.set(k, [...(batchesByOrder.get(k) || []), b]);
+  }
+  const orderCostWithRemake = (o) => {
+    const mine = batchesByOrder.get(String(o.id)) || [];
+    if (!mine.length) return r2((Number(o.costTotal) || 0) + (Number(o.remakeCost) || 0));
+    try {
+      const p = orderProfit({ order: o, settings: docs.settings || {}, paintingBatches: mine, paintingReturns: paintReturns, returns: rets });
+      if (p && p.costTotal != null) return r2(p.costTotal);
+    } catch (e) { void e; }
+    return r2((Number(o.costTotal) || 0) + (Number(o.remakeCost) || 0));
+  };
+  let paintingUnlinked = 0;
+  for (const b of paintBatches) {
+    if (!b || b.orderId) continue;
+    if (!inRange(b.date, from, to)) continue;
+    const c = batchCost(b, paintReturns);
+    if (c.amount != null) paintingUnlinked = r2(paintingUnlinked + c.amount);
+  }
+  const paintingLinked = r2(costOrders.filter((o) => batchesByOrder.has(String(o.id)))
+    .reduce((a, o) => a + (batchesByOrder.get(String(o.id)) || []).reduce((x, b) => {
+      const c = batchCost(b, paintReturns);
+      return x + (c.amount == null ? 0 : c.amount);
+    }, 0), 0));
   const remakeTotal = r2(costOrders.filter(costKnownOrder).reduce((a, o) => a + (Number(o.remakeCost) || 0), 0));
   const costGross = r2(costOrders.filter(costKnownOrder).reduce((a, o) => a + orderCostWithRemake(o), 0));
   // تكلفة البضاعة المرتجعة تطلع من تكلفة الفترة: البضاعة رجعت المخزن، مش مصروف بيع.
@@ -239,8 +280,8 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     crossMonthReturnCost = r2(crossMonthReturnCost + r2(orderCost * Math.min(1, ret / invTotal)));
   }
   const cost = anyLinked
-    ? r2(costFromInvoices - crossMonthReturnCost + shrink.value)
-    : r2(costGross - returnedCost + shrink.value);
+    ? r2(costFromInvoices - crossMonthReturnCost + shrink.value + paintingUnlinked)
+    : r2(costGross - returnedCost + shrink.value + paintingUnlinked);
   const costUnknown = costOrders.filter((o) => !costKnownOrder(o)).length;
   const gross = r2(netSales - cost);
   const net = r2(gross - expensesTotal);
@@ -252,6 +293,9 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     collections, purchasesTotal, purchasesOrphans, purchasesOrphanTotal, supplierPaid,
     pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
+    paintingCost: r2(paintingUnlinked + paintingLinked),
+    paintingUnlinked,
+    paintingLinked,
     marginPct: netSales > 0 ? r2((gross / netSales) * 100) : null,
     missingCost: costUnknown,
     costOrdersCount: costOrders.length
