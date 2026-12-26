@@ -19,6 +19,7 @@ eq('total', sh.total, 2000);
 const one = quoteSheet({ ...order, lines: [order.lines[0], { ...order.lines[1], source: 'الورشة' }] }, {});
 eq('single-source', one.sources, ['الورشة']);
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-if (!/priceSourceText\(line\.source\)/.test(app)) { console.log('FAIL screen-not-using-label'); process.exit(1); }
+// الشاشة بتستخدم الدالة، وبتقول لها اللغة (v1037) — الحارس على الاستخدام مش على عدد الوسائط
+if (!/priceSourceText\(line\.source(?:,\s*getLang\(\))?\)/.test(app)) { console.log('FAIL screen-not-using-label'); process.exit(1); }
 if (!/tl\('ord\.priceFrom'\)\} \$\{sheet\.sources\.map/.test(app)) { console.log('FAIL paper-source-line-missing'); process.exit(1); }
 console.log('ok');
