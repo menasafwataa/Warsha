@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v973 · 2026-12-26';
+const APP_VERSION = 'v974 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v973'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v974'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16103,8 +16103,16 @@ function viewDenied(path) {
 
 // ===== المستخدمين والصلاحيات =====
 // بوابة الباقة المدفوعة: البند بيفضل ظاهر ومكتوب إنه مدفوع، ومفيش رسالة خطأ ولا شاشة فاضية.
+// اسم بند مدفوع بلغة الشاشة: مفتاح في القاموس، ولو المفتاح مش موجود بنقع على الاسم
+// اللي جاي من license.js — عشان بند جديد ما يطلعش مفتاح خام على الشاشة.
+function proFeatureName(key, fallback) {
+  const k = 'pro.feature.' + key;
+  const v = t(k);
+  return v === k ? (fallback || PRO_FEATURES[key] || '') : v;
+}
+
 function proGate(featureKey, { title = '', hint = '' } = {}) {
-  const name = PRO_FEATURES[featureKey] || '';
+  const name = proFeatureName(featureKey);
   return `<div class="card" id="proGate">
       <h2>${esc(title || name || t('pro.features'))}</h2>
       <p class="muted">${esc(t('pro.gateBody'))}</p>
@@ -17293,7 +17301,7 @@ function viewSubscribe() {
         const route = PRO_FEATURE_ROUTE[key] || '';
         return `<div class="item" style="align-items:flex-start">
           <div class="grow">
-            <div class="name">${esc(name)}</div>
+            <div class="name">${esc(proFeatureName(key, name))}</div>
             <div class="sub muted" style="font-size:12px">${esc(t('pro.hint.' + key))}</div>
             ${key === 'video' ? `<div class="sub muted" style="font-size:11.5px">${esc(t('pro.videoWhere'))}</div>` : ''}
           </div>
