@@ -155,13 +155,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v960 · 2026-12-26';
+const APP_VERSION = 'v961 · 2026-12-26';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v960'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v961'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -21726,6 +21726,11 @@ function openPrintDoc(doc, extra = null) {
   style.textContent = '@media print{body>*{display:none!important}#printHost{display:block!important}@page{size:A4;margin:12mm}}'
     + '#printHost{position:fixed;inset:0;z-index:9999;overflow:auto;background:#fff;padding:12px}'
     + '#printHost ~ *{display:none!important}'
+    // رأس الجدول لازم يتكرر على كل صفحة: الورقة اللي بتتطبع للعميل صفحتين كان
+    // رأس الجدول بيغيب في التانية والأرقام بتفضل بلا عناوين.
+    + '#printHost thead{display:table-header-group!important}'
+    + '#printHost tfoot{display:table-footer-group!important}'
+    + '#printHost tr,#printHost .card{break-inside:avoid}'
     + '.d3bar,.tabs,#tabs,#adSlot,header,.topbar{display:none!important}';
   document.head.appendChild(style);
   // الصور (المسقط والمجسم) data URL جوه الصفحة: بنستنى تتحمّل قبل ما نطبع
@@ -22489,12 +22494,12 @@ function kindLabel(k) {
   if (getLang() === 'en' && KIND_EN[s]) return KIND_EN[s];
   return s;
 }
-const MOVE_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// صيغة تاريخ واحدة في كل الشاشات والمستندات: نفس arDate («٢٦ ديسمبر ٢٠٢٦»).
+// كانت هنا dd/mm/yyyy — فاليوم الواحد كان بيتكتب «01/12/2026» في سجل الخزنة
+// و«١ ديسمبر ٢٠٢٦» في كشف المورد، على نفس الشاشة الواحدة أحيانًا.
 function moveDate(d) {
-  const t = String(d || '').split('-');
-  if (t.length !== 3) return '—';
-  if (getLang() === 'en') return `${Number(t[2])} ${MOVE_MONTHS[Number(t[1]) - 1] || t[1]} ${t[0]}`;
-  return `${t[2]}/${t[1]}/${t[0]}`;
+  const out = arDate(d);
+  return out || '—';
 }
 function moveTime(t) {
   const p = String(t || '').split(':');
