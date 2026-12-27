@@ -39,6 +39,12 @@ ok('مفيش أوامر تحت التكلفة → صفر (والشاشة ما ت
   assert.equal(r.loss, 0);
 });
 
+ok('صيغة العدد سليمة (1 → أمر واحد، 2 → أمرين)', () => {
+  const src = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.ok(/bc\.count === 1 \? 'rep\.belowCost1'/.test(src), 'مفيش صيغة للمفرد');
+  assert.ok(/bc\.count === 2 \? 'rep\.belowCost2'/.test(src), 'مفيش صيغة للمثنى');
+});
+
 ok('السطر مربوط بالتقارير وبيستخدم نفس الدالة', () => {
   const src = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   assert.ok(/id="belowCostLine"/.test(src), 'مفيش سطر في التقارير');
