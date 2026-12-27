@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1056 · 2026-12-27';
+const APP_VERSION = 'v1057 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1056'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1057'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -426,6 +426,14 @@ function docItemName(it, code) {
     }
   }
   return raw;
+}
+/** اسم بيظهر على الشاشة: المسمّى المعروف في البرنامج بيتترجم في الوضع الإنجليزي،
+ *  والاسم اللي الورشة كتبته بنفسها بيفضل زي ما هو. (نفس قاعدة الورق — v1053)
+ *  كانت شاشة أنواع الشغل والخامات بتعرض «شباك سحّاب» و«كلادينج» في ورشة إنجليزية
+ *  والورق المطبوع بيقول Sliding window / Cladding — اسمين لحاجة واحدة. */
+function shownName(name) {
+  const raw = String(name == null ? '' : name);
+  return getLang() === 'en' ? partsLabel(raw, 'en') : raw;
 }
 function esc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -9131,14 +9139,14 @@ function viewTypes() {
       <div class="field">
         <label>الخامة</label>
         <select id="matSel">
-          ${mats.map((m) => `<option value="${esc(m.key)}" ${m.key === cur ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}
+          ${mats.map((m) => `<option value="${esc(m.key)}" ${m.key === cur ? 'selected' : ''}>${esc(shownName(m.name))}</option>`).join('')}
         </select>
       </div>
       <p class="note">كل نوع شغل سجل بيانات: طريقة القياس، الخامة، الهالك، سعر المتر، بنود المستهلكات، المصنعية.</p>
     </div>
     ${Object.entries(systems).map(([k, d]) => `<a class="item" href="#/settings/type/${esc(cur)}/${esc(k)}" style="margin-bottom:6px">
-      <div class="grow"><div class="name">${esc(d.name)}</div>
-      <div class="sub">${esc(t('calc.t.' + (d.calc || 'pieces'))) }${d.material ? ' · ' + esc(d.material) : ''}${d.wastePct ? ' · ' + esc(t('calc.wasteShort', { n: arDigits(d.wastePct) })) : ''} · ${d.pricePerM2 > 0 ? egp(d.pricePerM2) + ' ' + t('unit.perM2') : ((state.settings.pricing || {}).salePerM2 > 0 ? t('calc.workshopPrice', { p: egp(state.settings.pricing.salePerM2) + ' ' + t('unit.perM2') }) : 'السعر مش متسجل')}</div></div>
+      <div class="grow"><div class="name">${esc(shownName(d.name))}</div>
+      <div class="sub">${esc(t('calc.t.' + (d.calc || 'pieces'))) }${d.material ? ' · ' + esc(shownName(d.material)) : ''}${d.wastePct ? ' · ' + esc(t('calc.wasteShort', { n: arDigits(d.wastePct) })) : ''} · ${d.pricePerM2 > 0 ? egp(d.pricePerM2) + ' ' + t('unit.perM2') : ((state.settings.pricing || {}).salePerM2 > 0 ? t('calc.workshopPrice', { p: egp(state.settings.pricing.salePerM2) + ' ' + t('unit.perM2') }) : 'السعر مش متسجل')}</div></div>
       <div class="amt">›</div></a>`).join('') || '<div class="muted">مفيش أنواع</div>'}
     <a class="btn block" href="#/settings/type/${esc(cur)}/new" style="margin-top:10px">+ نوع شغل جديد</a>`;
   $('#matSel').onchange = (e) => { state.typesMaterial = e.target.value; route(); };
@@ -9289,7 +9297,7 @@ function viewMaterials() {
       <p class="note">الخامة بُعد في البرنامج: قطاعاتها، أنواع شغلها، وسعر مترها. الأمر بيتحسب بخامة واحدة.</p>
     </div>
     ${mats.map((m) => `<a class="item" href="#/settings/material/${esc(m.key)}" style="margin-bottom:6px">
-      <div class="grow"><div class="name">${esc(m.name)}</div>
+      <div class="grow"><div class="name">${esc(shownName(m.name))}</div>
       <div class="sub">${t('mat.line', { n: m.profiles, price: m.salePerM2 > 0 ? egp(m.salePerM2) + t('unit.perM2') : t('mat.noPrice'), est: m.estimated ? ' · ' + t('mat.estimated') : '' })}</div></div>
       <div class="amt">›</div></a>`).join('')}`;
 }
