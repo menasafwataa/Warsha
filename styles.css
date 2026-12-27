@@ -751,6 +751,7 @@ body.print-receipt .paper td::before, body.print-receipt .paper td::after { cont
     font-weight: 700; color: #000; flex: 0 0 auto; margin-inline-end: 3mm;
   }
   body.print-receipt .doc-print tbody td::before { content: attr(data-rlabel) !important; }
+  body.print-receipt :is(.paper, .doc-print) tbody td[data-rlabel]::before { content: attr(data-rlabel) !important; }
 }
   .paper table, .doc-print table { display: table !important; }
   .paper thead, .doc-print thead { display: table-header-group !important; }
