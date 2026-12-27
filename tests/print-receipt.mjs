@@ -22,7 +22,9 @@ ok('الوضع بيتفعّل وينضّف لوحده');
 // فالهيدر كان يفضل ظاهر ومتراكب على ٨٠ مم. لازم يغطي الاتنين.
 assert.ok(/body\.print-receipt :is\(\.paper, \.doc-print\) td \{[\s\S]{0,200}display: flex/.test(css), 'الخلايا مش عمود واحد');
 assert.ok(/body\.print-receipt :is\(\.paper, \.doc-print\) thead/.test(css), 'هيدر الجدول لسه بيطلع على الرول');
-assert.ok(/td::before \{ content: attr\(data-rlabel\)/.test(css), 'مفيش اسم قصير لكل خانة على الرول');
+assert.ok(/td::before \{ content: attr\(data-label\)/.test(css), 'مفيش اسم لكل خانة على الرول');
+assert.ok(/body\.print-receipt \.doc-print td::before \{ content: attr\(data-rlabel\)/.test(css), 'مستند الفاتورة مش بياخد العنوان القصير');
+assert.ok(!/el\.removeAttribute\('data-label'\)/.test(app), 'البرنامج لسه بيشيل اسم الخانة قبل الطباعة');
 assert.ok(/body\.print-receipt-58 :is\(\.paper, \.doc-print\)/.test(css), 'رول ٥٨ مش مغطي مستند الفاتورة');
 assert.ok(/body\.print-receipt #invScenes[\s\S]{0,240}display: none/.test(css), 'الرسم لسه بيتطبع على الرول');
 assert.ok(/body\.print-receipt :is\(\.paper, \.doc-print\) \{[^}]*font-size: 9\.5pt/.test(css), 'خط الرول مش محدد');

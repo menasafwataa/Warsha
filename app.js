@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1080 · 27 ديسمبر 2026';
+const APP_VERSION = 'v1081 · 27 ديسمبر 2026';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1080'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1081'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -23586,8 +23586,9 @@ function printWithPaper(mode) {
     // v713: على الرول الضيق صف العناوين بيتحوّل لخانات، فلازمات data-label بتتطبع
     // تاني تحت كل سطر. بنشيلها من الـDOM وقت الطباعة نفسها — مش نخفيها بـCSS.
     document.querySelectorAll('#view [data-label]').forEach((el) => {
+      // v1080: كنا بنشيل data-label هنا، وبعدها خلايا الرول بتطلع أرقام من غير أسماء —
+      // والحراري هو المكان الوحيد اللي بيستخدم الاسم ده (::before). فبنسيبه.
       el.dataset.printLabel = el.getAttribute('data-label');
-      el.removeAttribute('data-label');
     });
     if (narrow) document.body.classList.add('print-receipt-58');
   }

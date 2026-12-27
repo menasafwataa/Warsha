@@ -289,7 +289,9 @@ html.kbd #toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
     border: 0 !important; padding: 0.4mm 0 !important; font-size: 9.5pt; text-align: start;
     min-width: 0; overflow-wrap: anywhere;
   }
-  body.print-receipt :is(.paper, .doc-print) td::before { content: attr(data-rlabel); font-weight: 700; color: #000; flex: 0 0 auto; }
+  body.print-receipt :is(.paper, .doc-print) td::before { content: attr(data-label); font-weight: 700; color: #000; flex: 0 0 auto; }
+  /* مستند الفاتورة/العرض بياخد العنوان القصير (المقاس · السعر) بدل العنوان الطويل */
+  body.print-receipt .doc-print td::before { content: attr(data-rlabel); }
   body.print-receipt :is(.paper, .doc-print) td:empty { display: none; }
   body.print-receipt :is(.paper, .doc-print) td.num { text-align: end; }
   /* الرسم مش بيتطبع على رول الإيصالات: بياخد نص الورقة ومش مقروء */
