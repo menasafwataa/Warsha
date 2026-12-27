@@ -656,7 +656,7 @@ const DICT = {
     'rep.expWord': 'مصروف',
     'rep.noCostWord': 'أمر من غير تكلفة مسجلة',
     'rep.costUnknownNote': 'التكلفة ناقصة — الربح مش معروف لحد ما تتسجل أسعار خامات الأوامر اللي فوق.',
-    'rep.costNotRecorded': 'التكلفة مش متسجلة',
+    'rep.costNotRecorded': 'مش متسجلة',
     'rep.salesCostUnknown': 'بيع {s} — التكلفة مش متسجلة',
     'rep.missingCost': '{n} أمر من غير تكلفة مسجلة',
     'sup.noAccount': 'مفيش حساب مسجل لسه — سجّل فاتورة شراء أو دفعة للمورد.',
