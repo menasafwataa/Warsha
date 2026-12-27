@@ -48,7 +48,9 @@ ok('صيغة العدد سليمة (1 → أمر واحد، 2 → أمرين)', 
 ok('السطر مربوط بالتقارير وبيستخدم نفس الدالة', () => {
   const src = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   assert.ok(/id="belowCostLine"/.test(src), 'مفيش سطر في التقارير');
-  assert.ok(/belowCostSummary\(state\.orders \|\| \[\], \{ from, to \}\)/.test(src), 'السطر مش بيستخدم belowCostSummary بنفس الفترة');
+  // v1113: السطر بقى بيحسب على الفواتير (نفس أساس الربح) — المهم إنه نفس الفترة
+  // وإنه بياخد مدخلاته من reportDocs زي باقي التقارير.
+  assert.ok(/belowCostInvoices\(\{ from, to \}, reportDocs\(\)\)/.test(src), 'السطر مش بيستخدم belowCostInvoices بنفس الفترة');
 });
 
 console.log(pass + ' اختبار عدّى');
