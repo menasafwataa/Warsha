@@ -352,7 +352,9 @@ export function workOrderRows(order = {}, settings = {}, lang = 'ar') {
   }
   // السعر قبل الضريبة — نفس سطر ورقة عرض السعر، وإلا العميل يشوف رقمين
   if (Number(order.taxRate) > 0) rows.push({ text: L('vatNote').replace('{r}', String(order.taxRate)), size: 13 });
-  if (order.deliveryDate) rows.push({ text: `${L('delivery')}: ${order.deliveryDate}${order.deliveryTime ? ' ' + order.deliveryTime : ''}`, size: 14 });
+  // التاريخ: في العربي بيتكتب زي ما هو والكانفس بيحوّله لتاريخ عربي وقت الرسم (زي الأول بالحرف)،
+  // وفي الإنجليزي بيتكتب «30 December 2026» — الـISO الخام مش تاريخ على ورقة عميل
+  if (order.deliveryDate) rows.push({ text: `${L('delivery')}: ${isEn(lang) ? dateIn(order.deliveryDate, lang) : order.deliveryDate}${order.deliveryTime ? ' ' + order.deliveryTime : ''}`, size: 14 });
   if (order.note) rows.push({ text: `${L('note')}: ${order.note}`, size: 14 });
   return rows;
 }
