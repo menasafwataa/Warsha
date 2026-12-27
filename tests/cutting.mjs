@@ -9,9 +9,13 @@ import { quote } from '../cost.js';
 
 // التست بيحدد سعر الكيلو بنفسه: البرنامج بقى ما بيحطش سعر افتراضي للقطاع (قرار ٢٨ ديسمبر)،
 // فأي تست محتاج تكلفة معروفة لازم يقول سعره — مش يعتمد على رقم مخفي في الإعدادات.
-const withKgPrice = (S, price = 250) => {
+const withKgPrice = (S, price = 250, glassPrice = 400) => {
   for (const p of Object.values((S && S.profileSystems) || {})) {
     if (p && !(Number(p.pricePerKg) > 0) && !(Number(p.pricePerM) > 0)) p.pricePerKg = price;
+  }
+  // وسعر الزجاج كمان: البرنامج بقى ما بيحطش سعر زجاج افتراضي (قرار ٢٨ ديسمبر).
+  for (const g of Object.values((S && S.glass) || {})) {
+    if (g && !(Number(g.pricePerM2) > 0)) g.pricePerM2 = glassPrice;
   }
   return S;
 };
