@@ -9,7 +9,7 @@ const ok = (n, f) => { f(); pass += 1; console.log('  ✓ ' + n); };
 
 ok('ملخص الصيانة بيتحدّث وانت بتكتب', () => {
   assert.ok(/const paintTotals = \(\) => \{/.test(src), 'مفيش إعادة حساب');
-  assert.ok(/put\('#mSumTotal', fresh\.total\);/.test(src), 'الإجمالي مش بيتحدّث');
+  assert.ok(/totEl\.textContent = fresh\.total > 0 \? egp\(fresh\.total\) : 'لسه متسعّرش';/.test(src), 'الإجمالي مش بيتحدّث');
   assert.ok(/paintTotals\(\);\s*\n  \}\);/.test(src), 'paintTotals مش متنادي على input');
   assert.ok(/id="mSumParts"/.test(src) && /id="mSumLabor"/.test(src) && /id="mSumTotal"/.test(src), 'مفيش عناصر للملخص');
 });

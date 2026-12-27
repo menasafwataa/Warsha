@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1096 · 2026-12-25';
+const APP_VERSION = 'v1097 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1096'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1097'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -10272,7 +10272,7 @@ function viewMaintenance() {
         return `<a class="item" href="#/maintenance/${esc(m.id)}">
           <div class="grow"><div class="name">${esc((m.customer || {}).name || '—')}</div>
             <div class="sub">${esc(m.visitDate || '')} · ${esc(m.fault || '')} · ${maintenanceStatusName(m.status)}</div></div>
-          <div class="amt">${egp(tot.total)}</div></a>`;
+          <div class="amt">${tot.total > 0 ? egp(tot.total) : 'لسه متسعّرش'}</div></a>`;
       }).join('') : '<div class="empty">مفيش طلبات صيانة.</div>'}
     </div>`;
 }
@@ -10330,7 +10330,7 @@ function viewMaintenanceItem(id) {
       <button class="btn block" id="addPart">+ قطعة</button>
       <div class="sum" style="margin-top:10px"><span>القطع</span><span id="mSumParts">${egp(tot.partsTotal)}</span></div>
       <div class="sum"><span>أجرة اليد</span><span id="mSumLabor">${egp(tot.labor)}</span></div>
-      <div class="sum" style="font-size:18px;font-weight:700"><span>الإجمالي</span><span id="mSumTotal">${egp(tot.total)}</span></div>
+      <div class="sum" style="font-size:18px;font-weight:700"><span>الإجمالي</span><span id="mSumTotal">${tot.total > 0 ? egp(tot.total) : 'لسه متسعّرش'}</span></div>
     </div>
     <button class="btn primary block" id="saveM">${isNew ? 'حفظ الطلب' : 'حفظ التعديلات'}</button>
     ${isNew ? '' : `<button class="btn block" id="mToInvoice" style="margin-top:8px">تحويل لفاتورة</button>`}`;
@@ -10344,7 +10344,8 @@ function viewMaintenanceItem(id) {
     const put = (sel, v) => { const el = $(sel, root); if (el) el.textContent = egp(v); };
     put('#mSumParts', fresh.partsTotal);
     put('#mSumLabor', fresh.labor);
-    put('#mSumTotal', fresh.total);
+    const totEl = $('#mSumTotal', root);
+    if (totEl) totEl.textContent = fresh.total > 0 ? egp(fresh.total) : 'لسه متسعّرش';
     return fresh;
   };
   // جذر الشاشة واحد بيتعاد استخدامه في كل رسم، وكل رسم كان بيضيف مستمع جديد فوق
@@ -10377,8 +10378,10 @@ function viewMaintenanceItem(id) {
     if (b.id === 'saveM') {
       const t3 = maintenanceTotals(m);
       if (!m.customerId) { toast('اختار العميل'); return; }
-      if (!(t3.total > 0)) { toast('اكتب أجرة يد أو قطعة'); return; }
-      const rec = { ...m, parts: t3.parts, total: t3.total, workshopId: wid() };
+      // v1097: طلب من غير سعر بيتحفظ عادي — العميل بيتصل والطلب بيتسجل والسعر بعدين.
+      // الإجمالي بيتحفظ صفر، والشاشة بتقول «لسه متسعّرش» بدل ما تقول ٠ ج.م.
+      const unpriced = !(t3.total > 0);
+      const rec = { ...m, parts: t3.parts, total: t3.total, unpriced, workshopId: wid() };
       if (!rec.customer || !rec.customer.name) { const c = customerOf(rec.customerId); rec.customer = c ? { ...c } : rec.customer; }
       await db.put('maintenance', rec);
       state.maintenance = [...(state.maintenance || []).filter((x) => x.id !== rec.id), rec];
@@ -10419,6 +10422,8 @@ function viewMaintenanceItem(id) {
         location.hash = `#/invoice/${already.id}`;
         return;
       }
+      const tCheck = maintenanceTotals(m);
+      if (!(tCheck.total > 0)) { toast('حدّد أجرة اليد أو القطع الأول — الفاتورة مش بتطلع صفر'); return; }
       m._invoicing = true;
       const t3 = maintenanceTotals(m);
       // قطع الصيانة المربوطة بصنف من المخزون بتخرج بمستند صرف حقيقي وقت التحويل،
