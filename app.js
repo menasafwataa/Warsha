@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1091 · 2026-12-25';
+const APP_VERSION = 'v1092 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1091'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1092'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -14050,6 +14050,23 @@ function amountSheet({ title, amountLabel = '', amount = '', date = todayISO(), 
     if (amt == null || !(amt > 0)) { toast('اكتب مبلغ أكبر من صفر'); return; }
     const btn = sheet.querySelector('#asSave');
     if (btn) btn.disabled = true; // ضغطة واحدة = حركة واحدة
+    // v1092: نفس قاعدة سند الدفع — لو الدفعة هتخلّي الخزنة سالبة، بنقول الرصيد الناتج قبل الحفظ
+    // ونكمّل لو المستخدم أكّد. تحذير مش منع. (دفعات وسلف الصنايعية كلها فلوس خارجة.)
+    const cashSel = sheet.querySelector('#asCash');
+    if (cashChoice && (!cashSel || cashSel.value === 'cash')) {
+      const accId = accountForMethod(state.settings, 'cash');
+      const acc = (treasuryLedger(state.settings, treasuryDocs()).accounts || []).find((a) => a.id === accId) || {};
+      const before = Number(acc.balance) || 0;
+      const after = Math.round((before - amt) * 100) / 100;
+      if (after < 0) {
+        const accName = String(acc.name || t('acc.cash'));
+        const okPay = await confirmSheet(
+          `${accName} هتبقى ${egp(after)} بعد الدفعة — تكمل؟\nالرصيد الحالي ${egp(before)} · الدفعة ${egp(amt)}`,
+          { okText: 'كمّل', cancelText: 'رجوع' }
+        );
+        if (!okPay) { if (btn) btn.disabled = false; return; }
+      }
+    }
     const dateEl = sheet.querySelector('#asDate');
     const noteEl = sheet.querySelector('#asNote');
     try {
