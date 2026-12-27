@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1097 · 2026-12-25';
+const APP_VERSION = 'v1098 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1097'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1098'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -10328,8 +10328,8 @@ function viewMaintenanceItem(id) {
       </div>`).join('')}</div>
       <p class="muted" style="font-size:12px;margin:2px 2px 8px">${esc(t('mt.stockHint'))}</p>
       <button class="btn block" id="addPart">+ قطعة</button>
-      <div class="sum" style="margin-top:10px"><span>القطع</span><span id="mSumParts">${egp(tot.partsTotal)}</span></div>
-      <div class="sum"><span>أجرة اليد</span><span id="mSumLabor">${egp(tot.labor)}</span></div>
+      <div class="sum" style="margin-top:10px"><span>القطع</span><span id="mSumParts">${tot.partsTotal > 0 ? egp(tot.partsTotal) : '—'}</span></div>
+      <div class="sum"><span>أجرة اليد</span><span id="mSumLabor">${tot.labor > 0 ? egp(tot.labor) : '—'}</span></div>
       <div class="sum" style="font-size:18px;font-weight:700"><span>الإجمالي</span><span id="mSumTotal">${tot.total > 0 ? egp(tot.total) : 'لسه متسعّرش'}</span></div>
     </div>
     <button class="btn primary block" id="saveM">${isNew ? 'حفظ الطلب' : 'حفظ التعديلات'}</button>
@@ -10341,7 +10341,9 @@ function viewMaintenanceItem(id) {
   // قبل كده الصنايعي كان بيسعّر قدام العميل على «٠ ج» وهو كاتب ٥٠٠.
   const paintTotals = () => {
     const fresh = maintenanceTotals(m);
-    const put = (sel, v) => { const el = $(sel, root); if (el) el.textContent = egp(v); };
+    // v1098: السطر اللي لسه ما اتسعّرش بيتكتب «—» مش «٠ ج.م» — الشاشة ما تقولش صفر
+    // وتحتها إجمالي «لسه متسعّرش» في نفس الوقت.
+    const put = (sel, v) => { const el = $(sel, root); if (el) el.textContent = v > 0 ? egp(v) : '—'; };
     put('#mSumParts', fresh.partsTotal);
     put('#mSumLabor', fresh.labor);
     const totEl = $('#mSumTotal', root);
