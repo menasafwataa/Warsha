@@ -32,6 +32,38 @@ export function counterAnonId() {
   return id;
 }
 
+// v1046: العدّاد كان بيبعت مع **كل** فتحة، وكل فتحة = كتابة واحدة على KV.
+// حد Cloudflare المجاني 1,000 كتابة في اليوم، فالتطبيق اللي بيفتح 40 مرة في اليوم
+// على جهاز واحد كان بيقرب من الحد لوحده — والتشغيل التجريبي كان بيزوّد فوقه.
+// القاعدة الجديدة: أقصى إرسال واحد كل 6 ساعات لكل جهاز (العدد تراكمي محليًا،
+// فمفيش فتحة بتضيع — بس آخر إرسال بيبقى أحدث شوية)، وصفر إرسال من التشغيل التجريبي.
+const SEND_GAP_MS = 6 * 60 * 60 * 1000;
+
+/** تشغيل تجريبي/محلي؟ (نسخة تجريبية، أو سيرفر محلي، أو ملف على الجهاز) */
+export function counterTestRun() {
+  try {
+    const proto = String(location.protocol || '');
+    if (/^(file|blob):/.test(proto)) return true;
+    const host = String(location.hostname || '');
+    if (!host || host === 'localhost' || host === '127.0.0.1' || /\.local$/.test(host)) return true;
+    const q = new URLSearchParams(location.search || '');
+    for (const k of ['demo', 'dev', 'fresh', 'test']) if (q.has(k)) return true;
+    return false;
+  } catch (e) { return true; }
+}
+
+/** قرار الإرسال: تجريبي؟ خلاص لأ. لسه بعت قريب؟ استنى. فشل 3 مرات؟ هدّي أسبوع. */
+export function counterShouldSend(rec = {}, now = Date.now(), testRun = false) {
+  if (testRun) return { send: false, reason: 'test-run' };
+  const last = Date.parse(rec.sentAt || '');
+  if (Number.isFinite(last) && now - last < SEND_GAP_MS) return { send: false, reason: 'recent' };
+  const lastFail = Date.parse(rec.lastFailAt || '');
+  if ((Number(rec.fails) || 0) >= 3 && Number.isFinite(lastFail) && now - lastFail < 7 * 24 * 3600 * 1000) {
+    return { send: false, reason: 'backoff' };
+  }
+  return { send: true };
+}
+
 export function counterLocal() {
   try {
     const rec = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null');
@@ -107,8 +139,8 @@ export function counterBootPing({ version, delayMs = 2500 } = {}) {
   // السيرفر مش منشور/واقع؟ ما نزنّش على الشبكة كل فتحة: بعد ٣ فشل ورا بعض
   // بنهدّي أسبوع، وبعدها بنجرّب تاني. العدّ المحلي بيفضل شغال زي ما هو.
   const rec = counterLocal();
-  const lastFail = Date.parse(rec.lastFailAt || '');
-  if ((Number(rec.fails) || 0) >= 3 && Number.isFinite(lastFail) && Date.now() - lastFail < 7 * 24 * 3600 * 1000) return;
+  const verdict = counterShouldSend(rec, Date.now(), counterTestRun());
+  if (!verdict.send) return;
   const fire = () => { counterSend({ id: counterAnonId(), version }).catch(() => {}); };
   try {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;

@@ -11,6 +11,8 @@
 //  • مفيش مفتاح ولا سر في الكود: الفورم بيقبل POST عادي، ومحدش يقدر يقرا الشيت غير صاحبه.
 //  • الفشل بيسكت: البرنامج بيفتح عادي، والمحاولة بتتعاد في الفتحة الجاية.
 
+import { counterTestRun } from './counter.js';
+
 export const INTAKE = {
   program: 'ورشة الألوميتال',
   // فورم «طلبات البرامج» — الردود بتنزل في شيت واحد في درايف صاحب البرنامج.
@@ -75,6 +77,9 @@ function body(r, version) {
  * no-cors: جوجل مش بيدّي CORS على formResponse، والرد مش محتاجينه — الطلب نفسه هو الإثبات.
  */
 export async function intakeSend(version, { timeoutMs = 10000 } = {}) {
+  // v1046: التشغيل التجريبي ما يبعتش لشيت «طلبات البرامج» الحقيقي. كان كل سكربت
+  // اختبار بيملا شاشة الاستقبال ويحفظ، فكل تشغيلة كانت بتزوّد رد في الشيت وإيميل عند صاحبه.
+  if (counterTestRun()) return { ok: false, reason: 'test-run' };
   const r = intakeRead();
   if (!r || !String(r.phone || '').trim()) return { ok: false, reason: 'no-data' };
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, reason: 'offline' };
@@ -102,6 +107,7 @@ export async function intakeSend(version, { timeoutMs = 10000 } = {}) {
 
 /** في كل فتحة: لو البيانات متسجلة ولسه ما اتبعتتش، بنجرّب في الخلفية. */
 export function intakeRetry(version) {
+  if (counterTestRun()) return;
   const r = intakeRead();
   if (!r || r.sentAt) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
