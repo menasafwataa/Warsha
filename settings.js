@@ -69,7 +69,7 @@ export const DEFAULT_SETTINGS = {
       name: 'قطاع مرجعي (مثال منشور)',
       vendor: '',
       source: 'published',
-      pricePerKg: 250,
+      pricePerKg: null,
       weights: { frame: 1.25, sash: 0.95, interlock: 1.05, kick: 1.35, screen: 0.60 },      code: '', material: 'aluminium', widthMm: 45, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
@@ -97,7 +97,7 @@ export const DEFAULT_SETTINGS = {
       name: 'جامبو ١٠٠ — MAC',
       vendor: 'MAC', code: 'J 1028', material: 'aluminium', widthMm: 100,
       source: 'published', deductionId: 'mac_jumbo100',
-      pricePerKg: 250, pricePerM: null, weightPerM: null,
+      pricePerKg: null, pricePerM: null, weightPerM: null,
       weights: { frame: 1.793, sash: 1.415, interlock: 1.346 },
       weightsSource: 'catalog',
       weightsNote: 'من كتالوج الجامبو ١٠٠: J 1028 = ١٫٧٩٣، J 1040 = ١٫٤١٥، J 1044 = ١٫٣٤٦ كجم/م',
@@ -128,7 +128,7 @@ export const DEFAULT_SETTINGS = {
       name: 'سوناتا ٤٥ — MAC',
       vendor: 'MAC', code: 'SH 4515', material: 'aluminium', widthMm: 45,
       source: 'published', deductionId: 'mac_sonata45',
-      pricePerKg: 250, pricePerM: null, weightPerM: null,
+      pricePerKg: null, pricePerM: null, weightPerM: null,
       weights: {},
       weightsSource: 'unset',
       weightsNote: 'الكتالوج طبع أوزان مقاطع تانية من نفس النظام، مش الحلق SH 4515 ولا الضلفة SH 4536 — سجّل وزن العود من المورد.',
@@ -165,7 +165,7 @@ export const DEFAULT_SETTINGS = {
       vendor: 'المونيا',
       source: 'workshop', strictDeductions: true,
       material: 'aluminium', widthMm: 25,
-      pricePerKg: 250, pricePerM: null, weightPerM: null,
+      pricePerKg: null, pricePerM: null, weightPerM: null,
       priceSource: 'workshop', priceSourceLabel: 'أرقام الورشة', priceAsOf: '2026-12-12',
       weights: {}, weightsSource: 'unset',
       weightsNote: 'وزن المتر مش مسجل — التكلفة هتفضل ناقصة لحد ما يتسجل من المورد.',
@@ -189,7 +189,7 @@ export const DEFAULT_SETTINGS = {
       name: 'PS الورشة — عرف ورش',
       vendor: '', code: '', material: 'aluminium', widthMm: 40,
       source: 'workshop',
-      pricePerKg: 250, pricePerM: null, weightPerM: null,
+      pricePerKg: null, pricePerM: null, weightPerM: null,
       barWeights: { frame: 8.5, sash: 4.5, screen: 2.5 },
       weights: { frame: 1.4167, sash: 0.75, interlock: 0.95, kick: 1.2, screen: 0.4167 },
       weightsSource: 'supplier',
@@ -223,7 +223,7 @@ export const DEFAULT_SETTINGS = {
       name: 'PS صغير (5600)',
       vendor: 'PS',
       source: 'published', deductionId: 'ps_small',
-      pricePerKg: 250,
+      pricePerKg: null,
       // أوزان العود من المورد (11 ديسمبر): الحلق ٨٫٥ كجم، الضرفة ٤٫٥، السلك ٢٫٥ — على عود ٦ متر.
       // الوزن بيتغير من عود للتاني، فالمصدر هو وزن العود وطوله، والكجم/م بيتحسب منهم.
       barWeights: { frame: 8.5, sash: 4.5, screen: 2.5 },
@@ -263,7 +263,7 @@ export const DEFAULT_SETTINGS = {
       name: 'PS كبير (9600)',
       vendor: 'PS',
       source: 'published', deductionId: 'ps_large',
-      pricePerKg: 250,
+      pricePerKg: null,
       weights: { frame: 1.30, sash: 1.00, interlock: 1.10, kick: 1.40, screen: 0.60 },      code: '', material: 'aluminium', widthMm: 48, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
@@ -291,7 +291,7 @@ export const DEFAULT_SETTINGS = {
     ps_kitchen18: {
       name: 'PS مطبخ ١٫٨ مم',
       vendor: 'PS', code: '', material: 'aluminium', widthMm: 40,
-      source: 'estimate', pricePerKg: 250, pricePerM: null, weightPerM: null,
+      source: 'estimate', pricePerKg: null, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: { frame: 0.95, sash: 0.72, interlock: 0.82, kick: 1.05, screen: 0.50 },
       weightsSource: 'estimate',
@@ -319,7 +319,7 @@ export const DEFAULT_SETTINGS = {
     // عشان كده verified: false و estimated: true — والبرنامج بيقول كده على الشاشة.
     tekno: {
       name: 'تكنو', vendor: '', code: '', material: 'aluminium', widthMm: 46,
-      source: 'estimate', verified: false, pricePerKg: 250, pricePerM: null, weightPerM: null,
+      source: 'estimate', verified: false, pricePerKg: null, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: { frame: 1.20, sash: 0.92, interlock: 1.02, kick: 1.28, screen: 0.58 },
       weightsSource: 'estimate', visual: { frameMm: 46, sashMm: 36, depthMm: 46 },
@@ -330,7 +330,7 @@ export const DEFAULT_SETTINGS = {
     },
     calypso: {
       name: 'كاليبسو', vendor: '', code: '', material: 'aluminium', widthMm: 44,
-      source: 'estimate', verified: false, pricePerKg: 250, pricePerM: null, weightPerM: null,
+      source: 'estimate', verified: false, pricePerKg: null, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: { frame: 1.15, sash: 0.88, interlock: 0.98, kick: 1.22, screen: 0.56 },
       weightsSource: 'estimate', visual: { frameMm: 44, sashMm: 34, depthMm: 44 },
@@ -341,7 +341,7 @@ export const DEFAULT_SETTINGS = {
     },
     saad: {
       name: 'السعد', vendor: '', code: '', material: 'aluminium', widthMm: 42,
-      source: 'estimate', verified: false, pricePerKg: 250, pricePerM: null, weightPerM: null,
+      source: 'estimate', verified: false, pricePerKg: null, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: { frame: 1.12, sash: 0.86, interlock: 0.96, kick: 1.20, screen: 0.55 },
       weightsSource: 'estimate', visual: { frameMm: 42, sashMm: 33, depthMm: 42 },
@@ -352,7 +352,7 @@ export const DEFAULT_SETTINGS = {
     },
     maxim: {
       name: 'Maxim', aliases: ['مكسم', 'Maxim مطابخ'], vendor: 'Maxim', code: '', material: 'aluminium', widthMm: 40,
-      source: 'estimate', verified: false, pricePerKg: 250, pricePerM: null, weightPerM: null,
+      source: 'estimate', verified: false, pricePerKg: null, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: { frame: 0.98, sash: 0.74, interlock: 0.84, kick: 1.06, screen: 0.50 },
       weightsSource: 'estimate', visual: { frameMm: 40, sashMm: 30, depthMm: 40 },
@@ -379,7 +379,7 @@ export const DEFAULT_SETTINGS = {
       mergedInto: 'maxim',
       name: 'مكسم (مدموج في Maxim)',
       vendor: '', code: '', material: 'aluminium', widthMm: 45,
-      source: 'unset', pricePerKg: 250, pricePerM: null, weightPerM: null,
+      source: 'unset', pricePerKg: null, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weights: {}, weightsSource: 'unset',
       visual: { frameMm: 45, sashMm: 35, depthMm: 45 },
@@ -403,7 +403,7 @@ export const DEFAULT_SETTINGS = {
       name: 'تانجو',
       vendor: '',
       source: 'published',
-      pricePerKg: 250,
+      pricePerKg: null,
       weights: { frame: 1.40, sash: 1.10, interlock: 1.20, kick: 1.50, screen: 0.65 },      code: '', material: 'aluminium', widthMm: 50, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
@@ -422,7 +422,7 @@ export const DEFAULT_SETTINGS = {
       name: 'جامبو',
       vendor: '',
       source: 'published',
-      pricePerKg: 250,
+      pricePerKg: null,
       weights: { frame: 1.60, sash: 1.25, interlock: 1.35, kick: 1.70, screen: 0.70 },      code: '', material: 'aluminium', widthMm: 55, pricePerM: null, weightPerM: null,
       barLengthMm: null, bundleBars: null,
       weightsSource: 'estimate',
@@ -1020,8 +1020,11 @@ export function migrateCutAllowance(settings) {
   return true;
 }
 
-// سعر كيلو القطاع: رقم مبدئي عادي في كل خانة، والورشة تعدّله على فاتورة موردها.
+// سعر كيلو القطاع: رقم مبدئي في كل خانة، والورشة تعدّله على فاتورة موردها.
 // ألومنيوم ٢٥٠ ج/كجم، وPVC/UPVC ٩٥ ج/كجم (نفس رقم خامة الـPVC).
+// ⚠ الرقم ده **مش موثق بمصدر ولا تاريخ** — مينا سأل عنه ٢٨ ديسمبر وإحنا لسه بنجهزه
+// للإزالة. لحد ما يتشال: كل خامة/قطاع بيفضل معلّم «تقديري»، والتحذير الأحمر
+// («تكلفة البند أعلى من سعره») ما بيظهرش عليه — بيظهر سطر هادي بس.
 // أكريليك/سقف/تندة مالهاش سعر كيلو — بتتسعر باللوح أو بالمتر.
 const profileKgStart = (p) => (p && p.material === 'pvc' ? 95 : 250);
 for (const p of Object.values(DEFAULT_SETTINGS.profileSystems || {})) {
