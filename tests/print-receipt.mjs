@@ -20,7 +20,8 @@ ok('الوضع بيتفعّل وينضّف لوحده');
 // ٣) تنسيق الرول: عمود واحد، خط مقروء، والرسم مخفي
 // v1080: تنسيق الرول كان مربوط بـ.paper بس، ومستند الفاتورة بيطلع في .doc-print —
 // فالهيدر كان يفضل ظاهر ومتراكب على ٨٠ مم. لازم يغطي الاتنين.
-assert.ok(/body\.print-receipt :is\(\.paper, \.doc-print\) td \{[\s\S]{0,200}display: flex/.test(css), 'الخلايا مش عمود واحد');
+assert.ok(/body\.print-receipt :is\(\.paper, \.doc-print\) td \{[\s\S]{0,220}flex-direction: column/.test(css), 'الخلايا مش عمود واحد');
+assert.ok(/td\.num \{ text-align: start !important/.test(css), 'الخلايا الرقمية لسه على الشمال');
 assert.ok(/body\.print-receipt :is\(\.paper, \.doc-print\) thead/.test(css), 'هيدر الجدول لسه بيطلع على الرول');
 assert.ok(/tbody td::before \{\s*content: attr\(data-label\) !important/.test(css), 'مفيش اسم لكل خانة على الرول');
 assert.ok(/body\.print-receipt \.doc-print tbody td::before \{ content: attr\(data-rlabel\) !important/.test(css), 'مستند الفاتورة مش بياخد العنوان القصير');
