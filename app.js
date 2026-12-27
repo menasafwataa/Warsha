@@ -62,7 +62,7 @@ import { maintenancePartsIssue } from './maintenance-invoice.js';
 import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState, accessoryBalances, accessoryLeft, accessoryMoves, accessoryAvgCost, accessoryValuation, accessoryIssueCost, openingAdjustments, accessoryIssueRecord, appendAccessoryIssue, accessoryIssuedForOrder } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
-import { rangeReport, taxReport, stockPeriodReport, taxRate, profitBreakdown, invoiceCostOf, belowCostSummary } from './reports.js';
+import { belowCostInvoices, rangeReport, taxReport, stockPeriodReport, taxRate, profitBreakdown, invoiceCostOf, belowCostSummary } from './reports.js';
 import { monthPayroll, monthsWithWork, workersOwedTotal } from './payroll.js';
 import { filterSuppliers, supplierBalanceLabel, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1112 · 2026-12-27';
+const APP_VERSION = 'v1113 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1112'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1113'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16562,7 +16562,7 @@ function viewReports() {
             // v1079: أوامر تحت التكلفة — مينا بيفتح التقارير عشان يعرف يكسب ولا لأ،
             // فالسطر ده مكانه هنا. مفيش أوامر تحت التكلفة = مفيش سطر خالص.
             + (() => {
-              const bc = belowCostSummary(state.orders || [], { from, to });
+              const bc = belowCostInvoices({ from, to }, reportDocs());
               if (!bc.count) return '';
               // v1087: صيغة عربية سليمة للعدد — «1 أوامر» غلط
               const bcKey = bc.count === 1 ? 'rep.belowCost1' : bc.count === 2 ? 'rep.belowCost2' : bc.count <= 10 ? 'rep.belowCostFew' : 'rep.belowCostMany';
@@ -16751,14 +16751,14 @@ function viewReports() {
   const bcLine = $('#belowCostLine', root);
   if (bcLine) bcLine.onclick = (e) => {
     e.preventDefault();
-    const bc = belowCostSummary(state.orders || [], { from, to });
+    const bc = belowCostInvoices({ from, to }, reportDocs());
     if (!bc.count) return;
     const d = document.createElement('dialog');
     d.className = 'card no-print';
     d.style.cssText = 'width:min(94%,520px);max-height:85dvh;overflow:auto;border:1px solid var(--line);color:var(--ink);background:var(--card)';
     d.innerHTML = `<h2>${esc(t('rep.belowCostTitle'))}</h2>`
       + `<p class="muted" style="font-size:12px;margin:0 0 8px">${esc(t('rep.belowCostHint'))}</p>`
-      + bc.list.map((x) => `<a class="item" href="#/order/${esc(x.id)}" data-bc="${esc(x.id)}" style="display:flex;justify-content:space-between;gap:8px;text-decoration:none;padding:8px 0;border-bottom:1px dashed var(--line)">`
+      + bc.list.map((x) => `<a class="item" href="#/invoice/${esc(x.id)}" data-bc="${esc(x.id)}" style="display:flex;justify-content:space-between;gap:8px;text-decoration:none;padding:8px 0;border-bottom:1px dashed var(--line)">`
         + `<span>#${esc(String(x.number == null ? '' : x.number))} · ${esc(arDate(x.date))}</span>`
         + `<span class="muted">${esc(t('rep.belowCostSale'))} ${esc(egp(x.sale))} · ${esc(t('rep.belowCostLoss'))} <b style="color:var(--accent)">${esc(egp(x.loss))}</b></span></a>`).join('')
       + `<button class="btn block" type="button" id="bcClose" style="margin-top:10px">${esc(t('common.close'))}</button>`;

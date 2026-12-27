@@ -413,6 +413,32 @@ export function belowCostSummary(orders = [], { from = '', to = '' } = {}) {
   return { count: list.length, loss: Math.round(total * 100) / 100, list };
 }
 
+/**
+ * فواتير تحت التكلفة — **نفس أساس الربح بالحرف**: بيع الفاتورة بعد المرتجعات،
+ * وتكلفتها من `invoiceCostOf` (اللي بتنزّل نصيب المرتجع).
+ * كان بيحسب على الأمر قبل المرتجع، فالسطر يقول ٧٬٩٣٩٫٥ والربح فوقه يقول ٤٬١٣٥٫١٦
+ * في نفس الشاشة. رقمين لنفس الحاجة لازم يطلعوا من نفس الأساس (قرار ٢٨ ديسمبر).
+ */
+export function belowCostInvoices({ from = '', to = '' } = {}, docs = {}) {
+  const invoices = (docs.invoices || []).filter((i) => i && i.voided !== true && inRange(i.date, from, to));
+  const orders = new Map((docs.orders || []).map((o) => [String(o.id), o]));
+  const returns = docs.returns || [];
+  const list = [];
+  for (const inv of invoices) {
+    const total = r2((Number(inv.total) || 0) - (Number(inv.taxAmount) || 0));
+    const order = inv.orderId ? orders.get(String(inv.orderId)) : null;
+    const retInRange = returns.filter((r) => r && r.kind === 'sale' && r.invoiceId === inv.id && inRange(r.date, from, to));
+    const ret = r2(retInRange.reduce((a, r) => a + (Number(r.amount) || 0) - (Number(r.taxAmount) || 0), 0));
+    const netSales = r2(total - ret);
+    const ic = invoiceCostOf({ invoice: inv, order, returns: retInRange });
+    if (ic.cost == null) continue;
+    const loss = r2(ic.cost - netSales);
+    if (!(loss > 0)) continue;
+    list.push({ id: inv.id, number: inv.number, date: String(inv.date || '').slice(0, 10), sale: netSales, cost: ic.cost, loss, orderId: inv.orderId || '' });
+  }
+  return { count: list.length, loss: r2(list.reduce((a, x) => a + x.loss, 0)), list };
+}
+
 export function taxReport({ from, to } = {}, docs = {}, settings = {}) {
   const base = String(docs.baseCurrency || settings.currency || '').toUpperCase();
   const groups = splitByCurrency({ invoices: docs.invoices, purchases: docs.purchases, returns: docs.returns }, base);
