@@ -1,6 +1,7 @@
 // اختبارات الدهان: إرسال ورجوع وتكلفة
 import assert from 'node:assert/strict';
 import { PAINT_STATUS, paintingBatch, paintingReturn, batchProgress, batchCost, paintingSummary, paintingMovements } from '../painting.js';
+import { arDate } from '../model.js';
 
 let pass = 0;
 const t = (name, fn) => { fn(); pass++; console.log('  ✓', name); };
@@ -46,18 +47,21 @@ t('رجوع كامل بيقفل الدفعة', () => {
   assert.equal(p.status, 'done');
 });
 
-t('التكلفة على المقبول بس', () => {
+t('التكلفة على كل عود طلع (مش المقبول بس)', () => {
   const b = mk();
   const r = paintingReturn({ batchId: b.id, lines: [{ profileSystem: 'mac', role: 'frame', color: 'أبيض', accepted: 10 }] });
   const c = batchCost(b, [r]);
-  assert.equal(c.amount, 600); // ١٠ × ٦٠
+  // الدفعة فيها ١٤ عود طلعوا للدهان (١٠ حلق + ٤ درفة). الورشة بتدفع على اللي طلع،
+  // مش على اللي رجع بس — قبل كده كانت الدفعة المفتوحة بتطلع «0 ج.م».
+  assert.equal(c.amount, 840); // ١٤ × ٦٠
   assert.equal(c.basis, 'بالعود');
 });
 
 t('المرفوض بيتحسب لو متفق عليه', () => {
   const b = mk(); b.chargeRejects = true;
   const r = paintingReturn({ batchId: b.id, lines: [{ profileSystem: 'mac', role: 'frame', color: 'أبيض', accepted: 10, rejected: 2 }] });
-  assert.equal(batchCost(b, [r]).amount, 720);
+  // ١٤ عود طلعوا، والمرفوض بيتحسب برضه (مش بيتخصم)
+  assert.equal(batchCost(b, [r]).amount, 840);
 });
 
 t('سعر مش متسجل مايتخترعش', () => {
@@ -86,7 +90,9 @@ t('ملخص الدفعات', () => {
   assert.equal(s.rows.length, 2);
   assert.equal(s.totals.sent, 28);
   assert.equal(s.totals.accepted, 10);
-  assert.equal(s.totals.cost, 600);
+  // ٢٨ عود طلعوا (٢ × ١٤) × ٦٠ = ١٦٨٠ — التكلفة على اللي طلع، مش على اللي رجع
+  assert.equal(s.totals.cost, 1680);
+  assert.equal(s.totals.pendingCost, 1080); // ١٨ عود لسه عند الدهان × ٦٠
   assert.equal(s.open, 2);
 });
 
@@ -122,6 +128,16 @@ t('دفعة من غير سعر تخلي إجمالي الدهان مش معرو�
   assert.equal(sum.totals.missingCost, 1);
   assert.equal(sum.totals.knownCost, 200);
   assert.equal(paintingSummary([priced], returns).totals.cost, 200);
+});
+
+
+// تاريخ الدفعة على الشاشة بيتعرض عربي زي باقي التواريخ — مش ISO خام (٢٦ ديسمبر)
+t('تاريخ الدفعة بيتعرض عربي مش ISO', () => {
+  const b = paintingBatch({ supplierId: 'sup', date: '2026-12-04', pricePerBar: 40,
+    lines: [{ profileSystem: 'mac', role: 'frame', color: 'أبيض', bars: 4 }] });
+  const shown = arDate(b.date);
+  assert.ok(!/^\d{4}-\d{2}-\d{2}$/.test(shown), 'التاريخ لازم يطلع مقروء مش ISO');
+  assert.equal(shown, '4 ديسمبر 2026');
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (دهان)`);

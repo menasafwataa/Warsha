@@ -34,7 +34,12 @@ ok('صفحة العميل وكشف الحساب واللوحة بيعرضوا ب
   assert.ok(/const curBlocks = curCodes\.map\(\(code\) => \{/.test(src), 'كارت حساب العميل لسه بيجمع عملات');
   // كشف الحساب بقى صف لكل عملة (مفيش جمع بين عملتين)، فالمتحان بيتأكد إن التقسيم موجود
   assert.ok(/const blocks = statementCurrencies\(/.test(src), 'كشف الحساب لسه بيجمع عملات');
-  assert.ok(/const dashMoney = groupMoney\(\[\.\.\.\(state\.orders \|\| \[\]\), \.\.\.\(state\.invoices \|\| \[\]\)\]\)/.test(src), 'لوحة القيادة لسه بعملة الورشة');
+  // v701: قرار مينا — اللوحة بتعرض الرقم من غير رمز عملة، والوحدة مرة واحدة في العنوان.
+  // v772: الأرقام المشتركة بين اللوحة و«فرص البيع» اتنقلت لدالة على مستوى الملف
+  // (كانت جوّه viewDashboard، فمسار الفرص كان بيرمي dashMoney is not defined)
+  assert.ok(/function dashMoneyIn\(cur, n\) \{\s*return cur === 'mixed' \? t\('money\.mixed', \{ amt: egp\(n\) \}\) : dashNumber\(n\);/.test(src), 'دالة الأرقام المشتركة مش من غير رمز');
+  assert.ok(/const dashMoney = \(n\) => dashMoneyIn\(dashCur, n\);/.test(src), 'لوحة القيادة مش بتستخدم الأرقام المشتركة');
+  assert.ok(/const dashMoney = \(n\) => dashMoneyIn\(pipeCur, n\);/.test(src), 'مسار الفرص مش معرّف dashMoney بتاعه');
   assert.ok(/money\.mixed/.test(src), 'المجموع المختلط مش متعلّم');
 });
 

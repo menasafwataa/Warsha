@@ -38,11 +38,11 @@ t('مرتجع ٢٠٠٠ بلا دفعة: الباقي ١٤٠٠٦.٩٥', () => {
   assert.equal(v.status, 'unpaid');
 });
 
-t('مرتجع بيسدّ الفاتورة كلها: مدفوعة', () => {
+t('مرتجع بيسدّ الفاتورة كلها: مرتجعة بالكامل', () => {
   const v = withDocumentedPaid(inv, [], [ret(16006.95)]);
   assert.equal(v.net, 0);
   assert.equal(v.remaining, 0);
-  assert.equal(v.status, 'paid');
+  assert.equal(v.status, 'returned');
 });
 
 t('مرتجع فاتورة تانية ما بيلمسش الفاتورة دي', () => {
@@ -55,7 +55,7 @@ t('مرتجع فاتورة تانية ما بيلمسش الفاتورة دي', 
 t('دفعة أكبر من الصافي: الباقي بيبان سالب (رصيد للعميل) مش بيتصفّر', () => {
   const v = withDocumentedPaid(inv, [pay(15000)], [ret(2000)]);
   assert.equal(v.remaining, -993.05);
-  assert.equal(v.status, 'paid');
+  assert.equal(v.status, 'overpaid');
 });
 
 t('أعمار الديون بتقرا المرتجعات', () => {

@@ -1,0 +1,24 @@
+// الحالة من الباقي الحالي بعد المرتجعات — دالة واحدة للشاشة والإيصال والقايمة.
+import { invoiceStatus, withDocumentedPaid, STATUS_LABEL } from '../invoice.js';
+const eq = (l, g, e) => { if (JSON.stringify(g) !== JSON.stringify(e)) { console.log('FAIL', l, JSON.stringify(g), JSON.stringify(e)); process.exit(1); } };
+const inv = { id: 'i21', number: 21, total: 1000, lines: [{ name: 'بند', total: 1000 }], paid: 0, status: 'unpaid' };
+const ret = { id: 'r1', kind: 'sale', invoiceId: 'i21', amount: 1000, refund: 'account' };
+const a = withDocumentedPaid(inv, [], [ret]);
+eq('net zero', a.net, 0);
+eq('remaining zero', a.remaining, 0);
+eq('status returned', a.status, 'returned');
+eq('label', STATUS_LABEL[a.status], 'مرتجعة بالكامل');
+const b = withDocumentedPaid(inv, [], [{ id: 'r2', kind: 'sale', invoiceId: 'i21', amount: 300, refund: 'account' }]);
+eq('partial return status', b.status, 'unpaid'); eq('partial return remaining', b.remaining, 700);
+const c = withDocumentedPaid(inv, [{ id: 'p1', invoiceId: 'i21', amount: 1200, method: 'cash' }], []);
+eq('overpaid status', c.status, 'overpaid'); eq('overpaid remaining', c.remaining, -200);
+const d = withDocumentedPaid(inv, [{ id: 'p2', invoiceId: 'i21', amount: 1000, method: 'cash' }], []);
+eq('paid status', d.status, 'paid');
+const e5 = withDocumentedPaid(inv, [{ id: 'p3', invoiceId: 'i21', amount: 400, method: 'cash' }], []);
+eq('partial status', e5.status, 'partial');
+eq('status stable', invoiceStatus(a), 'returned');
+eq('status stable 2', invoiceStatus(d), 'paid');
+const legacy = { id: 'i9', number: 9, total: 500, lines: [{ name: 'بند', total: 500 }], paid: 500, status: 'unpaid' };
+eq('legacy paid', invoiceStatus(legacy), 'paid');
+eq('negative doc', invoiceStatus({ total: -114, lines: [{ name: 'تصحيح', total: -114 }] }), 'paid');
+console.log('ok');

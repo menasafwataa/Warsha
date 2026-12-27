@@ -31,7 +31,7 @@ ok('وحدة من غير قطاع سببها بيطلع بالاسم', () => {
   const c = computeOrder(draft, { profileSystems: {} });
   assert.ok(c.error || !c.lines.length, 'المفروض ما يطلعش سطور');
   const why = (c.problems || []).map((p) => p.reason).join(' ');
-  assert.ok(/القطاع/.test(why), 'السبب مش بيقول القطاع');
+  assert.ok(/قطاع/.test(why), 'السبب مش بيقول القطاع');
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (مسودة بايتة بتتصلّح)`);

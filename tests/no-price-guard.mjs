@@ -17,6 +17,6 @@ assert.ok(/blockSave\(saveAnchor, 'مفيش سعر — حدّد سعر المت�
 assert.ok(/saveMark\('no-price'\)/.test(saveFn), 'الحفظ مش بيسجّل سبب الوقفة في التشخيص');
 
 // ٣. الشريطين الثابتين ما ياكلوش آخر الشاشة
-assert.ok(/#view\[data-focus\] \{ padding-bottom: 200px; \}/.test(css), 'مساحة سفلية تحت شريط الحفظ مش كفاية');
-assert.ok(/html \{ scroll-padding-top: 72px; scroll-padding-bottom: 210px; \}/.test(css), 'مفيش مساحة للهيدر والشريط وقت التمرير');
+assert.ok(/#view\[data-focus\] \{ padding-bottom: calc\(200px \+ env\(safe-area-inset-bottom\)\); \}/.test(css), 'مساحة سفلية تحت شريط الحفظ لازم تكون 200px + مساحة الأمان (safe-area) عشان الآيفون');
+assert.ok(/html \{ scroll-padding-top: 72px; scroll-padding-bottom: calc\(210px \+ env\(safe-area-inset-bottom\)\); \}/.test(css), 'مساحة التمرير تحت لازم تشمل مساحة الأمان');
 console.log('\n✓ 8 اختبار ناجح (حماية السعر الناقص)\n');

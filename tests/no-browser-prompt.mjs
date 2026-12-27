@@ -19,7 +19,7 @@ ok('شيت المبلغ وشيت النص موجودين');
 // ٣) الأجور بتتسجل من الشيت (مبلغ + تاريخ + ملاحظة)
 const wage = app.slice(app.indexOf("view().querySelectorAll('[data-add]')"), app.indexOf("view().querySelectorAll('[data-add]')") + 1400);
 assert.ok(/amountSheet\(\{/.test(wage), 'الاستحقاق/السلفة/الدفعة مش من الشيت');
-assert.ok(/onSave: async \(\{ amount, date, note \}\)/.test(wage), 'الشيت مش بيبعت المبلغ والتاريخ والملاحظة');
+assert.ok(/onSave: async \(\{ amount, date, note(, fromCash)? \}\)/.test(wage), 'الشيت مش بيبعت المبلغ والتاريخ والملاحظة');
 assert.ok(/db\.put\('wages', entry\)/.test(wage), 'مفيش تسجيل حركة');
 ok('الأجور من الشيت: مبلغ + تاريخ + ملاحظة → حركة');
 
@@ -33,8 +33,10 @@ assert.ok(/btn\.disabled = true; \/\/ ضغطة واحدة = حركة واحدة/
 ok('زر الحفظ بيتقفل بعد أول ضغطة');
 
 // ٦) الحذف والتصفير لسه بيطلبوا الكلمة (الأمان مكانه)
-assert.ok(/تأكيد الحذف/.test(app) && /تأكيد التصفير/.test(app), 'تأكيد الحذف/التصفير ضاع');
-assert.ok(/confirmWord\(typed, CUSTOMER_DELETE_WORD\)/.test(app), 'شرط كلمة الحذف مش موجود');
+// v978: النصوص اتنقلت للقاموس، فالتأكيد بقى على المفاتيح مش على الحرف العربي في الشاشة
+assert.ok(/t\('del\.confirmTitle'\)/.test(app) && /t\('reset\.confirmTitle'\)/.test(app), 'تأكيد الحذف/التصفير ضاع');
+assert.ok(/confirmWord\(typed, delWord\)/.test(app) && /const delWord = deleteWordNow\(\)/.test(app), 'شرط كلمة الحذف مش موجود أو مش تابع للغة');
+assert.ok(/confirmWord\(typed, resetWordNow\(\)\)/.test(app), 'شرط كلمة التصفير مش موجود');
 ok('الحذف والتصفير لسه بكلمة تأكيد — بس في شيت');
 
 // ٧) الإلغاء بيرجّع null مش بيعلّق

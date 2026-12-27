@@ -21,13 +21,13 @@ ok('رقم نسخة واحد للكود في الصفحة', () => {
 });
 
 ok('الحزمة هي اللي بتتحمّل، برقم النسخة نفسه', () => {
-  assert.ok(/import\('\.\/app\.bundle\.js\?v=' \+ V \+ q\)/.test(html), 'الحزمة مش بتتحمّل برقم النسخة');
+  assert.ok(/import\('\.\/app\.bundle(\.[0-9a-f]{8})?\.js\?v=' \+ V \+ q\)/.test(html), 'الحزمة مش بتتحمّل برقم النسخة');
 });
 
 ok('مفيش رجوع للموديولات في النسخة العادية (بس ?dev=1)', () => {
   // الرجوع كان بينزّل ١٢٥ طلب كمان لما الحزمة تتأخر
   assert.ok(/const DEV = new URLSearchParams\(location\.search\)\.has\('dev'\)/.test(html), 'مفيش مفتاح تطوير');
-  assert.ok(/DEV \? import\('\.\/app\.js\?v=' \+ V \+ q\) : import\('\.\/app\.bundle\.js\?v=' \+ V \+ q\)/.test(html),
+  assert.ok(/DEV \? import\('\.\/app\.js\?v=' \+ V \+ q\) : import\('\.\/app\.bundle(\.[0-9a-f]{8})?\.js\?v=' \+ V \+ q\)/.test(html),
     'الرجوع للموديولات مش مربوط بمفتاح التطوير');
 });
 

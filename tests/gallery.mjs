@@ -20,13 +20,13 @@ const order = {
   eq(rec.imageId, 'gal-img-1', 'معرّف الصورة محفوظ');
   eq(rec.orderId, 'o-1', 'الأمر مربوط بالصورة');
   eq(rec.date, '2026-12-10', 'التاريخ من الأمر');
-  eq(rec.sizes, '٢ وحدات · غرفة ٤٠٠×٣٥٠ سم', 'المقاسات بأرقام عربية');
+  eq(rec.sizes, '2 وحدات · غرفة 400×350 سم', 'المقاسات بأرقام لاتينية (قرار v729)');
   ok(rec.id && rec.id.startsWith('gal-'), 'لكل صورة معرّف لوحده');
   eq(rec.total, 45000, 'قيمة الأمر محفوظة');
 }
 
 {
-  ok(gallerySizes({ units: [] }) === '٠ وحدات', 'أمر من غير وحدات لسه بيوصف', gallerySizes({ units: [] }));
+  ok(gallerySizes({ units: [] }) === '0 وحدات', 'أمر من غير وحدات لسه بيوصف', gallerySizes({ units: [] }));
   ok(gallerySizes({ units: [{ id: 'u' }], design: { room: {} } }).includes('وحدة'), 'وحدة واحدة بصيغة المفرد');
 }
 
@@ -52,6 +52,22 @@ const order = {
 {
   eq(galleryFileName({ customerName: 'أحمد سمير', date: '2026-12-10' }), 'تصميم-أحمد-سمير-2026-12-10.jpg', 'اسم ملف المشاركة');
   ok(galleryFileName({}).includes('عميل'), 'من غير اسم لسه بيطلع ملف', galleryFileName({}));
+}
+
+
+// العدد المكتوب على الشاشة لازم يعد اللي المستخدم شايفه بعد الفلتر
+{
+  const a = galleryRecord({ order: { ...order, id: 'o-a' }, imageId: 'i-a', at: '2026-12-26T10:00:00.000Z' });
+  const b = galleryRecord({ order: { ...order, id: 'o-b', customer: { name: 'سامي فؤاد' } }, imageId: 'i-b', at: '2026-11-01T10:00:00.000Z' });
+  const items = [a, b];
+  eq(galleryStats(items).count, 2, 'من غير فلتر: العدد ٢');
+  const miss = filterGallery(items, { q: 'zzz', now: new Date('2026-12-26T12:00:00Z') });
+  eq(galleryStats(miss).count, 0, 'بحث مش لاقي حاجة: العدد صفر مش ٢');
+  const hit = filterGallery(items, { q: 'سامي', now: new Date('2026-12-26T12:00:00Z') });
+  eq(galleryStats(hit).count, 1, 'بحث باسم عميل: العدد ١');
+  eq(galleryStats(hit).customers, 1, 'عملاء الفلتر ١');
+  const last7 = filterGallery(items, { days: 7, now: new Date('2026-12-26T12:00:00Z') });
+  eq(galleryStats(last7).count, 1, 'آخر ٧ أيام: العدد ١');
 }
 
 if (fails.length) {

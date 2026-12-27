@@ -18,7 +18,8 @@ ok(imports.size > 100, 'عدد الموديولات المستوردة', String(
 ok(notOffline.length === 0, 'كل موديول مستورد متاح أوف لاين (جوه الحزمة)', notOffline.slice(0, 8).join(', '));
 
 // كل ملف .js في الجذر لازم يكون إما متحزّم أو مسجّل — ملف جديد مايتنسيش
-const files = readdirSync(root).filter((f) => f.endsWith('.js') && f !== 'sw.js');
+// app.bundle.js (النسخة المصدر) مبقتش بتتحزّم — الصفحة بتستورد النسخة اللي باسمها hash
+const files = readdirSync(root).filter((f) => f.endsWith('.js') && f !== 'sw.js' && f !== 'app.bundle.js');
 const orphans = files.filter((f) => !availableOffline(f)).sort();
 ok(orphans.length === 0, 'كل ملفات الجذر متحزّمة أو مسجلة', orphans.slice(0, 8).join(', '));
 
@@ -29,8 +30,8 @@ ok(bundleSize > 1_000_000, 'الحزمة موجودة وحجمها معقول', 
 
 // قايمة التثبيت: الحزمة والصفحة والستايل والأيقونات والخطوط بس — مفيش ١٣٠ موديول
 const listed = [...sw.matchAll(/'\.\/([^']+)'/g)].map((m) => m[1]);
-const moduleEntries = listed.filter((f) => f.endsWith('.js') && f !== 'app.bundle.js');
-ok(swPrecaches('app.bundle.js'), 'الحزمة في قايمة التثبيت');
+const moduleEntries = listed.filter((f) => f.endsWith('.js') && !/^app\.bundle(\.[0-9a-f]{8})?\.js$/.test(f));
+ok(listed.some((f) => /^app\.bundle(\.[0-9a-f]{8})?\.js$/.test(f)), 'الحزمة في قايمة التثبيت');
 ok(moduleEntries.length === 0, 'قايمة التثبيت مفيهاش موديولات منفصلة (الحزمة فيها كل حاجة)', moduleEntries.slice(0, 6).join(', '));
 ok(listed.length <= 20, 'قايمة التثبيت صغيرة (أول فتح مش بينزّل البرنامج مرتين)', String(listed.length));
 

@@ -31,6 +31,8 @@ assert.ok(/classList\.add\('print-receipt-58'\)/.test(app), 'كلاس رول ٥�
 assert.ok(/classList\.remove\('print-receipt-58'\)/.test(app), 'كلاس رول ٥٨ مش بيتنضّف');
 assert.ok(/body\.print-receipt-58 \.paper[^}]*width: 54mm/.test(css), 'عرض ورق ٥٨ مش متظبط');
 assert.ok(/body\.print-receipt-58 \.paper \{[^}]*font-size: 8\.5pt/.test(css), 'خط ٥٨ مش أصغر');
+// نفس القالب على ٥٨ — القالب ما اتغيّرش، بس الخلايا ما بتقصرش الأرقام
+assert.ok(/body\.print-receipt \.paper td \{[^}]*overflow-wrap: anywhere/.test(css), 'خلايا الإيصال مش بتكسر الأرقام');
 ok('رول ٥٨: مقاس وعرض وخط خاصين بيه');
 
 // ٤) A4 لسه زي ما هو (الوضع مش بيمسّه)

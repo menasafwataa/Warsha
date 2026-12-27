@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const a = app.indexOf('function viewSettings()');
 const view = app.slice(a, app.indexOf("const settingsForm=$('#sf');", a));
-const save = app.slice(app.indexOf('const saveSettingsForm=async(leave=false)=>{', a), app.indexOf("settingsForm.addEventListener('submit'", a));
+const save = app.slice(app.indexOf('const saveSettingsForm=async(leave=false, quiet=false)=>{', a), app.indexOf("settingsForm.addEventListener('submit'", a));
 const names = [...new Set([...view.matchAll(/name="([A-Za-z0-9_]+)"/g)].map((m) => m[1]))];
 const readStatic = new Set([...save.matchAll(/f\.get\('([A-Za-z0-9_]+)'\)/g)].map((m) => m[1]));
 const dyn = new Set([...save.matchAll(/limNum\('([A-Za-z0-9_]+)'\)/g)].map((m) => m[1]));

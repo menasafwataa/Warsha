@@ -37,7 +37,8 @@ assert.ok(/moneyVisible\(\) \? curBlocks\.map/.test(custView), 'كارت حسا�
 ok('كارت حساب العميل ورا moneyVisible');
 
 // القايمة بتمرّر الأمر نفسه (عشان عملته) — الحماية بالدور لسه موجودة
-assert.ok(/moneyVisible\(\) \? egpIn\(o \|\| r, r\.total\)/.test(app), 'إجمالي الأمر في القايمة مش محمي');
+// المبلغ في القايمة لسه ورا moneyVisible، وجوّاها كمان شرط «سعر غير معتمد = —»
+assert.ok(/moneyVisible\(\) \? \(o && o\.priceEstimate && !o\.priceApproved \? '—' : egpIn\(o \|\| r, r\.total\)\)/.test(app), 'إجمالي الأمر في القايمة مش محمي');
 ok('إجمالي الأمر في القايمة ورا moneyVisible');
 
 assert.ok(/moneyVisible\(\) && canAccess\(session\.role, '\/reports'\)/.test(app), 'كارت الربح مش محمي بالدور المالي');

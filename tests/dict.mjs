@@ -83,6 +83,27 @@ const i18nSrc = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
   ok(bad.length === 0, 'متغير محلي اسمه t بيلغي القاموس', bad.join(', '));
 }
 
+// ٥) أي دالة معاملها اسمه t وبتستدعي القاموس جواها: المعامل بيلغي الدالة
+//    (حصلت في qkGroupTotals: كل حساب مطبخ كان بيرمي «t is not a function»)
+{
+  const bad = [];
+  for (const m of app.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*\(([^)]*)\)\s*=>/g)) {
+    const params = m[2].split(',').map((x) => x.trim().split('=')[0].trim());
+    if (!params.includes('t')) continue;
+    const start = m.index + m[0].length;
+    const body = app.slice(start, start + 900);
+    if (/\bt\s*\(\s*'/.test(body)) bad.push(m[1]);
+  }
+  for (const m of app.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)\s*\{/g)) {
+    const params = m[2].split(',').map((x) => x.trim().split('=')[0].trim());
+    if (!params.includes('t')) continue;
+    const start = m.index + m[0].length;
+    const body = app.slice(start, start + 900);
+    if (/\bt\s*\(\s*'/.test(body)) bad.push(m[1]);
+  }
+  ok(bad.length === 0, 'دالة معاملها t وبتستدعي القاموس', [...new Set(bad)].join(', '));
+}
+
 if (fails.length) {
   console.error(`\n✗ ${fails.length} اختبار فشل من ${pass + fails.length}`);
   for (const f of fails) console.error('  - ' + f);

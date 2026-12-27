@@ -9,7 +9,7 @@ const src = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 
 ok('شريط الخطوات بيتحدّث بعد حساب الحفظ مش قبله', () => {
   const i = src.indexOf('const refresh = () => {');
-  const body = src.slice(i, i + 2000);
+  const body = src.slice(i, i + 5000);
   assert.ok(/try \{ paintSteps\(\); \} catch \(e\) \{ void e; \}/.test(body), 'الشريط مش بيتحدّث جوه refresh');
   const pi = body.indexOf('paintSteps()');
   const ti = body.indexOf('totalEl.textContent');

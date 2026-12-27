@@ -47,7 +47,9 @@ ok('البطاقات اللي مش بتتقسم بتتعلم «أكتر من ع�
 });
 
 ok('اللوحة بتعرض كل عملة بسطرها', () => {
-  assert.ok(/c\.parts\.map\(\(x\) => `<div style="font-size:15px">\$\{egpIn\(\{ currency: x\.currency \}, x\.value\)\}/.test(src), 'مفيش عرض لكل عملة');
+  // v702: عملة واحدة = الرقم لوحده والرمز مرة واحدة؛ أكتر من عملة = الرمز جنب كل رقم
+  assert.ok(/const oneCur = codes\.length === 1/.test(src), 'مفيش تمييز بين عملة واحدة وأكتر');
+  assert.ok(/egpIn\(\{ currency: x\.currency \}, x\.value\)/.test(src), 'العملات المختلفة مش بعملة صفها');
   assert.ok(/t\('dash\.mixed'\)/.test(src), 'مفيش علامة «أكتر من عملة»');
 });
 

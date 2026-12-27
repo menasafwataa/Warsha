@@ -67,7 +67,7 @@ const S = () => {
   const ledger = treasuryLedger(S2, { payments: [{ amount: 1000, accountId: 'acc-cash' }] });
   ok(canTransfer(ledger, 'acc-cash', 'acc-bank', 500).ok, 'تحويل في حدود الرصيد مسموح');
   const bad = canTransfer(ledger, 'acc-cash', 'acc-bank', 5000);
-  ok(!bad.ok && bad.reason.includes('أقل'), 'تحويل أكبر من الرصيد مرفوض برسالة', bad.reason);
+  ok(!bad.ok && bad.code === 'balance' && bad.account && bad.balance != null, 'تحويل أكبر من الرصيد مرفوض بكود ورصيد (الصياغة في الشاشة)', JSON.stringify(bad));
   ok(!canTransfer(ledger, 'acc-cash', 'acc-cash', 100).ok, 'نفس الحساب مرفوض');
   ok(!canTransfer(ledger, 'acc-cash', 'acc-bank', 0).ok, 'مبلغ صفر مرفوض');
 }

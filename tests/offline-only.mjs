@@ -17,7 +17,11 @@ ok('الوضع أوفلاين بالكامل مفعّل');
 
 // ١) مفيش مزامنة عند فتح البرنامج
 assert.ok(/if \(!OFFLINE_ONLY\) syncBoot\(\)/.test(app), 'البرنامج لسه بيشغّل المزامنة عند الفتح');
-ok('فتح البرنامج مش بيشغّل مزامنة ولا نداء شبكة');
+// استثناء واحد متعمد (قرار مينا، ٢٤ ديسمبر): عدّاد الفتح. مش مزامنة، وما بيتبعتش
+// منه أي بيانات عن الشغل، وبيسكت خالص لو مفيش نت. تفاصيله في tests/counter.mjs.
+const netCalls = [...app.matchAll(/fetch\(\s*[`'"](https?:[^`'"]+)/g)].map((m) => m[1]);
+assert.deepEqual(netCalls, [], 'في نداء شبكة تاني في app.js: ' + netCalls.join(', '));
+ok('فتح البرنامج مش بيشغّل مزامنة، ومفيش نداء شبكة في البرنامج نفسه (العدّاد في counter.js بس)');
 
 // ٢) كل دوال المزامنة نايمة في الوضع ده
 assert.ok(/export function syncConfigured\(\) \{\s*\n\s*if \(OFFLINE_ONLY\) return false;/.test(synclocal), 'syncConfigured مش متقفل');

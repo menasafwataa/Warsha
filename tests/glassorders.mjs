@@ -58,7 +58,9 @@ t('قايمة الشراء بتزود الهالك', () => {
 t('المبلغ بالمساحة + الهالك × سعر المتر', () => {
   const rows = glassOfOrder({ id: 'o1' }, report1, settings);
   const buy = glassPurchaseList(aggregateGlass(rows), settings);
-  assert.equal(buy.totalAmount, 1841.4); // 4.092 × 450
+  // ٤.٠٩ م² (المساحة اللي بتتشرى، مقرّبة مرة واحدة) × ٤٥٠ — نفس الرقم اللي الفاتورة بتتسجل بيه.
+  // قبل كده كان ٤.٠٩٢ × ٤٥٠ = ١٨٤١.٤ والشاشة والفاتورة يختلفوا.
+  assert.equal(buy.totalAmount, 1840.5);
 });
 
 t('سعر مش متسجل بيتقال مش بيتخترع', () => {

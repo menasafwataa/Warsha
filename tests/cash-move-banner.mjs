@@ -18,7 +18,7 @@ ok('شاشة الخزنة بتعرض البانر بعدد ومبلغ', () => {
 });
 
 ok('الرئيسية بتنبّه عليه من أول ما البرنامج يفتح', () => {
-  assert.ok(/cashFixHome\.count \?/.test(home), 'الرئيسية مش بتنبه');
+  assert.ok(/(cashFixHome\.count \?|if \(cashFixHome\.count\))/.test(home), 'الرئيسية مش بتنبه');
   assert.ok(/#\/treasury/.test(home), 'الرابط مش بيوصل للخزنة');
 });
 

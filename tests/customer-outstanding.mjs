@@ -12,12 +12,13 @@ const vs = app.indexOf('function viewCustomer(id) {');
 const view = app.slice(vs, app.indexOf('\nfunction ', vs + 10));
 const list = app.slice(app.indexOf('function customersListHTML('), app.indexOf('// ===== قايمة الأوامر ====='));
 
-assert.ok(/b\.net\.outstanding/.test(view), 'شاشة العميل مش بتستخدم رصيد العميل المحسوب');
+// الرصيد من مصدر واحد: كشف الحساب (customerStatement.closing) — صفحة العميل والقايمة
+assert.ok(/customerStatement\(/.test(view), 'شاشة العميل مش بتقرا من كشف الحساب');
 assert.ok(!/egp\(acc\.outstanding\)/.test(view), 'شاشة العميل لسه بتعرض acc.outstanding');
-ok('شاشة العميل بتحسب الباقي بعد المرتجعات');
+ok('شاشة العميل بتحسب الباقي من كشف الحساب');
 
-assert.ok(/n2\.outstanding \?/.test(list), 'شرط القايمة لسه على رصيد مش صافي');
-ok('قايمة العملاء بتعرض الرصيد الصافي حتى لو سالب');
+assert.ok(/customerStatement\(/.test(list) && /st2\.closing/.test(list), 'قايمة العملاء مش بتقرا من كشف الحساب');
+ok('قايمة العملاء بتعرض نفس رقم كشف الحساب');
 
 // الأرقام: فاتورة ١٧٬٦٧٠٫٢٥ − دفعة ٥٬٠٠٠ − مرتجع ١٬٠٠٠ = ١١٬٦٧٠٫٢٥
 const inv = { id: 'inv1', customerId: 'c1', total: 17670.25, date: '2026-12-01', number: 1 };

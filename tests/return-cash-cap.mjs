@@ -1,29 +1,42 @@
-// مرتجع أكبر من المدفوع: الكاش ما يزيدش عن المدفوع، والباقي رصيد للعميل
+// مرتجع أكبر من المدفوع: الكاش اللي بيطلع من الخزنة = المدفوع بس، والباقي رصيد للعميل.
+// كان الكشف والخزنة بياخدوا مبلغ المرتجع كله: فاتورة 14,300 مدفوع منها 3,000، مرتجع 5,000
+// كان بيطلّع 5,000 كاش من الخزنة (الصح 3,000) و«كاش اترد 5,000» في كشف العميل.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { cashRefundCap, saleCashRefunds, netCustomerOutstanding } from '../returns.js';
+import { cashRefundOf, saleCashRefunds } from '../returns.js';
+import { customerStatement } from '../statement.js';
+import { treasuryLedger } from '../treasury.js';
 
-const inv = { id: 'i1', total: 3000, paid: 1000 };
-assert.equal(cashRefundCap(inv, []), 1000, 'سقف الكاش = المدفوع');
+let pass = 0;
+const ok = (n, f) => { f(); pass += 1; console.log('  \u2713 ' + n); };
+const bigReturn = { id: 'r1', kind: 'sale', invoiceId: 'i1', customerId: 'c1', date: '2026-12-26', amount: 5000, cashAmount: 3000, creditAmount: 2000, refund: 'cash', accountId: 'acc-cash' };
+const smallReturn = { id: 'r2', kind: 'sale', invoiceId: 'i2', customerId: 'c1', date: '2026-12-26', amount: 800, refund: 'cash', accountId: 'acc-cash' };
+const accountReturn = { id: 'r3', kind: 'sale', invoiceId: 'i3', customerId: 'c1', date: '2026-12-26', amount: 900, refund: 'account' };
 
-// مرتجع كامل ٣٠٠٠ على فاتورة مدفوع عليها ١٠٠٠: كاش ١٠٠٠ + رصيد ٢٠٠٠
-const ret = [{ id: 'r1', kind: 'sale', invoiceId: 'i1', customerId: 'c1', amount: 3000, refund: 'cash', cashAmount: 1000, creditAmount: 2000 }];
-assert.equal(saleCashRefunds(ret), 1000, 'الخزنة بتطلع ١٠٠٠ بس');
-assert.equal(cashRefundCap(inv, ret), 0, 'مفيش كاش تاني');
+ok('الكاش المحسوب = cashAmount لو موجود', () => {
+  assert.equal(cashRefundOf(bigReturn), 3000);
+  assert.equal(cashRefundOf(smallReturn), 800);
+  assert.equal(cashRefundOf(accountReturn), 0);
+  assert.equal(saleCashRefunds([bigReturn, smallReturn, accountReturn]), 3800);
+});
 
-// رصيد العميل: عليه 2000 (3000 − 1000 مدفوع) − 3000 مرتجع + 1000 كاش رجع له = صفر
-const net = netCustomerOutstanding({ outstanding: 2000 }, ret, 'c1');
-assert.equal(net.outstanding, 0, 'الرصيد بعد مرتجع كامل مع كاش مساوي للمدفوع لازم يبقى صفر');
-// نفس المرتجع من غير كاش (رصيد على حسابه): 2000 − 3000 = −1000 ليه عندنا
-const noCash = [{ ...ret[0], refund: 'account', cashAmount: 0, creditAmount: 3000 }];
-assert.equal(netCustomerOutstanding({ outstanding: 2000 }, noCash, 'c1').outstanding, -1000, 'الرصيد الدائن مش متحسب صح');
-assert.equal(saleCashRefunds(noCash), 0, 'الخزنة اتحركت من غير كاش');
+ok('كشف العميل: سطر الكاش اترد = 3,000 مش 5,000', () => {
+  const st = customerStatement({
+    customer: { id: 'c1', name: 'عميل' },
+    invoices: [{ id: 'i1', number: 1, date: '2026-12-20', total: 14300, customerId: 'c1' }],
+    payments: [{ id: 'p1', invoiceId: 'i1', date: '2026-12-21', amount: 3000 }],
+    returns: [bigReturn], orders: []
+  });
+  const refundRow = st.rows.find((r) => r.kind === 'refund');
+  assert.ok(refundRow, 'مفيش سطر كاش اترد');
+  assert.equal(refundRow.debit, 3000, 'سطر الكاش أخد مبلغ المرتجع كله');
+  assert.equal(st.totals.refundsCash, 3000, 'إجمالي الكاش المردود غلط');
+});
 
-// مرتجع قديم من غير cashAmount بيفضل زي ما هو (توافق)
-assert.equal(saleCashRefunds([{ kind: 'sale', amount: 500, refund: 'cash' }]), 500);
+ok('الخزنة: الخارج = 3,000 مش 5,000', () => {
+  const led = treasuryLedger({ accounts: [{ id: 'acc-cash', name: 'خزنة', kind: 'خزنة', opening: 0 }] }, { returns: [bigReturn] });
+  const acc = (led.accounts || [])[0];
+  assert.ok(acc, 'مفيش حساب');
+  assert.equal(Math.abs(Number(acc.out || 0)), 3000, 'الخزنة طلعت ' + acc.out);
+});
 
-const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-assert.ok(/cashRefundCap\(/.test(app), 'الشاشة مش بتستخدم سقف الكاش');
-assert.ok(/row\.cashAmount=cashNow/.test(app), 'الحفظ مش بيسجل الكاش الفعلي');
-assert.ok(/ret\.cashCapLine/.test(app), 'مفيش سطر بيشرح الكاش والرصيد');
-console.log('\n✓ 8 اختبار ناجح (سقف الكاش في المرتجع)\n');
+console.log(`\n${pass} tests passed`);

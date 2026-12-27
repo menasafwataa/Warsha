@@ -27,7 +27,11 @@ ok('السبب منظم: قطاع + نوع + عدد درف + الأربعة أر
 
 // ٢) القطاع المؤهل بيسعّر من غير أي خطوة
 const priced = computeOrder({ ...emptyDraft(null, 'aluminium'), customer: { name: 'ع' }, units: [kitchenUnit('monia25')] }, S);
-assert.ok(priced.total > 0, 'القطاع المؤهل ما سعّرش: ' + priced.total);
+// القطاع المؤهل بيتحسب من غير خطأ تخصيم — لكن لو تكلفته ناقصة (وزن المتر مش مسجل)
+// مفيش سعر مقترح: رقم مبني على تكلفة ناقصة بيترجع ويتحفظ كسعر.
+assert.ok(!priced.error, 'القطاع المؤهل طلّع خطأ: ' + priced.error);
+assert.equal(priced.total, null, 'تكلفة ناقصة = مفيش سعر مقترح، مش رقم');
+assert.equal(priced.cost && priced.cost.known, false, 'التكلفة لازم تكون معلّمة ناقصة');
 assert.equal(priced.error, null);
 ok('القطاع المؤهل بيسعّر لوحده (' + priced.total + ' ج)');
 

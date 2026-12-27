@@ -6,7 +6,7 @@ const app = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const steps = fs.readFileSync(new URL('../steps.js', import.meta.url), 'utf8');
 
 // النص الداخلي بيتولد في مكان واحد
-assert.match(steps, /محسوب من التكلفة/, 'الوسم الداخلي لسه موجود للشاشات الداخلية');
+assert.match(steps, /مقترح — التكلفة \+/, 'الوسم الداخلي لسه موجود للشاشات الداخلية');
 
 // شاشة الفاتورة (ورقة العميل) ما تستخدمش الوسم الداخلي خالص
 const start = app.indexOf('function viewInvoice(');
@@ -14,7 +14,7 @@ assert.ok(start > 0, 'شاشة الفاتورة موجودة');
 const end = app.indexOf('\nfunction viewInvoices(', start);
 const invoiceView = app.slice(start, end > start ? end : start + 60000);
 assert.ok(!/priceEstimateTag\(/.test(invoiceView), 'شاشة الفاتورة ممنوع فيها الوسم الداخلي (تكلفة/هامش)');
-assert.match(invoiceView, /priceEstimateShort\(/, 'كلمة «تقديري» بس هي اللي تفضل');
+assert.ok(!/priceEstimate(?:Short|Tag)\(/.test(invoiceView), 'شاشة الفاتورة مفيش فيها أي وسم تقديري — ورقة العميل (قرار ٢٥ ديسمبر)');
 
 // الوسم الداخلي مستخدم في شاشة الأمر بس (مكان صاحب الورشة)
 const uses = [...app.matchAll(/priceEstimateTag\(/g)].length;

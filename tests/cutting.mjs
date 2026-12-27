@@ -45,7 +45,7 @@ const bar = { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 };
   ok(r.barCount === 1 && r.plans[0].pieces.length === 3, 'القطع الثلاثة على عود واحد (أقل أعواد)');
   ok(r.plans[0].pieces.filter((p) => p.angleStartDeg === 45).length === 2, 'زاوية القطعة ٤٥ على الطرفين');
   ok(r.plans[0].method.includes('+') || r.plans[0].method.includes('ضبط'), 'العود المختلط بيقول إن فيه أكتر من ضبط', r.plans[0].method);
-  ok(pairMethod(45, 45) === 'زاوية ٤٥ على الطرفين', 'طريقة القص ٤٥+٤٥');
+  ok(pairMethod(45, 45) === 'زاوية 45 على الطرفين', 'طريقة القص ٤٥+٤٥');
   ok(pairMethod(90, 90) === 'قص مستقيم', 'طريقة القص ٩٠+٩٠ = مستقيم');
   ok(pairMethod(45, 90).includes('+'), '٤٥+٩٠ طريقة مختلطة');
   const r2 = nest([{ lengthMm: 1000, count: 2, angleStartDeg: 45, angleEndDeg: 90 }], bar);

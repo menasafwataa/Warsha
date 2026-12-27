@@ -63,11 +63,11 @@ t('تكلفة ناقصة = الربح مش معروف، مش صفر', () => {
 });
 
 // قرار ٣:٢٠ ص: أمر من غير سعر متسجل بياخد تقدير من التكلفة + الهامش، ومعلّم إنه تقديري
-t('مفيش سعر متسجل = بيع تقديري معلّم، مش صفر ومش مجهول', () => {
+t('مفيش سعر متسجل = مفيش بيع، والربح مش معروف', () => {
   const S3 = { ...S, pricing: { ...(S.pricing || {}), salePerM2: 0, suggestedMarginPct: 30 } };
   const r = orderProfit({ order: { ...order, pricePerM2: null, priceByType: {}, total: null }, settings: S3 });
-  assert.equal(r.saleEstimated, true);
-  assert.ok(r.sale > 0);
+  assert.ok(!(r.sale > 0), 'فيه بيع من غير سعر متسجل');
+  assert.equal(r.profit, null);
 });
 
 t('مرتجع مبلغه مش متسجل = الربح مش معروف', () => {

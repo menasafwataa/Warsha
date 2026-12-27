@@ -26,7 +26,7 @@ ok('sw.js و index.html و APP_VERSION على نفس النسخة', () => {
 
 ok('مفيش رقم نسخة تاني مكتوب بالإيد في الصفحة', () => {
   assert.equal(staleKey, false, 'فيه app.bundle.js?v=NNN ثابت في index.html');
-  assert.ok(/app\.bundle\.js\?v=' \+ V/.test(index), 'الحزمة مش بتاخد رقمها من V');
+  assert.ok(/app\.bundle(\.[0-9a-f]{8})?\.js\?v=' \+ V/.test(index), 'الحزمة مش بتاخد رقمها من V');
 });
 
 console.log(`\n✓ ${pass} اختبار ناجح (تزامن النسخة)`);
