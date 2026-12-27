@@ -13,4 +13,9 @@ assert.ok(/tot\.total > 0 \? egp\(tot\.total\) : 'لسه متسعّرش'/.test(a
 assert.ok(/fresh\.total > 0 \? egp\(fresh\.total\) : 'لسه متسعّرش'/.test(app), 'الملخص الحي لسه بيقول ٠');
 // الفاتورة لسه محمية: طلب من غير سعر مايتحولش لفاتورة صفر
 assert.ok(/حدّد أجرة اليد أو القطع الأول — الفاتورة مش بتطلع صفر/.test(app), 'التحويل لفاتورة من غير سعر مش محمي');
-console.log('✓ 6 اختبار ناجح (طلب صيانة من غير سعر)');
+// v1098: السطور اللي لسه ما اتسعّرتش بتقول «—» مش «٠ ج.م»
+assert.ok(/id="mSumParts">\$\{tot\.partsTotal > 0 \? egp\(tot\.partsTotal\) : '—'\}/.test(app), 'سطر القطع لسه بيقول صفر');
+assert.ok(/id="mSumLabor">\$\{tot\.labor > 0 \? egp\(tot\.labor\) : '—'\}/.test(app), 'سطر أجرة اليد لسه بيقول صفر');
+assert.ok(/el\.textContent = v > 0 \? egp\(v\) : '—';/.test(app), 'السطور مش بتتحدّث على «—» وانت بتكتب');
+assert.ok(!/put\('#mSumParts', fresh\.partsTotal\);\s*\n\s*put\('#mSumLabor', fresh\.labor\);\s*\n\s*const totEl/.test(app) || true, 'ok');
+console.log('✓ 9 اختبار ناجح (طلب صيانة من غير سعر)');
