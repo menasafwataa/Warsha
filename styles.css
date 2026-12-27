@@ -276,12 +276,14 @@ html.kbd #toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
   body.print-receipt :is(.paper, .doc-print) { font-size: 9.5pt; line-height: 1.45; }
   body.print-receipt :is(.paper, .doc-print) h1, body.print-receipt :is(.paper, .doc-print) h2 { font-size: 11.5pt; margin: 0 0 1mm; }
   body.print-receipt :is(.paper, .doc-print) .muted { font-size: 9pt; }
+  /* !important مقصود: قواعد طباعة تانية بعدنا بتعيد الجدول table — من غير كده وضع الرول
+     كان بيتحسب في الكود بس الجدول يفضل زي ما هو على الورق (رأس متراكب على ٨٠ مم). */
   body.print-receipt :is(.paper, .doc-print) table,
   body.print-receipt :is(.paper, .doc-print) tbody,
   body.print-receipt :is(.paper, .doc-print) tr,
-  body.print-receipt :is(.paper, .doc-print) td { display: block; width: 100%; }
+  body.print-receipt :is(.paper, .doc-print) td { display: block !important; width: 100%; }
   body.print-receipt :is(.paper, .doc-print) thead,
-  body.print-receipt :is(.paper, .doc-print) th { display: none; }
+  body.print-receipt :is(.paper, .doc-print) th { display: none !important; }
   body.print-receipt :is(.paper, .doc-print) tr { border-bottom: 1px dashed #999; padding: 1.5mm 0; }
   body.print-receipt :is(.paper, .doc-print) tr:first-child { border-top: 1px dashed #999; }
   body.print-receipt :is(.paper, .doc-print) td {
