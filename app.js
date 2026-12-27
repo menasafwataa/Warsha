@@ -122,7 +122,7 @@ import { quoteSheet, quoteSheetLive, quoteTotalForCustomer, priceSourceText } fr
 import { invoiceDeltaOf as invoiceDeltaNetOf, splitDeltaGross } from './invoice-delta.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins, hasOtherUsers, makeRecoveryCode, setRecoveryCode, checkRecoveryCode } from './access.js';
 import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES, PRICE_MONTHLY, PRICE_CURRENCY } from './license.js';
-import { translateDom, uiLabel, partsLabel, localizeDatesDom } from './en-extra.js';
+import { translateDom, uiLabel, partsLabel, localizeDatesDom, enDates } from './en-extra.js';
 import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
 import { miterAllowanceMm } from './miter.js';
 import { SHUTTER_TYPES, SLAT_TYPES, shutterSettings, slatCount, shutterReport } from './shutter.js';
@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1072 · 27 ديسمبر 2026';
+const APP_VERSION = 'v1073 · 27 ديسمبر 2026';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1072'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1073'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -431,6 +431,15 @@ function docItemName(it, code) {
  *  والاسم اللي الورشة كتبته بنفسها بيفضل زي ما هو. (نفس قاعدة الورق — v1053)
  *  كانت شاشة أنواع الشغل والخامات بتعرض «شباك سحّاب» و«كلادينج» في ورشة إنجليزية
  *  والورق المطبوع بيقول Sliding window / Cladding — اسمين لحاجة واحدة. */
+// سطر النسخة: التاريخ بيتكتب بلغة الواجهة — كان بيتحوّل للعربي في الوضعين،
+// فورشة إنجليزية كانت تقرا «Version v1072 · 27 ديسمبر 2026».
+const AR_MONTHS_EN = { يناير: 'January', فبراير: 'February', مارس: 'March', أبريل: 'April', ابريل: 'April', مايو: 'May', يونيو: 'June', يوليو: 'July', أغسطس: 'August', سبتمبر: 'September', أكتوبر: 'October', نوفمبر: 'November', ديسمبر: 'December' };
+function versionLine() {
+  const txt = t('set.version', { v: APP_VERSION });
+  if (getLang() !== 'en') return arDatesInText(txt);
+  // اسم الشهر العربي في سطر النسخة بيتكتب إنجليزي (enDates بيحوّل ISO بس)
+  return enDates(txt).replace(/(يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر)/g, (m) => AR_MONTHS_EN[m] || m);
+}
 function shownName(name) {
   const raw = String(name == null ? '' : name);
   if (getLang() !== 'en') return raw;
@@ -4896,7 +4905,7 @@ function viewAbout() {
     <div class="card" style="text-align:center">
       <img src="./icon-192.png" alt="" style="width:96px;height:96px;border-radius:22px;margin:0 auto 10px;display:block;background:#f5f2ec">
       <h2 style="margin:0">${esc(t('about.appName'))}</h2>
-      <p class="muted" style="margin:6px 0 0;font-size:12px">${esc(arDatesInText(t('set.version', { v: APP_VERSION })))}</p>
+      <p class="muted" style="margin:6px 0 0;font-size:12px">${esc(versionLine())}</p>
       <p class="muted" style="margin:6px 0 0;font-size:12px">${t('about.tagline')}</p>
     </div>
     <div class="card">
@@ -7247,7 +7256,7 @@ function viewSettings() {
             </div>`).join('')}
           </div>`;
         })()}
-        ${Object.entries(s.systems).map(([k, d]) => `<div class="field"><label>${esc(d.name)}</label>
+        ${Object.entries(s.systems).map(([k, d]) => `<div class="field"><label>${esc(shownName(d.name))}</label>
           <input name="type_${esc(k)}" type="text" inputmode="decimal" placeholder="${t('price.notSet')}" value="${esc(priceFieldValue(d.pricePerM2))}"></div>`).join('')}
         <div class="field"><label>هامش السعر المقترح ٪</label><input name="margin" type="text" inputmode="decimal" value="${esc(s.pricing.suggestedMarginPct)}"></div>
         <div class="field"><label>نسبة الهالك ٪ (على القطاعات بس)</label><input name="wastePct" type="text" inputmode="decimal" min="0" value="${esc((s.pricing || {}).wastePct != null ? s.pricing.wastePct : 10)}"></div>
@@ -7395,7 +7404,7 @@ function viewSettings() {
       <button class="btn primary block" type="submit">حفظ الإعدادات</button>
     </form>
     <p class="muted" style="margin-top:14px;text-align:center">كل حاجة محفوظة على الجهاز. مفيش سيرفر ومفيش نت.</p>
-    <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">${esc(arDatesInText(t('set.version', { v: APP_VERSION })))}</p>
+    <p class="muted" style="margin-top:6px;text-align:center;font-size:12px">${esc(versionLine())}</p>
     <p style="text-align:center;margin-top:4px"><a href="#/about" style="font-size:13px">${t('about.open')}</a></p>
     <p style="text-align:center;margin-top:2px"><a href="#/diag" style="font-size:12px;color:#777">تشخيص</a></p>
     <p style="text-align:center;margin-top:2px"><a href="#/settings/devices" style="font-size:13px">${esc(t('dev.open'))}</a></p>
