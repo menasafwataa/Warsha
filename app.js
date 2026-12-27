@@ -68,7 +68,7 @@ import { filterSuppliers, supplierBalanceLabel, supplierCategories } from './sup
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
 import { allocateReservations, reservedByGroup } from './reservations.js';
 import { purchaseRequest, purchaseFromOrder, purchaseLinesFromOrder, poProgress, receiveInto, poSummary, receivedUninvoiced } from './purchaseorders.js';
-import { orderReadiness } from './readiness.js';
+import { orderReadiness, READY_DONE_STATES, READY_STATE_ICONS, READY_STATE_COLORS } from './readiness.js';
 import { orderProfit, orderWagesOf } from './orderprofit.js';
 import { todaySummary } from './today.js';
 import { colourMatrix, colourExtra, setColourExtra, applyColourPrices, unitColourLabel, applyColourChoice, makersOf, catalogueColour, searchColours, searchMakers, colourChoiceLabel, isFabricUnit, COLOUR_TYPES, CATALOGUE, CATALOGUE_CHECKED, CATALOGUE_NOTE } from './colours.js';
@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1108 · 2026-12-25';
+const APP_VERSION = 'v1109 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1108'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1109'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5091,8 +5091,8 @@ function showPreviewDialog(dataUrl, paperMm, onSend) {
 
 function readinessCardHtml(r) {
   if (!r || !r.items.length) return '';
-  const icon = { done: '✓', issued: '✓', partial: '◐', missing: '✕' };
-  const color = { done: '#1c7a4a', issued: '#1c7a4a', partial: '#b06a00', missing: '#b03030' };
+  const icon = READY_STATE_ICONS;
+  const color = READY_STATE_COLORS;
   const detail = (it) => {
     const p = { ...it.params };
     if (p.list != null) p.list = String(p.list);
@@ -5110,7 +5110,7 @@ function readinessCardHtml(r) {
     <div class="sum"><span>${r.ready ? t('ready.ready') : t('ready.open', { n: arDigits(r.open) })}</span><b>${t('ready.count', { done: arDigits(r.items.length - r.open), total: arDigits(r.items.length) })}</b></div>
     ${r.items.map((it) => `<div class="sum" data-ready="${esc(it.key)}" data-state="${esc(it.state)}" style="align-items:center">
       <span><b style="color:${color[it.state]}">${icon[it.state]}</b> ${t(`ready.${it.key}.label`)}<br><span class="muted" style="font-size:12px">${esc(detail(it))}</span></span>
-      ${it.state === 'done' ? '' : `<a class="btn" href="${esc(it.href)}">${esc(fixLabel(it))}</a>`}
+      ${READY_DONE_STATES.includes(it.state) ? '' : `<a class="btn" href="${esc(it.href)}">${esc(fixLabel(it))}</a>`}
     </div>`).join('')}
   </div>`;
 }
