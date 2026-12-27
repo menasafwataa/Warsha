@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1086 · 27 ديسمبر 2026';
+const APP_VERSION = 'v1087 · 27 ديسمبر 2026';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1086'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1087'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16352,7 +16352,9 @@ function viewReports() {
             + (() => {
               const bc = belowCostSummary(state.orders || [], { from, to });
               if (!bc.count) return '';
-              return `<a class="sum" id="belowCostLine" href="#" style="display:flex;justify-content:space-between;align-items:center;gap:8px;text-decoration:none;border-top:1px dashed var(--line);margin-top:6px;padding-top:6px;color:var(--accent)"><span>${esc(t('rep.belowCost', { n: arDigits(bc.count) }))}</span><b>${esc(inCur(code, bc.loss))}</b></a>`;
+              // v1087: صيغة عربية سليمة للعدد — «1 أوامر» غلط
+              const bcKey = bc.count === 1 ? 'rep.belowCost1' : bc.count === 2 ? 'rep.belowCost2' : bc.count <= 10 ? 'rep.belowCostFew' : 'rep.belowCostMany';
+              return `<a class="sum" id="belowCostLine" href="#" style="display:flex;justify-content:space-between;align-items:center;gap:8px;text-decoration:none;border-top:1px dashed var(--line);margin-top:6px;padding-top:6px;color:var(--accent)"><span>${esc(t(bcKey, { n: arDigits(bc.count) }))}</span><b>${esc(inCur(code, bc.loss))}</b></a>`;
             })();
         };
         const head = (code) => `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(curCode(code))}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>`;
