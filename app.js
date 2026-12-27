@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1046 · 2026-12-27';
+const APP_VERSION = 'v1047 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1046'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1047'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3526,6 +3526,20 @@ function viewEditor(orderId) {
     // الإعداد الناقص ممكن يكون في الخطوة المفتوحة أو في تحذير على خطوة «تمام»
     // (السلسلة تقديرية = تحذير blocking:false). الاتنين لازم الزرار يقولهم.
     const setupItem = (open ? open.missing : sum.flatMap((x) => x.warn)).find((m) => m.fix === 'profileSetup');
+    // v1047: ورشة جديدة كانت بتتبعت للإعدادات في نص أول أمر. القطاع بقى بيتختار هنا،
+    // والافتراضي معقول، والاختيار بيتحفظ كاختيار الورشة — الإعدادات للتغيير بعدين.
+    const chainPick = (() => {
+      if (!setupItem) return null;
+      const u = (draft.units || []).find((x) => x.system && !x.profileSystem) || (draft.units || [])[0] || {};
+      const type = deductionTypeLabels[u.system] ? u.system : '';
+      if (!type) return null;
+      const M = settingsForMaterial(state.settings || {}, draft.material || 'aluminium');
+      const cands = Object.entries(M.profileSystems || {}).filter(([id, p]) => id !== 'ref' && p && p.rules && p.rules[type]);
+      if (!cands.length) return null;
+      const saved = (M.defaultProfileSystemByType || {})[type] || '';
+      const cur = u.profileSystem || saved || cands[0][0];
+      return { u, type, cands, cur };
+    })();
     const needsSetup = !!setupItem;
     const price = (() => { try { return stepPrice(draft, state.settings || {}, open ? open.key : 'finish'); } catch (e) { return { total: null, reason: '' }; } })();
     el.innerHTML = `
@@ -3547,6 +3561,9 @@ function viewEditor(orderId) {
           // اسم الخطوة قبل السبب — إلا لو السبب نفسه بيبدأ بيها (مش عايزين «السلسلة: السلسلة تقديرية»)
           + rest.map((l) => `<p class="note" style="margin:4px 2px 0;font-size:12px;color:#8a4b00">${l.why.startsWith(l.label) ? esc(l.why) : esc(l.label) + ': ' + esc(l.why)}</p>`).join('');
       })()}
+      ${chainPick ? `<div class="field" style="margin-top:8px"><label>القطاع اللي بتقصّه</label>
+        <select id="stepChainPick">${chainPick.cands.map(([id, p]) => `<option value="${esc(id)}" ${id === chainPick.cur ? 'selected' : ''}>${esc(p.name || id)}</option>`).join('')}</select>
+        <p class="muted" style="font-size:12px;margin:4px 2px 0">ده اللي بيحدد التكسيم وقايمة القص. تقدر تغيّره من الإعدادات بعدين.</p></div>` : ''}
       <div class="sum" style="margin-top:6px"><span>${t('steps.priceSoFar')}</span><b>${(() => {
         // «السعر لحد دلوقتي: السعر مش متسجل» بتقرأ غلط — القيمة بتقول حالتها باختصار
         if (price.total == null) return esc(t('steps.priceNotYet'));
@@ -3563,9 +3580,44 @@ function viewEditor(orderId) {
       })() : ''}
       <div class="row" style="gap:6px;margin-top:8px">
         <button type="button" class="btn" data-stepnav="-1" ${idx === 0 ? `disabled title="${esc(t('steps.firstStep'))}"` : ''}>${t('steps.prev')}</button>
-        <button type="button" class="btn primary" data-stepnav="1" ${(!needsSetup && idx === ORDER_STEPS.length - 1) ? 'disabled' : ''}>${needsSetup ? t('steps.goSetup') : t('steps.next')}</button>
+        <button type="button" class="btn primary" data-stepnav="1" ${(!needsSetup && idx === ORDER_STEPS.length - 1) ? 'disabled' : ''}>${needsSetup ? (chainPick ? t('steps.next') : t('steps.goSetup')) : t('steps.next')}</button>
         <button type="button" class="btn" data-stepnav="all">${t('steps.showAll')}</button>
       </div>`;
+    // v1047: اختيار القطاع من جوه الخطوة — بيحفظ الاختيار للورشة ويحدّث الوحدة والسعر.
+    const chainSel = el.querySelector('#stepChainPick');
+    if (chainSel && chainPick) chainSel.onchange = async () => {
+      const key = chainSel.value;
+      const S0 = state.settings || {};
+      const M0 = settingsForMaterial(S0, draft.material || 'aluminium');
+      if (!(M0.profileSystems || {})[key]) { toast(t('ded.unset')); return; }
+      for (const x of (draft.units || [])) {
+        if (x.system === chainPick.u.system && !x.profileSystem) x.profileSystem = key;
+      }
+      if (!chainPick.u.profileSystem) chainPick.u.profileSystem = key;
+      const workshop = wid();
+      const next = structuredClone(S0);
+      const type = chainPick.type;
+      if ((draft.material || 'aluminium') === 'pvc') {
+        next.materials = { ...(next.materials || {}) };
+        next.materials.pvc = { ...(next.materials.pvc || {}) };
+        next.materials.pvc.defaultProfileSystemByType = { ...((next.materials.pvc || {}).defaultProfileSystemByType || {}), [type]: key };
+      } else {
+        next.defaultProfileSystemByType = { ...(next.defaultProfileSystemByType || {}), [type]: key };
+      }
+      next.profileChoicesConfirmed = true;
+      next.profileConfirmedAt = new Date().toISOString();
+      try {
+        let w = (state.workshops || []).find((row) => row.id === workshop);
+        if (!w) { w = { id: workshop, name: (next.workshop && next.workshop.name) || 'ورشتي', settings: next }; state.workshops.push(w); }
+        w.settings = next;
+        await db.put('workshops', { ...w, settings: next });
+        state.settings = next;
+        await db.saveSettings(next);
+        toast(t('ded.saved'));
+      } catch (e) { void e; toast(departureCopy.failure); }
+      try { paintSteps(); } catch (e) { void e; }
+      try { queueSteps(); } catch (e) { void e; }
+    };
     // وضع «خطوة واحدة في الشاشة»: الشاشة بتعرض كارت الخطوة الحالية بس، وأي حد يقدر يشوف الكل بزر واحد
     const focus = showAll ? 'all' : (open ? open.key : 'finish');
     root.dataset.focus = focus;
@@ -3574,7 +3626,11 @@ function viewEditor(orderId) {
         const d = b.dataset.stepnav;
         if (d === 'all') { showAll = true; paintSteps(); return; }
         // «التالي» ما يبقاش زرار بيدوس وما بيحصلش حاجة: بيوّدي على تأكيد السلاسل
-        if (d === '1' && needsSetup) { location.hash = '#/settings/profile-setup'; return; }
+        if (d === '1' && needsSetup) {
+          // v1047: القطاع موجود جوه الخطوة — «التالي» بيأكد الاختيار الظاهر بدل ما يطير للإعدادات
+          if (chainSel && chainPick) { chainSel.dispatchEvent(new Event('change', { bubbles: true })); return; }
+          location.hash = '#/settings/profile-setup'; return;
+        }
         // الزرار ما ينفعش يدوس وما يحصلش حاجة: يا ننقل العين للخطوة الجديدة،
         // يا نقول سبب الوقفة. (مينا ١٩ ديسمبر: «التالي» كان بيسكت)
         if (d === '1' && open && !open.done && open.missing.length) {
