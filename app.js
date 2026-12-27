@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1054 · 2026-12-27';
+const APP_VERSION = 'v1055 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1054'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1055'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5559,15 +5559,20 @@ function viewOrder(id) {
       const prevLang = moneyLang();
       // الورقة الحراري بتتبع لغة المستند زي A4 — ورشة إنجليزية ورقها كله إنجليزي
       const paperLang = state.docLang || getLang();
+      // أسماء البنود والألوان بلغة الورقة على الحراري كمان
+      const oPaper = paperLang === 'en' ? {
+        ...o,
+        lines: (o.lines || []).map((l) => ({ ...l, name: docItemName(l, paperLang), color: partsLabel(l.color || '', 'en') }))
+      } : o;
       setMoneyLang(paperLang);
       try {
       if (typeof navigator === 'undefined' || !('bluetooth' in navigator)) {
-        const url = workOrderPreview(o, state.settings, { paperMm, lang: paperLang });
+        const url = workOrderPreview(oPaper, state.settings, { paperMm, lang: paperLang });
         if (!url) { toast(getLang() === 'en' ? 'Could not draw the 80 mm sheet.' : 'مش قادر أرسم ورقة 80 مم.', TOAST_MS_BLOCK); return; }
         showPreviewDialog(url, paperMm);
         return;
       }
-      await printWorkOrderThermal(o, state.settings, { paperMm, lang: paperLang });
+      await printWorkOrderThermal(oPaper, state.settings, { paperMm, lang: paperLang });
       toast(t('print.sent'));
       } finally { setMoneyLang(prevLang); }
     } catch (e) {
@@ -6999,6 +7004,12 @@ function viewInvoice(id, draft = null) {
     const thermalStatus = invoiceStatus(withDocumentedPaid(inv, billingDocs().payments || [], state.returns || []));
     const minv = {
       ...inv,
+      // أسماء البنود وألوانها بلغة الورقة — نفس قاعدة A4 (الاسم اللي الورشة كتبته بيفضل زي ما هو)
+      lines: (inv.lines || []).map((l) => ({
+        ...l,
+        name: docItemName(l, paperLangInv),
+        color: paperLangInv === 'en' ? partsLabel(l.color || '', 'en') : l.color
+      })),
       statusLabel: invStatusLabel(thermalStatus),
       money: {
         ...mline,

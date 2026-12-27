@@ -91,7 +91,7 @@ export function receiptCanvas(inv, settings, dots = 576, lang = 'ar') {
   cv.width = dots; cv.height = h;
   const ctx = digitsOn(cv.getContext('2d'), lang);
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, dots, h);
-  ctx.fillStyle = '#000'; ctx.direction = 'rtl'; ctx.textAlign = 'right';
+  ctx.fillStyle = '#000'; ctx.direction = isEn(lang) ? 'ltr' : 'rtl'; ctx.textAlign = 'right';
   // المبالغ على الشمال: بنحاذيها يسار عند pad، وإلا بتترسم خارج الورقة من ناحية الشمال
   const moneyW = (txt) => ctx.measureText(txt).width;
   const money = (txt, yy) => { ctx.textAlign = 'left'; ctx.fillText(txt, pad, yy, dots - 2 * pad); ctx.textAlign = 'right'; return moneyW(txt); };
@@ -370,7 +370,7 @@ export function workOrderCanvas(order, settings, dots = 576, lang = 'ar') {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, dots, h);
   ctx.fillStyle = '#000';
-  ctx.direction = 'rtl';
+  ctx.direction = isEn(lang) ? 'ltr' : 'rtl';
   let y = 26;
   for (const r of rows) {
     if (r.rule) {
