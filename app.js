@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1092 · 2026-12-25';
+const APP_VERSION = 'v1093 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1092'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1093'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -10130,6 +10130,21 @@ function viewExpenses() {
     const accId = String(($('#exMethod') || {}).value || '');
     const acc = accountsOf(state.settings).find((a) => a.id === accId);
     if (!acc) { toast('اختار الحساب اللي اتدفع منه المصروف'); return; }
+    // v1093: نفس قاعدة الخزنة — مصروف أكبر من رصيد الحساب بيسأل قبل الحفظ ويقول الرصيد الناتج.
+    // تحذير مش منع: لو المستخدم أكّد، المصروف بيتسجل عادي.
+    {
+      const ledAcc = (treasuryLedger(state.settings, treasuryDocs()).accounts || []).find((a) => a.id === acc.id) || {};
+      const before = Number(ledAcc.balance) || 0;
+      const after = Math.round((before - amount) * 100) / 100;
+      if (after < 0) {
+        const accName = String(ledAcc.name || acc.name || t('acc.cash'));
+        const okExp = await confirmSheet(
+          `${accName} هتبقى ${egp(after)} بعد المصروف — تكمل؟\nالرصيد الحالي ${egp(before)} · المصروف ${egp(amount)}`,
+          { okText: 'كمّل', cancelText: 'رجوع' }
+        );
+        if (!okExp) return;
+      }
+    }
     const type = state.settings.expenseTypes.find((t) => t.key === $('#exType').value) || { key: 'other', name: 'أخرى' };
     const list = addExpense(payrollDocs().expenses, {
       date: $('#exDate').value || todayISO(), typeKey: type.key, typeName: type.name,
