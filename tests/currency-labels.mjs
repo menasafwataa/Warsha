@@ -30,6 +30,7 @@ assert.ok(!/سعر اليومية \(ج\)/.test(code), 'سعر اليومية ل�
 assert.ok(!/مبلغ \$\{label\} \(ج\)/.test(code), 'مبلغ الاستحقاق لسه بحرف ثابت');
 ok('مفيش «(ج)» مكتوبة بالإيد في الكود');
 
+const i18nRaw = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
 // ٣) الخانات التسعة بتقرا الرمز من الدالة
 for (const want of [
   'القيمة (${curLabel()} في اليوم',
@@ -37,16 +38,22 @@ for (const want of [
   'مبلغ ${label} (${curLabel()})',
   'سعر المتر (${curLabel()})',
   'مبلغ الدفعة (${curLabel()})',
-  'سعر العود (${curLabel()})',
+  // v1066: تسمية سعر العود بقت من القاموس (paint.pricePerBar) — نفس الرمز من curLabel()
+  "t('paint.pricePerBar', { c: curLabel() })",
   'القيمة (${curLabel()})',
   'amountLabel || `المبلغ (${curLabel()})`'
 ]) {
   assert.ok(app.includes(want), 'ناقص: ' + want);
 }
+// القاموس نفسه لازم ياخد الرمز من {c} — ممنوع حرف عملة مكتوب بالإيد في التسمية
+for (const lang of ['ar', 'en']) {
+  assert.ok(i18nRaw.includes("'paint.pricePerBar'"), 'تسمية سعر العود ناقصة في ' + lang);
+}
+assert.ok(!/'paint\.pricePerBar': '[^']*(\(ج\)|جنيه|EGP)/.test(i18nRaw), 'تسمية سعر العود فيها حرف عملة ثابت');
 ok('التسع خانات بتاخد رمز عملة الورشة');
 
 // ٤) خيار نوع الخصم: «مبلغ» و«نسبة» — مش اسم عملة
-const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
+const i18n = i18nRaw;
 assert.ok(i18n.includes("'disc.amount': 'مبلغ'"), 'خيار الخصم العربي لسه «جنيه»');
 assert.ok(i18n.includes("'disc.amount': 'Amount'"), 'خيار الخصم الإنجليزي لسه EGP');
 assert.ok(!i18n.includes("'disc.amount': 'جنيه'") && !i18n.includes("'disc.amount': 'EGP'"), 'لسه فيه خيار خصم بعملة');
