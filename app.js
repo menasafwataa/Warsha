@@ -158,7 +158,7 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1067 · 27 ديسمبر 2026';
+const APP_VERSION = 'v1068 · 27 ديسمبر 2026';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
@@ -3179,7 +3179,7 @@ function viewEditor(orderId) {
       <a class="btn primary block" href="#/settings">حدّد سعر المتر</a>
     </div>` : ''}
     <div class="card" id="stepsCard"></div>
-    ${!configured&&!existing?(()=>{const u0=(draft.units||[])[0]||{};const tn=typeNameOf(u0.system);const any=hasProfiles();const sheets=sysCalc(u0.system)==='sheets';if(sheets&&any)return '';return `<div id="missingProfileSetup" class="card" data-step-card="system" style="border-color:#b06a00;background:#fff8ec"><h2 style="color:#8a4b00">${esc(any?t('ded.noType',{type:tn}):t('ded.unset'))}</h2><p class="note" style="margin:0 0 8px">${esc(profileEstimateTag(state.settings) || '')}</p><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${esc(any?t('ded.pickType',{type:tn}):t('ded.choose'))}</a></div>`;})():''}
+    ${!configured&&!existing?(()=>{const u0=(draft.units||[])[0]||{};const tn=typeNameOf(u0.system);const any=hasProfiles();const sheets=sysCalc(u0.system)==='sheets';if(sheets&&any)return '';return `<div id="missingProfileSetup" class="card" data-step-card="system" style="border-color:#b06a00;background:#fff8ec"><h2 style="color:#8a4b00">${esc(any?t('ded.noType',{type:shownName(tn)}):t('ded.unset'))}</h2><p class="note" style="margin:0 0 8px">${esc(profileEstimateTag(state.settings) || '')}</p><p>${t('ded.noCut')}</p><a class="btn primary block" href="#/settings/profile-setup">${esc(any?t('ded.pickType',{type:shownName(tn)}):t('ded.choose'))}</a></div>`;})():''}
     <div class="card" data-step-card="system">
       <div class="field">
         <label>الخامة</label>
@@ -3303,7 +3303,7 @@ function viewEditor(orderId) {
 
   // معادلة التكسيم للوحدة دي: نفس الأرقام اللي المحرك بيستخدمها، مكتوبة بالمليمتر ومعاها مصدرها
   const equationHtml = (u) => {
-    if(!u.profileSystem)return sysCalc(u.system)==='sheets' ? '' : `<p class="note">${esc(t('ded.noType',{type:typeNameOf(u.system)}))} <a href="#/settings/profile-setup">${esc(t('ded.pickType',{type:typeNameOf(u.system)}))}</a></p>`;
+    if(!u.profileSystem)return sysCalc(u.system)==='sheets' ? '' : `<p class="note">${esc(t('ded.noType',{type:shownName(typeNameOf(u.system))}))} <a href="#/settings/profile-setup">${esc(t('ded.pickType',{type:shownName(typeNameOf(u.system))}))}</a></p>`;
     const ps = MS().profileSystems[u.profileSystem] || {};
     const leaves = u.leaves || 1;
     const lines = equationLines(ps, u.system, leaves);
@@ -3399,7 +3399,7 @@ function viewEditor(orderId) {
             <option value="" ${!u.profileSystem?'selected':''}>${t('ded.unset')}</option>
             ${Object.entries(MS().profileSystems).map(([k, p]) => `<option value="${esc(k)}" ${k === u.profileSystem ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
           </select>
-          ${['aluminium','pvc'].includes(draft.material||'aluminium')&&!u.profileSystem&&sysCalc(u.system)!=='sheets'?(hasProfiles()?`<p class="note" style="margin:4px 0 0;color:#8a4b00">${esc(t('ded.noType',{type:typeNameOf(u.system)}))} <a href="#/settings/profile-setup">${esc(t('ded.pickType',{type:typeNameOf(u.system)}))}</a></p>`:`<p class="note" style="margin:4px 0 0;color:#8a4b00">${esc(t('ded.noProfiles'))} <a href="#/settings/materials">${esc(t('ded.noProfilesLink'))}</a></p>`):''}
+          ${['aluminium','pvc'].includes(draft.material||'aluminium')&&!u.profileSystem&&sysCalc(u.system)!=='sheets'?(hasProfiles()?`<p class="note" style="margin:4px 0 0;color:#8a4b00">${esc(t('ded.noType',{type:shownName(typeNameOf(u.system))}))} <a href="#/settings/profile-setup">${esc(t('ded.pickType',{type:shownName(typeNameOf(u.system))}))}</a></p>`:`<p class="note" style="margin:4px 0 0;color:#8a4b00">${esc(t('ded.noProfiles'))} <a href="#/settings/materials">${esc(t('ded.noProfilesLink'))}</a></p>`):''}
         </div>
         ${u.system === 'kitchen' ? `<div id="fit-${esc(u.id)}">${fittingsHtml(u)}</div>` : ''}
         ${def.leaves ? `<div class="field"><label>عدد الدرف (أي عدد)</label>
@@ -18326,7 +18326,7 @@ function viewAccessoryCatalogue() {
         if (!items.length) return '';
         return `<h3 style="font-size:14px;margin:12px 0 4px">${esc(c.label)}</h3>
           ${items.map((a) => `<div class="row" style="align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)">
-            <div style="flex:1"><b>${esc(a.name)}</b><span class="muted" style="font-size:12px"> · ${esc(a.unit)}${a.code ? ' · ' + esc(a.code) : ''}${own.includes(a.name) ? ' · ' + esc(t('ac.already')) : ''}</span></div>
+            <div style="flex:1"><b>${esc(a.name)}</b><span class="muted" style="font-size:12px"> · ${esc(unitTextFor(a.unit))}${a.code ? ' · ' + esc(a.code) : ''}${own.includes(a.name) ? ' · ' + esc(t('ac.already')) : ''}</span></div>
             <button class="btn" type="button" data-acc-add="${esc(a.key)}">${t('gc.add')}</button>
           </div>`).join('')}`;
       }).join('')}
