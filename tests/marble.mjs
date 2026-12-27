@@ -19,9 +19,9 @@ t('ميلامين وخشب أبيض موجودين كخامات من غير سع
   assert.equal(mel.salePerM2, 0);
   assert.equal(mel.name, 'ميلامين');
   assert.equal(wood.name, 'خشب أبيض');
-  // الألوميتال زي ما هو — سعره ما اتغيّرش
+  // الألوميتال كمان بلا سعر كيلو افتراضي (قرار ٢٨ ديسمبر: مفيش رقم بلا مصدر)
   const alu = mats.find((m) => m.key === 'aluminium');
-  assert.equal(alu.pricePerKg, 250);
+  assert.equal(alu.pricePerKg, null);
 });
 
 t('الكتالوج الافتراضي فيه كتالوج رخام فاضي (مش مخترع)', () => {
