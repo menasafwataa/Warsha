@@ -659,17 +659,19 @@ export const DEFAULT_SETTINGS = {
     'قماش تندة': { name: 'قماش تندة PVC ٦١٠ جم', sheetWCm: 200, sheetHCm: 300, pricePerM2: null, thicknessMm: 1 }
   },
 
-  // الزجاج: سعر مبدئي عادي للمتر، والورشة تعدّله على فاتورة موردها.
+  // الزجاج: **مفيش سعر مبدئي**. الأرقام اللي كانت هنا (375/800/1075/1250…) مالهاش مصدر
+  // ولا تاريخ — نفس قاعدة سعر الكيلو (قرار مينا ٢٨ ديسمبر): الورشة تكتب سعر الزجاج
+  // من فاتورة موردها، ولحد ما تكتبه التكلفة تبقى «مش معروفة» مش رقم مخترع.
   glass: {
-    'سنجل 6': { name: 'زجاج سنجل ٦ مم', pricePerM2: 375, thicknessMm: 6 },
-    'دبل 6+12+6': { name: 'زجاج دبل ٦+١٢+٦', pricePerM2: 1000, thicknessMm: 12 },
-    'سيكوريت 6': { name: 'زجاج سيكوريت ٦ مم', pricePerM2: 800, thicknessMm: 6 },
-    'سيكوريت 8': { name: 'زجاج سيكوريت ٨ مم', pricePerM2: 1075, thicknessMm: 8 },
-    'سيكوريت 10': { name: 'زجاج سيكوريت ١٠ مم', pricePerM2: 1250, thicknessMm: 10 },
-    'سيكوريت 12': { name: 'زجاج سيكوريت ١٢ مم', pricePerM2: 1850, thicknessMm: 12 },
-    'عاكس 6': { name: 'زجاج عاكس ٦ مم', pricePerM2: 750, thicknessMm: 6 },
-    'مصنفر 6': { name: 'زجاج مصنفر ٦ مم', pricePerM2: 700, thicknessMm: 6 },
-    'حليبي 6': { name: 'زجاج حليبي ٦ مم', pricePerM2: 550, thicknessMm: 6 }
+    'سنجل 6': { name: 'زجاج سنجل ٦ مم', pricePerM2: null, thicknessMm: 6 },
+    'دبل 6+12+6': { name: 'زجاج دبل ٦+١٢+٦', pricePerM2: null, thicknessMm: 12 },
+    'سيكوريت 6': { name: 'زجاج سيكوريت ٦ مم', pricePerM2: null, thicknessMm: 6 },
+    'سيكوريت 8': { name: 'زجاج سيكوريت ٨ مم', pricePerM2: null, thicknessMm: 8 },
+    'سيكوريت 10': { name: 'زجاج سيكوريت ١٠ مم', pricePerM2: null, thicknessMm: 10 },
+    'سيكوريت 12': { name: 'زجاج سيكوريت ١٢ مم', pricePerM2: null, thicknessMm: 12 },
+    'عاكس 6': { name: 'زجاج عاكس ٦ مم', pricePerM2: null, thicknessMm: 6 },
+    'مصنفر 6': { name: 'زجاج مصنفر ٦ مم', pricePerM2: null, thicknessMm: 6 },
+    'حليبي 6': { name: 'زجاج حليبي ٦ مم', pricePerM2: null, thicknessMm: 6 }
   },
 
   accessories: {
