@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1073 · 27 ديسمبر 2026';
+const APP_VERSION = 'v1074 · 27 ديسمبر 2026';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1073'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1074'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -434,6 +434,11 @@ function docItemName(it, code) {
 // سطر النسخة: التاريخ بيتكتب بلغة الواجهة — كان بيتحوّل للعربي في الوضعين،
 // فورشة إنجليزية كانت تقرا «Version v1072 · 27 ديسمبر 2026».
 const AR_MONTHS_EN = { يناير: 'January', فبراير: 'February', مارس: 'March', أبريل: 'April', ابريل: 'April', مايو: 'May', يونيو: 'June', يوليو: 'July', أغسطس: 'August', سبتمبر: 'September', أكتوبر: 'October', نوفمبر: 'November', ديسمبر: 'December' };
+// نص النسخة لوحده (من غير كلمة «الإصدار») — للخانات اللي عندها تسميتها.
+function versionText() {
+  if (getLang() !== 'en') return arDatesInText(APP_VERSION);
+  return enDates(APP_VERSION).replace(/(يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر)/g, (m) => AR_MONTHS_EN[m] || m);
+}
 function versionLine() {
   const txt = t('set.version', { v: APP_VERSION });
   if (getLang() !== 'en') return arDatesInText(txt);
@@ -11323,7 +11328,7 @@ function viewDevices() {
       <div class="sum"><span>${esc(t('dev.opens'))}</span><span><b>${esc(arDigits(Number(rec.opens) || 0))}</b></span></div>
       <div class="sum"><span>${esc(t('dev.first'))}</span><span>${esc(counterDayLabel(rec.firstOpenAt))}</span></div>
       <div class="sum"><span>${esc(t('dev.last'))}</span><span>${esc(counterDayLabel(rec.lastOpenAt))}</span></div>
-      <div class="sum"><span>${esc(t('dev.version'))}</span><span>${esc(APP_VERSION)}</span></div>
+      <div class="sum"><span>${esc(t('dev.version'))}</span><span>${esc(versionText())}</span></div>
       <div class="sum"><span>${esc(t('dev.lastSent'))}</span><span>${rec.sentAt ? esc(counterDayLabel(rec.sentAt)) : esc(t('dev.neverSent'))}</span></div>
     </div>
     <div class="card">
