@@ -41,9 +41,15 @@ function orderedByKind(orderId, requests, deliveries) {
 }
 
 /**
- * جاهزية الأمر. كل بند: { key, state: 'done'|'missing'|'partial', params, href }
+ * جاهزية الأمر. كل بند: { key, state, params, href } — والحالات كلها ليها أيقونة واحدة في الكارت.
  * href بيفتح نفس الأمر على الخطوة اللي بتقفل البند.
  */
+// الحالات اللي البند بيبقى خلص بيها. «اتصرف من المخزن» خلص: الخامة خرجت وبقت على الأمر
+// واتحسبت تكلفتها. قبل كده الكارت كان بيرسم لها ✓ أخضر ومعاها «ناقص ٤ · ٢ من ٦» —
+// رقم على الشاشة مش بيتجمع من سطوره.
+export const READY_DONE_STATES = ['done', 'issued'];
+export const READY_STATE_ICONS = { done: '✓', issued: '✓', ordered: '◐', partial: '◐', missing: '✕' };
+export const READY_STATE_COLORS = { done: '#1c7a4a', issued: '#1c7a4a', ordered: '#b06a00', partial: '#b06a00', missing: '#b03030' };
 export function orderReadiness(order = {}, { requests = [], deliveries = [], settings = {}, issues = [] } = {}) {
   const id = order.id || '';
   const items = [];
@@ -96,6 +102,6 @@ export function orderReadiness(order = {}, { requests = [], deliveries = [], set
   if (!order.deliveryDate) add('delivery', 'missing', {}, `#/order/${id}/edit`);
   else add('delivery', 'done', { date: order.deliveryDate }, `#/order/${id}/edit`);
 
-  const open = items.filter((i) => i.state !== 'done');
+  const open = items.filter((i) => !READY_DONE_STATES.includes(i.state));
   return { items, open: open.length, ready: open.length === 0, openKeys: open.map((i) => i.key) };
 }
