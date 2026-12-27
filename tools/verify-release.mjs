@@ -53,6 +53,30 @@ if (existsSync(bundle)) {
   console.log(`  الاستيرادات المحلية: ${imports.length ? imports.join(' · ') : 'مفيش (حزمة واحدة)'}`);
 }
 
+// ٤) رقم النسخة واحد في كل الأماكن اللي البرنامج بيعلن منها عن نفسه.
+// العيب اللي الحاجز ده اتولد منه (v1066–v1070): __BUILD__ وقف على v1066 والباقي مشي،
+// فكل تقرير «verify-live عدّى» كان بيتأكد من index وversion.json والتطبيق بيعلن رقم تاني.
+{
+  const appSrc = existsSync(join(dir, 'app.js')) ? readFileSync(join(dir, 'app.js'), 'utf8') : '';
+  const num = (re, s) => (s.match(re) || [])[1];
+  const seen = {
+    'version.json': (() => { try { return JSON.parse(readFileSync(join(dir, 'version.json'), 'utf8')).version; } catch { return null; } })(),
+    'index.html const V': num(/const V = '(\d+)'/, index),
+    'app.js APP_VERSION': num(/const APP_VERSION = 'v(\d+)/, appSrc),
+    'app.js __BUILD__': num(/window\.__BUILD__ = 'v(\d+)'/, appSrc)
+  };
+  const vals = Object.values(seen).filter((x) => x != null);
+  const uniq = [...new Set(vals.map(String))];
+  if (vals.length !== 4) {
+    const missing = Object.entries(seen).filter(([, v2]) => v2 == null).map(([k]) => k);
+    problems.push(`رقم النسخة ناقص في: ${missing.join(' · ')}`);
+  } else if (uniq.length !== 1) {
+    problems.push(`رقم النسخة مش واحد: ${Object.entries(seen).map(([k, v2]) => `${k}=${v2}`).join(' · ')}`);
+  } else {
+    console.log(`  رقم النسخة واحد في الأربعة: v${uniq[0]}`);
+  }
+}
+
 if (problems.length) {
   console.error('✗ الرفعة مش سليمة:');
   for (const p of problems) console.error('  - ' + p);
