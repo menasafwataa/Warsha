@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1100 · 2026-12-25';
+const APP_VERSION = 'v1101 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1100'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1101'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3655,8 +3655,10 @@ function viewEditor(orderId) {
         if (!known) return `<div class="sum" style="margin-top:2px"><span>${t('ord.workCost')}</span><b>${t('ord.workCostMissing')}</b></div>`;
         const materials = r2c(r2c(cost.aluminium) + r2c(cost.sheets) + r2c(cost.glass) + r2c(cost.accessories));
         const waste = r2c(cost.waste && cost.waste.amount);
-        const labour = r2c(r2c(cost.labour) + r2c(cost.wages));
         const extras = r2c(cost.extras);
+        // المصنعية = الباقي، مش رقم مستقل: السطور لازم تجمع الإجمالي بالقرش.
+        // (كانت 9,685.07 + 767.70 + 2,520 = 12,972.77 والإجمالي 12,972.76.)
+        const labour = r2c(r2c(cost.total) - materials - waste - extras);
         const parts = [t('ord.workCostMaterials', { v: egp(materials) }), t('ord.workCostWaste', { v: egp(waste) }), t('ord.workCostLabour', { v: egp(labour) })];
         if (extras > 0) parts.push(t('ord.workCostExtras', { v: egp(extras) }));
         return `<div class="sum" style="margin-top:2px"><span>${t('ord.workCost')}</span><b>${egp(cost.total)}</b></div>
