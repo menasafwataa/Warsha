@@ -1020,17 +1020,10 @@ export function migrateCutAllowance(settings) {
   return true;
 }
 
-// سعر كيلو القطاع: رقم مبدئي في كل خانة، والورشة تعدّله على فاتورة موردها.
-// ألومنيوم ٢٥٠ ج/كجم، وPVC/UPVC ٩٥ ج/كجم (نفس رقم خامة الـPVC).
-// ⚠ الرقم ده **مش موثق بمصدر ولا تاريخ** — مينا سأل عنه ٢٨ ديسمبر وإحنا لسه بنجهزه
-// للإزالة. لحد ما يتشال: كل خامة/قطاع بيفضل معلّم «تقديري»، والتحذير الأحمر
-// («تكلفة البند أعلى من سعره») ما بيظهرش عليه — بيظهر سطر هادي بس.
-// أكريليك/سقف/تندة مالهاش سعر كيلو — بتتسعر باللوح أو بالمتر.
-const profileKgStart = (p) => (p && p.material === 'pvc' ? 95 : 250);
-for (const p of Object.values(DEFAULT_SETTINGS.profileSystems || {})) {
-  if (!p || p.material === 'acryl' || p.material === 'sheet') continue;
-  if (!(Number(p.pricePerKg) > 0) && (!p.material || p.material === 'aluminium' || p.material === 'pvc')) p.pricePerKg = profileKgStart(p);
-}
+// سعر كيلو القطاع: **ما بيتحطش رقم افتراضي**.
+// كان ٢٥٠ ج/كجم للألومنيوم و٩٥ للـPVC بيتكتبوا في كل خانة — أرقام بلا مصدر ولا تاريخ،
+// والورشة بتحسب عليها تكلفتها وربحها. قرار مينا ٢٨ ديسمبر: «لو مالوش مصدر بتاريخه،
+// ما يبقاش موجود». الخانة تفضل فاضية والتكلفة تبقى «مش معروفة» لحد ما الورشة تكتب سعرها.
 for (const mat of Object.values(DEFAULT_SETTINGS.materials || {})) {
   for (const p of Object.values((mat && mat.profileSystems) || {})) {
     if (!p || !(p.material || mat.name === 'PVC')) continue;
