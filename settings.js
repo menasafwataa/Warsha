@@ -21,7 +21,8 @@ export function estimateInputs(settings = {}) {
     for (const [key, sys] of Object.entries(bucket)) {
       if (!sys || typeof sys !== 'object') continue;
       const kg = Number(sys.pricePerKg != null ? sys.pricePerKg : (sys.price && sys.price.perKg));
-      const src = sys.source || (sys.price && sys.price.source);
+      // priceSource = الحقل اللي شاشة تعديل القطاع بتكتبه؛ source = بتاع شاشة الإعدادات
+      const src = sys.source || sys.priceSource || (sys.price && sys.price.source);
       const verified = sys.verified != null ? sys.verified : (sys.price && sys.price.verified);
       // v1102 (قرار مينا): السعر المنشور مرجع سوق، مش سعر شراء الورشة — يبقى تقديري
       // لحد ما الورشة تكتب سعرها هي (source = 'workshop').
