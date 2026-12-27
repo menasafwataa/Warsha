@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1063 · 2026-12-27';
+const APP_VERSION = 'v1064 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1063'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1064'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5272,8 +5272,8 @@ function viewOrder(id) {
         const diff = costM2 - priceM2;
         if (!(diff > 0.5)) return '';
         return `<div class="card" id="belowCost" style="border:1px solid #b23b2e;background:#fdf1ef">
-          <h2 style="color:#b23b2e;margin:0 0 4px">${t('ord.belowCost', { diff: arDigits(Math.round(diff)) })}</h2>
-          <p class="muted" style="margin:0;font-size:13px">${t('ord.belowCostWhy', { price: arDigits(Math.round(priceM2)), cost: arDigits(Math.round(costM2)) })}</p>
+          <h2 style="color:#b23b2e;margin:0 0 4px">${t('ord.belowCost', { diff: arDigits(Math.round(diff)), cur: curLabel() })}</h2>
+          <p class="muted" style="margin:0;font-size:13px">${t('ord.belowCostWhy', { price: egp(priceM2), cost: egp(costM2), cur: curLabel() })}</p>
         </div>`;
       })();
       return `${warn}<div class="card" id="profitCard">
@@ -8367,7 +8367,7 @@ function viewSupplier(id) {
           <div style="flex:1.4"><label>${esc(ps.name || k)}</label>
             <div class="muted" style="font-size:12px">${cur.pricePerBar > 0 || cur.pricePerKg > 0 ? 'مسجّل' : 'مش متسجل'}</div></div>
           <div style="width:110px"><label>سعر العود (ج/عود)</label><input data-sp="${esc(k)}" data-spf="pricePerBar" type="text" inputmode="decimal" value="${cur.pricePerBar > 0 ? esc(cur.pricePerBar) : ''}" placeholder="سعر العود"></div>
-          <div style="width:110px"><label>سعر الكيلو (ج/كجم)</label><input data-sp="${esc(k)}" data-spf="pricePerKg" type="text" inputmode="decimal" value="${cur.pricePerKg > 0 ? esc(cur.pricePerKg) : ''}" placeholder="سعر الكيلو"></div>
+          <div style="width:110px"><label>سعر الكيلو (${curLabel()}/كجم)</label><input data-sp="${esc(k)}" data-spf="pricePerKg" type="text" inputmode="decimal" value="${cur.pricePerKg > 0 ? esc(cur.pricePerKg) : ''}" placeholder="سعر الكيلو"></div>
         </div>`;
       }).join('')}
     </div>
@@ -10604,7 +10604,7 @@ function viewCosts() {
         <div class="muted" style="font-size:11px">${t('cost2.m2PerDayNote')}</div>
       </div>
       <div class="sum"><span>${t('cost2.suggestedFab')}</span><b>${sug.ready ? egp(sug.fabricationPerM2) + ' ' + t('unit.perM2') : t('cost2.notRecorded')}</b></div>
-      ${sug.ready ? `<button class="btn block" id="applyFab" style="margin-top:8px">${t('cost2.applyFab', { p: egp(sug.fabricationPerM2) })}</button>` : ''}
+      ${sug.ready ? `<button class="btn block" id="applyFab" style="margin-top:8px">${t('cost2.applyFab', { p: egp(sug.fabricationPerM2) + '/م²' })}</button>` : ''}
     </div>
     <div class="card">
       <h2>${t('cost2.overheads')}</h2>
@@ -12444,7 +12444,7 @@ function profitCard(o) {
     <div class="sum"><span>${profitKnown && profit < 0 ? t('profit.loss') : t('profit.profit')}</span><b style="color:${profitKnown && profit < 0 ? 'var(--accent)' : 'var(--ok)'}">${profitText}</b></div>
     ${profitKnown && profit < 0 ? `<p class="muted" style="color:var(--accent)">${t('profit.below')}</p>` : ''}
     ${!profitKnown && !costKnown ? `<p class="muted" style="font-size:12px">${t('profit.unknownNote')}</p>` : ''}
-    ${estPrice != null && profitKnown && profit < 0 ? `<p class="muted" style="font-size:12px">${t('profit.estimate', { n: estimated.length, p: estPrice })}</p>` : ''}
+    ${estPrice != null && profitKnown && profit < 0 ? `<p class="muted" style="font-size:12px">${t('profit.estimate', { n: arDigits(estimated.length), p: egp(estPrice), cur: curLabel() })}</p>` : ''}
     <p class="muted">${t('profit.note')}</p>
   </div>`;
 }
@@ -15539,7 +15539,7 @@ function viewPurchaseNew() {
     <div class="row" style="margin-top:6px">
       <div style="flex:1"><label>أعواد</label><input data-lf="bars" data-i="${i}" type="text" inputmode="decimal"></div>
       <div style="flex:1"><label>وزن كجم</label><input data-lf="totalKg" data-i="${i}" type="text" inputmode="decimal" placeholder="اختياري"></div>
-      <div style="flex:1"><label>سعر الكيلو (ج/كجم)</label><input data-lf="pricePerKg" data-i="${i}" type="text" inputmode="decimal" placeholder="سعر الكيلو"></div>
+      <div style="flex:1"><label>سعر الكيلو (${curLabel()}/كجم)</label><input data-lf="pricePerKg" data-i="${i}" type="text" inputmode="decimal" placeholder="سعر الكيلو"></div>
       <div style="flex:1"><label>أو سعر العود (ج/عود)</label><input data-lf="pricePerBar" data-i="${i}" type="text" inputmode="decimal" placeholder="سعر العود"></div>
     </div>
   </div>`;
