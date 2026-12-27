@@ -297,7 +297,7 @@ html.kbd #toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
   body.print-receipt :is(.paper, .doc-print) td.num { text-align: start !important; }
   /* الرسم مش بيتطبع على رول الإيصالات: بياخد نص الورقة ومش مقروء */
   body.print-receipt #invScenes, body.print-receipt :is(.paper, .doc-print) canvas, body.print-receipt :is(.paper, .doc-print) img.doc-scene { display: none !important; }
-  body.print-receipt :is(.paper, .doc-print) .sum { font-size: 9.5pt; padding: 0.4mm 0; }
+  body.print-receipt :is(.paper, .doc-print) .sum { font-size: 9.5pt; padding: 0.4mm 0; justify-content: flex-start; gap: 3mm; }
   body.print-receipt :is(.paper, .doc-print) .sum.big { font-size: 12pt; border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 1mm 0; margin-top: 1mm; }
   body.print-receipt :is(.paper, .doc-print) .sig { font-size: 8pt; margin-top: 2mm; }
   body.print-receipt :is(.paper, .doc-print) .badge { font-size: 8.5pt; padding: 0.5mm 2mm; }
