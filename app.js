@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1047 · 2026-12-27';
+const APP_VERSION = 'v1048 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1047'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1048'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3525,11 +3525,11 @@ function viewEditor(orderId) {
     const idx = open ? sum.findIndex((x) => x.key === open.key) : sum.length - 1;
     // الإعداد الناقص ممكن يكون في الخطوة المفتوحة أو في تحذير على خطوة «تمام»
     // (السلسلة تقديرية = تحذير blocking:false). الاتنين لازم الزرار يقولهم.
-    const setupItem = (open ? open.missing : sum.flatMap((x) => x.warn)).find((m) => m.fix === 'profileSetup');
+    const setupRaw = (open ? open.missing : sum.flatMap((x) => x.warn)).find((m) => m.fix === 'profileSetup');
     // v1047: ورشة جديدة كانت بتتبعت للإعدادات في نص أول أمر. القطاع بقى بيتختار هنا،
     // والافتراضي معقول، والاختيار بيتحفظ كاختيار الورشة — الإعدادات للتغيير بعدين.
     const chainPick = (() => {
-      if (!setupItem) return null;
+      if (!setupRaw) return null;
       const u = (draft.units || []).find((x) => x.system && !x.profileSystem) || (draft.units || [])[0] || {};
       const type = deductionTypeLabels[u.system] ? u.system : '';
       if (!type) return null;
@@ -3540,19 +3540,29 @@ function viewEditor(orderId) {
       const cur = u.profileSystem || saved || cands[0][0];
       return { u, type, cands, cur };
     })();
+    // v1048: القايمة جوه الخطوة = «محتاج تأكيد» مش مكانها. طول ما فيه قطاع بيشتغل للنوع،
+    // الكارت بيقول «1. السلسلة» عادي، والتحذير («تقديري… أكد سلاسل ورشتك») بيتشال لأن
+    // الاختيار موجود في الشاشة نفسها. التحذير/الطريق للإعدادات يفضل بس لما مفيش قطاع يشتغل.
+    const setupItem = chainPick ? null : setupRaw;
     const needsSetup = !!setupItem;
+    const chainResolved = !!chainPick;
     const price = (() => { try { return stepPrice(draft, state.settings || {}, open ? open.key : 'finish'); } catch (e) { return { total: null, reason: '' }; } })();
     el.innerHTML = `
       <h2>${t('steps.title')}</h2>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         ${sum.map((x, i) => `<button type="button" class="btn" data-step="${esc(x.key)}"
             style="flex:1 1 45%;min-width:0;padding:8px 6px;font-size:13px;${x.done ? 'background:#e8f3ef;border-color:#2f6f5f' : 'background:#fff6e6;border-color:#b06a00'}">
-            ${getLang() === 'en' ? i + 1 : arDigits(i + 1)}. ${esc(uiLabel(x.label, getLang()))} ${x.done && !x.warn.length ? '✓' : `<span style="font-size:11px;font-weight:400">${esc(t('steps.needsConfirm'))}</span>`}
+            ${getLang() === 'en' ? i + 1 : arDigits(i + 1)}. ${esc(uiLabel(x.label, getLang()))} ${(x.done && (!x.warn.length || (chainResolved && x.key === 'system'))) ? '✓' : `<span style="font-size:11px;font-weight:400">${esc(t('steps.needsConfirm'))}</span>`}
           </button>`).join('')}
       </div>
       ${(() => {
         // كل خطوة لسه مش «تمام» بتقول سببها — سواء ناقصة ولا فيها تحذير (زي سلسلة تقديرية)
-        const lines = sum.filter((x) => !(x.done && !x.warn.length))
+        // v1048: تحذير «السلسلة تقديرية» بيتشال طول ما القطاع بيتختار جوه الخطوة —
+        // ما ينفعش الشاشة تقول «محتاج تأكيد» وفيه قطاع مختار وسعر ظاهر تحته.
+        const shown = chainResolved
+          ? sum.map((x) => ({ ...x, missing: x.missing.filter((m) => m.fix !== 'profileSetup'), warn: x.warn.filter((m) => m.fix !== 'profileSetup') }))
+          : sum;
+        const lines = shown.filter((x) => !(x.done && !x.warn.length))
           .map((x) => ({ label: x.label, why: x.missing.map((m) => m.why).join(' · ') }));
         if (!lines.length) return `<p class="note" style="margin:8px 2px 0">${t('steps.allDone')}</p>`;
         const first = open ? lines.find((l) => l.label === open.label) : null;
