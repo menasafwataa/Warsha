@@ -286,13 +286,15 @@ html.kbd #toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
   body.print-receipt :is(.paper, .doc-print) th { display: none !important; }
   body.print-receipt :is(.paper, .doc-print) tr { border-bottom: 1px dashed #999; padding: 1.5mm 0; }
   body.print-receipt :is(.paper, .doc-print) tr:first-child { border-top: 1px dashed #999; }
+  /* v1085: العنوان والقيمة تحت بعض وعلى نفس الحافة (يمين في العربي) — قبل كده كانوا
+     على طرفين (space-between)، والخلايا الرقمية (.num) كانت بتقع على الشمال في RTL. */
   body.print-receipt :is(.paper, .doc-print) td {
-    display: flex; justify-content: space-between; align-items: baseline; gap: 3mm;
-    border: 0 !important; padding: 0.4mm 0 !important; font-size: 9.5pt; text-align: start;
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start;
+    border: 0 !important; padding: 0.4mm 0 !important; font-size: 9.5pt; text-align: start !important;
     min-width: 0; overflow-wrap: anywhere;
   }
   body.print-receipt :is(.paper, .doc-print) td:empty { display: none; }
-  body.print-receipt :is(.paper, .doc-print) td.num { text-align: end; }
+  body.print-receipt :is(.paper, .doc-print) td.num { text-align: start !important; }
   /* الرسم مش بيتطبع على رول الإيصالات: بياخد نص الورقة ومش مقروء */
   body.print-receipt #invScenes, body.print-receipt :is(.paper, .doc-print) canvas, body.print-receipt :is(.paper, .doc-print) img.doc-scene { display: none !important; }
   body.print-receipt :is(.paper, .doc-print) .sum { font-size: 9.5pt; padding: 0.4mm 0; }
@@ -748,7 +750,7 @@ body.print-receipt .paper td::before, body.print-receipt .paper td::after { cont
 @media print {
   body.print-receipt :is(.paper, .doc-print) tbody td::before {
     content: attr(data-label) !important; display: block !important;
-    font-weight: 700; color: #000; flex: 0 0 auto; margin-inline-end: 3mm;
+    font-weight: 700; color: #000; flex: 0 0 auto; margin: 0 0 0.4mm;
   }
   body.print-receipt .doc-print tbody td::before { content: attr(data-rlabel) !important; }
   body.print-receipt :is(.paper, .doc-print) tbody td[data-rlabel]::before { content: attr(data-rlabel) !important; }
