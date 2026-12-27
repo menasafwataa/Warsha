@@ -7,7 +7,7 @@
 // الاستخدام: node tools/deploy-verify.mjs [--wait 300]
 import { readFileSync } from 'node:fs';
 
-const BASE = 'https://menasafwataa.github.io/Warsha/';
+const BASE = process.env.WARSHA_BASE || 'https://menasafwataa.github.io/Warsha/';
 const args = process.argv.slice(2);
 const waitIdx = args.indexOf('--wait');
 const waitSec = waitIdx >= 0 ? Number(args[waitIdx + 1] || 300) : 0;
@@ -35,15 +35,20 @@ async function read(url) {
 }
 
 async function probe() {
-  const [verJson, indexHtml, bundle] = await Promise.all([
+  const [verJson, indexHtml] = await Promise.all([
     read(BASE + 'version.json' + bust()),
-    read(BASE + 'index.html' + bust()),
-    read(BASE + 'app.bundle.js' + bust())
+    read(BASE + 'index.html' + bust())
   ]);
+  // الحزمة اللي الصفحة بتطلبها فعلاً — مش app.bundle.js.
+  // العيب اللي البوابة دي كانت بتفوّته: index.html بيفضل بيطلب الاسم القديم بالهاش،
+  // فالحزمة الجديدة بتتنشر باسم مش متطلبوش، والبوابة تقرا app.bundle.js الجديد وتقول «تمام»
+  // والمستخدم بياخد الكود القديم. (حصل فعلاً في v1076.)
+  const want = (indexHtml.match(/app\.bundle(?:\.[a-f0-9]+)?\.js/) || ['app.bundle.js'])[0];
+  const bundle = await read(BASE + want + bust());
   const liveVer = (() => { try { return JSON.parse(verJson).version; } catch { return null; } })();
   const liveV = (indexHtml.match(/const V = '(\d+)'/) || [])[1];
   const liveBuild = (bundle.match(/__BUILD__\s*=\s*["']v(\d+)["']/) || [])[1];
-  return { liveVer, liveV, liveBuild, bytes: bundle.length };
+  return { liveVer, liveV, liveBuild, bytes: bundle.length, want };
 }
 
 const deadline = Date.now() + waitSec * 1000;
@@ -71,4 +76,4 @@ if (bad.length) {
   console.error('✗ النشر مش متزامن مع الريبو v' + repoVersion + ':\n  ' + bad.join('\n  '));
   process.exit(1);
 }
-console.log(`✓ الموقع الحي على v${repoVersion} — version.json و const V و __BUILD__ كلهم نفس الرقم (${out.bytes} بايت حزمة)`);
+console.log(`✓ الموقع الحي على v${repoVersion} — version.json و const V و __BUILD__ كلهم نفس الرقم (${out.want} · ${out.bytes} بايت)`);

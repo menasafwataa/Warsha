@@ -11,6 +11,9 @@ GHW=/workspace/ghw
 
 echo "== ١) بناء الحزمة"
 node tools/build-bundle.mjs
+# الاسم المتغيّر إجباري: index.html بيطلب app.bundle.<hash>.js، ولو مااتعملش
+# الصفحة تفضل بتطلب الاسم القديم — يعني نسخة بأرقام جديدة وكود قديم (حصل في v1076).
+node tools/hash-bundle.mjs
 
 echo "== ٢) التستات"
 for f in tests/*.mjs; do
