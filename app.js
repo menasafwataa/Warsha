@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1077 · 27 ديسمبر 2026';
+const APP_VERSION = 'v1078 · 27 ديسمبر 2026';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1077'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1078'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -665,26 +665,8 @@ async function boot() {
   window.addEventListener('offline', syncAdSlot);
   // تحقق من الترخيص عند كل فتح: التوقيع + بصمة الجهاز. لو فشل، الباقة ترجع مجانية
   // (من غير ما نمسح الكود — الورشة تقدر تعيد التفعيل).
-  if (state.settings.license && state.settings.license.code) {
-    try {
-      const chk = await verifyCode(state.settings.license.code, state.fingerprint);
-      // بصمة مختلفة = جهاز/ورشة تانية (البصمة بقت معرّف التثبيت بس، فتحديث المتصفح مابيغيّرهاش).
-      // قبول كود ببصمة مختلفة معناه كود واحد يشغّل أكتر من ورشة — مرفوض.
-      if (!chk.ok) {
-        state.settings.license = { ...state.settings.license, verified: false, why: chk.why };
-        try { await saveWorkshop(); } catch (err) { void err; }
-      } else {
-        // v1076: الباقة والتاريخ بيتاخدوا من الكود الموقّع بس — مش من الـpayload المخزّن.
-        // قبل كده كان التعديل في المخزّن (نسخة احتياطية معدّلة أو تعديل يدوي) بيمدّد الاشتراك:
-        // كود بينتهي ٢٠٢٧ اتغيّر تاريخه في المخزّن لـ٢٠٩٩ والبرنامج فضل «مدفوعة».
-        const payloadSame = JSON.stringify(state.settings.license.payload || null) === JSON.stringify(chk.payload || null);
-        if (state.settings.license.verified !== true || !payloadSame) {
-          state.settings.license = { ...state.settings.license, verified: true, payload: chk.payload, why: null };
-          try { await saveWorkshop(); } catch (err) { void err; }
-        }
-      }
-    } catch (err) { void err; }
-  }
+  // بصمة مختلفة = جهاز/ورشة تانية — الكود ما بيتقبلش. التحقق كله في recheckLicense.
+  try { await recheckLicense(); } catch (err) { void err; }
   // ورشة جديدة (فرع) على جهاز مفعّل: بتاخد كود الجهاز من غير ما تطلب من المستخدم تاني
   try { await adoptDeviceLicense(); } catch (err) { void err; }
   state.license = licenseState(state.settings);
@@ -1203,6 +1185,8 @@ async function restorePayload(obj, opts = {}) {
     state.settings = { ...state.settings, ...fileSettings };
     await db.saveSettings(state.settings);
   }
+  // v1078: الترخيص الجاي مع الملف لازم يتحقق على الجهاز ده — مش يتقبل بـverified اللي جوه الملف
+  try { await recheckLicense(); } catch (err) { void err; }
   return { ok: true, summary: backupSummary(obj), missing, skippedPhotos, safety: safety || null };
 }
 
@@ -1282,6 +1266,7 @@ function encryptedBackupSheet(raw = null) {
       const restored=state.workshops.find(w=>w.id===selected)||state.workshops.find(w=>w.id===wid())||state.workshops[0];
       state.current=restored.id;state.settings=restored.settings;state.counters=(await db.get('settings','counters'))?.value||{invoice:0};
       await Promise.all([loadAll(),loadDesignLog()]);
+      try { await recheckLicense(); } catch (e) { void e; }
       session={userId:null,role:'owner',name:''};dialog.close();route();toast(t('backup.restored'));
     }catch{dialog.close();toast(t('backup.restored'));}
   };
@@ -1631,6 +1616,28 @@ async function readDeviceLicense() {
   try { const r = await db.get('settings', 'device-license'); return (r && r.value) || null; } catch (e) { return null; }
 }
 /** لو الورشة الحالية مفيهاش كود سليم، والجهاز عليه كود سليم — بتاخده. */
+/**
+ * الترخيص لازم يتحقق على **الجهاز ده** في كل الحالات اللي بتغيّر بيانات الورشة:
+ * الفتح، واسترجاع نسخة احتياطية. العيب اللي اتصلح في v1078: نسخة احتياطية من جهاز
+ * مفعّل كانت بتفتح المدفوع على أي جهاز تاني — لأن الملف جواه `verified: true`
+ * والبصمة ما بتتقارنش غير عند فتح الصفحة، والاسترجاع بيحصل في نص الجلسة.
+ */
+async function recheckLicense() {
+  const lic = (state.settings || {}).license;
+  if (!lic || !lic.code) { state.license = licenseState(state.settings || {}); return state.license; }
+  let chk = null;
+  try { chk = await verifyCode(lic.code, state.fingerprint); } catch (err) { chk = null; }
+  if (!chk || !chk.ok) {
+    // من غير ما نمسح الكود: الورشة تقدر تعيد التفعيل بكود جديد
+    state.settings.license = { ...lic, verified: false, why: (chk && chk.why) || 'crypto' };
+  } else {
+    state.settings.license = { ...lic, verified: true, payload: chk.payload, why: null };
+  }
+  try { await saveWorkshop(); } catch (err) { void err; }
+  state.license = licenseState(state.settings);
+  return state.license;
+}
+
 async function adoptDeviceLicense() {
   if (!state.fingerprint || !state.settings) return false;
   const cur = state.settings.license;
