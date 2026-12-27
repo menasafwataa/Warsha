@@ -390,6 +390,29 @@ export function profitBreakdown({ from, to } = {}, docs = {}, by = 'customer') {
 }
 
 /** تقرير الضريبة: مخرجات − مدخلات = الصافي. */
+/**
+ * أوامر تحت التكلفة: عدد + إجمالي الفرق (التكلفة − سعر البيع).
+ * نفس شرط كارت الأرباح: تكلفة معروفة، بيع > 0، والفرق سالب. الفترة بتتحسب بتاريخ الأمر.
+ */
+export function belowCostSummary(orders = [], { from = '', to = '' } = {}) {
+  const list = [];
+  for (const o of orders) {
+    if (!o || o.costKnown === false) continue;
+    const cost = Number(o.costTotal);
+    const sale = Number(o.total);
+    if (!Number.isFinite(cost) || cost <= 0) continue;
+    if (!Number.isFinite(sale) || sale <= 0) continue;
+    const date = String(o.date || '').slice(0, 10);
+    if (from && date && date < from) continue;
+    if (to && date && date > to) continue;
+    const loss = cost - sale;
+    if (loss <= 0) continue;
+    list.push({ id: o.id, number: o.number, date, sale, cost, loss: Math.round(loss * 100) / 100 });
+  }
+  const total = list.reduce((sum, x) => sum + x.loss, 0);
+  return { count: list.length, loss: Math.round(total * 100) / 100, list };
+}
+
 export function taxReport({ from, to } = {}, docs = {}, settings = {}) {
   const base = String(docs.baseCurrency || settings.currency || '').toUpperCase();
   const groups = splitByCurrency({ invoices: docs.invoices, purchases: docs.purchases, returns: docs.returns }, base);
