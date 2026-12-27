@@ -62,7 +62,7 @@ import { maintenancePartsIssue } from './maintenance-invoice.js';
 import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState, accessoryBalances, accessoryLeft, accessoryMoves, accessoryAvgCost, accessoryValuation, accessoryIssueCost, openingAdjustments, accessoryIssueRecord, appendAccessoryIssue, accessoryIssuedForOrder } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
-import { belowCostInvoices, rangeReport, taxReport, stockPeriodReport, taxRate, profitBreakdown, invoiceCostOf, belowCostSummary } from './reports.js';
+import { costOverSale, belowCostInvoices, rangeReport, taxReport, stockPeriodReport, taxRate, profitBreakdown, invoiceCostOf, belowCostSummary } from './reports.js';
 import { monthPayroll, monthsWithWork, workersOwedTotal } from './payroll.js';
 import { filterSuppliers, supplierBalanceLabel, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1114 · 2026-12-27';
+const APP_VERSION = 'v1115 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1114'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1115'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6883,7 +6883,11 @@ function viewInvoice(id, draft = null) {
         if (ic.cost == null && !(order && order.costKnown === false)) return '';
         const label = t('inv.costLine');
         const hint = order && order.number != null ? t('inv.costFromOrder', { n: arDigits(order.number) }) : '';
-        return `<div class="sum no-print" id="invCost"><span>${esc(label)}${hint ? ` <span class="muted" style="font-size:11px">(${esc(hint)})</span>` : ''}</span><b>${ic.cost == null ? esc(t('inv.costUnknown')) : egp(ic.cost)}</b></div>`;
+        const line = `<div class="sum no-print" id="invCost"><span>${esc(label)}${hint ? ` <span class="muted" style="font-size:11px">(${esc(hint)})</span>` : ''}</span><b>${ic.cost == null ? esc(t('inv.costUnknown')) : egp(ic.cost)}</b></div>`;
+        // تكلفة أعلى من السعر = تحذير ظاهر، مش رقم صامت جنب السعر
+        const over = costOverSale({ cost: ic.cost, sale: (Number(inv.total) || 0) - (Number(inv.taxAmount) || 0) });
+        if (!over.over) return line;
+        return line + `<div class="sum no-print" id="invCostWarn" style="color:var(--accent)"><span>${esc(t('inv.costAboveSale', { g: egp(over.gap) }))}</span><b>${esc(pctLabel(over.pct))}</b></div>`;
       })()}
       ${/* شاشة الفاتورة ورقة بتتسلّم للعميل: ممنوع فيها أي حاجة عن طريقة حساب السعر.
            كان فيها «تقديري — محسوب من التكلفة + ٣٠٪» بكلاس no-print، وطلع في الطبع.
@@ -15839,6 +15843,29 @@ function viewPurchaseNew() {
   let count = 2;
   $('#addLine', root).onclick = () => {
     $('#lines', root).insertAdjacentHTML('beforeend', line(count++));
+  };
+  // اختيار طلبية بيملأ الفاتورة بسطورها: القطاع واللون والعدد المتبقي وسعر الطلبية.
+  // قبل كده المستخدم كان لازم يختار الطلبية ويكتب نفس البنود بإيده تاني — والغلط
+  // (قطاع مختلف عن الطلبية) بيدخّل المخزون في صنف تاني.
+  const poPick = $('select[name=poId]', root);
+  if (poPick) poPick.onchange = () => {
+    const po = (state.purchaseRequests || []).find((p) => String(p.id) === String(poPick.value));
+    if (!po) return;
+    const supSel = $('select[name=supplierId]', root);
+    if (supSel && po.supplierId) supSel.value = po.supplierId;
+    let prog = null;
+    try { prog = poProgress(po, state.deliveries || []); } catch (e) { void e; }
+    const rows = (prog && prog.lines ? prog.lines : (po.lines || [])).filter((l) => Number(l.remaining == null ? l.bars : l.remaining) > 0);
+    if (!rows.length) return;
+    const box = $('#lines', root);
+    if (!box) return;
+    box.innerHTML = rows.map((r, i) => line(i, {
+      profileSystem: r.profileSystem, role: r.role, color: r.color,
+      bars: r.remaining == null ? r.bars : r.remaining,
+      totalKg: r.totalKg, pricePerKg: r.pricePerKg, pricePerBar: r.pricePerBar
+    })).join('');
+    count = rows.length;
+    toast(t('pur.prefillFromPo', { n: arDigits(rows.length) }));
   };
   $('#pif', root).addEventListener('submit', async (e) => {
     e.preventDefault();

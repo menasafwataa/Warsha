@@ -343,6 +343,18 @@ export function invoiceCostOf({ invoice = {}, order = null, returns = [] } = {})
   return { cost: r2(orderCost * (1 - share)), orderCost, share, known: true };
 }
 
+/**
+ * تكلفة بند أعلى من سعره: رقم الفرق والنسبة — عشان الشاشة تقولها بصراحة
+ * بدل ما تسيب رقم صامت. (طلب مينا ٢٨ ديسمبر: أي بند تكلفته > سعره يطلع تحذير واضح.)
+ */
+export function costOverSale({ cost = null, sale = 0 } = {}) {
+  const c = Number(cost);
+  const s = Number(sale);
+  if (!Number.isFinite(c) || !Number.isFinite(s) || !(c > 0) || !(s > 0)) return { over: false, gap: 0, pct: null };
+  if (!(c > s + 0.009)) return { over: false, gap: 0, pct: null };
+  return { over: true, gap: r2(c - s), pct: r2(((c - s) / s) * 100) };
+}
+
 export function profitBreakdown({ from, to } = {}, docs = {}, by = 'customer') {
   const invoices = (docs.invoices || []).filter((i) => i && i.voided !== true && inRange(i.date, from, to));
   const orders = new Map((docs.orders || []).map((o) => [String(o.id), o]));
