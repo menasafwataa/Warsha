@@ -113,6 +113,34 @@ export function deliveriesOfPurchase(inv, { makeDelivery } = {}) {
   });
 }
 
+/**
+ * توريدات فاتورة الشراء للمخزون: اللي الطلبية استلمته قبل كده **مايتورّدش تاني**.
+ * العيب: فاتورة مربوطة بطلبية كانت بتعمل توريد كامل فوق استلام الطلبية، فالكمية
+ * وقيمة المخزون بيتضاعفوا (مقاس على v1113: 10 أعواد من الطلبية + 10 من الفاتورة).
+ * المتبقي بس (لو الفاتورة أكتر من المستلم) هو اللي بيتورّد.
+ */
+export function invoiceDeliveries(inv, { po = null, deliveries = [], makeDelivery } = {}) {
+  const list = deliveriesOfPurchase(inv, { makeDelivery });
+  if (!po) return list;
+  const rec = new Map();
+  for (const d of deliveries || []) {
+    if (!d || String(d.poId || '') !== String(po.id || '')) continue;
+    const k = String(d.poLineKey || `${d.profileSystem || ''}|${d.role || 'frame'}|${String(d.color || '').trim()}`);
+    rec.set(k, Math.round(((rec.get(k) || 0) + (Number(d.bars) || 0)) * 100) / 100);
+  }
+  if (!rec.size) return list;
+  const out = [];
+  for (const d of list) {
+    const k = String(d.poLineKey || `${d.profileSystem || ''}|${d.role || 'frame'}|${String(d.color || '').trim()}`);
+    const already = rec.get(k) || 0;
+    if (!(already > 0)) { out.push(d); continue; }
+    const bars = Math.round(Math.max(0, (Number(d.bars) || 0) - already) * 100) / 100;
+    rec.set(k, Math.round(Math.max(0, already - (Number(d.bars) || 0)) * 100) / 100);
+    if (bars > 0) out.push({ ...d, bars });
+  }
+  return out;
+}
+
 /** ملخص فواتير الشراء: للتقارير وللترقيم. */
 /**
  * المبلغ اللي بيتعرض على الفاتورة، ومجموع العملة — من نفس المكان.
