@@ -294,20 +294,24 @@ function rangeReportOne({ from, to } = {}, docs = {}) {
     ? r2(costFromInvoices - crossMonthReturnCost + shrink.value + paintingUnlinked + maintenanceCost)
     : r2(costGross - returnedCost + shrink.value + paintingUnlinked + maintenanceCost);
   const costUnknown = costOrders.filter((o) => !costKnownOrder(o)).length;
-  const gross = r2(netSales - cost);
-  const net = r2(gross - expensesTotal);
+  // تكلفة ناقصة = الربح **مش معروف**، مش صفر ومش 100٪.
+  // كان التقرير بيحسب الناقص صفر، فورشة لسه ما سجلتش أسعارها تشوف «ربح 100٪».
+  const costKnown = costUnknown === 0 && maintenanceCostUnknown === 0;
+  const gross = costKnown ? r2(netSales - cost) : null;
+  const net = costKnown ? r2(gross - expensesTotal) : null;
+  const costOut = costKnown ? cost : null;
   return {
     from: from || null, to: to || null,
     counts: { invoices: invs.length, orders: ords.length, purchases: purchs.length, expenses: exps.length },
     sales, saleReturns, netSales, salesGross, salesTax, returnsGross, returnsTax,
-    expensesByAccount, purchaseReturns: purchaseReturnsTotal, purchasesNet, cost, maintenanceCost, maintenanceCostUnknown, costFromInvoices, crossMonthReturnCost, costGross, returnedCost, remake: remakeTotal, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, shrinkageShortage: shrink.shortageValue, shrinkageSurplus: shrink.surplusValue, gross, expenses: expensesTotal, wages: wagesTotal, net,
+    expensesByAccount, purchaseReturns: purchaseReturnsTotal, purchasesNet, cost: costOut, costKnown, maintenanceCost, maintenanceCostUnknown, costFromInvoices, crossMonthReturnCost, costGross, returnedCost, remake: remakeTotal, shrinkage: shrink.value, shrinkageBars: shrink.unknownBars, shrinkageCount: shrink.count, shrinkageUps: shrink.upCount, shrinkageShortage: shrink.shortageValue, shrinkageSurplus: shrink.surplusValue, gross, expenses: expensesTotal, wages: wagesTotal, net,
     collections, purchasesTotal, purchasesOrphans, purchasesOrphanTotal, supplierPaid,
     pendingCheques: r2(pays.filter((p) => String((p && p.method) || '') === 'cheque' && String((p && p.chequeStatus) || '') === 'pending')
       .reduce((a, p) => a + (Number(p.amount) || 0), 0)),
     paintingCost: r2(paintingUnlinked + paintingLinked),
     paintingUnlinked,
     paintingLinked,
-    marginPct: netSales > 0 ? r2((gross / netSales) * 100) : null,
+    marginPct: netSales > 0 && gross != null ? r2((gross / netSales) * 100) : null,
     missingCost: costUnknown,
     costOrdersCount: costOrders.length
   };
