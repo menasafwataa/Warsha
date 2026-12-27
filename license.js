@@ -91,6 +91,14 @@ export async function verifyCode(code, fingerprint, now = new Date(), spki = PUB
   return { ok: true, payload };
 }
 
+/** كام يوم باقي في الكود؟ null لو مفيش تاريخ. الرقم ممكن يبقى سالب (خلص). */
+export function licenseDaysLeft(exp, now = new Date()) {
+  if (!exp) return null;
+  const end = Date.parse(String(exp) + 'T23:59:59Z');
+  if (!Number.isFinite(end)) return null;
+  return Math.floor((end - now.getTime()) / 86400000);
+}
+
 /** حالة الباقة من بيانات الورشة. */
 export function licenseState(settings = {}, now = new Date()) {
   const lic = settings.license || null;
