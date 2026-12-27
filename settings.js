@@ -23,7 +23,9 @@ export function estimateInputs(settings = {}) {
       const kg = Number(sys.pricePerKg != null ? sys.pricePerKg : (sys.price && sys.price.perKg));
       const src = sys.source || (sys.price && sys.price.source);
       const verified = sys.verified != null ? sys.verified : (sys.price && sys.price.verified);
-      if (kg > 0 && (src === 'estimate' || verified === false)) {
+      // v1102 (قرار مينا): السعر المنشور مرجع سوق، مش سعر شراء الورشة — يبقى تقديري
+      // لحد ما الورشة تكتب سعرها هي (source = 'workshop').
+      if (kg > 0 && (src !== 'workshop' || verified === false)) {
         if (!out.prices.some((p) => p.key === key)) out.prices.push({ key, name: sys.name || key, pricePerKg: kg });
       }
       if (sys.weightsSource === 'estimate') out.weights = true;

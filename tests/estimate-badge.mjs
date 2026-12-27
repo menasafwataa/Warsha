@@ -14,11 +14,11 @@ ok('شارة «تقديري» موجودة وبتاخد تاريخ', () => {
 });
 
 ok('سعر الكيلو في شاشة القطاع عليه شارة', () => {
-  assert.ok(/estimateBadge\(ps\.source === 'estimate' \|\| ps\.verified === false, ps\.priceUpdatedAt\)/.test(app), 'مفيش شارة على سعر القطاع');
+  assert.ok(/estimateBadge\(ps\.source !== 'workshop' \|\| ps\.verified === false, ps\.priceUpdatedAt\)/.test(app), 'مفيش شارة على سعر القطاع');
 });
 
 ok('سعر الكيلو في تعديل النظام عليه شارة', () => {
-  assert.ok(/estimateBadge\(m\.source === 'estimate' \|\| m\.verified === false, m\.priceUpdatedAt\)/.test(app), 'مفيش شارة في تعديل النظام');
+  assert.ok(/estimateBadge\(m\.source !== 'workshop' \|\| m\.verified === false, m\.priceUpdatedAt\)/.test(app), 'مفيش شارة في تعديل النظام');
 });
 
 ok('المصنعية عليها شارة، وبتختفي لما الورشة تكتبها', () => {
