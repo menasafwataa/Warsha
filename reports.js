@@ -364,12 +364,15 @@ export function profitBreakdown({ from, to } = {}, docs = {}, by = 'customer') {
   const orders = new Map((docs.orders || []).map((o) => [String(o.id), o]));
   const returns = docs.returns || [];
   const rows = new Map();
-  const bump = (key, name, sales, cost, invId) => {
+  // تكلفة ناقصة على فاتورة = صف «الربح مش معروف»، مش صفر.
+  // نفس عيب تقرير الفترة (v1121): الفاتورة كانت بتظهر «بيع 1,920 − تكلفة 0».
+  const bump = (key, name, sales, cost, invId, costUnknown = false) => {
     const k = String(key);
-    if (!rows.has(k)) rows.set(k, { key: k, name, sales: 0, cost: 0, profit: 0, invoices: new Set() });
+    if (!rows.has(k)) rows.set(k, { key: k, name, sales: 0, cost: 0, profit: 0, costUnknown: false, invoices: new Set() });
     const r = rows.get(k);
     r.sales = r2(r.sales + sales);
     r.cost = r2(r.cost + cost);
+    if (costUnknown) r.costUnknown = true;
     if (invId) r.invoices.add(String(invId));
   };
   for (const inv of invoices) {
@@ -384,25 +387,27 @@ export function profitBreakdown({ from, to } = {}, docs = {}, by = 'customer') {
     const netSales = r2(total - ret);
     // نفس دالة تكلفة الفاتورة اللي شاشة الفاتورة بتقرا منها — رقم واحد في المكانين
     const ic = invoiceCostOf({ invoice: inv, order, returns: retInRange });
-    const netCost = ic.cost == null ? 0 : ic.cost;
+    const costMissing = ic.cost == null;
+    const netCost = costMissing ? 0 : ic.cost;
     if (by === 'customer') {
-      bump(inv.customerId || (inv.customer || {}).id || '—', (inv.customer || {}).name || 'بدون عميل', netSales, netCost, inv.id);
+      bump(inv.customerId || (inv.customer || {}).id || '—', (inv.customer || {}).name || 'بدون عميل', netSales, netCost, inv.id, costMissing);
       continue;
     }
     const lines = (inv.lines || []).filter((l) => l && Number(l.total) > 0);
     const linesTotal = r2(lines.reduce((a, l) => a + (Number(l.total) || 0), 0));
     if (!lines.length || !(linesTotal > 0)) {
-      bump('—', 'بنود من غير اسم', netSales, netCost, inv.id);
+      bump('—', 'بنود من غير اسم', netSales, netCost, inv.id, costMissing);
       continue;
     }
     for (const l of lines) {
       const part = (Number(l.total) || 0) / linesTotal;
-      bump(l.name || '—', l.name || 'بنود من غير اسم', r2(netSales * part), r2(netCost * part), inv.id);
+      bump(l.name || '—', l.name || 'بنود من غير اسم', r2(netSales * part), r2(netCost * part), inv.id, costMissing);
     }
   }
   return [...rows.values()]
-    .map((r) => ({ ...r, invoices: r.invoices.size, profit: r2(r.sales - r.cost) }))
-    .sort((a, b) => b.profit - a.profit);
+    .map((r) => ({ ...r, invoices: r.invoices.size, costKnown: !r.costUnknown, profit: r.costUnknown ? null : r2(r.sales - r.cost) }))
+    // صفوف التكلفة المجهولة آخر الجدول: مش بنرتّبها كأن ربحها أعلى رقم
+    .sort((a, b) => (b.profit == null ? -Infinity : b.profit) - (a.profit == null ? -Infinity : a.profit));
 }
 
 /** تقرير الضريبة: مخرجات − مدخلات = الصافي. */

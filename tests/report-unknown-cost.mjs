@@ -33,3 +33,20 @@ ok('كل التكاليف معروفة: الربح بيتحسب عادي', () =>
 });
 
 console.log(`\n${pass} اختبار ناجح (تقرير الفترة — تكلفة مش معروفة)`);
+
+// نفس العيب في كارت «الربح لكل عميل»: كان بيعرض «بيع 1,920 − تكلفة 0» وربح 1,920.
+import { profitBreakdown } from '../reports.js';
+const inv = invoice('inv9', 'o1');
+ok('الربح لكل عميل: صف التكلفة المجهولة ربحه مش معروف', () => {
+  const rows = profitBreakdown(period, { invoices: [inv], orders: [order], returns: [] }, 'customer');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].costKnown, false);
+  assert.equal(rows[0].profit, null);
+  assert.equal(rows[0].sales, 1920);
+});
+ok('الربح لكل عميل: التكلفة المعروفة زي ما هي', () => {
+  const rows = profitBreakdown(period, { invoices: [invoice('inv10', 'o2')], orders: [orderKnown], returns: [] }, 'customer');
+  assert.equal(rows[0].costKnown, true);
+  assert.equal(rows[0].profit, 1020);
+});
+console.log('✓ كارت الربح لكل عميل');
