@@ -34,6 +34,14 @@ async function read(url) {
   return res.text();
 }
 
+// حجم الحزمة بالبايت الحقيقي (مش عدد الحروف: النص فيه عربي فالحرف بياخد أكتر من بايت)
+async function readBytes(url) {
+  const res = await fetch(url, { cache: 'no-store', headers: { 'cache-control': 'no-cache' } });
+  if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`);
+  const buf = await res.arrayBuffer();
+  return { bytes: buf.byteLength, text: new TextDecoder().decode(buf) };
+}
+
 async function probe() {
   const [verJson, indexHtml] = await Promise.all([
     read(BASE + 'version.json' + bust()),
@@ -44,11 +52,12 @@ async function probe() {
   // فالحزمة الجديدة بتتنشر باسم مش متطلبوش، والبوابة تقرا app.bundle.js الجديد وتقول «تمام»
   // والمستخدم بياخد الكود القديم. (حصل فعلاً في v1076.)
   const want = (indexHtml.match(/app\.bundle(?:\.[a-f0-9]+)?\.js/) || ['app.bundle.js'])[0];
-  const bundle = await read(BASE + want + bust());
+  const bundleFile = await readBytes(BASE + want + bust());
+  const bundle = bundleFile.text;
   const liveVer = (() => { try { return JSON.parse(verJson).version; } catch { return null; } })();
   const liveV = (indexHtml.match(/const V = '(\d+)'/) || [])[1];
   const liveBuild = (bundle.match(/__BUILD__\s*=\s*["']v(\d+)["']/) || [])[1];
-  return { liveVer, liveV, liveBuild, bytes: bundle.length, want };
+  return { liveVer, liveV, liveBuild, bytes: bundleFile.bytes, want };
 }
 
 const deadline = Date.now() + waitSec * 1000;
