@@ -30,4 +30,11 @@ assert.ok(/esc\(shownName\(d\.name\)\)/.test(app), 'أنواع الشغل لسه
 assert.ok(/esc\(shownName\(d\.material\)\)/.test(app), 'خامة نوع الشغل لسه عربي');
 ok('أنواع الشغل والخامات بيعرضوا الاسم المترجم');
 
+// ٤) خامات الورشة الافتراضية + الاسم اللي جنبه رقم
+for (const [ar, en] of Object.entries({ 'قماش تندة': 'Awning fabric', 'بلاطة': 'Slab', 'اكريليك': 'Acrylic', 'جبسون': 'Gypsum' })) {
+  assert.equal(partsLabel(ar, 'en'), en, ar + ' → ' + en);
+}
+assert.ok(/const m = \/\^\(\.\+\?\)/.test(app), 'مفيش معالجة للاسم اللي جنبه رقم');
+ok('خامات الورشة الافتراضية بتتترجم، والاسم اللي جنبه رقم بيتعالج');
+
 console.log(`${n} اختبار ناجح (أسماء الشاشات في الوضع الإنجليزي)`);
