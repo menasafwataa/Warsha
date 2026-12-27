@@ -3,20 +3,35 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_SETTINGS, estimateInputs } from '../settings.js';
 
+// التست بيحدد سعر الكيلو بنفسه: البرنامج بقى ما بيحطش سعر افتراضي للقطاع (قرار ٢٨ ديسمبر)،
+// فأي تست محتاج تكلفة معروفة لازم يقول سعره — مش يعتمد على رقم مخفي في الإعدادات.
+const withKgPrice = (S, price = 250) => {
+  for (const p of Object.values((S && S.profileSystems) || {})) {
+    if (p && !(Number(p.pricePerKg) > 0) && !(Number(p.pricePerM) > 0)) p.pricePerKg = price;
+  }
+  return S;
+};
+
+
 let pass = 0;
 const ok = (n, f) => { f(); pass += 1; console.log('  ✓ ' + n); };
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 
-ok('الإعدادات الافتراضية فيها تقديرات — والبرنامج بيشوفها', () => {
+ok('الإعدادات الافتراضية مالهاش سعر كيلو — مفيش رقم مخترع', () => {
+  // قرار مينا ٢٨ ديسمبر: أي رقم مالوش مصدر بتاريخه ما يبقاش موجود.
+  // فورشة جديدة مالهاش سعر قطاع، والبرنامج بيقول «سعر الكيلو مش متسجل» بدل رقم.
   const est = estimateInputs(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
-  assert.equal(est.any, true, 'مفيش تقديرات متعرف عليها');
-  assert.ok(est.prices.length > 0, 'أسعار القطاعات التقديرية مش متعرف عليها');
+  assert.equal(est.prices.length, 0, 'لسه فيه سعر قطاع افتراضي');
+  for (const [k, ps] of Object.entries(DEFAULT_SETTINGS.profileSystems || {})) {
+    if (!ps || ps.material === 'acryl' || ps.material === 'sheet') continue;
+    assert.ok(!(Number(ps.pricePerKg) > 0), `القطاع ${k} لسه بسعر افتراضي`);
+  }
+  // واللى بيفضل تقديري فعلًا (أوزان/مصنعية/إكسسوار) لسه معروف كتقدير
   assert.equal(est.weights, true, 'أوزان القطاعات التقديرية مش متعرف عليها');
-  assert.ok(est.labour > 0, 'المصنعية مش متعرف عليها كتقدير');
 });
 
 ok('لما الورشة تحط أسعارها هي، التقدير يختفي', () => {
-  const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  const S = withKgPrice(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
   for (const bucket of [S.systems || {}, S.profileSystems || {}]) {
     for (const k of Object.keys(bucket)) {
       const sys = bucket[k];

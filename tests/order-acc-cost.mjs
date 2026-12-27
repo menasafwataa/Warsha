@@ -3,6 +3,16 @@ import { orderProfit } from '../orderprofit.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 import { emptyDraft, defaultUnit } from '../model.js';
 
+// التست بيحدد سعر الكيلو بنفسه: البرنامج بقى ما بيحطش سعر افتراضي للقطاع (قرار ٢٨ ديسمبر)،
+// فأي تست محتاج تكلفة معروفة لازم يقول سعره — مش يعتمد على رقم مخفي في الإعدادات.
+const withKgPrice = (S, price = 250) => {
+  for (const p of Object.values((S && S.profileSystems) || {})) {
+    if (p && !(Number(p.pricePerKg) > 0) && !(Number(p.pricePerM) > 0)) p.pricePerKg = price;
+  }
+  return S;
+};
+
+
 let pass = 0;
 const fails = [];
 const ok = (c, n, x = '') => { if (c) pass++; else fails.push(n + (x ? ' — ' + x : '')); };
@@ -42,7 +52,7 @@ ok(other.accessories === null, 'صرف أمر تاني ما يتحسبش');
 
 // ===== أمر حقيقي بتكلفة معروفة + إكسسوار مش معروف: الربح ما يطلعش = البيع كله =====
 {
-  const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  const S = withKgPrice(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
   S.accessories['كاوتش'].kgPerM = 0.15; // ورشة مضبوطة: وزن المتر متسجل
   const unit = { ...defaultUnit(S, 'sliding'), widthCm: 150, heightCm: 100, count: 1, leaves: 2, profileSystem: 'mac_jumbo100' };
   const real = { ...emptyDraft(null, 'aluminium'), id: 'o9', customer: { name: 'عميل' }, units: [unit], total: 9000 };

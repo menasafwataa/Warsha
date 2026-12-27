@@ -3,11 +3,21 @@ import assert from 'node:assert/strict';
 import { quote } from '../cost.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 
+// التست بيحدد سعر الكيلو بنفسه: البرنامج بقى ما بيحطش سعر افتراضي للقطاع (قرار ٢٨ ديسمبر)،
+// فأي تست محتاج تكلفة معروفة لازم يقول سعره — مش يعتمد على رقم مخفي في الإعدادات.
+const withKgPrice = (S, price = 250) => {
+  for (const p of Object.values((S && S.profileSystems) || {})) {
+    if (p && !(Number(p.pricePerKg) > 0) && !(Number(p.pricePerM) > 0)) p.pricePerKg = price;
+  }
+  return S;
+};
+
+
 let pass = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log('  ✓', name); } catch (e) { console.log('  ✗', name, e.message); throw e; } };
 
 // أمر بسيط: شباك سحّاب ١٢٠×١٢٠ بإعدادات الورشة الافتراضية
-const base = () => JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+const base = () => withKgPrice(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
 const item = { system: 'sliding', widthCm: 120, heightCm: 120, leaves: 2, profileSystem: 'mac_jumbo100', glass: 'سنجل 6', color: 'أبيض' };
 
 const run = (kgPerM) => {
@@ -54,7 +64,7 @@ t('السعر نفسه مش متسجل: نقص تكلفة برضه', () => {
 });
 
 t('الافتراضي: ٨٥ ج/كجم × ٠٫٠٨٣٣ = ≈ ٧٫٠٨ ج للمتر', () => {
-  const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  const S = withKgPrice(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
   const r = quote([item], S);
   const rubber = (r.detail.accessories || []).find((a) => a.key === 'كاوتش') || {};
   const perM = Math.round((rubber.cost / rubber.qty) * 1000) / 1000;

@@ -7,12 +7,22 @@ import { cutList } from '../miter.js';
 import { buildItem } from '../geometry.js';
 import { quote } from '../cost.js';
 
+// التست بيحدد سعر الكيلو بنفسه: البرنامج بقى ما بيحطش سعر افتراضي للقطاع (قرار ٢٨ ديسمبر)،
+// فأي تست محتاج تكلفة معروفة لازم يقول سعره — مش يعتمد على رقم مخفي في الإعدادات.
+const withKgPrice = (S, price = 250) => {
+  for (const p of Object.values((S && S.profileSystems) || {})) {
+    if (p && !(Number(p.pricePerKg) > 0) && !(Number(p.pricePerM) > 0)) p.pricePerKg = price;
+  }
+  return S;
+};
+
+
 let pass = 0;
 const fails = [];
 const ok = (cond, name, extra = '') => { if (cond) pass++; else fails.push(name + (extra ? ' — ' + extra : '')); };
 const near = (a, b, tol = 0.6) => Math.abs(Number(a) - Number(b)) <= tol;
 const eq = (a, b, name) => ok(near(a, b), name, `متوقع ${b}، طلع ${a}`);
-const S = () => JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+const S = () => withKgPrice(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
 const bar = { lengthMm: 6000, kerfMm: 4, endTrimMm: 10, minOffcutMm: 300 };
 
 // ===== ١. نفس العود: قطع كاملة والهالك =====

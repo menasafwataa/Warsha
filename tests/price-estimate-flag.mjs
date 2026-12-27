@@ -5,14 +5,25 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
 import { DEFAULT_SETTINGS, estimateInputs } from '../settings.js';
 
+// التست بيحدد سعر الكيلو بنفسه: البرنامج بقى ما بيحطش سعر افتراضي للقطاع (قرار ٢٨ ديسمبر)،
+// فأي تست محتاج تكلفة معروفة لازم يقول سعره — مش يعتمد على رقم مخفي في الإعدادات.
+const withKgPrice = (S, price = 250) => {
+  for (const p of Object.values((S && S.profileSystems) || {})) {
+    if (p && !(Number(p.pricePerKg) > 0) && !(Number(p.pricePerM) > 0)) p.pricePerKg = price;
+  }
+  return S;
+};
+
+
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const i18n = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
 const settingsJs = readFileSync(new URL('../settings.js', import.meta.url), 'utf8');
 
-const est = estimateInputs(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
-assert.ok(est.prices.length > 0, 'أسعار القطاعات الافتراضية مش متعرف عليها كتقدير');
+// قرار ٢٨ ديسمبر: الإعدادات الافتراضية مالهاش سعر كيلو خالص (مفيش رقم مخترع)،
+// فلما الورشة تكتب سعرها بنفسها مايبقاش فيه أي تقدير.
+assert.equal(estimateInputs(JSON.parse(JSON.stringify(DEFAULT_SETTINGS))).prices.length, 0, 'لسه فيه سعر قطاع افتراضي');
 
-const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+const S = withKgPrice(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
 for (const b of [S.systems || {}, S.profileSystems || {}]) for (const k of Object.keys(b)) {
   const p = b[k]; if (p && typeof p === 'object') { p.source = 'workshop'; p.verified = true; }
 }

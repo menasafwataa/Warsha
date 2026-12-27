@@ -5,9 +5,19 @@ import { computeOrder } from '../model.js';
 import { newRoom, addOpening } from '../rooms.js';
 import { syncDesignUnits } from '../designs.js';
 
+// التست بيحدد سعر الكيلو بنفسه: البرنامج بقى ما بيحطش سعر افتراضي للقطاع (قرار ٢٨ ديسمبر)،
+// فأي تست محتاج تكلفة معروفة لازم يقول سعره — مش يعتمد على رقم مخفي في الإعدادات.
+const withKgPrice = (S, price = 250) => {
+  for (const p of Object.values((S && S.profileSystems) || {})) {
+    if (p && !(Number(p.pricePerKg) > 0) && !(Number(p.pricePerM) > 0)) p.pricePerKg = price;
+  }
+  return S;
+};
+
+
 let pass = 0;
 const t = (n, f) => { f(); pass++; console.log('  ✓ ' + n); };
-const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+const S = withKgPrice(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
 const kitchen = Array.from({ length: 8 }, (_, i) => ({
   id: 'dk-' + i, system: 'kitchen', kind: 'door', widthCm: 60, heightCm: 85, tier: 'base',
   leaves: 1, count: 1, profileSystem: 'ps_kitchen18', color: 'أبيض'
