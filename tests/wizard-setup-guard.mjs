@@ -15,8 +15,9 @@ ok('«التالي» بيوّدي على تأكيد السلاسل لما الخ
   assert.ok(/if \(d === '1' && needsSetup\) \{[\s\S]{0,260}?chainSel && chainPick[\s\S]{0,200}?location\.hash = '#\/settings\/profile-setup'; return;/.test(src), 'الزرار لسه بيدوس وما بيحصلش حاجة');
   // v1048: النص بقى «التالي» طول ما القطاع بيتختار جوه الخطوة، و«روح أكّد…» بس لما مفيش قطاع.
   assert.ok(/needsSetup \? \(chainPick \? t\('steps\.next'\) : t\('steps\.goSetup'\)\) : t\('steps\.next'\)/.test(src), 'نص الزرار مش بيقول السبب');
-  // الزرار ما يبقاش معطّل وهو عنده حاجة يقولها
-  assert.ok(/\(!needsSetup && idx === ORDER_STEPS\.length - 1\) \? 'disabled'/.test(src), 'الزرار بيتعطّل حتى لما فيه إعداد ناقص');
+  // v1050 (بأمر مينا): على آخر خطوة الزرار بقى «احفظ الأمر» وشغّال — مفيش «التالي» معطّل.
+  assert.ok(/data-stepnav="save">\$\{esc\(t\('ded\.saveOrder'\)\)\}/.test(src), 'آخر خطوة مفيهاش زرار حفظ شغّال');
+  assert.ok(!/idx === ORDER_STEPS\.length - 1\) \? 'disabled'/.test(src), 'لسه فيه زرار بيتعطّل على آخر خطوة');
 });
 
 ok('شرايط الفلاتر بتتلف بدل ما تتقص', () => {

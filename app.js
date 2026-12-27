@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1049 · 2026-12-27';
+const APP_VERSION = 'v1051 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1049'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1051'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3590,7 +3590,13 @@ function viewEditor(orderId) {
       })() : ''}
       <div class="row" style="gap:6px;margin-top:8px">
         <button type="button" class="btn" data-stepnav="-1" ${idx === 0 ? `disabled title="${esc(t('steps.firstStep'))}"` : ''}>${t('steps.prev')}</button>
-        <button type="button" class="btn primary" data-stepnav="1" ${(!needsSetup && idx === ORDER_STEPS.length - 1) ? 'disabled' : ''}>${needsSetup ? (chainPick ? t('steps.next') : t('steps.goSetup')) : t('steps.next')}</button>
+        ${(() => {
+          // v1050: على آخر خطوة الزرار كان «التالي» وهو معطّل — الشاشة بتقول «راجع الإجمالي
+          // واحفظ» والزرار الأساسي باين مقفول. بقى «احفظ الأمر» وشغّال، وبيعمل نفس حفظ الفوتر.
+          const lastStep = idx === ORDER_STEPS.length - 1 && !needsSetup;
+          if (lastStep) return `<button type="button" class="btn primary" data-stepnav="save">${esc(t('ded.saveOrder'))}</button>`;
+          return `<button type="button" class="btn primary" data-stepnav="1">${needsSetup ? (chainPick ? t('steps.next') : t('steps.goSetup')) : t('steps.next')}</button>`;
+        })()}
         <button type="button" class="btn" data-stepnav="all">${t('steps.showAll')}</button>
       </div>`;
     // v1047: اختيار القطاع من جوه الخطوة — بيحفظ الاختيار للورشة ويحدّث الوحدة والسعر.
@@ -3635,6 +3641,13 @@ function viewEditor(orderId) {
       b.onclick = () => {
         const d = b.dataset.stepnav;
         if (d === 'all') { showAll = true; paintSteps(); return; }
+        // v1050: «احفظ الأمر» في كارت الخطوات = نفس زرار الحفظ اللي تحت (سلوك واحد، زرار واحد)
+        if (d === 'save') {
+          const footerSave = $('#save', root);
+          if (footerSave) footerSave.click();
+          else blockSave(el, t('ord.notRecorded'));
+          return;
+        }
         // «التالي» ما يبقاش زرار بيدوس وما بيحصلش حاجة: بيوّدي على تأكيد السلاسل
         if (d === '1' && needsSetup) {
           // v1047: القطاع موجود جوه الخطوة — «التالي» بيأكد الاختيار الظاهر بدل ما يطير للإعدادات
@@ -4633,6 +4646,10 @@ async function saveDraftInner(existing) {
     const pinPrice = Number((((state.settings || {}).pricing || {}).salePerM2)) || 0;
     if (pinPrice > 0) rec.pricePerM2 = pinPrice;
   }
+  // v1050: الأمر الجديد بياخد رقمه المسلسل لحظة الحفظ — قبل كده كان بيفضل من غير رقم،
+  // والاسم يتولّد من المعرّف («#1tjgu») في القوايم والبنشات والإيصال. الرقم بيتحط مرة
+  // واحدة وما بيتغيّرش (الأمر القديم اللي عنده رقم بيفضل زي ما هو).
+  if (!(Number(rec.number) > 0)) rec.number = nextOrderNumber();
   rec.savedAt = new Date().toISOString();
   // الأمر اللي بيتولد من تصميم بيفضل مربوط بيه بالبصمة، عشان نعرف بعدين لو التصميم اتغيّر.
   const srcDesign = state.designToConvert ? (state.designs || []).find((d) => d.id === state.designToConvert) : null;
