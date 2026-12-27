@@ -44,7 +44,7 @@ import { layoutKitchen } from './kitchenlayout.js';
 import { markOrigins, exportCatalog, catalogText, parseCatalog, planImport, applyImport, touchProfile } from './catalog.js';
 import { profileList, newProfile, parsePriceList, MATERIAL_KINDS, materialName, profileLabel, num as pnum } from './profiles.js';
 import { calibrate } from './calibrate.js';
-import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES, BACKUP_STORE_NAMES, encryptBackup, decryptBackup, isEncryptedBackup, ENCRYPTED_BACKUP_LIMIT, backupRecordsWithMedia, validatedRestoreData, backupErrorKind, encodeBackupFile, decodeBackupPayload, backupMissingStores, backupBlob } from './backup.js';
+import { makeBackup, checkBackup, backupSummary, backupFileName, BACKUP_STORES, BACKUP_STORE_NAMES, encryptBackup, decryptBackup, isEncryptedBackup, ENCRYPTED_BACKUP_LIMIT, backupRecordsWithMedia, validatedRestoreData, backupErrorKind, encodeBackupFile, decodeBackupPayload, backupMissingStores, backupBlob, allowedBackupSetting } from './backup.js';
 import { saveSnapshot, listSnapshots, latestSnapshot, getSnapshot, deleteSnapshot, daysSince, needsAutoSnapshot, backupWarning, storageFailed, autoSnapshotPlan, payloadTooSmall, payloadRecordCount, snapshotRecordCount } from './snapshots.js';
 import { t, setLang, getLang, langDir, applyDocumentLang, LANGS, fmtNum, hasKey } from './i18n.js';
 let designModule;
@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1059 · 2026-12-27';
+const APP_VERSION = 'v1060 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1059'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1060'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -1081,7 +1081,13 @@ async function localCounts() {
   // فالتصميمات والمساقط والمقايسات والصور كانت بتتمسح وهي مش ظاهرة في العدّ.
   const out = {};
   for (const name of BACKUP_STORES) {
-    try { out[name] = (await db.getAll(name)).length; } catch (e) { out[name] = 0; }
+    try {
+      const rows = await db.getAll(name);
+      // صفوف الإعدادات الحساسة مش بتطلع في النسخة أصلًا (allowedBackupSetting).
+      // قبل كده الكارت كان يقول «إعداد: عندك 2 → الملف فيه 1» — فرق يخلي الواحد يفتكر
+      // إن الاسترجاع هينقص حاجة، وهي مش داخلة النسخة من الأساس.
+      out[name] = name === 'settings' ? rows.filter((r) => allowedBackupSetting(r && r.key)).length : rows.length;
+    } catch (e) { out[name] = 0; }
   }
   return out;
 }
