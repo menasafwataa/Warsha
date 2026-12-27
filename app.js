@@ -102,7 +102,7 @@ import { orderDisplayTotal } from './orderdisplay.js';
 const DEFAULT_WAGE_LABEL = COSTSET.DEFAULT_WAGE_LABEL || 'تقديري — أرقام منشورة (القاهرة، ديسمبر 2026)';
 const DEFAULT_WAGES = COSTSET.DEFAULT_WAGES || { alu_tech: 650, helper: 325, painter: 550 };
 import { pendingProfiles, addProfile, profileAddWarning, NEW_PROFILES } from './newprofiles.js';
-import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL } from './production.js';
+import { PROD_STAGES, stageName as prodStageName, productionOf, markStage, setDueDate, setBench, openForProduction, benchPlan, deliveryRisk, RISK_LABEL, autoAdvanceFromProduction } from './production.js';
 import { BENCH_STAGES, parseScan, scanRecord, benchBoard, nextStageFor } from './bench.js';
 import { remakeRecord, remakeCost, remakesOf, orderRemakeSummary, remakeReport, remakeReasons } from './remake.js';
 import { repsOf, commissionReport, assignRep, repRecord } from './reps.js';
@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1093 · 2026-12-25';
+const APP_VERSION = 'v1094 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1093'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1094'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5160,7 +5160,7 @@ function viewOrder(id) {
           + (why ? `<p class="note" id="stageWhy" style="margin:6px 2px 0;color:#8a1c1c;font-size:12.5px">${esc(why)} <a href="#/order/${esc(o.id)}/agreement">${esc(t('agr.openSheet'))}</a></p>` : '');
       })()}
       ${Array.isArray(o.stageHistory) && o.stageHistory.length
-        ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(t('ord.stageHistory', { list: o.stageHistory.map((h) => stageNameOf(h.stage) + ' ' + arDate(String(h.at || ''))).join(' · ') }))}</div>`
+        ? `<div class="muted" style="font-size:12px;margin-top:6px">${esc(t('ord.stageHistory', { list: o.stageHistory.map((h) => stageNameOf(h.stage) + ' ' + arDate(String(h.at || '')) + (h.auto ? ' (تلقائي)' : '')).join(' · ') }))}</div>`
         : ''}
       ${(() => {
         // v994: الجملة كانت بتقول «الأرقام مش بتتغير بتعديل الإعدادات» وهي مش صحيحة لأمر
@@ -5508,6 +5508,8 @@ function viewOrder(id) {
     if (next === 'making' && !agreed) { toast(t('ord.needAgreement')); return; }
     if (next === 'done' && !canDeliver) { toast(t('ord.needAgreement')); return; }
     Object.assign(o, moveOrderStage(o, next));
+    // v1094: التغيير اليدوي بيغلب التلقائي — بعد أول تغيير بإيده التقدّم التلقائي بيتقفل للأمر ده
+    o.stageManualAt = new Date().toISOString();
     // v991: المرحلة كانت بتتحفظ في قاعدة البيانات بس. الشاشة بتقرأ نسخة منظّفة من
     // state.orders، فكانت بتفضل تقول المرحلة القديمة لحد ما تعمل تحديث، و/orders
     // و/production يفضلوا على القديم — والتوست يقول «تم». بنكتب النسخة المحفوظة في الحالة.
@@ -20421,7 +20423,8 @@ function viewProduction() {
       const [id, stage] = b.dataset.stage.split('|');
       const o = state.orders.find((x) => x.id === id);
       if (!o) return;
-      await saveOrder(markStage(o, stage, { at: todayISO() }));
+      // v1094: أول مرحلة إنتاج تخلص والأمر لسه «مقاس» → الحالة تتقدّم «تصنيع» لوحدها (قرار مينا)
+      await saveOrder(autoAdvanceFromProduction(markStage(o, stage, { at: todayISO() }), stage, new Date().toISOString()));
       toast(`${prodStageName(stage)} خلص`);
       viewProduction();
     };
@@ -20482,7 +20485,7 @@ function viewBench() {
     state.scans = [...(state.scans || []), rec];
     const o = (state.orders || []).find((x) => x.id === parsed.orderId);
     if (o) {
-      const next = markStage(o, stage, { at: todayISO() });
+      const next = autoAdvanceFromProduction(markStage(o, stage, { at: todayISO() }), stage, new Date().toISOString());
       await db.put('orders', next);
       state.orders = state.orders.map((x) => (x.id === next.id ? next : x));
     }

@@ -13,7 +13,7 @@
 //   في الخطر  = الوعد فاضل له أيام أقل من الأيام اللي لسه محتاجة شغل على البنش
 //   مظبوط     = الخطة بتخلص قبل الوعد
 
-import { orderDocLabel } from './model.js';
+import { orderDocLabel, ORDER_STAGES } from './model.js';
 
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 /** اسم الأمر اللي المستخدم بيشوفه — من نفس مصدر كل الشاشات (model.js): رقم الأمر
@@ -57,6 +57,27 @@ export function productionOf(order = {}) {
     doneCount: PROD_STAGES.filter((s) => !!stages[s.key]).length,
     nextStage: (PROD_STAGES.find((s) => !stages[s.key]) || {}).key || null
   };
+}
+
+/** v1094 (قرار مينا): أول مرحلة إنتاج تخلص والأمر لسه «مقاس» → الحالة تتقدّم «تصنيع» لوحدها.
+ *  الشروط اللي قالها:
+ *   ١. ما ترجعش لورا أبدًا — بس من «مقاس» لـ«تصنيع»، ومفيش أي تقدّم من مرحلة متقدمة.
+ *   ٢. التغيير اليدوي بيغلب التلقائي: أول ما صاحب الورشة يغيّر الحالة بإيده (stageManualAt)
+ *      التلقائي بيتقفل خلاص للأمر ده.
+ *   ٣. التقدّم التلقائي بيتسجل في سجل مراحل الأمر بعلامة auto.
+ *  صاحب الورشة مش مطالب يفرّق بين «حالة الطلب» و«مراحل الإنتاج» — البرنامج بيعمل الفرق عنه. */
+export function autoAdvanceFromProduction(order = {}, stageKey, when = new Date().toISOString()) {
+  if (!order || !order.id) return order;
+  const first = ORDER_STAGES[0].key;
+  const to = ORDER_STAGES[1].key;
+  const stage = String(order.stage || order.status || first);
+  if (stage !== first) return order;                 // مش «مقاس» → ما بنلمسش الحالة
+  if (order.stageManualAt) return order;             // اتغيّرت بإيده قبل كده → التلقائي مقفول
+  if (String(stageKey || '') !== PROD_STAGES[0].key) return order; // أول مرحلة إنتاج بس
+  const history = Array.isArray(order.stageHistory) ? order.stageHistory.map((h) => ({ ...h })) : [];
+  const last = history[history.length - 1];
+  if (!last || last.stage !== to) history.push({ stage: to, at: String(when), auto: true, reason: 'production-first-stage' });
+  return { ...order, stage: to, status: to, stageHistory: history };
 }
 
 /** تعليم مرحلة إنها خلصت (بيرجّع أمر جديد). */
