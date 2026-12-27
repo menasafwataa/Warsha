@@ -1345,6 +1345,8 @@ export const AR_EN = {
   'حلق خارجي': 'Outer frame',
   'ضلفة رأسية': 'Vertical sash',
   'عارضة/كعب': 'Transom / kick',
+  'سكينة (تشابك)': 'Knife (interlock)',
+  'زجاج مفرد': 'Single glass',
   'باب': 'Door',
   'وحدة مطبخ': 'Kitchen unit',
   'ثابت (زجاج في حلق)': 'Fixed (glass in frame)',
