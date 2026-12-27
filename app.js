@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1065 · 2026-12-27';
+const APP_VERSION = 'v1066 · 27 ديسمبر 2026';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1065'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1066'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -18140,12 +18140,12 @@ function viewRequestNew() {
     <div class="card">
       <h2>بند جديد</h2>
       <div class="row">
-        <div style="flex:1.3"><label>القطاع</label><select id="poPs">${psList.map(([k, d]) => `<option value="${esc(k)}">${esc(d.name || k)}</option>`).join('')}</select></div>
+        <div style="flex:1.3"><label>${t('paint.sector')}</label><select id="poPs">${psList.map(([k, d]) => `<option value="${esc(k)}">${esc(d.name || k)}</option>`).join('')}</select></div>
         <div style="flex:1"><label>الجزء</label><select id="poRole">${roles.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select></div>
       </div>
       <div class="row">
         <div style="flex:1"><label>اللون</label><input id="poColor" placeholder="أبيض"></div>
-        <div style="width:90px"><label>عدد الأعواد</label><input id="poBars" type="text" inputmode="decimal" inputmode="numeric" value="1"></div>
+        <div style="width:90px"><label>${t('paint.barsCount')}</label><input id="poBars" type="text" inputmode="decimal" inputmode="numeric" value="1"></div>
         <div style="width:110px"><label>سعر العود</label><input id="poPrice" type="text" inputmode="decimal"></div>
       </div>
       <button class="btn block" id="poAdd" style="margin-top:8px">+ أضف للطلبية</button>
@@ -18732,80 +18732,82 @@ const PROD_STAGE_OF_INSTALL = { made: 'making', ready: 'making', delivered: 'ins
 
 // ===== الدهان =====
 function viewPainting() {
-  setHeader('الدهان', '#/shop');
+  setHeader(t('paint.title'), '#/shop');
   const batches = state.paintings || [];
   const rets = state.paintingReturns || [];
   const sum = paintingSummary(batches, rets);
   const S = state.settings;
-  const roles = [['frame', 'حلق'], ['sash', 'درفة'], ['interlock', 'تشابك'], ['kick', 'كعب']];
+  const roles = [['frame', t('paint.role.frame')], ['sash', t('paint.role.sash')], ['interlock', t('paint.role.interlock')], ['kick', t('paint.role.kick')]];
+  // اسم اللون بيتترجم بعمق من نفس القاموس (زي باقي الشاشات) — والعربي زي ما هو بالحرف
+  const colLabel = (c) => (getLang() === 'en' ? partsLabel(String(c == null ? '' : c), 'en') : String(c == null ? '' : c));
   const draft = state.paintDraft || (state.paintDraft = { supplierId: '', date: todayISO(), dueDate: '', pricePerBar: '', lines: [] });
   view().innerHTML = `
     <div class="card">
-      <h2>الدهان</h2>
+      <h2>${t('paint.title')}</h2>
       <p class="muted">${esc(t('paint.sub'))}</p>
-      <div class="sum"><span>دفعات مفتوحة</span><b>${esc(sum.open)}</b></div>
-      <div class="sum"><span>مرسل</span><span>${esc(sum.totals.sent)} عود</span></div>
-      <div class="sum"><span>رجع مقبول</span><span>${esc(sum.totals.accepted)} عود</span></div>
-      <div class="sum"><span>مرفوض</span><span>${esc(sum.totals.rejected)} عود</span></div>
-      <div class="sum"><span>تكلفة الدهان</span><b>${sum.totals.cost == null ? 'مش معروفة' : egp(sum.totals.cost)}</b></div>
-      ${sum.totals.pendingCost ? `<div class="sum"><span>منها لسه عند الدهان</span><span>${egp(sum.totals.pendingCost)}</span></div>` : ''}
-      ${sum.totals.missingCost ? `<p class="muted" style="font-size:12px">${arDigits(sum.totals.missingCost)} دفعة من غير سعر مسجّل — الإجمالي مش معروف (المعروف ${egp(sum.totals.knownCost)}).</p>` : ''}
+      <div class="sum"><span>${t('paint.open')}</span><b>${esc(sum.open)}</b></div>
+      <div class="sum"><span>${t('paint.sent')}</span><span>${esc(t('paint.barsUnit', { n: sum.totals.sent }))}</span></div>
+      <div class="sum"><span>${t('paint.acceptedBack')}</span><span>${esc(t('paint.barsUnit', { n: sum.totals.accepted }))}</span></div>
+      <div class="sum"><span>${t('paint.rejected')}</span><span>${esc(t('paint.barsUnit', { n: sum.totals.rejected }))}</span></div>
+      <div class="sum"><span>${t('paint.cost')}</span><b>${sum.totals.cost == null ? t('paint.costUnknown') : egp(sum.totals.cost)}</b></div>
+      ${sum.totals.pendingCost ? `<div class="sum"><span>${t('paint.pendingAtPainter')}</span><span>${egp(sum.totals.pendingCost)}</span></div>` : ''}
+      ${sum.totals.missingCost ? `<p class="muted" style="font-size:12px">${t('paint.missingCost', { n: arDigits(sum.totals.missingCost), known: egp(sum.totals.knownCost) })}</p>` : ''}
       ${draft.saveError ? `<div class="card" style="border:2px solid #b3261e;background:#fff5f5">
-        <b style="color:#b3261e">الدفعة ما اتحفظتش</b>
+        <b style="color:#b3261e">${t('paint.notSaved')}</b>
         <div style="white-space:pre-wrap;font-size:13px;margin-top:6px">${esc(draft.saveError)}</div>
-        <p class="muted" style="font-size:12px;margin-top:6px">سجّل توريد الأول، أو قلّل عدد الأعواد، وبعدين دوس «حفظ الدفعة» تاني.</p>
+        <p class="muted" style="font-size:12px;margin-top:6px">${t('paint.notSavedHint')}</p>
       </div>` : ''}
 
     </div>
     <div class="list">
       ${sum.rows.length ? sum.rows.map((r) => `<div class="item">
-        <div class="grow"><div class="name">${esc((state.suppliers || []).find((s) => s.id === r.batch.supplierId) ? state.suppliers.find((s) => s.id === r.batch.supplierId).name : 'من غير مورد')}</div>
-          <div class="sub">${esc(arDate(r.batch.date))}${r.dueDate ? ' · وعد ' + esc(arDate(r.dueDate)) : ''} · ${esc(r.statusName)}</div>
-          <div class="sub" style="font-size:12px">مرسل ${esc(r.sent)} · رجع ${esc(r.accepted)} · مرفوض ${esc(r.rejected)} · عند الدهان ${esc(r.pending)}${r.cost != null ? ' · ' + egp(r.cost) : ' · السعر مش متسجل'}</div>
+        <div class="grow"><div class="name">${esc((state.suppliers || []).find((s) => s.id === r.batch.supplierId) ? state.suppliers.find((s) => s.id === r.batch.supplierId).name : t('paint.noSupplier'))}</div>
+          <div class="sub">${esc(arDate(r.batch.date))}${r.dueDate ? ' · ' + esc(t('paint.dueOn', { d: arDate(r.dueDate) })) : ''} · ${esc(t('paint.st.' + r.status))}</div>
+          <div class="sub" style="font-size:12px">${esc(t('paint.lineCounts', { s: r.sent, a: r.accepted, r: r.rejected, p: r.pending }))}${r.cost != null ? ' · ' + egp(r.cost) : ' · ' + t('paint.priceNotRecorded')}</div>
           ${r.pending > 0 ? `<form data-ret="${esc(r.batch.id)}" style="margin-top:6px">
             ${r.lines.filter((l) => l.pending > 0).map((l, i) => `<div class="row" style="margin-bottom:4px">
-              <div style="flex:2"><span class="muted" style="font-size:12px">${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))} · ${esc(l.color || '')} (${esc(l.pending)})</span></div>
-              <div style="width:70px"><input data-acc="${i}" type="text" inputmode="decimal" inputmode="numeric" placeholder="مقبول"></div>
-              <div style="width:70px"><input data-rej="${i}" type="text" inputmode="decimal" inputmode="numeric" placeholder="مرفوض"></div>
+              <div style="flex:2"><span class="muted" style="font-size:12px">${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(t('paint.role.' + l.role))} · ${esc(colLabel(l.color))} (${esc(l.pending)})</span></div>
+              <div style="width:70px"><input data-acc="${i}" type="text" inputmode="decimal" inputmode="numeric" placeholder="${t('paint.accPh')}"></div>
+              <div style="width:70px"><input data-rej="${i}" type="text" inputmode="decimal" inputmode="numeric" placeholder="${t('paint.rejPh')}"></div>
             </div>`).join('')}
-            <button class="btn block" type="submit">سجّل الرجوع</button>
+            <button class="btn block" type="submit">${t('paint.recordReturn')}</button>
           </form>` : ''}
         </div>
-      </div>`).join('') : '<div class="empty">مفيش دفعات دهان.</div>'}
+      </div>`).join('') : `<div class="empty">${t('paint.noBatches')}</div>`}
     </div>
     <div class="card">
-      <h2>دفعة جديدة</h2>
+      <h2>${t('paint.newBatch')}</h2>
       <div class="row">
-        <div style="flex:1"><label>ورشة/مورد الدهان</label><select id="pnSup">
-          <option value="">— من غير —</option>
+        <div style="flex:1"><label>${t('paint.painterSupplier')}</label><select id="pnSup">
+          <option value="">${t('paint.noneOption')}</option>
           ${(state.suppliers || []).map((s) => `<option value="${esc(s.id)}" ${draft.supplierId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
         </select></div>
-        <div style="width:130px"><label>التاريخ</label>${dmyField('pnDate', esc(draft.date), { target: '#pnDate' })}<input id="pnDate" type="hidden" value="${esc(draft.date)}"></div>
-        <div style="width:130px"><label>وعد الرجوع</label>${dmyField('pnDue', esc(draft.dueDate || ''), { target: '#pnDue' })}<input id="pnDue" type="hidden" value="${esc(draft.dueDate || '')}"></div>
+        <div style="width:130px"><label>${t('paint.date')}</label>${dmyField('pnDate', esc(draft.date), { target: '#pnDate' })}<input id="pnDate" type="hidden" value="${esc(draft.date)}"></div>
+        <div style="width:130px"><label>${t('paint.dueBack')}</label>${dmyField('pnDue', esc(draft.dueDate || ''), { target: '#pnDue' })}<input id="pnDue" type="hidden" value="${esc(draft.dueDate || '')}"></div>
       </div>
       <div class="field"><label>${t('paint.order')}</label><select id="pnOrder">
         <option value="">${t('paint.noOrder')}</option>
         ${(state.orders || []).map((o) => `<option value="${esc(o.id)}" ${draft.orderId === o.id ? 'selected' : ''}>${esc((((o.customer || {}).name || '') ? ((o.customer || {}).name + ' · ') : '') + arDate(o.date || '') + (o.number ? ' · #' + o.number : ''))}</option>`).join('')}
       </select></div>
       ${draft.orderId ? '' : `<p class="muted" style="font-size:12px;margin:-4px 0 8px">${t('paint.noOrderNote')}</p>`}
-      <div class="field"><label>سعر العود (${curLabel()})</label><input id="pnPrice" type="text" inputmode="decimal" value="${esc(draft.pricePerBar == null ? '' : draft.pricePerBar)}"></div>
+      <div class="field"><label>${esc(t('paint.pricePerBar', { c: curLabel() }))}</label><input id="pnPrice" type="text" inputmode="decimal" value="${esc(draft.pricePerBar == null ? '' : draft.pricePerBar)}"></div>
       <div class="row">
-        <div style="flex:1.3"><label>القطاع</label><select id="pnPs">${Object.entries(S.profileSystems || {}).map(([k, d]) => `<option value="${esc(k)}" ${draft.profileSystem === k ? 'selected' : ''}>${esc(d.name || k)}</option>`).join('')}</select></div>
-        <div style="flex:1"><label>الجزء</label><select id="pnRole">${roles.map(([k, n]) => `<option value="${esc(k)}" ${draft.role === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+        <div style="flex:1.3"><label>${t('paint.sector')}</label><select id="pnPs">${Object.entries(S.profileSystems || {}).map(([k, d]) => `<option value="${esc(k)}" ${draft.profileSystem === k ? 'selected' : ''}>${esc(d.name || k)}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>${t('paint.part')}</label><select id="pnRole">${roles.map(([k, n]) => `<option value="${esc(k)}" ${draft.role === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
       </div>
       <div class="row">
-        <div style="flex:1"><label>اللون</label><input id="pnColor" value="${esc(draft.color || 'أبيض')}"></div>
-        <div style="width:90px"><label>عدد الأعواد</label><input id="pnBars" type="text" inputmode="decimal" inputmode="numeric" value="${esc(draft.bars || '1')}"></div>
+        <div style="flex:1"><label>${t('paint.colour')}</label><input id="pnColor" value="${esc(draft.color || t('paint.colourDefault'))}"></div>
+        <div style="width:90px"><label>${t('paint.barsCount')}</label><input id="pnBars" type="text" inputmode="decimal" inputmode="numeric" value="${esc(draft.bars || '1')}"></div>
       </div>
-      <button class="btn block" id="pnAddLine" style="margin-top:8px">+ أضف بند</button>
-      ${draft.lines.length ? `<div style="margin-top:8px">${draft.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(roleAr(l.role))} · ${esc(l.color || '')}</span><span>${esc(l.bars)} عود</span></div>`).join('')}</div>` : ''}
-      <button class="btn primary block" id="pnSave" style="margin-top:8px">حفظ الدفعة</button>
+      <button class="btn block" id="pnAddLine" style="margin-top:8px">${t('paint.addLine')}</button>
+      ${draft.lines.length ? `<div style="margin-top:8px">${draft.lines.map((l) => `<div class="sum"><span>${esc((S.profileSystems[l.profileSystem] || {}).name || l.profileSystem)} · ${esc(t('paint.role.' + l.role))} · ${esc(colLabel(l.color))}</span><span>${esc(t('paint.barsUnit', { n: l.bars }))}</span></div>`).join('')}</div>` : ''}
+      <button class="btn primary block" id="pnSave" style="margin-top:8px">${t('paint.saveBatch')}</button>
     </div>
     <div style="height:12px"></div>`;
   const root = view();
   root.querySelector('#pnAddLine').onclick = () => {
     const bars = num(root.querySelector('#pnBars').value);
-    if (!(bars > 0)) { toast('عدد الأعواد لازم أكبر من صفر'); return; }
+    if (!(bars > 0)) { toast(t('paint.errBars')); return; }
     draft.lines = [...draft.lines, {
       profileSystem: root.querySelector('#pnPs').value, role: root.querySelector('#pnRole').value,
       color: root.querySelector('#pnColor').value.trim(), bars, barLengthMm: 6000
@@ -18866,7 +18868,7 @@ function viewPainting() {
         if (Number(l.bars) > left) short.push({ l, left });
       }
       if (short.length) {
-        const list = short.map((x) => `${(S.profileSystems[x.l.profileSystem] || {}).name || x.l.profileSystem} · ${roleAr(x.l.role)}${x.l.color ? ' · ' + x.l.color : ''}: متاح ${arDigits(x.left)} · مطلوب ${arDigits(x.l.bars)}`).join('\n');
+        const list = short.map((x) => `${(S.profileSystems[x.l.profileSystem] || {}).name || x.l.profileSystem} · ${t('paint.role.' + x.l.role)}${x.l.color ? ' · ' + colLabel(x.l.color) : ''}: ${t('paint.availLine', { left: arDigits(x.left), need: arDigits(x.l.bars) })}`).join('\n');
         const ok = await confirmSheet(t('paint.overIssueAsk', { list }));
         if (!ok) {
           // توست بيطير كان بيخلّي المستخدم فاكر إنه حفظ. الرسالة بتفضل على الشاشة.
@@ -18899,10 +18901,10 @@ function viewPainting() {
     }).filter((x) => x.left < 0);
     if (wentNegative.length) {
       toast(t('paint.savedNegative', {
-        list: wentNegative.map((x) => `${(S.profileSystems[x.l.profileSystem] || {}).name || x.l.profileSystem} · ${roleAr(x.l.role)}${x.l.color ? ' · ' + x.l.color : ''}: ${arDigits(x.left)}`).join(' · ')
+        list: wentNegative.map((x) => `${(S.profileSystems[x.l.profileSystem] || {}).name || x.l.profileSystem} · ${t('paint.role.' + x.l.role)}${x.l.color ? ' · ' + colLabel(x.l.color) : ''}: ${arDigits(x.left)}`).join(' · ')
       }));
     } else {
-      toast('الدفعة اتحفظت وخرجت من المخزون');
+      toast(t('paint.saved'));
     }
     viewPainting();
     } catch (err) {
@@ -18923,14 +18925,14 @@ function viewPainting() {
         accepted: num(form.querySelector(`[data-acc="${i}"]`).value) || 0,
         rejected: num(form.querySelector(`[data-rej="${i}"]`).value) || 0
       })).filter((l) => l.accepted > 0 || l.rejected > 0);
-      if (!lines.length) { toast('مفيش كميات اتكتبت'); return; }
+      if (!lines.length) { toast(t('paint.errNoLines')); return; }
       const r = paintingReturn({ batchId, date: todayISO(), lines });
       r.workshopId = wid();
       await db.put('paintingReturns', r);
       state.paintingReturns = [...(state.paintingReturns || []), r];
       // بند ٥٣: المرفوض بيرجع المخزون بمستند توريد (والمقبول بيفضل خارج)
       await savePaintingReturnDocs(batch, r);
-      toast('الرجوع اتسجل — المرفوض رجع المخزون');
+      toast(t('paint.returned'));
       viewPainting();
     });
   });
