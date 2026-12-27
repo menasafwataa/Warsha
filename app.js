@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1051 · 2026-12-27';
+const APP_VERSION = 'v1052 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1051'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1052'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16318,14 +16318,25 @@ function viewReports() {
             const per = r.mixed ? (r.byCurrency[code] || {}) : r;
             const gross = Number(per.gross) || 0;
             const shrink = Number(per.shrinkage) || 0;
-            const sumProfit = rows.reduce((a, x) => a + (Number(x.profit) || 0), 0);
-            const gap = Math.round((gross - sumProfit) * 100) / 100;
+            // كل حاجة في تكلفة الورشة ومالهاش عميل لازم تتسمّى باسمها: الدهان على
+            // دفعات مش متعمولة على أمر، وقطع الصيانة اللي مالهاش أمر. قبل كده
+            // الاتنين كانوا بيطلعوا «فرق» والملاحظة تسمّي «تلف وعجز ٠» سببًا ليه.
+            const paintFree = Number(per.paintingUnlinked) || 0;
+            const maintFree = Number(per.maintenanceCost) || 0;
             const cross = Number(per.crossMonthReturnCost) || 0;
-            if (!gap && !shrink && !cross) return '';
-            // الفرق لازم يتسمّى: عجز مخزون، أو مرتجع على فاتورة شهر تاني — مش «فرق» مجهول
-            return `<p class="note" style="margin:6px 2px 0">${cross
-              ? t('rep.notInTableCross', { s: money(shrink), c: money(-cross), g: money(gross), d: money(gap) })
-              : t('rep.notInTable', { s: money(shrink), g: money(gross), d: money(gap) })}</p>`;
+            const sumProfit = rows.reduce((a, x) => a + (Number(x.profit) || 0), 0);
+            const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+            const gap = r2(gross - sumProfit);
+            if (!gap && !shrink && !cross && !paintFree && !maintFree) return '';
+            const named = r2(cross - shrink - paintFree - maintFree);
+            const rest = r2(gap - named);
+            const parts = [];
+            if (shrink) parts.push(t('rep.notInTableShrink', { s: money(shrink) }));
+            if (paintFree) parts.push(t('rep.notInTablePaint', { p: money(paintFree) }));
+            if (maintFree) parts.push(t('rep.notInTableMaint', { m: money(maintFree) }));
+            if (cross) parts.push(t('rep.notInTableCrossMonth', { c: money(cross) }));
+            if (Math.abs(rest) >= 0.01) parts.push(t('rep.notInTableOther', { r: money(rest) }));
+            return `<p class="note" style="margin:6px 2px 0">${t('rep.notInTableList', { list: parts.join(' · '), g: money(gross), d: money(gap) })}</p>`;
           })();
       })() : proGate('profits', { hint: t('pro.hint.profits') })}
     </div>
