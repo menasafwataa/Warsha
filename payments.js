@@ -195,6 +195,16 @@ export function supplierTotals(supplier = {}, moves = []) {
  * **ومرتجعات الشراء الآجلة** (بقيمتها + ضريبتها). الرصيد الجاري في آخر سطر لازم
  * يساوي الرصيد اللي فوق في الهيدر.
  */
+/**
+ * حركة شراء اتربطت بفاتورة شراء **والفاتورة ليها حركة خاصة بيها** = تسجيل مزدوج.
+ * السطر بيفضل في الكشف (السجل ما بيتشالش)، بس مايدخلش في الرصيد — الفاتورة بقت المستند.
+ * الحركة اللي الفاتورة عملتها بنفسها عندها sourcePurchaseId، فبنفرّق بينها وبين الربط اليدوي.
+ */
+export function isDuplicatePurchaseMove(m = {}, moves = []) {
+  if (!m || m.kind !== 'purchase' || !m.purchaseId || m.sourcePurchaseId) return false;
+  return (moves || []).some((x) => x && String(x.sourcePurchaseId || '') === String(m.purchaseId));
+}
+
 export function supplierStatement(supplier = {}, moves = [], opts = {}) {
   const returns = opts.returns || [];
   const supplierId = opts.supplierId != null ? opts.supplierId : supplier.id;
@@ -213,10 +223,11 @@ export function supplierStatement(supplier = {}, moves = [], opts = {}) {
   let running = r2(supplier.openingBalance);
   const rows = sorted.map((m) => {
     const amount = r2(m.amount);
-    running = m.kind === 'payment' ? r2(running - amount) : r2(running + (m.kind === 'purchaseReturn' ? -amount : amount));
-    return { ...m, amount, balance: running };
+    const duplicate = isDuplicatePurchaseMove(m, moves);
+    if (!duplicate) running = m.kind === 'payment' ? r2(running - amount) : r2(running + (m.kind === 'purchaseReturn' ? -amount : amount));
+    return { ...m, amount, balance: running, linkedTo: duplicate ? String(m.purchaseId) : (m.purchaseId ? String(m.purchaseId) : null), outOfBalance: duplicate };
   });
-  const totals = supplierTotals(supplier, sorted.filter((m) => m.kind !== 'purchaseReturn'));
+  const totals = supplierTotals(supplier, sorted.filter((m) => m.kind !== 'purchaseReturn' && !isDuplicatePurchaseMove(m, moves)));
   const creditReturns = r2(retRows.reduce((a, r) => a + r.amount, 0));
   return { rows, ...totals, creditReturns, balance: running };
 }
