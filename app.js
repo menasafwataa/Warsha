@@ -62,7 +62,7 @@ import { maintenancePartsIssue } from './maintenance-invoice.js';
 import { CATEGORIES, categoryName, catalogOf, newCatalogItem, upsertItem, removeItem as removeCatalogItem, applyCatalogPrices, parseLink, linkValue, needsForItems, supplyRequest, priceState, accessoryBalances, accessoryLeft, accessoryMoves, accessoryAvgCost, accessoryValuation, accessoryIssueCost, openingAdjustments, accessoryIssueRecord, appendAccessoryIssue, accessoryIssuedForOrder } from './accessories.js';
 import { WALLS, OPENING_KINDS } from './room.js';
 import { orderTakeoff } from './takeoff.js';
-import { rangeReport, taxReport, stockPeriodReport, taxRate, profitBreakdown, invoiceCostOf } from './reports.js';
+import { rangeReport, taxReport, stockPeriodReport, taxRate, profitBreakdown, invoiceCostOf, belowCostSummary } from './reports.js';
 import { monthPayroll, monthsWithWork, workersOwedTotal } from './payroll.js';
 import { filterSuppliers, supplierBalanceLabel, supplierCategories } from './suppliersearch.js';
 import { minOffcutMm, offcutsToRecord, usableOffcuts, offerOffcut, offcutStats, markOffcutsUsed } from './offcuts.js';
@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1078 · 27 ديسمبر 2026';
+const APP_VERSION = 'v1079 · 27 ديسمبر 2026';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1078'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1079'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16346,7 +16346,14 @@ function viewReports() {
               // بيسيب الأجور برّه فالمجموع (5,450) مش بيتجمع من سطوره (5,000).
               + (Number(b.wages) ? ' · ' + t('rep.expWages', { v: money(b.wages) }) : '')
               + `</div>` : '')
-            + `<div class="sum"><span>الربح الصافي</span><b>${money(b.net)}</b></div>`;
+            + `<div class="sum"><span>الربح الصافي</span><b>${money(b.net)}</b></div>`
+            // v1079: أوامر تحت التكلفة — مينا بيفتح التقارير عشان يعرف يكسب ولا لأ،
+            // فالسطر ده مكانه هنا. مفيش أوامر تحت التكلفة = مفيش سطر خالص.
+            + (() => {
+              const bc = belowCostSummary(state.orders || [], { from, to });
+              if (!bc.count) return '';
+              return `<a class="sum" id="belowCostLine" href="#" style="display:flex;justify-content:space-between;align-items:center;gap:8px;text-decoration:none;border-top:1px dashed var(--line);margin-top:6px;padding-top:6px;color:var(--accent)"><span>${esc(t('rep.belowCost', { n: arDigits(bc.count) }))}</span><b>${esc(inCur(code, bc.loss))}</b></a>`;
+            })();
         };
         const head = (code) => `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(curCode(code))}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>`;
         return (hasInv ? '' : `<p class="note">${t('rep.noSales')}</p>`)
@@ -16525,6 +16532,27 @@ function viewReports() {
   // فالورقة اللي بتتسلّم مش معروف هي عن أنهي فترة. الفترة بتتحسب من نفس
   // المتغيرين اللي التقرير بيحسب بيهم (from/to)، مش من الشاشة.
   $('#repPrint', root).onclick = () => printReport(view(), { title: 'تقرير الفترة', period: `من ${arDate(from)} لـ ${arDate(to)}` });
+  // v1079: الضغط على «N أوامر تحت التكلفة» بيفتح قايمتهم بالأرقام
+  const bcLine = $('#belowCostLine', root);
+  if (bcLine) bcLine.onclick = (e) => {
+    e.preventDefault();
+    const bc = belowCostSummary(state.orders || [], { from, to });
+    if (!bc.count) return;
+    const d = document.createElement('dialog');
+    d.className = 'card no-print';
+    d.style.cssText = 'width:min(94%,520px);max-height:85dvh;overflow:auto;border:1px solid var(--line);color:var(--ink);background:var(--card)';
+    d.innerHTML = `<h2>${esc(t('rep.belowCostTitle'))}</h2>`
+      + `<p class="muted" style="font-size:12px;margin:0 0 8px">${esc(t('rep.belowCostHint'))}</p>`
+      + bc.list.map((x) => `<a class="item" href="#/order/${esc(x.id)}" data-bc="${esc(x.id)}" style="display:flex;justify-content:space-between;gap:8px;text-decoration:none;padding:8px 0;border-bottom:1px dashed var(--line)">`
+        + `<span>#${esc(String(x.number == null ? '' : x.number))} · ${esc(arDate(x.date))}</span>`
+        + `<span class="muted">${esc(t('rep.belowCostSale'))} ${esc(egp(x.sale))} · ${esc(t('rep.belowCostLoss'))} <b style="color:var(--accent)">${esc(egp(x.loss))}</b></span></a>`).join('')
+      + `<button class="btn block" type="button" id="bcClose" style="margin-top:10px">${esc(t('common.close'))}</button>`;
+    document.body.append(d);
+    d.addEventListener('close', () => d.remove(), { once: true });
+    d.querySelector('#bcClose').onclick = () => d.close();
+    d.querySelectorAll('[data-bc]').forEach((a) => { a.onclick = () => d.close(); });
+    d.showModal();
+  };
 }
 // ===== شاشة القفل =====
 function viewLock() {
