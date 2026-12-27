@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1102 · 2026-12-25';
+const APP_VERSION = 'v1103 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1102'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1103'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -11765,7 +11765,7 @@ function viewProfiles() {
         ${profileSvg(ps, 40)}
         <div class="pinfo">
           <div class="pname">${esc(ps.name)}</div>
-          <div class="muted">${esc(materialName(ps.material || 'aluminium'))}${ps.code ? ' · ' + t('ps.code', { c: esc(ps.code) }) : ' · ' + t('ps.codeMissing')}${ps.widthMm ? ' · ' + ps.widthMm + ' ' + t('unit.mm') : ''}${ps.verified === false ? ' · <b style="color:#b45309">' + t('ps.estimated') + '</b>' : ''}</div>
+          <div class="muted">${esc(materialName(ps.material || 'aluminium'))}${ps.code ? ' · ' + t('ps.code', { c: esc(ps.code) }) : ' · ' + t('ps.codeMissing')}${ps.widthMm ? ' · ' + ps.widthMm + ' ' + t('unit.mm') : ''}${ps.verified === false || ps.source !== 'workshop' ? ' · <b style="color:#b45309">' + t('est.tag2') + '</b>' : ''}</div>
         </div>
         <div class="pamt">${pnum(ps.pricePerM) > 0 ? egp(ps.pricePerM) + t('unit.perM') : (pnum(ps.pricePerKg) > 0 ? egp(ps.pricePerKg) + t('unit.perKg') : 'مش متسجل')}
           <div class="muted" style="font-size:11px;font-weight:400">${esc(priceSourceLabel(ps))}${ps.priceAsOf ? ' · ' + esc(arDate(ps.priceAsOf)) : ''}</div>
@@ -11980,7 +11980,8 @@ function viewProfileEdit(id) {
         </div>
         <div class="row">
           <div style="flex:1"><label>سعر المتر</label><input name="pricePerM" type="text" inputmode="decimal" value="${pnum(ps.pricePerM) != null ? esc(ps.pricePerM) : ''}"></div>
-          <div style="flex:1"><label>سعر الكيلو</label><input name="pricePerKg" type="text" inputmode="decimal" value="${pnum(ps.pricePerKg) != null ? esc(ps.pricePerKg) : ''}"></div>
+          <div style="flex:1"><label>سعر الكيلو ${estimateBadge(ps.source !== 'workshop' || ps.verified === false, ps.priceUpdatedAt)}</label><input name="pricePerKg" type="text" inputmode="decimal" value="${pnum(ps.pricePerKg) != null ? esc(ps.pricePerKg) : ''}">
+            ${ps.source !== 'workshop' || ps.verified === false ? `<p class="muted" style="font-size:12px;margin:2px 2px 0">${esc(t('est.priceHint'))}</p>` : ''}</div>
           <div style="width:130px"><label>${t('prices.unit')}</label><select name="priceUnit">
             <option value="" ${!ps.priceUnit ? 'selected' : ''}>${t('prices.unitAuto')}</option>
             <option value="kg" ${ps.priceUnit === 'kg' ? 'selected' : ''}>${t('prices.kg')}</option>

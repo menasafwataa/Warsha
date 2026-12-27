@@ -21,4 +21,7 @@ assert.ok(/'est\.priceHint': 'سعر تقديري — عدّله لسعر شرا
 assert.ok(/t\('est\.priceHint'\)/.test(app), 'النص مش معروض جنب السعر');
 assert.ok(/estimateBadge\(priceIsEstimate\)/.test(app), 'تكلفة الشغل مش عليها شارة تقديري');
 assert.ok(/gap\.kgEstimate/.test(app), 'سعر الكيلو مش في كارت التجهيز');
+// القايمة وشاشة تعديل القطاع لازم يقولوا تقديري كمان
+assert.ok(/ps\.source !== 'workshop' \? ' · <b style="color:#b45309">' \+ t\('est\.tag2'\)/.test(app), 'القايمة مش بتقول تقديري');
+assert.ok(/<label>سعر الكيلو \$\{estimateBadge\(ps\.source !== 'workshop'/.test(app), 'شاشة تعديل القطاع مش عليها شارة');
 console.log('✓ 6 اختبار ناجح (السعر التقديري معلَّم)');
