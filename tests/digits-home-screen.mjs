@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const dict = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
 const AR = /[\u0660-\u0669]/;
-const keys = ['setup.note'];
+const keys = ['setup.note', 'setup.note1', 'setup.note2', 'setup.noteFew', 'setup.noteMany'];
 for (const k of keys) {
   const m = dict.match(new RegExp("'" + k.replace('.', '\\.') + "':\\s*'((?:[^'\\\\]|\\\\.)*)'"));
   assert.ok(m, 'مفتاح مش موجود: ' + k);
