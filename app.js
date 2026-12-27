@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1117 · 2026-12-27';
+const APP_VERSION = 'v1118 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1117'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1118'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -15802,10 +15802,10 @@ function viewPurchaseNew() {
       <div style="width:90px"><label>اللون</label><input data-lf="color" data-i="${i}" value="${esc(v.color || colourLabel('أبيض'))}"></div>
     </div>
     <div class="row" style="margin-top:6px">
-      <div style="flex:1"><label>أعواد</label><input data-lf="bars" data-i="${i}" type="text" inputmode="decimal"></div>
-      <div style="flex:1"><label>وزن كجم</label><input data-lf="totalKg" data-i="${i}" type="text" inputmode="decimal" placeholder="اختياري"></div>
-      <div style="flex:1"><label>${esc(t('buy.pricePerKg', { c: curLabel() }))}</label><input data-lf="pricePerKg" data-i="${i}" type="text" inputmode="decimal" placeholder="${esc(t('buy.pricePerKgPh'))}"></div>
-      <div style="flex:1"><label>أو سعر العود (ج/عود)</label><input data-lf="pricePerBar" data-i="${i}" type="text" inputmode="decimal" placeholder="سعر العود"></div>
+      <div style="flex:1"><label>أعواد</label><input data-lf="bars" data-i="${i}" type="text" inputmode="decimal" value="${v.bars != null ? esc(v.bars) : ''}"></div>
+      <div style="flex:1"><label>وزن كجم</label><input data-lf="totalKg" data-i="${i}" type="text" inputmode="decimal" placeholder="اختياري" value="${v.totalKg != null ? esc(v.totalKg) : ''}"></div>
+      <div style="flex:1"><label>${esc(t('buy.pricePerKg', { c: curLabel() }))}</label><input data-lf="pricePerKg" data-i="${i}" type="text" inputmode="decimal" placeholder="${esc(t('buy.pricePerKgPh'))}" value="${v.pricePerKg != null ? esc(v.pricePerKg) : ''}"></div>
+      <div style="flex:1"><label>أو سعر العود (ج/عود)</label><input data-lf="pricePerBar" data-i="${i}" type="text" inputmode="decimal" placeholder="سعر العود" value="${v.pricePerBar != null ? esc(v.pricePerBar) : ''}"></div>
     </div>
   </div>`;
   view().innerHTML = `
