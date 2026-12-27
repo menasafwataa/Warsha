@@ -237,6 +237,10 @@ export function stockValuation(docs = {}, method = 'fifo') {
       profileSystem: g.profileSystem, role: g.role, color: g.color,
       barsIn: inBars, barsOut: out ? out.bars : 0, barsLeft: res.remainingBars,
       consumedCost: r2(afterReturns.consumedCost + res.consumedCost),
+      // v1043: نفصل اللي اتصرف لأوامر عن اللي رجع للمورد — الشاشة كانت بتسمّي
+      // الاتنين «تكلفة اللي اتصرف» وده كان بيتناقض مع «صرف لأوامر 0».
+      issuedCost: r2(res.consumedCost),
+      returnedCost: r2(afterReturns.consumedCost),
       remainingValue: res.remainingValue,
       unknownConsumed: afterReturns.unknownBars + res.unknownBars,
       unknownRemaining: res.remainingUnknown,
@@ -250,18 +254,20 @@ export function stockValuation(docs = {}, method = 'fifo') {
     if (layers.some((g) => g.key === c.key)) continue;
     groups.push({
       profileSystem: c.profileSystem, role: c.role, color: c.color,
-      barsIn: 0, barsOut: c.bars, barsLeft: 0, consumedCost: 0, remainingValue: 0,
+      barsIn: 0, barsOut: c.bars, barsLeft: 0, consumedCost: 0, issuedCost: 0, returnedCost: 0, remainingValue: 0,
       unknownConsumed: 0, unknownRemaining: 0, unknownBars: 0, shortBars: c.bars, byWhy: c.byWhy
     });
   }
   const totals = groups.reduce((a, g) => ({
     remainingValue: r2(a.remainingValue + g.remainingValue),
     consumedCost: r2(a.consumedCost + g.consumedCost),
+    issuedCost: r2(a.issuedCost + g.issuedCost),
+    returnedCost: r2(a.returnedCost + g.returnedCost),
     barsLeft: a.barsLeft + g.barsLeft,
     unknownBars: a.unknownBars + g.unknownBars,
     unknownConsumed: a.unknownConsumed + g.unknownConsumed,
     unknownRemaining: a.unknownRemaining + g.unknownRemaining
-  }), { remainingValue: 0, consumedCost: 0, barsLeft: 0, unknownBars: 0, unknownConsumed: 0, unknownRemaining: 0 });
+  }), { remainingValue: 0, consumedCost: 0, issuedCost: 0, returnedCost: 0, barsLeft: 0, unknownBars: 0, unknownConsumed: 0, unknownRemaining: 0 });
   return { method: method === 'lifo' ? 'lifo' : 'fifo', groups, totals };
 }
 
