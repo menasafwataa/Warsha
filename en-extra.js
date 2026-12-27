@@ -1340,6 +1340,7 @@ export const AR_EN = {
   'سيلكون': 'Silicone',
   'شريط شعر (بريش)': 'Brush strip',
   'طرمبة (ماكينة سحاب)': 'Pump (sliding machine)',
+  'سيلكون وكاوتش': 'Silicone and rubber',
   'باب': 'Door',
   'وحدة مطبخ': 'Kitchen unit',
   'ثابت (زجاج في حلق)': 'Fixed (glass in frame)',
