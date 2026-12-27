@@ -13,7 +13,7 @@ const check = (anchor, name) => {
   assert.ok(/const after = Math\.round\(\(before - (amount|amt)\)/.test(block), name + ': السؤال مش بيحسب الرصيد الناتج');
   assert.ok(/if \(after < 0\)/.test(block), name + ': السؤال مش مربوط بالرصيد السالب');
   assert.ok(/confirmSheet\(/.test(block), name + ': مفيش شيت تأكيد');
-  assert.ok(/if \(!okPay\)/.test(block), name + ': الإلغاء مش بيمنع الحفظ');
+  assert.ok(/if \(!ok\w*\) return;|if \(!ok\w*\) \{/.test(block), name + ': الإلغاء مش بيمنع الحفظ');
   assert.ok(!/blockSave\(/.test(block) && !/throw /.test(block), name + ': بقى منع مش تحذير');
   return block;
 };
@@ -22,4 +22,6 @@ check("kind === 'payment' && rec.method && rec.method !== 'cheque'", 'سند ا�
 const sheet = check("cashChoice && (!cashSel || cashSel.value === 'cash')", 'دفعات الصنايعية');
 assert.ok(/if \(btn\) btn.disabled = false; return;/.test(sheet), 'دفعات الصنايعية: الزرار بيفضل مقفول بعد الإلغاء');
 assert.ok(/بعد الدفعة — تكمل؟/.test(sheet), 'نص السؤال مش واضح');
-console.log('✓ 13 اختبار ناجح (تأكيد الدفع قبل الحفظ في المكانين)');
+const exp = check("$('#addEx').onclick", 'المصروفات');
+assert.ok(/بعد المصروف — تكمل؟/.test(exp), 'نص سؤال المصروف مش واضح');
+console.log('✓ 17 اختبار ناجح (تأكيد الخزنة قبل الحفظ: سند دفع · دفعات صنايعية · مصروفات)');
