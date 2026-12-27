@@ -50,7 +50,7 @@ ok('سطور أمر الشغل بالعربي زي الأول');
 
 const enRows = workOrderRows(order, { workshop: { name: 'My workshop' } }, 'en');
 const enText = enRows.map((r) => r.text || '').join(' | ');
-for (const want of ['Work order 7', 'Stage: Making', 'Customer:', 'Total', 'Deposit', 'Due', 'Delivery:', 'Area']) {
+for (const want of ['Work order 7', 'Stage: Making', 'Customer:', 'Total', 'Deposit', 'Due', 'Delivery: 30 December 2026', 'Area']) {
   assert.ok(enText.includes(want), 'ناقص في الإنجليزي: ' + want + ' — ' + enText.slice(0, 120));
 }
 // اللي بيفضل عربي هو بيانات المستخدم بس (اسم العميل واسم البند) — مش تسمية
