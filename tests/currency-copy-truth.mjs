@@ -38,7 +38,11 @@ const bcw = t('ord.belowCostWhy', { price: '1,000', cost: '1,100', cur: 'ر.س' 
 assert.ok(!/ ج /.test(bcw) && !/ج\//.test(bcw) && bcw.includes('ر.س'), 'شرح أقل من التكلفة لسه «ج»: ' + bcw);
 const app3 = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 assert.ok(!/سعر الكيلو \(ج\/كجم\)/.test(app3), 'خانة سعر الكيلو لسه (ج/كجم)');
-assert.ok(/سعر الكيلو \(\$\{curLabel\(\)\}\/كجم\)/.test(app3), 'خانة سعر الكيلو مش بتاخد عملة الورشة');
+// v1072: التسمية بقت من القاموس (buy.pricePerKg) — نفس الرمز من curLabel()، ومفيش حرف عملة ثابت
+assert.ok(/t\('buy\.pricePerKg', \{ c: curLabel\(\) \}\)/.test(app3), 'خانة سعر الكيلو مش بتاخد عملة الورشة');
+const i18nKg = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
+assert.ok(/'buy\.pricePerKg': '[^']*\{c\}[^']*'/.test(i18nKg), 'تسمية سعر الكيلو في القاموس مش بتاخد {c}');
+assert.ok(!/'buy\.pricePerKg': '[^']*(\(ج\)|جنيه|EGP)/.test(i18nKg), 'تسمية سعر الكيلو فيها حرف عملة ثابت');
 ok('نصوص الكيلو والمتر بتاخد عملة الورشة');
 
 console.log(`${n} اختبار ناجح (نص العملات مطابق للسلوك)`);

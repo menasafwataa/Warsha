@@ -33,14 +33,16 @@ ok('مفيش «(ج)» مكتوبة بالإيد في الكود');
 const i18nRaw = readFileSync(new URL('../i18n.js', import.meta.url), 'utf8');
 // ٣) الخانات التسعة بتقرا الرمز من الدالة
 for (const want of [
-  'القيمة (${curLabel()} في اليوم',
+  // v1072: من القاموس (wk.value) — نفس الرمز من curLabel()
+  "t('wk.value', { c: curLabel() })",
   'سعر اليومية (${curLabel()})',
   'مبلغ ${label} (${curLabel()})',
   'سعر المتر (${curLabel()})',
   'مبلغ الدفعة (${curLabel()})',
   // v1066: تسمية سعر العود بقت من القاموس (paint.pricePerBar) — نفس الرمز من curLabel()
   "t('paint.pricePerBar', { c: curLabel() })",
-  'القيمة (${curLabel()})',
+  // v1072: خانة قيمة العميل المحتمل بقت من القاموس (lead.value)
+  "t('lead.value', { c: curLabel() })",
   'amountLabel || `المبلغ (${curLabel()})`'
 ]) {
   assert.ok(app.includes(want), 'ناقص: ' + want);

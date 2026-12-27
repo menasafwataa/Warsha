@@ -8370,7 +8370,7 @@ function viewSupplier(id) {
           <div style="flex:1.4"><label>${esc(ps.name || k)}</label>
             <div class="muted" style="font-size:12px">${cur.pricePerBar > 0 || cur.pricePerKg > 0 ? 'مسجّل' : 'مش متسجل'}</div></div>
           <div style="width:110px"><label>سعر العود (ج/عود)</label><input data-sp="${esc(k)}" data-spf="pricePerBar" type="text" inputmode="decimal" value="${cur.pricePerBar > 0 ? esc(cur.pricePerBar) : ''}" placeholder="سعر العود"></div>
-          <div style="width:110px"><label>سعر الكيلو (${curLabel()}/كجم)</label><input data-sp="${esc(k)}" data-spf="pricePerKg" type="text" inputmode="decimal" value="${cur.pricePerKg > 0 ? esc(cur.pricePerKg) : ''}" placeholder="سعر الكيلو"></div>
+          <div style="width:110px"><label>${esc(t('buy.pricePerKg', { c: curLabel() }))}</label><input data-sp="${esc(k)}" data-spf="pricePerKg" type="text" inputmode="decimal" value="${cur.pricePerKg > 0 ? esc(cur.pricePerKg) : ''}" placeholder="${esc(t('buy.pricePerKgPh'))}"></div>
         </div>`;
       }).join('')}
     </div>
@@ -9698,7 +9698,7 @@ function viewWorkerNew() {
     <div class="field"><label>نوع الأجر</label><select name="wageType">
       ${state.settings.wageTypes.map((w) => `<option value="${esc(w.key)}">${esc(wageTypeLabel(w.name))}</option>`).join('')}
     </select></div>
-    <div class="field"><label>القيمة (${curLabel()} في اليوم / للقطعة / للمتر / ٪)</label><input name="rate" type="text" inputmode="decimal" required></div>
+    <div class="field"><label>${esc(t('wk.value', { c: curLabel() }))}</label><input name="rate" type="text" inputmode="decimal" required></div>
     <button class="btn primary block" type="submit">حفظ</button></form>`;
   $('#f').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -9990,7 +9990,7 @@ function viewExpenses() {
         <option value="">اختار الحساب…</option>
         ${accountsOf(state.settings).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
       </select>
-      <p class="muted" style="font-size:12px;margin:4px 2px 0">إجباري: المصروف بينزل من الحساب اللي تختاره — إيجار بتحويل بنكي مش من الخزنة.</p></div>
+      <p class="muted" style="font-size:12px;margin:4px 2px 0">${esc(t('exp.accountNote'))}</p></div>
       <div class="field"><label>ملاحظة</label><input id="exNote"></div>
       <label style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)"><input type="checkbox" id="exRec" style="width:auto;min-height:auto"> متكرر كل شهر</label>
       <button class="btn primary block" id="addEx" style="margin-top:10px">إضافة المصروف</button>
@@ -15542,7 +15542,7 @@ function viewPurchaseNew() {
     <div class="row" style="margin-top:6px">
       <div style="flex:1"><label>أعواد</label><input data-lf="bars" data-i="${i}" type="text" inputmode="decimal"></div>
       <div style="flex:1"><label>وزن كجم</label><input data-lf="totalKg" data-i="${i}" type="text" inputmode="decimal" placeholder="اختياري"></div>
-      <div style="flex:1"><label>سعر الكيلو (${curLabel()}/كجم)</label><input data-lf="pricePerKg" data-i="${i}" type="text" inputmode="decimal" placeholder="سعر الكيلو"></div>
+      <div style="flex:1"><label>${esc(t('buy.pricePerKg', { c: curLabel() }))}</label><input data-lf="pricePerKg" data-i="${i}" type="text" inputmode="decimal" placeholder="${esc(t('buy.pricePerKgPh'))}"></div>
       <div style="flex:1"><label>أو سعر العود (ج/عود)</label><input data-lf="pricePerBar" data-i="${i}" type="text" inputmode="decimal" placeholder="سعر العود"></div>
     </div>
   </div>`;
@@ -19872,7 +19872,7 @@ function viewExport() {
   view().innerHTML = `
     <div class="card">
       <h2>تصدير</h2>
-      <p class="muted">كل تقرير بيتنزّل ملف CSV بيفتح في Excel بالعربي على طول (بترميز UTF-8). الأعمدة بأسماء عربية، والأرقام زي ما هي على الشاشة.</p>
+      <p class="muted">${esc(t('exp.csvNote'))}</p>
     </div>
     <div class="list">
       ${ds.map((d) => `<div class="item">
@@ -20866,7 +20866,7 @@ function viewPipeline() {
         <div style="flex:1"><label>التليفون</label><input id="leadPhone" inputmode="tel" placeholder="01..."></div>
       </div>
       <div class="row">
-        <div style="flex:1"><label>القيمة (${curLabel()})</label><input id="leadValue" type="text" inputmode="decimal" placeholder="مش متسجلة"></div>
+        <div style="flex:1"><label>${esc(t('lead.value', { c: curLabel() }))}</label><input id="leadValue" type="text" inputmode="decimal" placeholder="مش متسجلة"></div>
         <div style="flex:1"><label>المصدر</label><input id="leadSource" placeholder="توصية / واتساب / معرض"></div>
       </div>
       <div class="field"><label>ملاحظة</label><input id="leadNote" placeholder="اللي العميل عايزه"></div>
