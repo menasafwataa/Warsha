@@ -29,4 +29,16 @@ const app2 = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 assert.ok(/t\('cur\.rate', \{ cur: curLabel\(\) \}\)/.test(app2), 'الشاشة مش بتمرّر عملة الورشة لخانة السعر');
 ok('خانة سعر التحويل بتاخد عملة الورشة');
 
+// ٣) نصوص الكيلو/المتر ما تقولش «ج» — تاخد عملة الورشة
+const est = t('profit.estimate', { n: '2', p: '95', cur: 'ر.س' }, 'ar');
+assert.ok(!/ج\//.test(est) && est.includes('ر.س'), 'نص القطاع التقديري لسه «ج»: ' + est);
+const bc = t('ord.belowCost', { diff: '10', cur: 'ر.س' }, 'ar');
+assert.ok(!/ج\//.test(bc) && bc.includes('ر.س'), 'نص أقل من التكلفة لسه «ج»: ' + bc);
+const bcw = t('ord.belowCostWhy', { price: '1,000', cost: '1,100', cur: 'ر.س' }, 'ar');
+assert.ok(!/ ج /.test(bcw) && !/ج\//.test(bcw) && bcw.includes('ر.س'), 'شرح أقل من التكلفة لسه «ج»: ' + bcw);
+const app3 = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+assert.ok(!/سعر الكيلو \(ج\/كجم\)/.test(app3), 'خانة سعر الكيلو لسه (ج/كجم)');
+assert.ok(/سعر الكيلو \(\$\{curLabel\(\)\}\/كجم\)/.test(app3), 'خانة سعر الكيلو مش بتاخد عملة الورشة');
+ok('نصوص الكيلو والمتر بتاخد عملة الورشة');
+
 console.log(`${n} اختبار ناجح (نص العملات مطابق للسلوك)`);
