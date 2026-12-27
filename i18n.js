@@ -1449,6 +1449,10 @@ const DICT = {
     'estb.labour': 'المصنعية {n} {cur}/م²',
     'estb.fix': 'عدّل الأرقام من الإعدادات',
     'est.tag2': 'تقديري',
+    'est.priceHint': 'سعر تقديري — عدّله لسعر شرائك.',
+    'gap.kgEstimate': 'سعر الكيلو تقديري ({n})',
+    'gap.kgEstimateWhy': 'عدّله لسعر شرائك عشان التكلفة والربح يبقوا حقيقيين',
+
     'cat.loading': 'بيحمّل كتالوج السوق…',
     'cat.loadingHint': 'الكتالوج بيتحمّل أول مرة بس، وبعدها بيفتح أوف لاين زي أي شاشة.',
     'cat.loadFailed': 'الكتالوج مش موجود على الجهاز',
@@ -4652,6 +4656,10 @@ const DICT = {
     'estb.labour': 'fabrication {n} {cur}/m²',
     'estb.fix': 'Change the numbers in settings',
     'est.tag2': 'estimated',
+    'est.priceHint': 'Estimated price — set your buying price.',
+    'gap.kgEstimate': 'Price per kg is estimated ({n})',
+    'gap.kgEstimateWhy': 'set your buying price so cost and profit are real',
+
     'cat.loading': 'Loading the market catalogue…',
     'cat.loadingHint': 'It downloads once, then the screen opens offline like any other.',
     'cat.loadFailed': 'The catalogue is not on this device',

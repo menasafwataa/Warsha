@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1101 · 2026-12-25';
+const APP_VERSION = 'v1102 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1101'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1102'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -3661,7 +3661,9 @@ function viewEditor(orderId) {
         const labour = r2c(r2c(cost.total) - materials - waste - extras);
         const parts = [t('ord.workCostMaterials', { v: egp(materials) }), t('ord.workCostWaste', { v: egp(waste) }), t('ord.workCostLabour', { v: egp(labour) })];
         if (extras > 0) parts.push(t('ord.workCostExtras', { v: egp(extras) }));
-        return `<div class="sum" style="margin-top:2px"><span>${t('ord.workCost')}</span><b>${egp(cost.total)}</b></div>
+        let priceIsEstimate = false;
+        try { priceIsEstimate = estimateInputs(state.settings || {}).prices.length > 0; } catch (e) { void e; }
+        return `<div class="sum" style="margin-top:2px"><span>${t('ord.workCost')} ${estimateBadge(priceIsEstimate)}</span><b>${egp(cost.total)}</b></div>
           <div class="muted" style="font-size:12px;text-align:start;margin:2px 4px 0">${esc(parts.join(' + '))}</div>`;
       })() : ''}
       <div class="row" style="gap:6px;margin-top:8px">
@@ -8710,6 +8712,10 @@ function setupGaps() {
   const s = state.settings || {};
   const gaps = [];
   if (!((s.pricing || {}).salePerM2 > 0)) gaps.push({ name: t('gap.salePerM'), href: '#/settings', why: t('gap.salePerMWhy') });
+  // v1102: سعر الكيلو لسه تقديري — من أول حاجات الورشة تعدّلها لسعر شرائها
+  let estPrices = 0;
+  try { estPrices = estimateInputs(s).prices.length; } catch (e) { void e; }
+  if (estPrices > 0) gaps.push({ name: t('gap.kgEstimate', { n: arDigits(estPrices) }), href: '#/settings/profiles', why: t('gap.kgEstimateWhy') });
   const profiles = Object.values(s.profileSystems || {});
   const noPrice = profiles.filter((ps) => !(pnum(ps.pricePerM) > 0) && !(pnum(ps.pricePerKg) > 0));
   if (noPrice.length) gaps.push({ name: t('gap.profileNoPrice', { n: noPrice.length }), href: '#/settings/profiles', why: t('gap.profileWhy') });
@@ -9418,7 +9424,8 @@ function viewMaterialEdit(key) {
   const roleNames = { frame: 'قايم/حلق', sash: 'درفة', bead: 'كعب', threshold: 'عتبة' };
   const psCards = Object.entries(ps).map(([k, p], i) => `<div class="card" data-ps="${esc(k)}">
     <div class="field"><label>اسم القطاع</label><input data-psf="${esc(k)}" data-f="name" value="${esc(p.name || k)}"></div>
-    <div class="field"><label>سعر الكيلو (فاضي = مش متسجل) ${estimateBadge(ps.source === 'estimate' || ps.verified === false, ps.priceUpdatedAt)}</label><input data-psf="${esc(k)}" data-f="pricePerKg" type="text" inputmode="decimal" value="${p.pricePerKg != null ? esc(p.pricePerKg) : ''}"></div>
+    <div class="field"><label>سعر الكيلو (فاضي = مش متسجل) ${estimateBadge(ps.source !== 'workshop' || ps.verified === false, ps.priceUpdatedAt)}</label><input data-psf="${esc(k)}" data-f="pricePerKg" type="text" inputmode="decimal" value="${p.pricePerKg != null ? esc(p.pricePerKg) : ''}">
+      ${ps.source !== 'workshop' || ps.verified === false ? `<p class="muted" style="font-size:12px;margin:2px 2px 0">${esc(t('est.priceHint'))}</p>` : ''}</div>
     ${Object.entries(p.weights || {}).map(([role, w]) => `<div class="field"><label>وزن ${esc(roleNames[role] || role)} كجم/م</label><input data-psw="${esc(k)}" data-role="${esc(role)}" type="text" inputmode="decimal" value="${esc(w)}"></div>`).join('')}
   </div>`).join('');
   view().innerHTML = `
@@ -9426,7 +9433,8 @@ function viewMaterialEdit(key) {
       <div class="card">
         <div class="field"><label>اسم الخامة</label><input name="name" value="${esc(m.name || key)}"></div>
         <div class="field"><label>سعر المتر للورشة (فاضي = مش متسجل)</label><input name="salePerM2" type="text" inputmode="decimal" value="${m.salePerM2 > 0 ? esc(m.salePerM2) : ''}"></div>
-        <div class="field"><label>سعر الكيلو (فاضي = مش متسجل) ${estimateBadge(m.source === 'estimate' || m.verified === false, m.priceUpdatedAt)}</label><input name="pricePerKg" type="text" inputmode="decimal" value="${m.pricePerKg != null ? esc(m.pricePerKg) : ''}"></div>
+        <div class="field"><label>سعر الكيلو (فاضي = مش متسجل) ${estimateBadge(m.source !== 'workshop' || m.verified === false, m.priceUpdatedAt)}</label><input name="pricePerKg" type="text" inputmode="decimal" value="${m.pricePerKg != null ? esc(m.pricePerKg) : ''}">
+          ${m.source !== 'workshop' || m.verified === false ? `<p class="muted" style="font-size:12px;margin:2px 2px 0">${esc(t('est.priceHint'))}</p>` : ''}</div>
         <div class="field"><label>أرقام تقديرية؟</label><select name="estimated"><option value="1" ${m.estimated ? 'selected' : ''}>تقديري</option><option value="0" ${!m.estimated ? 'selected' : ''}>مضبوط</option></select></div>
       </div>
       <div class="card">
