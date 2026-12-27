@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { orderReadiness, READY_DONE_STATES, READY_STATE_ICONS, READY_STATE_COLORS } from '../readiness.js';
 import { purchaseFromOrder, receiveInto } from '../purchaseorders.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
+import { t as tr, setLang } from '../i18n.js';
 
 let pass = 0;
 const t = (name, fn) => { fn(); pass++; console.log('  ✓', name); };
@@ -75,6 +76,17 @@ t('كل حالة في الكارت ليها أيقونة ولون — مفيش u
     assert.ok(READY_STATE_ICONS[st], `الحالة ${st} من غير أيقونة`);
     assert.ok(READY_STATE_COLORS[st], `الحالة ${st} من غير لون`);
   }
+});
+
+t('سطر «المقاسات والتصميم» اللي خلص مش بكلمة الزرار', () => {
+  setLang('ar');
+  const done = tr('ready.design.done');
+  const btn = tr('ready.fix');
+  assert.equal(done, 'تام', 'السطر لازم يقول «تام»');
+  assert.notEqual(done, btn, 'نفس كلمة زرار الإصلاح بتتقرا كإن فيه حاجة ناقصة');
+  setLang('en');
+  assert.equal(tr('ready.design.done'), 'Complete');
+  setLang('ar');
 });
 
 console.log(`\n${pass} اختبار ناجح (جاهزية التنفيذ — الصرف من المخزن)`);

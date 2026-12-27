@@ -2233,7 +2233,7 @@ const DICT = {
     'ready.fix.delivery': 'حدّد ميعاد التسليم',
     'ready.design.label': 'المقاسات والتصميم',
     'ready.design.missing': 'ناقص: {list}',
-    'ready.design.done': 'كمّل',
+    'ready.design.done': 'تام',
     'ready.price.label': 'التسعير',
     'ready.price.missing': 'سعر المتر مش متسجل',
     'ready.price.done': 'متسعّر',
