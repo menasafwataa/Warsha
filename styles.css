@@ -291,9 +291,6 @@ html.kbd #toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
     border: 0 !important; padding: 0.4mm 0 !important; font-size: 9.5pt; text-align: start;
     min-width: 0; overflow-wrap: anywhere;
   }
-  body.print-receipt :is(.paper, .doc-print) td::before { content: attr(data-label); font-weight: 700; color: #000; flex: 0 0 auto; }
-  /* مستند الفاتورة/العرض بياخد العنوان القصير (المقاس · السعر) بدل العنوان الطويل */
-  body.print-receipt .doc-print td::before { content: attr(data-rlabel); }
   body.print-receipt :is(.paper, .doc-print) td:empty { display: none; }
   body.print-receipt :is(.paper, .doc-print) td.num { text-align: end; }
   /* الرسم مش بيتطبع على رول الإيصالات: بياخد نص الورقة ومش مقروء */
@@ -744,6 +741,17 @@ body.print-receipt .paper td::before, body.print-receipt .paper td::after { cont
 @media print {
   .paper td::before, .paper td::after,
   .doc-print td::before, .doc-print td::after { content: none !important; display: none !important; }
+
+/* v1083: الوضع الافتراضي في الطباعة إن مفيش تسميات خانات (v718) — وده صح لـA4.
+   لكن على الرول مفيش رأس جدول، فالتسمية هي اللي بتقول الرقم معناه إيه.
+   القاعدة دي بعد القاعدة العامة وبأولوية أعلى، فبتغلبها في وضع الرول بس. */
+@media print {
+  body.print-receipt :is(.paper, .doc-print) tbody td::before {
+    content: attr(data-label) !important; display: block !important;
+    font-weight: 700; color: #000; flex: 0 0 auto; margin-inline-end: 3mm;
+  }
+  body.print-receipt .doc-print tbody td::before { content: attr(data-rlabel) !important; }
+}
   .paper table, .doc-print table { display: table !important; }
   .paper thead, .doc-print thead { display: table-header-group !important; }
   .paper tr, .doc-print tr { display: table-row !important; }
