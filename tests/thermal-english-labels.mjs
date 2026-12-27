@@ -62,7 +62,9 @@ ok('أمر الشغل الإنجليزي كله إنجليزي غير بيانا
 // ٥) التطبيق بيمرّر لغة المستند للورقتين
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 assert.ok(/receiptCanvas\(minv, state\.settings, paperMm === 58 \? 384 : 576, paperLangInv\)/.test(app), 'الإيصال مش بياخد لغة المستند');
-assert.ok(/workOrderPreview\(o, state\.settings, \{ paperMm, lang: paperLang \}\)/.test(app), 'أمر الشغل مش بياخد لغة المستند');
+assert.ok(/workOrderPreview\(oPaper, state\.settings, \{ paperMm, lang: paperLang \}\)/.test(app), 'أمر الشغل مش بياخد لغة المستند');
+assert.ok(/name: docItemName\(l, paperLangInv\)/.test(app), 'بنود الإيصال مش بتتترجم');
+assert.ok(/name: docItemName\(l, paperLang\)/.test(app), 'بنود أمر الشغل مش بتتترجم');
 assert.ok(/printThermal\(minv, state\.settings, \{ paperMm, lang: paperLangInv \}\)/.test(app), 'الطباعة الحرارية مش بتاخد اللغة');
 ok('الشاشة بتمرّر لغة المستند للورقة الحرارية');
 
