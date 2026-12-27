@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1053 · 2026-12-27';
+const APP_VERSION = 'v1054 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1053'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1054'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -5557,15 +5557,17 @@ function viewOrder(id) {
       // v745: الورقة الحرارية عربي دايمًا — كانت بتطبع العملة «ج» بدل «ج.م» والتاريخ
       // بصيغة إنجليزي مقلوبة («December 2026 23») لأن لغة الفلوس كانت لغة الشاشة.
       const prevLang = moneyLang();
-      setMoneyLang('ar');
+      // الورقة الحراري بتتبع لغة المستند زي A4 — ورشة إنجليزية ورقها كله إنجليزي
+      const paperLang = state.docLang || getLang();
+      setMoneyLang(paperLang);
       try {
       if (typeof navigator === 'undefined' || !('bluetooth' in navigator)) {
-        const url = workOrderPreview(o, state.settings, { paperMm });
+        const url = workOrderPreview(o, state.settings, { paperMm, lang: paperLang });
         if (!url) { toast(getLang() === 'en' ? 'Could not draw the 80 mm sheet.' : 'مش قادر أرسم ورقة 80 مم.', TOAST_MS_BLOCK); return; }
         showPreviewDialog(url, paperMm);
         return;
       }
-      await printWorkOrderThermal(o, state.settings, { paperMm });
+      await printWorkOrderThermal(o, state.settings, { paperMm, lang: paperLang });
       toast(t('print.sent'));
       } finally { setMoneyLang(prevLang); }
     } catch (e) {
@@ -6979,7 +6981,9 @@ function viewInvoice(id, draft = null) {
     if (incompleteToast(order || inv)) return;
     // v745: نفس إصلاح الورقة الحرارية — عملة «ج.م» وتاريخ عربي بالترتيب الصح
     const prevLangInv = moneyLang();
-    setMoneyLang('ar');
+    // نفس قاعدة أمر الشغل: لغة المستند مش لغة عربي مفروضة
+    const paperLangInv = state.docLang || getLang();
+    setMoneyLang(paperLangInv);
     // v753: المعاينة كانت بتقرا العرض المحفوظ وقت التحميل — الاختيار الجديد كان بيتجاهل.
     // بنقرا قيمة الاختيار لحظة الضغط، ومنحفظهاش للاستخدام بعد كده بس.
     const pSel = $('#orderPaper');
@@ -7002,9 +7006,9 @@ function viewInvoice(id, draft = null) {
       }
     };
     let cv = null;
-    try { cv = receiptCanvas(minv, state.settings, paperMm === 58 ? 384 : 576); } catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); return undefined; }
+    try { cv = receiptCanvas(minv, state.settings, paperMm === 58 ? 384 : 576, paperLangInv); } catch (e) { toast(String((e && e.message) || e), TOAST_MS_BLOCK); return undefined; }
     const canBt = typeof navigator !== 'undefined' && 'bluetooth' in navigator && !!navigator.bluetooth;
-    showPreviewDialog(cv.toDataURL('image/png'), paperMm, canBt ? () => printThermal(minv, state.settings, { paperMm }) : null);
+    showPreviewDialog(cv.toDataURL('image/png'), paperMm, canBt ? () => printThermal(minv, state.settings, { paperMm, lang: paperLangInv }) : null);
     setMoneyLang(prevLangInv);
     return undefined;
   };

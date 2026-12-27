@@ -7,14 +7,77 @@ const WIDTHS = { 58: 384, 80: 576 };
 import { arDate, arDigitsKeepingPhones, arDatesInText, egpIn, egpMinusIn, moneyCurrency, unitSize } from './model.js';
 import { workshopCurrency } from './currencies.js';
 
-/** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق. */
-const digitsOn = (ctx) => {
+/** كل نص بيترسم على الكانفس بيعدي من هنا: أرقام عربية زي الشاشة والورق.
+ *  في الورقة الإنجليزية الأرقام لاتينية زي A4 — فمفيش تحويل. */
+const digitsOn = (ctx, lang) => {
+  if (String(lang || 'ar').toLowerCase().startsWith('en')) return ctx;
   const raw = ctx.fillText.bind(ctx);
   ctx.fillText = (text, x, y, maxWidth) => raw(arDigitsKeepingPhones(arDatesInText(text)), x, y, maxWidth);
   return ctx;
 };
 
-export function receiptCanvas(inv, settings, dots = 576) {
+// ===== لغة الورقة الحرارية =====
+// الورق الحراري بيتبع لغة المستند زي A4: ورشة إنجليزية كل ورقها إنجليزي.
+// العربي هو الافتراضي وبيطلع بالحرف زي الأول (نفس التسميات ونفس الترتيب).
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const isEn = (lang) => String(lang || 'ar').toLowerCase().startsWith('en');
+const dateIn = (iso, lang) => {
+  if (!isEn(lang)) return arDate(iso);
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(iso || '');
+  const name = EN_MONTHS[Number(m[2]) - 1];
+  if (!name) return String(iso || '');
+  return `${Number(m[3])} ${name} ${m[1]}`;
+};
+
+/** كل تسمية على الورقة الحرارية: العربي زي ما كان بالحرف، والإنجليزي ترجمته. */
+export const THERMAL_LABELS = {
+  workshop: { ar: 'الورشة', en: 'Workshop' },
+  invoice: { ar: 'فاتورة', en: 'Invoice' },
+  workOrder: { ar: 'أمر شغل', en: 'Work order' },
+  customer: { ar: 'العميل', en: 'Customer' },
+  qty: { ar: 'عدد', en: 'Qty' },
+  stage: { ar: 'المرحلة', en: 'Stage' },
+  colour: { ar: 'اللون', en: 'Colour' },
+  area: { ar: 'مساحة', en: 'Area' },
+  m2: { ar: 'م²', en: 'm²' },
+  tax: { ar: 'ضريبة', en: 'Tax' },
+  beforeDiscount: { ar: 'الشغل قبل الخصم', en: 'Work before discount' },
+  beforeDiscountShort: { ar: 'قبل الخصم', en: 'Before discount' },
+  discount: { ar: 'الخصم', en: 'Discount' },
+  total: { ar: 'الإجمالي', en: 'Total' },
+  totalWithTax: { ar: 'الإجمالي شامل الضريبة', en: 'Total incl. tax' },
+  wsTaxNo: { ar: 'رقم ضريبي للورشة', en: 'Workshop tax no.' },
+  custTaxNo: { ar: 'رقم ضريبي للعميل', en: 'Customer tax no.' },
+  custTaxMissing: { ar: 'الرقم الضريبي للعميل مش متسجل', en: 'Customer tax number not recorded' },
+  returns: { ar: 'المرتجعات', en: 'Returns' },
+  net: { ar: 'الصافي', en: 'Net' },
+  paid: { ar: 'المدفوع', en: 'Paid' },
+  due: { ar: 'الباقي', en: 'Due' },
+  deposit: { ar: 'المقدم', en: 'Deposit' },
+  cashBack: { ar: 'كاش اترد للعميل', en: 'cash refunded' },
+  incl: { ar: 'منها', en: 'incl.' },
+  vatNote: { ar: 'غير شامل ضريبة القيمة المضافة {r}٪ تُضاف على الفاتورة', en: 'VAT {r}% not included — added on the invoice' },
+  delivery: { ar: 'التسليم', en: 'Delivery' },
+  note: { ar: 'ملاحظة', en: 'Note' }
+};
+
+export function thermalLabel(key, lang = 'ar') {
+  const row = THERMAL_LABELS[key];
+  if (!row) return key;
+  const v = isEn(lang) ? row.en : row.ar;
+  return v == null ? key : v;
+}
+
+const STAGE_AR = { new: 'مقاس', making: 'تصنيع', installing: 'تركيب', done: 'تم', measure: 'مقاس', fabricate: 'تصنيع', install: 'تركيب' };
+const STAGE_EN = { new: 'Measure', making: 'Making', installing: 'Installation', done: 'Done', measure: 'Measure', fabricate: 'Making', install: 'Installation' };
+const stageIn = (stage, lang) => {
+  const map = isEn(lang) ? STAGE_EN : STAGE_AR;
+  return map[stage] || stage;
+};
+
+export function receiptCanvas(inv, settings, dots = 576, lang = 'ar') {
+  const L = (k) => thermalLabel(k, lang);
   // كل المقاسات محسوبة على عرض الورقة: ٥٧٦ نقطة = ٨٠ مم، ٣٨٤ = ٥٨ مم.
   // قبل كده الخطوط والمسافات كانت ثابتة على مقاس ٨٠، فالورقة ٥٨ كانت بترسم
   // نص أعرض من الورقة والمبالغ بتتقص («,000 ج.م»).
@@ -26,7 +89,7 @@ export function receiptCanvas(inv, settings, dots = 576) {
   const h = sc(60) + rows * sc(26) + sc(190) + (Number(inv.returned) > 0 ? sc(44) : 0) + (Number(inv.discountAmount) > 0 ? sc(44) : 0) + sc(30);
   const cv = document.createElement('canvas');
   cv.width = dots; cv.height = h;
-  const ctx = digitsOn(cv.getContext('2d'));
+  const ctx = digitsOn(cv.getContext('2d'), lang);
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, dots, h);
   ctx.fillStyle = '#000'; ctx.direction = 'rtl'; ctx.textAlign = 'right';
   // المبالغ على الشمال: بنحاذيها يسار عند pad، وإلا بتترسم خارج الورقة من ناحية الشمال
@@ -42,27 +105,27 @@ export function receiptCanvas(inv, settings, dots = 576) {
   };
   let y = sc(26);
   ctx.font = font(24, true);
-  ctx.fillText(settings.workshop.name || 'الورشة', dots - pad, y, dots - 2 * pad); y += sc(26);
+  ctx.fillText(settings.workshop.name || L('workshop'), dots - pad, y, dots - 2 * pad); y += sc(26);
   ctx.font = font(15);
   if (settings.workshop.phone) { ctx.fillText(settings.workshop.phone, dots - pad, y, dots - 2 * pad); y += sc(20); }
-  ctx.fillText(`فاتورة ${inv.number} · ${arDate(inv.date)}`, dots - pad, y, dots - 2 * pad); y += sc(20);
-  ctx.fillText(`العميل: ${(inv.customer || {}).name || ''}`, dots - pad, y, dots - 2 * pad); y += sc(18);
+  ctx.fillText(`${L('invoice')} ${inv.number} · ${dateIn(inv.date, lang)}`, dots - pad, y, dots - 2 * pad); y += sc(20);
+  ctx.fillText(`${L('customer')}: ${(inv.customer || {}).name || ''}`, dots - pad, y, dots - 2 * pad); y += sc(18);
   ctx.fillRect(pad, y, dots - 2 * pad, 1); y += sc(18);
   ctx.font = font(15);
   for (const l of inv.lines || []) {
     // نفس القالب على أي عرض: البند والمقاس والعدد. العرض الضيق بيصغّر الخط
     // وبيقصّر النص على قد المساحة — مش بيغيّر السطور.
-    row(`${l.name} ${l.size}${l.count > 1 ? ' · عدد ' + l.count : ''}`, egpIn(inv, l.total), y);
+    row(`${l.name} ${l.size}${l.count > 1 ? ' · ' + L('qty') + ' ' + l.count : ''}`, egpIn(inv, l.total, lang), y);
     y += sc(24);
   }
   for (const e of inv.extras || []) {
-    row(e.name, egpIn(inv, e.amount), y);
+    row(e.name, egpIn(inv, e.amount, lang), y);
     y += sc(24);
   }
   ctx.fillRect(pad, y, dots - 2 * pad, 1); y += sc(24);
   if (Number(inv.taxAmount) > 0) {
     ctx.font = font(17);
-    row(`ضريبة ${inv.taxRate}٪`, egpIn(inv, inv.taxAmount), y); y += sc(22);
+    row(`${L('tax')} ${inv.taxRate}${isEn(lang) ? '%' : '٪'}`, egpIn(inv, inv.taxAmount, lang), y); y += sc(22);
   }
   // الخصم سطر ظاهر: قبل كده العميل كان بيجمع البنود ويطلع له فرق مش مكتوب على الورقة
   const discount = Number(inv.discountAmount) > 0 ? Number(inv.discountAmount) : 0;
@@ -75,18 +138,18 @@ export function receiptCanvas(inv, settings, dots = 576) {
     const rate = Number(inv.taxRate) > 0 ? Number(inv.taxRate) : 0;
     const base = inv.taxBase != null ? Number(inv.taxBase) : (rate > 0 ? Number(inv.total) / (1 + rate / 100) : Number(inv.total));
     const netBefore = Math.round((base + discount) * 100) / 100;
-    row('الشغل قبل الخصم', egpIn(inv, netBefore), y); y += sc(22);
-    row('الخصم', egpMinusIn(inv, discount), y); y += sc(22);
+    row(L('beforeDiscount'), egpIn(inv, netBefore, lang), y); y += sc(22);
+    row(L('discount'), egpMinusIn(inv, discount, lang), y); y += sc(22);
   }
   ctx.font = font(22, true);
-  row(Number(inv.taxAmount) > 0 ? 'الإجمالي شامل الضريبة' : 'الإجمالي', egpIn(inv, inv.total), y);
+  row(Number(inv.taxAmount) > 0 ? L('totalWithTax') : L('total'), egpIn(inv, inv.total, lang), y);
   y += sc(26);
   if (Number(inv.taxAmount) > 0 && (inv.taxWorkshopNumber || inv.taxCustomerNumber)) {
     // «ضريبي: 123 / —» كانت بتطلع غامضة على الرول: السطر بقى يقول الرقم لمين،
     // والعميل اللي رقمه مش متسجل بيبان بالكلام مش بشرطة ساكتة.
     ctx.font = font(14);
-    if (inv.taxWorkshopNumber) { ctx.fillText(`رقم ضريبي للورشة: ${inv.taxWorkshopNumber}`, dots - pad, y, dots - 2 * pad); y += sc(19); }
-    ctx.fillText(inv.taxCustomerNumber ? `رقم ضريبي للعميل: ${inv.taxCustomerNumber}` : 'الرقم الضريبي للعميل مش متسجل', dots - pad, y, dots - 2 * pad);
+    if (inv.taxWorkshopNumber) { ctx.fillText(`${L('wsTaxNo')}: ${inv.taxWorkshopNumber}`, dots - pad, y, dots - 2 * pad); y += sc(19); }
+    ctx.fillText(inv.taxCustomerNumber ? `${L('custTaxNo')}: ${inv.taxCustomerNumber}` : L('custTaxMissing'), dots - pad, y, dots - 2 * pad);
     y += sc(20);
   }
   ctx.font = font(15);
@@ -99,15 +162,15 @@ export function receiptCanvas(inv, settings, dots = 576) {
   const paid = M ? Number(M.paidNet) || 0 : Number(inv.paid) || 0;
   const remaining = M ? Number(M.remaining) || 0 : Number(inv.remaining) || 0;
   if (returned > 0) {
-    row('المرتجعات', egpMinusIn(inv, returned), y); y += sc(20);
-    row('الصافي', egpIn(inv, net), y); y += sc(20);
+    row(L('returns'), egpMinusIn(inv, returned, lang), y); y += sc(20);
+    row(L('net'), egpIn(inv, net, lang), y); y += sc(20);
   }
-  ctx.fillText(`المدفوع ${egpIn(inv, paid)} · الباقي ${egpIn(inv, remaining)}`, dots - pad, y, dots - 2 * pad);
+  ctx.fillText(`${L('paid')} ${egpIn(inv, paid, lang)} · ${L('due')} ${egpIn(inv, remaining, lang)}`, dots - pad, y, dots - 2 * pad);
   // كاش المرتجع سطر كلام تحت المدفوع — مش سطر في عمود الجمع
   if (cashBack > 0) {
     y += sc(20);
     ctx.font = font(14);
-    ctx.fillText(M && M.cashNote ? String(M.cashNote) : `منها ${egpIn(inv, cashBack)} كاش اترد للعميل`, dots - pad, y, dots - 2 * pad);
+    ctx.fillText(M && M.cashNote ? String(M.cashNote) : `${L('incl')} ${egpIn(inv, cashBack, lang)} ${L('cashBack')}`, dots - pad, y, dots - 2 * pad);
   }
   // سطر الحالة: «مدفوعة» / «مرتجعة بالكامل» / «زيادة دفع» — نفس كلمة الشاشة
   if (inv.statusLabel) {
@@ -218,7 +281,7 @@ export async function sendCanvas(cv, opts = {}) {
 
 export async function printThermal(inv, settings, opts = {}) {
   const dots = WIDTHS[opts.paperMm || paperMmOf(settings)] || 576;
-  const cv = receiptCanvas(inv, settings, dots);
+  const cv = receiptCanvas(inv, settings, dots, opts.lang || 'ar');
   return sendCanvas(cv, opts);
 }
 
@@ -226,27 +289,28 @@ export async function printThermal(inv, settings, opts = {}) {
  * سطور أمر الشغل كبيانات (نص + محاذاة + حجم + عريض): بتترسم على الكانفس، وبتتختبر من غير شاشة.
  * الأرقام اللي مش متسجلة بتظهر «—» مش صفر.
  */
-export function workOrderRows(order = {}, settings = {}) {
+export function workOrderRows(order = {}, settings = {}, lang = 'ar') {
+  const L = (k) => thermalLabel(k, lang);
   const ws = settings.workshop || {};
   // بالقرش زي الشاشة والفاتورة — التقريب للجنيه كان بيخلي الحرارية أقل من الورقة بـ25 قرش
   // v748: الرمز من تعريف العملة نفسه (ج.م) مش حرف «ج» مكتوب جوه كود الطباعة —
   // الشاشة كانت «ج.م» والورقة الحراري «ج».
   // نفس تنسيق الشاشة بالحرف: من غير منزلتين على الرقم الصحيح (كان الرول بيطلع 800.00 والشاشة 800)
   // رمز العملة من الأمر نفسه مش من عملة الورشة الحالية: أمر بالدولار كان بيطبع «ج.م»
-  const curSym = workshopCurrency((order && order.currency) || moneyCurrency().code).ar;
+  const curDef = workshopCurrency((order && order.currency) || moneyCurrency().code);
+  const curSym = isEn(lang) ? curDef.en : curDef.ar;
   const egpNum = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${curSym}`);
   const rows = [];
-  rows.push({ text: ws.name || 'الورشة', size: 24, bold: true, align: 'right' });
+  rows.push({ text: ws.name || L('workshop'), size: 24, bold: true, align: 'right' });
   if (ws.phone) rows.push({ text: ws.phone, size: 15 });
   // رقم الأمر زي الورقة بالظبط — مش آخر ٦ حروف من الـid («-vdnqo»)
   const docNo = (order.number != null && String(order.number).trim() !== '')
     ? String(order.number)
     : (order.code || (order.id ? (String(order.id).includes('-') ? String(order.id).split('-').pop() : String(order.id)) : ''));
-  rows.push({ text: `أمر شغل ${docNo} · ${arDate(order.date || '')}`, size: 15 });
+  rows.push({ text: `${L('workOrder')} ${docNo} · ${dateIn(order.date || '', lang)}`, size: 15 });
   const stage = String(order.stage || order.status || '');
-  const STAGE_NAMES = { new: 'مقاس', making: 'تصنيع', installing: 'تركيب', done: 'تم', measure: 'مقاس', fabricate: 'تصنيع', install: 'تركيب' };
-  if (stage) rows.push({ text: `المرحلة: ${STAGE_NAMES[stage] || stage}`, size: 15 });
-  rows.push({ text: `العميل: ${(order.customer || {}).name || '—'}`, size: 15 });
+  if (stage) rows.push({ text: `${L('stage')}: ${stageIn(stage, lang)}`, size: 15 });
+  rows.push({ text: `${L('customer')}: ${(order.customer || {}).name || '—'}`, size: 15 });
   if ((order.customer || {}).phone) rows.push({ text: (order.customer || {}).phone, size: 15 });
   if ((order.customer || {}).address) rows.push({ text: (order.customer || {}).address, size: 14 });
   rows.push({ rule: true });
@@ -258,9 +322,9 @@ export function workOrderRows(order = {}, settings = {}) {
     const colour = l.colourRef && (l.colourRef.code || l.colourRef.name)
       ? `${l.colourRef.code ? l.colourRef.code + ' ' : ''}${l.colourRef.name || ''}`.trim()
       : (l.color || '');
-    rows.push({ text: `${l.name || ''} ${sizeText}${Number(l.count) > 1 ? ' · عدد ' + l.count : ''}`, size: 15, bold: true });
-    if (colour) rows.push({ text: `اللون: ${colour}`, size: 14 });
-    rows.push({ text: `مساحة ${l.areaM2 == null ? '—' : l.areaM2 + ' م²'} · ${egpNum(l.total)}`, size: 14 });
+    rows.push({ text: `${l.name || ''} ${sizeText}${Number(l.count) > 1 ? ' · ' + L('qty') + ' ' + l.count : ''}`, size: 15, bold: true });
+    if (colour) rows.push({ text: `${L('colour')}: ${colour}`, size: 14 });
+    rows.push({ text: `${L('area')} ${l.areaM2 == null ? '—' : l.areaM2 + ' ' + L('m2')} · ${egpNum(l.total)}`, size: 14 });
   }
   if ((order.extraLines || []).length) {
     rows.push({ rule: true });
@@ -273,36 +337,36 @@ export function workOrderRows(order = {}, settings = {}) {
   // الخصم سطر ظاهر — نفس قاعدة الإيصال الحراري
   const disc = Number(order.discountAmount) > 0 ? Number(order.discountAmount) : 0;
   if (disc > 0) {
-    rows.push({ text: 'قبل الخصم', size: 15, amount: egpNum(Number(order.total) + disc) });
+    rows.push({ text: L('beforeDiscountShort'), size: 15, amount: egpNum(Number(order.total) + disc) });
     // علامة السالب قبل الرقم: egpNum(-x) كانت بتطلع «50-» على الورق (نفس مشكلة الاتجاه في الشاشة)
     // بعملة الأمر نفسه — egpMinus كانت بتحط رمز عملة الورشة على أمر بعملة تانية
-    rows.push({ text: 'الخصم', size: 15, amount: egpMinusIn(order, disc) });
+    rows.push({ text: L('discount'), size: 15, amount: egpMinusIn(order, disc, lang) });
   }
-  rows.push({ text: 'الإجمالي', size: 20, bold: true, amount: egpNum(order.total) });
+  rows.push({ text: L('total'), size: 20, bold: true, amount: egpNum(order.total) });
   if (order.deposit != null && order.deposit !== '') {
-    rows.push({ text: 'المقدم', size: 15, amount: egpNum(order.deposit) });
+    rows.push({ text: L('deposit'), size: 15, amount: egpNum(order.deposit) });
     // الباقي أهم رقم عند التسليم — الورشة على الورق مش شايفاه
     // الباقي بس لما الإجمالي محسوب فعلًا — وإلا بيطبع «—» أو سالب
     const left = Number(order.total) - Number(order.deposit);
-    if (Number(order.total) > 0 && Number.isFinite(left)) rows.push({ text: 'الباقي', size: 17, bold: true, amount: egpNum(left) });
+    if (Number(order.total) > 0 && Number.isFinite(left)) rows.push({ text: L('due'), size: 17, bold: true, amount: egpNum(left) });
   }
   // السعر قبل الضريبة — نفس سطر ورقة عرض السعر، وإلا العميل يشوف رقمين
-  if (Number(order.taxRate) > 0) rows.push({ text: `غير شامل ضريبة القيمة المضافة ${order.taxRate}٪ تُضاف على الفاتورة`, size: 13 });
-  if (order.deliveryDate) rows.push({ text: `التسليم: ${order.deliveryDate}${order.deliveryTime ? ' ' + order.deliveryTime : ''}`, size: 14 });
-  if (order.note) rows.push({ text: `ملاحظة: ${order.note}`, size: 14 });
+  if (Number(order.taxRate) > 0) rows.push({ text: L('vatNote').replace('{r}', String(order.taxRate)), size: 13 });
+  if (order.deliveryDate) rows.push({ text: `${L('delivery')}: ${order.deliveryDate}${order.deliveryTime ? ' ' + order.deliveryTime : ''}`, size: 14 });
+  if (order.note) rows.push({ text: `${L('note')}: ${order.note}`, size: 14 });
   return rows;
 }
 
 /** رسم أمر الشغل على كانفس بنفس مقاس الورق (٥٧٦ نقطة لعرض ٨٠ مم، ٣٨٤ لعرض ٥٨ مم). */
-export function workOrderCanvas(order, settings, dots = 576) {
+export function workOrderCanvas(order, settings, dots = 576, lang = 'ar') {
   const pad = Math.round(dots * 0.04);
-  const rows = workOrderRows(order, settings);
+  const rows = workOrderRows(order, settings, lang);
   const lineH = (r) => (r.size || 15) + 9;
   const h = rows.reduce((a, r) => a + (r.rule ? 12 : lineH(r)), 40) + 40;
   const cv = document.createElement('canvas');
   cv.width = dots;
   cv.height = h;
-  const ctx = digitsOn(cv.getContext('2d'));
+  const ctx = digitsOn(cv.getContext('2d'), lang);
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, dots, h);
   ctx.fillStyle = '#000';
@@ -332,11 +396,11 @@ export function workOrderCanvas(order, settings, dots = 576) {
  *  ولما المتصفح مايدعمش البلوتوث يبقى فيه مخرج بدل زرار بيسكت. */
 export function workOrderPreview(order, settings, opts = {}) {
   const dots = WIDTHS[opts.paperMm || paperMmOf(settings)] || 576;
-  const cv = workOrderCanvas(order, settings, dots);
+  const cv = workOrderCanvas(order, settings, dots, opts.lang || 'ar');
   try { return cv.toDataURL('image/png'); } catch (e) { void e; return ''; }
 }
 
 export async function printWorkOrderThermal(order, settings, opts = {}) {
   const dots = WIDTHS[opts.paperMm || paperMmOf(settings)] || 576;
-  return sendCanvas(workOrderCanvas(order, settings, dots), opts);
+  return sendCanvas(workOrderCanvas(order, settings, dots, opts.lang || 'ar'), opts);
 }
