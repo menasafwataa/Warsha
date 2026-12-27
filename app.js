@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1060 · 2026-12-27';
+const APP_VERSION = 'v1061 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1060'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1061'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -9695,7 +9695,7 @@ function viewWorkerNew() {
     <div class="field"><label>نوع الأجر</label><select name="wageType">
       ${state.settings.wageTypes.map((w) => `<option value="${esc(w.key)}">${esc(wageTypeLabel(w.name))}</option>`).join('')}
     </select></div>
-    <div class="field"><label>القيمة (جنيه في اليوم / للقطعة / للمتر / ٪)</label><input name="rate" type="text" inputmode="decimal" required></div>
+    <div class="field"><label>القيمة (${curLabel()} في اليوم / للقطعة / للمتر / ٪)</label><input name="rate" type="text" inputmode="decimal" required></div>
     <button class="btn primary block" type="submit">حفظ</button></form>`;
   $('#f').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -9738,7 +9738,7 @@ function viewWorker(id) {
     <div class="card">
       <h2>الأجر والساعات</h2>
       <div class="row">
-        <div style="flex:1"><label>سعر اليومية (ج)</label><input id="wRate" type="text" inputmode="decimal" value="${Number(w.rate) > 0 ? esc(w.rate) : ''}"></div>
+        <div style="flex:1"><label>سعر اليومية (${curLabel()})</label><input id="wRate" type="text" inputmode="decimal" value="${Number(w.rate) > 0 ? esc(w.rate) : ''}"></div>
         <div style="flex:1"><label>ساعات العمل القياسية</label><input id="wStd" type="text" inputmode="decimal" value="${esc(stdHoursOf(w, state.settings))}"></div>
       </div>
       <button class="btn block" id="wSave" style="margin-top:8px">حفظ</button>
@@ -9774,7 +9774,7 @@ function viewWorker(id) {
       const label = kind === 'due' ? 'استحقاق' : kind === 'advance' ? 'سلفة' : 'دفعة';
       amountSheet({
         title: `${label} — ${w.name}`,
-        amountLabel: `مبلغ ${label} (ج)`,
+        amountLabel: `مبلغ ${label} (${curLabel()})`,
         notePlaceholder: 'سبب أو ملاحظة',
         // السلفة والدفعة فلوس خارجة: بنسأل طلعت من الخزنة ولا من بره (نفس سؤال شاشة الشهريات)
         cashChoice: kind !== 'due',
@@ -10758,7 +10758,7 @@ function viewMarbleSettings() {
     <div class="list">
       ${rows.length ? rows.map((m) => `<div class="item">
         <div class="grow"><div class="name"><span class="swatch" style="background:${esc(m.hex || '#cccccc')};display:inline-block;width:14px;height:14px;border-radius:3px;margin-inline-end:6px"></span>${esc(m.name)}</div></div>
-        <div style="flex:1"><label>سعر المتر (ج)</label><input data-mbprice="${esc(m.key)}" type="text" inputmode="decimal" value="${Number(m.pricePerM) > 0 ? esc(m.pricePerM) : ''}" placeholder="—"></div>
+        <div style="flex:1"><label>سعر المتر (${curLabel()})</label><input data-mbprice="${esc(m.key)}" type="text" inputmode="decimal" value="${Number(m.pricePerM) > 0 ? esc(m.pricePerM) : ''}" placeholder="—"></div>
         <button class="btn" data-mbdel="${esc(m.key)}">${t('marble.remove')}</button>
       </div>`).join('') : `<div class="empty">${t('marble.empty')}</div>`}
     </div>
@@ -13969,12 +13969,12 @@ function askSheet({ title, label, value = '', placeholder = '', okText = 'حفظ
  * شيت مبلغ: عنوان + مبلغ + تاريخ + ملاحظة + حفظ. نفس أسلوب «تحصيل من عميل».
  * مفيش prompt بتاع المتصفح في البرنامج: النافذة بتغطي الشاشة، ومفيش فيها اسم ولا تاريخ ولا مراجعة.
  */
-function amountSheet({ title, amountLabel = 'المبلغ (ج)', amount = '', date = todayISO(), note = '', notePlaceholder = '', cashChoice = false, onSave }) {
+function amountSheet({ title, amountLabel = '', amount = '', date = todayISO(), note = '', notePlaceholder = '', cashChoice = false, onSave }) {
   const sheet = document.createElement('div');
   sheet.className = 'sheet';
   sheet.innerHTML = `<div class="sheetbox">
     <h2 style="margin:0 0 10px">${esc(title)}</h2>
-    <div class="field"><label>${esc(amountLabel)}</label><input id="asAmount" type="text" inputmode="decimal" value="${esc(amount)}" placeholder="—"></div>
+    <div class="field"><label>${esc(amountLabel || `المبلغ (${curLabel()})`)}</label><input id="asAmount" type="text" inputmode="decimal" value="${esc(amount)}" placeholder="—"></div>
     <div class="field"><label>التاريخ</label>${dmyField('asDate', date, { target: '#asDate' })}<input id="asDate" type="hidden" value="${esc(date)}"></div>
     <div class="field"><label>ملاحظة (اختياري)</label><input id="asNote" value="${esc(note)}" placeholder="${esc(notePlaceholder)}"></div>
     ${cashChoice ? `<div class="field"><label>${esc(t('pay.fromWhere'))}</label>
@@ -18030,7 +18030,7 @@ function viewPayroll() {
       if (!w) return;
       amountSheet({
         title: `دفعة — ${w.name}`,
-        amountLabel: 'مبلغ الدفعة (ج)',
+        amountLabel: `مبلغ الدفعة (${curLabel()})`,
         note: 'من شاشة الشهريات',
         cashChoice: true,
         onSave: async ({ amount, date, note, fromCash }) => {
@@ -18370,7 +18370,7 @@ function viewColours() {
         <h2>ابدأ بأسعارك</h2>
         <p class="muted">مفيش سعر متر متسجل لسه. اكتب سعر المتر لكل قطاع مرة واحدة، وبعدها شاشة الألوان كلها بتحسب.</p>
         ${systems.map(([k, ps]) => `<div class="row" style="align-items:flex-end">
-          <div style="flex:2"><label>${esc(ps.name || k)}</label><input type="text" inputmode="decimal" data-pm="${esc(k)}" value="${ps.pricePerM > 0 ? esc(ps.pricePerM) : ''}" placeholder="سعر المتر (ج)"></div>
+          <div style="flex:2"><label>${esc(ps.name || k)}</label><input type="text" inputmode="decimal" data-pm="${esc(k)}" value="${ps.pricePerM > 0 ? esc(ps.pricePerM) : ''}" placeholder="سعر المتر (${curLabel()})"></div>
         </div>`).join('')}
         <button class="btn primary block" id="pmSave" style="margin-top:10px">حفظ الأسعار</button>
         <p class="muted" style="font-size:12px">ده سعر القطاع نفسه؛ زيادة اللون بتتسجل بعد كده في شاشة الألوان.</p>
@@ -18785,7 +18785,7 @@ function viewPainting() {
         ${(state.orders || []).map((o) => `<option value="${esc(o.id)}" ${draft.orderId === o.id ? 'selected' : ''}>${esc((((o.customer || {}).name || '') ? ((o.customer || {}).name + ' · ') : '') + arDate(o.date || '') + (o.number ? ' · #' + o.number : ''))}</option>`).join('')}
       </select></div>
       ${draft.orderId ? '' : `<p class="muted" style="font-size:12px;margin:-4px 0 8px">${t('paint.noOrderNote')}</p>`}
-      <div class="field"><label>سعر العود (ج)</label><input id="pnPrice" type="text" inputmode="decimal" value="${esc(draft.pricePerBar == null ? '' : draft.pricePerBar)}"></div>
+      <div class="field"><label>سعر العود (${curLabel()})</label><input id="pnPrice" type="text" inputmode="decimal" value="${esc(draft.pricePerBar == null ? '' : draft.pricePerBar)}"></div>
       <div class="row">
         <div style="flex:1.3"><label>القطاع</label><select id="pnPs">${Object.entries(S.profileSystems || {}).map(([k, d]) => `<option value="${esc(k)}" ${draft.profileSystem === k ? 'selected' : ''}>${esc(d.name || k)}</option>`).join('')}</select></div>
         <div style="flex:1"><label>الجزء</label><select id="pnRole">${roles.map(([k, n]) => `<option value="${esc(k)}" ${draft.role === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
@@ -20861,7 +20861,7 @@ function viewPipeline() {
         <div style="flex:1"><label>التليفون</label><input id="leadPhone" inputmode="tel" placeholder="01..."></div>
       </div>
       <div class="row">
-        <div style="flex:1"><label>القيمة (ج)</label><input id="leadValue" type="text" inputmode="decimal" placeholder="مش متسجلة"></div>
+        <div style="flex:1"><label>القيمة (${curLabel()})</label><input id="leadValue" type="text" inputmode="decimal" placeholder="مش متسجلة"></div>
         <div style="flex:1"><label>المصدر</label><input id="leadSource" placeholder="توصية / واتساب / معرض"></div>
       </div>
       <div class="field"><label>ملاحظة</label><input id="leadNote" placeholder="اللي العميل عايزه"></div>
