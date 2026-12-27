@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1110 · 2026-12-27';
+const APP_VERSION = 'v1111 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1110'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1111'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -8276,6 +8276,93 @@ function waNumber(phone) {
   return d;
 }
 
+/** رقم/اسم الفاتورة اللي الحركة اتربطت بيها — من الفواتير نفسها، مش من النص المخزّن. */
+function invoiceLabelOf(id) {
+  const inv = (state.invoices || []).find((i) => i && String(i.id) === String(id))
+    || (state.purchases || []).find((i) => i && String(i.id) === String(id));
+  if (!inv) return String(id || '');
+  return inv.number ? `ق-${arDigits(inv.number)}` : `#${String(inv.id).slice(-4)}`;
+}
+
+/** حركات شراء مسجلة من غير فاتورة: بتفضل ظاهرة، ولها طريق تتصلّح — ربط أو مسح. */
+function dupPurchaseMoves(supplierId) {
+  return (state.supplierMoves || []).filter((m) => m && m.kind === 'purchase' && !m.purchaseId
+    && (!supplierId || String(m.supplierId || '') === String(supplierId)));
+}
+
+function dupMovesCardHtml(supplierId) {
+  const moves = dupPurchaseMoves(supplierId);
+  if (!moves.length) return '';
+  return `<div class="card" id="dupMoves">
+    <h2>${t('pur.dupTitle')}</h2>
+    <p class="muted" style="font-size:12px;margin:0 0 6px">${t('pur.dupNote')}</p>
+    ${moves.map((m) => {
+      const cands = (state.purchases || []).filter((p) => p && p.id && String(p.supplierId || '') === String(m.supplierId || ''));
+      return `<div class="sum" style="align-items:flex-start">
+        <span>${esc(arDate(m.date))} · ${esc(m.note || 'شراء')}${m.supplierId ? '' : ' · من غير مورد'}</span>
+        <b>${egp(m.amount)}</b>
+      </div>
+      ${cands.length ? `<div class="row" style="gap:6px;margin:0 0 10px;align-items:center">
+        <select data-linkpick="${esc(m.id)}" style="flex:1 1 auto;min-width:0">${cands.map((p) => `<option value="${esc(p.id)}">فاتورة ${esc(p.number ? 'ق-' + arDigits(p.number) : '#' + String(p.id).slice(-4))} · ${egp(purchaseTotalOf(p) || p.amount)}</option>`).join('')}</select>
+        <button class="btn" data-link="${esc(m.id)}" style="flex:0 0 auto;white-space:nowrap">${t('pur.dupLink')}</button>
+      </div>` : `<p class="muted" style="font-size:12px;margin:0 0 6px">${t('pur.dupNoInvoice')}</p>`}
+      <div class="row" style="margin:0 0 10px"><button class="btn" data-dupdel="${esc(m.id)}" style="flex:1 1 auto">${t('pur.dupDelete')}</button></div>`;
+    }).join('')}
+  </div>`;
+}
+
+/** رصيد المورد قبل وبعد تعديل حركة — الرقمين اللي بيتقالوا للمستخدم قبل أي تغيير. */
+function moveBalanceChange(moveId, patch, remove = false) {
+  const move = (state.supplierMoves || []).find((m) => m && String(m.id) === String(moveId));
+  const supplier = (state.suppliers || []).find((x) => x && move && String(x.id) === String(move.supplierId));
+  if (!move || !supplier) return null;
+  const before = supplierStOf(supplier).balance;
+  const next = (state.supplierMoves || [])
+    .map((m) => (String(m.id) === String(moveId) ? (remove ? null : { ...m, ...patch }) : m))
+    .filter(Boolean);
+  const after = supplierStatement(supplier, next, { returns: state.returns || [], supplierId: supplier.id, paintingRows: paintingRowsOf(supplier.id) }).balance;
+  return { before, after, supplier };
+}
+
+async function linkPurchaseMoveToInvoice(moveId, invoiceId) {
+  const ch = moveBalanceChange(moveId, { purchaseId: invoiceId, linkedAt: new Date().toISOString() });
+  if (!ch) { toast('مفيش مورد على الحركة دي'); return; }
+  const ok = await confirmSheet(`هتربط الحركة بفاتورة ${invoiceLabelOf(invoiceId)}.\n\nالسطر هيفضل ظاهر في كشف ${ch.supplier.name} بعلامة «مربوطة بفاتورة»، ومش هيدخل في الرصيد.\n\nالرصيد الحالي ${egp(ch.before)} ← المقترح ${egp(ch.after)}`, { okText: 'اربطها' });
+  if (!ok) return;
+  const move = (state.supplierMoves || []).find((m) => String(m.id) === String(moveId));
+  if (!move) return;
+  const rec = { ...move, purchaseId: invoiceId, linkedAt: new Date().toISOString() };
+  await db.put('supplierMoves', rec);
+  state.supplierMoves = (state.supplierMoves || []).map((m) => (String(m.id) === String(moveId) ? rec : m));
+  toast('اتربطت بفاتورة الشراء');
+  route();
+}
+
+async function deleteDuplicatePurchaseMove(moveId) {
+  const ch = moveBalanceChange(moveId, {}, true);
+  if (!ch) { toast('مفيش مورد على الحركة دي'); return; }
+  const ok = await confirmSheet(`هتمسح حركة الشراء دي من حساب ${ch.supplier.name}.\n\nالرصيد الحالي ${egp(ch.before)} ← المقترح ${egp(ch.after)}\n\nده بيمسح مستند — مفيش رجوع بعد التأكيد.`, { okText: 'امسحها' });
+  if (!ok) return;
+  await db.delete('supplierMoves', moveId);
+  state.supplierMoves = (state.supplierMoves || []).filter((m) => String(m.id) !== String(moveId));
+  toast('اتمسحت الحركة المكررة');
+  route();
+}
+
+function wireDupMoves(root) {
+  root.querySelectorAll('[data-link]').forEach((b) => {
+    b.onclick = () => {
+      const sel = root.querySelector(`[data-linkpick="${b.dataset.link}"]`);
+      const invoiceId = sel ? sel.value : '';
+      if (!invoiceId) { toast('اختار الفاتورة الأول'); return; }
+      linkPurchaseMoveToInvoice(b.dataset.link, invoiceId);
+    };
+  });
+  root.querySelectorAll('[data-dupdel]').forEach((b) => {
+    b.onclick = () => deleteDuplicatePurchaseMove(b.dataset.dupdel);
+  });
+}
+
 function viewSuppliers() {
   setHeader('الموردين', '#/');
   // مفيش فرع معروف = مفيش عرض. ممنوع نعرض كل الفروع بالغلط.
@@ -8451,9 +8538,11 @@ function viewSupplier(id) {
       <h2>كشف الحساب</h2>
       ${st.rows.length ? st.rows.map((m) => `<div class="sum" style="align-items:flex-start">
         <span>${esc(arDate(m.date))} · ${m.kind === 'purchase' ? 'مشتريات' : m.kind === 'purchaseReturn' ? 'مرتجع شراء' : m.kind === 'painting' ? 'دهان' : 'دفع'}${m.kind === 'payment' ? ' · ' + esc(methodName(state.settings, m.method)) : ''}${m.note ? ' · ' + esc(m.note) : ''}
-        ${(m.items || []).length ? `<div class="sub">${m.items.map((it) => `${esc(it.name || 'بند')} ${it.qty || ''}${it.qty ? '×' : ''}${it.unitPrice ? egp(it.unitPrice) : ''}`).join(' · ')}</div>` : ''}</span>
-        <b>${egp(m.kind === 'purchaseReturn' ? -m.amount : m.amount)} · ${egp(m.balance)}</b></div>`).join('') : '<div class="muted">مفيش حركات</div>'}
+        ${(m.items || []).length ? `<div class="sub">${m.items.map((it) => `${esc(it.name || 'بند')} ${it.qty || ''}${it.qty ? '×' : ''}${it.unitPrice ? egp(it.unitPrice) : ''}`).join(' · ')}</div>` : ''}
+        ${m.outOfBalance ? `<div class="muted" style="font-size:12px">${esc(t('pur.linkedTo', { n: invoiceLabelOf(m.linkedTo) }))}</div>` : ''}</span>
+        <b${m.outOfBalance ? ' style="opacity:.55"' : ''}>${egp(m.kind === 'purchaseReturn' ? -m.amount : m.amount)} · ${egp(m.balance)}</b></div>`).join('') : '<div class="muted">مفيش حركات</div>'}
     </div>
+    ${dupMovesCardHtml(s.id)}
     <div class="row" style="margin-bottom:10px">
       <button class="btn" id="stXlsx">Excel</button>
       <button class="btn" id="stPrint">${t('st.print')}</button>
@@ -8474,6 +8563,7 @@ function viewSupplier(id) {
       toast('اتحفظ سعر المورد');
     });
   });
+  wireDupMoves(root);
   $('#addPurchase', root).onclick = () => openMoveSheet(s, 'purchase');
   // فشل صامت ممنوع: لو الشيت ما فتحش لأي سبب، السبب يبان في توست بدل ما الزرار يبان ميت.
   $('#addPay', root).onclick = () => {
@@ -15646,6 +15736,7 @@ function viewPurchases() {
       ${(state.moveLinkReport && state.moveLinkReport.ambiguous) ? `<p class="note" style="margin:6px 2px 0;color:#b45309">${esc(t('pur.linkAmbiguous', { n: arDigits(state.moveLinkReport.ambiguous) }))}</p>` : ''}
       <a class="btn primary block" href="#/purchase/new" style="margin-top:8px">${t('pur.new')}</a>
     </div>
+    ${dupMovesCardHtml(null)}
     ${(() => {
       // بضاعة دخلت من طلبية ومفيش فاتورة شراء: بتفضل ظاهرة هنا بقيمتها لحد ما تتسجل الفاتورة
       // وتتربط بالطلبية. قبل كده كانت بتدخل المخزون وتختفي من أي حساب فلوس.
@@ -15683,6 +15774,7 @@ function viewPurchases() {
       }).join('') : `<div class="empty">${t('pur.empty')}</div>`}
     </div>
     <div style="height:12px"></div>`;
+  wireDupMoves(view());
 }
 
 function viewPurchaseNew() {
@@ -16567,7 +16659,8 @@ function viewReports() {
       ${Number(b.purchaseReturns) ? `<div class="sum"><span>${t('rep.purReturns')}</span><span>${money(-b.purchaseReturns)}</span></div>
       <div class="sum"><span>${t('rep.purNet')}</span><b>${money(b.purchasesNet)}</b></div>` : ''}
       ${Number(b.purchasesOrphans) ? `<div class="sum"><span>${esc(t('pur.orphans', { n: arDigits(b.purchasesOrphans) }))}</span><span>${money(b.purchasesOrphanTotal)}</span></div>
-      <p class="note" style="margin:0 2px 4px">${esc(t('pur.orphansNote'))}</p>` : ''}
+      <p class="note" style="margin:0 2px 4px">${esc(t('pur.orphansNote'))}</p>
+      <a class="btn block" href="#/purchases" style="margin:0 2px 6px">${t('pur.orphansAction')}</a>` : ''}
       <div class="sum"><span>مدفوع للموردين</span><span>${money(b.supplierPaid)}</span></div>`;
         };
         return curKeys.map((code) => (r.mixed ? `<div class="sum" style="border-bottom:1px solid var(--line);margin-bottom:4px"><span><b>${esc(curCode(code))}</b></span><span class="muted" style="font-size:12px">${esc(t('rep.perCurrency'))}</span></div>` : '') + rowsOf(r.mixed ? r.byCurrency[code] : r, code)).join('');
