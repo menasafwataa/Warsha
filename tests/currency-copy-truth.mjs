@@ -18,4 +18,15 @@ assert.ok(/بتفضل بعملتها/.test(ar), 'النص العربي مش بي
 assert.ok(/workshop currency is the account currency/.test(en) && /no conversion/.test(en) && /keep the currency/.test(en), 'النص الإنجليزي ناقص');
 ok('نص شاشة العملات بيوصف السلوك الحالي في اللغتين');
 
+// ٢) خانة سعر التحويل ما تقولش «جنيه» — تقول عملة الورشة
+const arRate = t('cur.rate', { cur: 'ر.س' }, 'ar');
+const enRate = t('cur.rate', { cur: 'SAR' }, 'en');
+assert.ok(!/جنيه/.test(arRate), 'خانة السعر لسه بتقول جنيه: ' + arRate);
+assert.ok(arRate.includes('ر.س'), 'خانة السعر مش بتاخد عملة الورشة: ' + arRate);
+assert.ok(!/EGP/.test(enRate), 'خانة السعر الإنجليزي لسه EGP: ' + enRate);
+assert.ok(enRate.includes('SAR'), 'خانة السعر الإنجليزي مش بتاخد العملة: ' + enRate);
+const app2 = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+assert.ok(/t\('cur\.rate', \{ cur: curLabel\(\) \}\)/.test(app2), 'الشاشة مش بتمرّر عملة الورشة لخانة السعر');
+ok('خانة سعر التحويل بتاخد عملة الورشة');
+
 console.log(`${n} اختبار ناجح (نص العملات مطابق للسلوك)`);
