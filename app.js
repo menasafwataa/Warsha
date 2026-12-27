@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1120 · 2026-12-27';
+const APP_VERSION = 'v1121 · 2026-12-27';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1120'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1121'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -16573,7 +16573,7 @@ function viewReports() {
         const dash = t('rep.dash');
         const num = (v) => arDigits(v);
         const rowsOf = (b, code) => {
-          const money = (v) => (hasInv ? inCur(code, v) : dash);
+          const money = (v) => (v == null ? t('common.notRecorded') : (hasInv ? inCur(code, v) : dash));
           return `<div class="sum"><span>المبيعات</span><b>${money(b.sales)}</b></div>`
             + `<div class="sum"><span>مرتجعات</span><span>${money(-b.saleReturns)}</span></div>`
             + `<div class="sum"><span>صافي المبيعات</span><b>${money(b.netSales)}</b></div>`
@@ -16586,6 +16586,9 @@ function viewReports() {
             + (Number(b.maintenanceCostUnknown) ? `<p class="note" style="margin:0 2px 4px">${esc(t('rep.maintCostUnknown', { n: arDigits(b.maintenanceCostUnknown) }))}</p>` : '')
             + (Number(b.paintingCost) ? `<div class="sum"><span class="muted" style="font-size:12px">${t('prof.paintingOf')}</span><span>${money(b.paintingCost)}</span></div>` : '')
             + (Number(b.remake) ? `<div class="sum"><span>${esc(t('rep.remakeInCost'))}</span><span>${money(b.remake)}</span></div>` : '')
+            // v1121: تكلفة ناقصة = الربح «مش متسجل»، والسطر بيقول ليه.
+            // قبل كده كان بيعرض «التكلفة 0 · ربح 1,000 · 100٪» على أوامر أسعارها مش مسجلة.
+            + (!b.costKnown && hasInv ? `<p class="note" id="costUnknownNote" style="margin:0 2px 4px">${esc(t('rep.costUnknownNote'))}</p>` : '')
             + `<div class="sum"><span>الربح الإجمالي</span><b>${money(b.gross)}${hasInv && b.marginPct != null ? ' · ' + pctLabel(b.marginPct) : ''}</b></div>`
             + `<div class="sum"><span>مصاريف الورشة</span><span>${money(-b.expenses)}</span></div>`
             + (Number(b.expenses) ? `<div class="muted" style="font-size:12px;margin:-4px 2px 6px">`
