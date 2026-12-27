@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1094 · 2026-12-25';
+const APP_VERSION = 'v1095 · 2026-12-25';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1094'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1095'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -2249,7 +2249,10 @@ let discardScreenDraft=null;
 let bypassGuard=false;
 let rememberedFields=new WeakMap();
 const watchedFields='input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=search]),textarea,select';
-const departureCopy={title:'فيه كلام لسه ما اتحفظش',body:'تحفظ اللي كتبته، ولا تسيب الشاشة من غير حفظ؟',save:'احفظ وارجع',stay:'ارجع للشاشة عشان تحفظ',leave:'سيب من غير حفظ',cancel:'كمّل هنا',failure:'الحفظ ماكملش. اللي كتبته لسه هنا.'};
+// v1095: الشاشة اللي مالهاش حفظ كانت بتطلع زرارين بيعملوا نفس الحاجة بكلمتين مختلفتين،
+// والزرار الأساسي بيقول «ارجع للشاشة عشان تحفظ» ومفيش حفظ أصلًا. بقى: زرار واحد للرجوع
+// بكلمة واضحة، وزرار واحد للخروج، والكلام بيتغيّر حسب إن فيه حفظ ولا لأ.
+const departureCopy={title:'فيه كلام لسه ما اتحفظش',titleNoSave:'فيه كلام مش هيتحفظ',body:'تحفظ اللي كتبته قبل ما تسيب الشاشة؟',bodyNoSave:'الشاشة دي مفيش فيها زرار حفظ. لو سبتها، اللي كتبته هيضيع.',save:'احفظ وارجع',stay:'رجّعني للشاشة',leave:'سيب من غير حفظ',cancel:'رجّعني للشاشة',failure:'الحفظ ماكملش. اللي كتبته لسه هنا.'};
 function fieldStamp(el){
   if(el.matches('[type=file]'))return JSON.stringify([...el.files].map(f=>[f.name,f.size,f.lastModified]));
   if(el.matches('[type=radio],[type=checkbox]'))return el.checked;
@@ -2321,17 +2324,21 @@ function askBeforeNavigation(target){
   if(guardDialog)return;
   const doc=document.createElement('dialog');guardDialog=doc;
   doc.id='unsavedAsk';doc.className='card no-print';
-  doc.innerHTML=`<h2>${departureCopy.title}</h2><p>${departureCopy.body}</p><p id="unsavedError" role="status"></p>
-    <button class="btn primary block" id="unsavedSave">${saveScreenDraft?departureCopy.save:departureCopy.stay}</button>
+  // v1095: زرار الحفظ بيظهر بس لو الشاشة فيها حفظ. من غير كده كان بيبقى زرارين
+  // بيعملوا نفس الحاجة (يرجعوا للشاشة) بكلمتين مختلفتين.
+  const canSave=!!saveScreenDraft;
+  doc.innerHTML=`<h2>${canSave?departureCopy.title:departureCopy.titleNoSave}</h2><p>${canSave?departureCopy.body:departureCopy.bodyNoSave}</p><p id="unsavedError" role="status"></p>
+    ${canSave?`<button class="btn primary block" id="unsavedSave">${departureCopy.save}</button>`:''}
     <button class="btn block" id="unsavedStay">${departureCopy.cancel}</button><button class="btn danger block" id="unsavedLeave">${departureCopy.leave}</button>`;
   document.body.append(doc);
   doc.addEventListener('close',()=>{guardDialog=null;doc.remove();},{once:true});
   $('#unsavedStay',doc).onclick=()=>doc.close();
   const go=()=>{permitLeaving();doc.close();location.hash=target;};
   $('#unsavedLeave',doc).onclick=()=>{discardScreenDraft?.();go();};
-  $('#unsavedSave',doc).onclick=async()=>{
+  const saveBtnNow=$('#unsavedSave',doc);
+  if(saveBtnNow)saveBtnNow.onclick=async()=>{
     if(!saveScreenDraft){doc.close();return;}
-    const save=saveScreenDraft,btn=$('#unsavedSave',doc);btn.disabled=true;
+    const save=saveScreenDraft,btn=saveBtnNow;btn.disabled=true;
     try {if(await save()){go();return;}}catch{}
     if(doc.open)$('#unsavedError',doc).textContent=departureCopy.failure;
     btn.disabled=false;
