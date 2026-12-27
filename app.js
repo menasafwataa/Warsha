@@ -121,7 +121,7 @@ import { DOC_KINDS, TEMPLATES, checkLogoFile, brandHeader, templateFor, printDoc
 import { quoteSheet, quoteSheetLive, quoteTotalForCustomer, priceSourceText } from './quote-sheet.js';
 import { invoiceDeltaOf as invoiceDeltaNetOf, splitDeltaGross } from './invoice-delta.js';
 import { ROLES, roleName, canAccess, userRecord, verifyPin, usersOf, lockEnabled, addUser, removeUser, canRemoveUser, ownerPin, setOwnerPin, clearAllPins, hasOtherUsers, makeRecoveryCode, setRecoveryCode, checkRecoveryCode } from './access.js';
-import { deviceFingerprint, shortCode, verifyCode, licenseState, hasPro, PRO_FEATURES, PRICE_MONTHLY, PRICE_CURRENCY } from './license.js';
+import { deviceFingerprint, shortCode, verifyCode, licenseState, licenseDaysLeft, hasPro, PRO_FEATURES, PRICE_MONTHLY, PRICE_CURRENCY } from './license.js';
 import { translateDom, uiLabel, partsLabel, localizeDatesDom, enDates } from './en-extra.js';
 import { EG_GOVERNORATES, governoratesOf } from './governorates.js';
 import { miterAllowanceMm } from './miter.js';
@@ -158,13 +158,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1076 · 27 ديسمبر 2026';
+const APP_VERSION = 'v1077 · 27 ديسمبر 2026';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1076'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1077'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -8740,10 +8740,23 @@ function licenseNotice() {
   if (!lic || !lic.payload) return '';
   let st = null;
   try { st = licenseState(state.settings || {}); } catch (e) { return ''; }
-  if (!st || st.pro) return '';
-  const why = st.expired ? t('lic.expiredNote') : st.unverified ? t('lic.invalidNote') : '';
-  if (!why) return '';
-  return `<a class="stalebar" href="#/subscribe" style="display:block">${esc(why)}</a>`;
+  if (!st) return '';
+  // v1077: السبب بيتقرا من الكود نفسه (lic.why) مش من licenseState.
+  // الكود اللي خلص كان بيطلع «مش متطابق مع الجهاز» — تشخيص غلط يخلي العميل يطلب كود جديد بدل ما يجدّد.
+  const expired = lic.why === 'expired' || st.expired === true;
+  if (!st.pro) {
+    const why = expired ? t('lic.expiredNote') : (st.unverified || lic.why) ? t('lic.invalidNote') : '';
+    if (!why) return '';
+    return `<a class="stalebar" href="#/subscribe" style="display:block">${esc(why)}</a>`;
+  }
+  // تذكير قبل الانتهاء: ١٤ يوم أو أقل
+  const left = licenseDaysLeft(st.exp);
+  if (left !== null && left >= 0 && left <= 14) {
+    // صيغة عربية سليمة: النهاردة · يوم واحد · يومين · ٣–١٠ أيام · ١١+ يوم
+    const key = left === 0 ? 'lic.expToday' : left === 1 ? 'lic.expSoon1' : left === 2 ? 'lic.expSoon2' : left <= 10 ? 'lic.expSoonFew' : 'lic.expSoonMany';
+    return `<a class="stalebar" href="#/subscribe" style="display:block">${esc(t(key, { date: st.exp, d: arDigits(left) }))}</a>`;
+  }
+  return '';
 }
 
 function viewHome() {
@@ -17826,7 +17839,17 @@ function viewSubscribe() {
       <div class="sum"><span>${esc(t('pro.current'))}</span><b>${st.pro ? esc(t('pro.paid')) : esc(t('pro.free'))}</b></div>
       ${st.pro ? `<div class="sum"><span>${esc(t('pro.plan'))}</span><b>${esc(st.plan)}</b></div>
         <div class="sum"><span>${esc(st.exp ? t('pro.expires') : t('pro.duration'))}</span><b>${st.exp ? `<bdi dir="ltr" data-latin>${esc(st.exp)}</bdi>` : esc(t('pro.open'))}</b></div>` : ''}
-      ${st.expired ? `<p class="muted" style="color:#b45309">${esc(t('pro.expired'))}</p>` : ''}
+      ${(() => {
+        // v1077: سبب الرجوع للمجاني يظهر على شاشة الباقة كمان، بالتاريخ لو الكود خلص
+        const lic = (state.settings || {}).license || {};
+        const expired = lic.why === 'expired' || st.expired === true;
+        if (expired) {
+          const exp = (lic.payload && lic.payload.exp) || st.exp || '';
+          return `<p class="muted" style="color:#b45309">${esc(t('pro.expired'))}${exp ? ' <bdi dir="ltr" data-latin>' + esc(exp) + '</bdi>' : ''}</p>`;
+        }
+        if (!st.pro && (st.unverified || lic.why)) return `<p class="muted" style="color:#b45309">${esc(t('lic.invalidNote'))}</p>`;
+        return '';
+      })()}
       <p class="muted" style="font-size:12px">${esc(t('pro.freeIncludes'))}</p>
     </div>
     <div class="card">
