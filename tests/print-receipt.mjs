@@ -18,10 +18,14 @@ assert.ok(/document\.body\.classList\.remove\('print-receipt'\)/.test(app), 'و�
 ok('الوضع بيتفعّل وينضّف لوحده');
 
 // ٣) تنسيق الرول: عمود واحد، خط مقروء، والرسم مخفي
-assert.ok(/body\.print-receipt \.paper td \{[\s\S]{0,200}display: flex/.test(css), 'الخلايا مش عمود واحد');
-assert.ok(/body\.print-receipt \.paper td::before \{ content: attr\(data-label\)/.test(css), 'مفيش اسم لكل خانة على الرول');
-assert.ok(/body\.print-receipt #invScenes[\s\S]{0,80}display: none/.test(css), 'الرسم لسه بيتطبع على الرول');
-assert.ok(/body\.print-receipt \.paper \{[^}]*font-size: 9\.5pt/.test(css), 'خط الرول مش محدد');
+// v1080: تنسيق الرول كان مربوط بـ.paper بس، ومستند الفاتورة بيطلع في .doc-print —
+// فالهيدر كان يفضل ظاهر ومتراكب على ٨٠ مم. لازم يغطي الاتنين.
+assert.ok(/body\.print-receipt :is\(\.paper, \.doc-print\) td \{[\s\S]{0,200}display: flex/.test(css), 'الخلايا مش عمود واحد');
+assert.ok(/body\.print-receipt :is\(\.paper, \.doc-print\) thead/.test(css), 'هيدر الجدول لسه بيطلع على الرول');
+assert.ok(/td::before \{ content: attr\(data-rlabel\)/.test(css), 'مفيش اسم قصير لكل خانة على الرول');
+assert.ok(/body\.print-receipt-58 :is\(\.paper, \.doc-print\)/.test(css), 'رول ٥٨ مش مغطي مستند الفاتورة');
+assert.ok(/body\.print-receipt #invScenes[\s\S]{0,240}display: none/.test(css), 'الرسم لسه بيتطبع على الرول');
+assert.ok(/body\.print-receipt :is\(\.paper, \.doc-print\) \{[^}]*font-size: 9\.5pt/.test(css), 'خط الرول مش محدد');
 ok('الرول: عمود واحد بأسماء الخانات، خط ٩٫٥، والرسم مخفي');
 
 // ٤) رول ٥٨ مللي: مقاس @page لوحده وعرض أضيق وخط أصغر، مش ٨٠ مصغّر
@@ -29,10 +33,10 @@ assert.ok(/data-paper="receipt58"/.test(app), 'مفيش زرار رول ٥٨');
 assert.ok(/size: 58mm 200mm; margin: 2mm/.test(app), 'مفيش @page بمقاس ٥٨');
 assert.ok(/classList\.add\('print-receipt-58'\)/.test(app), 'كلاس رول ٥٨ مش بيتضاف');
 assert.ok(/classList\.remove\('print-receipt-58'\)/.test(app), 'كلاس رول ٥٨ مش بيتنضّف');
-assert.ok(/body\.print-receipt-58 \.paper[^}]*width: 54mm/.test(css), 'عرض ورق ٥٨ مش متظبط');
-assert.ok(/body\.print-receipt-58 \.paper \{[^}]*font-size: 8\.5pt/.test(css), 'خط ٥٨ مش أصغر');
+assert.ok(/body\.print-receipt-58 :is\(\.paper, \.doc-print\)[^}]*width: 54mm/.test(css), 'عرض ورق ٥٨ مش متظبط');
+assert.ok(/body\.print-receipt-58 :is\(\.paper, \.doc-print\) \{[^}]*font-size: 8\.5pt/.test(css), 'خط ٥٨ مش أصغر');
 // نفس القالب على ٥٨ — القالب ما اتغيّرش، بس الخلايا ما بتقصرش الأرقام
-assert.ok(/body\.print-receipt \.paper td \{[^}]*overflow-wrap: anywhere/.test(css), 'خلايا الإيصال مش بتكسر الأرقام');
+assert.ok(/body\.print-receipt :is\(\.paper, \.doc-print\) td \{[^}]*overflow-wrap: anywhere/.test(css), 'خلايا الإيصال مش بتكسر الأرقام');
 ok('رول ٥٨: مقاس وعرض وخط خاصين بيه');
 
 // ٤) A4 لسه زي ما هو (الوضع مش بيمسّه)

@@ -99,6 +99,16 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': 
  * مستند مطبوع كـ HTML (A4). بيرجع { title, html } — الشاشة بتعرضه وتطبع.
  * rows: [{ cells: [...] }] وأعمدة head: [..]
  */
+/** عنوان قصير للحراري (٨٠/٥٨ مم): بنشيل الأقواس والوحدات وبنقصّر المتعارف عليه. */
+const SHORT_LABEL = {
+  'سعر المتر المربع': 'السعر', 'سعر المتر': 'السعر', 'العرض × الارتفاع': 'المقاس', 'الارتفاع × العرض': 'المقاس',
+  'الكمية': 'العدد', 'الإجمالي': 'الإجمالي', 'البند': 'البند', 'م²': 'م²',
+  'Price per m²': 'Price', 'Width × Height': 'Size', 'Qty': 'Qty', 'Total': 'Total', 'Item': 'Item', 'm²': 'm²'
+};
+const shortLabel = (label) => {
+  const base = String(label || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  return SHORT_LABEL[base] || base;
+};
 export function printDocument({ kind = 'quote', settings = {}, title, meta = [], head = [], rows = [], totals = [], note = '', images = [], lang = 'ar' } = {}) {
   const h = brandHeader(settings, lang);
   const tpl = templateFor(settings, kind);
@@ -111,7 +121,7 @@ export function printDocument({ kind = 'quote', settings = {}, title, meta = [],
   // الرأس جوه <thead>: المتصفح بيكرّره لوحده في أول كل صفحة مطبوعة. قبل كده كان
   // <tr> عادي، فالصنايعي في الصفحة التانية كان بيشوف أرقام من غير عناوين أعمدة.
   const headHtml = head.length ? `<thead><tr>${head.map((c) => `<th style="text-align:right;padding:6px 4px;border-bottom:2px solid #333;font-size:12px">${esc(c)}</th>`).join('')}</tr></thead>` : '';
-  const rowsHtml = `<tbody>${rows.map((r, i) => `<tr style="background:${i % 2 ? '#fafafa' : '#fff'}">${(r.cells || r).map((c, ci) => `<td class="c${ci}" data-label="${esc(head[ci] || '')}" style="padding:5px 4px;border-bottom:1px solid #ddd;font-size:12px">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  const rowsHtml = `<tbody>${rows.map((r, i) => `<tr style="background:${i % 2 ? '#fafafa' : '#fff'}">${(r.cells || r).map((c, ci) => `<td class="c${ci}" data-label="${esc(head[ci] || '')}" data-rlabel="${esc(shortLabel(head[ci] || ''))}" style="padding:5px 4px;border-bottom:1px solid #ddd;font-size:12px">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>`;
   // class="sum" مقصود: مولّد الـPDF بيقرا الإجماليات من نفس الكلاس اللي في ورقة العميل
   const totalsHtml = totals.filter((t) => t && t.value != null).map((t) => `<div class="sum doc-total" style="display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid #ddd;font-size:13px"><span>${esc(t.label)}</span><b>${esc(t.value)}</b></div>`).join('');
   const dir = lang === 'en' ? 'ltr' : 'rtl';
