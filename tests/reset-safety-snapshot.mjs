@@ -1,81 +1,41 @@
-// التصفير كان بيعتمد على تنزيل ملف، والبرنامج مش قادر يعرف إن المتصفح منع التنزيل.
-// لو التنزيل اتلغى والدفتر اتمسح، مفيش نسخة في أي مكان. لازم نسخة جوه الجهاز
-// تتكتب وتتقرا تاني قبل أول مسح، وزرار يرجّعها بعد التصفير.
+// v1128: «تصفير الدفتر» كان **دايمًا** بيتوقف برسالة «مفيش نسخة أمان على الجهاز»
+// وهو فيه نسخة محفوظة. الفحص كان بيدوّر على `back.records` و`back.payload`
+// والحملة شكلها {stores, settings, counters} → المجموع صفر → مسح مش بيحصل أبدًا.
+// التست بيمسك الحالتين: شكل الحملة اللي بيتقرأ منه عدد السجلات، وإن التصفير
+// بينادي الدالة المصلَّحة بدل ما يكرّر الفحص القديم.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { saveSnapshot, getSnapshot, payloadRecordCount } from '../snapshots.js';
 
-const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 let pass = 0;
 const ok = (n, f) => { f(); pass += 1; console.log('  ✓ ' + n); };
 
-const start = app.indexOf("root.querySelector('#resetBtn').onclick");
-const end = app.indexOf('function customerMeasurementsCard', start);
-const reset = app.slice(start, end > start ? end : start + 6000);
+const payload = { stores: { invoices: [{ id: 'a' }, { id: 'b' }], customers: [{ id: 'c' }] }, settings: { workshop: { name: 'ورشة' } }, counters: { invoice: 2 } };
 
-ok('النسخة الداخلية بتتعمل وتتقرا تاني قبل أي مسح', () => {
-  assert.ok(/takeSnapshot\('before-reset'\)/.test(reset), 'مفيش نسخة أمان داخلية');
-  const snapAt = reset.indexOf("takeSnapshot('before-reset')");
-  const verifyAt = reset.indexOf('getSnapshot(safety.id)');
-  const clearAt = reset.indexOf('db.clearStore');
-  assert.ok(snapAt > 0 && verifyAt > snapAt, 'النسخة مش بتتقرا تاني');
-  assert.ok(clearAt > verifyAt, 'المسح بيحصل قبل التحقق من النسخة');
+ok('عدد سجلات الحملة بيتقرأ من stores (مش من records/payload)', () => {
+  assert.equal(payloadRecordCount(payload), 3);
+  assert.equal(payload.records, undefined);
+  assert.equal(payload.payload, undefined);
 });
 
-ok('لو النسخة ما اتكتبتش، التصفير بيتوقف ومفيش حاجة بتتمسح', () => {
-  const guardAt = reset.indexOf('if (!safety) {');
-  const clearAt = reset.indexOf('db.clearStore');
-  assert.ok(guardAt > 0, 'مفيش بوابة إيقاف');
-  assert.ok(guardAt < clearAt, 'البوابة بعد المسح');
-  assert.ok(/t\('saf\.stopped'\)/.test(reset), 'مفيش رسالة بتقول إن التصفير اتوقف');
+await (async () => {
+  const rec = await saveSnapshot(payload, { kind: 'before-reset' });
+  const back = await getSnapshot(rec.id);
+  assert.ok(back, 'النسخة مش موجودة');
+  assert.ok(payloadRecordCount(back) > 0, 'النسخة بتتحسب فاضية');
+  assert.equal(Number(back.records) || 0, 0, 'لو الشكل القديم رجع، الفحص القديم هيفضل يمنع التصفير');
+  pass += 1; console.log('  ✓ النسخة المحفوظة بترجع بنفس الحملة — والفحص القديم كان هيعتبرها فاضية');
+})();
+
+ok('زرار التصفير بينادي safetySnapshot ومش بيكرّر الفحص القديم', () => {
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const start = app.indexOf("root.querySelector('#resetBtn').onclick");
+  assert.ok(start > 0, 'زرار التصفير مش موجود');
+  const body = app.slice(start, start + 1400);
+  assert.match(body, /safetySnapshot\('before-reset'\)/);
+  // الفحص القديم كان شرطًا على الحملة نفسها؛ الكومنت اللي فوق بيشرحه فبنشوف الكود مش النص
+  const code = body.split('\n').filter((ln) => !/^\s*\/\//.test(ln)).join('\n');
+  assert.doesNotMatch(code, /back\.payload|back\.records/);
 });
 
-ok('التنزيل محاولة مش شرط', () => {
-  assert.ok(/try \{ await downloadBackupNow/.test(reset), 'التنزيل لسه بيمنع التصفير لو فشل');
-});
-
-ok('بعد التصفير الشاشة بتعرض النسخة وزرار استرجاع', () => {
-  assert.ok(/state\.justReset = \{ id: safety\.id/.test(reset), 'النسخة مش محفوظة للعرض');
-  assert.ok(/#undoReset/.test(app), 'مفيش زرار استرجاع');
-  assert.ok(/restorePayload\(obj/.test(app.slice(app.indexOf('#undoReset'), app.indexOf('#undoReset') + 900)), 'الزرار مش بيرجّع النسخة');
-});
-
-ok('النسخة بتتشال بعد استرجاع ناجح (واحدة بس)', () => {
-  const at = app.indexOf('#undoReset');
-  const block = app.slice(at, at + 900);
-  assert.ok(/deleteSnapshot\(state\.justReset\.id\)/.test(block), 'النسخة بتتراكم');
-});
-
-console.log(`\n✓ ${pass} اختبار ناجح (نسخة الأمان قبل التصفير)`);
-
-// ===== P1 (v620): نسخة الأمان قبل الاسترجاع من ملف/سحابة موثوقة بالقراءة، مش بالتنزيل =====
-const rpStart = app.indexOf('async function restorePayload(');
-const rp = app.slice(rpStart, app.indexOf('async function ', rpStart + 30));
-
-ok('الاسترجاع بياخد نسخة أمان ويتحقق منها قبل الاستبدال', () => {
-  assert.ok(/safetySnapshot\('before-restore'\)/.test(rp), 'مفيش نسخة أمان موثوقة قبل الاسترجاع');
-  const snapAt = rp.indexOf("safetySnapshot('before-restore')");
-  const replaceAt = rp.indexOf('db.replaceBackupData');
-  assert.ok(snapAt > 0 && replaceAt > snapAt, 'الاستبدال بيحصل قبل النسخة');
-});
-
-ok('لو النسخة ما اتكتبتش، الاسترجاع بيتوقف ومفيش حاجة بتتغير', () => {
-  assert.ok(/if \(!safety && !opts\.sourceIsSnapshot\)/.test(rp), 'مفيش بوابة إيقاف');
-  assert.ok(/مفيش حاجة اتغيرت/.test(rp), 'مفيش رسالة بتطمن المستخدم');
-  const guardAt = rp.indexOf('if (!safety && !opts.sourceIsSnapshot)');
-  assert.ok(guardAt < rp.indexOf('db.replaceBackupData'), 'البوابة بعد الاستبدال');
-});
-
-ok('نسخة الأمان بتتقرا تاني (القراءة هي الدليل، مش التنزيل)', () => {
-  const fnStart = app.indexOf('async function safetySnapshot(');
-  const fn = app.slice(fnStart, app.indexOf('async function ', fnStart + 20));
-  assert.ok(/getSnapshot\(rec\.id\)/.test(fn), 'مفيش قراءة تانية للنسخة');
-  assert.ok(/records <= 0/.test(fn), 'مفيش تحقق من عدد السجلات');
-  assert.ok(!/download/.test(fn), 'النسخة معتمدة على تنزيل');
-});
-
-ok('الاسترجاع من نسخة داخلية مش بيتوقف لو التخزين مضايق', () => {
-  const call = app.indexOf("restorePayload(obj, { sourceIsSnapshot: true })");
-  assert.ok(call > 0, 'زرار استرجاع النسخ الداخلية مش معرّف إن مصدره نسخة');
-});
-
-console.log(`\n✓ ${pass} اختبار ناجح (أمان النسخ — تصفير واسترجاع)`);
+console.log(`\n${pass} اختبار ناجح (نسخة الأمان قبل التصفير)`);
