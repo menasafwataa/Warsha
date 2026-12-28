@@ -160,13 +160,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1127 · 2026-12-28';
+const APP_VERSION = 'v1128 · 2026-12-28';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1127'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1128'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -20036,14 +20036,11 @@ function viewDanger() {
     // السبب: التنزيل ممكن المتصفح يمنعه (أو الموبايل يقول «مش مسموح») والبرنامج
     // ما يقدرش يعرف، والدفتر يتمسح ومفيش نسخة في أي مكان. النسخة الداخلية بتتكتب
     // وتتقرا تاني (تحقق) قبل ما نمسح أي حاجة.
-    let safety = null;
-    try { safety = await takeSnapshot('before-reset'); } catch (err) { safety = null; }
-    if (safety && safety.id) {
-      let back = null;
-      try { back = await getSnapshot(safety.id); } catch (err) { back = null; }
-      const records = back ? Number(back.records) || 0 : 0;
-      if (!back || !back.payload || records <= 0) safety = null;
-    }
+    // v1128: الفحص كان بيتفرع من safetySnapshot بنسخة قديمة بتدوّر على `back.records`
+    // و`back.payload`، والحملة شكلها {stores, settings, counters} — فالمجموع دايمًا صفر
+    // و«تصفير الدفتر» كان **دايمًا** بيتوقف برسالة «مفيش نسخة أمان على الجهاز»
+    // والنسخة موجودة ومكتوبة على الشاشة اللي فوقها. بقى بينادي نفس الدالة المصلَّحة.
+    const safety = await safetySnapshot('before-reset');
     if (!safety) {
       if (out) out.textContent = t('saf.stopped');
       toast(t('saf.stopped'));
