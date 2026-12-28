@@ -160,13 +160,13 @@ import {
 const state = { settings: null, customers: [], orders: [], invoices: [], workers: [], wages: [], attendance: [], expenses: [], maintenance: [], deliveries: [], issues: [], offcuts: [], supplierPrices: [], returns: [], purchases: [], transfers: [], reconciliations: [], counts: [], adjustments: [], purchaseRequests: [], paintings: [], paintingReturns: [], quotes: [], measurements: [], rooms: [], designs: [], scans: [], remakes: [], counters: { invoice: 0 }, gallery: [], galleryQuery: '', galleryDays: 0, galleryPicked: [], draft: null, day: todayISO() };
 // رقم النسخة بيظهر في الإعدادات — عشان نعرف الموبايل شايل أي نسخة لما يحصل خلل
 // رقم الإصدار بيتكتب مرة واحدة هنا — بيتغير مع كل بناء (كان v174 والبناء 334)
-const APP_VERSION = 'v1125 · 2026-12-27';
+const APP_VERSION = 'v1126 · 2026-12-28';
 // رقم الإصدار على window كمان: عشان أي فحص (أو دعم) يعرف النسخة اللي شغالة فعلًا
 // من غير ما يفتح الملفات — الفحص من برّه الكود ما كانش شايف غير كاش قديم.
 try { window.APP_VERSION = APP_VERSION; } catch (e) { void e; }
 // علامة ASCII صريحة: esbuild بيهرّب «·» إلى \xB7 فالبحث عن نص النسخة في الحزمة بيفشل،
 // وده خلّى مراجع يظن إن الرقم مش جوه الحزمة. العلامة دي بتتقاس من غير أي هرّب.
-try { window.__BUILD__ = 'v1125'; } catch (e) { void e; }
+try { window.__BUILD__ = 'v1126'; } catch (e) { void e; }
 // دالة تحديث شاشة تحرير الأمر لما تكون مفتوحة (شوف viewEditor)
 let refreshEditor = null;
 // تحديث البرنامج اتمنع عشان المستخدم بيكتب — بيتنفذ أول ما يسيب الشاشة
@@ -6951,6 +6951,9 @@ function viewInvoice(id, draft = null) {
     <div class="row no-print" style="margin-top:8px">
       <button class="btn" id="payBtn"${voided ? ' style="display:none"' : ''}>${esc(t('inv.payBtn'))}</button>
       <button class="btn" id="thermalBtn">${t('print.thermal')}</button>
+      <select id="orderPaper" aria-label="${esc(t('print.paper'))}" style="flex:1;height:46px;min-width:94px;font-size:13px;padding:0 4px">
+        ${PAPER_WIDTHS.map((mm) => `<option value="${mm}" ${paperMmOf(state.settings) === mm ? 'selected' : ''}>${arDigits(mm)} ${t('unit.mm')}</option>`).join('')}
+      </select>
       ${voided ? '' : `<a class="btn" href="#/return/sale/${esc(inv.id)}">مرتجع بيع${returnedOfInvoice(state.returns || [], inv.id) ? ' (' + egp(returnedOfInvoice(state.returns || [], inv.id)) + ')' : ''}</a>`}
     </div>
     ${canVoid ? `<div class="row no-print" style="margin-top:8px">
@@ -7094,6 +7097,16 @@ function viewInvoice(id, draft = null) {
     };
     // الشيت بيتعمل بعد الرسم، فالحماية العامة مش بتشوفه — بنلفه هنا
     guardOnce(sheet.querySelector('#paySave'));
+  };
+  // v1126: عرض الرول الحراري كان بيتغير من شاشة الأمر بس. الورشة اللي عندها ٥٨ مم
+  // كانت تفتح الفاتورة، تدوس «طباعة حرارية»، تطلع لها معاينة ٨٠ مم ومفيش طريقة تغيّرها من هنا.
+  const invPaperSel = $('#orderPaper');
+  if (invPaperSel) invPaperSel.onchange = async () => {
+    const mm = num(invPaperSel.value);
+    state.settings = { ...state.settings, print: { ...(state.settings.print || {}), paperMm: mm } };
+    await saveWorkshop();
+    markFieldSaved(invPaperSel);
+    toast(t('print.paperSaved', { mm: arDigits(mm) }));
   };
   $('#thermalBtn').onclick = () => {
     if (incompleteToast(order || inv)) return;
